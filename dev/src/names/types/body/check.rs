@@ -1,0 +1,421 @@
+use super::*;
+
+impl Body<'_, '_> {
+    pub(super) fn check_const_query_capture(&self, site: Site) -> Result<()> {
+        if self.const_query
+            && self.return_type.is_none()
+            && self.checker.references.get(&site).is_some_and(|def| {
+                matches!(
+                    self.checker.graph.def(*def).kind,
+                    Kind::Local | Kind::Parameter
+                ) && !self.scratch.locals.contains_key(def)
+            })
+        {
+            let message = if self.legacy_const_argument {
+                "legacy const argument cannot use a runtime value"
+            } else {
+                "unsupported value declaration"
+            };
+            return Err(self.checker.error(site, message));
+        }
+        Ok(())
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn bodies(&mut self) -> Result<()> {
+        self.register_global_assembly_bodies();
+        let mut scratch = BodyScratch::default();
+        let mut inspection_proof = None;
+        if self.inspect_traits {
+            // Discriminants are declaration expressions. Publish their
+            // selected constants before collecting executable body types.
+            self.check_discriminant_bodies(&mut scratch)?;
+            self.prepare_callable_annotations();
+        }
+        self.start_opaque_readiness();
+        let functions_first = self.inspect_semantics
+            || self.for_lowir && self.graph.has_source_memory() && !self.reserved_initializers;
+        let (mut function, mut initializer) = (0, 0);
+        loop {
+            let next_fn = self.typed.functions.get(function).copied();
+            let next_init = self.typed.initializers.get(initializer).copied();
+            let offsets = self.typed.fact_offsets();
+            let facts = self.typed.body_facts.len() as u32;
+            let contract_start = (self.typed.contracts.uses.len(), self.typed.regions.len());
+            match (next_fn, next_init) {
+                (None, None) => break,
+                (Some(f), next) if functions_first || next.is_none_or(|init| f.def < init.def) => {
+                    if self.replay_const_function(f.def) {
+                        scratch.transfer_seen = false;
+                    } else if !self.restore_opaque_body(function, &mut scratch) {
+                        self.enter_opaque_body(function);
+                        let defining = self.opaque_body_start(f.def);
+                        self.type_function_body(
+                            function,
+                            f,
+                            &mut scratch,
+                            contract_start.0,
+                            false,
+                        )?;
+                        if let Some(starts) = defining {
+                            self.close_defining_body(function, &starts, scratch.transfer_seen)?;
+                        }
+                        self.leave_opaque_body(function);
+                    }
+                    if self.inspect_traits {
+                        self.check_inspected_capabilities(
+                            f.body,
+                            f.def,
+                            Some(f.signature),
+                            contract_start,
+                            &mut inspection_proof,
+                        )?;
+                    }
+                    self.typed.functions[function].facts = facts;
+                    self.const_facts
+                        .record_function(f.def, offsets, self.typed.fact_offsets());
+                    function += 1;
+                }
+                (_, Some(init)) => {
+                    if !self.replay_initializer(initializer) {
+                        let module = Body::owner_module(self, init.def);
+                        let binder = self.body_binders.remove(&init.value);
+                        let owner = self.typed.traits.constant_environment(init.def);
+                        let arity = self
+                            .typed
+                            .contracts
+                            .arities
+                            .get(&init.def)
+                            .copied()
+                            .unwrap_or(0);
+                        let mut body =
+                            Body::new(self, &mut scratch, init.value, module, None, binder);
+                        body.initializer = Some(init.def);
+                        if let Some(owner) = owner {
+                            body.start_trait_assumptions(owner, arity)?;
+                        }
+                        body.expect(init.value, init.ty.into(), init.value, true)?;
+                        body.finish()?;
+                    } else {
+                        scratch.transfer_seen = false;
+                    }
+                    self.prepare_applications()?;
+                    if self.inspect_traits {
+                        self.check_inspected_capabilities(
+                            init.value,
+                            init.def,
+                            None,
+                            contract_start,
+                            &mut inspection_proof,
+                        )?;
+                    }
+                    self.const_facts.record_initializer(offsets, &self.typed);
+                    self.publish_dependent_const_arguments(initializer);
+                    self.typed.initializers[initializer].facts = facts;
+                    initializer += 1;
+                }
+                _ => unreachable!(),
+            }
+            if self.for_bodies {
+                if scratch.transfer_seen
+                    && (!self.typed.aggregates.destructors.is_empty()
+                        || !self.typed.templates.is_empty())
+                {
+                    self.typed.transfer_bodies.push(facts);
+                }
+                self.typed.body_facts.push(offsets);
+            }
+            self.finish_closures(&mut scratch)?;
+        }
+        if self.for_bodies {
+            self.typed.body_facts.push(self.typed.fact_offsets());
+        }
+        self.finish_closure_collection();
+        self.check_named_opaque_definitions()?;
+        self.opaque_readiness = None;
+        self.body_regions.annotations = None;
+        if !self.inspect_traits {
+            self.check_discriminant_bodies(&mut scratch)?;
+        }
+        self.release_constant_value_scratch();
+        self.validate_transmute_sizes()?;
+        if self.for_lowir {
+            self.complete_text_patterns()?;
+        }
+        self.complete_constants()?;
+        if self.for_regions {
+            self.complete_promotions();
+        }
+        self.complete_text_patterns()?;
+        self.typed
+            .patterns
+            .classify(0, &self.typed.types, &self.typed.aggregates);
+        self.check_coverage()?;
+        if self.for_regions && !self.inspect_semantics && !self.for_patterns {
+            self.typed.close_opaque_captures(self.graph)?;
+        }
+        // Instance discovery can build ordinary bodies to select cleanup
+        // recipes. The CFG builder uses indexed pattern sites in that path.
+        // Pattern inspection writes match records in selection order.
+        self.typed.patterns.sort_sites(!self.for_patterns);
+        let mut opaque_storage = super::super::instances::OpaqueStorage::default();
+        if self.for_bodies && !self.type_table {
+            if self.for_lowir && self.typed.await_variants.is_some() {
+                opaque_storage.prepare_projected_futures(self)?;
+            }
+            self.typed
+                .prepare_generator_frames(self.graph, self.for_lowir)?;
+        }
+        if self.for_lowir && self.typed.inline_constants.is_some() {
+            self.typed
+                .check_inline_regions(self.graph, self.inspect_constants)?;
+        }
+        if let Some(library) = self.library.filter(|library| library.publish_metadata) {
+            self.typed
+                .plan_metadata(self.graph, library, self.attributes.as_ref())?;
+            self.prepare_metadata_object_interfaces()?;
+        }
+        if self.for_lowir
+            && !self.inspect_constants
+            && !self.type_table
+            && (!self.typed.templates.is_empty()
+                || self.typed.traits.constants.is_some()
+                || self.typed.has_direct_source_call
+                || self.typed.has_object_conversions
+                || self.executable_start().is_some()
+                || self.typed.types.has_object_types()
+                    && (self.typed.types.portable_objects
+                        || self.graph.call_traits.is_some()
+                        || !self.typed.aggregates.destructors.is_empty()))
+        {
+            self.typed.template_type_count = self.typed.types.shapes.len();
+            let main = (!self.graph.modules.no_main)
+                .then(|| self.graph.main_binding())
+                .flatten();
+            let entries = self
+                .library
+                .map(|library| library.entries(main, &self.typed));
+            let mut entries = entries.unwrap_or_else(|| main.into_iter().collect());
+            entries.extend(self.graph.global_assembly.iter().map(|&(def, _)| def));
+            let statics = self
+                .library
+                .map(|library| library.static_entries(self.graph, &self.typed));
+            let instances = self.select_instances(
+                &entries,
+                statics.as_deref().unwrap_or_default(),
+                opaque_storage,
+            );
+            self.typed.instances = Some(instances);
+        }
+        self.typed.traits.release_candidate_arguments();
+        if self.for_bodies && !self.type_table {
+            return Ok(());
+        }
+        self.typed
+            .links
+            .sort_unstable_by_key(|fact| site_key(fact.0));
+        self.typed
+            .operations
+            .sort_unstable_by_key(|fact| site_key(fact.0));
+        self.typed.adjustments.sort_by_key(|fact| site_key(fact.0));
+        self.typed
+            .scalars
+            .sort_unstable_by_key(|fact| site_key(fact.site));
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn type_function_body(
+        &mut self,
+        index: usize,
+        f: Function,
+        scratch: &mut BodyScratch,
+        use_start: usize,
+        const_query: bool,
+    ) -> Result<()> {
+        if self
+            .graph
+            .global_assembly
+            .binary_search_by_key(&f.def, |&(def, _)| def)
+            .is_ok()
+        {
+            return self.type_global_assembly(f, scratch);
+        }
+        let Shape::Function {
+            binders,
+            result,
+            unsafe_,
+            abi,
+            ..
+        } = self.typed.types.get(f.signature)
+        else {
+            unreachable!()
+        };
+        let binder = self.body_binders.remove(&f.body);
+        let module = Body::owner_module(self, f.def);
+        scratch.retain_template = self.typed.templates.contains_key(&f.def);
+        let mut body = Body::new(self, scratch, f.body, module, Some(result.into()), binder);
+        body.propagates_unwind = abi.permits_unwind() && body.checker.graph.source_options.unwind;
+        body.const_query = const_query;
+        body.const_function = (body.checker.graph.has_source_sysroot()
+            || !body.checker.graph.source_intrinsics.is_empty())
+            && body
+                .checker
+                .typed
+                .can_eval_function(body.checker.graph, f.def, f.source);
+        body.scratch.closure_parent = body.scratch.retain_template.then_some(f.def);
+        body.scratch.closure_contract_owner = Some(f.def);
+        if !body.checker.typed.target_features(f.def).is_empty() {
+            body.scratch.target_feature_owner = Some(f.def);
+        }
+        body.universal_slots = body
+            .checker
+            .typed
+            .contracts
+            .body_universals
+            .get(&f.def)
+            .copied()
+            .unwrap_or(binders);
+        if unsafe_ && !body.checker.typed.target_features(f.def).implicit_safety() {
+            if body.checker.for_lowir || body.checker.type_table {
+                body.unsafe_context = UnsafeContext::Function;
+            } else if body.rust_associated_callable(f.def) {
+                body.unsafe_context = UnsafeContext::Block;
+            }
+        }
+        if body.checker.inspect_generics {
+            body.retain_family_result_regions(f, result, binders, use_start);
+        }
+        if body.checker.inspect_semantics {
+            body.inherent_owner = body.checker.inherent.methods.get(&f.def).copied();
+        }
+        body.start_function_assumptions(f, binders)?;
+        body.retain_signature_projection_assumptions(f)?;
+        body.check_privacy(f.source, f.signature)?;
+        for index in f.parameters.0..f.parameters.1 {
+            let parameter = body.checker.typed.parameters[index as usize];
+            let pattern = f.body.child(parameter.source);
+            if !body.direct_pattern(pattern) {
+                body.select_binding(pattern, parameter.ty.into(), false, None)?;
+            } else if body.checker.for_lowir
+                && let Some(def) = parameter.def
+            {
+                body.scratch.locals.insert(def, parameter.ty.into());
+            }
+        }
+        let generated = body.async_function_output(f.def, result);
+        let (expected, native_result) = if let Some(output) = generated {
+            body.suspension = resumable::Suspension::AsyncFunction;
+            body.return_type = Some(output.into());
+            (output.into(), body.checker.type_table.then_some(output))
+        } else {
+            body.check_body_result(f, result)?
+        };
+        let value = body.expect(f.body, expected, f.body, true)?;
+        if generated.is_some() && !body.checker.type_table {
+            body.checker.require_poll_contract(f.source)?;
+        }
+        body.retain_mutable_family_return(f.def, value.term, expected);
+        body.finish()?;
+        body.retain_source_resume_body_regions(f);
+        if !self.inspect_generics
+            && let Some(result) = self
+                .typed
+                .opaque_returns
+                .as_ref()
+                .and_then(|returns| returns.body_result(f.def))
+                .or(native_result)
+        {
+            let Shape::Function {
+                parameters,
+                unsafe_,
+                abi,
+                variadic,
+                ..
+            } = self.typed.types.get(f.signature)
+            else {
+                unreachable!()
+            };
+            self.typed.functions[index].signature = self.typed.types.intern(Shape::Function {
+                binders,
+                parameters,
+                result,
+                unsafe_,
+                abi,
+                variadic,
+            });
+        }
+        if let Some(output) = generated {
+            self.finish_async_function(f, result, output);
+            if self.typed.templates.contains_key(&f.def) && self.typed.types.has_parameters(output)
+            {
+                scratch.template_types.push(output);
+            }
+        }
+        self.prepare_applications()?;
+        if let Some(template) = self.typed.templates.get_mut(&f.def) {
+            scratch.template_types.sort_unstable_by_key(|ty| ty.index());
+            scratch.template_types.dedup();
+            template.types.extend_from_slice(&scratch.template_types);
+            scratch.template_types.clear();
+            scratch.retain_template = false;
+        }
+        Ok(())
+    }
+
+    fn check_discriminant_bodies(&mut self, scratch: &mut BodyScratch) -> Result<()> {
+        for index in 0..self.typed.aggregates.nominals.len() {
+            let nominal = &self.typed.aggregates.nominals[index];
+            let Shape::Aggregate(def, _, _, _) = self.typed.types.get(nominal.ty) else {
+                unreachable!()
+            };
+            let module = Body::owner_module(self, def);
+            let ty = Primitive::Integer(nominal.repr.integer.unwrap_or(IntType::Isize)).ty();
+            for index in nominal.variants.clone() {
+                let variant = &self.typed.aggregates.variants[index as usize];
+                let Some(expression) = variant.expression else {
+                    continue;
+                };
+                let expression = variant.source.child(expression);
+                let offsets = self.typed.fact_offsets();
+                if !self.replay_discriminant(index) {
+                    let mut body = Body::new(self, scratch, expression, module, None, None);
+                    body.in_discriminant = true;
+                    body.expect(expression, ty.into(), expression, true)?;
+                    body.finish()?;
+                }
+                self.prepare_applications()?;
+                self.const_facts
+                    .record_discriminant(index, offsets, &self.typed);
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn type_const_query(
+        &mut self,
+        scratch: &mut BodyScratch,
+        source: Site,
+        ty: TypeId,
+        module: ModuleId,
+        (initializer, legacy_argument): (Option<DefId>, bool),
+    ) -> Result<bool> {
+        let owner = initializer.and_then(|def| self.typed.traits.constant_environment(def));
+        let arity = initializer
+            .and_then(|def| self.typed.contracts.arities.get(&def).copied())
+            .unwrap_or(0);
+        let binder = self.body_binders.get(&source).cloned();
+        let mut body = Body::new(self, scratch, source, module, None, binder);
+        body.const_query = true;
+        body.legacy_const_argument = legacy_argument;
+        body.initializer = initializer;
+        if let Some(owner) = owner {
+            body.start_trait_assumptions(owner, arity)?;
+        }
+        body.expect(source, ty.into(), source, true)?;
+        body.finish()?;
+        let checked_body = body.const_argument_body;
+        self.prepare_applications()?;
+        Ok(checked_body)
+    }
+}

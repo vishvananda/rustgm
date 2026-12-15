@@ -1,0 +1,1082 @@
+use super::*;
+
+enum ProjectionDeduction<'a> {
+    Equality,
+    Parameter,
+    Preview,
+    BeforeCallableMatch(&'a mut Vec<DeferredProjection>),
+    AfterCallableMatch,
+}
+
+impl TraitProof {
+    pub(super) fn infer_open_condition_equation(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        [left, right]: [TypeId; 2],
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+    ) -> Result<()> {
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let result = (|| {
+            let mut projections = Vec::new();
+            let mut apply = |ty| {
+                substitute_condition_type(
+                    checker,
+                    source,
+                    terms,
+                    ty,
+                    (Some(owner), lifetimes, arguments),
+                    Some(&mut projections),
+                )
+            };
+            let (left, right) = (apply(left)?, apply(right)?);
+            Self::equate_previewed_results(
+                checker,
+                source,
+                terms,
+                assumptions,
+                (left, right),
+                projections,
+            )
+        })();
+        let retain = matches!(result, Ok(true));
+        terms.resolve_checkpoint(checkpoint, retain);
+        if !retain && revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        // The ordinary condition check proves the selected parents and
+        // retains their region obligations once inference has completed.
+        result.map(|_| ())
+    }
+
+    pub(in crate::names::types) fn infer_open_object_equation(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        subject: Term,
+        (member, inputs, right): (DefId, store::ObjectInputs, TypeId),
+    ) -> Result<()> {
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let left = terms.variable(Class::Any);
+        let request = DeferredProjection {
+            member,
+            original: checker.typed.definitions[member.index()].unwrap(),
+            depth: 0,
+            subject,
+            regions: inputs.lifetimes,
+            arguments: checker.typed.types.arguments.get(inputs.arguments).to_vec(),
+            result: left,
+            family: None,
+        };
+        let result = Self::equate_previewed_results(
+            checker,
+            source,
+            terms,
+            assumptions,
+            (left, right.into()),
+            vec![request],
+        );
+        let retain = matches!(result, Ok(true));
+        terms.resolve_checkpoint(checkpoint, retain);
+        if !retain && revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        result.map(|_| ())
+    }
+
+    fn equate_previewed_results(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        (left, right): (Term, Term),
+        projections: Vec<DeferredProjection>,
+    ) -> Result<bool> {
+        let complete = projections::LocalProjections::preview_projection_shapes(
+            (&mut Self::default(), false),
+            checker,
+            (source, 0),
+            terms,
+            Some(assumptions),
+            projections,
+        )?;
+        if !complete {
+            return Ok(false);
+        }
+        let mut operands = [left, right];
+        for operand in &mut operands {
+            if let Some(ty) = terms.find_root(*operand).concrete()
+                && checker.typed.types.contains_projection(ty)
+            {
+                // Apply caller equalities before a preview can bind an open
+                // argument to a reducible associated type.
+                let mut root = [ty];
+                assumptions.normalize_equations(checker, source, &mut root, 0)?;
+                *operand = root[0].into();
+            }
+        }
+        let [left, right] = operands;
+        match terms.relate(
+            &checker.typed.types,
+            left,
+            right,
+            Relation::TraitEqual,
+            true,
+        ) {
+            Ok(()) => Ok(true),
+            Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+            Err(_) => Ok(false),
+        }
+    }
+
+    pub(super) fn instantiate_partial_premise(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        required: Application,
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+    ) -> Result<(Goal, Option<bool>)> {
+        let mut projections = Vec::new();
+        let goal = instantiate_with_projections(
+            checker,
+            source,
+            terms,
+            required,
+            Some(owner),
+            (lifetimes, arguments),
+            (None, Some(&mut projections)),
+        )?;
+        let status = self.complete_deduction_projections(
+            checker,
+            source,
+            terms,
+            assumptions,
+            &mut projections,
+            ProjectionDeduction::Equality,
+        )?;
+        Ok((goal, status))
+    }
+
+    pub(in crate::names::types::declarations) fn legacy_receiver_target(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        (written, subject): (TypeId, TypeId),
+        (terms, assumptions, regions): (&mut Terms, &Assumptions, &mut regions::Proof),
+        mut views: Option<&mut super::super::ReceiverCandidateViews>,
+    ) -> Result<Option<TypeId>> {
+        use crate::names::source_bindings::Role;
+        let (Some(legacy), Some(deref), Some(member)) = (
+            checker.graph.role(Role::LegacyReceiver),
+            checker.graph.role(Role::Deref),
+            checker.graph.role(Role::DerefTarget),
+        ) else {
+            return Ok(None);
+        };
+        let application = |definition| Application {
+            definition,
+            subject,
+            lifetimes: List::EMPTY,
+            arguments: List::EMPTY,
+        };
+        let open = written != subject;
+        if let Some(views) = views.as_deref_mut().filter(|_| open) {
+            views.retain(checker, legacy, subject, regions.declaration_witness_base());
+        }
+        if self
+            .check_declaration_application(
+                checker,
+                source,
+                terms,
+                assumptions,
+                application(legacy),
+                regions,
+                open,
+            )?
+            .is_none()
+        {
+            return Ok(None);
+        }
+        let goal = application(deref);
+        if let Some(views) = views.as_deref_mut().filter(|_| open) {
+            views.retain(checker, deref, subject, regions.declaration_witness_base());
+        }
+        let Some(evidence) = self.check_declaration_application(
+            checker,
+            source,
+            terms,
+            assumptions,
+            goal,
+            regions,
+            open,
+        )?
+        else {
+            return Ok(None);
+        };
+        let evidence = if open {
+            let types = &mut checker.typed.types;
+            for receiver in [written, subject] {
+                types.intern(Shape::Projection(
+                    member,
+                    receiver,
+                    List::EMPTY,
+                    List::EMPTY,
+                ));
+            }
+            if let Evidence::Implemented {
+                implementation,
+                arguments,
+                lifetimes,
+            } = evidence
+                && lifetimes != List::EMPTY
+            {
+                let base = regions.declaration_witness_base();
+                if let Some(views) = views {
+                    views.retain(checker, deref, subject, base);
+                }
+                // Apply the selected Target under local lifetime witnesses.
+                // Reuse the selected implementation and its type arguments.
+                let applied: Vec<_> = checker
+                    .typed
+                    .types
+                    .region_lists
+                    .get(lifetimes)
+                    .iter()
+                    .copied()
+                    .map(|lifetime| {
+                        regions.alias_declaration_region(&checker.typed, source, lifetime)
+                    })
+                    .collect();
+                let lifetimes = checker.typed.types.region_lists.intern(&applied);
+                // Publish the declaration's receiver view before applying
+                // the selected type arguments to its associated result.
+                regions::substitute::Substituter::default().apply(
+                    &mut checker.typed.types,
+                    implementation.application.subject,
+                    0,
+                    &regions::substitute::Substitution {
+                        arguments: &applied,
+                        captures: &[],
+                        remove_binder: false,
+                    },
+                );
+                Evidence::Implemented {
+                    implementation,
+                    arguments,
+                    lifetimes,
+                }
+            } else {
+                evidence
+            }
+        } else {
+            evidence
+        };
+        let target =
+            Self::legacy_receiver_result(checker, source, assumptions, member, goal, evidence)?;
+        self.normalize_receiver_target(checker, source, target, (terms, assumptions, regions))
+    }
+
+    fn normalize_receiver_target(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        mut target: Option<TypeId>,
+        (terms, assumptions, regions): (&mut Terms, &Assumptions, &mut regions::Proof),
+    ) -> Result<Option<TypeId>> {
+        // A forwarding Deref impl can name its pointer's associated
+        // Target. Follow that equation in the same declaration scope.
+        for _ in 0..128 {
+            let Some(ty) = target else { return Ok(None) };
+            if !matches!(checker.typed.types.get(ty), Shape::Projection(..)) {
+                return Ok(target);
+            }
+            let (member, parent) = checker.projection_goal(ty);
+            let Some(evidence) =
+                self.check_application(checker, source, terms, assumptions, parent, regions)?
+            else {
+                return Ok(None);
+            };
+            target = Self::legacy_receiver_result(
+                checker,
+                source,
+                assumptions,
+                member,
+                parent,
+                evidence,
+            )?;
+            if target == Some(ty) {
+                return Ok(None);
+            }
+        }
+        Ok(None)
+    }
+
+    pub(in crate::names::types::declarations) fn legacy_receiver_result(
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        member: DefId,
+        goal: Application,
+        evidence: Evidence,
+    ) -> Result<Option<TypeId>> {
+        if let Evidence::Implemented { implementation, .. } = evidence
+            && !checker.closed_trait(goal)
+            && !checker.final_associated_type(member, implementation.owner)
+        {
+            return Ok(None);
+        }
+        Self::result_from_evidence(checker, source, assumptions, member, evidence, None)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn projection_candidate_viable(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+        implementation: Implementation,
+    ) -> Result<bool> {
+        let outcome = self.try_candidate(
+            checker,
+            source,
+            terms,
+            assumptions,
+            goal,
+            Candidate::Implementation(implementation),
+            false,
+        )?;
+        Ok(!matches!(outcome, Outcome::Missing))
+    }
+
+    pub(super) fn infer_associated_lifetimes(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        arguments: &[Argument],
+        lifetimes: &mut [Option<Region>],
+    ) -> Result<()> {
+        let select = checker.graph.has_source_sysroot();
+        if !select && !(assumptions.source_body && assumptions.has_equations()) {
+            return Ok(());
+        }
+        // An associated reference can determine a lifetime absent from
+        // the inputs. The full premise still checks the pointee and the
+        // equality of the lifetimes in the caller's scope.
+        for index in 0..checker.owner_predicates(owner).len() {
+            let (_, Predicate::ProjectionEq(left, right)) = checker.owner_predicates(owner)[index]
+            else {
+                continue;
+            };
+            let types = &checker.typed.types;
+            let Shape::Reference(mutable, Region::Bound { depth: 0, index }, _) = types.get(right)
+            else {
+                continue;
+            };
+            let Some(slot @ None) = lifetimes.get_mut(index as usize) else {
+                continue;
+            };
+            let Shape::Projection(member, subject, List::EMPTY, List::EMPTY) = types.get(left)
+            else {
+                continue;
+            };
+            let Shape::Parameter(parameter, _) = types.get(subject) else {
+                continue;
+            };
+            let Some(Argument::Type(subject)) =
+                checker.generics.argument(owner, arguments, parameter)
+            else {
+                continue;
+            };
+            let Some(subject) = terms
+                .finish_known(&mut checker.typed.types, subject)
+                .map_err(|failure| checker.error(source, failure.message()))?
+            else {
+                continue;
+            };
+            let types = &mut checker.typed.types;
+            let left = types.intern(Shape::Projection(member, subject, List::EMPTY, List::EMPTY));
+            let result = match assumptions.equation_result(types, left) {
+                Some(result) => Some(result),
+                None if select => self.probe_lifetime_result(checker, source, assumptions, left)?,
+                None => None,
+            };
+            if let Some(result) = result
+                && let Shape::Reference(actual, region, _) = checker.typed.types.get(result)
+                && mutable == actual
+            {
+                *slot = Some(region);
+            }
+        }
+        Ok(())
+    }
+
+    fn probe_lifetime_result(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        projection: TypeId,
+    ) -> Result<Option<TypeId>> {
+        let requirements = self.requirements.len();
+        let equalities = self.equalities.len();
+        let conditions = self.checkpoint_conditions();
+        let mode = self.witness_mode;
+        if conditions.is_some() {
+            self.suspend_condition_capture();
+        }
+        let result = self.select_constraint_result(
+            checker,
+            source,
+            assumptions,
+            projection,
+            (0, constraints::Normalization::RequiredProjection),
+        );
+        self.requirements.truncate(requirements);
+        self.equalities.truncate(equalities);
+        self.finish_condition_candidate(conditions, false);
+        self.restore_witnesses(None);
+        self.witness_mode = mode;
+        result
+    }
+
+    pub(in crate::names::types) fn infer_associated_parameters(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        lifetimes: &[Region],
+        arguments: &[Argument],
+        proved: &mut Vec<u32>,
+    ) -> Result<Option<bool>> {
+        self.deduce_associated_parameters(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            lifetimes,
+            arguments,
+            Some(proved),
+        )
+        .map(Conditions::status)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn preview_associated_parameters(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        lifetimes: &[Region],
+        arguments: &[Argument],
+    ) -> Result<Option<bool>> {
+        self.deduce_associated_parameters(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            lifetimes,
+            arguments,
+            None,
+        )
+        .map(Conditions::status)
+    }
+
+    pub(super) fn deduce_associated_parameters(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        lifetimes: &[Region],
+        arguments: &[Argument],
+        mut proved: Option<&mut Vec<u32>>,
+    ) -> Result<Conditions> {
+        let Some(count) = checker
+            .typed
+            .traits
+            .inferred_impl_parameters
+            .as_ref()
+            .and_then(|plans| plans.get(&owner))
+            .map(|plan| plan.len())
+        else {
+            return Ok(Conditions::Complete);
+        };
+        let mut projections = Vec::new();
+        let mut binders = None;
+        for entry in 0..count {
+            let index = checker
+                .typed
+                .traits
+                .inferred_impl_parameters
+                .as_ref()
+                .unwrap()[&owner][entry];
+            let mut env = (Some(owner), lifetimes, arguments);
+            let written = checker.owner_predicates(owner)[index as usize].1;
+            let predicate = match written {
+                Predicate::ForAll(id) => {
+                    let clause = checker.typed.quantified(id);
+                    env.1 = &[];
+                    // A fixed instance supplies a candidate output for inference.
+                    // The original predicate still has to hold for every input.
+                    clause.static_instance(
+                        &mut checker.typed.types,
+                        binders.get_or_insert_with(Default::default),
+                        lifetimes,
+                    )
+                }
+                predicate => predicate,
+            };
+            let Predicate::ProjectionEq(left, right) = predicate else {
+                let Predicate::Trait(callable) = predicate else {
+                    unreachable!()
+                };
+                let quantified = matches!(written, Predicate::ForAll(_));
+                let outcome = self.infer_callable_output(
+                    checker,
+                    source,
+                    terms,
+                    assumptions,
+                    (callable, env, quantified),
+                    &mut projections,
+                )?;
+                if !matches!(outcome, Conditions::Complete) {
+                    return Ok(outcome);
+                }
+                if !quantified && let Some(proved) = &mut proved {
+                    proved.push(index);
+                }
+                continue;
+            };
+            let left = substitute_condition_type(
+                checker,
+                source,
+                terms,
+                left,
+                env,
+                Some(&mut projections),
+            )?;
+            if checker.graph.has_source_sysroot()
+                && !checker.inspect_traits
+                && !checker.typed.types.contains_projection(right)
+                && let Some(output) =
+                    Self::early_callable_result(checker, source, terms, left, projections.last())?
+            {
+                let right = substitute_condition_type(checker, source, terms, right, env, None)?;
+                match terms.relate(
+                    &checker.typed.types,
+                    output,
+                    right,
+                    Relation::TraitEqual,
+                    true,
+                ) {
+                    Ok(()) => {}
+                    Err(Failure::Budget) => {
+                        return Err(checker.error(source, Failure::Budget.message()));
+                    }
+                    Err(Failure::Unresolved) => return Ok(Conditions::Pending),
+                    Err(_) => return Ok(Conditions::Rejected(None)),
+                }
+            }
+            let status = self.complete_deduction_projections(
+                checker,
+                source,
+                terms,
+                assumptions,
+                &mut projections,
+                if proved.is_none() {
+                    ProjectionDeduction::Preview
+                } else {
+                    ProjectionDeduction::Parameter
+                },
+            )?;
+            if status != Some(true) {
+                return Ok(Conditions::from_status(status));
+            }
+            let known = terms
+                .finish_known(&mut checker.typed.types, left)
+                .map_err(|failure| checker.error(source, failure.message()))?;
+            let left = match known {
+                Some(ty) => self
+                    .normalize_constraint_type(checker, source, assumptions, ty)?
+                    .into(),
+                None if has_previewable_result(&checker.typed.types, terms, left) => left,
+                None => return Ok(Conditions::Pending),
+            };
+            let written_result = right;
+            let right = substitute_condition_type(
+                checker,
+                source,
+                terms,
+                right,
+                env,
+                Some(&mut projections),
+            )?;
+            projections.clear();
+            let right = if !checker.typed.types.contains_projection(written_result)
+                && let Some(actual) = terms.find_root(right).concrete()
+                && checker.typed.types.contains_projection(actual)
+            {
+                // A result argument fixed by the caller can itself be a
+                // projection. Check its value without inferring its inputs.
+                self.normalize_constraint_type(checker, source, assumptions, actual)?
+                    .into()
+            } else {
+                right
+            };
+            // Written result-side projections still owe the complete
+            // equality after the inferred arguments have settled.
+            match terms.relate(
+                &checker.typed.types,
+                left,
+                right,
+                Relation::TraitEqual,
+                true,
+            ) {
+                Ok(()) => {}
+                Err(Failure::Budget) => {
+                    return Err(checker.error(source, Failure::Budget.message()));
+                }
+                Err(Failure::Unresolved) => return Ok(Conditions::Pending),
+                Err(_) => return Ok(Conditions::Rejected(None)),
+            }
+        }
+        Ok(Conditions::Complete)
+    }
+
+    fn early_callable_result(
+        checker: &Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        result: Term,
+        projection: Option<&DeferredProjection>,
+    ) -> Result<Option<Term>> {
+        use crate::names::source_bindings::Role;
+
+        let Some(projection) = projection.filter(|projection| {
+            projection.result == result
+                && projection.depth == 0
+                && projection.family.is_none()
+                && projection.regions == List::EMPTY
+                && checker.graph.role(Role::FnOnceOutput) == Some(projection.member)
+        }) else {
+            return Ok(None);
+        };
+        let types = &checker.typed.types;
+        let Some(Shape::Closure(_, signature, ..) | Shape::Item(_, signature, ..)) =
+            terms.shape(types, terms.find_root(projection.subject))
+        else {
+            return Ok(None);
+        };
+        let Some(Shape::Function { result, .. }) = terms.shape(types, terms.find_root(signature))
+        else {
+            return Ok(None);
+        };
+        if terms.find_root(result).concrete().is_some() {
+            return Ok(None);
+        }
+        // A caller can constrain a result that is independent of the
+        // callable's bound inputs, even when those inputs are quantified.
+        // The full FnOnce proof checks the binder and all its premises.
+        let captures_binder = terms
+            .has_free_bound_regions(types, result)
+            .map_err(|failure| checker.error(source, failure.message()))?;
+        Ok((!captures_binder).then_some(result))
+    }
+
+    fn infer_callable_output(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        (application, env, quantified): (
+            Application,
+            (Option<DefId>, &[Region], &[Argument]),
+            bool,
+        ),
+        projections: &mut Vec<DeferredProjection>,
+    ) -> Result<Conditions> {
+        let [Argument::Type(signature)] = checker.typed.types.arguments.get(application.arguments)
+        else {
+            unreachable!();
+        };
+        let signature = substitute_condition_type(
+            checker,
+            source,
+            terms,
+            signature.concrete().unwrap(),
+            env,
+            Some(projections),
+        )?;
+        let subject = substitute_condition_type(
+            checker,
+            source,
+            terms,
+            application.subject,
+            env,
+            Some(projections),
+        )?;
+        let mut waiting = Vec::new();
+        let status = self.complete_deduction_projections(
+            checker,
+            source,
+            terms,
+            assumptions,
+            projections,
+            ProjectionDeduction::BeforeCallableMatch(&mut waiting),
+        )?;
+        if status != Some(true) {
+            return Ok(Conditions::from_status(status));
+        }
+        let signature = terms.root(signature);
+        let Some(Shape::Function {
+            binders,
+            parameters,
+            ..
+        }) = terms.shape(&checker.typed.types, signature)
+        else {
+            unreachable!();
+        };
+        let graph = checker.graph;
+        let types = &mut checker.typed.types;
+        for index in 0..terms.list_len(types, signature, parameters) {
+            let input = terms.list_child(types, signature, parameters, index);
+            if terms
+                .finish_known(types, input)
+                .map_err(|failure| graph.type_diagnostic(source, failure.message()))?
+                .is_none()
+            {
+                return Ok(Conditions::Pending);
+            }
+        }
+        let goal = Goal {
+            definition: application.definition,
+            subject,
+            lifetimes: List::EMPTY,
+            arguments: vec![Argument::Type(signature)],
+            assumption_only: false,
+            origin: None,
+        };
+        // Match the checked input types before using the output. A function
+        // item may still have parameters that those input types can settle.
+        // Its declaration's own obligations stay with the item use.
+        let prior_mismatch = std::mem::take(&mut self.callable_lifetime_mismatch);
+        let status = self.check_premise(checker, source, terms, assumptions, &goal)?;
+        let lifetime = self.callable_lifetime_mismatch;
+        self.callable_lifetime_mismatch |= prior_mismatch;
+        if (quantified || binders != 0)
+            && status.is_none()
+            && let Some(Shape::Closure(closure, ..)) =
+                terms.shape(&checker.typed.types, terms.find_root(subject))
+        {
+            return Ok(Conditions::RejectedClosure { closure, lifetime });
+        }
+        if status != Some(true) || waiting.is_empty() {
+            return Ok(Conditions::from_status(status));
+        }
+        // Matching the callable can determine a parameter in a direct
+        // output position. Its other occurrences under projections still
+        // owe the selection and equality checks.
+        self.complete_deduction_projections(
+            checker,
+            source,
+            terms,
+            assumptions,
+            &mut waiting,
+            ProjectionDeduction::AfterCallableMatch,
+        )
+        .map(Conditions::from_status)
+    }
+
+    fn complete_deduction_projections(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        projections: &mut Vec<DeferredProjection>,
+        mut deduction: ProjectionDeduction<'_>,
+    ) -> Result<Option<bool>> {
+        let mut substitute = regions::substitute::Substituter::default();
+        for request in projections.drain(..) {
+            let goal = Goal {
+                definition: checker.typed.types.declaring_trait(request.member),
+                subject: request.subject,
+                lifetimes: request.regions,
+                arguments: request.arguments,
+                assumption_only: false,
+                origin: None,
+            };
+            let Some(application) = goal
+                .resolve(&mut checker.typed.types, terms)
+                .map_err(|failure| checker.error(source, failure.message()))?
+            else {
+                if matches!(deduction, ProjectionDeduction::Preview)
+                    && request.depth == 0
+                    && request.family.is_none()
+                    && request.regions == List::EMPTY
+                    && checker
+                        .graph
+                        .role(crate::names::source_bindings::Role::FnOnceOutput)
+                        == Some(request.member)
+                    && let [Argument::Type(inputs)] = goal.arguments.as_slice()
+                    && let Some(output) = self.preview_call_output(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        goal.subject,
+                        *inputs,
+                    )?
+                {
+                    match terms.relate(
+                        &checker.typed.types,
+                        request.result,
+                        output,
+                        Relation::TraitEqual,
+                        true,
+                    ) {
+                        Ok(()) => continue,
+                        Err(Failure::Budget) => {
+                            return Err(checker.error(source, Failure::Budget.message()));
+                        }
+                        Err(Failure::Unresolved) => return Ok(Some(false)),
+                        Err(_) => return Ok(None),
+                    }
+                }
+                if let ProjectionDeduction::BeforeCallableMatch(waiting) = &mut deduction {
+                    waiting.push(DeferredProjection {
+                        arguments: goal.arguments,
+                        ..request
+                    });
+                    continue;
+                }
+                if matches!(
+                    deduction,
+                    ProjectionDeduction::Parameter | ProjectionDeduction::Preview
+                ) && checker.for_lowir
+                    && !checker.inspect_traits
+                    && projections::LocalProjections::preview_projection_shapes(
+                        (&mut Self::default(), false),
+                        checker,
+                        (source, request.depth),
+                        terms,
+                        Some(assumptions),
+                        vec![DeferredProjection {
+                            arguments: goal.arguments,
+                            ..request
+                        }],
+                    )?
+                {
+                    continue;
+                }
+                return Ok(Some(false));
+            };
+            let family = if let Some(family) = request.family.as_deref() {
+                let Some(family) = family
+                    .resolve(&mut checker.typed.types, terms)
+                    .map_err(|failure| checker.error(source, failure.message()))?
+                else {
+                    if let ProjectionDeduction::BeforeCallableMatch(waiting) = &mut deduction {
+                        waiting.push(DeferredProjection {
+                            arguments: goal.arguments,
+                            ..request
+                        });
+                        continue;
+                    }
+                    return Ok(Some(false));
+                };
+                Some(family)
+            } else {
+                None
+            };
+            let applied_family =
+                family.map(|family| checker.family_projection(request.member, application, family));
+            let nested = request.depth != 0
+                && applied_family.map_or_else(
+                    || application.has_regions(&checker.typed.types),
+                    |ty| checker.typed.types.has_regions(ty),
+                );
+            let outer = if !nested {
+                Some(application)
+            } else if family.is_some() {
+                // Preserve the application in the callable binder. A later
+                // scoped proof owns any captures on the family inputs.
+                None
+            } else if !matches!(
+                deduction,
+                ProjectionDeduction::Equality
+                    | ProjectionDeduction::Parameter
+                    | ProjectionDeduction::Preview
+            ) {
+                super::super::super::generics::rebase_callable_goal(
+                    &mut checker.typed.types,
+                    &mut substitute,
+                    application,
+                    request.depth,
+                )
+            } else {
+                None
+            };
+            let ty = if let Some(outer) = outer {
+                let output = if checker.async_closure_projection(request.member, outer) {
+                    self.async_closure_result(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        request.member,
+                        outer,
+                        family.map_or(List::EMPTY, |family| family.0),
+                    )?
+                } else if checker.source_builtin_output(request.member, outer.subject) {
+                    // Callable proof also supplies the output for this
+                    // concrete closure, item, or function pointer.
+                    self.project_call_output(checker, source, terms, assumptions, outer)?
+                } else {
+                    let outcome = if outer == application {
+                        self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?
+                    } else {
+                        let goal = Goal::from_application(&checker.typed.types, outer);
+                        self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?
+                    };
+                    let evidence = match outcome {
+                        Outcome::Proven(evidence) => evidence,
+                        Outcome::Missing => return Ok(None),
+                        Outcome::Partial | Outcome::Deferred => return Ok(Some(false)),
+                    };
+                    Self::result_from_evidence(
+                        checker,
+                        source,
+                        assumptions,
+                        request.member,
+                        evidence,
+                        family,
+                    )?
+                };
+                let Some(ty) = output else {
+                    return Ok(None);
+                };
+                if nested {
+                    substitute.reset();
+                    substitute.rewrite(&mut checker.typed.types, ty, 0, &|region, inner| {
+                        match region {
+                            Region::Bound { depth, .. } if depth >= inner => {
+                                regions::substitute::shift(region, request.depth)
+                            }
+                            _ => region,
+                        }
+                    })
+                } else {
+                    ty
+                }
+            } else {
+                applied_family.unwrap_or_else(|| {
+                    checker.typed.types.intern(Shape::Projection(
+                        request.member,
+                        application.subject,
+                        application.lifetimes,
+                        application.arguments,
+                    ))
+                })
+            };
+            match terms.relate(
+                &checker.typed.types,
+                request.result,
+                ty.into(),
+                Relation::TraitEqual,
+                true,
+            ) {
+                Ok(()) => self.equalities.extend(terms.region_pairs.iter().copied()),
+                Err(Failure::Budget) => {
+                    return Err(checker.error(source, Failure::Budget.message()));
+                }
+                Err(Failure::Unresolved) => return Ok(Some(false)),
+                Err(_) => return Ok(None),
+            }
+        }
+        Ok(Some(true))
+    }
+
+    pub(super) fn result_from_evidence(
+        checker: &mut Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        member: DefId,
+        evidence: Evidence,
+        family: Option<(List, List)>,
+    ) -> Result<Option<TypeId>> {
+        match evidence {
+            Evidence::Assumed(parent) => {
+                let projection = checker.family_projection(
+                    member,
+                    parent,
+                    family.unwrap_or((List::EMPTY, List::EMPTY)),
+                );
+                let result = assumptions.equation_result(&checker.typed.types, projection);
+                // Selection can use an exact opaque application's public
+                // bounds without adding them to the caller's assumptions.
+                let result = match result {
+                    Some(result) => result,
+                    None => assumptions
+                        .opaque_projection_equation(checker, source, projection, parent.subject, 0)?
+                        .unwrap_or(projection),
+                };
+                Ok(Some(result))
+            }
+            Evidence::Implemented {
+                implementation,
+                arguments,
+                lifetimes,
+            } => {
+                if let Some(family) = family {
+                    let inputs = checker
+                        .typed
+                        .types
+                        .arguments
+                        .with_family(List::EMPTY, family);
+                    return checker
+                        .instantiate_selected_family(
+                            source,
+                            member,
+                            (implementation.owner, arguments, lifetimes),
+                            inputs,
+                        )
+                        .map(Some);
+                }
+                checker
+                    .selected_associated_result(
+                        source,
+                        member,
+                        implementation.owner,
+                        arguments,
+                        lifetimes,
+                    )
+                    .map(Some)
+            }
+            Evidence::Builtin => Ok(None),
+            Evidence::BuiltinOperator(result) => Ok(Some(result)),
+            Evidence::BuiltinIterator { item, cursor } => {
+                Ok(checker.builtin_iteration_member(member, item, cursor))
+            }
+        }
+    }
+}

@@ -7,6 +7,15 @@
 //! parse order. Instructions and terminators share one buffer in text order,
 //! and each call or invocation appends its arguments to the operand pool
 //! after reading them. This module states exactly those records.
+use crate::lowir::{
+    boundary::{self, Classes},
+    program::{
+        Access, BlockId, BoundaryArgument, CallArguments, Exception, Function, Instruction,
+        Operand, Operation, Range, ResultId, SignatureId, Storage, Terminator,
+    },
+    validation,
+    vocabulary::{Binary, Convert, Predicate, Type as Scalar, Unary, Vector},
+};
 use crate::{
     Failure,
     literals::{self, Context},
@@ -33,15 +42,6 @@ use crate::{
         VECTOR_ROUNDPS, VECTOR_ROUNDSD, VECTOR_ROUNDSS, VECTOR_RSQRTPS, VECTOR_RSQRTSS, Value,
     },
     stater::{self, Stater},
-};
-use rustgm::lowir::{
-    boundary::{self, Classes},
-    program::{
-        Access, BlockId, BoundaryArgument, CallArguments, Exception, Function, Instruction,
-        Operand, Operation, Range, ResultId, SignatureId, Storage, Terminator,
-    },
-    validation,
-    vocabulary::{Binary, Convert, Predicate, Type as Scalar, Unary, Vector},
 };
 
 /// The construction vectors of one body, reused from function to function.
@@ -340,7 +340,7 @@ impl Body<'_, '_> {
     /// A literal, one pool entry per occurrence, as the reader reads it in `context`.
     fn pooled(
         &mut self,
-        literal: rustgm::lowir::program::Literal,
+        literal: crate::lowir::program::Literal,
         context: Context,
     ) -> Result<Value, Failure> {
         Ok(match literals::read(literal, context) {
@@ -525,7 +525,7 @@ impl Body<'_, '_> {
         }
         if op.shape().takes_immediate() {
             record.ops[2] = self.pooled(
-                rustgm::lowir::program::Literal::Integer(u128::from(immediate)),
+                crate::lowir::program::Literal::Integer(u128::from(immediate)),
                 Context::of(Scalar::I32),
             )?;
         }

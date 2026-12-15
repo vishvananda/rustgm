@@ -44,7 +44,7 @@ function @rg.19.i5(%p0 : ptr) -> u32 {
     %t2 = addr $s1
     copyobj 16x8 %t1, %t2
     %t3 = addr $s1
-    %t4 = call u32 @rg.closure.adapter.FnOnce.i6(%t3)
+    %t4 = call u32 @rg.closure.1(%t3)
     return u32 %t4
 }
 function @rg.20(%p0 : u32) -> u32 {
@@ -61,27 +61,19 @@ function @rg.20(%p0 : u32) -> u32 {
     call void @abort()
     unreachable
 }
-function @rg.closure.adapter.FnOnce.i6(%p0 : ptr) -> u32 {
+function @rg.closure.1(%p0 : ptr) -> u32 {
   slot $s0 : obj<16x8>
   block ^b0:
     %t0 = addr $s0
     copyobj 16x8 %p0, %t0
-    %t1 = addr $s0
-    %t2 = call u32 @rg.closure.1(%t1)
-    return u32 %t2
+    %t1 = load ptr $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load ptr %t3
+    %t5 = call u32 @rg.closure.0(%t1, %t4)
+    return u32 %t5
 }
 declare function @abort() -> void [return=noreturn]
-function @rg.closure.1(%p0 : ptr) -> u32 {
-  slot $s0 : ptr
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    %t1 = load ptr %t0
-    %t2 = index u8 %t0, 8
-    %t3 = load ptr %t2
-    %t4 = call u32 @rg.closure.0(%t1, %t3)
-    return u32 %t4
-}
 function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> u32 {
   slot $s0 : ptr
   slot $s1 : ptr
@@ -92,10 +84,10 @@ function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> u32 {
     %t1 = load ptr %t0
     %t2 = load u32 %t1
     %t3 = load ptr $s1
-    %t4 = call u32 @rg.18.i7(%t2, %t3)
+    %t4 = call u32 @rg.18.i6(%t2, %t3)
     return u32 %t4
 }
-function @rg.18.i7(%p0 : u32, %p1 : ptr) -> u32 {
+function @rg.18.i6(%p0 : u32, %p1 : ptr) -> u32 {
   slot $s0 : u32
   slot $s1 : ptr
   block ^b0:

@@ -5,12 +5,12 @@ function @observed_default() -> u8 {
 }
 function @observed_specialized() -> u8 {
   block ^b0:
-    %t0 = call u8 @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$3$d$41.i5()
+    %t0 = call u8 @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$3$d$41()
     return u8 %t0
 }
 function @observed_inherited_size() -> i64 {
   block ^b0:
-    %t0 = call i64 @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$2$d$39.i6()
+    %t0 = call i64 @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$2$d$39.i5()
     return i64 %t0
 }
 function @observed_inherited_type() -> u16 {
@@ -24,11 +24,8 @@ function @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$1
   block ^b0:
     return u8 1
 }
-function @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$3$d$41.i5() -> u8 [binding=internal] {
-  block ^b0:
-    return u8 2
-}
-function @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$2$d$39.i6() -> i64 [binding=internal] {
+declare function @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$3$d$41() -> u8
+function @rgc$4_62617365$24_7370656369616c697a6174696f6e5f7472616e73706f7274$b$2$d$39.i5() -> i64 [binding=internal] {
   block ^b0:
     return i64 2
 }

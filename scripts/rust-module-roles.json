@@ -1,14 +1,16 @@
 {
-  "dev/src/lex/token.rs": "interface",
-  "dev/src/literal/value.rs": "interface",
-  "dev/src/syntax/attribute.rs": "interface",
-  "dev/src/syntax/ast.rs": "model",
-  "dev/src/syntax/item.rs": "model",
-  "dev/src/resolve/model.rs": "model",
-  "dev/src/resolve/package.rs": "model",
-  "dev/src/expand/macros/model.rs": "model",
-  "dev/src/sema/model.rs": "model",
-  "dev/src/sema/patterns.rs": "model",
-  "dev/src/body/ir.rs": "model",
-  "dev/src/lowir/program.rs": "model"
+  "dev/src/lexer.rs": "interface",
+  "dev/src/literal/mod.rs": "interface",
+  "dev/src/source.rs": "interface",
+  "dev/src/attribute.rs": "interface",
+  "dev/src/token_tree.rs": "model",
+  "dev/src/syntax.rs": "model",
+  "dev/src/syntax/items.rs": "model",
+  "dev/src/names/definitions.rs": "model",
+  "dev/src/names/types/store.rs": "model",
+  "dev/src/names/types/ir.rs": "model",
+  "dev/src/names/types/ir/lowir/model.rs": "model",
+  "dev/src/backend.rs": "interface",
+  "dev/src/backend/assembly.rs": "interface",
+  "dev/backend-bridge/src/lowir/program.rs": "model"
 }

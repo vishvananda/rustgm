@@ -1,0 +1,336 @@
+use super::*;
+
+impl Body<'_, '_> {
+    pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {
+        if !self.checker.graph.has_source_sysroot() || expected.concrete().is_some() {
+            return Ok(());
+        }
+        let (Some(Shape::Reference(_, _, expected)), Some(Shape::Reference(_, _, actual))) =
+            (self.shape(expected).1, self.shape(actual).1)
+        else {
+            return Ok(());
+        };
+        if self.shape(expected).1.is_none()
+            && matches!(self.shape(actual).1, Some(Shape::Reference(..)))
+        {
+            // A known receiver can determine the argument through a bound.
+            // Resolve that input before a nested borrow supplies its shape.
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn settle_const_callable_argument(
+        &mut self,
+        expected: Term,
+        actual: Term,
+    ) -> Result<()> {
+        if (self.initializer.is_some()
+            || self.const_function
+            || self.const_query
+            || self.inline_parent.is_some())
+            && self.is_open_call_type_argument(expected)
+            && matches!(self.shape(actual).1, Some(Shape::Item(..)))
+        {
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn defer_object_argument(
+        &mut self,
+        argument: ArgumentCoercion,
+        defer_source: bool,
+    ) -> Result<bool> {
+        if self.scratch.terms.has_deferred_objects()
+            && let Some(Shape::Reference(_, _, target) | Shape::Pointer(_, target)) =
+                self.shape(argument.expected).1
+            && self.scratch.terms.is_deferred_object(target)
+        {
+            if let Some(Shape::Reference(_, _, from) | Shape::Pointer(_, from)) =
+                self.shape(argument.actual).1
+            {
+                self.scratch
+                    .terms
+                    .infer_object_match(&self.checker.typed.types, from, target)
+                    .map_err(|failure| self.checker.error(argument.site, failure.message()))?;
+            }
+            // Later operands can determine the target's arguments.
+            return Ok(true);
+        }
+        // An indexed operand can still be waiting on its associated result
+        // when the destination object is already known.
+        Ok(defer_source && self.object_argument_source_pending(argument)?)
+    }
+
+    pub(super) fn object_argument_source_pending(
+        &mut self,
+        argument: ArgumentCoercion,
+    ) -> Result<bool> {
+        if argument.actual.concrete().is_some()
+            || !self.checker.graph.has_source_sysroot()
+            || !self.checker.typed.types.has_object_types()
+            || !matches!(self.shape(argument.expected).1, Some(Shape::Reference(_, _, target))
+                if matches!(self.shape(target).1, Some(Shape::Object(..))))
+        {
+            return Ok(false);
+        }
+        let ready = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, argument.actual)
+            .map_err(|failure| self.checker.error(argument.site, failure.message()))?;
+        Ok(ready.is_none())
+    }
+
+    pub(super) fn finish_argument_coercion(
+        &mut self,
+        argument: ArgumentCoercion,
+        (retained_borrows, parent_borrows): (Option<&mut ArgumentBorrows>, bool),
+        closure_input: Option<ClosureArgument>,
+    ) -> Result<()> {
+        let ArgumentCoercion {
+            callee,
+            site,
+            index,
+            actual,
+            expected,
+            reborrow,
+            bound_input,
+            shared_result,
+        } = argument;
+        let start = self.scratch.region_coercions.len();
+        let related = match closure_input {
+            Some(ClosureArgument::Local(id)) => {
+                self.relate_shared_closure_argument(id, site, actual, expected, true)?
+            }
+            Some(ClosureArgument::Shared(id, _)) => {
+                self.relate_shared_closure_argument(id, site, actual, expected, false)?
+            }
+            None => false,
+        };
+        if !related
+            && let Err(error) =
+                self.coerce_call_argument(actual, expected, (callee, site), reborrow)
+        {
+            if self.projected_scalar_operand_conflicts(callee, index, actual, expected) {
+                use declarations::traits::projections::MISSING_VALIDATED_IMPLEMENTATION;
+                return Err(self.checker.error(callee, MISSING_VALIDATED_IMPLEMENTATION));
+            }
+            return Err(error);
+        }
+        self.reopen_scoped_opaque_call(callee, false);
+        if parent_borrows {
+            let mut group = self
+                .scratch
+                .opaque_capture_uses
+                .as_mut()
+                .unwrap()
+                .parent_arguments
+                .take()
+                .unwrap();
+            self.record_delayed_argument_borrows(&mut group, start);
+            self.scratch
+                .opaque_capture_uses
+                .as_mut()
+                .unwrap()
+                .parent_arguments = Some(group);
+        } else if let Some(borrows) = retained_borrows {
+            self.record_delayed_argument_borrows(borrows, start);
+        }
+        if reborrow == ReborrowTarget::OpaqueTypeCapture
+            && matches!(
+                self.scratch.region_coercions.get(start),
+                Some((_, _, _, RegionCoercion::SameShape))
+            )
+            && matches!(self.shape(actual).1, Some(Shape::Reference(..)))
+        {
+            self.retain_opaque_capture_operand(callee, start);
+        }
+        if self.explicit_projection_call(callee) {
+            self.retain_captured_projection_use(site, expected);
+        }
+        if shared_result {
+            // An operand can determine the lifetime of the associated
+            // result. Keep its span on the resulting region requirement.
+            for (_, _, _, kind) in &mut self.scratch.region_coercions[start..] {
+                if matches!(kind, RegionCoercion::SameShape) {
+                    *kind = RegionCoercion::ProjectedArgument;
+                }
+            }
+        }
+        if bound_input {
+            self.scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, expected)
+                .map_err(|failure| self.checker.error(site, failure.message()))?;
+        }
+        self.stage_call_coercion(start);
+        Ok(())
+    }
+
+    pub(super) fn record_delayed_argument_borrows(
+        &mut self,
+        borrows: &mut ArgumentBorrows,
+        first: usize,
+    ) {
+        let scratch = &mut self.scratch;
+        for index in first..scratch.region_coercions.len() {
+            let (_, _, _, kind) = scratch.region_coercions[index];
+            if !matches!(kind, RegionCoercion::Reborrow | RegionCoercion::SameShape) {
+                continue;
+            }
+            // Argument evaluation can contain nested calls. Index only the
+            // coercions owned by this argument, after evaluation finished.
+            let delayed = scratch
+                .delayed_argument_borrows
+                .get_or_insert_with(Box::default);
+            delayed.push((index as u32, None));
+            let next = NonZeroU32::new(delayed.len() as u32).unwrap();
+            if let Some(previous) = borrows.last.replace(next) {
+                delayed[previous.get() as usize - 1].1 = Some(next);
+            } else {
+                borrows.first = Some(next);
+            }
+        }
+    }
+
+    pub(in crate::names::types::body) fn publish_call_argument_borrows(
+        &mut self,
+        mut next: Option<NonZeroU32>,
+    ) -> Result<()> {
+        while let Some(index) = next {
+            let (index, following) =
+                self.scratch.delayed_argument_borrows.as_ref().unwrap()[index.get() as usize - 1];
+            let (source, term, ..) = self.scratch.region_coercions[index as usize];
+            self.scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, term)
+                .map_err(|failure| self.checker.error(source, failure.message()))?;
+            next = following;
+        }
+        Ok(())
+    }
+
+    pub(super) fn call_argument_value(
+        &mut self,
+        site: Site,
+        expected: Term,
+        reachable: bool,
+        later_input: bool,
+    ) -> Result<Value> {
+        self.relate_closure_input_view(site, expected)?;
+        let mutable = matches!(self.shape(expected).1, Some(Shape::Reference(true, ..)));
+        let place_scope = mutable.then(|| self.begin_place_demand(site, true));
+        let value = if !later_input || self.shape(expected).1.is_some() {
+            let context = self.begin_item_context(site, expected, false);
+            let value = self.expression(site, Some(expected), reachable)?;
+            self.item_context = context;
+            value
+        } else {
+            let value = self.expression(site, Some(expected), reachable)?;
+            if matches!(self.shape(value.term).1, Some(Shape::Item(..))) {
+                self.advance_callable_traits()?;
+            }
+            value
+        };
+        if let Some(scope) = place_scope {
+            self.finish_place_demand(scope, true)?;
+        }
+        Ok(value)
+    }
+
+    pub(in crate::names::types::body) fn finish_call_argument_borrows(&mut self) -> Result<()> {
+        self.finish_selected_argument_borrows(false)
+    }
+
+    pub(in crate::names::types::body) fn finish_selected_argument_borrows(
+        &mut self,
+        opaque_result: bool,
+    ) -> Result<()> {
+        let pending = if opaque_result {
+            let Some(borrows) = self.scratch.opaque_result_borrows.as_deref_mut() else {
+                return Ok(());
+            };
+            borrows
+        } else {
+            &mut self.scratch.deferred_call_borrows
+        };
+        for start in pending.drain(..) {
+            let (site, actual, _, kind) = self.scratch.region_coercions[start as usize];
+            let reborrow = matches!(kind, RegionCoercion::Reborrow)
+                .then(|| self.scratch.region_coercions[start as usize + 1].1);
+            for term in std::iter::once(actual).chain(reborrow) {
+                self.scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, term)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn stage_call_coercion(&mut self, start: usize) {
+        let end = self.scratch.region_coercions.len();
+        if self.checker.for_lowir && start != end {
+            self.scratch.call_coercions.push(start..end);
+        }
+    }
+
+    pub(super) fn finish_call_constraints(
+        &mut self,
+        coercions: usize,
+        indirect: Option<usize>,
+        executes: bool,
+    ) -> Result<()> {
+        self.finish_call_coercions(coercions, executes);
+        if let Some(start) = indirect {
+            self.finish_indirect_call_contracts(start, !self.checker.for_lowir || executes)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_call_coercions(&mut self, start: usize, executes: bool) {
+        let ranges = &mut self.scratch.call_coercions;
+        if !executes && let Some(first) = ranges.get(start) {
+            // Keep operand evaluation and structural type checks, including
+            // callable binders. A plain reborrow only relates the lifetimes
+            // of the reference passed to the call.
+            let coercions = &mut self.scratch.region_coercions;
+            let terms = &mut self.scratch.terms;
+            let types = &self.checker.typed.types;
+            let mut write = first.start;
+            let mut read = write;
+            for range in &ranges[start..] {
+                coercions.copy_within(read..range.start, write);
+                write += range.start - read;
+                for index in range.clone() {
+                    let (_, actual, expected, kind) = coercions[index];
+                    let actual = terms.root(actual);
+                    let expected = terms.root(expected);
+                    let same_referent = matches!(
+                        (terms.shape(types, actual), terms.shape(types, expected)),
+                        (Some(Shape::Reference(_, _, from)), Some(Shape::Reference(_, _, to)))
+                            if terms.root(from) == terms.root(to)
+                    );
+                    if !same_referent
+                        || !matches!(
+                            kind,
+                            RegionCoercion::Reborrow
+                                | RegionCoercion::SameShape
+                                | RegionCoercion::ProjectedArgument
+                        )
+                    {
+                        coercions[write] = coercions[index];
+                        write += 1;
+                    }
+                }
+                read = range.end;
+            }
+            let end = coercions.len();
+            coercions.copy_within(read..end, write);
+            coercions.truncate(write + end - read);
+        }
+        ranges.truncate(start);
+    }
+}

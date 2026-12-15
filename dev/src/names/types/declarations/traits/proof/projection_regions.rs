@@ -1,0 +1,135 @@
+use super::*;
+
+impl TraitProof {
+    pub(in crate::names::types::declarations::traits) fn complete_alias_premise(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        applied: &mut HeaderMatch,
+        witness: NonZeroU32,
+        (written, aliases): (Region, &[Region]),
+    ) -> Result<Option<Region>> {
+        if self.next_witness.is_some_and(|end| end > witness)
+            || !applied.arguments.iter().all(|&actual| match actual {
+                Argument::Type(ty) => terms.root(ty).concrete().is_some(),
+                Argument::Const(value) => {
+                    !matches!(terms.const_root(value), ConstArgument::Infer(_))
+                }
+            })
+        {
+            return Ok(None);
+        }
+        checker.spend_trait_work(source)?;
+        let saved_scope = (self.next_witness, self.witness_mode);
+        let term_checkpoint = terms.checkpoint();
+        let type_checkpoint = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let status = self.complete_projection_header(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            applied,
+            None,
+        );
+        let opened = match self.equalities.as_slice() {
+            &[(source, target)]
+                if matches!(status, Ok(Conditions::Complete))
+                    && self.next_witness.is_none()
+                    && self.requirements.is_empty()
+                    && source == written
+                    && regions::universal_alias_index(aliases, target).is_some() =>
+            {
+                Some(target)
+            }
+            _ => None,
+        };
+        terms.resolve_checkpoint(term_checkpoint, opened.is_some());
+        if opened.is_none() {
+            if revision == checker.type_publication_revision() {
+                checker.typed.types.rewind(type_checkpoint);
+            }
+            (self.next_witness, self.witness_mode) = saved_scope;
+            self.requirements.clear();
+            self.equalities.clear();
+        }
+        status.map(|_| opened)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn rebase_projection_application(
+        &mut self,
+        types: &mut Types,
+        application: Application,
+        env: &regions::substitute::Substitution<'_>,
+    ) -> Application {
+        let scratch = self.projection_regions.get_or_insert_with(Box::default);
+        scratch.reset();
+        application.substitute_regions(types, scratch, env)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn open_projection_lifetimes(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        matched: &[Region],
+        witness_base: NonZeroU32,
+        unit: &mut RegionUnit,
+    ) -> Result<Vec<Region>> {
+        let mut lifetimes = Vec::with_capacity(matched.len());
+        self.open_projection_slots(checker, source, matched, witness_base, unit, |_, region| {
+            lifetimes.push(region);
+        })?;
+        Ok(lifetimes)
+    }
+
+    pub(in crate::names::types::declarations::traits) fn open_projection_slots(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        matched: &[Region],
+        witness_base: NonZeroU32,
+        unit: &mut RegionUnit,
+        mut retain: impl FnMut(usize, Region),
+    ) -> Result<()> {
+        self.next_witness = Some(unit.next);
+        for (index, &region) in matched.iter().enumerate() {
+            if matches!(region, Region::Pending(id) if id >= witness_base && id < unit.next) {
+                // This slot occurred only in a premise, so matching had
+                // no caller region to equate it to.
+                retain(index, region);
+                continue;
+            }
+            // The completed match already related every occurrence of this
+            // slot. One equation rebases all those occurrences for the proof.
+            let witness = self.witness_region(checker, source)?;
+            self.equalities.push((region, witness));
+            retain(index, witness);
+        }
+        self.publish_witnesses(source, unit, &mut checker.typed.regions);
+        Ok(())
+    }
+
+    pub(in crate::names::types::declarations::traits) fn rebase_projection_subject(
+        &mut self,
+        types: &mut Types,
+        subject: TypeId,
+        arguments: &[Region],
+    ) -> TypeId {
+        let scratch = self.projection_regions.get_or_insert_with(Box::default);
+        scratch.reset();
+        scratch.apply(
+            types,
+            subject,
+            0,
+            &regions::substitute::Substitution {
+                arguments,
+                captures: &[],
+                remove_binder: false,
+            },
+        )
+    }
+}

@@ -1,0 +1,98 @@
+use std::{cmp::Ordering, ops::Range};
+
+use super::super::flow::{Predecessors, Traversal};
+use super::provenance::Location;
+use super::*;
+
+#[derive(Default)]
+pub(super) struct Points {
+    starts: Vec<u32>,
+    pub(super) order: Vec<BlockId>,
+    pub(super) reached: Vec<bool>,
+    traversal: Traversal,
+    predecessors: Predecessors,
+    straight_line: Vec<(BlockId, u32)>,
+}
+
+impl Points {
+    pub(super) fn build(&mut self, blocks: &[Block]) {
+        self.starts.clear();
+        self.starts.push(0);
+        for block in blocks {
+            self.starts
+                .push(self.starts.last().unwrap() + block.statements.len() as u32 + 1);
+        }
+        self.order.clear();
+        self.traversal.order(blocks, &mut self.order, true);
+        self.reached.clear();
+        self.reached.resize(blocks.len(), false);
+        for &block in &self.order {
+            self.reached[block.index()] = true;
+        }
+        self.predecessors.collect(blocks, true);
+        self.straight_line.clear();
+        if self.order.iter().any(|&id| {
+            matches!(
+                blocks[id.index()].terminator,
+                Terminator::Invoke(..) | Terminator::CheckBounds(..) | Terminator::DropScope(..)
+            )
+        }) {
+            self.straight_line
+                .extend((0..blocks.len()).map(|index| (BlockId::new(index), 0)));
+            for &id in &self.order {
+                let normal = match blocks[id.index()].terminator {
+                    Terminator::Invoke(_, normal, _)
+                    | Terminator::CheckBounds(_, normal, _)
+                    | Terminator::DropScope(normal, _) => normal,
+                    _ => continue,
+                };
+                // The normal continuation of a fallible operation preserves
+                // straight-line provenance when there is no alternate entry.
+                if self.predecessors.get(normal) == [id] && normal.index() != 0 {
+                    let (head, rank) = self.straight_line[id.index()];
+                    self.straight_line[normal.index()] = (head, rank + 1);
+                }
+            }
+        }
+    }
+
+    pub(super) fn straight_line_head(&self, block: BlockId) -> BlockId {
+        self.straight_line
+            .get(block.index())
+            .map_or(block, |&(head, _)| head)
+    }
+
+    pub(super) fn straight_line_order(&self, left: Location, right: Location) -> Option<Ordering> {
+        if left.block == right.block {
+            return Some(left.point.cmp(&right.point));
+        }
+        let &(left_head, left_rank) = self.straight_line.get(left.block.index())?;
+        let &(right_head, right_rank) = self.straight_line.get(right.block.index())?;
+        (left_head == right_head).then(|| left_rank.cmp(&right_rank))
+    }
+
+    pub(super) fn len(&self) -> u32 {
+        *self.starts.last().unwrap()
+    }
+
+    pub(super) fn block(&self, block: BlockId) -> Range<u32> {
+        self.starts[block.index()]..self.starts[block.index() + 1]
+    }
+
+    pub(super) fn before(
+        &self,
+        point: u32,
+        block: BlockId,
+    ) -> impl Iterator<Item = (u32, BlockId)> + '_ {
+        let start = self.block(block).start;
+        let previous = (point > start).then(|| (point - 1, block));
+        previous.into_iter().chain(
+            self.predecessors
+                .get(block)
+                .iter()
+                .copied()
+                .filter(move |&block| previous.is_none() && self.reached[block.index()])
+                .map(|block| (self.block(block).end - 1, block)),
+        )
+    }
+}

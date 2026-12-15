@@ -1,0 +1,1223 @@
+use super::super::closure::CallableHint;
+use super::super::generics::function_argument;
+use super::*;
+use crate::names::source_bindings::Role;
+use declarations::{
+    generics::{ConstArgument, rebase_callable_types, substitute::Substitute},
+    traits::projections::ProjectionInputs,
+};
+
+impl Body<'_, '_> {
+    pub(super) fn infer_shared_callback_tuple(
+        &mut self,
+        source: Site,
+        (template, position): (CallTemplate, usize),
+        actual: Term,
+        expected: Term,
+    ) -> Result<()> {
+        if !self.checker.graph.has_source_sysroot() {
+            return Ok(());
+        }
+        let (actual, shape) = self.shape(actual);
+        if !self.joins_tuple_storage(actual, shape) || !self.is_open_call_type_argument(expected) {
+            return Ok(());
+        }
+        let Some(formal) = self.call_type_parameter(template, position) else {
+            return Ok(());
+        };
+        let Some(output) = self.checker.graph.role(Role::FnOnceOutput) else {
+            return Ok(());
+        };
+        let types = &self.checker.typed.types;
+        let shared = self
+            .checker
+            .owner_predicates(template.owner)
+            .iter()
+            .any(|&(_, predicate)| {
+                let Predicate::ProjectionEq(left, right) = predicate else {
+                    return false;
+                };
+                [(left, right), (right, left)].into_iter().any(|(projection, result)| {
+                matches!(types.get(projection), Shape::Projection(member, ..) if member == output)
+                    && matches!(types.get(result), Shape::Parameter(def, _) if def == formal)
+            })
+            });
+        // A supplied value and a callback result can both constrain the
+        // same generic type. Do not fix its regions from the first value.
+        if shared && let Some(view) = self.fresh_tuple_storage(source, actual)? {
+            self.unify(expected, view, source)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn infer_comparison_call_input(
+        &mut self,
+        site: Site,
+        template: CallTemplate,
+        actual: Term,
+        expected: Term,
+    ) -> Result<()> {
+        if !self.checker.for_lowir
+            || !matches!(
+                self.checker.syntax(site),
+                Syntax::MethodCall(..) | Syntax::GenericMethodCall(..)
+            )
+        {
+            return Ok(());
+        }
+        let (item, Some(Shape::Item(method, _, arguments, _))) = self.shape(template.item) else {
+            return Ok(());
+        };
+        let graph = self.checker.graph;
+        let Some(&(definition, _)) = self.checker.typed.traits.method_traits.get(&method) else {
+            return Ok(());
+        };
+        if graph.role(Role::PartialOrd) != Some(definition)
+            && graph.role(Role::PartialEq) != Some(definition)
+        {
+            return Ok(());
+        }
+        let Some(Shape::Reference(false, _, to)) = self.shape(expected).1 else {
+            return Ok(());
+        };
+        if self.shape(to).1.is_some() {
+            return Ok(());
+        }
+        let Some(Shape::Reference(_, _, from)) = self.shape(actual).1 else {
+            return Ok(());
+        };
+        if !matches!(self.shape(from).1, Some(Shape::Reference(..))) {
+            return Ok(());
+        }
+        let terms = &self.scratch.terms;
+        let [Argument::Type(subject), Argument::Type(rhs), ..] =
+            *terms.item_arguments(&self.checker.typed.types, item, arguments)
+        else {
+            return Ok(());
+        };
+        if terms.find_root(rhs) != terms.find_root(to)
+            || terms.find_root(subject).concrete().is_none()
+        {
+            return Ok(());
+        }
+        // Check the written operand first. A weaker reference view is
+        // useful only when that application has no matching implementation.
+        self.infer_comparison_referent(site, definition, subject, from, to)
+    }
+
+    pub(super) fn callable_argument_signature(
+        &mut self,
+        callee: Site,
+        template: CallTemplate,
+        position: usize,
+    ) -> Result<Option<CallableHint>> {
+        let Some(formal) = self.call_type_parameter(template, position) else {
+            return Ok(None);
+        };
+        self.instantiate_callable_hint(callee, template, false, |_, parameter| parameter == formal)
+    }
+
+    pub(in crate::names::types::body) fn aggregate_closure_hint(
+        &mut self,
+        hint: Term,
+    ) -> Result<Option<CallableHint>> {
+        let Some((callee, template)) = self.aggregate_callable_context else {
+            return Ok(None);
+        };
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let hint = terms.find_root(hint);
+        if hint.concrete().is_some() || terms.shape(types, hint).is_some() {
+            return Ok(None);
+        }
+        self.instantiate_callable_hint(callee, template, false, |body, formal| {
+            let types = &body.checker.typed.types;
+            let terms = &body.scratch.terms;
+            let arguments = terms.item_arguments(types, template.item, template.arguments);
+            matches!(body.function_argument(template.owner, arguments, formal),
+                Some(Argument::Type(term)) if terms.find_root(term) == hint)
+        })
+    }
+
+    fn instantiate_callable_hint(
+        &mut self,
+        callee: Site,
+        template: CallTemplate,
+        quantified_only: bool,
+        subject: impl Fn(&Self, DefId) -> bool,
+    ) -> Result<Option<CallableHint>> {
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let specialized = match terms.shape(types, terms.find_root(template.item)) {
+            Some(Shape::Item(def, ..)) => self.scratch.generic_predicates.get(&(callee, def)),
+            _ => None,
+        };
+        let predicates = specialized
+            .iter()
+            .flat_map(|predicates| predicates.iter().copied())
+            .chain(
+                self.checker
+                    .owner_predicates(template.owner)
+                    .iter()
+                    .filter(|_| specialized.is_none())
+                    .map(|&(_, predicate)| predicate),
+            );
+        let Some((signature, binders)) = self.contextual_call_signature(
+            predicates,
+            |ty| matches!(types.get(ty), Shape::Parameter(def, _) if subject(self, def)),
+        ) else {
+            return Ok(None);
+        };
+        if quantified_only && binders == 0 {
+            // An ordinary output equality already participates in the
+            // call's inference worklist. Its operands need no extra preview.
+            return Ok(None);
+        }
+        let consuming = signature.consumes_callback();
+        let signature = self.contextual_callable_type(signature, binders);
+        let types = &self.checker.typed.types;
+        if binders == 0
+            && !types.has_regions(signature)
+            && !types.has_parameters(signature)
+            && !types.contains_projection(signature)
+        {
+            // Every invocation sees the same signature. The call still
+            // checks the trait predicate against the actual operand.
+            return Ok(Some(CallableHint {
+                signature: signature.into(),
+                consuming,
+            }));
+        }
+        let mut actuals = self
+            .scratch
+            .terms
+            .item_arguments(types, template.item, template.arguments)
+            .to_vec();
+        for argument in &mut actuals {
+            if let Argument::Type(ty) = argument
+                && let Some(known) = self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, *ty)
+                    .map_err(|failure| self.checker.error(callee, failure.message()))?
+            {
+                *ty = known.into();
+            }
+        }
+        let instantiated = if self.checker.typed.types.contains_projection(signature) {
+            // The callable predicate may use an associated input even when
+            // its owner's ordinary signature contains no projection.
+            let instantiated = self.instantiate_callable_predicate_type(
+                callee,
+                template.owner,
+                signature,
+                &actuals,
+            )?;
+            if self.checker.for_lowir
+                && !self.checker.inspect_traits
+                && self.checker.graph.has_source_sysroot()
+            {
+                // A selected parent can determine a callback input through
+                // its own premises. Use the shape before checking the body.
+                self.settle_callable_results(callee)?;
+            }
+            instantiated
+        } else {
+            self.apply_function_arguments(callee, template.owner, signature, &actuals)?
+        };
+        self.advance_closure_input_traits(callee, instantiated)?;
+        let instantiated = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, instantiated)
+            .map_err(|failure| self.checker.error(callee, failure.message()))?
+            .map_or(instantiated, Into::into);
+        let normalized = self.normalize_callable_type(callee, instantiated, false)?;
+        self.normalize_callable_context(callee, normalized)
+            .map(|signature| {
+                Some(CallableHint {
+                    signature,
+                    consuming,
+                })
+            })
+    }
+
+    fn advance_closure_input_traits(&mut self, site: Site, signature: Term) -> Result<()> {
+        if signature.concrete().is_some()
+            || !self.checker.for_lowir && !self.checker.graph.has_source_sysroot()
+        {
+            return Ok(());
+        }
+        let (signature, Some(Shape::Function { parameters, .. })) = self.shape(signature) else {
+            return Ok(());
+        };
+        let count = self
+            .scratch
+            .terms
+            .list_len(&self.checker.typed.types, signature, parameters);
+        for index in 0..count {
+            let types = &mut self.checker.typed.types;
+            let terms = &mut self.scratch.terms;
+            let input = terms.list_child(types, signature, parameters, index);
+            if terms
+                .finish_known(types, input)
+                .map_err(|failure| self.checker.error(site, failure.message()))?
+                .is_none()
+            {
+                // The closure receives its own inference scope. Give the
+                // outer body's obligations a chance to determine the input.
+                self.advance_callable_traits()?;
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn infer_borrowed_closure_inputs(
+        &mut self,
+        (callee, source): (Site, Site),
+        (template, position): (CallTemplate, usize),
+        mut operand: Term,
+    ) -> Result<()> {
+        if !self.checker.graph.has_source_sysroot() {
+            return Ok(());
+        }
+        let (formal, depth) = {
+            let types = &self.checker.typed.types;
+            let Some(&parameter) = types.lists.get(template.parameters).get(position) else {
+                return Ok(());
+            };
+            let mut referent = parameter;
+            let mut depth = 0;
+            while let Shape::Reference(_, _, inner) = types.get(referent) {
+                referent = inner;
+                depth += 1;
+            }
+            let Shape::Parameter(formal, _) = types.get(referent) else {
+                return Ok(());
+            };
+            if depth == 0 {
+                return Ok(());
+            }
+            (formal, depth)
+        };
+        for _ in 0..depth {
+            let Some(Shape::Reference(_, _, referent)) = self.shape(operand).1 else {
+                return Ok(());
+            };
+            operand = referent;
+        }
+        let (operand, shape) = self.shape(operand);
+        if matches!(shape, Some(Shape::Parameter(..)))
+            && let Some(parameter) = operand.concrete()
+        {
+            return self.infer_forwarded_callable_arguments(
+                (callee, source),
+                (template, formal),
+                parameter,
+                true,
+            );
+        }
+        let Some(Shape::Closure(_, signature, ..)) = shape else {
+            return Ok(());
+        };
+        if self.scratch.terms.find_root(signature).concrete().is_some() {
+            return Ok(());
+        }
+        // A borrow of a stored closure does not type a closure expression at
+        // this call. Feed the same contextual signature to its shared terms
+        // before generic completion. The call still owes the quantified proof.
+        let Some(CallableHint {
+            signature: expected,
+            ..
+        }) = self.instantiate_callable_hint(callee, template, true, |_, parameter| {
+            parameter == formal
+        })?
+        else {
+            return Ok(());
+        };
+        if let Err(terms::Failure::Budget) =
+            self.relate_callable_operand((signature, expected), Relation::ClosureInference)
+        {
+            return Err(self.checker.error(source, terms::Failure::Budget.message()));
+        }
+        Ok(())
+    }
+
+    pub(super) fn infer_callable_operand_inputs(
+        &mut self,
+        (callee, source): (Site, Site),
+        (template, position): (CallTemplate, usize),
+        operand: Term,
+        preview: Option<Term>,
+    ) -> Result<()> {
+        let (operand, shape) = self.shape(operand);
+        let source_sysroot = self.checker.graph.has_source_sysroot();
+        if source_sysroot
+            && matches!(shape, Some(Shape::Parameter(..)))
+            && let Some(parameter) = operand.concrete()
+        {
+            let Some(formal) = self.call_type_parameter(template, position) else {
+                return Ok(());
+            };
+            return self.infer_forwarded_callable_arguments(
+                (callee, source),
+                (template, formal),
+                parameter,
+                false,
+            );
+        }
+        let infer_closure = source_sysroot && matches!(shape, Some(Shape::Closure(..)));
+        let public_opaque = source_sysroot && matches!(shape, Some(Shape::Opaque(..)));
+        let fixed_item = source_sysroot
+            && operand.concrete().is_some()
+            && matches!(shape, Some(Shape::Item(..)));
+        if operand.concrete().is_some() && !infer_closure && !public_opaque && !fixed_item
+            || !infer_closure && !matches!(shape, Some(Shape::Item(..) | Shape::Opaque(..)))
+        {
+            return Ok(());
+        }
+        if matches!(shape, Some(Shape::Item(def, signature, ..))
+            if self.checker.typed.aggregates.constructors.contains_key(&def)
+                && (!self.checker.graph.has_source_sysroot() || signature.concrete().is_some()))
+        {
+            // A settled constructor already has its nominal result.
+            // Other source constructors can still infer it from the bound.
+            return Ok(());
+        }
+        let expected = if let Some(preview) = preview.filter(|_| infer_closure) {
+            // A closure with a complete signature can still determine the
+            // enclosing call's type arguments. Reuse the signature that
+            // supplied its contextual input types.
+            preview
+        } else {
+            let Some(formal) = self.call_type_parameter(template, position) else {
+                return Ok(());
+            };
+            let Some(CallableHint { signature, .. }) =
+                self.instantiate_callable_hint(callee, template, fixed_item, |_, parameter| {
+                    parameter == formal
+                })?
+            else {
+                return Ok(());
+            };
+            signature
+        };
+        // Leave already determined signatures to the ordinary callable proof.
+        if (fixed_item || infer_closure && operand.concrete().is_some())
+            && expected.concrete().is_some()
+        {
+            return Ok(());
+        }
+        let actual = match shape {
+            Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) => signature,
+            Some(Shape::Opaque(id, _, regions, arguments)) => {
+                let Some(signature) = self.infer_opaque_operand_signature(
+                    source,
+                    id,
+                    regions,
+                    arguments,
+                    operand.concrete().is_some(),
+                )?
+                else {
+                    return Ok(());
+                };
+                signature
+            }
+            _ => unreachable!(),
+        };
+        // The public signatures can constrain types while the caller still
+        // owes the complete call-trait and region proofs.
+        let kind = if infer_closure {
+            Relation::ClosureInference
+        } else {
+            Relation::CallableInference { inputs_only: false }
+        };
+        let relation = self.relate_callable_operand((actual, expected), kind);
+        let source_callable = self.checker.for_lowir && source_sysroot;
+        let relation = if matches!(relation, Err(terms::Failure::Mismatch))
+            && matches!(shape, Some(Shape::Item(def, ..))
+            if self.checker.typed.traits.method_traits.contains_key(&def)
+                || source_callable && !fixed_item
+                    && self.scratch.local_projections.pending.as_deref().is_some_and(|work| {
+                        work.has_call_projections(self.transparent(source))
+                    })) {
+            // The input can settle an item argument on which its result
+            // projection depends. The ordinary call-trait proof still
+            // opens the item binder and checks the result in the caller.
+            let inputs = self.relate_callable_operand(
+                (actual, expected),
+                Relation::CallableInference { inputs_only: true },
+            );
+            if inputs.is_ok()
+                && source_callable
+                && matches!(self.shape(expected).1, Some(Shape::Function { result, .. })
+                    if self.scratch.terms.find_root(result).concrete().is_none())
+            {
+                // A later consumer can determine the result without a
+                // written type hint on this call's immediate expression.
+                self.scratch
+                    .deferred_callable_inference
+                    .get_or_insert_with(Box::default)
+                    .push((source, actual, expected));
+            }
+            inputs
+        } else {
+            relation
+        };
+        if let Err(terms::Failure::Budget) = relation {
+            return Err(self.checker.error(source, terms::Failure::Budget.message()));
+        }
+        if relation.is_ok() {
+            match shape {
+                // A contextual signature can settle a function item's
+                // generic inputs before the enclosing call checks its bounds.
+                Some(Shape::Item(..)) if !fixed_item => {
+                    self.settle_callable_results(self.transparent(source))?
+                }
+                Some(Shape::Opaque(id, _, regions, arguments)) if operand.concrete().is_none() => {
+                    self.infer_opaque_output_equations(source, id, regions, arguments)?;
+                }
+                Some(Shape::Item(..) | Shape::Opaque(..) | Shape::Closure(..)) => {}
+                _ => unreachable!(),
+            }
+        }
+        Ok(())
+    }
+
+    fn infer_forwarded_callable_arguments(
+        &mut self,
+        (callee, source): (Site, Site),
+        (template, formal): (CallTemplate, DefId),
+        parameter: TypeId,
+        borrowed: bool,
+    ) -> Result<()> {
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let actuals = terms.item_arguments(types, template.item, template.arguments);
+        let infer_const = actuals
+            .iter()
+            .any(|arg| matches!(arg, Argument::Const(ConstArgument::Infer(_))));
+        if !infer_const && !actuals.iter().any(|&arg| {
+            matches!(arg, Argument::Type(ty) if terms.find_root(ty).concrete().is_none())
+        }) {
+            return Ok(());
+        }
+        let Some(actual) = self.forwarded_callable_signature(source, parameter)? else {
+            return Ok(());
+        };
+        // A reference tied to a callback input cannot be projected outside
+        // its binder. Its referent can still determine a call argument.
+        let Some(Shape::Function {
+            binders, result, ..
+        }) = self.shape(actual).1
+        else {
+            return Ok(());
+        };
+        let infer_type = borrowed || matches!(self.shape(result).1, Some(Shape::Reference(..)));
+        if !infer_const && !infer_type {
+            return Ok(());
+        }
+        let Some(CallableHint {
+            signature: expected,
+            ..
+        }) = self.instantiate_callable_hint(callee, template, true, |_, parameter| {
+            parameter == formal
+        })?
+        else {
+            return Ok(());
+        };
+        if expected.concrete().is_some() {
+            return Ok(());
+        }
+        let types = &self.checker.typed.types;
+        let terms = &mut self.scratch.terms;
+        let checkpoint = terms.checkpoint();
+        let relation = terms.relate(
+            types,
+            actual,
+            expected,
+            Relation::CallableInference { inputs_only: false },
+            true,
+        );
+        // Only carry solutions independent of the callback's bound regions
+        // out of the preview. The full callable and lifetime proofs still run.
+        let mut consts = Vec::new();
+        let mut inferred = Vec::new();
+        if relation.is_ok() {
+            let count = terms
+                .item_arguments(types, template.item, template.arguments)
+                .len();
+            for index in 0..count {
+                let argument =
+                    terms.item_arguments(types, template.item, template.arguments)[index];
+                match argument {
+                    Argument::Type(var) if infer_type && var.concrete().is_none() => {
+                        if let Some(value) = terms.find_root(var).concrete() {
+                            inferred.push((var, value));
+                        }
+                    }
+                    Argument::Const(var @ ConstArgument::Infer(_)) => {
+                        let value = terms.const_root(var);
+                        if !matches!(value, ConstArgument::Infer(_)) {
+                            consts.push((var, value));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        terms.resolve_checkpoint(checkpoint, false);
+        if matches!(relation, Err(terms::Failure::Budget)) {
+            return Err(self.checker.error(source, terms::Failure::Budget.message()));
+        }
+        for (var, value) in consts {
+            terms
+                .unify_consts(var, value)
+                .map_err(|failure| self.checker.error(source, failure.message()))?;
+        }
+        for (var, value) in inferred {
+            // A caller lifetime sits one binder farther out in the callback.
+            // Discard solutions that would let a callback-local borrow escape.
+            if let Some([value]) = rebase_callable_types(
+                &mut self.checker.typed.types,
+                &mut self.scratch.substitutions,
+                [value],
+                u32::from(binders != 0),
+            ) {
+                self.relate(var, value.into(), Relation::TraitEqual, source)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types::body) fn relate_callable_operand(
+        &mut self,
+        (actual, expected): (Term, Term),
+        relation: Relation,
+    ) -> std::result::Result<(), terms::Failure> {
+        let terms = &mut self.scratch.terms;
+        let checkpoint = terms.checkpoint();
+        let result = terms.relate(&self.checker.typed.types, actual, expected, relation, true);
+        terms.resolve_checkpoint(checkpoint, result.is_ok());
+        result
+    }
+
+    pub(in crate::names::types::body) fn finish_deferred_callable_inference(
+        &mut self,
+    ) -> Result<()> {
+        let Some(pending) = self.scratch.deferred_callable_inference.take() else {
+            return Ok(());
+        };
+        for (source, actual, expected) in *pending {
+            match self.relate_callable_operand(
+                (actual, expected),
+                Relation::CallableInference { inputs_only: false },
+            ) {
+                Ok(()) => self.settle_callable_results(self.transparent(source))?,
+                Err(terms::Failure::Budget) => {
+                    return Err(self.checker.error(source, terms::Failure::Budget.message()));
+                }
+                Err(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn infer_opaque_output_equations(
+        &mut self,
+        source: Site,
+        id: store::OpaqueId,
+        regions: store::List,
+        arguments: store::List,
+    ) -> Result<()> {
+        let Some(output) = self.checker.graph.role(Role::FnOnceOutput) else {
+            return Ok(());
+        };
+        let declaration = self.checker.typed.opaque_returns.as_ref().unwrap().get(id);
+        if declaration.parent.is_some() || arguments == store::List::EMPTY {
+            return Ok(());
+        }
+        // The enclosing call may have supplied inputs that were still open
+        // when the opaque producer's operands were checked. Use its captured
+        // arguments to infer the producer's result from this body's premises.
+        let mut substitution = None;
+        let count = self.checker.owner_predicates(id.owner).len();
+        for index in 0..count {
+            let Predicate::ForAll(clause) = self.checker.owner_predicates(id.owner)[index].1 else {
+                continue;
+            };
+            let clause = self.checker.typed.quantified(clause);
+            let Predicate::ProjectionEq(left, right) = clause.predicate else {
+                continue;
+            };
+            let typed = &self.checker.typed;
+            let types = &typed.types;
+            if !matches!(types.get(left), Shape::Projection(member, ..) if member == output) {
+                continue;
+            }
+            let Shape::Parameter(formal, _) = types.get(right) else {
+                continue;
+            };
+            let terms = &mut self.scratch.terms;
+            let generics = &self.checker.generics;
+            let captured = terms.deferred_arguments(arguments);
+            let Some(Argument::Type(result)) =
+                function_argument(generics, None, None, id.owner, captured, formal)
+            else {
+                continue;
+            };
+            if terms.find_root(result).concrete().is_some() {
+                continue;
+            }
+            let (actuals, lifetimes) = substitution.get_or_insert_with(|| {
+                let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+                (
+                    captured.to_vec(),
+                    declaration.region_arguments(types.region_lists.get(regions)),
+                )
+            });
+            let types = &mut self.checker.typed.types;
+            for argument in &mut *actuals {
+                match argument {
+                    Argument::Type(term) => {
+                        if let Some(known) =
+                            terms.finish_known(types, *term).map_err(|failure| {
+                                self.checker
+                                    .graph
+                                    .type_diagnostic(source, failure.message())
+                            })?
+                        {
+                            *term = known.into();
+                        }
+                    }
+                    Argument::Const(value) => *value = terms.const_root(*value),
+                }
+            }
+            let argument =
+                |formal| function_argument(generics, None, None, id.owner, actuals, formal);
+            if !types
+                .generic_inputs(left)
+                .into_iter()
+                .all(|formal| match argument(formal) {
+                    Some(Argument::Type(term)) => term.concrete().is_some(),
+                    Some(Argument::Const(value)) => value.is_closed(),
+                    None => false,
+                })
+            {
+                continue;
+            }
+            let Some(projection) =
+                Substitute::new(types, terms, self.checker.graph, source, argument)
+                    .with_region_captures(lifetimes)
+                    .reuse(&mut self.scratch.call_substitution, |substitute| {
+                        substitute.apply_at_depth(left, 1)
+                    })?
+                    .concrete()
+            else {
+                continue;
+            };
+            if lifetimes.contains(&Region::Erased)
+                && self.scratch.region_types.any_free_region(
+                    &self.checker.typed,
+                    projection,
+                    |region| region == Region::Erased,
+                )
+            {
+                continue;
+            }
+            self.prepare_trait_assumptions()?;
+            let mut actual = [projection];
+            self.scratch.trait_work.assumptions.normalize_equations(
+                self.checker,
+                source,
+                &mut actual,
+                1,
+            )?;
+            let types = &mut self.checker.typed.types;
+            if !types.contains_projection(actual[0])
+                && let Some([actual]) =
+                    rebase_callable_types(types, &mut self.scratch.substitutions, actual, 1)
+            {
+                // An output that mentions the quantified input cannot
+                // determine an argument outside that binder. The actual
+                // producer call still owes its full quantified proof.
+                self.relate(result, actual.into(), Relation::Equal, source)?;
+                self.infer_opaque_result_dependencies(source, id.owner, formal, actuals)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn infer_opaque_result_dependencies(
+        &mut self,
+        source: Site,
+        owner: DefId,
+        result: DefId,
+        arguments: &[Argument],
+    ) -> Result<()> {
+        // Learning the callback result can expose a second associated type
+        // used by the producer's return. Reuse the current call arguments.
+        let count = self.checker.owner_predicates(owner).len();
+        for index in 0..count {
+            let Predicate::ProjectionEq(left, right) =
+                self.checker.owner_predicates(owner)[index].1
+            else {
+                continue;
+            };
+            let types = &self.checker.typed.types;
+            if matches!(types.get(left), Shape::Projection(_, subject, store::List::EMPTY, store::List::EMPTY)
+                if matches!(types.get(subject), Shape::Parameter(parameter, _) if parameter == result))
+                && matches!(types.get(right), Shape::Parameter(parameter, _)
+                    if matches!(self.function_argument(owner, arguments, parameter), Some(Argument::Type(term))
+                        if self.scratch.terms.find_root(term).concrete().is_none()))
+            {
+                self.constrain_call_projection(
+                    source,
+                    owner,
+                    (left, right, false, false),
+                    arguments,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn infer_opaque_operand_signature(
+        &mut self,
+        source: Site,
+        id: store::OpaqueId,
+        regions: store::List,
+        arguments: store::List,
+        closed: bool,
+    ) -> Result<Option<Term>> {
+        let typed = &self.checker.typed;
+        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        // A trait method's result is refined by dispatch. Inherent
+        // results already carry their parent's arguments in place.
+        if declaration.trait_result
+            || (declaration.parent.is_some() && !self.checker.graph.has_source_sysroot())
+        {
+            return Ok(None);
+        }
+        let selected = self.contextual_call_signature(
+            declaration.bounds.iter().map(|&(_, predicate)| predicate),
+            |ty| {
+                // Each clause describes this declaration with its captures at
+                // the depth of that clause's binder.
+                matches!(typed.types.get(ty), Shape::Opaque(owner, ..) if owner == id)
+            },
+        );
+        let Some((signature, binders)) = selected else {
+            return Ok(None);
+        };
+        let signature = self.contextual_callable_type(signature, binders);
+        let typed = &mut self.checker.typed;
+        let terms = &mut self.scratch.terms;
+        let actuals = if closed {
+            typed.types.arguments.get(arguments)
+        } else {
+            terms.deferred_arguments(arguments)
+        }
+        .to_vec();
+        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        let parent = declaration.parent;
+        let regions = declaration.region_arguments(typed.types.region_lists.get(regions));
+        let generics = &self.checker.generics;
+        let mut pending = Vec::new();
+        let actual = Substitute::new(
+            &mut typed.types,
+            terms,
+            self.checker.graph,
+            source,
+            |parameter| function_argument(generics, None, parent, id.owner, &actuals, parameter),
+        )
+        .with_region_captures(&regions)
+        .collect_projections(&mut pending)
+        .apply_callable(signature, false, &mut self.scratch.call_substitution)?;
+        self.resolve_call_projections(source, actual, pending, false, ProjectionInputs::Fixed)
+            .map(Some)
+    }
+
+    pub(super) fn infer_call_output_equations(
+        &mut self,
+        source: Site,
+        item: Term,
+        result: Term,
+    ) -> Result<()> {
+        if self.checker.typed.traits.results.is_none() {
+            return Ok(());
+        }
+        let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+            return Ok(());
+        };
+        let written = self.checker.owner_predicates(def);
+        let specialized = self.scratch.generic_predicates.get(&(source, def));
+        let predicates = || {
+            specialized
+                .iter()
+                .flat_map(|predicates| predicates.iter().copied())
+                .chain(
+                    written
+                        .iter()
+                        .filter(|_| specialized.is_none())
+                        .map(|&(_, predicate)| predicate),
+                )
+        };
+        let types = &self.checker.typed.types;
+        let actuals = self.scratch.terms.item_arguments(types, item, arguments);
+        let result = self.scratch.terms.find_root(result);
+        let infer_partial_nominal = self.checker.typed.traits.inferred_impl_parameters.is_some();
+        let infer_arguments = self.checker.for_lowir
+            && predicates().any(|predicate| matches!(predicate, Predicate::ProjectionEq(..)))
+            && actuals.iter().any(|&argument| {
+                matches!(argument, Argument::Type(ty) if self.scratch.terms.find_root(ty).concrete().is_none())
+            });
+        if result.concrete().is_some() && !infer_partial_nominal && !infer_arguments {
+            return Ok(());
+        }
+        let refers_to_result = |ty| {
+            result.concrete().is_none()
+                && matches!(types.get(ty), Shape::Parameter(formal, _)
+                if matches!(self.function_argument(def, actuals, formal),
+                    Some(Argument::Type(ty)) if self.scratch.terms.find_root(ty) == result))
+        };
+        let open_parameter = |formal| {
+            matches!(self.function_argument(def, actuals, formal),
+            Some(Argument::Type(ty)) if self.scratch.terms.find_root(ty).concrete().is_none())
+        };
+        let settled_parameter = |formal| match self.function_argument(def, actuals, formal) {
+            Some(Argument::Type(ty)) => self.scratch.terms.find_root(ty).concrete().is_some(),
+            Some(Argument::Const(value)) => value.is_closed(),
+            None => false,
+        };
+        let projected_result_premise = self.checker.for_lowir
+            && result.concrete().is_none()
+            && matches!(
+                self.scratch.terms.shape(types, result),
+                Some(Shape::Aggregate(..))
+            )
+            && predicates().any(|predicate| {
+                let Predicate::Trait(required) = predicate else {
+                    return false;
+                };
+                refers_to_result(required.subject)
+                    && required.contains_projection(types)
+                    && types.arguments.get(required.arguments).iter().all(
+                        |&argument| match argument {
+                            Argument::Type(ty) => ty.concrete().is_some_and(|ty| {
+                                !types.contains_projection(ty)
+                                    || types.generic_inputs(ty).into_iter().all(settled_parameter)
+                            }),
+                            Argument::Const(_) => true,
+                        },
+                    )
+            });
+        let callable_output = self.checker.graph.callable_output_member();
+        let mut equations: Vec<_> = predicates()
+            .filter_map(|predicate| {
+                let Predicate::ProjectionEq(left, right) = predicate else {
+                    return None;
+                };
+                let Shape::Projection(member, subject, lifetimes, arguments) = types.get(left)
+                else {
+                    return None;
+                };
+                if refers_to_result(right) || refers_to_result(subject) {
+                    return Some((left, right, None, false));
+                }
+                let (destination, reference) = match types.get(right) {
+                    Shape::Reference(_, _, pointee) => (types.get(pointee), true),
+                    shape => (shape, false),
+                };
+                let infer_destination = infer_arguments
+                    && match destination {
+                        Shape::Parameter(destination, _) => open_parameter(destination),
+                        Shape::Projection(..) if !reference && !types.has_regions(right) => {
+                            types.generic_inputs(right).into_iter().any(open_parameter)
+                        }
+                        _ => false,
+                    };
+                let fixed_inputs = || {
+                    types.arguments.family_arguments(arguments)
+                        == (store::List::EMPTY, store::List::EMPTY)
+                        && types
+                            .arguments
+                            .get(arguments)
+                            .iter()
+                            .all(|&argument| match argument {
+                                Argument::Type(ty) => ty.concrete().is_some_and(|ty| {
+                                    !types.has_regions(ty)
+                                        && (!types.contains_projection(ty)
+                                            || callable_output == Some(member))
+                                }),
+                                Argument::Const(value) => value.is_closed(),
+                            })
+                };
+                if infer_arguments
+                    && lifetimes == store::List::EMPTY
+                    && let Shape::Parameter(formal, _) = types.get(subject)
+                    && let Some(Argument::Type(operand)) =
+                        self.function_argument(def, actuals, formal)
+                    && self.checker.has_open_resumable_projection(
+                        &self.scratch.terms,
+                        member,
+                        operand,
+                    )
+                {
+                    // Generated projections share the frame's inference terms.
+                    // Apply the call equation before numeric fallback.
+                    return Some((left, right, Some((operand, false)), false));
+                }
+                if infer_arguments
+                    && lifetimes == store::List::EMPTY
+                    && match destination {
+                        Shape::Parameter(..) | Shape::Projection(..) => infer_destination,
+                        Shape::Aggregate(..)
+                        | Shape::Tuple(..)
+                        | Shape::Array(..)
+                        | Shape::DependentArray(..)
+                            if !reference
+                                && !types.has_regions(right)
+                                && (self.checker.graph.has_source_sysroot()
+                                    || !types.contains_projection(right))
+                                && types.has_parameters(right) =>
+                        {
+                            types.type_parameters(right).into_iter().any(open_parameter)
+                        }
+                        _ => false,
+                    }
+                    && match types.get(subject) {
+                        Shape::Parameter(parent, _) => settled_parameter(parent),
+                        Shape::Projection(..)
+                            if !types.has_regions(left) && arguments == store::List::EMPTY =>
+                        {
+                            // Normalize the receiver only after its own inputs are settled.
+                            types
+                                .generic_inputs(subject)
+                                .into_iter()
+                                .all(settled_parameter)
+                        }
+                        _ => false,
+                    }
+                    && fixed_inputs()
+                {
+                    // A settled operand or result can determine another type
+                    // argument through its declared associated equality.
+                    return Some((left, right, None, reference));
+                }
+                // A structured operand can still share inference terms with its
+                // associated result. Keep the equation when that result is open too.
+                if !(infer_partial_nominal || infer_arguments)
+                    || lifetimes != store::List::EMPTY
+                    || arguments != store::List::EMPTY
+                        && !(callable_output == Some(member) && fixed_inputs())
+                    || specialized.is_none()
+                        && types.has_regions(right)
+                        && !(reference && infer_destination)
+                    || types.contains_projection(right) && !infer_arguments
+                {
+                    return None;
+                }
+                let Shape::Parameter(formal, _) = types.get(subject) else {
+                    return None;
+                };
+                let Argument::Type(ty) = self.function_argument(def, actuals, formal)? else {
+                    return None;
+                };
+                let terms = &self.scratch.terms;
+                let root = terms.find_root(ty);
+                let structured = match terms.shape(types, root) {
+                    Some(Shape::Aggregate(..)) => true,
+                    // The callback inputs can determine a generic function
+                    // item's substitutions before its result is known.
+                    Some(Shape::Item(..)) => callable_output == Some(member) && infer_destination,
+                    Some(Shape::Array(..) | Shape::DependentArray(..) | Shape::Slice(_)) => {
+                        infer_arguments
+                    }
+                    _ => false,
+                };
+                (root.concrete().is_none() && structured).then_some((
+                    left,
+                    right,
+                    Some((root, infer_destination)),
+                    reference && infer_destination,
+                ))
+            })
+            .collect();
+        if equations.is_empty() {
+            if projected_result_premise {
+                // A result bound can infer a collection's element type
+                // as soon as its projected operand is known. Keep open
+                // operands deferred until their callable arguments settle.
+                self.advance_callable_traits()?;
+            }
+            return Ok(());
+        }
+        self.retain_call_output_equations(source, &mut equations)?;
+        if equations.is_empty() {
+            if projected_result_premise {
+                self.advance_callable_traits()?;
+            }
+            return Ok(());
+        }
+        let actuals = self
+            .scratch
+            .terms
+            .item_arguments(&self.checker.typed.types, item, arguments)
+            .to_vec();
+        self.advance_callable_traits()?;
+        equations
+            .into_iter()
+            .try_for_each(|(left, right, subject, reference)| {
+                self.constrain_call_projection(
+                    source,
+                    def,
+                    (left, right, subject.is_some(), reference),
+                    &actuals,
+                )
+            })?;
+        if infer_arguments && self.checker.typed.traits.method_traits.contains_key(&def) {
+            // An argument's associated equality can wake the dispatch proof,
+            // which may determine the receiver before its next use.
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
+    fn retain_call_output_equations(
+        &mut self,
+        source: Site,
+        equations: &mut Vec<(TypeId, TypeId, Option<(Term, bool)>, bool)>,
+    ) -> Result<()> {
+        // A structural operand may already be complete. Its associated
+        // equality can then infer a separate type argument.
+        let mut failure = None;
+        equations.retain_mut(|(_, _, subject, _)| {
+            let Some((operand, infer_destination)) = *subject else {
+                return true;
+            };
+            match self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, operand)
+            {
+                Ok(None) => true,
+                Ok(Some(_)) => {
+                    *subject = None;
+                    infer_destination
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    false
+                }
+            }
+        });
+        if let Some(failure) = failure {
+            return Err(self.checker.error(source, failure.message()));
+        }
+        Ok(())
+    }
+
+    fn constrain_call_projection(
+        &mut self,
+        source: Site,
+        def: DefId,
+        (left, right, partial_parent, infer_referent): (TypeId, TypeId, bool, bool),
+        actuals: &[Argument],
+    ) -> Result<()> {
+        let generics = &self.checker.generics;
+        let method = self.checker.typed.traits.method_traits.get(&def).copied();
+        let implementation = self.checker.inherent.methods.get(&def).copied();
+        let source_callable = self.checker.graph.has_source_sysroot()
+            && matches!(self.checker.typed.types.get(left), Shape::Projection(member, ..)
+                if self.checker.graph.callable_output_member() == Some(member));
+        let argument = |parameter| {
+            function_argument(generics, method, implementation, def, actuals, parameter)
+        };
+        let projected_premise = self.checker.typed.types.contains_projection(right);
+        let expected = if partial_parent && !infer_referent && !projected_premise {
+            let term = Substitute::new(
+                &mut self.checker.typed.types,
+                &mut self.scratch.terms,
+                self.checker.graph,
+                source,
+                argument,
+            )
+            .apply_reusing(right, &mut self.scratch.call_substitution)?;
+            let ty = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, term)
+                .map_err(|failure| self.checker.error(source, failure.message()))?;
+            if ty.is_some_and(|ty| self.checker.typed.types.contains_projection(ty)) {
+                return Ok(());
+            }
+            ty
+        } else {
+            None
+        };
+        let mut pending = Vec::new();
+        let (mut left, mut right) = Substitute::new(
+            &mut self.checker.typed.types,
+            &mut self.scratch.terms,
+            self.checker.graph,
+            source,
+            argument,
+        )
+        .collect_projections(&mut pending)
+        .reuse(&mut self.scratch.call_substitution, |substitute| {
+            let left = substitute.apply(left)?;
+            let right = match expected {
+                Some(ty) => ty.into(),
+                None => substitute.apply(right)?,
+            };
+            Ok((left, right))
+        })?;
+        for request in &pending {
+            if let Some(subject) = self
+                .scratch
+                .terms
+                .finish_known(&mut self.checker.typed.types, request.subject)
+                .map_err(|failure| self.checker.error(source, failure.message()))?
+            {
+                self.prepare_opaque_contract(source, subject)?;
+            }
+        }
+        // Match the parent against the call's actual operands, then let its
+        // associated result constrain the same inference terms as the call.
+        self.resolve_call_projections(source, left, pending, false, ProjectionInputs::Infer)?;
+        if projected_premise && self.checker.graph.has_source_sysroot() {
+            // This equality introduces new projection requests after the
+            // signature's results were settled. Complete ready requests so
+            // a known operand can constrain the other operand's open types.
+            self.settle_call_equation(source)?;
+        }
+        if source_callable {
+            // A callback can settle a generic argument to an associated
+            // type before we apply the call's output equation.
+            for term in [&mut left, &mut right] {
+                if let Some(ty) = self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, *term)
+                    .map_err(|failure| self.checker.error(source, failure.message()))?
+                    && self.checker.typed.types.contains_projection(ty)
+                    && !self.checker.typed.types.has_regions(ty)
+                {
+                    *term = self.normalize_required_type(source, ty)?.into();
+                }
+            }
+        }
+        let relation = if self.checker.for_lowir && partial_parent && !infer_referent {
+            Relation::CallPremise
+        } else if infer_referent {
+            // This equation infers the referent from the caller. The full
+            // predicate applies the callable's lifetime during validation.
+            Relation::ProjectionResult
+        } else {
+            Relation::Equal
+        };
+        self.relate(left, right, relation, source).map(|_| ())
+    }
+}

@@ -1,0 +1,317 @@
+use crate::backend as abi;
+mod assembly;
+mod body;
+mod data;
+mod runtime;
+mod scalar_assembly;
+mod vector_assembly;
+
+use crate::fasthash::{HashMap, HashSet};
+use std::collections::BTreeMap;
+use std::io;
+
+use super::model::*;
+use super::output::{GlobalName, SymbolName, symbols::VtableName};
+use crate::names::LibraryIdentity;
+
+pub(crate) struct ObjectWriter {
+    context: Box<dyn abi::Backend>,
+    declarations: BTreeMap<u32, Declaration>,
+    definitions: HashSet<u32>,
+    object_names: BTreeMap<u32, Box<str>>,
+    runtime: runtime::Runtime,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Declaration {
+    Procedure {
+        signature: u32,
+        binding: u32,
+        never: bool,
+    },
+    Global {
+        ty: u64,
+        binding: u32,
+        storage: u32,
+    },
+}
+
+struct Unit<'a> {
+    context: &'a dyn abi::Backend,
+    program: &'a Program,
+    object_names: &'a mut BTreeMap<u32, Box<str>>,
+    symbols: HashMap<GeneratedSymbol, u32>,
+    signatures: HashMap<SignatureId, u32>,
+    assemblies: HashMap<u32, u32>,
+    black_box: Option<u32>,
+    memory_assemblies: HashMap<u8, u32>,
+    scalar_assemblies: HashMap<u8, u32>,
+    vector_assemblies: HashMap<u8, u32>,
+}
+
+impl ObjectWriter {
+    pub(crate) fn new(context: io::Result<Box<dyn abi::Backend>>) -> io::Result<Self> {
+        Ok(Self {
+            context: context?,
+            declarations: BTreeMap::new(),
+            definitions: HashSet::default(),
+            object_names: BTreeMap::new(),
+            runtime: runtime::Runtime::default(),
+        })
+    }
+
+    pub(crate) fn write_unit(
+        &mut self,
+        mut program: Program,
+        identity: &LibraryIdentity,
+    ) -> io::Result<()> {
+        program.joined = true;
+        if program.library_prefix.is_none() {
+            program.library_prefix = Some(identity.prefix().into());
+        }
+        self.write(&program)
+    }
+
+    pub(crate) fn write(&mut self, program: &Program) -> io::Result<()> {
+        self.runtime.select(program);
+        let mut unit = Unit {
+            context: &*self.context,
+            program,
+            object_names: &mut self.object_names,
+            symbols: HashMap::default(),
+            signatures: HashMap::default(),
+            assemblies: HashMap::default(),
+            black_box: None,
+            memory_assemblies: HashMap::default(),
+            scalar_assemblies: HashMap::default(),
+            vector_assemblies: HashMap::default(),
+        };
+        unit.write_data(&mut self.declarations, &mut self.definitions)?;
+        for procedure in &program.procedures {
+            let symbol = unit.symbol(GeneratedSymbol::Procedure(procedure.symbol))?;
+            let signature = unit.signature(procedure.signature)?;
+            let body = program.procedure_body(procedure);
+            let naked = match procedure.symbol {
+                Symbol::Rust(def) => program
+                    .naked_assembly
+                    .as_ref()
+                    .and_then(|map| map.get(&def))
+                    .copied(),
+                _ => None,
+            };
+            self.runtime.record(
+                program,
+                procedure,
+                symbol,
+                signature,
+                body.is_some() || naked.is_some(),
+            );
+            let binding = match procedure.symbol {
+                Symbol::Rust(def) if program.is_weak_definition(def) => 3,
+                name if program.internal_procedure(name, body.is_some()) => 1,
+                _ => 0,
+            };
+            if body.is_some() || naked.is_some() {
+                self.definitions.insert(symbol);
+                self.context.function(symbol, signature, binding, true)?;
+                if matches!(procedure.symbol, Symbol::Entry) {
+                    self.context.fact(symbol, 10, 1)?;
+                }
+                if binding == 3 {
+                    self.context.fact(symbol, 21, 1)?;
+                }
+                if let Some(index) = naked {
+                    let params = program.params(&program.signatures[procedure.signature.index()]);
+                    unit.module_assembly(index, Some((symbol, abi::count(params.len())?)))?;
+                } else if let Some(body) = body {
+                    unit.write_body(symbol, procedure.signature, body)
+                        .map_err(|error| {
+                            io::Error::other(format!(
+                                "{}: {error}",
+                                SymbolName(program, procedure.symbol)
+                            ))
+                        })?;
+                }
+            } else {
+                let never = program.signatures[procedure.signature.index()].never;
+                let entry = Declaration::Procedure {
+                    signature,
+                    binding,
+                    never,
+                };
+                self.declarations
+                    .entry(symbol)
+                    .and_modify(|prior| {
+                        if never {
+                            *prior = entry;
+                        }
+                    })
+                    .or_insert(entry);
+            }
+        }
+        for index in 0..program.global_assembly_count {
+            unit.module_assembly(index as u32, None)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(&mut self, level: u32) -> io::Result<&[u8]> {
+        self.finalize()?;
+        self.context.compile(level)
+    }
+
+    fn finalize(&mut self) -> io::Result<()> {
+        self.write_runtime()?;
+        for (&symbol, &declaration) in &self.declarations {
+            if self.definitions.contains(&symbol) {
+                continue;
+            }
+            match declaration {
+                Declaration::Procedure {
+                    signature, binding, ..
+                } => self.context.function(symbol, signature, binding, false)?,
+                Declaration::Global {
+                    ty,
+                    binding,
+                    storage,
+                } => self
+                    .context
+                    .global(symbol, ty, binding, storage, &[], true)?,
+            }
+        }
+        for (&symbol, name) in &self.object_names {
+            self.context.object_name(symbol, name)?;
+        }
+        Ok(())
+    }
+}
+
+impl Unit<'_> {
+    fn symbol(&mut self, symbol: GeneratedSymbol) -> io::Result<u32> {
+        if let Some(&id) = self.symbols.get(&symbol) {
+            return Ok(id);
+        }
+        let (name, def) = match symbol {
+            GeneratedSymbol::Procedure(proc) => {
+                let def = if let Symbol::Rust(def) = proc {
+                    Some(def)
+                } else {
+                    None
+                };
+                (SymbolName(self.program, proc).to_string(), def)
+            }
+            GeneratedSymbol::Data(index) => (
+                GlobalName(self.program, index).to_string(),
+                self.program.named_globals.get(&index).map(|&(def, _)| def),
+            ),
+            GeneratedSymbol::Vtable(index) => (VtableName(self.program, index).to_string(), None),
+        };
+        let id = self.context.symbol(name.strip_prefix('@').unwrap())?;
+        if let Some(name) = def.and_then(|def| self.program.object_symbols.as_ref()?.get(&def)) {
+            self.object_names.entry(id).or_insert_with(|| name.clone());
+        }
+        self.symbols.insert(symbol, id);
+        Ok(id)
+    }
+
+    fn signature(&mut self, id: SignatureId) -> io::Result<u32> {
+        if let Some(&signature) = self.signatures.get(&id) {
+            return Ok(signature);
+        }
+        let program = self.program;
+        let signature = &program.signatures[id.index()];
+        let parameters: Vec<_> = program
+            .params(signature)
+            .iter()
+            .enumerate()
+            .map(|(index, &ty)| {
+                let mut param = abi::Parameter::default();
+                if ty == Ty::Object {
+                    let object = program.object_params[&(signature.params.start + index as u32)];
+                    param.ty = object_type(object.bytes, object.align);
+                    param.classes = classes(object.classes);
+                } else {
+                    param.ty = scalar(ty);
+                }
+                param
+            })
+            .collect();
+        let mut boundary = abi::Boundary::default();
+        boundary.arity = signature.variadic.into();
+        boundary.returns = signature.never.into();
+        boundary.result_classes = classes(
+            program
+                .object_results
+                .get(&id)
+                .and_then(|object| object.classes),
+        );
+        let backend = self
+            .context
+            .boundary(result_type(program, id), &parameters, &boundary)?;
+        self.signatures.insert(id, backend);
+        Ok(backend)
+    }
+}
+
+fn result_type(program: &Program, id: SignatureId) -> u64 {
+    let ty = program.signatures[id.index()].result;
+    if ty == Ty::Object {
+        let abi = program.object_results[&id];
+        object_type(abi.bytes, abi.align)
+    } else {
+        scalar(ty)
+    }
+}
+
+fn scalar(ty: Ty) -> u64 {
+    match ty {
+        Ty::Void => 0,
+        Ty::I1 => 1,
+        Ty::I8 => 2,
+        Ty::U8 => 3,
+        Ty::I16 => 4,
+        Ty::U16 | Ty::F16 => 5,
+        Ty::I32 => 6,
+        Ty::U32 => 7,
+        Ty::I64 => 8,
+        Ty::I128 | Ty::F128 => 9,
+        Ty::F32 => 10,
+        Ty::F64 => 11,
+        Ty::Ptr => 13,
+        Ty::V128 => 14,
+        Ty::Object => unreachable!("object type requires its size and alignment"),
+    }
+}
+
+fn object_type(size: u64, align: u32) -> u64 {
+    size << 16 | u64::from(align.trailing_zeros()) << 8 | 15
+}
+
+fn classes(classes: Option<ObjectClasses>) -> u8 {
+    use ObjectClasses::*;
+    const STATED: u8 = 128;
+    STATED
+        | match classes {
+            Option::None => return 0,
+            Some(Integer | IntegerNone) => 1,
+            Some(Sse | SseNone) => 2,
+            Some(None | NoneNone) => 0,
+            Some(IntegerInteger) => 5,
+            Some(IntegerSse) => 9,
+            Some(SseInteger) => 6,
+            Some(SseSse) => 10,
+            Some(SseSseUp) => 14,
+            Some(NoneInteger) => 4,
+            Some(NoneSse) => 8,
+            Some(Memory) => 16,
+        }
+}
+
+// The pinned ABI has no module or naked assembly entry points.
+impl Unit<'_> {
+    pub(super) fn module_assembly(&mut self, _: u32, _: Option<(u32, u32)>) -> io::Result<()> {
+        Err(io::Error::other(
+            "direct object emission requires support for global and naked assembly",
+        ))
+    }
+}

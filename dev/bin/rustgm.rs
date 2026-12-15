@@ -1,14 +1,7 @@
-mod bringup;
-mod budget_options;
-mod census;
-mod crates;
-mod driver;
-mod emission;
-mod export_census;
-mod link_manifest;
-mod modules;
-mod procedural;
+//! The command line supplies the process arguments and the optional CPPGM adapter.
+#[path = "../backend-bridge/src/ffi.rs"]
+mod ffi;
 
 fn main() -> std::process::ExitCode {
-    driver::run(std::env::args().skip(1))
+    rustgm::run(std::env::args_os().skip(1), ffi::open)
 }

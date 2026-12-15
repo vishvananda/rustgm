@@ -1,0 +1,556 @@
+use super::*;
+use crate::names::external::{ComparisonMethod, ComparisonTrait};
+use crate::names::source_bindings::Role;
+use declarations::generics::Argument;
+use declarations::traits::Goal;
+use declarations::traits::comparison::{ComparisonForward, forwarded_comparison};
+
+impl Body<'_, '_> {
+    pub(super) fn comparison_places(&self, op: BinaryOp) -> bool {
+        op.precedence() == COMPARISON
+            && self.checker.for_lowir
+            && (self.checker.graph.comparison.is_some()
+                || ComparisonMethod::from_binary(op)
+                    .is_some_and(|method| self.source_comparison_trait(method).is_some()))
+    }
+
+    fn source_comparison_trait(&self, method: ComparisonMethod) -> Option<DefId> {
+        let role = match method.owner() {
+            ComparisonTrait::PartialEq => Role::PartialEq,
+            ComparisonTrait::PartialOrd => Role::PartialOrd,
+            _ => return None,
+        };
+        self.checker.graph.role(role)
+    }
+
+    pub(super) fn infer_comparison_referent(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        subject: Term,
+        from: Term,
+        to: Term,
+    ) -> Result<()> {
+        self.prepare_trait_assumptions()?;
+        let mut input = from;
+        for _ in 0..128 {
+            match self.probe_operator_input(site, definition, subject, input)? {
+                Some(true) if input != from => return self.unify(to, input, site),
+                Some(false) => {
+                    let Some(Shape::Reference(_, _, referent)) = self.shape(input).1 else {
+                        return Ok(());
+                    };
+                    input = referent;
+                }
+                _ => return Ok(()),
+            }
+        }
+        Err(self
+            .checker
+            .error(site, "dereference recursion limit exceeded"))
+    }
+
+    pub(super) fn comparison_constructor_context(
+        &mut self,
+        site: Site,
+        op: BinaryOp,
+        lhs: Term,
+        rhs: Site,
+    ) -> Result<Option<Term>> {
+        let rhs = self.transparent(rhs);
+        let Syntax::Call(callee, _) = self.checker.syntax(rhs) else {
+            return Ok(None);
+        };
+        let method = ComparisonMethod::from_binary(op).unwrap();
+        let Some(definition) = self.source_comparison_trait(method) else {
+            return Ok(None);
+        };
+        let callee = self.transparent(rhs.child(callee));
+        let Some(&(declared, _)) = self
+            .checker
+            .references
+            .get(&callee)
+            .and_then(|def| self.checker.typed.aggregates.constructors.get(def))
+        else {
+            return Ok(None);
+        };
+        let Shape::Aggregate(_, nominal, _, arguments) = self.checker.typed.types.get(declared)
+        else {
+            return Ok(None);
+        };
+        if arguments == store::List::EMPTY {
+            return Ok(None);
+        }
+        if self.shape(lhs).1.is_none() {
+            self.advance_callable_traits()?;
+        }
+        if self.shape(lhs).1.is_none() {
+            return Ok(None);
+        }
+        if !self.checker.typed.traits.schemas.contains_key(&definition) {
+            self.checker.demand_imported_declaration(definition, site)?;
+        }
+        self.checker.require_trait_environment(definition)?;
+        let Some(expected) = self.infer_operator_input(site, definition, lhs)? else {
+            return Ok(None);
+        };
+        // Pass the selected RHS type into the constructor so its arguments
+        // can coerce before the aggregate type is fixed.
+        Ok(
+            matches!(self.shape(expected).1, Some(Shape::Aggregate(_, id, ..)) if id == nominal)
+                .then_some(expected),
+        )
+    }
+
+    pub(super) fn comparison_call(
+        &mut self,
+        site: Site,
+        op: BinaryOp,
+        operands: [(Site, Value); 2],
+        reachable: bool,
+    ) -> Result<Option<Value>> {
+        let [(_, lhs), (_, rhs)] = operands;
+        let (mut left, mut right) = (self.shape(lhs.term), self.shape(rhs.term));
+        if self.checker.graph.has_source_sysroot() && self.open_comparison_inputs([left, right]) {
+            // An earlier callable's trait inputs can determine a pattern
+            // binding that still appears untyped at the comparison.
+            self.advance_callable_traits()?;
+            (left, right) = (self.shape(lhs.term), self.shape(rhs.term));
+        }
+        let (left_shape, right_shape) = (left.1, right.1);
+        let scalar = |shape| match shape {
+            Some(Shape::Primitive(primitive)) => primitive != Primitive::Str,
+            None => true,
+            _ => false,
+        };
+        if self.is_never(lhs.term)
+            || self.is_never(rhs.term)
+            || scalar(left_shape)
+                && scalar(right_shape)
+                && !self.has_deferred_constant(operands[1].0)
+                && !(self.checker.graph.has_source_sysroot()
+                    && self.open_comparison_inputs([left, right]))
+            || matches!(
+                (left_shape, right_shape),
+                (Some(Shape::Pointer(..)), Some(Shape::Pointer(..)))
+            )
+            || matches!((left_shape, right_shape), (Some(Shape::Tuple(a)), Some(Shape::Tuple(b))) if a == store::List::EMPTY && b == a)
+        {
+            return Ok(None);
+        }
+        let method = ComparisonMethod::from_binary(op).unwrap();
+        let source = self.source_comparison_trait(method);
+        let (definition, declaration) = if let Some(definition) = source {
+            if !self.checker.typed.traits.schemas.contains_key(&definition) {
+                self.checker.demand_imported_declaration(definition, site)?;
+            }
+            self.checker.require_trait_environment(definition)?;
+            let declaration = self
+                .checker
+                .graph
+                .names
+                .find(method.name())
+                .and_then(|name| {
+                    self.checker
+                        .typed
+                        .traits
+                        .method_names
+                        .get(&(definition, name))
+                })
+                .copied()
+                .ok_or_else(|| {
+                    self.checker.error(
+                        site,
+                        "source comparison trait is missing its operator method",
+                    )
+                })?;
+            (definition, declaration)
+        } else {
+            self.checker.reserve_comparison();
+            let header = self.checker.graph.comparison.as_ref().unwrap();
+            (
+                header.declaration(method.owner()).unwrap().definition,
+                header.method(method),
+            )
+        };
+        let (subject, other) = if source.is_none() && method.owner() == ComparisonTrait::PartialOrd
+        {
+            self.common_comparison_view(site, operands, true)?
+        } else if source.is_some()
+            && matches!(
+                (left_shape, right_shape),
+                (Some(Shape::Tuple(_)), Some(Shape::Tuple(_)))
+            )
+        {
+            self.common_comparison_view(site, operands, false)?
+        } else if source.is_some() {
+            match self.nominal_comparison_views(site, operands, None)? {
+                Some(views) => views,
+                None => (
+                    lhs.term,
+                    self.coerce_comparison_rhs(site, definition, lhs.term, operands[1])?,
+                ),
+            }
+        } else if method.owner() == ComparisonTrait::PartialEq {
+            self.infer_derived_comparison_input(site, definition, [left, right])?;
+            self.nominal_comparison_views(site, operands, Some(definition))?
+                .unwrap_or((lhs.term, rhs.term))
+        } else {
+            (lhs.term, rhs.term)
+        };
+        if source.is_some()
+            && self.scratch.closure_body
+            && !self.checker.inspect_traits
+            && matches!(
+                left_shape,
+                Some(Shape::Primitive(
+                    Primitive::Integer(_) | Primitive::Float(_)
+                ))
+            )
+            && right_shape.is_none()
+            && self.scratch.terms.variable_class(right.0) == Some(Class::Any)
+            && let Some(expected) = self.infer_operator_input(site, definition, subject)?
+        {
+            // A unique comparison header may constrain a closure input
+            // before an enclosing call defaults its literal argument. Keep
+            // the ordinary comparison obligation and do not guess the RHS.
+            self.unify(other, expected, site)?;
+        }
+        self.finish_comparison_call(
+            site,
+            operands,
+            reachable,
+            (definition, declaration),
+            (subject, other),
+        )
+    }
+
+    fn finish_comparison_call(
+        &mut self,
+        site: Site,
+        operands: [(Site, Value); 2],
+        reachable: bool,
+        (definition, declaration): (DefId, DefId),
+        (subject, other): (Term, Term),
+    ) -> Result<Option<Value>> {
+        let goal = Goal {
+            definition,
+            subject,
+            lifetimes: store::List::EMPTY,
+            arguments: vec![Argument::Type(other)],
+            assumption_only: false,
+            origin: None,
+        };
+        for (operand, value) in operands {
+            self.check_static_reference(operand, operand)?;
+            self.capture_place_access(operand, value.term, closure::CaptureAccess::Read)?;
+            self.record_shared_place_promotion(operand);
+        }
+        self.prepare_trait_assumptions()?;
+        if self.scratch.closure_body
+            && self.checker.graph.has_source_sysroot()
+            && self.scratch.terms.find_root(subject).concrete().is_some()
+            && self.scratch.terms.find_root(other).concrete().is_none()
+        {
+            // A reference or tuple can hide an unsuffixed literal from the
+            // enclosing call. Let the comparison constrain it before numeric
+            // fallback. Retain the normal obligation for final selection.
+            self.prove_body_trait(site, &goal)?;
+        }
+        let item = self
+            .trait_declaration_item(site, declaration, goal, None, (false, None), None)?
+            .term;
+        let diverges = operands.iter().any(|(_, value)| value.diverges);
+        let (item, signature, result) = self.invoke_operator(site, item, reachable && !diverges)?;
+        self.scratch.operations.push((
+            site,
+            PendingOp::Known(Operation::ComparisonCall(item, signature)),
+        ));
+        Ok(Some(Value {
+            term: result,
+            diverges,
+        }))
+    }
+
+    fn infer_derived_comparison_input(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        [left, right]: [(Term, Option<Shape<Term>>); 2],
+    ) -> Result<()> {
+        let (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..))) =
+            (left.1, right.1)
+        else {
+            return Ok(());
+        };
+        if a != b
+            || self.checker.typed.aggregates.nominals[a as usize].equality
+                & super::super::equality::PARTIAL_EQ
+                == 0
+        {
+            return Ok(());
+        }
+        let mut known = [left.0.concrete(), right.0.concrete()];
+        if known == [None, None] {
+            for (ty, term) in known.iter_mut().zip([left.0, right.0]) {
+                *ty = self
+                    .scratch
+                    .terms
+                    .finish_known(&mut self.checker.typed.types, term)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?;
+            }
+        }
+        let (known, open) = match known {
+            [Some(known), None] => (known, right.0),
+            [None, Some(known)] => (known, left.0),
+            _ => return Ok(()),
+        };
+        if !self
+            .checker
+            .has_comparison_source_candidates(definition, known)
+        {
+            self.unify(open, known.into(), site)?;
+        }
+        Ok(())
+    }
+
+    fn open_comparison_inputs(&self, operands: [(Term, Option<Shape<Term>>); 2]) -> bool {
+        operands.into_iter().any(|(root, shape)| {
+            shape.is_none() && self.scratch.terms.variable_class(root) == Some(Class::Any)
+        })
+    }
+
+    fn coerce_comparison_rhs(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        left: Term,
+        (source, right): (Site, Value),
+    ) -> Result<Term> {
+        let (Some(Shape::Reference(false, ..)), Some(Shape::Reference(true, _, pointee))) =
+            (self.shape(left).1, self.shape(right.term).1)
+        else {
+            return Ok(right.term);
+        };
+        self.prepare_trait_assumptions()?;
+        if self.probe_operator_input(site, definition, left, right.term)? != Some(false) {
+            return Ok(right.term);
+        }
+        let region = self.region_var(source, RegionOrigin::Inference);
+        let shared = self.scratch.terms.structure(
+            &mut self.checker.typed.types,
+            Shape::Reference(false, region, pointee),
+            &[],
+        );
+        if self.probe_operator_input(site, definition, left, shared)? == Some(true) {
+            self.coerce(right.term, shared, source, site)?;
+            return Ok(shared);
+        }
+        Ok(right.term)
+    }
+
+    fn common_comparison_view(
+        &mut self,
+        site: Site,
+        operands: [(Site, Value); 2],
+        sequence: bool,
+    ) -> Result<(Term, Term)> {
+        let originals = (operands[0].1.term, operands[1].1.term);
+        let terms = &mut self.scratch.terms;
+        let typed = &mut self.checker.typed;
+        let (Some(left), Some(right)) = (
+            terms.root(originals.0).concrete(),
+            terms.root(originals.1).concrete(),
+        ) else {
+            return Ok(originals);
+        };
+        let types = &typed.types;
+        if left == right
+            || !types.has_regions(left)
+            || !types.has_regions(right)
+            || sequence
+                && !forwarded_comparison(
+                    ComparisonTrait::PartialOrd,
+                    types.get(left),
+                    Some(types.get(right)),
+                    |ty| Some(types.get(ty)),
+                )
+                .is_some_and(|(kind, ..)| kind == ComparisonForward::Sequence)
+        {
+            return Ok(originals);
+        }
+        match terms.relate(types, left.into(), right.into(), Relation::Coerce, true) {
+            Ok(()) => {}
+            Err(terms::Failure::Budget) => {
+                return Err(self.checker.error(site, terms::Failure::Budget.message()));
+            }
+            Err(_) => return Ok(originals),
+        }
+        // Compare both places through one short-lived view. The usual
+        // variance check constrains invariant element positions in both
+        // directions while leaving the operands' own types intact.
+        let common = if sequence {
+            self.fresh_operand_regions(site, left)?
+        } else {
+            let Some(common) = self.borrowed_tuple_view(site, left, right) else {
+                return Ok(originals);
+            };
+            common
+        };
+        for (operand, value) in operands {
+            self.scratch.region_coercions.push((
+                operand,
+                value.term,
+                common.into(),
+                RegionCoercion::SameShape,
+            ));
+        }
+        Ok((common.into(), common.into()))
+    }
+
+    fn nominal_comparison_views(
+        &mut self,
+        site: Site,
+        operands: [(Site, Value); 2],
+        builtin: Option<DefId>,
+    ) -> Result<Option<(Term, Term)>> {
+        let roots = operands.map(|(_, value)| self.scratch.terms.root(value.term));
+        let mut originals = roots.map(Term::concrete);
+        if roots[0] != roots[1] && originals.contains(&None) {
+            // An inferred constructor can have a known nominal head before
+            // its arguments are interned. Complete same-owner operands before
+            // trait selection relates their regions.
+            let (mut left, mut right) = (roots[0], roots[1]);
+            loop {
+                match (self.shape(left).1, self.shape(right).1) {
+                    (Some(Shape::Reference(lm, _, lp)), Some(Shape::Reference(rm, _, rp)))
+                        if lm == rm =>
+                    {
+                        (left, right) = (lp, rp);
+                    }
+                    (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..)))
+                        if a == b =>
+                    {
+                        break;
+                    }
+                    _ => return Ok(None),
+                }
+            }
+            for (original, root) in originals.iter_mut().zip(roots) {
+                if original.is_none() {
+                    *original = self
+                        .scratch
+                        .terms
+                        .finish_known(&mut self.checker.typed.types, root)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?;
+                }
+            }
+        }
+        let [Some(left), Some(right)] = originals else {
+            return Ok(None);
+        };
+        let types = &self.checker.typed.types;
+        if left == right || !types.has_regions(left) || !types.has_regions(right) {
+            return Ok(None);
+        }
+        let (mut a, mut b) = (left, right);
+        loop {
+            match (types.get(a), types.get(b)) {
+                (Shape::Reference(am, _, ap), Shape::Reference(bm, _, bp)) if am == bm => {
+                    (a, b) = (ap, bp);
+                }
+                (Shape::Aggregate(_, an, ..), Shape::Aggregate(_, bn, ..))
+                    if an == bn && a != b =>
+                {
+                    break;
+                }
+                _ => return Ok(None),
+            }
+        }
+        if let Some(definition) = builtin {
+            let derived = self
+                .checker
+                .derived_equality(ComparisonTrait::PartialEq, a, Some(a))
+                .is_some();
+            let library = matches!(types.get(a), Shape::Aggregate(def, ..) if self.checker.library_equality_product(def));
+            if !(derived || library)
+                || [left, a].into_iter().any(|ty| {
+                    self.checker
+                        .has_comparison_source_candidates(definition, ty)
+                })
+            {
+                return Ok(None);
+            }
+        }
+        match self
+            .scratch
+            .terms
+            .relate(types, left.into(), right.into(), Relation::Coerce, true)
+        {
+            Ok(()) => {}
+            Err(terms::Failure::Budget) => {
+                return Err(self.checker.error(site, terms::Failure::Budget.message()));
+            }
+            Err(_) => return Ok(None),
+        }
+        // Operators borrow both places. Give their referents independent
+        // views so the selected impl can choose which lifetimes to equate.
+        let shared = self.fresh_operand_regions(site, left)?;
+        let right = if builtin.is_some() {
+            shared
+        } else {
+            self.fresh_operand_regions(site, right)?
+        };
+        let views = [shared, right];
+        for ((operand, value), view) in operands.into_iter().zip(views) {
+            self.scratch.region_coercions.push((
+                operand,
+                value.term,
+                view.into(),
+                RegionCoercion::SameShape,
+            ));
+        }
+        Ok(Some((views[0].into(), views[1].into())))
+    }
+
+    fn borrowed_tuple_view(&mut self, site: Site, left: TypeId, right: TypeId) -> Option<TypeId> {
+        let types = &mut self.checker.typed.types;
+        let (Shape::Tuple(left), Shape::Tuple(right)) = (types.get(left), types.get(right)) else {
+            return None;
+        };
+        let (left, right) = (types.lists.get(left), types.lists.get(right));
+        if left.len() != right.len() {
+            return None;
+        }
+        let mut fields: Vec<_> = left
+            .iter()
+            .zip(right)
+            .map(|(&left, &right)| {
+                if left == right {
+                    return Some((left, None));
+                }
+                match (types.get(left), types.get(right)) {
+                    (Shape::Reference(lm, _, lp), Shape::Reference(rm, _, rp))
+                        if lm == rm && lp == rp =>
+                    {
+                        Some((left, Some((lm, lp))))
+                    }
+                    _ => None,
+                }
+            })
+            .collect::<Option<_>>()?;
+        for (ty, borrow) in &mut fields {
+            if let Some((mutable, pointee)) = *borrow {
+                let region = self.regions.fresh(
+                    &mut self.checker.typed.regions,
+                    site,
+                    RegionOrigin::Inference,
+                );
+                *ty = types.intern(Shape::Reference(mutable, region, pointee));
+            }
+        }
+        let fields: Vec<_> = fields.into_iter().map(|(ty, _)| ty).collect();
+        let fields = types.lists.intern(&fields);
+        Some(types.intern(Shape::Tuple(fields)))
+    }
+}

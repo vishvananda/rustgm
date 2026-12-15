@@ -16,7 +16,7 @@ function @observed_void() -> u8 {
   slot $s2 : obj<16x8>
   block ^b0:
     %t0 = addr $s2
-    call void @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$f$8_6f6b5f76616c7565$.i5(%t0, 41)
+    call void @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$f$8_6f6b5f76616c7565$(%t0, 41)
     %t1 = load i64 $s2
     %t2 = cmp eq i64 %t1, 0
     branch %t2, ^b4, ^b3
@@ -61,7 +61,7 @@ function @observed_dyn_inherent() -> u8 {
   slot $s5 : obj<16x8>
   block ^b0:
     %t0 = addr $s2
-    call void @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i7(%t0, 7)
+    call void @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i5(%t0, 7)
     %t1 = addr $s2
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
@@ -85,7 +85,7 @@ function @observed_dyn_inherent() -> u8 {
     %t15 = index u8 %t14, 8
     store ptr %t13, %t15
     %t16 = addr $s5
-    %t17 = call u8 @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$2$d$40.i8(%t16)
+    %t17 = call u8 @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$2$d$40(%t16)
     return u8 %t17
 }
 function @observed_dyn_send_inherent() -> u8 {
@@ -97,7 +97,7 @@ function @observed_dyn_send_inherent() -> u8 {
   slot $s5 : obj<16x8>
   block ^b0:
     %t0 = addr $s2
-    call void @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i7(%t0, 0)
+    call void @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i5(%t0, 0)
     %t1 = addr $s2
     %t2 = addr $s0
     copyobj 1x1 %t1, %t2
@@ -121,22 +121,11 @@ function @observed_dyn_send_inherent() -> u8 {
     %t15 = index u8 %t14, 8
     store ptr %t13, %t15
     %t16 = addr $s5
-    %t17 = call u8 @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$3$d$42.i9(%t16)
+    %t17 = call u8 @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$3$d$42(%t16)
     return u8 %t17
 }
-function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$f$8_6f6b5f76616c7565$.i5(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
-  slot $s0 : u8
-  slot $s1 : obj<16x8>
-  block ^b0:
-    store u8 %p1, $s0
-    %t0 = load u8 $s0
-    %t1 = addr $s1
-    call void @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.34.i6(%t1, %t0)
-    %t2 = addr $s1
-    copyobj 16x8 %t2, %p0
-    return void
-}
-function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i7(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
+declare function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$f$8_6f6b5f76616c7565$(%p0 : ptr, %p1 : u8) -> void
+function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.66.i5(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
   slot $s0 : u8
   slot $s1 : obj<1x1>
   block ^b0:
@@ -147,55 +136,8 @@ function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e6865
     copyobj 1x1 %t1, %p0
     return void
 }
-function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$2$d$40.i8(%p0 : ptr) -> u8 [binding=internal] {
-  slot $s0 : obj<16x8>
-  slot $s1 : obj<16x8>
-  block ^b0:
-    %t0 = addr $s0
-    copyobj 16x8 %p0, %t0
-    %t1 = load ptr $s0
-    %t2 = addr $s0
-    %t3 = index u8 %t2, 8
-    %t4 = load ptr %t3
-    store ptr %t1, $s1
-    %t5 = addr $s1
-    %t6 = index u8 %t5, 8
-    store ptr %t4, %t6
-    %t7 = addr $s1
-    %t8 = call u8 @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.virtual.0.0(%t7)
-    return u8 %t8
-}
-function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$3$d$42.i9(%p0 : ptr) -> u8 [binding=internal] {
-  slot $s0 : obj<16x8>
-  block ^b0:
-    %t0 = addr $s0
-    copyobj 16x8 %p0, %t0
-    return u8 23
-}
-function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.34.i6(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
-  slot $s0 : u8
-  slot $s1 : obj<16x8>
-  block ^b0:
-    store u8 %p1, $s0
-    %t0 = load u8 $s0
-    store i64 0, $s1
-    %t1 = addr $s1
-    %t2 = index u8 %t1, 8
-    store u8 %t0, %t2
-    %t3 = addr $s1
-    copyobj 16x8 %t3, %p0
-    return void
-}
-function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.virtual.0.0(%p0 : ptr) -> u8 {
-  block ^b0:
-    %t0 = load ptr %p0
-    %t1 = index u8 %p0, 8
-    %t2 = load ptr %t1
-    %t3 = index u8 %t2, 24
-    %t4 = load ptr %t3
-    %t5 = call u8 %t4(%t0) as (%p0 : ptr) -> u8
-    return u8 %t5
-}
+declare function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$2$d$40(%p0 : ptr) -> u8
+declare function @rgc$4_62617365$28_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e74$b$3$d$42(%p0 : ptr) -> u8
 function @rgc$6_636c69656e74$35_656e756d5f706f6c6963795f616e645f64796e5f696e686572656e745f636c69656e74$internal$rg.68(%p0 : ptr) -> u8 {
   slot $s0 : ptr
   block ^b0:

@@ -1,0 +1,179 @@
+use super::*;
+use crate::names::source_bindings::Role;
+
+impl Body<'_, '_> {
+    pub(in crate::names::types::body) fn deref_branch_join(
+        &mut self,
+        site: Site,
+        operands: [(Site, Term, Option<Shape<Term>>); 2],
+    ) -> Result<Option<Term>> {
+        if !self.checker.for_lowir || self.checker.graph.role(Role::Deref).is_none() {
+            return Ok(None);
+        }
+        let [Some(left), Some(right)] = operands.map(|(_, _, shape)| Reference::from_shape(shape))
+        else {
+            return Ok(None);
+        };
+        let mutable = left.mutable && right.mutable;
+        let left = Reference { mutable, ..left };
+        let right = Reference { mutable, ..right };
+        if !self.reference_targets_conflict(left, right, site)?
+            || !self.reference_targets_conflict(right, left, site)?
+        {
+            return Ok(None);
+        }
+        let marker = if mutable {
+            let Some(marker) = self.checker.graph.role(Role::DerefMut) else {
+                return Ok(None);
+            };
+            Some(marker)
+        } else {
+            None
+        };
+        // The branches can already fix every argument of a nominal
+        // referent that is still represented as a local inference term.
+        let Some(left_ty) = self.deref_join_subject(site, left.referent)? else {
+            return Ok(None);
+        };
+        let Some(right_ty) = self.deref_join_subject(site, right.referent)? else {
+            return Ok(None);
+        };
+        for (subject, to) in [(right_ty, left), (left_ty, right)] {
+            if self.reaches_deref_target(site, subject, to, marker)? {
+                let common = self.fresh_reference_join(site, to);
+                // The lookup only picks a coercion target. The normal coercions
+                // publish each selected method and prove the actual borrows.
+                for (source, operand, _) in operands {
+                    self.coerce(operand, common, source, site)?;
+                }
+                return Ok(Some(common));
+            }
+        }
+        Ok(None)
+    }
+
+    fn deref_join_subject(&mut self, site: Site, referent: Term) -> Result<Option<TypeId>> {
+        match self.scratch.terms.root(referent).concrete() {
+            Some(ty) => Ok(Some(ty)),
+            None => self.known_method_subject(site, referent),
+        }
+    }
+
+    fn reaches_deref_target(
+        &mut self,
+        site: Site,
+        mut subject: TypeId,
+        to: Reference,
+        marker: Option<DefId>,
+    ) -> Result<bool> {
+        self.prepare_trait_assumptions()?;
+        for _ in 0..128 {
+            let lookup = self.scratch.deref_targets.get_or_insert_with(Box::default);
+            let Some(target) = lookup.target(
+                self.checker,
+                site,
+                &self.scratch.trait_work.assumptions,
+                marker,
+                subject,
+            )?
+            else {
+                return Ok(false);
+            };
+            if !self.reference_targets_conflict(
+                Reference {
+                    referent: target.into(),
+                    ..to
+                },
+                to,
+                site,
+            )? {
+                return Ok(true);
+            }
+            subject = target;
+        }
+        Ok(false)
+    }
+
+    pub(in crate::names::types::body) fn coerce_reference_target(
+        &mut self,
+        (source, diagnostic): (Site, Site),
+        (mut actual, mut shape): (Term, Option<Shape<Term>>),
+        (expected, target): (Term, Option<Shape<Term>>),
+        original: (Term, u32),
+    ) -> Result<(Term, Option<Shape<Term>>)> {
+        let Some(to) = Reference::from_shape(target) else {
+            return Ok((actual, shape));
+        };
+        if !self.checker.for_lowir || self.checker.graph.role(Role::Deref).is_none() {
+            return Ok((actual, shape));
+        }
+        let source = self.reborrow_source(source);
+        for step in 0..128 {
+            let Some(from) = Reference::from_shape(shape) else {
+                return Ok((actual, shape));
+            };
+            if to.mutable && !from.mutable
+                || !self.reference_targets_conflict(from, to, diagnostic)?
+            {
+                return Ok((actual, shape));
+            }
+            let Some(result) = self.coerce_deref_reference(
+                source,
+                from,
+                to.mutable,
+                (step == 0).then_some(original),
+            )?
+            else {
+                return Ok((actual, shape));
+            };
+            let (result, _) = self.deref_coercion(result, expected, Some((source, diagnostic)))?;
+            (actual, shape) = self.shape(result);
+        }
+        Err(self
+            .checker
+            .error(diagnostic, "dereference recursion limit exceeded"))
+    }
+
+    pub(in crate::names::types::body) fn reference_targets_conflict(
+        &mut self,
+        from: Reference,
+        to: Reference,
+        site: Site,
+    ) -> Result<bool> {
+        let (left, left_shape) = self.shape(from.referent);
+        let (right, right_shape) = self.shape(to.referent);
+        if left == right
+            || left_shape.is_none()
+            || matches!(right_shape, None | Some(Shape::Object(..)))
+            || self.prefers_wide_storage(left, right, site)?
+        {
+            return Ok(false);
+        }
+        self.coercion_shapes_conflict(left, right, site)
+    }
+
+    pub(in crate::names::types::body) fn coercion_shapes_conflict(
+        &mut self,
+        left: Term,
+        right: Term,
+        site: Site,
+    ) -> Result<bool> {
+        let terms = &mut self.scratch.terms;
+        let checkpoint = terms.checkpoint();
+        let related = terms.relate(
+            &self.checker.typed.types,
+            left,
+            right,
+            Relation::Coerce,
+            self.checker.for_regions,
+        );
+        terms.resolve_checkpoint(checkpoint, false);
+        match related {
+            Err(terms::Failure::Budget) => {
+                Err(self.checker.error(site, terms::Failure::Budget.message()))
+            }
+            Err(terms::Failure::Mismatch) => Ok(true),
+            _ => Ok(false),
+        }
+    }
+}

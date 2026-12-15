@@ -1,0 +1,218 @@
+use super::*;
+use crate::names::types::constants::ConstantPlace;
+
+impl Evaluation<'_, '_> {
+    pub(in crate::names::types) fn metadata_frame<T>(
+        &mut self,
+        count: usize,
+        run: impl FnOnce(&mut Self, u32) -> Result<T>,
+    ) -> Result<T> {
+        let control = self.control.as_mut().unwrap();
+        let base = control.slots.len();
+        control.slots.resize(base + count, Value::Unfilled);
+        control.roots.resize(base + count, None);
+        let result = run(self, u32::try_from(base).unwrap());
+        let control = self.control.as_mut().unwrap();
+        control.slots.truncate(base);
+        control.roots.truncate(base);
+        result
+    }
+
+    pub(in crate::names::types) fn metadata_slot(&self, slot: u32) -> Value {
+        self.control.as_ref().unwrap().slots[slot as usize]
+    }
+
+    pub(in crate::names::types) fn metadata_store_slot(&mut self, slot: u32, value: Value) {
+        self.control.as_mut().unwrap().slots[slot as usize] = value;
+    }
+
+    pub(in crate::names::types) fn metadata_start_slot(&mut self, slot: u32, value: Value) {
+        let control = self.control.as_mut().unwrap();
+        control.slots[slot as usize] = value;
+        control.roots[slot as usize] = None;
+    }
+
+    pub(in crate::names::types) fn metadata_end_slots(&mut self, slots: Range<usize>) {
+        let control = self.control.as_mut().unwrap();
+        control.slots[slots.clone()].fill(Value::Unfilled);
+        control.roots[slots].fill(None);
+    }
+
+    pub(in crate::names::types) fn metadata_end_slot(&mut self, slot: u32) {
+        self.metadata_start_slot(slot, Value::Unfilled);
+    }
+
+    pub(in crate::names::types) fn metadata_share(&mut self, value: Value) -> Value {
+        self.products.share(value);
+        value
+    }
+
+    pub(in crate::names::types) fn metadata_load_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+    ) -> Result<Value> {
+        let value = self.pattern_place_value(place, source)?;
+        if let Some(view) = self.selected_array_view(place) {
+            return self.copy_const_array_range(source, value, view);
+        }
+        Ok(self.metadata_share(value))
+    }
+
+    pub(in crate::names::types) fn metadata_store_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        value: Value,
+    ) -> Result<()> {
+        self.write_const_place(source, place, value)
+    }
+
+    pub(in crate::names::types) fn metadata_local_place(
+        &mut self,
+        slot: u32,
+        ty: TypeId,
+    ) -> ConstantPlace {
+        self.local_place(slot, ty)
+    }
+
+    pub(in crate::names::types) fn metadata_static_place(
+        &mut self,
+        source: Site,
+        def: DefId,
+    ) -> Result<ConstantPlace> {
+        let ty = self.metadata_static_type(source, def)?;
+        let origin = self.products.static_root(LocationRoot::ImportedStatic(def));
+        let mut place = ConstantPlace::owned(Value::Unfilled);
+        place.origin = Some(origin);
+        place.ty = Some(ty);
+        Ok(place)
+    }
+
+    pub(in crate::names::types) fn metadata_static_type(
+        &self,
+        source: Site,
+        def: DefId,
+    ) -> Result<TypeId> {
+        self.checker
+            .typed
+            .imported_statics
+            .get(&def)
+            .map(|info| info.ty)
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "metadata const body requires a static declaration")
+            })
+    }
+
+    pub(in crate::names::types) fn metadata_field_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        ty: TypeId,
+        owner: TypeId,
+        field: AggregateOp,
+    ) -> Result<ConstantPlace> {
+        self.project_pattern_place(place, ty, StorageProjection::Field(owner, field))
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "constant field requires addressable storage")
+            })
+    }
+
+    pub(in crate::names::types) fn metadata_index_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        index: u64,
+    ) -> Result<ConstantPlace> {
+        self.index_const_place(place, index, source)
+    }
+
+    pub(in crate::names::types) fn metadata_subslice_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        first: u64,
+        trailing: u64,
+    ) -> Result<ConstantPlace> {
+        self.subslice_place(source, place, first, trailing)
+    }
+
+    pub(in crate::names::types) fn metadata_subarray_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        first: u64,
+        ty: TypeId,
+    ) -> Result<ConstantPlace> {
+        let Shape::Array(_, length) = self.checker.typed.types.get(ty) else {
+            return Err(self.checker.error(source, "invalid metadata subarray type"));
+        };
+        self.subarray_place(source, place, first, store::array_length(length))
+    }
+
+    pub(in crate::names::types) fn metadata_length(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+    ) -> Result<u64> {
+        self.constant_length(place, source)
+    }
+
+    pub(in crate::names::types) fn metadata_borrow_place(
+        &mut self,
+        source: Site,
+        place: ConstantPlace,
+        mutable: bool,
+    ) -> Result<Value> {
+        self.borrow_const_place(source, place, mutable)
+    }
+
+    pub(in crate::names::types) fn metadata_product_slots(
+        &mut self,
+        slots: impl Iterator<Item = u32> + Clone,
+    ) -> Value {
+        let values = &self.control.as_ref().unwrap().slots;
+        for slot in slots.clone() {
+            self.products.share(values[slot as usize]);
+        }
+        self.products
+            .storage(false)
+            .pack(None, slots.map(|slot| values[slot as usize]))
+    }
+
+    pub(in crate::names::types) fn metadata_pointer_cast(
+        &mut self,
+        source: Site,
+        cast: Cast,
+        from: TypeId,
+        to: TypeId,
+        value: Value,
+    ) -> Result<Value> {
+        let types = &self.checker.typed.types;
+        match (types.get(from), types.get(to), value) {
+            (
+                Shape::Reference(..),
+                Shape::Reference(..),
+                Value::Pointer(_) | Value::Reference(_),
+            ) if matches!(cast, Cast::ReferenceUnsize) => {
+                Ok(self.convert_pointer_value(from, to, value))
+            }
+            (
+                Shape::Pointer(..) | Shape::Reference(..),
+                Shape::Pointer(..),
+                Value::Pointer(_) | Value::Reference(_),
+            ) => Ok(self.convert_pointer_value(from, to, value)),
+            (Shape::Primitive(Primitive::Integer(kind)), Shape::Pointer(..), Value::Scalar(_)) => {
+                Ok(self.constant_pointer(ConstantPointer {
+                    address: PointerAddress::Absolute(extend(value.bits(), kind) as u64),
+                    metadata: 0,
+                }))
+            }
+            _ => Err(self
+                .checker
+                .error(source, "invalid metadata constant pointer cast")),
+        }
+    }
+}

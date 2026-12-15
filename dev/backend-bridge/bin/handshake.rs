@@ -28,7 +28,7 @@
 //!   `fromi32`, `pshufd 0`, `pand` and `pmovmskb`;
 //! - `rg_library_tick()`: its thread's instance of the thread-local
 //!   `rg_library_ticks`, which starts at 10, incremented.
-use rustgm::lowir::{
+use rustgm_backend_bridge::lowir::{
     asm::{self, Gpr, Kind, Memory, Wide},
     boundary::{self, Class, Classes, ObjectValue, ResultValue},
     data::{GlobalStorage, Item, Target},

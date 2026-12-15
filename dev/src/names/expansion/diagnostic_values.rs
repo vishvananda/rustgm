@@ -1,0 +1,143 @@
+use crate::literal::{Literal, StringKind};
+
+use super::*;
+
+pub(super) struct Demand {
+    start: u32,
+    end: u32,
+    language: bool,
+}
+
+impl Demand {
+    pub(super) fn attribute(
+        file: &load::File,
+        attr: NameAttribute,
+        source_provider: bool,
+    ) -> Option<Self> {
+        match attr {
+            NameAttribute::DiagnosticValue { start, end } => Some(Self {
+                start,
+                end,
+                language: false,
+            }),
+            NameAttribute::SourceLanguage { start, end, .. }
+                if source_provider
+                    && start < end
+                    && (end > start + 1
+                        || file.arena.forest.nodes[start as usize].lexed().is_some_and(
+                            |token| token.token.kind == TokenKind::OpaqueFragment,
+                        )) =>
+            {
+                Some(Self {
+                    start,
+                    end,
+                    language: true,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Session<'_> {
+    pub(super) fn demand_values(
+        &mut self,
+        site: Site,
+        module: ModuleId,
+        parent: Context,
+        depth: u32,
+    ) -> ExpandResult<()> {
+        let Some(ranges) = self.value_demands.remove(&site) else {
+            return Ok(());
+        };
+        let file_id = site.file;
+        for Demand {
+            start,
+            end,
+            language,
+        } in ranges
+        {
+            let atomic = self.crate_atomic();
+            let expansion = &*self.expansion;
+            let allowance = |offset| expansion.allows_atomic_at(file_id, offset);
+            let file = &mut self.graph.modules.files[file_id.index()];
+            let span = Span {
+                start: file.arena.forest.nodes[start as usize].span.start,
+                end: file.arena.forest.nodes[end as usize - 1].span.end,
+            };
+            self.tokens.clear();
+            self.tokens.extend(file.arena.forest.classified(start..end));
+            let result = parser::parse_expansion(
+                &file.source,
+                &mut self.tokens.iter().copied(),
+                MacroSite::Expression,
+                span,
+                &mut file.arena,
+                &mut self.parser,
+                (
+                    self.options,
+                    &mut file.configuration,
+                    &self.opaque,
+                    crate::cfg::ExpansionFacts {
+                        atomic,
+                        allowance: Some(&allowance),
+                        captured: Some(&self.opaque),
+                    },
+                ),
+            );
+            let (root, _) = result.map_err(|error| self.diagnostic(file_id, error, None))?;
+            let pending = self.require_metadata(file_id, root, None)?;
+            if language {
+                self.expansion.language_values.insert((site, start), root);
+            }
+            if pending {
+                let Syntax::Macro(path, _) = self.graph.modules.file(file_id).arena.node(root).kind
+                else {
+                    unreachable!();
+                };
+                self.ready.push_back(Work::Deferred(Task {
+                    site: Site {
+                        file: file_id,
+                        node: root,
+                    },
+                    path,
+                    module,
+                    grammar: MacroSite::Expression,
+                    parent,
+                    depth,
+                    waiting: None,
+                    lexical: self.scope.snapshot(),
+                    literal_metadata: true,
+                }));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn require_metadata(
+        &self,
+        file: FileId,
+        root: NodeId,
+        context: Option<Context>,
+    ) -> ExpandResult<bool> {
+        let unit = self.graph.modules.file(file);
+        let node = unit.arena.node(root);
+        match node.kind {
+            Syntax::Macro(..) => return Ok(true),
+            Syntax::Literal(id)
+                if unit.arena.literals.with(&unit.source, id, |value| {
+                    matches!(value, Literal::String(StringKind::Utf8, _))
+                }) =>
+            {
+                return Ok(false);
+            }
+            _ => {}
+        }
+        Err(self.error(
+            file,
+            node.span.start,
+            "diagnostic item requires a string literal",
+            context,
+        ))
+    }
+}

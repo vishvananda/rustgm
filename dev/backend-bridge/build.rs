@@ -11,6 +11,8 @@ use std::{env, path::PathBuf, process::Command};
 const ABI_VERSION: &str = "5";
 
 fn main() {
+    println!("cargo::rustc-check-cfg=cfg(bridge_handshake)");
+    println!("cargo::rustc-cfg=bridge_handshake");
     if let Err(message) = link() {
         println!("cargo::error=in-process LowIR bridge: {message}");
     }

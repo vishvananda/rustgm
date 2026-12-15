@@ -1,0 +1,160 @@
+use super::*;
+use crate::names::types::declarations::generics::substitute::Substitute;
+
+impl BodyProjections {
+    pub(in crate::names::types) fn infer_opaque_output(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        source: Site,
+        subject: Term,
+        (projection, expected): (TypeId, TypeId),
+    ) -> Result<Option<Goal>> {
+        let Shape::Projection(member, _, lifetimes, inputs) = checker.typed.types.get(projection)
+        else {
+            unreachable!();
+        };
+        let goal = Goal {
+            definition: checker.typed.types.declaring_trait(member),
+            assumption_only: false,
+            origin: None,
+            subject,
+            lifetimes,
+            arguments: checker.typed.types.arguments.get(inputs).to_vec(),
+        };
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let inference = self.pending().match_opaque_output(
+            checker,
+            terms,
+            assumptions,
+            source,
+            &goal,
+            (member, inputs, expected),
+        );
+        let retain = matches!(inference, Ok(true));
+        terms.resolve_checkpoint(checkpoint, retain);
+        if !retain && revision == checker.type_publication_revision() {
+            checker.typed.types.rewind(types);
+        }
+        inference.map(|matched| matched.then_some(goal))
+    }
+}
+
+impl LocalProjections {
+    fn match_opaque_output(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        source: Site,
+        goal: &Goal,
+        (member, inputs, expected): (DefId, List, TypeId),
+    ) -> Result<bool> {
+        if let Some(output) = checker.authored_resumable_output(terms, member, goal) {
+            return match terms.relate(
+                &mut checker.typed.types,
+                output,
+                expected.into(),
+                Relation::Equal,
+                false,
+            ) {
+                Ok(()) => Ok(true),
+                Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+                Err(_) => Ok(false),
+            };
+        }
+        let Some(implementation) = Self::compatible_implementation(
+            (&mut self.proof, self.resolve_unbound_impls, None),
+            checker,
+            terms,
+            (source, 0),
+            goal,
+            &mut false,
+        )?
+        else {
+            return Ok(false);
+        };
+        let Ok(mut applied) = self.proof.projection_header(
+            checker,
+            source,
+            terms,
+            goal,
+            implementation,
+            ProjectionHeader {
+                commit: true,
+                ..ProjectionHeader::default()
+            },
+        )?
+        else {
+            return Ok(false);
+        };
+        let owner = implementation.owner;
+        let Some(definition) = checker
+            .typed
+            .traits
+            .results
+            .as_ref()
+            .unwrap()
+            .find_definition(owner, member)
+        else {
+            return Ok(false);
+        };
+        let template = checker.complete_selected_type(source, definition)?;
+        let types = &mut checker.typed.types;
+        if types.contains_projection(expected) {
+            return Ok(false);
+        }
+        let (family_regions, family_arguments) = types.arguments.family_arguments(inputs);
+        let family_arguments = types.arguments.get(family_arguments).to_vec();
+        let header_regions = applied.lifetimes.len();
+        applied
+            .lifetimes
+            .extend_from_slice(types.region_lists.get(family_regions));
+        let generics = &checker.generics;
+        let mut projections = Vec::new();
+        let result = Substitute::new(types, terms, checker.graph, source, |parameter| {
+            generics
+                .argument(owner, &applied.arguments, parameter)
+                .or_else(|| generics.argument(definition, &family_arguments, parameter))
+        })
+        .with_region_arguments(&applied.lifetimes)
+        .collect_projections(&mut projections)
+        .apply(template)?;
+        applied.lifetimes.truncate(header_regions);
+        // This is an inference hint from a uniquely matched definition.
+        // The defining body's normal proof validates the selected parent,
+        // the family prerequisites, and the output equality.
+        match terms.relate(types, result, expected.into(), Relation::Equal, false) {
+            Ok(()) => {
+                // An associated result may determine an impl argument used
+                // only by its premises. Use this header's arguments so the
+                // expected result reaches any open callable output.
+                Self::preview_inferred_result(
+                    checker,
+                    terms,
+                    assumptions,
+                    source,
+                    (owner, &applied),
+                    (result, false),
+                )?;
+                if projections.is_empty() {
+                    Ok(true)
+                } else {
+                    Self::preview_projection_shapes(
+                        (&mut self.proof, self.resolve_unbound_impls),
+                        checker,
+                        (source, 0),
+                        terms,
+                        Some(assumptions),
+                        projections,
+                    )
+                }
+            }
+            Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+            Err(_) => Ok(false),
+        }
+    }
+}

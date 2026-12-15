@@ -89,24 +89,6 @@ pub(crate) fn compare(namespace: &str, fixture: &str, expected: &[u8]) -> Result
     Ok(())
 }
 
-/// Execute a prepared source program through the locked object backend and its
-/// declared C observer. The caller supplies independently frozen output bytes.
-#[allow(
-    dead_code,
-    reason = "suite groups select ordinary comparison and prepared source execution independently"
-)]
-pub(crate) fn execute(
-    folder: &Path,
-    program: &rustgm::lowir::program::Program,
-    observer: &Path,
-    expected: &[u8],
-) -> Result {
-    std::fs::create_dir_all(folder)?;
-    let ir = folder.join("native.lowir");
-    rustgm::lowir::writer::write(program, &mut std::fs::File::create(&ir)?)?;
-    execute_lowir(folder, &ir, observer, expected)
-}
-
 /// Execute `LowIR` text, such as the command-line compiler's output, through
 /// the locked object backend and its declared C observer.
 #[allow(

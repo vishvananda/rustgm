@@ -6,6 +6,15 @@
 //! A symbol is interned where the text first names it, so its identity is
 //! the reader's. A signature is stated where the text states one: each
 //! function header and each call through a value (`as (...)`), never shared.
+use crate::lowir::{
+    asm::{Clobber, Kind, Memory, Part, Reading, Wide},
+    boundary::{self, Class, Classes},
+    data::{GlobalId, GlobalKind, GlobalStorage, Item, Target},
+    program::{
+        Binding, Literal as Constant, MemorySpan, Program, Signature, SignatureId, SymbolId,
+    },
+    vocabulary::Type as Scalar,
+};
 use crate::{
     Failure, Forms, ffi, instructions,
     literals::{self, Context},
@@ -21,15 +30,6 @@ use crate::{
         TYPE_I1, TYPE_I8, TYPE_I16, TYPE_I32, TYPE_I64, TYPE_I128, TYPE_PTR, TYPE_U8, TYPE_U16,
         TYPE_U32, TYPE_V128, TYPE_VOID, Type, object,
     },
-};
-use rustgm::lowir::{
-    asm::{Clobber, Kind, Memory, Part, Reading, Wide},
-    boundary::{self, Class, Classes},
-    data::{GlobalId, GlobalKind, GlobalStorage, Item, Target},
-    program::{
-        Binding, Literal as Constant, MemorySpan, Program, Signature, SignatureId, SymbolId,
-    },
-    vocabulary::Type as Scalar,
 };
 
 /// The type word of a scalar.

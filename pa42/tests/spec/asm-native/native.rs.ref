@@ -267,14 +267,13 @@ function @rg_stream_ps(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> void 
   slot $s2 : obj<16x16>
   block ^b0:
     store ptr %p0, $s0
-    %t0 = addr $s1
-    copyobj 16x16 %p1, %t0
+    %t0 = load v128 %p1
+    store v128 %t0, $s1
     %t1 = load ptr $s0
-    %t2 = addr $s1
+    %t2 = load v128 $s1
+    store v128 %t2, $s2
     %t3 = addr $s2
-    copyobj 16x16 %t2, %t3
-    %t4 = addr $s2
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t1, %t4)
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t1, %t3)
     return void
 }
 function @rg_stream_lanes(%p0 : ptr) -> void {
@@ -295,14 +294,13 @@ function @rg_stream_default(%p0 : ptr, %p1 : obj<16x16> [classes=sse_sseup]) -> 
   slot $s2 : obj<16x16>
   block ^b0:
     store ptr %p0, $s0
-    %t0 = addr $s1
-    copyobj 16x16 %p1, %t0
+    %t0 = load v128 %p1
+    store v128 %t0, $s1
     %t1 = load ptr $s0
-    %t2 = addr $s1
+    %t2 = load v128 $s1
+    store v128 %t2, $s2
     %t3 = addr $s2
-    copyobj 16x16 %t2, %t3
-    %t4 = addr $s2
-    asm @asm0(%t1, %t4)
+    asm @asm0(%t1, %t3)
     return void
 }
 function @rg_reassigned(%p0 : ptr, %p1 : ptr) -> void {
@@ -318,26 +316,22 @@ function @rg_reassigned(%p0 : ptr, %p1 : ptr) -> void {
     store ptr %p1, $s1
     %t0 = addr $s3
     call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%t0)
-    %t1 = addr $s3
-    %t2 = addr $s2
-    copyobj 16x16 %t1, %t2
-    %t3 = load ptr $s0
-    %t4 = addr $s2
-    %t5 = addr $s4
-    copyobj 16x16 %t4, %t5
-    %t6 = addr $s4
-    asm @asm1(%t3, %t6)
-    %t7 = addr $s5
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t7)
-    %t8 = addr $s5
-    %t9 = addr $s2
-    copyobj 16x16 %t8, %t9
-    %t10 = load ptr $s1
-    %t11 = addr $s2
-    %t12 = addr $s6
-    copyobj 16x16 %t11, %t12
-    %t13 = addr $s6
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t10, %t13)
+    %t1 = load v128 $s3
+    store v128 %t1, $s2
+    %t2 = load ptr $s0
+    %t3 = load v128 $s2
+    store v128 %t3, $s4
+    %t4 = addr $s4
+    asm @asm1(%t2, %t4)
+    %t5 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t5)
+    %t6 = load v128 $s5
+    store v128 %t6, $s2
+    %t7 = load ptr $s1
+    %t8 = load v128 $s2
+    store v128 %t8, $s6
+    %t9 = addr $s6
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t7, %t9)
     return void
 }
 function @rg_operand_order(%p0 : ptr, %p1 : ptr) -> void {
@@ -353,26 +347,22 @@ function @rg_operand_order(%p0 : ptr, %p1 : ptr) -> void {
     store ptr %p1, $s1
     %t0 = addr $s3
     call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%t0)
-    %t1 = addr $s3
-    %t2 = addr $s2
-    copyobj 16x16 %t1, %t2
-    %t3 = addr $s2
-    %t4 = addr $s4
-    copyobj 16x16 %t3, %t4
-    %t5 = addr $s5
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t5)
-    %t6 = addr $s5
-    %t7 = addr $s2
-    copyobj 16x16 %t6, %t7
-    %t8 = load ptr $s0
-    %t9 = addr $s4
-    asm @asm2(%t9, %t8)
-    %t10 = load ptr $s1
-    %t11 = addr $s2
-    %t12 = addr $s6
-    copyobj 16x16 %t11, %t12
-    %t13 = addr $s6
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t10, %t13)
+    %t1 = load v128 $s3
+    store v128 %t1, $s2
+    %t2 = load v128 $s2
+    store v128 %t2, $s4
+    %t3 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%t3)
+    %t4 = load v128 $s5
+    store v128 %t4, $s2
+    %t5 = load ptr $s0
+    %t6 = addr $s4
+    asm @asm2(%t6, %t5)
+    %t7 = load ptr $s1
+    %t8 = load v128 $s2
+    store v128 %t8, $s6
+    %t9 = addr $s6
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%t7, %t9)
     return void
 }
 function @rg_generic(%p0 : ptr, %p1 : ptr, %p2 : obj<16x16> [classes=sse_sseup], %p3 : obj<16x16> [classes=sse_sseup]) -> void {
@@ -385,22 +375,20 @@ function @rg_generic(%p0 : ptr, %p1 : ptr, %p2 : obj<16x16> [classes=sse_sseup],
   block ^b0:
     store ptr %p0, $s0
     store ptr %p1, $s1
-    %t0 = addr $s2
-    copyobj 16x16 %p2, %t0
-    %t1 = addr $s3
-    copyobj 16x16 %p3, %t1
+    %t0 = load v128 %p2
+    store v128 %t0, $s2
+    %t1 = load v128 %p3
+    store v128 %t1, $s3
     %t2 = load ptr $s0
-    %t3 = addr $s2
+    %t3 = load v128 $s2
+    store v128 %t3, $s4
     %t4 = addr $s4
-    copyobj 16x16 %t3, %t4
-    %t5 = addr $s4
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%t2, %t5)
-    %t6 = load ptr $s1
-    %t7 = addr $s3
-    %t8 = addr $s5
-    copyobj 16x16 %t7, %t8
-    %t9 = addr $s5
-    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%t6, %t9)
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%t2, %t4)
+    %t5 = load ptr $s1
+    %t6 = load v128 $s3
+    store v128 %t6, $s5
+    %t7 = addr $s5
+    call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%t5, %t7)
     return void
 }
 declare function @rg_observe() -> void
@@ -410,14 +398,13 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.36(%p0 
   slot $s2 : obj<16x16>
   block ^b0:
     store ptr %p0, $s0
-    %t0 = addr $s1
-    copyobj 16x16 %p1, %t0
+    %t0 = load v128 %p1
+    store v128 %t0, $s1
     %t1 = load ptr $s0
-    %t2 = addr $s1
+    %t2 = load v128 $s1
+    store v128 %t2, $s2
     %t3 = addr $s2
-    copyobj 16x16 %t2, %t3
-    %t4 = addr $s2
-    asm @asm3(%t1, %t4)
+    asm @asm3(%t1, %t3)
     return void
 }
 function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%p0 : ptr) -> void {
@@ -441,8 +428,8 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.39(%p0 
     %t10 = addr $s1
     %t11 = addr $s0
     call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%t10, %t11)
-    %t12 = addr $s1
-    copyobj 16x16 %t12, %p0
+    %t12 = load v128 $s1
+    store v128 %t12, %p0
     return void
 }
 function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%p0 : ptr) -> void {
@@ -466,8 +453,8 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.40(%p0 
     %t10 = addr $s1
     %t11 = addr $s0
     call void @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%t10, %t11)
-    %t12 = addr $s1
-    copyobj 16x16 %t12, %p0
+    %t12 = load v128 $s1
+    store v128 %t12, %p0
     return void
 }
 function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
@@ -476,14 +463,13 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i13(
   slot $s2 : obj<16x16>
   block ^b0:
     store ptr %p0, $s0
-    %t0 = addr $s1
-    copyobj 16x16 %p1, %t0
+    %t0 = load v128 %p1
+    store v128 %t0, $s1
     %t1 = load ptr $s0
-    %t2 = addr $s1
+    %t2 = load v128 $s1
+    store v128 %t2, $s2
     %t3 = addr $s2
-    copyobj 16x16 %t2, %t3
-    %t4 = addr $s2
-    asm @asm4(%t1, %t4)
+    asm @asm4(%t1, %t3)
     return void
 }
 function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
@@ -492,14 +478,13 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.46.i14(
   slot $s2 : obj<16x16>
   block ^b0:
     store ptr %p0, $s0
-    %t0 = addr $s1
-    copyobj 16x16 %p1, %t0
+    %t0 = load v128 %p1
+    store v128 %t0, $s1
     %t1 = load ptr $s0
-    %t2 = addr $s1
+    %t2 = load v128 $s1
+    store v128 %t2, $s2
     %t3 = addr $s2
-    copyobj 16x16 %t2, %t3
-    %t4 = addr $s2
-    asm @asm5(%t1, %t4)
+    asm @asm5(%t1, %t3)
     return void
 }
 declare function @lane(%p0 : u32) -> f32
@@ -516,8 +501,8 @@ function @rgc$5_70726f6265$15_706134325f61736d5f636f75727365$internal$rg.28(%p0 
     %t3 = addr $s1
     %t4 = addr $s2
     copyobj 16x4 %t3, %t4
-    %t5 = addr $s2
-    copyobj 16x16 %t5, %p0
+    %t5 = load v128 $s2
+    store v128 %t5, %p0
     return void
 }
 function @main() -> i64 [role=entry] {

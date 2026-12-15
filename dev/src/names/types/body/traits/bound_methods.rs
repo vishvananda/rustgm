@@ -1,0 +1,471 @@
+use super::*;
+
+impl Body<'_, '_> {
+    pub(in crate::names::types::body) fn projection_parent_source(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+    ) -> Site {
+        self.scratch
+            .trait_work
+            .call_inputs
+            .as_ref()
+            .and_then(|inputs| inputs.subject(site, subject.into(), &mut self.scratch.terms))
+            .unwrap_or_else(|| {
+                if projected_tail_call(self.checker, self.regions.root, site) {
+                    self.regions.root
+                } else {
+                    site
+                }
+            })
+    }
+
+    pub(in crate::names::types::body) fn bound_path(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        name: crate::names::NameId,
+    ) -> Result<Option<BoundChoice>> {
+        if !matches!(
+            self.checker.typed.types.get(subject),
+            Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..) | Shape::Object(..)
+        ) {
+            return Ok(None);
+        }
+        self.prepare_trait_assumptions()?;
+        self.prepare_opaque_contract(site, subject)?;
+        self.prepare_object_contract(subject);
+        let visible = self.projected_method_traits(site, subject, name)?;
+        let mut found = None;
+        for (application, fixed) in self.bound_receiver_applications(subject) {
+            if visible.is_none_or(|list| {
+                self.checker
+                    .trait_visibility
+                    .get(list)
+                    .binary_search(&application.definition)
+                    .is_ok()
+            }) && let Some(&declaration) = self
+                .checker
+                .typed
+                .traits
+                .method_names
+                .get(&(application.definition, name))
+                && !BoundChoice::add(&mut found, declaration, application, fixed)
+            {
+                return Err(self
+                    .checker
+                    .error(site, "multiple applicable trait methods"));
+            }
+        }
+        Ok(found)
+    }
+
+    pub(in crate::names::types::body) fn bound_dot(
+        &mut self,
+        site: Site,
+        name: crate::names::NameId,
+        layers: &[declarations::receivers::ReceiverLayer],
+        referents: &[Term],
+        autoref: bool,
+    ) -> Result<Option<BoundChoice>> {
+        use super::methods::ReceiverMatch;
+        let mut found = None;
+        let mut legacy = Vec::new();
+        for (offset, &subject) in referents.iter().enumerate() {
+            let subject = self.scratch.terms.root(subject);
+            let known = subject.concrete();
+            let known =
+                if known.is_none() && matches!(self.shape(subject).1, Some(Shape::Opaque(..))) {
+                    self.scratch
+                        .terms
+                        .finish_known(&mut self.checker.typed.types, subject)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?
+                } else {
+                    known
+                };
+            let Some(subject) = known else { continue };
+
+            if !matches!(
+                self.checker.typed.types.get(subject),
+                Shape::Parameter(..)
+                    | Shape::Projection(..)
+                    | Shape::Opaque(..)
+                    | Shape::Object(..)
+            ) {
+                continue;
+            }
+            let depth = offset + usize::from(autoref);
+            if depth > layers.len() {
+                continue;
+            }
+            self.prepare_trait_assumptions()?;
+            self.prepare_opaque_contract(site, subject)?;
+            self.prepare_object_contract(subject);
+            let visible = self.projected_method_traits(site, subject, name)?;
+            for (application, fixed) in self.bound_receiver_applications(subject) {
+                if visible.is_some_and(|list| {
+                    self.checker
+                        .trait_visibility
+                        .get(list)
+                        .binary_search(&application.definition)
+                        .is_err()
+                }) {
+                    continue;
+                }
+                let Some(&declaration) = self
+                    .checker
+                    .typed
+                    .traits
+                    .method_names
+                    .get(&(application.definition, name))
+                else {
+                    continue;
+                };
+                match self.receiver_prefix(declaration, &layers[..depth]) {
+                    ReceiverMatch::Legacy(ty, tail) => {
+                        legacy.push((declaration, application, fixed, ty, tail))
+                    }
+                    ReceiverMatch::Exact
+                        if !BoundChoice::add(&mut found, declaration, application, fixed) =>
+                    {
+                        return Err(self
+                            .checker
+                            .error(site, "multiple applicable methods for this receiver"));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (declaration, application, fixed, ty, tail) in legacy {
+            if self
+                .checker
+                .matches_legacy_receiver_tail(site, declaration, ty, tail)?
+                && !BoundChoice::add(&mut found, declaration, application, fixed)
+            {
+                return Err(self
+                    .checker
+                    .error(site, "multiple applicable methods for this receiver"));
+            }
+        }
+        Ok(found)
+    }
+
+    fn bound_receiver_applications(
+        &self,
+        subject: TypeId,
+    ) -> impl Iterator<Item = (Application, Option<u32>)> + '_ {
+        let assumptions = &self.scratch.trait_work.assumptions;
+        assumptions
+            .for_subject(subject)
+            .iter()
+            .copied()
+            .map(|goal| (goal, None))
+            .chain(
+                assumptions
+                    .quantified_receivers(&self.checker.typed.types, subject)
+                    .map(|(goal, slots)| (goal, Some(slots))),
+            )
+    }
+
+    pub(in crate::names::types::body) fn prepare_object_contract(&mut self, subject: TypeId) {
+        self.scratch.trait_work.assumptions.extend_object_contract(
+            &mut self.checker.typed.types,
+            subject,
+            &mut self.scratch.substitutions,
+        );
+    }
+
+    pub(in crate::names::types::body) fn projected_method_traits(
+        &mut self,
+        site: Site,
+        subject: TypeId,
+        name: crate::names::NameId,
+    ) -> Result<Option<store::List>> {
+        if !matches!(self.checker.typed.types.get(subject), Shape::Projection(..)) {
+            return Ok(None);
+        }
+        self.checker
+            .trait_visibility
+            .candidates(self.checker.graph, &self.checker.typed.traits, site, name)
+            .map(Some)
+    }
+
+    pub(in crate::names::types::body) fn bound_trait_item(
+        &mut self,
+        site: Site,
+        choice: BoundChoice,
+        source: Option<Site>,
+        mut receiver: Option<&mut super::methods::SelectedReceiver>,
+    ) -> Result<Value> {
+        let Application {
+            definition,
+            subject,
+            lifetimes,
+            arguments,
+        } = choice.application;
+        let object = matches!(self.checker.typed.types.get(subject), Shape::Object(..));
+        if object
+            && !self
+                .checker
+                .typed
+                .traits
+                .object_methods(definition)
+                .contains(&choice.declaration)
+        {
+            return Err(self.checker.error(site, "generic argument must be sized"));
+        }
+        let open_static_inputs = !choice.unique
+            && !object
+            && lifetimes == store::List::EMPTY
+            && source.is_some()
+            && receiver.is_none()
+            && self.checker.graph.has_source_sysroot();
+        let assumption_only = !open_static_inputs
+            && (arguments != store::List::EMPTY || lifetimes != store::List::EMPTY);
+        let count = self.checker.typed.types.region_lists.get(lifetimes).len();
+        let regions: Vec<_> = if object && choice.unique {
+            self.checker
+                .typed
+                .types
+                .region_lists
+                .get(lifetimes)
+                .to_vec()
+        } else {
+            (0..count)
+                .map(|_| self.region_var(site, RegionOrigin::ItemArgument))
+                .collect()
+        };
+        let arguments = if let Some(receiver) = receiver.as_deref_mut()
+            && let super::methods::ReceiverInspection::QuantifiedTypeArguments(slots) =
+                receiver.inspection
+        {
+            self.open_quantified_receiver_arguments(site, choice.application, slots, receiver)
+        } else if choice.unique
+            && (object
+                || self.checker.graph.has_source_sysroot()
+                    && matches!(self.checker.typed.types.get(subject), Shape::Parameter(..))
+                || self.checker.graph.def(definition).site.is_none()
+                    && self
+                        .checker
+                        .graph
+                        .metadata
+                        .as_ref()
+                        .is_some_and(|metadata| metadata.locate(definition).is_some())
+                || self.checker.inspect_generics
+                    && source.is_none()
+                    && matches!(self.checker.typed.types.get(subject), Shape::Opaque(..))
+                || self.checker.typed.types.contains_projection(subject)
+                || self
+                    .checker
+                    .typed
+                    .types
+                    .arguments
+                    .get(arguments)
+                    .iter()
+                    .any(|&argument| {
+                        matches!(argument, Argument::Type(ty)
+                        if self.checker.typed.types.contains_projection(ty.concrete().unwrap()))
+                    }))
+        {
+            // These premises supply the trait inputs before checking the
+            // operands, including when the result uses an associated family.
+            self.checker.typed.types.arguments.get(arguments).to_vec()
+        } else {
+            self.value_arguments(site, definition, &[])?
+        };
+        let goal = Goal {
+            definition,
+            subject: subject.into(),
+            lifetimes: self.checker.typed.types.region_lists.intern(&regions),
+            arguments,
+            assumption_only,
+            origin: None,
+        };
+        self.trait_declaration_item(
+            site,
+            choice.declaration,
+            goal,
+            source.map(|source| (Some(source), false)),
+            (!open_static_inputs, None),
+            receiver,
+        )
+    }
+
+    pub(in crate::names::types::body) fn direct_trait_method(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        declaration: DefId,
+    ) -> Result<Value> {
+        let Syntax::Path(_, segments) = self.checker.syntax(site) else {
+            return Err(self.checker.error(site, UNSATISFIED));
+        };
+        let mut segments = self.checker.children(site, segments).rev();
+        let prefix = segments.nth(1).unwrap_or(site);
+        self.check_associated_qualifiers(segments)?;
+        if self
+            .method_name(prefix)
+            .is_some_and(|name| self.checker.graph.names.get(name) == "Self")
+        {
+            self.checker.check_self_arguments(prefix)?;
+            let mut application = self.checker.typed.traits.identities[&definition];
+            if let Some((def, sized)) = self.scoped_self
+                && matches!(self.checker.typed.types.get(application.subject), Shape::Parameter(owner, _) if owner == def)
+            {
+                application.subject = sized;
+            }
+            return self.trait_declaration_item(
+                site,
+                declaration,
+                Goal::from_application(&self.checker.typed.types, application),
+                Some((Some(prefix), false)),
+                (true, None),
+                None,
+            );
+        }
+        let (lifetimes, explicit) = declarations::generics::split_arguments(self.checker, prefix)?;
+        let subject = self.scratch.terms.variable(Class::Any);
+        let goal = if !explicit.is_empty() || !lifetimes.is_empty() {
+            self.written_trait_goal(
+                prefix,
+                subject,
+                definition,
+                (lifetimes, explicit),
+                (RegionOrigin::Annotation, false),
+            )?
+        } else {
+            self.inferred_trait_goal(site, definition, subject, &lifetimes, &explicit)?
+        };
+        self.trait_declaration_item(
+            site,
+            declaration,
+            goal,
+            Some((None, true)),
+            (false, None),
+            None,
+        )
+    }
+
+    pub(in crate::names::types::body) fn written_trait_goal(
+        &mut self,
+        site: Site,
+        subject: Term,
+        definition: DefId,
+        arguments: (Vec<Site>, Vec<Site>),
+        (origin, infer_lifetimes): (RegionOrigin, bool),
+    ) -> Result<Goal> {
+        let reject_const_captures = self.rejects_const_captures();
+        if !reject_const_captures {
+            self.open_written_callable_lifetimes(&arguments.0);
+        }
+        self.prepare_trait_assumptions()?;
+        Annotation::new(
+            self.checker,
+            &mut self.scratch.terms,
+            &mut self.scratch.annotations,
+            Some(&mut self.regions),
+            self.binder.clone(),
+        )
+        .with_const_capture_check(reject_const_captures)
+        .with_local_projections(&mut self.scratch.local_projections)
+        .with_projection_assumptions(&self.scratch.trait_work.assumptions)
+        .trait_goal_with_arguments(
+            site,
+            subject,
+            definition,
+            arguments,
+            (
+                &self.scratch.trait_work.universal_aliases,
+                origin,
+                infer_lifetimes,
+            ),
+        )
+    }
+
+    pub(in crate::names::types::body) fn direct_projected_result(
+        &self,
+        site: Site,
+        method: DefId,
+    ) -> bool {
+        self.direct_callee == Some(site)
+            && self.checker.inspect_traits
+            && self
+                .checker
+                .typed
+                .traits
+                .results
+                .as_ref()
+                .is_some_and(|results| results.method_has_projected_result_input(method))
+    }
+
+    pub(in crate::names::types::body) fn has_callable_result_capture(&self, method: DefId) -> bool {
+        self.checker.inspect_traits
+            && self
+                .checker
+                .typed
+                .traits
+                .results
+                .as_ref()
+                .is_some_and(|results| results.method_captures_result_in_callable(method))
+    }
+
+    pub(in crate::names::types::body) fn inferred_trait_goal(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        subject: Term,
+        lifetimes: &[Site],
+        explicit: &[Site],
+    ) -> Result<Goal> {
+        let mut arguments = self.value_arguments(site, definition, explicit)?;
+        let (root, shape) = self.shape(subject);
+        if explicit.is_empty()
+            && self
+                .checker
+                .graph
+                .role(crate::names::source_bindings::Role::Coroutine)
+                == Some(definition)
+            && let Some(Shape::Coroutine(_, inputs)) = shape
+        {
+            arguments[0] =
+                self.scratch
+                    .terms
+                    .item_arguments(&self.checker.typed.types, root, inputs)[0];
+        }
+        let count = self
+            .checker
+            .typed
+            .types
+            .region_lists
+            .get(self.checker.typed.traits.identities[&definition].lifetimes)
+            .len();
+        if !lifetimes.is_empty() && lifetimes.len() != count {
+            return Err(self
+                .checker
+                .error(site, "incorrect number of lifetime arguments"));
+        }
+        let mut regions = Vec::with_capacity(count);
+        for index in 0..count {
+            let region = if let Some(&name) = lifetimes.get(index) {
+                self.written_lifetime(site, name)?
+            } else {
+                let origin = if self.checker.inspect_semantics {
+                    RegionOrigin::ItemArgument
+                } else {
+                    RegionOrigin::Inference
+                };
+                self.region_var(site, origin)
+            };
+            regions.push(region);
+        }
+        let lifetimes = self.checker.typed.types.region_lists.intern(&regions);
+        Ok(Goal {
+            definition,
+            subject,
+            lifetimes,
+            arguments,
+            assumption_only: false,
+            origin: None,
+        })
+    }
+}

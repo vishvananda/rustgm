@@ -1,0 +1,588 @@
+use super::object::{AdapterSource, CallableReceiver};
+use super::*;
+use crate::names::external::CallTrait;
+
+#[derive(Default)]
+pub(super) struct Regions {
+    arguments: HashMap<List, bool>,
+    seen: crate::fasthash::HashSet<TypeId>,
+    work: Vec<TypeId>,
+    free: regions::types::Walk,
+    bound_applications: HashMap<(DefId, List, TypeId), List>,
+    object_applications: HashMap<TypeId, List>,
+    application: Vec<Region>,
+}
+
+impl Selection {
+    pub(super) fn retains_imported_inherent_regions(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        item: TypeId,
+    ) -> Result<bool> {
+        let types = &checker.typed.types;
+        let Shape::Item(def, _, arguments, lifetimes) = types.get(item) else {
+            return Ok(false);
+        };
+        if !types
+            .region_lists
+            .get(lifetimes)
+            .iter()
+            .copied()
+            .any(caller_region)
+            || checker.graph.def(def).site.is_some()
+            || !checker.inherent.methods.contains_key(&def)
+            || !checker.graph.portable_declaration(def)
+        {
+            return Ok(false);
+        }
+        let Shape::Item(_, signature, ..) =
+            types.get(checker.typed.definitions[def.index()].unwrap())
+        else {
+            unreachable!()
+        };
+        let Shape::Function { result, .. } = types.get(signature) else {
+            unreachable!()
+        };
+        if !checker.graph.has_source_sysroot()
+            || arguments != List::EMPTY
+            || ScalarKind::of_type(types, result).is_none()
+        {
+            return Ok(true);
+        }
+        // The caller's receiver lifetime cannot affect a monomorphic scalar
+        // accessor without dependencies to select during replay.
+        checker.demand_imported_body(def, site)?;
+        let range = self.dependencies.template(&checker.typed, def);
+        Ok(range.next != range.end)
+    }
+
+    pub(super) fn has_recursive_opaque_opening(&self, typed: &TypedCrate, item: TypeId) -> bool {
+        let Shape::Item(def, _, _, lifetimes) = typed.types.get(item) else {
+            return false;
+        };
+        // A recursive call proves its inferred captures in the defining
+        // body. A consumer can have the same local slot numbers.
+        lifetimes != List::EMPTY
+            && typed
+                .opaque_returns
+                .as_ref()
+                .is_some_and(|returns| returns.contains_owner(def))
+            && typed
+                .types
+                .region_lists
+                .get(lifetimes)
+                .iter()
+                .any(|region| matches!(region, Region::Pending(_)))
+    }
+
+    pub(super) fn retains_callable_regions(&mut self, typed: &TypedCrate, arguments: List) -> bool {
+        if arguments == List::EMPTY || typed.traits.method_traits.is_empty() {
+            return false;
+        }
+        let types = &typed.types;
+        if !type_arguments(types, arguments).any(|ty| types.has_regions(ty)) {
+            return false;
+        }
+        let regions = self.callable_regions.get_or_insert_with(Box::default);
+        if let Some(&retained) = regions.arguments.get(&arguments) {
+            return retained;
+        }
+        regions.work.clear();
+        regions.seen.clear();
+        regions.work.extend(type_arguments(types, arguments));
+        let mut retained = false;
+        while let Some(ty) = regions.work.pop() {
+            if !types.has_regions(ty) || !regions.seen.insert(ty) {
+                continue;
+            }
+            match types.get(ty) {
+                Shape::Item(def, signature, arguments, lifetimes)
+                    if typed.traits.method_traits.contains_key(&def)
+                        && (types
+                            .region_lists
+                            .get(lifetimes)
+                            .iter()
+                            .copied()
+                            .any(caller_region)
+                            || regions
+                                .free
+                                .any_free_region(typed, signature, caller_region)
+                            || type_arguments(types, arguments).any(|arg| {
+                                regions.free.any_free_region(typed, arg, caller_region)
+                            })
+                            || regions.free.exhausted) =>
+                {
+                    // A method whose regions are owned by its own binder
+                    // contributes no caller scope to executable selection.
+                    retained = true;
+                    break;
+                }
+                Shape::Item(_, _, arguments, _)
+                | Shape::Aggregate(_, _, _, arguments)
+                | Shape::Opaque(_, _, _, arguments) => {
+                    regions.work.extend(type_arguments(types, arguments));
+                }
+                Shape::Tuple(elements) => regions.work.extend(types.lists.get(elements)),
+                Shape::Array(element, _)
+                | Shape::DependentArray(element, _)
+                | Shape::Pointer(_, element)
+                | Shape::Reference(_, _, element)
+                | Shape::Slice(element) => regions.work.push(element),
+                _ => {}
+            }
+        }
+        regions.arguments.insert(arguments, retained);
+        retained
+    }
+}
+
+fn caller_region(region: Region) -> bool {
+    matches!(region, Region::Bound { .. } | Region::Pending(_))
+}
+
+fn type_arguments(types: &Types, arguments: List) -> impl Iterator<Item = TypeId> + '_ {
+    types
+        .arguments
+        .get(arguments)
+        .iter()
+        .filter_map(|arg| match arg {
+            Argument::Type(ty) => ty.concrete(),
+            Argument::Const(_) => None,
+        })
+}
+
+impl Selection {
+    pub(super) fn select_written_call(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        (instance, owner, requester): (Option<usize>, DefId, DefId),
+        subject: TypeId,
+        call: BoundCall,
+    ) -> Result<()> {
+        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
+        let signature = specialize(call.signature);
+        let borrow = call.borrow.map(specialize);
+        let types = &mut checker.typed.types;
+        let kind = match borrow.map(|ty| types.get(ty)) {
+            Some(Shape::Reference(true, ..)) => CallTrait::Mutable,
+            Some(Shape::Reference(false, ..)) => CallTrait::Shared,
+            _ => CallTrait::Once,
+        };
+        let (role, method) = kind.source_method();
+        let method = checker
+            .graph
+            .role(role)
+            .and_then(|definition| {
+                let name = checker.graph.names.find(method)?;
+                checker
+                    .typed
+                    .traits
+                    .method_names
+                    .get(&(definition, name))
+                    .copied()
+            })
+            .ok_or_else(|| {
+                checker
+                    .graph
+                    .type_diagnostic(site, "callable trait has no method declaration")
+            })?;
+        let Shape::Function {
+            binders,
+            parameters,
+            result,
+            unsafe_,
+            ..
+        } = types.get(signature)
+        else {
+            unreachable!()
+        };
+        let tuple = types.intern(Shape::Tuple(parameters));
+        let receiver = borrow.unwrap_or(subject);
+        let parameters = types.lists.intern(&[receiver, tuple]);
+        let method_signature = types.intern(Shape::Function {
+            binders,
+            parameters,
+            result,
+            unsafe_,
+            abi: store::Abi::RustCall,
+            variadic: false,
+        });
+        // Keep reference layers in Self. A written implementation can be
+        // specific to a reference, and the ordinary trait proof owns forwarding.
+        let subject = types.callable_storage(subject);
+        let arguments = types.arguments.intern(&[subject.into(), tuple.into()]);
+        let item = types.intern(Shape::Item(
+            method,
+            method_signature,
+            arguments,
+            List::EMPTY,
+        ));
+        self.select_callable(
+            checker,
+            site,
+            Some((owner, requester)),
+            item,
+            method,
+            arguments,
+        )?;
+        let symbol = self
+            .instances
+            .scoped_symbols
+            .as_ref()
+            .and_then(|symbols| symbols.get(&(requester, item)))
+            .or_else(|| self.instances.symbols.get(&item))
+            .copied()
+            .unwrap();
+
+        // Native Rust-call expands the final tuple into its field operands.
+        // This call already has those operands in source order.
+        let types = &mut checker.typed.types;
+        let signature =
+            super::super::body::closure::prepend_receiver(types, signature, receiver, binders);
+        self.record_call_adjustment(
+            &mut checker.typed,
+            (instance, requester),
+            site,
+            call.value,
+            (signature, Some(symbol)),
+        );
+        Ok(())
+    }
+
+    fn bound_closure_regions(
+        &mut self,
+        typed: &mut TypedCrate,
+        closure: TypeId,
+        (def, arguments): (DefId, List),
+        receiver: TypeId,
+    ) -> List {
+        if arguments == List::EMPTY {
+            return List::EMPTY;
+        }
+        let Shape::Closure(id, ..) = typed.types.get(closure) else {
+            unreachable!()
+        };
+        if !typed.templates.contains_key(&id.symbol()) {
+            return List::EMPTY;
+        }
+        let work = self.callable_regions.get_or_insert_with(Box::default);
+        let key = (def, arguments, receiver);
+        if let Some(&regions) = work.bound_applications.get(&key) {
+            return regions;
+        }
+        let regions = work.open_bound_closure(typed, (def, arguments), receiver);
+        work.bound_applications.insert(key, regions);
+        regions
+    }
+
+    pub(super) fn object_closure_regions(
+        &mut self,
+        typed: &mut TypedCrate,
+        closure: TypeId,
+    ) -> List {
+        let Shape::Closure(id, signature, _, env) = typed.types.get(closure) else {
+            unreachable!()
+        };
+        let Shape::Function { binders, .. } = typed.types.get(signature) else {
+            unreachable!()
+        };
+        if binders == 0
+            || !typed.templates.contains_key(&id.symbol())
+            || !typed.types.has_regions(env)
+        {
+            return List::EMPTY;
+        }
+        let work = self.callable_regions.get_or_insert_with(Box::default);
+        if let Some(&regions) = work.object_applications.get(&closure) {
+            return regions;
+        }
+        let captures = work
+            .free
+            .summary(typed, env)
+            .free
+            .iter()
+            .copied()
+            .filter(|&region| caller_region(region))
+            .count();
+        let regions = work.adapter_application(&mut typed.types, binders as usize, captures);
+        work.object_applications.insert(closure, regions);
+        regions
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn capture_bound_call(
+        &mut self,
+        checker: &mut Checker<'_>,
+        site: Site,
+        (instance, requester): (Option<usize>, DefId),
+        closure: TypeId,
+        (receiver_template, subject, call): (TypeId, TypeId, BoundCall),
+        application: (DefId, List),
+    ) -> Result<()> {
+        let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
+        let signature = specialize(call.signature);
+        let borrow = call.borrow.map(specialize);
+        let receiver = borrow.unwrap_or(subject);
+        let types = &checker.typed.types;
+        let mut layers = 0u32;
+        let mut storage = subject;
+        while let Shape::Reference(_, _, referent) = types.get(types.callable_storage(storage)) {
+            layers += 1;
+            storage = referent;
+        }
+        let kind = match borrow.map(|ty| types.get(ty)) {
+            Some(Shape::Reference(true, ..)) => CallTrait::Mutable,
+            Some(Shape::Reference(false, ..)) => CallTrait::Shared,
+            _ => CallTrait::Once,
+        };
+        let Shape::Closure(id, target, _, environment) = types.get(closure) else {
+            unreachable!()
+        };
+        let body = self
+            .instances
+            .symbols
+            .get(&closure)
+            .copied()
+            .unwrap_or_else(|| id.symbol());
+        let declared_kind = checker.typed.closure_kind(id);
+        let types = &mut checker.typed.types;
+        let Shape::Function { binders, .. } = types.get(signature) else {
+            unreachable!()
+        };
+        let signature =
+            super::super::body::closure::prepend_receiver(types, signature, receiver, binders);
+        let direct_owned = layers == 0
+            && kind == CallTrait::Once
+            && declared_kind != kind
+            && call.value.is_some()
+            && checker.graph.portable_source_declaration(application.0)
+            && checker.typed.closure_body(body).is_some()
+            && !checker.typed.types.storage_needs_drop(closure);
+        let adapter = if direct_owned {
+            // A drop-free environment can enter the checked closure CFG as
+            // an owned parameter. Keep the borrowed ABI available for
+            // direct calls and object tables that use the same closure.
+            let (owned, _) = self.intern_callable_target(
+                closure,
+                signature,
+                Some(body),
+                CallableReceiver::DirectOwned(environment),
+                None,
+                AdapterSource::BoundCall {
+                    regions: List::EMPTY,
+                    open_body_first: false,
+                },
+            );
+            Some(owned)
+        } else if layers != 0 || declared_kind != kind {
+            let receiver = if layers == 0 && kind == CallTrait::Once {
+                let recipe = self.callable_storage_recipe(checker, site, closure, false)?;
+                CallableReceiver::Owned {
+                    environment,
+                    recipe,
+                    erased: false,
+                }
+            } else {
+                // A by-value reference operand already supplies the first pointer.
+                let loads = layers - u32::from(layers != 0 && borrow.is_none());
+                CallableReceiver::Borrowed(loads)
+            };
+            let regions = self.bound_closure_regions(
+                &mut checker.typed,
+                closure,
+                application,
+                receiver_template,
+            );
+            if regions == List::EMPTY {
+                self.reference_closure(checker.graph, body);
+            }
+            let types = &checker.typed.types;
+            let open_body_first = checker.typed.templates.contains_key(&id.symbol())
+                && matches!(
+                    types.get(types.callable_leaf(receiver_template)),
+                    Shape::Parameter(..)
+                );
+            let (adapter, new) = self.intern_callable_target(
+                closure,
+                target,
+                Some(body),
+                receiver,
+                Some(kind),
+                AdapterSource::BoundCall {
+                    regions,
+                    open_body_first,
+                },
+            );
+            if new {
+                self.forward_callable_target(checker, site, adapter, closure, regions)?;
+            }
+            Some(adapter)
+        } else {
+            self.reference_closure(checker.graph, body);
+            None
+        };
+        self.record_call_adjustment(
+            &mut checker.typed,
+            (instance, requester),
+            site,
+            call.value,
+            (signature, adapter),
+        );
+        Ok(())
+    }
+
+    pub(super) fn bound_receiver(
+        typed: &TypedCrate,
+        def: DefId,
+        site: Site,
+        link: u32,
+    ) -> BoundCall {
+        if let Some(body) = typed.imported_bodies.get(&def) {
+            let (value, signature, borrow) = body.bound_receiver(link).unwrap();
+            BoundCall {
+                signature,
+                borrow,
+                value: Some(value),
+            }
+        } else {
+            let (signature, borrow) = typed.bound_call_receivers.as_ref().unwrap()[&site];
+            BoundCall {
+                signature,
+                borrow,
+                value: None,
+            }
+        }
+    }
+
+    pub(super) fn record_call_adjustment(
+        &mut self,
+        typed: &mut TypedCrate,
+        (instance, requester): (Option<usize>, DefId),
+        site: Site,
+        value: Option<u32>,
+        (signature, adapter): (TypeId, Option<DefId>),
+    ) {
+        if let Some(value) = value {
+            let instance = &mut self.instances.bodies[instance.unwrap()];
+            let calls = instance
+                .capture_calls
+                .get_or_insert_with(|| Box::new(CaptureCalls::Imported(BTreeMap::new())));
+            let CaptureCalls::Imported(calls) = calls.as_mut() else {
+                unreachable!()
+            };
+            calls.insert(value, (signature, adapter));
+            return;
+        }
+        if let Some(adapter) = adapter {
+            self.instances
+                .objects
+                .get_or_insert_with(Box::default)
+                .calls
+                .insert((requester, site), adapter);
+        }
+        if let Some(index) = instance {
+            let calls = self.instances.bodies[index]
+                .capture_calls
+                .get_or_insert_with(|| Box::new(CaptureCalls::Source(HashMap::default())));
+            let CaptureCalls::Source(calls) = calls.as_mut() else {
+                unreachable!()
+            };
+            calls.insert(site, signature);
+        } else {
+            typed
+                .opaque_call_adapters
+                .get_or_insert_with(Box::default)
+                .insert(site, signature);
+        }
+    }
+}
+
+impl Regions {
+    fn open_bound_closure(
+        &mut self,
+        typed: &mut TypedCrate,
+        (def, arguments): (DefId, List),
+        receiver: TypeId,
+    ) -> List {
+        let types = &typed.types;
+        let signature = if let Some(function) = typed.function_body(def) {
+            function.signature
+        } else if let Some(Shape::Item(_, signature, ..)) = typed
+            .definitions
+            .get(def.index())
+            .and_then(|ty| ty.map(|ty| types.get(ty)))
+        {
+            signature
+        } else {
+            return List::EMPTY;
+        };
+        let Shape::Parameter(receiver, _) = types.get(types.callable_leaf(receiver)) else {
+            return List::EMPTY;
+        };
+        let formals = typed.templates[&def].formals(&typed.templates);
+        let Ok(input) = formals.binary_search_by_key(&receiver, |&(def, _)| def) else {
+            return List::EMPTY;
+        };
+        let slot = formals[input].1 as usize;
+        let all = types.arguments.get(arguments);
+        let Argument::Type(input) = all[slot] else {
+            unreachable!()
+        };
+        let source = types.callable_leaf(input.concrete().unwrap());
+        let Shape::Closure(_, _, enclosing, environment) = types.get(source) else {
+            return List::EMPTY;
+        };
+        if !types.has_regions(source) {
+            return List::EMPTY;
+        }
+        // Type arguments containing borrowed storage open in the enclosing
+        // specialization. Keep that scope when opening the adapter receiver.
+        let enclosing = type_arguments(types, enclosing)
+            .map(|ty| self.free_count(typed, ty))
+            .sum();
+        let captures = self.free_count(typed, environment);
+        let Shape::Function { result, .. } = types.get(signature) else {
+            unreachable!()
+        };
+        let mut prefix = enclosing;
+        if let Shape::Parameter(result, _) = types.get(result)
+            && let Ok(result) = formals.binary_search_by_key(&result, |&(def, _)| def)
+            && (formals[result].1 as usize) < slot
+            && let Argument::Type(result) = all[formals[result].1 as usize]
+        {
+            // The output opens its own slots before the receiver. Even a
+            // shared caller region has a separate position in that opening.
+            prefix += self.free_count(typed, result.concrete().unwrap());
+        }
+        let receiver_slots = captures.max(usize::from(enclosing != 0));
+        self.adapter_application(&mut typed.types, prefix, receiver_slots)
+    }
+
+    fn free_count(&mut self, typed: &TypedCrate, ty: TypeId) -> usize {
+        if !typed.types.has_regions(ty) {
+            return 0;
+        }
+        self.free
+            .summary(typed, ty)
+            .free
+            .iter()
+            .filter(|&&region| region != Region::Static)
+            .count()
+    }
+
+    fn adapter_application(&mut self, types: &mut Types, prefix: usize, captures: usize) -> List {
+        if captures == 0 || prefix + captures == 1 {
+            // A single opening at slot zero is the ordinary representative.
+            return List::EMPTY;
+        }
+        self.application.clear();
+        self.application
+            .extend((prefix..prefix + captures).map(|index| Region::Bound {
+                depth: 0,
+                index: index as u32,
+            }));
+        types.region_lists.intern(&self.application)
+    }
+}

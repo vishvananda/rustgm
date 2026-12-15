@@ -106,7 +106,7 @@ function @rgc$4_62617365$21_706132395f72756e74696d655f636c6f7375726573$f$7_636f6
     %t14 = call u8 @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.2.i9(%t13, %t12)
     return u8 %t14
 }
-function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.0.i4(%p0 : ptr, %p1 : u8) -> u8 {
+function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.0.i4(%p0 : ptr, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   block ^b0:
@@ -119,7 +119,7 @@ function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c
     %t4 = binary xor u8 %t2, %t3
     return u8 %t4
 }
-function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.1.i6(%p0 : ptr) -> void {
+function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.1.i6(%p0 : ptr) -> void [binding=internal] {
   slot $s0 : ptr
   slot $s1 : u8
   slot $s2 : u8
@@ -170,7 +170,7 @@ function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c
     copyobj 2x1 %t4, %p0
     return void
 }
-function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.2.i9(%p0 : ptr, %p1 : u8) -> u8 {
+function @rgc$6_636c69656e74$28_706132395f72756e74696d655f636c6f73757265735f636c69656e74$internal$rg.closure.2.i9(%p0 : ptr, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : obj<2x1>
   slot $s1 : u8
   slot $s2 : obj<2x1>

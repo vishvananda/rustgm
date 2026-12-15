@@ -1,0 +1,1669 @@
+use super::super::declarations::generics::{
+    Argument, NominalApplications,
+    substitute::{DeferredProjection, Substitute},
+};
+use super::super::declarations::traits::{
+    Application,
+    projections::{ProjectionInputs, ProjectionProof, ProjectionSubstitution},
+};
+use super::super::declarations::{Annotation, BodyAnnotation};
+use super::super::regions::substitute::Substituter;
+use super::*;
+use crate::fasthash::HashSet;
+use std::cell::RefCell;
+
+mod callable_alias;
+
+#[derive(Default)]
+struct ProjectionPublication {
+    applications: NominalApplications,
+    substitute: Substituter,
+    inputs: Vec<TypeId>,
+    binders: HashMap<(u32, u32), Region>,
+}
+
+#[derive(Default)]
+pub(super) struct RecordFieldStorage {
+    pending: Vec<RecordField>,
+    completed: HashSet<(TypeId, u32)>,
+    returned: Vec<ReturnedRecord>,
+    forwarded: Option<Box<Vec<ForwardedRecord>>>,
+}
+
+pub(super) struct ReturnedFieldStart {
+    field: declarations::generics::ProjectedRecordResult,
+    callable: Term,
+    storage: (usize, usize),
+}
+
+struct ReturnedRecord {
+    site: Site,
+    owner: Term,
+    callable: Term,
+    storage_index: u32,
+    forwarded: Option<NonZeroU32>,
+}
+
+struct ForwardedRecord {
+    path: store::List,
+    destination: Option<Term>,
+    inner: Option<TypeId>,
+}
+
+struct RecordField {
+    owner: Term,
+    field: u32,
+    coercions: std::ops::Range<u32>,
+    first_nested: u32,
+}
+
+impl Body<'_, '_> {
+    pub(super) fn retain_storage_outlives(&mut self, ty: TypeId) {
+        let typed = &self.checker.typed;
+        if self.checker.for_lowir
+            && self.trait_owner.is_some()
+            && (typed.types.contains_projection(ty)
+                || typed.aggregates.has_projected_fields && typed.types.has_parameters(ty))
+        {
+            // A formation requirement can read a projection through applied fields.
+            self.scratch
+                .trait_work
+                .storage_outlives
+                .get_or_insert_with(Box::default)
+                .insert(ty);
+        }
+    }
+
+    pub(super) fn finish_storage_outlives(&mut self) -> Result<()> {
+        let Some(owner) = self.trait_owner else {
+            return Ok(());
+        };
+        if self
+            .scratch
+            .trait_work
+            .storage_outlives
+            .as_ref()
+            .is_none_or(|roots| roots.is_empty())
+        {
+            return Ok(());
+        }
+        self.prepare_trait_assumptions()?;
+        let work = &mut self.scratch.trait_work;
+        let first = work.assumptions.derived.len();
+        work.assumptions.extend_storage_projection_contracts(
+            self.checker,
+            self.regions.root,
+            work.storage_outlives.as_mut().unwrap().drain(),
+        )?;
+        let derived = &work.assumptions.derived[first..];
+        if !derived.is_empty() {
+            self.checker
+                .typed
+                .contracts
+                .nominal_implied_types
+                .entry(self.initializer.unwrap_or(owner))
+                .or_default()
+                .extend_from_slice(derived);
+        }
+        Ok(())
+    }
+
+    pub(super) fn body_projected_record_result(
+        &self,
+    ) -> Option<declarations::generics::ProjectedRecordResult> {
+        self.checker.projected_record_result(self.trait_owner?)
+    }
+
+    pub(super) fn retain_record_result_assumption(&mut self, site: Site, application: Application) {
+        let Some(record) = self.body_projected_record_result() else {
+            return;
+        };
+        let types = &self.checker.typed.types;
+        let (_, written) = self.checker.projection_goal(record.input);
+        let regions = types.region_lists.get(application.lifetimes);
+        let work = &self.scratch.trait_work;
+        if (
+            application.definition,
+            application.subject,
+            application.arguments,
+        ) == (written.definition, written.subject, written.arguments)
+            && regions.iter().copied().eq(types
+                .region_lists
+                .get(written.lifetimes)
+                .iter()
+                .map(|&region| work.universal_alias(region)))
+        {
+            let root = self.regions.root;
+            self.checker.typed.regions.extend(
+                regions
+                    .iter()
+                    .copied()
+                    .map(|region| RegionFact::equality(root, site, region, region)),
+            );
+        }
+    }
+
+    pub(super) fn retain_record_field_comparison(
+        &mut self,
+        site: Site,
+        actual: Term,
+        expected: Term,
+    ) {
+        if self.checker.inspect_traits
+            && let Some(record) = self.body_projected_record_result()
+            && actual.concrete() == Some(record.input)
+            && let Some((_, applied)) = self.scoped_projection_operand(actual)
+            && applied == expected
+        {
+            let (_, application) = self.checker.projection_goal(applied.concrete().unwrap());
+            self.retain_record_result_assumption(site, application);
+        }
+    }
+
+    pub(super) fn local_projection_count(&self) -> usize {
+        self.scratch
+            .local_projections
+            .pending
+            .as_deref()
+            .map_or(0, |work| work.request_count())
+    }
+
+    pub(super) fn begin_record_field_storage(&self) -> (usize, usize) {
+        let first_nested = self
+            .scratch
+            .record_field_storage
+            .as_ref()
+            .map_or(0, |work| work.pending.len());
+        (self.scratch.region_coercions.len(), first_nested)
+    }
+
+    pub(super) fn retain_record_field_storage(
+        &mut self,
+        owner: Term,
+        field: u32,
+        (first_coercion, first_nested): (usize, usize),
+    ) {
+        self.scratch
+            .record_field_storage
+            .get_or_insert_with(Box::default)
+            .pending
+            .push(RecordField {
+                owner,
+                field,
+                coercions: first_coercion as u32..self.scratch.region_coercions.len() as u32,
+                first_nested: first_nested as u32,
+            });
+    }
+
+    pub(super) fn begin_returned_field(
+        &self,
+        callable: Option<Term>,
+        shape: Option<Shape<Term>>,
+    ) -> Option<ReturnedFieldStart> {
+        let (Some(callable), Some(Shape::Item(def, ..))) = (callable, shape) else {
+            return None;
+        };
+        Some(ReturnedFieldStart {
+            field: self.checker.projected_record_result(def)?,
+            callable,
+            storage: self.begin_record_field_storage(),
+        })
+    }
+
+    pub(super) fn retain_returned_field(
+        &mut self,
+        site: Site,
+        owner: Term,
+        start: ReturnedFieldStart,
+    ) -> bool {
+        if !matches!(self.shape(owner).1, Some(Shape::Aggregate(def, ..)) if def == start.field.nominal)
+        {
+            return false;
+        }
+        self.retain_record_field_storage(owner, start.field.field, start.storage);
+        let work = self.scratch.record_field_storage.as_mut().unwrap();
+        let forwarded = (start.field.path != store::List::EMPTY).then(|| {
+            let records = work.forwarded.get_or_insert_with(Box::default);
+            records.push(ForwardedRecord {
+                path: start.field.path,
+                destination: None,
+                inner: None,
+            });
+            NonZeroU32::new(records.len() as u32).unwrap()
+        });
+        work.returned.push(ReturnedRecord {
+            site,
+            owner,
+            callable: start.callable,
+            storage_index: work.pending.len() as u32 - 1,
+            forwarded,
+        });
+        true
+    }
+
+    pub(super) fn collect_returned_record_formations(&mut self) {
+        if let Some(work) = &mut self.scratch.record_field_storage {
+            for record in work.returned.drain(..) {
+                self.scratch.generic_items.push((record.site, record.owner));
+                if let Some(index) = record.forwarded
+                    && let Some(inner) =
+                        work.forwarded.as_ref().unwrap()[(index.get() - 1) as usize].inner
+                {
+                    self.scratch.generic_items.push((record.site, inner.into()));
+                }
+            }
+            if let Some(records) = &mut work.forwarded {
+                records.clear();
+            }
+        }
+    }
+
+    pub(super) fn has_forwarded_record_destination(&self, site: Site) -> bool {
+        self.scratch
+            .record_field_storage
+            .as_ref()
+            .and_then(|work| work.returned.last())
+            .is_some_and(|record| {
+                record.site == self.transparent(site) && record.forwarded.is_some()
+            })
+    }
+
+    pub(super) fn retain_forwarded_record_destination(&mut self, term: Term) {
+        let work = self.scratch.record_field_storage.as_mut().unwrap();
+        let index = work.returned.last().unwrap().forwarded.unwrap();
+        work.forwarded.as_mut().unwrap()[(index.get() - 1) as usize].destination = Some(term);
+    }
+
+    fn forwarded_record_owner(&mut self, mut owner: TypeId, path: store::List) -> TypeId {
+        let typed = &mut self.checker.typed;
+        let fields = self
+            .checker
+            .body_regions
+            .record_field_paths
+            .as_ref()
+            .unwrap()
+            .get(path);
+        for &field in fields {
+            let Shape::Aggregate(_, _, regions, arguments) = typed.types.get(owner) else {
+                unreachable!();
+            };
+            let Shape::Aggregate(def, index, ..) =
+                typed.types.get(typed.aggregates.fields[field as usize].ty)
+            else {
+                unreachable!();
+            };
+            // The recorded field forwards the parent's slots in order.
+            owner = typed
+                .types
+                .intern(Shape::Aggregate(def, index, regions, arguments));
+        }
+        owner
+    }
+
+    pub(super) fn finish_record_field_storage(&mut self) -> Result<bool> {
+        let Some(mut work) = self.scratch.record_field_storage.take() else {
+            return Ok(false);
+        };
+        let retained = !work.pending.is_empty();
+        let root = self.regions.root;
+        let mut returned = work.returned.iter_mut().peekable();
+        for (index, entry) in work.pending.iter().enumerate() {
+            let owner = self.resolve_term(entry.owner)?;
+            let field = entry.field;
+            let mut nested = None;
+            if returned
+                .peek()
+                .is_some_and(|record| record.storage_index as usize == index)
+            {
+                let record = returned.next().unwrap();
+                if let Some(slot) = record.forwarded {
+                    let forwarded =
+                        &mut work.forwarded.as_mut().unwrap()[(slot.get() - 1) as usize];
+                    let destination = forwarded
+                        .destination
+                        .map(|term| self.resolve_term(term))
+                        .transpose()?;
+                    nested = Some((forwarded, destination));
+                }
+                self.resolve_term(record.callable)?;
+            }
+            self.finish_record_field_coercions(&work.pending, index)?;
+            if let Some((record, destination)) = nested {
+                // The binding owns its storage application. The returned
+                // value retains the callable's original lifetimes.
+                for nominal in destination.into_iter().chain(std::iter::once(owner)) {
+                    let inner = self.forwarded_record_owner(nominal, record.path);
+                    if work.completed.insert((inner, field)) {
+                        let result = self.nominal_field_type(
+                            root,
+                            inner.into(),
+                            field,
+                            generics::NominalFieldUse::ForwardedStorage,
+                        )?;
+                        let result = self.resolve_term(result)?;
+                        self.retain_storage_reference_fields(result);
+                    }
+                    if nominal == owner {
+                        record.inner = Some(inner);
+                    }
+                }
+                continue;
+            }
+            if !work.completed.insert((owner, field)) {
+                continue;
+            }
+            // The canonical field supplies storage. The original template
+            // still supplies the parent proof in this body's region scope.
+            self.checker.prepare_application(owner)?;
+            let result = self.nominal_field_type(
+                root,
+                owner.into(),
+                field,
+                generics::NominalFieldUse::Open(None),
+            )?;
+            let result = self.resolve_term(result)?;
+            self.retain_storage_reference_fields(result);
+        }
+        work.pending.clear();
+        work.completed.clear();
+        self.scratch.record_field_storage = Some(work);
+        Ok(retained)
+    }
+
+    pub(super) fn retain_declared_record_storage(&mut self) {
+        if let Some(record) = self.body_projected_record_result()
+            && record.path != store::List::EMPTY
+            && let Some(result) = self.return_type.and_then(Term::concrete)
+        {
+            self.forwarded_record_owner(result, record.path);
+        }
+    }
+
+    fn finish_record_field_coercions(
+        &mut self,
+        fields: &[RecordField],
+        index: usize,
+    ) -> Result<()> {
+        let entry = &fields[index];
+        let mut end = entry.coercions.end;
+        let mut nested = index;
+        let first_nested = entry.first_nested as usize;
+        // Nested initializers are queued before their parent. Skip each
+        // child's entire subtree and finish the coercions between children.
+        while nested > first_nested {
+            let child = &fields[nested - 1];
+            self.finish_field_coercion_range(child.coercions.end..end)?;
+            end = child.coercions.start;
+            nested = child.first_nested as usize;
+        }
+        self.finish_field_coercion_range(entry.coercions.start..end)
+    }
+
+    fn finish_field_coercion_range(&mut self, range: std::ops::Range<u32>) -> Result<()> {
+        for index in range {
+            let (_, actual, expected, _) = self.scratch.region_coercions[index as usize];
+            self.resolve_term(actual)?;
+            self.resolve_term(expected)?;
+        }
+        Ok(())
+    }
+
+    fn retain_storage_reference_fields(&mut self, mut owner: TypeId) {
+        use super::super::store::List;
+        while let Shape::Array(element, _) = self.checker.typed.types.get(owner) {
+            owner = element;
+        }
+        let Shape::Aggregate(_, nominal, regions, List::EMPTY) =
+            self.checker.typed.types.get(owner)
+        else {
+            return;
+        };
+        if regions == List::EMPTY {
+            return;
+        }
+        let variants = self.checker.typed.aggregates.variants(nominal);
+        let Some((first, last)) = variants.first().zip(variants.last()) else {
+            return;
+        };
+        for field in first.fields.start..last.fields.end {
+            let ty = self.checker.typed.aggregates.fields[field as usize].ty;
+            if matches!(self.checker.typed.types.get(ty), Shape::Reference(..)) {
+                self.region_field(owner, ty);
+            }
+        }
+    }
+
+    pub(super) fn projection_value(&self, source: Term, resolved: Term) -> Term {
+        if source != resolved
+            && self
+                .scratch
+                .local_projections
+                .pending
+                .as_deref()
+                .is_some_and(|projections| projections.tracks_result(source))
+        {
+            source
+        } else {
+            resolved
+        }
+    }
+
+    pub(super) fn normalize_callable_type(
+        &mut self,
+        site: Site,
+        ty: Term,
+        opened: bool,
+    ) -> Result<Term> {
+        let Some(canonical) = ty.concrete() else {
+            return Ok(ty);
+        };
+        if !self.checker.typed.types.contains_projection(canonical) {
+            return Ok(ty);
+        }
+        let mut pending = Vec::new();
+        let root = Substitute::new(
+            &mut self.checker.typed.types,
+            &mut self.scratch.terms,
+            self.checker.graph,
+            site,
+            |_| None,
+        )
+        .collect_projections(&mut pending)
+        .apply_callable(canonical, false, &mut self.scratch.call_substitution)?;
+        self.resolve_call_projections(site, root, pending, opened, ProjectionInputs::Fixed)
+    }
+
+    pub(super) fn instantiate_callable_predicate_type(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        ty: TypeId,
+        arguments: &[Argument],
+    ) -> Result<Term> {
+        use super::generics::function_argument;
+        let generics = &self.checker.generics;
+        let method = self.checker.typed.traits.method_traits.get(&owner).copied();
+        let implementation = self.checker.inherent.methods.get(&owner).copied();
+        let mut pending = Vec::new();
+        let root = Substitute::new(
+            &mut self.checker.typed.types,
+            &mut self.scratch.terms,
+            self.checker.graph,
+            site,
+            |parameter| {
+                function_argument(
+                    generics,
+                    method,
+                    implementation,
+                    owner,
+                    arguments,
+                    parameter,
+                )
+            },
+        )
+        .collect_projections(&mut pending)
+        .apply_callable(ty, false, &mut self.scratch.call_substitution)?;
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let inputs = if pending.iter().all(|request| {
+            !types.has_regions(request.original)
+                && request.regions == store::List::EMPTY
+                && matches!(
+                    terms.shape(types, terms.find_root(request.subject)),
+                    Some(Shape::Aggregate(..))
+                )
+        }) {
+            // A known nominal head can expose the selected associated
+            // result while its callable field still needs inference.
+            ProjectionInputs::Infer
+        } else {
+            ProjectionInputs::Fixed
+        };
+        let settle = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::Iterator)
+            .is_some_and(|iterator| {
+                pending.iter().any(|request| {
+                    self.checker.typed.types.declaring_trait(request.member) == iterator
+                })
+            });
+        let root = self.resolve_call_projections(site, root, pending, false, inputs)?;
+        if settle {
+            // Collecting an obligation can introduce a projection after
+            // the invocation itself has settled its result.
+            self.settle_callable_results(site)?;
+        }
+        Ok(root)
+    }
+
+    pub(super) fn normalize_callable_context(
+        &mut self,
+        site: Site,
+        signature: Term,
+    ) -> Result<Term> {
+        if !self.checker.for_lowir
+            || self.checker.typed.traits.results.is_none()
+            || signature.concrete().is_some()
+        {
+            return Ok(signature);
+        }
+        let (
+            signature,
+            Some(Shape::Function {
+                binders,
+                parameters,
+                mut result,
+                unsafe_,
+                abi,
+                variadic,
+            }),
+        ) = self.shape(signature)
+        else {
+            return Ok(signature);
+        };
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let count = terms.list_len(types, signature, parameters);
+        let children =
+            (0..count).map(|index| terms.list_child(types, signature, parameters, index));
+        let mut inline = [Term::from(UNIT); 4];
+        let mut wide;
+        let inputs = if let Some(inputs) = inline.get_mut(..count) {
+            for (input, child) in inputs.iter_mut().zip(children) {
+                *input = child;
+            }
+            inputs
+        } else {
+            wide = children.collect::<Vec<_>>();
+            &mut wide
+        };
+        let mut changed = false;
+        for input in inputs.iter_mut().chain(std::iter::once(&mut result)) {
+            let normalized = match self.scratch.terms.root(*input).concrete() {
+                Some(ty)
+                    if self.checker.typed.types.contains_projection(ty)
+                        && !self.checker.typed.types.has_regions(ty) =>
+                {
+                    self.normalize_required_type(site, ty)?.into()
+                }
+                _ => *input,
+            };
+            changed |= normalized != *input;
+            *input = normalized;
+        }
+        if !changed {
+            return Ok(signature);
+        }
+        Ok(self.scratch.terms.structure(
+            &mut self.checker.typed.types,
+            Shape::Function {
+                binders,
+                parameters: store::List::EMPTY,
+                result,
+                unsafe_,
+                abi,
+                variadic,
+            },
+            inputs,
+        ))
+    }
+
+    pub(super) fn projected_value_path(
+        &mut self,
+        site: Site,
+        place: bool,
+        reachable: bool,
+    ) -> Result<Option<Value>> {
+        let Syntax::Path(false, segments) = self.checker.syntax(site) else {
+            return Ok(None);
+        };
+        let mut segments = self.checker.children(site, segments);
+        if segments.len() < 3 || self.checker.typed.traits.results.is_none() {
+            return Ok(None);
+        }
+        let Some(&parameter) = self.checker.associated_values.get(&site) else {
+            return Ok(None);
+        };
+        if !matches!(
+            self.checker.graph.def(parameter).kind,
+            Kind::Generic | Kind::SelfType
+        ) {
+            return Ok(None);
+        }
+        let prefix = segments.next().unwrap();
+        let member = segments.next().unwrap();
+        let value = self.projected_value_member(segments)?;
+        self.with_constant_qualifier(site, |body| {
+            let ty = body.lower_body_annotation(BodyAnnotation::Shorthand {
+                prefix,
+                member,
+                parameter,
+            })?;
+            body.value_for_subject(site, member, value, ty, (false, place, reachable))
+                .map(Some)
+        })
+    }
+
+    pub(super) fn projected_qualified_value(
+        &mut self,
+        site: Site,
+        subject: Site,
+        path: Site,
+        tail: Site,
+        (place, reachable): (bool, bool),
+    ) -> Result<Option<Value>> {
+        if self.checker.typed.traits.results.is_none() {
+            return Ok(None);
+        }
+        let Syntax::Path(false, segments) = self.checker.syntax(tail) else {
+            return Ok(None);
+        };
+        let mut segments = self.checker.children(tail, segments);
+        if segments.len() < 2 {
+            return Ok(None);
+        }
+        let member = segments.next().unwrap();
+        let value = self.projected_value_member(segments)?;
+        self.with_constant_qualifier(site, |body| {
+            let ty = body.lower_body_annotation(BodyAnnotation::Qualified {
+                subject,
+                path,
+                member,
+            })?;
+            body.value_for_subject(site, member, value, ty, (true, place, reachable))
+                .map(Some)
+        })
+    }
+
+    fn projected_value_member(&self, mut segments: impl Iterator<Item = Site>) -> Result<Site> {
+        let member = segments.next().unwrap();
+        if segments.next().is_some() {
+            return Err(self.checker.error(
+                member,
+                "ambiguous shorthand associated type; qualify the intermediate type",
+            ));
+        }
+        Ok(member)
+    }
+
+    pub(super) fn queue_projection_equality(&mut self, site: Site, left: TypeId, right: TypeId) {
+        if self
+            .scratch
+            .local_projections
+            .ready_equations
+            .as_ref()
+            .is_some_and(|ready| ready.contains(&(site, left, right)))
+        {
+            return;
+        }
+        self.scratch
+            .local_projections
+            .equations
+            .get_or_insert_with(Box::default)
+            .push((site, left, right));
+    }
+
+    pub(super) fn normalize_coercion_operand(
+        &mut self,
+        source: Site,
+        operand: Term,
+        original: Term,
+    ) -> Result<(Term, Option<Shape<Term>>)> {
+        let ty = self.normalize_required_type(source, original.concrete().unwrap())?;
+        let (actual, shape) = self.shape(ty.into());
+        if self.checker.for_bodies
+            && matches!(shape, Some(Shape::Reference(..)))
+            && self.scratch.terms.root(operand) == original
+        {
+            // The reborrow consumes the selected reference shape at the
+            // operand, including through a transparent tail.
+            let place = self.reborrow_source(source);
+            self.record(place, actual, None, None);
+            if place != source {
+                self.record(source, actual, None, None);
+            }
+        }
+        Ok((actual, shape))
+    }
+
+    pub(super) fn normalize_required_type(&mut self, site: Site, ty: TypeId) -> Result<TypeId> {
+        self.normalize_body_requirement(site, ty, None)
+    }
+
+    pub(super) fn normalize_body_requirement(
+        &mut self,
+        site: Site,
+        ty: TypeId,
+        constant_parent: Option<Application>,
+    ) -> Result<TypeId> {
+        self.normalize_scoped_requirement(site, ty, (constant_parent, 0))
+    }
+
+    pub(super) fn normalize_scoped_requirement(
+        &mut self,
+        site: Site,
+        ty: TypeId,
+        (constant_parent, depth): (Option<Application>, u32),
+    ) -> Result<TypeId> {
+        if !self.checker.typed.types.contains_projection(ty) {
+            return Ok(ty);
+        }
+        self.prepare_trait_assumptions()?;
+        let work = &mut self.scratch.trait_work;
+        let can_cache = constant_parent.is_none() && depth == 0;
+        if can_cache
+            && let Some(&result) = work
+                .normalized_requirements
+                .as_ref()
+                .and_then(|cache| cache.get(&ty))
+        {
+            return Ok(result);
+        }
+        let witness = self.regions.next;
+        let result = work.proof.normalize_required_type(
+            self.checker,
+            site,
+            &work.assumptions,
+            ty,
+            (witness, constant_parent, depth),
+        )?;
+        if depth == 0 {
+            work.proof
+                .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);
+        } else {
+            work.proof.publish_quantified_witnesses(
+                site,
+                &mut self.regions,
+                &mut self.checker.typed.regions,
+            );
+        }
+        let equalities = std::mem::take(&mut work.proof.equalities);
+        let requirements = std::mem::take(&mut work.proof.requirements);
+        // Proofs with region obligations belong to the individual use site.
+        if can_cache
+            && self.checker.aggregate_properties_ready
+            && self.regions.next == witness
+            && equalities.is_empty()
+            && requirements.is_empty()
+            && !self.checker.typed.types.contains_projection(result)
+        {
+            let completed = work
+                .normalized_requirements
+                .get_or_insert_with(Box::default);
+            if completed.len() < 65_536 {
+                completed.insert(ty, result);
+            }
+        }
+        for (left, right) in equalities {
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                site,
+                left,
+                right,
+            ));
+        }
+        for predicate in requirements {
+            self.require_predicate(site, predicate);
+        }
+        Ok(result)
+    }
+
+    pub(super) fn finish_projection_equalities(&mut self) -> Result<()> {
+        let Some(mut equations) = self.scratch.local_projections.equations.take() else {
+            return Ok(());
+        };
+        self.check_projection_equalities(&mut equations)?;
+        self.scratch.local_projections.equations = Some(equations);
+        Ok(())
+    }
+
+    pub(super) fn check_projection_equalities(
+        &mut self,
+        equations: &mut Vec<(Site, TypeId, TypeId)>,
+    ) -> Result<()> {
+        self.prepare_trait_assumptions()?;
+        let mut completed = crate::fasthash::HashSet::default();
+        for (site, left, right) in equations.drain(..) {
+            if completed.contains(&(left, right)) {
+                continue;
+            }
+            let work = &mut self.scratch.trait_work;
+            let witness = self.regions.next;
+            let scratch = self
+                .checker
+                .references
+                .get(&site)
+                .copied()
+                .filter(|&def| self.checker.folded_signature(def).is_some())
+                .filter(|_| {
+                    let types = &self.checker.typed.types;
+                    !types.has_regions(left) && !types.has_regions(right)
+                })
+                .map(|_| {
+                    (
+                        self.checker.typed.types.checkpoint(),
+                        self.checker.type_publication_revision(),
+                    )
+                });
+            if !work.proof.check_projection_equality(
+                self.checker,
+                site,
+                &work.assumptions,
+                (left, right),
+                Some(witness),
+            )? {
+                return Err(self.checker.error(site, "incompatible types"));
+            }
+            if let Some((checkpoint, revision)) = scratch
+                && !work.proof.has_region_evidence(witness)
+                && revision == self.checker.type_publication_revision()
+            {
+                // The folded callable retains the written application.
+                // This comparison introduces no surviving proof types.
+                self.checker.typed.types.rewind(checkpoint);
+            }
+            work.proof
+                .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);
+            let equalities = std::mem::take(&mut work.proof.equalities);
+            let requirements = std::mem::take(&mut work.proof.requirements);
+            if equalities.is_empty()
+                && requirements.is_empty()
+                && self.regions.next == witness
+                && completed.len() < 65_536
+            {
+                completed.insert((left, right));
+            }
+            for (left, right) in equalities {
+                self.checker.typed.regions.push(RegionFact::equality(
+                    self.regions.root,
+                    site,
+                    left,
+                    right,
+                ));
+            }
+            for predicate in requirements {
+                self.require_predicate(site, predicate);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn open_callable_equations(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        arguments: &[Argument],
+    ) -> Result<()> {
+        let types = &self.checker.typed.types;
+        let complete = arguments.iter().all(|&argument| match argument {
+            Argument::Type(ty) => ty.concrete().is_some_and(|ty| {
+                !types.has_parameters(ty)
+                    && !types.has_regions(ty)
+                    && !types.contains_projection(ty)
+            }),
+            Argument::Const(value) => value.is_closed(),
+        });
+        if !complete {
+            return Ok(());
+        }
+        self.prepare_trait_assumptions()?;
+        let Some(mut predicates) = self.scratch.generic_predicates.remove(&(site, owner)) else {
+            return Ok(());
+        };
+        let mut declared_index = 0;
+        let mut retained = 0;
+        let empty_capture = self.checker.quantified_signature_captures(owner) == Some(true);
+        for index in 0..predicates.len() {
+            let predicate = predicates[index];
+            if let Predicate::ForAll(id) = predicate
+                && empty_capture
+                && let clause = self.checker.typed.quantified(id)
+                && clause.regions == 0
+                && matches!(clause.predicate, Predicate::ProjectionEq(..))
+            {
+                let Predicate::ProjectionEq(left, right) = clause.open(
+                    &mut self.checker.typed.types,
+                    &mut self.scratch.substitutions,
+                    &[],
+                ) else {
+                    unreachable!()
+                };
+                if self.check_open_callable_equation(site, owner, arguments, (left, right))? {
+                    continue;
+                }
+            }
+            if let Predicate::ProjectionEq(left, right) = predicate {
+                let declared = self.checker.owner_predicates(owner);
+                let written = declared[declared_index..]
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .find_map(|(offset, (_, predicate))| match predicate {
+                        Predicate::ProjectionEq(left, right) => Some((offset, (left, right))),
+                        _ => None,
+                    });
+                if let Some((offset, equation)) = written {
+                    // Item specialization preserves the declaration's equation order.
+                    declared_index += offset + 1;
+                    let early = self
+                        .checker
+                        .caller_signature_equations(owner)
+                        .binary_search_by_key(
+                            &(equation.0.index(), equation.1.index()),
+                            |&(left, right)| (left.index(), right.index()),
+                        )
+                        .is_ok();
+                    if early
+                        && self.check_open_callable_equation(
+                            site,
+                            owner,
+                            arguments,
+                            (left, right),
+                        )?
+                    {
+                        continue;
+                    }
+                }
+            }
+            predicates[retained] = predicate;
+            retained += 1;
+        }
+        predicates.truncate(retained);
+        self.scratch
+            .generic_predicates
+            .insert((site, owner), predicates);
+        Ok(())
+    }
+
+    fn check_open_callable_equation(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        arguments: &[Argument],
+        (left, right): (TypeId, TypeId),
+    ) -> Result<bool> {
+        let equation = self.instantiate_callable_equality(site, owner, arguments, left, right)?;
+        let work = &mut self.scratch.trait_work;
+        if !work.proof.check_opened_callable_equality(
+            self.checker,
+            site,
+            &work.assumptions,
+            equation,
+            self.regions.next,
+        )? {
+            return Ok(false);
+        }
+        work.proof
+            .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);
+        for (left, right) in work.proof.equalities.drain(..) {
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                site,
+                left,
+                right,
+            ));
+        }
+        self.checker
+            .typed
+            .contracts
+            .uses
+            .extend(work.proof.requirements.drain(..).filter_map(|predicate| {
+                (!matches!(predicate, Predicate::Region(a, b) if a == b)).then_some((
+                    self.regions.root,
+                    site,
+                    predicate,
+                ))
+            }));
+        Ok(true)
+    }
+
+    pub(super) fn publish_opened_callable(
+        &mut self,
+        site: Site,
+        item: Option<Term>,
+        signature: Term,
+        bound: bool,
+    ) -> Result<()> {
+        if bound {
+            self.retain_ready_forwarded_invocation(site)?;
+        }
+        if let Some(item) = item
+            && self
+                .scratch
+                .unopened_projected_items
+                .as_mut()
+                .is_some_and(|items| items.remove(&item))
+        {
+            self.scratch.terms.select_item_signature(item, signature);
+        }
+        Ok(())
+    }
+
+    pub(super) fn resolve_call_projections(
+        &mut self,
+        site: Site,
+        root: Term,
+        pending: Vec<DeferredProjection>,
+        opened: bool,
+        inputs: ProjectionInputs,
+    ) -> Result<Term> {
+        self.resolve_signature_projections(site, root, pending, (opened, inputs, None))
+    }
+
+    pub(super) fn resolve_signature_projections(
+        &mut self,
+        site: Site,
+        root: Term,
+        pending: Vec<DeferredProjection>,
+        (opened, inputs, context): (
+            bool,
+            ProjectionInputs,
+            Option<ProjectionSubstitution<'static>>,
+        ),
+    ) -> Result<Term> {
+        if pending.is_empty() {
+            return Ok(root);
+        }
+        // A closure's inputs can still be set by its enclosing caller.
+        // Selecting an impl header here would guess those inputs from an
+        // associated result before the callable's operands constrain them.
+        let inputs = if self.scratch.closure_body {
+            ProjectionInputs::Fixed
+        } else {
+            inputs
+        };
+        self.prepare_trait_assumptions()?;
+        let instantiated = self
+            .checker
+            .references
+            .get(&site)
+            .and_then(|&def| self.scratch.generic_predicates.get(&(site, def)));
+        let context = if let Some(ProjectionSubstitution::CapturedSignature(lifetimes, _)) = context
+        {
+            let predicates = instantiated.map_or(&[][..], Vec::as_slice);
+            ProjectionSubstitution::CapturedSignature(lifetimes, predicates)
+        } else if matches!(context, Some(ProjectionSubstitution::BorrowedFamily(_))) {
+            let predicates = instantiated
+                .filter(|_| !opened)
+                .map_or(&[][..], Vec::as_slice);
+            ProjectionSubstitution::BorrowedFamily(predicates)
+        } else if let Some(context) = context {
+            context
+        } else if self.checker.inspect_traits
+            && !opened
+            && let Some(predicates) = instantiated
+        {
+            ProjectionSubstitution::Callable(predicates)
+        } else {
+            ProjectionSubstitution::Ordinary
+        };
+        let root = Annotation::new(
+            self.checker,
+            &mut self.scratch.terms,
+            &mut self.scratch.annotations,
+            None,
+            None,
+        )
+        .with_projection_regions(&mut self.regions)
+        .with_local_projections(&mut self.scratch.local_projections)
+        .with_projection_assumptions(&self.scratch.trait_work.assumptions)
+        .finish_projection_substitution(
+            site,
+            (root, context),
+            pending,
+            (0, opened, inputs),
+        )?;
+        self.elaborate_local_result_contracts()?;
+        Ok(root)
+    }
+
+    pub(super) fn publish_invocation_projections(&mut self, call: Site, callee: Site) {
+        if let Some(parents) = &mut self.scratch.local_projections.callable_parents
+            && parents.0 == Some(callee)
+        {
+            parents.0 = None;
+            self.checker
+                .typed
+                .traits
+                .uses
+                .extend(parents.1.drain(..).map(|selection| selection.at(call)));
+        }
+    }
+
+    pub(super) fn prepare_local_result_contract(
+        &mut self,
+        site: Site,
+        ty: TypeId,
+        member: DefId,
+    ) -> Result<()> {
+        if self.checker.for_lowir
+            && self
+                .checker
+                .typed
+                .traits
+                .results
+                .as_ref()
+                .is_some_and(|results| {
+                    results
+                        .written_contract(member)
+                        .iter()
+                        .any(|&(_, predicate)| {
+                            matches!(predicate, Predicate::Trait(_) | Predicate::ForAll(_))
+                        })
+                })
+        {
+            // An unnamed receiver can carry the same result contract as
+            // a written annotation. Lookup and result inference both use it.
+            self.prepare_trait_assumptions()?;
+            let (_, parent) = self.checker.projection_goal(ty);
+            if self.scratch.trait_work.assumptions.contains(parent) {
+                self.scratch
+                    .local_projections
+                    .assumed_contracts
+                    .push((site, member, parent));
+                self.elaborate_local_result_contracts()?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn elaborate_local_result_contracts(&mut self) -> Result<()> {
+        let requests = &mut self.scratch.local_projections.assumed_contracts;
+        if requests.is_empty() {
+            return Ok(());
+        }
+        let Some(owner) = self.trait_owner else {
+            requests.clear();
+            return Ok(());
+        };
+        let work = &mut self.scratch.trait_work;
+        let start = work.assumptions.derived.len();
+        let mut changed = false;
+        // Annotation lowering records these requests only after finding
+        // their exact parent in this body's parameter environment.
+        for (site, member, goal) in requests.drain(..) {
+            changed |=
+                work.assumptions
+                    .extend_local_result_contract(self.checker, site, member, goal)?;
+        }
+        if changed {
+            work.invalidate_assumption_proofs();
+        }
+        if start != work.assumptions.derived.len() {
+            self.checker
+                .typed
+                .contracts
+                .nominal_implied_types
+                .entry(self.initializer.unwrap_or(owner))
+                .or_default()
+                .extend_from_slice(&work.assumptions.derived[start..]);
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish_projection_and_callable_types(&mut self) -> Result<()> {
+        if self.checker.for_lowir
+            && !self.checker.inspect_traits
+            && self
+                .scratch
+                .local_projections
+                .pending
+                .as_ref()
+                .is_some_and(|work| work.request_count() != 0)
+        {
+            // Callable proofs can fix a shared projection input before
+            // local projection completion defaults a numeric variable.
+            self.prepare_trait_assumptions()?;
+            self.advance_callable_traits()?;
+        }
+        self.finish_local_projections()?;
+        self.solve_callable_traits()
+    }
+
+    pub(super) fn finish_local_projections(&mut self) -> Result<()> {
+        self.elaborate_local_result_contracts()?;
+        let Some(mut work) = self.scratch.local_projections.pending.take() else {
+            return Ok(());
+        };
+        self.prepare_trait_assumptions()?;
+        let mut stalled = None;
+        let closures = &self.scratch.pending_closures;
+        let completed = work.finish(
+            self.checker,
+            &mut self.scratch.terms,
+            &mut self.scratch.trait_work.assumptions,
+            &mut self.regions,
+            (&mut stalled, &|id| {
+                closure::Pending::source_for(closures, id)
+            }),
+        );
+        let mut completed = completed.map_err(|error| {
+            if self.checker.for_lowir
+                && let Some((site, goal)) = stalled
+                && let Some(source) = self.unresolved_child_dispatch(site, &goal)
+            {
+                self.checker
+                    .error(source, super::super::declarations::traits::UNSATISFIED)
+            } else {
+                error
+            }
+        })?;
+        let mut publication = ProjectionPublication::default();
+        for proof in completed.drain(..) {
+            self.publish_projection(proof, &mut publication)?;
+        }
+        let reuse_field_storage = self
+            .scratch
+            .record_field_storage
+            .as_ref()
+            .is_some_and(|work| !work.returned.is_empty());
+        if work.clear_for_reuse(completed, reuse_field_storage) {
+            self.scratch.local_projections.spare = Some(work);
+        }
+        Ok(())
+    }
+
+    pub(super) fn settle_callable_results(&mut self, site: Site) -> Result<()> {
+        self.settle_call_projections(site, false)
+    }
+
+    pub(super) fn settle_call_equation(&mut self, site: Site) -> Result<()> {
+        self.settle_call_projections(site, true)
+    }
+
+    fn settle_call_projections(&mut self, site: Site, preview_selected: bool) -> Result<()> {
+        let Some(projections) = self
+            .scratch
+            .local_projections
+            .pending
+            .as_mut()
+            .and_then(|work| work.take_call_projections(site))
+        else {
+            return Ok(());
+        };
+        let mut publication = ProjectionPublication::default();
+        for index in projections {
+            let work = self.scratch.local_projections.pending.as_ref().unwrap();
+            let subject = work
+                .call_projection_subject(
+                    &mut self.checker.typed.types,
+                    &mut self.scratch.terms,
+                    index,
+                )
+                .map_err(|failure| self.checker.error(site, failure.message()))?;
+            let mut opaque = false;
+            if let Some((subject, nesting)) = subject {
+                match self.checker.typed.types.get(subject) {
+                    Shape::Opaque(..) => {
+                        self.prepare_opaque_contract(site, subject)?;
+                        opaque = true;
+                    }
+                    Shape::Projection(member, ..) => {
+                        use declarations::generics::rebase_callable_types;
+                        if let Some([subject]) = rebase_callable_types(
+                            &mut self.checker.typed.types,
+                            &mut self.scratch.substitutions,
+                            [subject],
+                            nesting,
+                        ) {
+                            self.prepare_local_result_contract(site, subject, member)?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let work = self.scratch.local_projections.pending.as_ref().unwrap();
+            let eager = opaque || work.is_iterator_result(self.checker.graph, index);
+            let closures = &self.scratch.pending_closures;
+            let proof = self
+                .scratch
+                .local_projections
+                .pending
+                .as_mut()
+                .unwrap()
+                .advance_call_result(
+                    self.checker,
+                    &mut self.scratch.terms,
+                    &self.scratch.trait_work.assumptions,
+                    &mut self.regions,
+                    (index, eager, preview_selected),
+                    &|id| closure::Pending::source_for(closures, id),
+                )?;
+            if let Some(proof) = proof {
+                self.publish_projection(proof, &mut publication)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn settle_projected_call(
+        &mut self,
+        call: Site,
+        callee: Site,
+        (receiver, callable): (Option<super::methods::SelectedReceiver>, Option<Term>),
+        signature: Term,
+    ) -> Result<()> {
+        let inferred_opaque =
+            receiver.is_none() && self.prepare_family_call_subject(callee, callable)?;
+        if !self.checker.inspect_generics && !inferred_opaque {
+            return Ok(());
+        }
+        if let Some(work) = &mut self.scratch.local_projections.pending {
+            work.finish_borrowed_family_call(self.checker, &mut self.regions, callee);
+            let assumptions = &self.scratch.trait_work.assumptions;
+            work.advance_call_families(
+                self.checker,
+                &mut self.scratch.terms,
+                assumptions,
+                &mut self.regions,
+                callee,
+            )?;
+            if call != callee {
+                work.advance_call_families(
+                    self.checker,
+                    &mut self.scratch.terms,
+                    assumptions,
+                    &mut self.regions,
+                    call,
+                )?;
+            }
+        }
+        use super::methods::ReceiverInspection;
+        if let Some(receiver) = receiver.filter(|receiver| {
+            receiver.inspection.borrowed_family()
+                || matches!(receiver.inspection, ReceiverInspection::QuantifiedFamily(_))
+        }) {
+            if matches!(
+                receiver.inspection,
+                ReceiverInspection::CapturedFamily(_) | ReceiverInspection::QuantifiedFamily(_)
+            ) {
+                self.scratch
+                    .borrowed_family_calls
+                    .get_or_insert_with(Box::default)
+                    .insert(callee, (signature, receiver.borrow_term.unwrap()));
+            } else {
+                let base = self.scratch.terms.root(receiver.base);
+                self.retain_receiver_shape(base, receiver.borrow.unwrap());
+            }
+        }
+        if self.checker.has_region_free_projected_method(callee) {
+            self.prove_ready_dispatch(callee)?;
+        }
+        Ok(())
+    }
+
+    fn prepare_family_call_subject(
+        &mut self,
+        callee: Site,
+        callable: Option<Term>,
+    ) -> Result<bool> {
+        if !self.checker.has_associated_families() {
+            return Ok(false);
+        }
+        let Some((item, Some(Shape::Item(def, _, arguments, _)))) =
+            callable.map(|item| self.shape(item))
+        else {
+            return Ok(false);
+        };
+        if self.checker.borrowed_family_result(def).is_none() {
+            return Ok(false);
+        }
+        let types = &self.checker.typed.types;
+        let Some(&Argument::Type(subject)) = self
+            .scratch
+            .terms
+            .item_arguments(types, item, arguments)
+            .first()
+        else {
+            return Ok(false);
+        };
+        let Some(subject) = self
+            .scratch
+            .terms
+            .root(subject)
+            .concrete()
+            .filter(|&ty| matches!(types.get(ty), Shape::Opaque(..)))
+        else {
+            return Ok(false);
+        };
+        // A qualified call can infer Self from its operands. Its family
+        // request can use the opaque type's published equality at this point.
+        self.prepare_opaque_contract(callee, subject)?;
+        Ok(true)
+    }
+
+    fn retain_ready_forwarded_invocation(&mut self, site: Site) -> Result<()> {
+        if self
+            .forwarded_family_invocation()
+            .is_some_and(|call| !call.checked && call.invocation == site)
+            && let Some(proof) = self
+                .scratch
+                .local_projections
+                .pending
+                .as_mut()
+                .and_then(|work| work.take_ready_family_invocation(site))
+        {
+            self.publish_projection(proof, &mut ProjectionPublication::default())?;
+        }
+        Ok(())
+    }
+
+    fn publish_projection(
+        &mut self,
+        mut proof: ProjectionProof,
+        publication: &mut ProjectionPublication,
+    ) -> Result<()> {
+        use crate::names::types::regions::scoped_proofs::Position;
+        let forwarded = self.forwarded_family_invocation().filter(|call| {
+            proof.application.subject == call.subject
+                && proof.family_arguments == store::List::EMPTY
+        });
+        if let Some(call) = forwarded
+            && call.checked
+            && proof.site == call.source
+            && proof.nesting == 1
+        {
+            // A used callable supplies this lifetime at invocation. There
+            // is no independent outlives demand on the uncalled binder.
+            proof.retain_requirements(|predicate| {
+                !matches!(*predicate,
+                Predicate::Type(ty, Region::Bound { depth: 0, index: 0 }) if ty == call.subject)
+            });
+        }
+        proof.retain_requirements(|predicate| {
+            !matches!(*predicate, Predicate::Region(a, b) if a == b || a == Region::Static)
+        });
+        let ProjectionProof {
+            site,
+            operand,
+            nesting,
+            application,
+            family_arguments,
+            family_requirements,
+            mut equalities,
+            mut requirements,
+            ..
+        } = proof;
+        if !self.checker.inspect_traits {
+            equalities.retain(|&(left, right)| left != right);
+        }
+        let typed = &mut self.checker.typed;
+        let inputs = &mut publication.inputs;
+        let bare_parameter = nesting == 0
+            && application.arguments == store::List::EMPTY
+            && family_arguments == store::List::EMPTY
+            && matches!(typed.types.get(application.subject), Shape::Parameter(..));
+        if !bare_parameter {
+            inputs.push(application.subject);
+            let arguments = typed.types.arguments.get(application.arguments);
+            inputs.extend(
+                arguments
+                    .iter()
+                    .chain(typed.types.arguments.get(family_arguments))
+                    .filter_map(|arg| match arg {
+                        Argument::Type(term) => term.concrete(),
+                        Argument::Const(_) => None,
+                    }),
+            );
+        }
+        if nesting != 0 {
+            let subst = &mut publication.substitute;
+            subst.reset();
+            publication.binders.clear();
+            let mut quantified: Vec<_> = requirements
+                .iter()
+                .enumerate()
+                .filter_map(|(index, predicate)| {
+                    let Predicate::ForAll(id) = *predicate else {
+                        return None;
+                    };
+                    Some((index, typed.quantified(id)))
+                })
+                .collect();
+            let anchors = RefCell::new((
+                &mut publication.binders,
+                &mut self.regions,
+                &mut typed.regions,
+            ));
+            let open = |region, inner| match region {
+                Region::Bound { depth, index } if depth >= inner => {
+                    if depth >= inner + nesting {
+                        return Region::Bound {
+                            depth: depth - nesting,
+                            index,
+                        };
+                    }
+                    let (map, unit, facts) = &mut *anchors.borrow_mut();
+                    *map.entry((depth - inner, index))
+                        .or_insert_with(|| unit.fresh(facts, site, RegionOrigin::ProjectionBinder))
+                }
+                _ => region,
+            };
+            for ty in inputs.iter_mut() {
+                *ty = subst.rewrite(&mut typed.types, *ty, 0, &open);
+            }
+            for predicate in &mut requirements {
+                let mut ty = |ty| subst.rewrite(&mut typed.types, ty, 0, &open);
+                *predicate = match *predicate {
+                    Predicate::Region(a, b) => Predicate::Region(open(a, 0), open(b, 0)),
+                    Predicate::Type(t, r) => Predicate::Type(ty(t), open(r, 0)),
+                    Predicate::Capability(t, cap, cause) => {
+                        Predicate::Capability(ty(t), cap, cause)
+                    }
+                    Predicate::WellFormed(t) => Predicate::WellFormed(ty(t)),
+                    Predicate::ProjectionEq(left, right) => {
+                        Predicate::ProjectionEq(ty(left), ty(right))
+                    }
+                    Predicate::Trait(goal) => {
+                        Predicate::Trait(subst.application(&mut typed.types, goal, &open))
+                    }
+                    Predicate::ForAll(_) => *predicate,
+                };
+            }
+            for (left, right) in &mut equalities {
+                *left = open(*left, 0);
+                *right = open(*right, 0);
+            }
+            for (_, clause) in &mut quantified {
+                clause.predicate = crate::names::types::regions::quantified::rewrite(
+                    &mut typed.types,
+                    subst,
+                    clause.predicate,
+                    &|region, depth| open(region, depth + 1),
+                );
+            }
+            for (index, clause) in quantified {
+                requirements[index] = typed.intern_quantified(clause);
+            }
+        }
+        let equality_source = if self.checker.for_lowir {
+            operand.unwrap_or(site)
+        } else {
+            site
+        };
+        let invocation = forwarded.filter(|call| {
+            !call.checked
+                && site == call.invocation
+                && nesting == 0
+                && requirements.contains(&Predicate::Type(call.subject, call.lifetime))
+        });
+        let position = invocation.map(|call| {
+            let start = Position::body(&self.checker.typed, self.regions.next.get());
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                site,
+                call.lifetime,
+                call.lifetime,
+            ));
+            start
+        });
+        for (left, right) in equalities {
+            self.checker.typed.regions.push(RegionFact::equality(
+                self.regions.root,
+                equality_source,
+                left,
+                right,
+            ));
+        }
+        let parent_source = if self.checker.for_lowir && !requirements.is_empty() {
+            operand.unwrap_or_else(|| self.projection_parent_source(site, application.subject))
+        } else {
+            site
+        };
+        for (index, predicate) in requirements.into_iter().enumerate() {
+            let source = if matches!(predicate, Predicate::Region(..) | Predicate::Type(..)) {
+                parent_source
+            } else {
+                site
+            };
+            if family_requirements.contains(&(index as u32))
+                && let Some(fact) =
+                    RegionFact::family_requirement(self.regions.root, site, predicate)
+            {
+                self.checker.typed.regions.push(fact);
+                continue;
+            }
+            match predicate {
+                Predicate::Trait(goal) => self.queue_trait(source, goal),
+                Predicate::ProjectionEq(left, right) => {
+                    self.queue_projection_equality(source, left, right)
+                }
+                Predicate::ForAll(id) => self.queue_quantified(source, id),
+                _ => self.require_predicate(source, predicate),
+            }
+        }
+        if let Some((start, call)) = position.zip(invocation) {
+            self.retain_forwarding_proof(site, start, 0);
+            self.retain_forwarded_invocation_use(site, call);
+        }
+        if bare_parameter {
+            // A type parameter is well formed and contains no nested nominal applications.
+            self.require_predicate(site, Predicate::WellFormed(application.subject));
+            return Ok(());
+        }
+        publication.applications.start(inputs.iter().copied());
+        for ty in inputs.drain(..) {
+            if !self.checker.typed.types.well_formed(ty) {
+                return Err(self
+                    .checker
+                    .error(site, "associated type input must be well-formed"));
+            }
+            if self.checker.typed.types.has_regions(ty)
+                || self.checker.typed.types.has_parameters(ty)
+            {
+                self.require_predicate(site, Predicate::WellFormed(ty));
+            }
+        }
+        while let Some((ty, _)) = publication.applications.next(&self.checker.typed.types) {
+            self.require_nominal_capabilities(
+                site,
+                ty,
+                generics::NominalRequirementContext::Annotation(Some(
+                    CapabilityCause::NominalArgument,
+                )),
+            )?;
+        }
+        Ok(())
+    }
+}

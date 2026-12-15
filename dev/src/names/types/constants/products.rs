@@ -1,0 +1,1399 @@
+use super::super::aggregates::Aggregates;
+use super::super::patterns::{Edges, Field, Kind, Member, PatternId};
+use super::super::store::array_length;
+use super::*;
+
+#[derive(Clone, Copy)]
+enum Product {
+    Fields {
+        variant: Option<u32>,
+        fields: Edges,
+    },
+    Repeat {
+        element: Value,
+        length: u64,
+    },
+    Union {
+        variant: u32,
+        field: u32,
+        value: Value,
+    },
+}
+
+#[cfg(test)]
+const _: () = assert!(size_of::<Product>() == 32);
+
+pub(super) struct Products {
+    constant: Storage,
+    promotion: Storage,
+    static_roots: HashMap<LocationRoot, NonZeroU32>,
+    local_fields: HashMap<(NonZeroU32, TypeId, AggregateOp), NonZeroU32>,
+    writable: HashSet<u32>,
+    pub(super) imported: HashMap<DefId, Value>,
+}
+
+// Promotion results are discarded after qualification. A temporary product
+// can contain cached constants, so each handle identifies its own storage.
+const TEMPORARY: u32 = 1 << 31;
+
+#[derive(Default)]
+pub(in crate::names::types) struct Storage {
+    nodes: Vec<Product>,
+    unit: Option<Value>,
+    fields: Vec<Value>,
+    images: Option<Box<Images>>,
+    heap: Option<Box<HashMap<u32, HeapAllocation>>>,
+    pub(super) reflection: Option<Box<ReflectionValues>>,
+    referents: Vec<places::Place>,
+    pointers: Vec<ConstantPointer>,
+    locations: Vec<places::Location>,
+    text: super::super::patterns::Text,
+    tag: u32,
+}
+
+#[derive(Default)]
+pub(super) struct ReflectionValues {
+    pub(super) types: HashMap<(TypeId, TypeId), Value>,
+    pub(super) tables: HashMap<(TypeId, TypeId, TypeId), Value>,
+    pub(super) descriptions: HashMap<(TypeId, TypeId), Value>,
+    pub(super) names: HashMap<TypeId, Value>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct HeapAllocation {
+    pub(super) size: u32,
+    pub(super) align: u32,
+    pub(super) state: HeapState,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum HeapState {
+    Live,
+    Global,
+    Published,
+    Freed,
+}
+
+impl HeapState {
+    pub(super) fn is_immutable(self) -> bool {
+        matches!(self, Self::Global | Self::Published)
+    }
+}
+
+#[derive(Default)]
+struct Images {
+    entries: Vec<super::image::Image>,
+    payload_bytes: usize,
+}
+
+impl Default for Products {
+    fn default() -> Self {
+        Self {
+            constant: Storage::default(),
+            promotion: Storage {
+                tag: TEMPORARY,
+                ..Storage::default()
+            },
+            static_roots: HashMap::default(),
+            local_fields: HashMap::default(),
+            writable: HashSet::default(),
+            imported: HashMap::default(),
+        }
+    }
+}
+
+pub(super) enum Task {
+    Pack {
+        start: usize,
+        call: bool,
+    },
+    Record {
+        variant: u32,
+        start: usize,
+        fields: usize,
+        update: bool,
+    },
+    Variant(u32, usize),
+    Repeat(u64),
+}
+
+impl TypedCrate {
+    pub(in crate::names::types) fn constant_element_type(
+        &self,
+        ty: TypeId,
+        variant: Option<u32>,
+        index: usize,
+    ) -> Option<TypeId> {
+        let ty = match self.types.get(ty) {
+            Shape::Closure(_, _, _, env) => env,
+            _ => ty,
+        };
+        match self.types.get(ty) {
+            Shape::Array(element, _) => Some(element),
+            Shape::Tuple(fields) => self.types.lists.get(fields).get(index).copied(),
+            Shape::Aggregate(..) => {
+                let variant = &self.aggregates.variants[variant? as usize];
+                Some(
+                    self.aggregates
+                        .field_type(ty, variant.fields.start + index as u32),
+                )
+            }
+            _ => None,
+        }
+    }
+}
+
+impl Storage {
+    fn push_image(&mut self, image: super::image::Image) -> Value {
+        let images = self.images.get_or_insert_with(Box::default);
+        let id = images.entries.len() as u32 | self.tag;
+        images.payload_bytes += image.storage_bytes();
+        images.entries.push(image);
+        Value::Image(id)
+    }
+
+    pub(in crate::names::types) fn restore_heap(
+        &mut self,
+        id: u32,
+        align: u32,
+        image: super::image::Image,
+    ) {
+        let size = image.len() as u32;
+        let value = self.push_image(image);
+        let id = id & !TEMPORARY;
+        self.referents[id as usize].value = value;
+        self.heap.get_or_insert_with(Box::default).insert(
+            id,
+            HeapAllocation {
+                size,
+                align,
+                state: HeapState::Published,
+            },
+        );
+    }
+
+    fn push(&mut self, product: Product) -> Value {
+        let index = self.nodes.len() as u32;
+        self.nodes.push(product);
+        Value::Product(index | self.tag)
+    }
+
+    pub(in crate::names::types) fn pack(
+        &mut self,
+        variant: Option<u32>,
+        fields: impl Iterator<Item = Value>,
+    ) -> Value {
+        let first = self.fields.len();
+        self.fields.extend(fields);
+        if let Some(variant) = variant
+            && first == self.fields.len()
+        {
+            return Value::Variant(variant);
+        }
+        self.push(Product::Fields {
+            variant,
+            fields: Edges::new(first, self.fields.len()),
+        })
+    }
+
+    pub(in crate::names::types) fn repeat(&mut self, element: Value, length: u64) -> Value {
+        self.push(Product::Repeat { element, length })
+    }
+
+    pub(in crate::names::types) fn union(
+        &mut self,
+        variant: u32,
+        field: u32,
+        value: Value,
+    ) -> Value {
+        self.push(Product::Union {
+            variant,
+            field,
+            value,
+        })
+    }
+
+    pub(super) fn unit(&mut self) -> Value {
+        if let Some(value) = self.unit {
+            return value;
+        }
+        let value = self.push(Product::Fields {
+            variant: None,
+            fields: Edges::new(self.fields.len(), self.fields.len()),
+        });
+        self.unit = Some(value);
+        value
+    }
+
+    pub(super) fn reference(&mut self, place: places::Place) -> Value {
+        let id = self.referents.len() as u32;
+        self.referents.push(place);
+        Value::Reference(id | self.tag)
+    }
+
+    pub(in crate::names::types) fn owned_reference(&mut self, ty: TypeId, value: Value) -> Value {
+        let mut place = places::Place::owned(value);
+        place.ty = Some(ty);
+        self.reference(place)
+    }
+
+    pub(in crate::names::types) fn projected_reference(
+        &mut self,
+        root: LocationRoot,
+        ty: TypeId,
+        projections: impl IntoIterator<Item = StorageProjection>,
+    ) -> Value {
+        let mut location = self.location(places::Location {
+            root,
+            parent: None,
+            projection: None,
+        });
+        let mut place = places::Place::owned(Value::Unfilled);
+        for projection in projections {
+            place.byte_addressed |= matches!(projection, StorageProjection::ByteOffset(..));
+            location = self.location(places::Location {
+                root,
+                parent: Some(location),
+                projection: Some(projection),
+            });
+        }
+        place.origin = Some(location);
+        place.ty = Some(ty);
+        self.reference(place)
+    }
+
+    pub(in crate::names::types) fn pointer(&mut self, value: ConstantPointer) -> Value {
+        let id = self.pointers.len() as u32;
+        self.pointers.push(value);
+        Value::Pointer(id | self.tag)
+    }
+
+    fn location(&mut self, place: places::Location) -> NonZeroU32 {
+        self.locations.push(place);
+        NonZeroU32::new(self.locations.len() as u32 | self.tag).unwrap()
+    }
+
+    pub(in crate::names::types) fn text_literal(
+        &mut self,
+        bytes: &[u8],
+        ty: Option<TypeId>,
+    ) -> Value {
+        let mut place = places::Place::owned(self.text_value(bytes));
+        place.ty = ty;
+        self.reference(place)
+    }
+
+    pub(in crate::names::types) fn text_value(&mut self, bytes: &[u8]) -> Value {
+        let id = if self.tag == 0 {
+            self.text.intern(bytes)
+        } else {
+            self.text.push(bytes)
+        };
+        Value::Text(id | self.tag)
+    }
+}
+
+impl Products {
+    pub(super) fn static_root(&mut self, root: LocationRoot) -> NonZeroU32 {
+        *self.static_roots.entry(root).or_insert_with(|| {
+            self.constant.location(places::Location {
+                root,
+                parent: None,
+                projection: None,
+            })
+        })
+    }
+
+    pub(super) fn local_root(&mut self, slot: u32) -> NonZeroU32 {
+        self.promotion.location(places::Location {
+            root: LocationRoot::Local(slot),
+            parent: None,
+            projection: None,
+        })
+    }
+
+    pub(super) fn referent_root(&mut self, id: u32) -> NonZeroU32 {
+        self.storage(id & TEMPORARY != 0)
+            .location(places::Location {
+                root: LocationRoot::Referent(id),
+                parent: None,
+                projection: None,
+            })
+    }
+
+    pub(super) fn location_child(
+        &mut self,
+        parent: NonZeroU32,
+        projection: places::StorageProjection,
+    ) -> NonZeroU32 {
+        let base = self.location(parent);
+        let location = places::Location {
+            root: base.root,
+            parent: Some(parent),
+            projection: Some(projection),
+        };
+        if let StorageProjection::Field(ty, field) = projection
+            && matches!(base.root, LocationRoot::Local(_))
+            && base.parent.is_none()
+        {
+            // The root distinguishes binding lifetimes even when a frame slot
+            // is reused. Index-driven paths can be different on every access.
+            return *self
+                .local_fields
+                .entry((parent, ty, field))
+                .or_insert_with(|| self.promotion.location(location));
+        }
+        self.storage(parent.get() & TEMPORARY != 0)
+            .location(location)
+    }
+
+    pub(super) fn location(&self, id: NonZeroU32) -> places::Location {
+        let (storage, index) = self.lookup(id.get() - 1);
+        storage.locations[index]
+    }
+
+    pub(super) fn storage(&mut self, promotion: bool) -> &mut Storage {
+        if promotion {
+            &mut self.promotion
+        } else {
+            &mut self.constant
+        }
+    }
+
+    pub(super) fn storage_bytes(&self) -> usize {
+        fn bytes(storage: &Storage) -> usize {
+            storage.nodes.len() * size_of::<Product>()
+                + storage.fields.len() * size_of::<Value>()
+                + storage.referents.len() * size_of::<places::Place>()
+                + storage.pointers.len() * size_of::<ConstantPointer>()
+                + storage.locations.len() * size_of::<places::Location>()
+                + storage.heap.as_ref().map_or(0, |heap| {
+                    heap.capacity() * size_of::<(u32, HeapAllocation)>()
+                })
+                + storage.reflection.as_ref().map_or(0, |work| {
+                    work.types.capacity() * size_of::<((TypeId, TypeId), Value)>()
+                        + work.tables.capacity() * size_of::<((TypeId, TypeId, TypeId), Value)>()
+                        + work.descriptions.capacity() * size_of::<((TypeId, TypeId), Value)>()
+                        + work.names.capacity() * size_of::<(TypeId, Value)>()
+                })
+                + storage.images.as_ref().map_or(0, |images| {
+                    images.entries.capacity() * size_of::<super::image::Image>()
+                        + images.payload_bytes
+                })
+        }
+        bytes(&self.constant)
+            + bytes(&self.promotion)
+            + self.local_fields.len() * size_of::<((NonZeroU32, TypeId, AggregateOp), NonZeroU32)>()
+    }
+
+    pub(super) fn clear_promotion(&mut self) {
+        self.writable.retain(|id| id & TEMPORARY == 0);
+        self.local_fields.clear();
+        self.promotion.nodes.clear();
+        self.promotion.images = None;
+        self.promotion.heap = None;
+        if let Some(reflection) = &mut self.promotion.reflection {
+            reflection.types.clear();
+            reflection.tables.clear();
+            reflection.descriptions.clear();
+            reflection.names.clear();
+        }
+        self.promotion.unit = None;
+        self.promotion.fields.clear();
+        self.promotion.referents.clear();
+        self.promotion.pointers.clear();
+        self.promotion.locations.clear();
+        self.promotion.text.clear();
+    }
+
+    fn lookup(&self, id: u32) -> (&Storage, usize) {
+        let storage = if id & TEMPORARY == 0 {
+            &self.constant
+        } else {
+            &self.promotion
+        };
+        (storage, (id & !TEMPORARY) as usize)
+    }
+
+    pub(super) fn element(&self, value: Value, index: u64) -> Option<Value> {
+        match value {
+            Value::Text(id) => {
+                let (storage, id) = self.lookup(id);
+                storage
+                    .text
+                    .get(id as u32)
+                    .get(usize::try_from(index).ok()?)
+                    .map(|&byte| Value::scalar(byte.into()))
+            }
+            Value::Product(id) => {
+                let (storage, id) = self.lookup(id);
+                match storage.nodes[id] {
+                    Product::Fields { fields, .. } => fields
+                        .indices()
+                        .nth(index.try_into().ok()?)
+                        .map(|index| storage.fields[index]),
+                    Product::Repeat { element, length } => (index < length).then_some(element),
+                    Product::Union { .. } => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn copy_array_range(
+        &mut self,
+        value: Value,
+        first: u64,
+        len: u64,
+        temporary: bool,
+    ) -> Option<Value> {
+        let last = first.checked_add(len)?;
+        if let Value::Text(id) = value {
+            if last > self.text(id).len() as u64 {
+                return None;
+            }
+            let start = self.storage(temporary).fields.len();
+            if start.checked_add(len as usize)? > 1_048_576 {
+                return None;
+            }
+            for index in first as usize..last as usize {
+                let byte = self.text(id)[index];
+                self.storage(temporary)
+                    .fields
+                    .push(Value::scalar(byte.into()));
+            }
+            let storage = self.storage(temporary);
+            return Some(storage.push(Product::Fields {
+                variant: None,
+                fields: Edges::new(start, storage.fields.len()),
+            }));
+        }
+        let Value::Product(id) = value else {
+            return None;
+        };
+        let (source, index) = self.lookup(id);
+        match source.nodes[index] {
+            Product::Repeat { element, length } if last <= length => {
+                self.share(element);
+                Some(self.storage(temporary).repeat(element, len))
+            }
+            Product::Fields {
+                variant: None,
+                fields,
+            } if last <= fields.indices().len() as u64 => {
+                let base = fields.indices().start;
+                let start = self.storage(temporary).fields.len();
+                if start.checked_add(len as usize)? > 1_048_576 {
+                    return None;
+                }
+                for index in base + first as usize..base + last as usize {
+                    let field = self.lookup(id).0.fields[index];
+                    self.share(field);
+                    self.storage(temporary).fields.push(field);
+                }
+                let storage = self.storage(temporary);
+                Some(storage.push(Product::Fields {
+                    variant: None,
+                    fields: Edges::new(start, storage.fields.len()),
+                }))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn share(&mut self, value: Value) {
+        if let Value::Product(id) = value {
+            self.writable.remove(&id);
+        } else if let Value::Image(id) = value {
+            self.storage(id & TEMPORARY != 0)
+                .images
+                .as_mut()
+                .unwrap()
+                .entries[(id & !TEMPORARY) as usize]
+                .shared = true;
+        }
+    }
+
+    pub(super) fn image(&self, id: u32) -> &super::image::Image {
+        let storage = if id & TEMPORARY != 0 {
+            &self.promotion
+        } else {
+            &self.constant
+        };
+        &storage.images.as_ref().unwrap().entries[(id & !TEMPORARY) as usize]
+    }
+
+    pub(super) fn take_image(&mut self, id: u32) -> (Option<u32>, super::image::Image) {
+        let image = self.image(id);
+        if image.shared {
+            let mut copy = image.clone();
+            copy.shared = false;
+            (None, copy)
+        } else {
+            (Some(id), self.detach_image(id))
+        }
+    }
+
+    pub(super) fn detach_image(&mut self, id: u32) -> super::image::Image {
+        let images = self.storage(id & TEMPORARY != 0).images.as_mut().unwrap();
+        let image = std::mem::take(&mut images.entries[(id & !TEMPORARY) as usize]);
+        images.payload_bytes -= image.storage_bytes();
+        image
+    }
+
+    pub(super) fn save_image(
+        &mut self,
+        id: Option<u32>,
+        image: super::image::Image,
+        temporary: bool,
+    ) -> Value {
+        if let Some(id) = id {
+            let images = self.storage(id & TEMPORARY != 0).images.as_mut().unwrap();
+            images.payload_bytes += image.storage_bytes();
+            images.entries[(id & !TEMPORARY) as usize] = image;
+            Value::Image(id)
+        } else {
+            self.storage(temporary).push_image(image)
+        }
+    }
+
+    fn replace_union(&mut self, id: &mut u32, product: Product) {
+        if self.writable.contains(id) {
+            self.storage(*id & TEMPORARY != 0).nodes[(*id & !TEMPORARY) as usize] = product;
+        } else {
+            if let Product::Union { value, .. } = product {
+                self.share(value);
+            }
+            let Value::Product(copy) = self.storage(*id & TEMPORARY != 0).push(product) else {
+                unreachable!()
+            };
+            *id = copy;
+            self.writable.insert(copy);
+        }
+    }
+
+    pub(super) fn read_union_field(
+        &self,
+        typed: &TypedCrate,
+        owner: TypeId,
+        target: u32,
+        value: Value,
+    ) -> std::result::Result<Option<Value>, &'static str> {
+        let Value::Product(id) = value else {
+            return Ok(Some(Value::Unfilled));
+        };
+        let (storage, id) = self.lookup(id);
+        let Product::Union { field, value, .. } = storage.nodes[id] else {
+            unreachable!()
+        };
+        let types = &typed.types;
+        let shape = |field| types.get(typed.aggregates.field_type(owner, field));
+        let (Shape::Primitive(target_type), Value::Scalar(_)) = (shape(target), value) else {
+            if field == target {
+                return Ok(Some(value));
+            }
+            return Ok(None);
+        };
+        let to = super::super::layout::primitive_size(target_type);
+        if field != target {
+            let Shape::Primitive(source) = shape(field) else {
+                return Ok(None);
+            };
+            if super::super::layout::primitive_size(source) < to {
+                return Err("constant union scalar read uses uninitialized bytes");
+            }
+        }
+        let bits = value.bits() & (u128::MAX >> (128 - to * 8));
+        match target_type {
+            Primitive::Bool if bits > 1 => {
+                Err("constant union scalar read has invalid bool representation")
+            }
+            Primitive::Char if char::from_u32(bits as u32).is_none() => {
+                Err("constant union scalar read has invalid char representation")
+            }
+            _ => Ok(Some(Value::scalar(bits))),
+        }
+    }
+
+    pub(super) fn write_union_field(
+        &mut self,
+        typed: &TypedCrate,
+        owner: TypeId,
+        target: u32,
+        current: Value,
+        replacement: Value,
+    ) -> Option<Value> {
+        let Value::Product(mut id) = current else {
+            return None;
+        };
+        let (storage, slot) = self.lookup(id);
+        let Product::Union {
+            variant,
+            field,
+            value,
+        } = storage.nodes[slot]
+        else {
+            return None;
+        };
+        let mut stored = Product::Union {
+            variant,
+            field: target,
+            value: replacement,
+        };
+        if field != target && matches!((value, replacement), (Value::Scalar(_), Value::Scalar(_))) {
+            let shape = |field| typed.types.get(typed.aggregates.field_type(owner, field));
+            if let (Shape::Primitive(from), Shape::Primitive(to)) = (shape(field), shape(target)) {
+                let to = super::super::layout::primitive_size(to);
+                if to < super::super::layout::primitive_size(from) {
+                    let mask = u128::MAX >> (128 - to * 8);
+                    stored = Product::Union {
+                        variant,
+                        field,
+                        value: Value::scalar((value.bits() & !mask) | (replacement.bits() & mask)),
+                    };
+                }
+            }
+        }
+        self.replace_union(&mut id, stored);
+        Some(Value::Product(id))
+    }
+
+    pub(super) fn writable_field(
+        &mut self,
+        aggregates: &Aggregates,
+        value: Value,
+        projection: StorageProjection,
+    ) -> Option<(u32, usize)> {
+        if let Value::Text(text) = value {
+            let StorageProjection::Index(_, index) = projection else {
+                return None;
+            };
+            let length = self.text(text).len() as u64;
+            if index >= length {
+                return None;
+            }
+            let Value::Product(id) =
+                self.copy_array_range(value, 0, length, text & TEMPORARY != 0)?
+            else {
+                unreachable!();
+            };
+            self.writable.insert(id);
+            return Some((id, index as usize));
+        }
+        let Value::Product(mut id) = value else {
+            return None;
+        };
+        let (storage, slot) = self.lookup(id);
+        if let Product::Union { field, .. } = storage.nodes[slot] {
+            if !matches!(projection, StorageProjection::Field(_, AggregateOp::Field(target)) if target == field)
+            {
+                return None;
+            }
+            if !self.writable.contains(&id) {
+                self.replace_union(&mut id, storage.nodes[slot]);
+            }
+            return Some((id, field as usize));
+        }
+        let index = match projection {
+            StorageProjection::Index(_, index) => usize::try_from(index).ok()?,
+            StorageProjection::Field(_, AggregateOp::TupleField(index)) => index as usize,
+            StorageProjection::Field(_, AggregateOp::Field(field)) => {
+                let variant = &aggregates.variants[self.variant(value) as usize];
+                (field - variant.fields.start) as usize
+            }
+            StorageProjection::Field(_, AggregateOp::Constructor(_))
+            | StorageProjection::ByteOffset(..) => return None,
+        };
+        if !self.writable.contains(&id) {
+            // Values exposed to the evaluator are immutable. Copy a product on
+            // the first write through a local, then reuse its field storage.
+            let temporary = id & TEMPORARY != 0;
+            let storage = if temporary {
+                &mut self.promotion
+            } else {
+                &mut self.constant
+            };
+            let first = storage.fields.len();
+            match storage.nodes[(id & !TEMPORARY) as usize] {
+                Product::Fields { variant, fields } => {
+                    if first.checked_add(fields.indices().len())? > 1_048_576
+                        || index >= fields.indices().len()
+                    {
+                        return None;
+                    }
+                    for at in fields.indices() {
+                        if let Value::Product(child) = storage.fields[at] {
+                            self.writable.remove(&child);
+                        }
+                    }
+                    storage.fields.extend_from_within(fields.indices());
+                    let Value::Product(copy) = storage.push(Product::Fields {
+                        variant,
+                        fields: Edges::new(first, storage.fields.len()),
+                    }) else {
+                        unreachable!()
+                    };
+                    id = copy;
+                }
+                Product::Repeat { element, length } => {
+                    let length = usize::try_from(length).ok()?;
+                    if first.checked_add(length)? > 1_048_576 || index >= length {
+                        return None;
+                    }
+                    if let Value::Product(child) = element {
+                        self.writable.remove(&child);
+                    }
+                    storage.fields.resize(first + length, element);
+                    let Value::Product(copy) = storage.push(Product::Fields {
+                        variant: None,
+                        fields: Edges::new(first, first + length),
+                    }) else {
+                        unreachable!()
+                    };
+                    id = copy;
+                }
+                Product::Union { .. } => unreachable!(),
+            }
+            self.writable.insert(id);
+        }
+        Some((id, index))
+    }
+
+    pub(super) fn set_field(&mut self, product: u32, index: usize, value: Value) {
+        let storage = self.storage(product & TEMPORARY != 0);
+        match &mut storage.nodes[(product & !TEMPORARY) as usize] {
+            Product::Fields { fields, .. } => {
+                storage.fields[fields.indices().start + index] = value
+            }
+            Product::Union {
+                field,
+                value: stored,
+                ..
+            } => {
+                debug_assert_eq!(*field as usize, index);
+                *stored = value;
+            }
+            Product::Repeat { .. } => unreachable!(),
+        }
+    }
+
+    pub(super) fn variant(&self, value: Value) -> u32 {
+        let Value::Product(id) = value else {
+            unreachable!("a field projection requires a value with fields");
+        };
+        let (storage, id) = self.lookup(id);
+        match storage.nodes[id] {
+            Product::Fields {
+                variant: Some(variant),
+                ..
+            }
+            | Product::Union { variant, .. } => variant,
+            _ => unreachable!("a nominal field requires its selected constructor"),
+        }
+    }
+
+    pub(super) fn field(&self, aggregates: &Aggregates, value: Value, sel: AggregateOp) -> Value {
+        let index = match sel {
+            AggregateOp::TupleField(index) => index,
+            AggregateOp::Field(field) => {
+                let variant = &aggregates.variants[self.variant(value) as usize];
+                debug_assert!(variant.fields.contains(&field));
+                field - variant.fields.start
+            }
+            AggregateOp::Constructor(_) => unreachable!(),
+        };
+        self.element(value, u64::from(index)).unwrap()
+    }
+
+    pub(super) fn referent(&self, id: u32) -> places::Place {
+        let (storage, id) = self.lookup(id);
+        storage.referents[id]
+    }
+
+    pub(super) fn pointer(&self, id: u32) -> ConstantPointer {
+        let (storage, id) = self.lookup(id);
+        storage.pointers[id]
+    }
+
+    pub(super) fn save_referent_value(&mut self, id: u32, value: Value) {
+        self.storage(id & TEMPORARY != 0).referents[(id & !TEMPORARY) as usize].value = value;
+    }
+
+    pub(super) fn set_text_backing(&mut self, id: u32, ty: TypeId) {
+        let referent = &mut self.storage(id & TEMPORARY != 0).referents[(id & !TEMPORARY) as usize];
+        debug_assert!(matches!(referent.value, Value::Text(_)));
+        referent.ty = Some(ty);
+    }
+
+    pub(super) fn heap_allocation(&self, root: LocationRoot) -> Option<HeapAllocation> {
+        let LocationRoot::Referent(id) = root else {
+            return None;
+        };
+        let (storage, index) = self.lookup(id);
+        storage.heap.as_ref()?.get(&(index as u32)).copied()
+    }
+
+    pub(super) fn set_heap_allocation(&mut self, id: u32, allocation: HeapAllocation) {
+        self.storage(id & TEMPORARY != 0)
+            .heap
+            .get_or_insert_with(Box::default)
+            .insert(id & !TEMPORARY, allocation);
+    }
+
+    pub(super) fn product(&self, id: u32) -> (Option<u32>, Sequence<'_>) {
+        let (storage, id) = self.lookup(id);
+        match storage.nodes[id] {
+            Product::Fields { variant, fields } => {
+                (variant, Sequence::Fields(&storage.fields[fields.indices()]))
+            }
+            Product::Repeat { element, length } => (None, Sequence::Repeat(element, length)),
+            Product::Union {
+                variant,
+                field,
+                value,
+            } => (Some(variant), Sequence::Union(field, value)),
+        }
+    }
+
+    pub(super) fn text(&self, id: u32) -> &[u8] {
+        let (storage, id) = self.lookup(id);
+        storage.text.get(id as u32)
+    }
+
+    pub(super) fn expand(
+        &self,
+        checker: &mut Checker<'_>,
+        expansions: Vec<(PatternId, Value)>,
+    ) -> Result<()> {
+        if expansions.is_empty() {
+            return Ok(());
+        }
+        let graph = checker.graph;
+        let mut work = Vec::new();
+        let mut source_equality = super::super::equality::SourcePatternEquality::new(graph);
+        for (root, value) in expansions {
+            let pattern = checker.typed.patterns.nodes[root.index()];
+            let source = pattern.source;
+            if let Some(equality) = &mut source_equality {
+                equality.check_root(checker, source, pattern.input)?;
+            } else if !checker.equality.supports(
+                &checker.typed.types,
+                &checker.typed.aggregates,
+                pattern.input,
+                false,
+            ) {
+                return Err(
+                    graph.type_diagnostic(source, "constant pattern type must implement PartialEq")
+                );
+            }
+            let mut remaining = 1_000_000u64;
+            work.push((root, value, None));
+            while let Some((node, value, window)) = work.pop() {
+                remaining = remaining.checked_sub(1).ok_or_else(|| {
+                    graph.type_diagnostic(source, "pattern expansion work limit exceeded")
+                })?;
+                let input = checker.typed.patterns.nodes[node.index()].input;
+                if let Some(equality) = &mut source_equality {
+                    equality.check_node(checker, source, input)?;
+                }
+                let types = &checker.typed.types;
+                let patterns = &mut checker.typed.patterns;
+                let kind = match value {
+                    Value::Reference(id) => {
+                        let Shape::Reference(false, _, referent) = types.get(input) else {
+                            return Err(graph.type_diagnostic(
+                                source,
+                                "mutable constant references require constant memory semantics",
+                            ));
+                        };
+                        let child = patterns.reserve(source, referent);
+                        work.push((child, self.referent(id).value, None));
+                        Kind::Deref {
+                            mutable: false,
+                            implicit: false,
+                            structural: true,
+                            pattern: child,
+                        }
+                    }
+                    Value::Pointer(id)
+                        if let ConstantPointer {
+                            address: PointerAddress::Subslice { referent, first },
+                            metadata,
+                        } = self.pointer(id)
+                            && let Shape::Reference(false, _, slice) = types.get(input) =>
+                    {
+                        let child = patterns.reserve(source, slice);
+                        work.push((
+                            child,
+                            self.referent(referent).value,
+                            Some((first, metadata)),
+                        ));
+                        Kind::Deref {
+                            mutable: false,
+                            implicit: false,
+                            structural: true,
+                            pattern: child,
+                        }
+                    }
+                    Value::Text(id) => {
+                        let mut bytes = self.text(id);
+                        if let Some((first, length)) = window {
+                            bytes = &bytes[first as usize..(first + length) as usize];
+                        }
+                        if input == Primitive::Str.ty() {
+                            Kind::Text(patterns.text.intern(bytes))
+                        } else {
+                            remaining =
+                                remaining
+                                    .checked_sub(2 * bytes.len() as u64)
+                                    .ok_or_else(|| {
+                                        graph.type_diagnostic(
+                                            source,
+                                            "pattern expansion work limit exceeded",
+                                        )
+                                    })?;
+                            patterns.byte_string(types, source, input, bytes)
+                        }
+                    }
+                    Value::Scalar(bits) => {
+                        let Some((_, primitive)) = types.scalar_pattern_storage(input) else {
+                            return Err(graph.type_diagnostic(
+                                source,
+                                "constant scalar pattern has no primitive storage",
+                            ));
+                        };
+                        let rank =
+                            ranks::rank(primitive, u128::from_ne_bytes(bits)).ok_or_else(|| {
+                                graph.type_diagnostic(source, "NaN is not a valid pattern value")
+                            })?;
+                        let range = patterns.ranges.len() as u32;
+                        patterns.ranges.push(ranks::Ranks {
+                            low: rank,
+                            high: rank,
+                        });
+                        Kind::Range(range)
+                    }
+                    Value::Variant(variant) => {
+                        let first = patterns.fields.len();
+                        Kind::Product {
+                            variant: Some(variant),
+                            fields: Edges::new(first, first),
+                        }
+                    }
+                    Value::Product(id) => {
+                        let (variant, count, repeated) = match self.constant.nodes[id as usize] {
+                            Product::Fields { variant, fields } => {
+                                (variant, fields.indices().len() as u64, None)
+                            }
+                            Product::Repeat { element, length } => (None, length, Some(element)),
+                            Product::Union { .. } => {
+                                return Err(graph.type_diagnostic(
+                                    source,
+                                    "constant union cannot be used as a structural pattern",
+                                ));
+                            }
+                        };
+                        let (start, count) = window.unwrap_or((0, count));
+                        remaining = remaining.checked_sub(count).ok_or_else(|| {
+                            graph.type_diagnostic(source, "pattern expansion work limit exceeded")
+                        })?;
+                        let begin = patterns.fields.len();
+                        let base = work.len();
+                        let mut shared = None;
+                        let shape = types.get(input);
+                        for index in 0..count {
+                            let (member, ty) = match shape {
+                                Shape::Tuple(elements) => (
+                                    Member::Tuple(index as u32),
+                                    checker.typed.types.lists.get(elements)[index as usize],
+                                ),
+                                Shape::Array(element, _) | Shape::Slice(element) => {
+                                    (Member::index(index), element)
+                                }
+                                Shape::Aggregate(..) => {
+                                    let variant = &checker.typed.aggregates.variants
+                                        [variant.unwrap() as usize];
+                                    let field = variant.fields.start + index as u32;
+                                    let ty = checker
+                                        .resolve_applied_field(source, input, field)?
+                                        .unwrap_or_else(|| {
+                                            checker.typed.aggregates.fields[field as usize].ty
+                                        });
+                                    (Member::Nominal(field), ty)
+                                }
+                                _ => unreachable!(),
+                            };
+                            let patterns = &mut checker.typed.patterns;
+                            let child = *shared.get_or_insert_with(|| {
+                                let child = patterns.reserve(source, ty);
+                                work.push((
+                                    child,
+                                    self.element(value, start + index).unwrap(),
+                                    None,
+                                ));
+                                child
+                            });
+                            if repeated.is_none() {
+                                shared = None;
+                            }
+                            patterns.fields.push(Field {
+                                member,
+                                pattern: child,
+                            });
+                        }
+                        work[base..].reverse();
+                        let patterns = &checker.typed.patterns;
+                        let fields = Edges::new(begin, patterns.fields.len());
+                        if matches!(shape, Shape::Slice(_)) {
+                            Kind::Slice {
+                                minimum: count as u32,
+                                exact: true,
+                                fields,
+                            }
+                        } else {
+                            Kind::Product { variant, fields }
+                        }
+                    }
+                    _ => {
+                        return Err(graph.type_diagnostic(
+                            source,
+                            "constant value is outside the pattern profile",
+                        ));
+                    }
+                };
+                checker.typed.patterns.nodes[node.index()].kind = kind;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(in crate::names::types) enum Sequence<'a> {
+    Fields(&'a [Value]),
+    Repeat(Value, u64),
+    Union(u32, Value),
+}
+
+impl Evaluation<'_, '_> {
+    pub(super) fn complete_update(&mut self, key: Key, site: Site, fields: Children) -> bool {
+        self.index_operations(key);
+        let Operation::Aggregate(AggregateOp::Constructor(variant)) = self.operations[&site] else {
+            unreachable!()
+        };
+        let count = self
+            .checker
+            .children(site, fields)
+            .filter_map(|field| self.checker.graph.unwrapped(field))
+            .count();
+        count
+            == self.checker.typed.aggregates.variants[variant as usize]
+                .fields
+                .len()
+    }
+
+    pub(super) fn validate_update(
+        &mut self,
+        key: Key,
+        site: Site,
+        fields: Children,
+        base: Site,
+    ) -> Result<()> {
+        let base_ty = self.constant_type(base);
+        if self.checker.typed.types.is_copy(base_ty) {
+            return Ok(());
+        }
+        let access = self.const_access(base);
+        if access == places::Access::Owned {
+            return Ok(());
+        }
+        self.index_operations(key);
+        let Operation::Aggregate(AggregateOp::Constructor(variant)) = self.operations[&site] else {
+            unreachable!()
+        };
+        let aggregates = &self.checker.typed.aggregates;
+        let types = &self.checker.typed.types;
+        let noncopy = *self
+            .noncopy_fields
+            .entry((base_ty, variant))
+            .or_insert_with(|| {
+                aggregates.variants[variant as usize]
+                    .fields
+                    .clone()
+                    .filter(|&field| !types.is_copy(aggregates.field_type(base_ty, field)))
+                    .count()
+            });
+        if noncopy == 0 {
+            return Ok(());
+        }
+        let supplied_noncopy = self
+            .checker
+            .children(site, fields)
+            .filter_map(|field| self.checker.graph.unwrapped(field))
+            .filter(|field| {
+                let Operation::Aggregate(AggregateOp::Field(id)) = self.operations[field] else {
+                    unreachable!()
+                };
+                !types.is_copy(aggregates.field_type(base_ty, id))
+            })
+            .count();
+        if supplied_noncopy != noncopy {
+            self.check_read(access, base_ty, base)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn constructor_callee(&self, site: Site) -> Option<u32> {
+        let typed = &self.checker.typed;
+        let Shape::Item(def, _, _, ..) = typed.types.get(self.constant_type(site)) else {
+            return None;
+        };
+        typed
+            .aggregates
+            .constructors
+            .get(&def)
+            .map(|&(_, variant)| variant)
+    }
+
+    pub(super) fn library_record_call(&self, site: Site) -> Option<u32> {
+        let Shape::Item(def, _, ..) = self.checker.typed.types.get(self.constant_type(site)) else {
+            return None;
+        };
+        self.library_record_variant(def)
+    }
+
+    pub(super) fn library_record_variant(&self, def: DefId) -> Option<u32> {
+        let graph = self.checker.graph;
+        let typed = &self.checker.typed;
+        let owner = if let Some((manual, _)) = graph
+            .manually_drop
+            .as_deref()
+            .filter(|(manual, _)| def == manual.new)
+        {
+            manual.definition
+        } else {
+            graph.atomic_constructor(def)?
+        };
+        let template = typed.definitions[owner.index()].unwrap();
+        let Shape::Aggregate(_, nominal, ..) = typed.types.get(template) else {
+            unreachable!()
+        };
+        Some(typed.aggregates.nominals[nominal as usize].variants.start)
+    }
+
+    pub(super) fn constant_type(&self, site: Site) -> TypeId {
+        let ty = self.checker.typed.facts[site.file.index()][site.node.index()].unwrap();
+        self.instance.map_or(ty, |instance| instance.ty(ty))
+    }
+
+    pub(super) fn product_expression(&mut self, site: Site) -> Result<()> {
+        let start = self.values.len();
+        match self.checker.syntax(site) {
+            Syntax::Array(children) | Syntax::Tuple(children) => {
+                self.tasks
+                    .push(super::Task::Product(Task::Pack { start, call: false }));
+                self.tasks.extend(
+                    self.checker
+                        .children(site, children)
+                        .rev()
+                        .filter_map(|site| self.checker.graph.unwrapped(site))
+                        .map(super::Task::Eval),
+                );
+            }
+            Syntax::Call(callee, args) => {
+                let callee = site.child(callee);
+                let variant = self.library_record_call(callee);
+                let pack = variant.map_or(Task::Pack { start, call: true }, |variant| {
+                    Task::Variant(variant, start)
+                });
+                self.tasks.push(super::Task::Product(pack));
+                self.tasks.extend(
+                    self.checker
+                        .children(site, args)
+                        .rev()
+                        .filter_map(|site| self.checker.graph.unwrapped(site))
+                        .map(super::Task::Eval),
+                );
+                if variant.is_none() {
+                    self.tasks.push(super::Task::Eval(callee));
+                }
+            }
+            Syntax::Range(_, lower, upper) => {
+                let Shape::Aggregate(_, nominal, ..) =
+                    self.checker.typed.types.get(self.constant_type(site))
+                else {
+                    unreachable!();
+                };
+                let variant = self.checker.typed.aggregates.nominals[nominal as usize]
+                    .variants
+                    .start;
+                self.tasks
+                    .push(super::Task::Product(Task::Variant(variant, start)));
+                self.tasks.extend(
+                    [upper, lower]
+                        .into_iter()
+                        .flatten()
+                        .map(|node| super::Task::Eval(site.child(node))),
+                );
+            }
+            Syntax::Struct(_, fields, base) => {
+                let Operation::Aggregate(AggregateOp::Constructor(variant)) =
+                    self.operations[&site]
+                else {
+                    unreachable!()
+                };
+                let first = self.record_fields.len();
+                let base = base.map(|node| site.child(node));
+                self.tasks.push(super::Task::Product(Task::Record {
+                    variant,
+                    start,
+                    fields: first,
+                    update: base.is_some(),
+                }));
+                if let Some(base) = base {
+                    let load = self
+                        .checker
+                        .children(site, fields)
+                        .filter(|&site| self.checker.active(site))
+                        .count()
+                        < self.checker.typed.aggregates.variants[variant as usize]
+                            .fields
+                            .len();
+                    self.tasks
+                        .push(super::Task::Place(places::Task::Update(load)));
+                    self.tasks
+                        .push(super::Task::Place(places::Task::Eval(base)));
+                }
+                for field in self
+                    .checker
+                    .children(site, fields)
+                    .rev()
+                    .filter_map(|site| self.checker.graph.unwrapped(site))
+                {
+                    let Syntax::FieldInit(_, value) = self.checker.syntax(field) else {
+                        unreachable!()
+                    };
+                    let Operation::Aggregate(AggregateOp::Field(id)) = self.operations[&field]
+                    else {
+                        unreachable!()
+                    };
+                    self.record_fields.push(id);
+                    self.tasks.push(super::Task::Eval(field.child(value)));
+                }
+            }
+            Syntax::Repeat(value, _) => {
+                let ty = self.specialized_constant_type(site)?;
+                let Shape::Array(_, length) = self.checker.typed.types.get(ty) else {
+                    return Err(self
+                        .checker
+                        .error(site, "constant value retains an unresolved const parameter"));
+                };
+                let length = array_length(length);
+                if length == 0
+                    && matches!(self.operations.get(&site), Some(Operation::ConstantRepeat))
+                {
+                    self.values.push(
+                        self.products
+                            .storage(self.active.is_empty() && !self.retaining_promotion)
+                            .pack(None, std::iter::empty()),
+                    );
+                } else {
+                    self.tasks.extend([
+                        super::Task::Product(Task::Repeat(length)),
+                        super::Task::Eval(site.child(value)),
+                    ]);
+                }
+            }
+            _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    pub(super) fn product_task(&mut self, task: Task) -> Result<()> {
+        let promotion = self.active.is_empty() && !self.retaining_promotion;
+        let storage = self.products.storage(promotion);
+        let value = match task {
+            Task::Pack { start, call } => {
+                let variant = call.then(|| match self.values[start] {
+                    Value::Constructor(variant, _) => variant,
+                    Value::SpecializedFunction(ty) => {
+                        let Shape::Item(def, _, _, ..) = self.checker.typed.types.get(ty) else {
+                            unreachable!()
+                        };
+                        self.checker.typed.aggregates.constructors[&def].1
+                    }
+                    _ => unreachable!("typed constant call expects a constructor"),
+                });
+                let result = storage.pack(
+                    variant,
+                    self.values[start + usize::from(call)..].iter().copied(),
+                );
+                self.values.truncate(start);
+                result
+            }
+            Task::Record {
+                variant,
+                start,
+                fields,
+                update,
+            } => {
+                let info = &self.checker.typed.aggregates.variants[variant as usize];
+                if self.checker.typed.aggregates.nominals[info.owner as usize].is_union {
+                    debug_assert!(!update);
+                    debug_assert_eq!(self.record_fields.len(), fields + 1);
+                    debug_assert_eq!(self.values.len(), start + 1);
+                    let value = storage.union(
+                        variant,
+                        self.record_fields.pop().unwrap(),
+                        self.values.pop().unwrap(),
+                    );
+                    self.values.push(value);
+                    return Ok(());
+                }
+                let count = info.fields.len();
+                let first = storage.fields.len();
+                let supplied = self.record_fields.len() - fields;
+                let base = update.then(|| self.values.pop().unwrap());
+                storage.fields.resize(first + count, Value::Unfilled);
+                for (id, value) in self
+                    .record_fields
+                    .drain(fields..)
+                    .rev()
+                    .zip(self.values.drain(start..))
+                {
+                    storage.fields[first + (id - info.fields.start) as usize] = value;
+                }
+                if let Some(base) = base
+                    && supplied < count
+                {
+                    // Validation already checked which inherited fields can be read.
+                    for index in 0..count {
+                        if matches!(
+                            self.products.storage(promotion).fields[first + index],
+                            Value::Unfilled
+                        ) {
+                            let base = self.products.element(base, index as u64).unwrap();
+                            self.products.storage(promotion).fields[first + index] = base;
+                        }
+                    }
+                }
+                if count == 0 {
+                    Value::Variant(variant)
+                } else {
+                    self.products.storage(promotion).push(Product::Fields {
+                        variant: Some(variant),
+                        fields: Edges::new(first, first + count),
+                    })
+                }
+            }
+            Task::Variant(variant, start) => {
+                storage.pack(Some(variant), self.values.drain(start..))
+            }
+            Task::Repeat(length) => {
+                let element = self.values.pop().unwrap();
+                storage.push(Product::Repeat { element, length })
+            }
+        };
+        self.values.push(value);
+        Ok(())
+    }
+}

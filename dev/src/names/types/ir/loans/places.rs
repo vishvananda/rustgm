@@ -1,0 +1,522 @@
+use crate::fasthash::{HashMap, HashSet};
+use std::ops::Range;
+
+use super::*;
+pub(super) use crate::names::types::store::array_length as offset;
+
+#[derive(Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub(super) enum Root {
+    Local(LocalId),
+    Value(ValueId),
+    Static(DefId),
+}
+
+#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+pub(super) enum Step {
+    Deref(bool),
+    RawDeref(bool),
+    Tuple(u32),
+    Field(u32),
+    UnionField(u32),
+    Index([u32; 2]),
+    Range([u32; 2], [u32; 2]),
+    FromEnd(u32, u32),
+    Subslice(u32, u32),
+    Dynamic(ValueId),
+}
+
+impl Step {
+    pub(super) fn dereference(self) -> bool {
+        matches!(self, Self::Deref(_) | Self::RawDeref(_))
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Path {
+    pub(super) root: Root,
+    pub(super) projection: Option<(PathId, Step)>,
+    pub(super) shared: bool,
+    depth: u32,
+    pub(super) dereference: bool,
+    pub(super) raw: bool,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Kind {
+    Shared,
+    Mutable,
+    TwoPhase,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Loan {
+    pub(super) value: ValueId,
+    pub(super) path: PathId,
+    pub(super) region: u32,
+    pub(super) kind: Kind,
+}
+
+#[derive(Default)]
+pub(super) struct Places {
+    paths: Vec<Path>,
+    visible: Vec<PathId>,
+    published: Vec<Option<PathId>>,
+    pub(super) loans: Vec<Loan>,
+    roots: HashMap<Root, PathId>,
+    children: HashMap<(PathId, Step), PathId>,
+    projections: Vec<PathId>,
+    generated: HashMap<ValueId, u32>,
+    borrowed: HashSet<Root>,
+    capture_paths: HashMap<u32, PathId>,
+    through: HashSet<Root>,
+    discarded_reads: Vec<PathId>,
+    alias_work: Vec<PathId>,
+    alias_steps: Vec<Step>,
+    alias_seen: HashSet<PathId>,
+}
+
+impl Places {
+    pub(super) fn projections(&mut self, cx: &Context<'_>, budget: &mut Budget) -> Check<()> {
+        let Context {
+            model,
+            body,
+            types,
+            aggregates,
+        } = *cx;
+        self.paths.clear();
+        self.visible.clear();
+        self.published.clear();
+        self.loans.clear();
+        self.roots.clear();
+        self.children.clear();
+        self.projections.clear();
+        self.generated.clear();
+        self.borrowed.clear();
+        self.capture_paths.clear();
+        self.through.clear();
+        for projection in &model.projections[body.projections.indices()] {
+            budget.charge(1)?;
+            let step = match projection.kind {
+                ProjectionKind::Dereference {
+                    mutable, raw: true, ..
+                } => Step::RawDeref(mutable),
+                ProjectionKind::Dereference { mutable, .. } => Step::Deref(mutable),
+                ProjectionKind::OwnedDeref { .. } => Step::Field(BOX_PAYLOAD),
+                ProjectionKind::Field {
+                    selection: AggregateOp::TupleField(field),
+                    ..
+                } => Step::Tuple(field),
+                ProjectionKind::Field {
+                    owner,
+                    selection: AggregateOp::Field(field),
+                } => {
+                    if aggregates.is_union(types, owner) {
+                        Step::UnionField(field)
+                    } else {
+                        Step::Field(field)
+                    }
+                }
+                ProjectionKind::Field { .. } => unreachable!(),
+                ProjectionKind::Elements { first, .. } => Step::Index(first),
+                ProjectionKind::Subarray { first, .. } => {
+                    let Shape::Array(_, length) = types.get(projection.ty) else {
+                        unreachable!()
+                    };
+                    let end = offset(first) + offset(length);
+                    Step::Range(first, [end as u32, (end >> 32) as u32])
+                }
+                ProjectionKind::Slice(SliceProjection::Index(index)) => Step::Index([index, 0]),
+                ProjectionKind::Slice(SliceProjection::FromEnd(index, minimum)) => {
+                    Step::FromEnd(index, minimum)
+                }
+                ProjectionKind::Slice(SliceProjection::Subslice(prefix, suffix)) => {
+                    Step::Subslice(prefix, suffix)
+                }
+                ProjectionKind::Slice(SliceProjection::Range(start, _)) => Step::Dynamic(start),
+                ProjectionKind::Index { index, .. } => Step::Dynamic(index),
+            };
+            let parent = self.place(projection.base);
+            let id = self.project(parent, step);
+            self.publish(id);
+            self.projections.push(id);
+        }
+        Ok(())
+    }
+
+    pub(super) fn build(
+        &mut self,
+        cx: &Context<'_>,
+        proof: &Proof,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        self.projections(cx, budget)?;
+        self.discarded_reads.clear();
+        let first = cx.body.values.first();
+        let mut aliases = Vec::new();
+        for (index, value) in cx.model.values[cx.body.values.indices()].iter().enumerate() {
+            budget.charge(1)?;
+            if let Rvalue::Borrow(place, borrow) = value.kind {
+                let mutable = borrow.mutable();
+                let id = ValueId::new(index);
+                let path = self.intern(place);
+                let paths: &[PathId] = if self.has_guard_origins(cx, path) {
+                    self.expand_guard_origins(cx, path, budget, &mut aliases)?;
+                    &aliases
+                } else {
+                    std::slice::from_ref(&path)
+                };
+                let start = self.loans.len() as u32;
+                if let Some(region) = cx.reference_region(id, proof) {
+                    let kind = if cx.model.two_phase.contains_key(&(first + index)) {
+                        Kind::TwoPhase
+                    } else if mutable {
+                        Kind::Mutable
+                    } else {
+                        Kind::Shared
+                    };
+                    for &path in paths {
+                        self.publish(path);
+                        if self[path].shared && !mutable {
+                            continue;
+                        }
+                        let root = self[path].root;
+                        if self[path].dereference {
+                            self.through.insert(root);
+                        } else {
+                            self.borrowed.insert(root);
+                        }
+                        self.loans.push(Loan {
+                            value: id,
+                            path,
+                            region,
+                            kind,
+                        });
+                    }
+                } else {
+                    for &path in paths {
+                        self.publish(path);
+                    }
+                }
+                let end = self.loans.len() as u32;
+                if matches!(borrow, BorrowKind::MutableCapture) {
+                    for slot in start..end {
+                        let captured = self.loans[slot as usize].path;
+                        if self[captured].dereference {
+                            self.capture_paths.insert(slot, captured);
+                        }
+                    }
+                }
+                if start != end {
+                    self.generated.insert(id, start);
+                }
+                self.publish(path);
+            } else if let Rvalue::Repeat(mut input) = value.kind
+                && matches!(cx.types.get(value.ty), Shape::Array(_, [0, 0]))
+            {
+                loop {
+                    budget.charge(1)?;
+                    match cx.value(input).kind {
+                        Rvalue::Constrain(operand) => input = operand,
+                        Rvalue::Read(place, _) => {
+                            let path = self.intern(place);
+                            if self.published[path.index()].is_none()
+                                && self.discarded_reads.last() != Some(&path)
+                            {
+                                self.discarded_reads.push(path);
+                            }
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+            }
+        }
+        // An index uses the value already read by its producer. Preserve
+        // any place read by that producer in the canonical overlap index.
+        for projection in &cx.model.projections[cx.body.projections.indices()] {
+            if let ProjectionKind::Index { index, .. } = projection.kind
+                && let Rvalue::Read(place, _) = cx.value(index).kind
+            {
+                budget.charge(1)?;
+                self.place(place);
+            }
+        }
+        // Zero repeats still evaluate their operand even though no element
+        // carries the result. Retain its observed place after the borrow roots.
+        for index in 0..self.discarded_reads.len() {
+            self.publish(self.discarded_reads[index]);
+        }
+        Ok(())
+    }
+
+    // A mutable capture reserves its reference slot as well as the
+    // referent. Keep this path out of the produced pointer's provenance.
+    pub(super) fn capture_path(&self, loan: u32) -> Option<PathId> {
+        self.capture_paths.get(&loan).copied()
+    }
+
+    pub(super) fn generated(&self, value: ValueId) -> Range<u32> {
+        let Some(&start) = self.generated.get(&value) else {
+            return 0..0;
+        };
+        let next = start + 1;
+        let tail = &self.loans[next as usize..];
+        let len = if tail.first().is_some_and(|loan| loan.value == value) {
+            tail.partition_point(|loan| loan.value == value)
+        } else {
+            0
+        };
+        start..next + len as u32
+    }
+
+    pub(super) fn has_guard_origins(&self, cx: &Context<'_>, path: PathId) -> bool {
+        cx.body.guard_body.is_some()
+            && matches!(self[path].root, Root::Local(local) if !cx.model.guard_origins(cx.body, local).is_empty())
+    }
+
+    pub(super) fn expand_guard_origins(
+        &mut self,
+        cx: &Context<'_>,
+        path: PathId,
+        budget: &mut Budget,
+        output: &mut Vec<PathId>,
+    ) -> Check<()> {
+        output.clear();
+        self.alias_work.clear();
+        self.alias_seen.clear();
+        self.alias_work.push(path);
+        while let Some(path) = self.alias_work.pop() {
+            budget.charge(1)?;
+            if !self.alias_seen.insert(path) {
+                continue;
+            }
+            let origins = match self[path].root {
+                Root::Local(local) => cx.model.guard_origins(cx.body, local),
+                _ => &[],
+            };
+            if origins.is_empty() {
+                output.push(path);
+                continue;
+            }
+            self.alias_steps.clear();
+            let mut suffix = path;
+            while let Some((parent, step)) = self[suffix].projection {
+                budget.charge(1)?;
+                self.alias_steps.push(step);
+                suffix = parent;
+            }
+            for &origin in origins.iter().rev() {
+                budget.charge(1 + self.alias_steps.len())?;
+                let mut base = self.place(origin);
+                for index in (0..self.alias_steps.len()).rev() {
+                    base = self.project(base, self.alias_steps[index]);
+                    self.publish(base);
+                }
+                self.alias_work.push(base);
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn place(&mut self, place: Place) -> PathId {
+        let id = self.intern(place);
+        self.publish(id);
+        id
+    }
+
+    pub(super) fn intern(&mut self, place: Place) -> PathId {
+        let root = match place {
+            Place::Local(local) => Root::Local(local),
+            Place::Static(def) => Root::Static(def),
+            Place::Temporary(value) => Root::Value(value),
+            Place::Projection(id) => return self.projections[id.index()],
+        };
+        *self.roots.entry(root).or_insert_with(|| {
+            let id = PathId::new(self.paths.len());
+            self.published.push(None);
+            self.paths.push(Path {
+                root,
+                projection: None,
+                shared: false,
+                depth: 0,
+                dereference: false,
+                raw: false,
+            });
+            id
+        })
+    }
+
+    pub(super) fn project(&mut self, parent: PathId, step: Step) -> PathId {
+        let base = &self.paths[parent.index()];
+        let path = Path {
+            root: base.root,
+            projection: Some((parent, step)),
+            shared: match step {
+                Step::RawDeref(mutable) => !mutable,
+                _ => base.shared || step == Step::Deref(false),
+            },
+            depth: base.depth + 1,
+            dereference: base.dereference || step.dereference(),
+            raw: base.raw || matches!(step, Step::RawDeref(_)),
+        };
+        *self.children.entry((parent, step)).or_insert_with(|| {
+            let id = PathId::new(self.paths.len());
+            self.published.push(None);
+            self.paths.push(path);
+            id
+        })
+    }
+
+    fn publish(&mut self, id: PathId) {
+        if self.published[id.index()].is_none() {
+            debug_assert!(
+                self[id]
+                    .projection
+                    .is_none_or(|(parent, _)| self.published[parent.index()].is_some())
+            );
+            self.published[id.index()] = Some(PathId::new(self.visible.len()));
+            self.visible.push(id);
+        }
+    }
+
+    pub(super) fn published(&self, id: PathId) -> PathId {
+        self.published[id.index()].unwrap()
+    }
+
+    pub(super) fn visible_paths(&self) -> impl Iterator<Item = Path> + '_ {
+        self.visible.iter().map(|&id| {
+            let mut path = self[id];
+            path.projection = path
+                .projection
+                .map(|(parent, step)| (self.published(parent), step));
+            path
+        })
+    }
+
+    pub(super) fn through_root(&self, path: PathId, root: Root) -> bool {
+        self[path].root == root && self[path].dereference
+    }
+
+    pub(super) fn opaque_result(&mut self, value: ValueId) -> PathId {
+        self.through.insert(Root::Value(value));
+        self.intern(Place::Temporary(value))
+    }
+
+    pub(super) fn root_path(&self, root: Root) -> Option<PathId> {
+        self.roots.get(&root).copied()
+    }
+
+    pub(super) fn borrowed(&self, root: Root) -> bool {
+        self.borrowed.contains(&root)
+    }
+
+    pub(super) fn has_indirection_from(&self, root: Root) -> bool {
+        self.through.contains(&root)
+    }
+
+    pub(super) fn existing(&self, place: Place) -> Option<PathId> {
+        match place {
+            Place::Local(id) => self.root_path(Root::Local(id)),
+            Place::Static(def) => self.root_path(Root::Static(def)),
+            Place::Temporary(id) => self.root_path(Root::Value(id)),
+            Place::Projection(id) => Some(self.projections[id.index()]),
+        }
+    }
+
+    pub(super) fn overlaps(
+        &self,
+        mut access: PathId,
+        mut loan: PathId,
+        shallow: bool,
+        metadata: bool,
+        budget: &mut Budget,
+    ) -> Check<bool> {
+        if self[access].root != self[loan].root {
+            return Ok(false);
+        }
+        let mut access_step = None;
+        let mut loan_step = None;
+        let mut access_shared_field = false;
+        let mut loan_deref = false;
+        let mut loan_raw_deref = false;
+        let mut disjoint = false;
+        while access != loan {
+            budget.charge(1)?;
+            let a = &self[access];
+            let b = &self[loan];
+            if a.depth == b.depth {
+                let a_step = a.projection.unwrap().1;
+                let b_step = b.projection.unwrap().1;
+                if matches!((a_step, b_step), (Step::UnionField(x), Step::UnionField(y)) if x != y)
+                {
+                    // Suffixes of different union members share storage when
+                    // their prefixes can reach the same union, including via
+                    // different dynamic indices.
+                    disjoint = false;
+                } else {
+                    disjoint |= !selections_overlap(a_step, b_step);
+                }
+            }
+            if a.depth >= b.depth {
+                let (parent, step) = a.projection.unwrap();
+                access_shared_field |= step == Step::Deref(false)
+                    && self[parent]
+                        .projection
+                        .is_some_and(|(_, slot)| matches!(slot, Step::Field(_) | Step::Tuple(_)));
+                access = parent;
+                access_step = Some(step);
+            }
+            if b.depth >= a.depth {
+                let (parent, step) = b.projection.unwrap();
+                loan = parent;
+                loan_step = Some(step);
+                loan_deref |= step.dereference();
+                loan_raw_deref |= matches!(step, Step::RawDeref(_));
+            }
+        }
+        let overlap = match (access_step, loan_step) {
+            // Storage reached through a raw pointer can outlive a rewrite of
+            // its pointer slot. Capturing that slot borrows the pointer value.
+            (None, step) => {
+                !loan_raw_deref && (!shallow || !loan_deref) && (!metadata || step.is_none())
+            }
+            // A loan of the container covers the shared-reference slot,
+            // not an access through a copy of its pointer. The dereference
+            // projection checks the pointer-slot read separately.
+            (_, None) => !access_shared_field,
+            (Some(a), Some(b)) => selections_overlap(a, b),
+        };
+        Ok(overlap && !disjoint)
+    }
+}
+
+impl std::ops::Index<PathId> for Places {
+    type Output = Path;
+
+    fn index(&self, id: PathId) -> &Path {
+        &self.paths[id.index()]
+    }
+}
+
+fn selections_overlap(left: Step, right: Step) -> bool {
+    use Step::*;
+    match (left, right) {
+        (Tuple(a), Tuple(b)) | (Field(a), Field(b)) => a == b,
+        (Index(a), Index(b)) => a == b,
+        (Index(index), Range(start, end)) | (Range(start, end), Index(index)) => {
+            (offset(start)..offset(end)).contains(&offset(index))
+        }
+        (Range(a, b), Range(c, d)) => offset(a) < offset(d) && offset(c) < offset(b),
+        (FromEnd(a, _), FromEnd(b, _)) => a == b,
+        (Index(i), FromEnd(tail, minimum)) | (FromEnd(tail, minimum), Index(i)) => {
+            offset(i) >= u64::from(minimum.saturating_sub(tail))
+        }
+        (Index(index), Subslice(prefix, _)) | (Subslice(prefix, _), Index(index)) => {
+            offset(index) >= u64::from(prefix)
+        }
+        (FromEnd(offset, _), Subslice(_, suffix)) | (Subslice(_, suffix), FromEnd(offset, _)) => {
+            offset > suffix
+        }
+        _ => true,
+    }
+}

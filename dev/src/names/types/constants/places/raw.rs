@@ -1,0 +1,259 @@
+use super::*;
+
+impl Evaluation<'_, '_> {
+    pub(super) fn queue_raw_index_base(&mut self, mut base: Site, index: Site) -> bool {
+        use super::super::Task::{Eval, Place};
+
+        let start = self.tasks.len();
+        let mut raw = false;
+        loop {
+            base = match self.checker.syntax(base) {
+                Syntax::Group(inner)
+                | Syntax::Attributed(_, _, inner)
+                | Syntax::Expansion(_, Some(inner)) => base.child(inner),
+                Syntax::Field(owner, _)
+                    if !self.checker.typed.autoderefs.contains_key(&base)
+                        && let Some(&Operation::Aggregate(field)) = self.operations.get(&base) =>
+                {
+                    self.tasks.push(Place(Task::Field(base, field)));
+                    base.child(owner)
+                }
+                Syntax::Unary(UnaryOp::Deref, pointer)
+                    if self.raw_deref_mutability(base).is_some() =>
+                {
+                    let pointer = base.child(pointer);
+                    self.tasks
+                        .extend([Place(Task::Dereference(base)), Place(Task::Read(pointer))]);
+                    raw = true;
+                    pointer
+                }
+                _ => break,
+            };
+        }
+        if raw {
+            // Evaluate the base expression once, then the index, then read
+            // pointer slots while forming the final element place.
+            self.tasks.extend([Eval(index), Place(Task::Eval(base))]);
+        } else {
+            self.tasks.truncate(start);
+        }
+        raw
+    }
+
+    pub(in crate::names::types::constants) fn raw_deref_mutability(
+        &self,
+        site: Site,
+    ) -> Option<bool> {
+        let Syntax::Unary(UnaryOp::Deref, operand) = self.checker.syntax(site) else {
+            return None;
+        };
+        if let Shape::Pointer(mutable, _) = self
+            .checker
+            .typed
+            .types
+            .get(self.constant_type(site.child(operand)))
+        {
+            Some(mutable)
+        } else {
+            None
+        }
+    }
+
+    pub(in crate::names::types::constants) fn raw_store_type_check(
+        &self,
+        site: Site,
+        diagnostic: Site,
+    ) -> Result<()> {
+        let Syntax::Binary(_, left, _) = self.checker.syntax(site) else {
+            return Ok(());
+        };
+        let mut place = site.child(left);
+        loop {
+            place = match self.checker.syntax(place) {
+                Syntax::Group(inner)
+                | Syntax::Attributed(_, _, inner)
+                | Syntax::Expansion(_, Some(inner)) => place.child(inner),
+                Syntax::Field(base, _) | Syntax::Index(base, _)
+                    if !self.checker.typed.autoderefs.contains_key(&place) =>
+                {
+                    place.child(base)
+                }
+                _ => break,
+            };
+        }
+        if self.raw_deref_mutability(place) == Some(false) {
+            return Err(self
+                .checker
+                .error(diagnostic, "cannot assign through a shared reference"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn raw_address(
+        &mut self,
+        operand: Site,
+        place: Place,
+        mutable: bool,
+        diagnostic: Site,
+    ) -> Result<Value> {
+        if matches!(place.raw, RawPlace::Derived | RawPlace::Misaligned) {
+            self.check_raw_lifetime(place, diagnostic)?;
+        }
+        if place.raw == RawPlace::None {
+            self.check_local_address_initialized(place, diagnostic)?;
+        }
+        // Pointer mutability describes the type of the view. Forming a raw
+        // const address does not turn a local allocation into shared storage.
+        let writable = if place.through.is_some() {
+            place.writable
+        } else {
+            mutable
+                || place.origin.is_some_and(|id| {
+                    matches!(self.products.location(id).root, LocationRoot::Local(_))
+                })
+        };
+        self.reference_const_place(operand, place, writable)
+    }
+
+    pub(super) fn raw_reference(
+        &mut self,
+        operand: Site,
+        place: Place,
+        mutable: bool,
+        diagnostic: Site,
+    ) -> Result<Value> {
+        self.check_raw_lifetime(place, diagnostic)?;
+        self.check_local_address_initialized(place, diagnostic)?;
+        if place.raw == RawPlace::Slice
+            && let Some(view) = self.slice_view(place)
+        {
+            let ty = self.specialized_constant_type(operand)?;
+            let Shape::Slice(element) = self.checker.typed.types.get(ty) else {
+                unreachable!("raw slice places have a slice type");
+            };
+            self.check_slice_reference(place, element, view.length, mutable, diagnostic)?;
+            return self.borrow_const_place(operand, place, mutable);
+        }
+        if let Some(ty) = self.raw_place_extent_type(place) {
+            self.check_raw_reference_extent(place, ty, mutable, diagnostic)?;
+        }
+        self.borrow_const_place(operand, place, mutable)
+    }
+
+    fn check_local_address_initialized(&self, place: Place, site: Site) -> Result<()> {
+        if let Some(origin) = place.origin
+            && let LocationRoot::Local(slot) = self.products.location(origin).root
+            && {
+                let mut root = origin;
+                while let Some(parent) = self.products.location(root).parent {
+                    root = parent;
+                }
+                self.live_local(root, slot) == Some(Value::Unfilled)
+            }
+        {
+            return Err(self
+                .checker
+                .error(site, "borrowed place may be uninitialized or moved"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_raw_lifetime(&self, place: Place, site: Site) -> Result<()> {
+        if self.has_expired_local(place) {
+            return Err(self
+                .checker
+                .error(site, "constant pointer refers to expired storage"));
+        }
+        Ok(())
+    }
+
+    fn raw_place_extent_type(&self, place: Place) -> Option<TypeId> {
+        // A typed local slot and its array elements already have their
+        // natural alignment. Casts and packed projections need an extent.
+        if !place.byte_addressed
+            && place.origin.is_some_and(|id| {
+                let location = self.products.location(id);
+                location.parent.is_none() && matches!(location.root, LocationRoot::Local(_))
+            })
+        {
+            return None;
+        }
+        let types = &self.checker.typed.types;
+        let ty = place.ty.filter(|&ty| types.sized(ty))?;
+        if place.inline_index == u64::MAX {
+            return Some(ty);
+        }
+        let Shape::Array(element, _) = types.get(ty) else {
+            unreachable!()
+        };
+        Some(element)
+    }
+
+    fn raw_place_is_aligned(&mut self, place: Place) -> Result<bool> {
+        if let Some(ty) = self.raw_place_extent_type(place) {
+            self.memory_is_aligned(place, ty)
+        } else {
+            Ok(true)
+        }
+    }
+
+    pub(super) fn project_raw_alignment(&mut self, place: &mut Place) -> Result<()> {
+        if place.raw == RawPlace::Direct {
+            place.raw = if self.raw_place_is_aligned(*place)? {
+                RawPlace::Derived
+            } else {
+                RawPlace::Misaligned
+            };
+        }
+        Ok(())
+    }
+
+    fn check_raw_access_alignment(
+        &mut self,
+        place: Place,
+        site: Site,
+        message: &'static str,
+    ) -> Result<()> {
+        if place.raw == RawPlace::Misaligned
+            || place.raw == RawPlace::Direct && !self.raw_place_is_aligned(place)?
+        {
+            return Err(self.checker.error(site, message));
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types::constants) fn check_raw_read(
+        &mut self,
+        place: Place,
+        site: Site,
+    ) -> Result<()> {
+        if place.raw != RawPlace::None {
+            self.check_raw_lifetime(place, site)?;
+            self.check_raw_access_alignment(place, site, "constant raw pointer read is unaligned")?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types::constants) fn check_raw_write(
+        &mut self,
+        place: Place,
+        site: Site,
+    ) -> Result<()> {
+        self.check_raw_lifetime(place, site)?;
+        if place
+            .origin
+            .is_some_and(|id| self.products.location(id).root.is_static())
+        {
+            return Err(self
+                .checker
+                .error(site, "constant execution cannot write static storage"));
+        }
+        if !place.writable {
+            return Err(self.checker.error(
+                site,
+                "constant raw pointer write is derived from a shared reference",
+            ));
+        }
+        self.check_raw_access_alignment(place, site, "constant raw pointer write is unaligned")
+    }
+}

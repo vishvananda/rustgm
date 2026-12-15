@@ -1,127 +1,124 @@
-//! PA2 literal interpretation. Macro tokens are interpreted only on demand.
-mod decimal_rounding;
-mod escapes;
-mod number;
-pub mod render;
-pub mod storage;
+pub(crate) mod float;
+pub(crate) mod number;
+mod store;
 mod text;
-pub mod value;
 
-use crate::lex::token::{Kind, LexError, Token};
-pub use value::Value;
+use std::borrow::Cow;
 
-/// Check textual attribute tokens without imposing expression suffix rules.
-/// Numeric option interpretation belongs to the owning attribute's policy.
-pub(crate) fn validate_attribute_text(source: &str, token: Token) -> Result<(), LexError> {
-    if !matches!(
-        token.kind,
-        Kind::Character
-            | Kind::Byte
-            | Kind::String
-            | Kind::ByteString
-            | Kind::CString
-            | Kind::RawString
-            | Kind::RawByteString
-            | Kind::RawCString
-    ) {
-        return Ok(());
-    }
-    let error = |message| LexError {
-        offset: token.start,
-        message,
-    };
-    let spelling = source
-        .get(token.start as usize..token.end as usize)
-        .ok_or_else(|| error("invalid attribute literal span"))?;
-    text::validate_attribute(spelling, token.kind).map_err(error)
+use crate::lexer::{Kind, Lexed};
+use crate::source::{Diagnostic, Source, Span};
+
+use number::{Decimal, FloatType, Integer};
+pub(crate) use store::{Store, StoreCheckpoint};
+
+#[derive(Clone, Copy)]
+pub(crate) enum StringKind {
+    Utf8,
+    Bytes,
+    C,
 }
 
-/// Interpret only an already classified integer token's digits and suffix.
-/// No numeric magnitude is needed by a macro-generated identifier.
-pub(crate) fn integer_symbol(source: &str, token: Token) -> Result<&str, LexError> {
-    let error = |message| LexError {
-        offset: token.start,
-        message,
-    };
-    if token.kind != Kind::Integer {
-        return Err(error("concat requires an integer literal token"));
-    }
-    let spelling = source
-        .get(token.start as usize..token.end as usize)
-        .ok_or_else(|| error("concat literal is outside its source"))?;
-    number::unsuffixed_integer(spelling).map_err(error)
+pub(crate) enum Literal<'source> {
+    Integer(Integer),
+    Float {
+        decimal: Decimal<'source>,
+        suffix: Option<FloatType>,
+    },
+    Character(char),
+    Byte(u8),
+    Boolean(bool),
+    String(StringKind, Cow<'source, [u8]>),
 }
 
-/// Whether a token has literal syntax, without interpreting macro/disabled input.
-#[must_use]
-pub fn is_token(source: &str, token: Token) -> bool {
-    match token.kind {
+pub(crate) fn runtime_text(kind: StringKind, bytes: &[u8]) -> Cow<'_, [u8]> {
+    match kind {
+        StringKind::C => {
+            let mut terminated = Vec::with_capacity(bytes.len() + 1);
+            terminated.extend_from_slice(bytes);
+            terminated.push(0);
+            Cow::Owned(terminated)
+        }
+        _ => Cow::Borrowed(bytes),
+    }
+}
+
+pub(crate) fn is_literal_kind(kind: Kind, spelling: &str) -> bool {
+    match kind {
         Kind::Integer
         | Kind::Float
         | Kind::Character
         | Kind::Byte
         | Kind::String
-        | Kind::ByteString
-        | Kind::CString
         | Kind::RawString
+        | Kind::ByteString
         | Kind::RawByteString
+        | Kind::CString
         | Kind::RawCString => true,
-        Kind::Identifier => matches!(
-            source.get(token.start as usize..token.end as usize),
-            Some("true" | "false")
-        ),
+        Kind::Identifier => matches!(spelling, "true" | "false"),
         _ => false,
     }
 }
 
-/// Interpret one lexer token without owning its source or consulting context.
-/// Non-literal tokens return `None`; punctuation (including unary minus) is
-/// deliberately left to the parser. Diagnostics point at the token's start.
-///
-/// # Errors
-/// Rejects invalid spans, malformed literal contents and expression suffixes.
-pub fn interpret(source: &str, token: Token) -> Result<Option<Value<'_>>, LexError> {
-    let error = |message| LexError {
-        offset: token.start,
-        message,
+pub(crate) fn decode(source: &Source, lexed: Lexed) -> Result<Option<Literal<'_>>, Diagnostic> {
+    decode_with_pool(source, lexed, None)
+}
+
+fn decode_with_pool<'source>(
+    source: &'source Source,
+    lexed: Lexed,
+    pool: Option<&'source mut Vec<u8>>,
+) -> Result<Option<Literal<'source>>, Diagnostic> {
+    let token = lexed.token;
+    let span = token.span;
+    if token.kind == Kind::Identifier {
+        return Ok(match source.spelling(span) {
+            "true" => Some(Literal::Boolean(true)),
+            "false" => Some(Literal::Boolean(false)),
+            _ => None,
+        });
+    }
+
+    let primary = Span {
+        start: span.start,
+        end: lexed.suffix_start,
     };
-    let spelling = source
-        .get(token.start as usize..token.end as usize)
-        .ok_or_else(|| error("invalid literal span"))?;
-    let value = match token.kind {
-        Kind::Integer | Kind::Float => {
-            let value = number::decode(spelling, token.kind).map_err(error)?;
-            if matches!(&value, Value::Integer(integer) if integer.suffix.is_none())
-                && matches!(spelling.as_bytes().get(..2), Some(b"0x" | b"0o" | b"0b"))
-                && reserved_period(&source[token.end as usize..])
-            {
-                return Err(error("non-decimal floating literal is not supported"));
-            }
-            value
-        }
+    let result = match token.kind {
+        Kind::Integer | Kind::Float => number::decode(
+            token.kind,
+            source.spelling(primary),
+            source.spelling(Span {
+                start: primary.end,
+                end: span.end,
+            }),
+            pool,
+        ),
         Kind::Character
         | Kind::Byte
         | Kind::String
-        | Kind::ByteString
-        | Kind::CString
         | Kind::RawString
+        | Kind::ByteString
         | Kind::RawByteString
-        | Kind::RawCString => text::decode(spelling, token.kind).map_err(error)?,
-        Kind::Identifier if spelling == "true" => Value::Boolean(true),
-        Kind::Identifier if spelling == "false" => Value::Boolean(false),
+        | Kind::CString
+        | Kind::RawCString => {
+            if primary.end != span.end {
+                Err("suffix on non-numeric literal")
+            } else {
+                text::decode(token.kind, source.spelling(primary), pool)
+            }
+        }
         _ => return Ok(None),
     };
-    Ok(Some(value))
+    result.map(Some).map_err(|message| Diagnostic {
+        offset: span.start,
+        message,
+    })
 }
 
-fn reserved_period(tail: &str) -> bool {
-    let mut chars = tail.chars();
-    chars.next() == Some('.')
-        && !chars
-            .next()
-            .is_some_and(|ch| ch == '.' || ch == '_' || unicode_ident::is_xid_start(ch))
+fn hex_digit(byte: u8) -> Option<u8> {
+    Some(match byte {
+        b'0'..=b'9' => byte - b'0',
+        b'a'..=b'f' => byte - b'a' + 10,
+        b'A'..=b'F' => byte - b'A' + 10,
+        _ => return None,
+    })
 }
-
-#[cfg(test)]
-#[path = "../../tests/invariants/floating_literals.rs"]
-mod tests;

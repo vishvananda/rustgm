@@ -1,0 +1,434 @@
+use super::model::Inst;
+use super::*;
+use crate::names::source_bindings::Role;
+
+#[derive(Clone, Copy)]
+pub(super) struct RuntimeCall {
+    target: Callee,
+    signature: SignatureId,
+    caller: Option<Operand>,
+}
+
+impl RuntimeCall {
+    pub(super) fn emit(self, build: &mut Builder, arguments: impl IntoIterator<Item = Operand>) {
+        build.call(
+            self.target,
+            self.signature,
+            Ty::Void,
+            arguments.into_iter().chain(self.caller),
+        );
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Exceptions {
+    cleanups: HashMap<BlockId, Option<BlockId>>,
+    landings: Vec<(BlockId, BlockId)>,
+    resume: Option<Slot>,
+    propagates: bool,
+    exit: Option<BlockId>,
+}
+
+#[derive(Default)]
+pub(super) struct BlockLayout {
+    pub(super) order: Vec<BlockId>,
+    pub(super) numbers: Vec<BlockId>,
+    traversal: super::super::flow::Traversal,
+}
+
+impl Exceptions {
+    pub(super) fn collect(blocks: &[super::super::Block], order: &[BlockId]) -> Self {
+        let mut exceptions = Self::default();
+        for &id in order {
+            match blocks[id.index()].terminator {
+                Terminator::Invoke(_, _, cleanup)
+                | Terminator::CheckBounds(_, _, cleanup)
+                | Terminator::DropScope(_, cleanup) => {
+                    exceptions.cleanups.insert(cleanup, None);
+                }
+                Terminator::Resume => {
+                    exceptions.propagates = true;
+                    exceptions.exit = Some(id);
+                }
+                Terminator::TerminateUnwind => exceptions.exit = Some(id),
+                _ => {}
+            }
+        }
+        exceptions
+    }
+
+    pub(super) fn layout(&self, blocks: &[super::super::Block], layout: &mut BlockLayout) {
+        let BlockLayout {
+            order,
+            numbers,
+            traversal,
+        } = layout;
+        order.clear();
+        numbers.clear();
+        let Some(exit) = self.exit else { return };
+        // Keep the ordinary CFG and its shared exit together. A cleanup
+        // has no successor in the ordinary CFG except that exit.
+        traversal.order_with(blocks, order, |terminator| match terminator {
+            Terminator::Invoke(_, normal, _)
+            | Terminator::CheckBounds(_, normal, _)
+            | Terminator::DropScope(normal, _) => [Some(normal), Some(exit)],
+            Terminator::FalseEdge(real, _) => [Some(real), None],
+            _ => terminator.successors(),
+        });
+        numbers.resize(blocks.len(), BlockId::new(0));
+        let mut next = 0;
+        for cleanup_group in [false, true] {
+            for (index, number) in numbers.iter_mut().enumerate() {
+                let id = BlockId::new(index);
+                let cleanup = id != exit && self.is_cleanup(id);
+                if cleanup == cleanup_group {
+                    *number = BlockId::new(next);
+                    next += 1;
+                    if cleanup {
+                        order.push(id);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn begin_invoke(&mut self, build: &mut Builder, cleanup: BlockId) {
+        let landing = *self
+            .cleanups
+            .get_mut(&cleanup)
+            .unwrap()
+            .get_or_insert_with(|| {
+                let landing = build.allocate_block();
+                self.landings.push((landing, cleanup));
+                landing
+            });
+        build.body.insts.push(if self.propagates {
+            Inst::EhCleanup(landing)
+        } else {
+            Inst::EhTry(landing)
+        });
+        build.unwind_protected = true;
+    }
+
+    pub(super) fn begin_cleanup(&self, block: BlockId, build: &mut Builder) -> Option<BlockId> {
+        if !self.is_cleanup(block) {
+            return None;
+        }
+        let landing = build.allocate_block();
+        build.body.insts.push(Inst::EhTry(landing));
+        build.unwind_protected = true;
+        Some(landing)
+    }
+
+    pub(super) fn is_cleanup(&self, id: BlockId) -> bool {
+        self.cleanups.contains_key(&id)
+    }
+
+    pub(super) fn abort_exit(&self) -> Option<BlockId> {
+        self.exit.filter(|_| !self.propagates)
+    }
+
+    pub(super) fn begin_drop_scope(&self, build: &mut Builder) {
+        build.begin_drop_sequence(self.propagates);
+    }
+
+    pub(super) fn end_drop_scope(
+        &mut self,
+        lower: &mut Lower<'_>,
+        build: &mut Builder,
+        normal: BlockId,
+        cleanup: BlockId,
+    ) -> End {
+        if let Some((exception, pending)) = build.end_drop_sequence() {
+            let done = build.allocate_block();
+            let unwinding = build.allocate_block();
+            build.end(End::Branch(pending, unwinding, done));
+            build.current = unwinding;
+            let slot = self.resume_slot(build);
+            build.store(Ty::Ptr, exception, slot);
+            build.end(End::Jump(cleanup));
+            lower.finish_drop_handlers(build, self.propagates);
+            build.current = done;
+            End::Jump(normal)
+        } else {
+            End::Jump(normal)
+        }
+    }
+
+    pub(super) fn end_cleanup(
+        &self,
+        landing: BlockId,
+        next: End,
+        lower: &mut Lower<'_>,
+        build: &mut Builder,
+    ) {
+        build.end_unwind_region();
+        build.end(next);
+        build.current = landing;
+        build.exception_for_termination();
+        lower.terminate_unwind(build, true);
+        build.end(End::Unreachable);
+    }
+
+    fn resume_slot(&mut self, build: &mut Builder) -> Slot {
+        *self.resume.get_or_insert_with(|| build.slot(Ty::Ptr))
+    }
+
+    pub(super) fn resume(&mut self, lower: &mut Lower<'_>, build: &mut Builder) {
+        let slot = self.resume_slot(build);
+        let exception = build.load(Ty::Ptr, slot);
+        lower.resume_unwind(build, exception);
+    }
+
+    pub(super) fn finish(self, build: &mut Builder) {
+        for (landing, cleanup) in self.landings {
+            build.current = landing;
+            if self.propagates {
+                let slot = self.resume.unwrap();
+                let exception = build.exception();
+                build.body.insts.push(Inst::EhEnd);
+                build.store(Ty::Ptr, exception, slot);
+            } else {
+                build.exception_for_termination();
+            }
+            build.end(End::Jump(cleanup));
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct DropHandler {
+    save: BlockId,
+    stop: BlockId,
+    done: BlockId,
+}
+
+impl Builder {
+    pub(super) fn end_unwind_region(&mut self) {
+        self.body.insts.push(Inst::EhEnd);
+        self.unwind_protected = false;
+    }
+
+    pub(super) fn guard_with_runtime(
+        &mut self,
+        failed: Operand,
+        runtime: Option<RuntimeCall>,
+        arguments: impl IntoIterator<Item = Operand>,
+    ) {
+        let Some(runtime) = runtime else {
+            self.guard(failed);
+            return;
+        };
+        self.guard_with_effect(failed, |build| runtime.emit(build, arguments));
+    }
+
+    fn guard_with_effect(&mut self, failed: Operand, emit: impl FnOnce(&mut Self)) {
+        let panic = self.allocate_block();
+        let next = self.allocate_block();
+        self.end(End::Branch(failed, panic, next));
+        self.current = panic;
+        emit(self);
+        self.end(End::Unreachable);
+        self.current = next;
+    }
+
+    pub(super) fn begin_drop_sequence(&mut self, propagate: bool) {
+        let slot = if let Some(slot) = self.pending_unwind {
+            slot
+        } else {
+            let slot = self.slot(Ty::Ptr);
+            self.pending_unwind = Some(slot);
+            slot
+        };
+        self.store(Ty::Ptr, Operand::NULL, slot);
+        self.drop_unwind = Some(propagate);
+    }
+
+    pub(super) fn end_drop_sequence(&mut self) -> Option<(Operand, Operand)> {
+        self.drop_unwind.take()?;
+        let exception = self.load(Ty::Ptr, self.pending_unwind.unwrap());
+        let pending = self.cmp(model::Cmp::Ne, Ty::Ptr, exception, Operand::NULL);
+        Some((exception, pending))
+    }
+}
+
+impl Lower<'_> {
+    pub(super) fn drop_call<const N: usize>(
+        &mut self,
+        build: &mut Builder,
+        target: Callee,
+        signature: SignatureId,
+        arguments: [Operand; N],
+    ) {
+        let Some(propagate) = build.drop_unwind else {
+            build.call(target, signature, Ty::Void, arguments);
+            return;
+        };
+        let slot = build.pending_unwind.unwrap();
+        let exception = build.load(Ty::Ptr, slot);
+        let pending = build.cmp(model::Cmp::Ne, Ty::Ptr, exception, Operand::NULL);
+        let normal = build.allocate_block();
+        let cleanup = build.allocate_block();
+        let save = build.allocate_block();
+        let done = build.allocate_block();
+        let stop = build.allocate_block();
+        build.end(End::Branch(pending, cleanup, normal));
+        build.current = normal;
+        build.body.insts.push(if propagate {
+            Inst::EhCleanup(save)
+        } else {
+            Inst::EhTry(save)
+        });
+        build.call(target, signature, Ty::Void, arguments);
+        build.body.insts.push(Inst::EhEnd);
+        build.end(End::Jump(done));
+        build.current = cleanup;
+        build.body.insts.push(Inst::EhTry(stop));
+        build.call(target, signature, Ty::Void, arguments);
+        build.body.insts.push(Inst::EhEnd);
+        build.end(End::Jump(done));
+        build.drop_handlers.push(DropHandler { save, stop, done });
+        build.current = done;
+    }
+
+    pub(super) fn finish_drop_handlers(&mut self, build: &mut Builder, propagate: bool) {
+        let mut handlers = std::mem::take(&mut build.drop_handlers);
+        if handlers.is_empty() {
+            build.drop_handlers = handlers;
+            return;
+        }
+        let abort = build.allocate_block();
+        let slot = build.pending_unwind.unwrap();
+        for DropHandler { save, stop, done } in handlers.drain(..) {
+            build.current = save;
+            let exception = if propagate {
+                let exception = build.exception();
+                build.body.insts.push(Inst::EhEnd);
+                exception
+            } else {
+                build.exception_for_termination()
+            };
+            build.store(Ty::Ptr, exception, slot);
+            build.end(End::Jump(done));
+            build.current = stop;
+            build.exception_for_termination();
+            build.end(End::Jump(abort));
+        }
+        build.current = abort;
+        self.terminate_unwind(build, true);
+        build.end(End::Unreachable);
+        build.drop_handlers = handlers;
+    }
+
+    pub(super) fn runtime_panic(
+        &mut self,
+        role: Role,
+        source: Option<(&Body, super::super::NodeId, Option<ValueId>)>,
+        build: &mut Builder,
+    ) -> Option<RuntimeCall> {
+        self.unwind.then_some(())?;
+        self.panic_handler(role, source, build)
+    }
+
+    pub(super) fn guard_index_bounds(
+        &mut self,
+        build: &mut Builder,
+        (body, node): (&Body, super::super::NodeId),
+        failed: Operand,
+        arguments: [Operand; 2],
+    ) {
+        let role = Role::PanicBoundsCheck;
+        let source = Some((body, node, None));
+        if self.unwind {
+            let runtime = self.runtime_panic(role, source, build);
+            build.guard_with_runtime(failed, runtime, arguments);
+        } else if self.generator_result.is_some()
+            && let Some(target) = self.panic_target(role)
+        {
+            build.guard_with_effect(failed, |build| {
+                let caller = self
+                    .source
+                    .tracks_caller(target.0)
+                    .then(|| self.caller_at(body, node, None, build));
+                self.panic_call(target, caller).emit(build, arguments);
+            });
+        } else {
+            build.guard(failed);
+        }
+    }
+
+    pub(super) fn panic_handler(
+        &mut self,
+        role: Role,
+        source: Option<(&Body, super::super::NodeId, Option<ValueId>)>,
+        build: &mut Builder,
+    ) -> Option<RuntimeCall> {
+        let target = self.panic_target(role)?;
+        let caller = if self.source.tracks_caller(target.0) {
+            let (body, source, value) = source?;
+            Some(self.caller_at(body, source, value, build))
+        } else {
+            None
+        };
+        Some(self.panic_call(target, caller))
+    }
+
+    pub(super) fn panic_target(&self, role: Role) -> Option<(DefId, TypeId)> {
+        let graph = self.caller_graph?;
+        let def = graph.role(role)?;
+        let signature = if let Some(body) = self.index.get(&def)?.body {
+            let BodyKind::Function(signature) =
+                self.source.model.bodies[body.get() as usize - 1].kind
+            else {
+                return None;
+            };
+            signature
+        } else {
+            *self.imports.get(&def)?
+        };
+        Some((def, signature))
+    }
+
+    pub(super) fn panic_call(
+        &mut self,
+        (def, signature): (DefId, TypeId),
+        caller: Option<Operand>,
+    ) -> RuntimeCall {
+        RuntimeCall {
+            target: Callee::Direct(Symbol::Rust(self.demand_rust(def))),
+            signature: self.call_signature(signature, caller.is_some()),
+            caller,
+        }
+    }
+
+    pub(super) fn terminate_unwind(&mut self, build: &mut Builder, during_cleanup: bool) {
+        let role = if during_cleanup {
+            Role::PanicInCleanup
+        } else {
+            Role::PanicCannotUnwind
+        };
+        if let Some(runtime) = self.runtime_panic(role, None, build) {
+            runtime.emit(build, []);
+            return;
+        }
+        let signature = self.demand_abort();
+        build.call(Callee::Direct(Symbol::Abort), signature, Ty::Void, []);
+    }
+
+    pub(super) fn resume_unwind(&mut self, build: &mut Builder, exception: Operand) {
+        let signature = if let Some(signature) = self.unwind_resume {
+            signature
+        } else {
+            let signature = self.program.signature([Ty::Ptr], Ty::Void, true);
+            self.unwind_resume = Some(signature);
+            self.demand(Symbol::UnwindResume);
+            signature
+        };
+        build.call(
+            Callee::Direct(Symbol::UnwindResume),
+            signature,
+            Ty::Void,
+            [exception],
+        );
+    }
+}

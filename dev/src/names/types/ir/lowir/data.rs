@@ -1,0 +1,982 @@
+use std::num::NonZeroU32;
+use std::ops::Range;
+
+use crate::names::metadata::InlineId;
+
+use crate::names::types::caller::{PortableSite, Position};
+use crate::names::types::constants::{
+    LocationRoot, PointerAddress, Reference, Sequence, StorageProjection, TypedValue, Value,
+};
+
+use super::super::{AggregateOp, InitializerKind, Site};
+use super::model::{ConstantData, ConstantObject, DataKind, DataPart, DataWalk, Relocation};
+use super::*;
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Owner {
+    Name(DefId),
+    MutableStatic(DefId),
+    Associated(u32),
+    Inline(Option<DefId>, Site),
+    ImportedInline(DefId, InlineId),
+    Argument(u32, TypeId),
+    Promotion(Option<DefId>, Site),
+    Referent(u32),
+}
+
+#[derive(Default)]
+pub(super) struct DataLowering {
+    indices: HashMap<Owner, u32>,
+    pending: Vec<(u32, TypedValue)>,
+    callers: Option<Box<CallerData>>,
+    next: usize,
+    paths: HashMap<NonZeroU32, (LocationRoot, u64)>,
+    path_work: Vec<(NonZeroU32, StorageProjection)>,
+    build: DataBuilder,
+}
+
+#[derive(Default)]
+struct CallerData {
+    files: crate::names::types::patterns::Text,
+    strings: HashMap<u32, u32>,
+    locations: HashMap<(u32, Position), u32>,
+    pending: std::collections::VecDeque<(u32, PortableSite)>,
+}
+
+#[derive(Default)]
+struct DataBuilder {
+    tasks: Vec<Task>,
+    parts: Vec<DataPart>,
+    needs_fixup: bool,
+}
+
+enum Task {
+    Value(u64, u32, TypedValue),
+    Repeat {
+        offset: u64,
+        stride: u64,
+        length: u64,
+        first_part: usize,
+    },
+}
+
+impl Lower<'_> {
+    pub(super) fn constant_points_to_imported_static(&self, def: DefId) -> bool {
+        let data = self.source.data.as_ref().unwrap();
+        let referent = match data.named(def).value.value {
+            Value::Pointer(pointer) => data.pointer(pointer).address.referent(),
+            Value::Reference(referent) => Some(referent),
+            _ => None,
+        };
+        referent.is_some_and(|referent| {
+            matches!(data.reference(referent), Reference::Located(place, _)
+                if matches!(data.location(place).0, LocationRoot::ImportedStatic(_)))
+        })
+    }
+
+    pub(super) fn static_address(&mut self, def: DefId) -> Address {
+        let def = self.exact_aliases.get(&def).copied().unwrap_or(def);
+        if let Some(info) = self.statics.imports.get(&def) {
+            return self.imported_static(def, *info);
+        }
+        let data = self.source.data.as_ref().unwrap().named(def);
+        let owner = match data.kind {
+            InitializerKind::Static => Owner::Name(def),
+            InitializerKind::StaticMut => Owner::MutableStatic(def),
+            InitializerKind::Const => unreachable!(),
+        };
+        let address = self.data_address(owner, data.value);
+        if self.statics.exports.binary_search(&def).is_ok()
+            && let Memory::Global(index) = address.memory
+        {
+            self.program.named_globals.insert(index, (def, false));
+        }
+        address
+    }
+
+    fn imported_static(
+        &mut self,
+        def: DefId,
+        info: super::super::super::constants::ImportedStatic,
+    ) -> Address {
+        let ty = info.ty;
+        let owner = if info.mutable {
+            Owner::MutableStatic(def)
+        } else {
+            Owner::Name(def)
+        };
+        let layout = self.layouts.get(ty).unwrap();
+        let align = if self.byte_array(ty) {
+            8
+        } else {
+            layout.align()
+        };
+        let index = if let Some(&index) = self.data.indices.get(&owner) {
+            index
+        } else {
+            let mutable = info.mutable || self.interior_mutable_storage(ty);
+            let index = self.program.constants.len() as u32;
+            self.program.constants.push(ConstantObject {
+                size: if layout.size == 0 {
+                    u64::from(align)
+                } else {
+                    layout.size
+                },
+                align,
+                mutable,
+                data: ConstantData::Parts(0..0),
+                needs_fixup: false,
+            });
+            self.program.named_globals.insert(index, (def, true));
+            let index = if info.weak {
+                self.weak_static_cell(index)
+            } else {
+                index
+            };
+            self.data.indices.insert(owner, index);
+            index
+        };
+        Address {
+            memory: Memory::Global(index),
+            align,
+            metadata: None,
+        }
+    }
+
+    fn weak_static_cell(&mut self, target: u32) -> u32 {
+        // Rust's extern_weak static holds the address of the optional ELF
+        // symbol. Keep the private relocation cell opaque to LowIR's
+        // readonly folding, which can turn an indirect call through a weak
+        // address into a load from the target itself.
+        self.program
+            .weak_globals
+            .get_or_insert_with(Box::default)
+            .insert(target);
+        let parts = append_parts(
+            &mut self.program.data_parts,
+            std::iter::once(DataPart {
+                offset: 0,
+                kind: DataKind::Address(Relocation::Global(target, 0), false),
+            }),
+        );
+        let cell = self.program.constants.len() as u32;
+        self.program.constants.push(ConstantObject {
+            size: 8,
+            align: 8,
+            mutable: true,
+            data: ConstantData::Parts(parts),
+            needs_fixup: false,
+        });
+        cell
+    }
+
+    fn interior_mutable_storage(&mut self, ty: TypeId) -> bool {
+        self.source.aggregates.has_interior_mutability_marker()
+            && self
+                .interior_mutability
+                .get_or_insert_with(Box::default)
+                .contains(&self.source.types, &self.source.aggregates, ty)
+    }
+
+    pub(super) fn promoted_address(&mut self, body: &Body, id: ValueId) -> Option<Address> {
+        let backing = *self
+            .source
+            .model
+            .promoted_temporaries
+            .get(&(body.values.first() + id.index()))?;
+        let data = self.source.data.as_ref()?;
+        let (owner, value) = match backing {
+            super::super::PromotedTemporary::Local(site) => {
+                let (instance, value) = data.promoted(body.def, site)?;
+                (Owner::Promotion(instance, site), value)
+            }
+            super::super::PromotedTemporary::Imported(id) => {
+                let values = data.imported_inline.as_ref()?;
+                if let Some(&value) = values.get(&(body.def, id)) {
+                    (Owner::ImportedInline(body.def, id), value)
+                } else {
+                    let &(definition, _) = self.source.instance_names.get(&body.def)?;
+                    let value = *values.get(&(definition, id))?;
+                    (Owner::ImportedInline(definition, id), value)
+                }
+            }
+        };
+        Some(self.data_address(owner, value))
+    }
+
+    pub(super) fn constant_value(
+        &mut self,
+        def: DefId,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let value = self.source.data.as_ref().unwrap().named(def).value;
+        self.lower_constant(Owner::Name(def), value, id, build)
+    }
+
+    pub(super) fn associated_value(
+        &mut self,
+        body: DefId,
+        operand: crate::names::types::declarations::traits::constants::ConstantOperand,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let (key, value) = self.source.data.as_ref()?.associated_value(body, operand)?;
+        self.lower_constant(Owner::Associated(key), value, id, build)
+    }
+
+    pub(super) fn inline_constant(
+        &mut self,
+        body: DefId,
+        site: Site,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let (instance, value) = self
+            .source
+            .data
+            .as_ref()
+            .unwrap()
+            .inline_value(body, site)
+            .expect("executable const block was evaluated");
+        self.lower_constant(Owner::Inline(instance, site), value, id, build)
+    }
+
+    pub(super) fn imported_inline_constant(
+        &mut self,
+        body: DefId,
+        inline: InlineId,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let data = self.source.data.as_ref().unwrap();
+        if data
+            .imported_empty_repeats
+            .as_ref()
+            .is_some_and(|skipped| skipped.contains(&(body, inline)))
+        {
+            return None;
+        }
+        let value = data.imported_inline.as_ref().unwrap()[&(body, inline)];
+        self.lower_constant(Owner::ImportedInline(body, inline), value, id, build)
+    }
+
+    pub(super) fn aggregate_argument(
+        &mut self,
+        argument: u32,
+        ty: TypeId,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let value = self.source.data.as_ref().unwrap().arguments[argument as usize];
+        self.lower_constant(
+            Owner::Argument(argument, ty),
+            TypedValue { ty, value },
+            id,
+            build,
+        )
+    }
+
+    fn lower_constant(
+        &mut self,
+        owner: Owner,
+        value: TypedValue,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let native = self.ty(value.ty).0;
+        if native == Ty::Void {
+            return None;
+        }
+        match value.value {
+            Value::Scalar(bits) => Some(build.scalar_literal(native, u128::from_ne_bytes(bits))),
+            Value::Pointer(id)
+                if !self.wide_pointer(value.ty)
+                    && let PointerAddress::Absolute(address) =
+                        self.source.data.as_ref().unwrap().pointer(id).address =>
+            {
+                Some(build.int(address.into()))
+            }
+            Value::SpecializedFunction(item) => {
+                let target = self.source.callable(item).unwrap();
+                Some(build.addr(self.addressable_callable(target)))
+            }
+            Value::Function(target) | Value::Constructor(_, target) => {
+                Some(build.addr(self.addressable_callable(target)))
+            }
+            _ => {
+                let address = self.data_address(owner, value);
+                if let Some(layout) = self.object_layout(value.ty) {
+                    let slot = build.object(layout.size, layout.align());
+                    self.objects.insert(id, slot);
+                    build.copy_object(
+                        layout.size,
+                        layout.align(),
+                        address.memory,
+                        Memory::Slot(slot),
+                    );
+                    None
+                } else {
+                    Some(build.load_memory(native, address.memory))
+                }
+            }
+        }
+    }
+
+    fn data_address(&mut self, owner: Owner, value: TypedValue) -> Address {
+        let layout = self.layouts.get(value.ty).unwrap();
+        let data = self.source.data.as_ref().unwrap();
+        let heap_align = match owner {
+            Owner::Referent(id) => data.heap_alignment(id),
+            _ => None,
+        };
+        let align = if let Some(align) = heap_align {
+            align
+        } else if self.byte_array(value.ty) {
+            8
+        } else {
+            layout.align()
+        };
+        let index = if let Some(&index) = self.data.indices.get(&owner) {
+            index
+        } else {
+            let mutable =
+                matches!(owner, Owner::MutableStatic(_)) || self.interior_mutable_storage(value.ty);
+            let index = self.program.constants.len() as u32;
+            let size = match value.value {
+                Value::Image(id) if heap_align.is_some() => {
+                    let align = u64::from(align);
+                    (data.image(id).len() as u64).div_ceil(align) * align
+                }
+                _ => layout.size,
+            };
+            self.program.constants.push(ConstantObject {
+                size: if size == 0 { u64::from(align) } else { size },
+                align,
+                data: ConstantData::Parts(0..0),
+                needs_fixup: false,
+                mutable,
+            });
+            self.data.pending.push((index, value));
+            self.data.indices.insert(owner, index);
+            index
+        };
+        Address {
+            memory: Memory::Global(index),
+            align,
+            metadata: None,
+        }
+    }
+
+    pub(super) fn finish_data(&mut self) {
+        if self.data.next == self.data.pending.len()
+            && self
+                .data
+                .callers
+                .as_ref()
+                .is_none_or(|callers| callers.pending.is_empty())
+        {
+            return;
+        }
+        let mut plan = std::mem::take(&mut self.data.build);
+        loop {
+            let value = self.data.pending.get(self.data.next).copied();
+            if let Some(callers) = &mut self.data.callers
+                && let Some(&(index, site)) = callers.pending.front()
+                && value.is_none_or(|(other, _)| index < other)
+            {
+                callers.pending.pop_front();
+                self.emit_caller(&mut plan, index, site);
+                continue;
+            }
+            let Some((index, value)) = value else { break };
+            self.data.next += 1;
+            if let Value::Text(id) = value.value {
+                let bytes = self.source.data.as_ref().unwrap().bytes(id);
+                debug_assert_eq!(
+                    self.source.types.byte_array_length(value.ty),
+                    Some(bytes.len() as u64)
+                );
+                self.program.constants[index as usize].data = ConstantData::Bytes(bytes.into());
+                continue;
+            }
+            if let Value::Image(id) = value.value {
+                let image = self.source.data.as_ref().unwrap().image(id);
+                if image.relocations().next().is_none() {
+                    self.program.constants[index as usize].data =
+                        ConstantData::Bytes(image.materialize_bytes(0..image.len()));
+                    continue;
+                }
+            }
+            if self.byte_array(value.ty)
+                && let Value::Product(id) = value.value
+            {
+                let data = self.source.data.as_ref().unwrap();
+                let bytes = match data.product(id).1 {
+                    Sequence::Fields(fields) => ConstantData::Bytes(
+                        fields.iter().map(|&value| value.bits() as u8).collect(),
+                    ),
+                    Sequence::Repeat(value, _) => ConstantData::RepeatedByte(value.bits() as u8),
+                    Sequence::Union(..) => unreachable!(),
+                };
+                self.program.constants[index as usize].data = bytes;
+                continue;
+            }
+            let align = self.program.constants[index as usize].align;
+            plan.needs_fixup = false;
+            plan.tasks.push(Task::Value(0, align, value));
+            while let Some(task) = plan.tasks.pop() {
+                match task {
+                    Task::Value(offset, align, value) => {
+                        self.emit_data(&mut plan, offset, align, value)
+                    }
+                    Task::Repeat {
+                        offset,
+                        stride,
+                        length,
+                        first_part,
+                    } => {
+                        if first_part != plan.parts.len() {
+                            let parts = append_parts(
+                                &mut self.program.data_parts,
+                                plan.parts.drain(first_part..),
+                            );
+                            plan.parts.push(DataPart {
+                                offset,
+                                kind: DataKind::Repeat {
+                                    stride,
+                                    length,
+                                    parts,
+                                },
+                            });
+                        }
+                    }
+                }
+            }
+            let parts = append_parts(&mut self.program.data_parts, plan.parts.drain(..));
+            let object = &mut self.program.constants[index as usize];
+            object.data = ConstantData::Parts(parts);
+            object.needs_fixup = plan.needs_fixup;
+        }
+        self.data.build = plan;
+    }
+
+    pub(super) fn reserve_caller(&mut self, path: &str, position: Position) -> u32 {
+        let data = self.data.callers.get_or_insert_with(Box::default);
+        let file = data.files.intern(path.as_bytes());
+        *data.locations.entry((file, position)).or_insert_with(|| {
+            let binding = self.source.caller_layout.as_ref().unwrap();
+            let layout = self.layouts.get(binding.location).unwrap();
+            let index = self.program.constants.len() as u32;
+            self.program.constants.push(ConstantObject {
+                size: layout.size,
+                align: layout.align(),
+                mutable: false,
+                data: ConstantData::Parts(0..0),
+                needs_fixup: false,
+            });
+            data.pending
+                .push_back((index, PortableSite { file, position }));
+            index
+        })
+    }
+
+    fn emit_caller(&mut self, plan: &mut DataBuilder, index: u32, site: PortableSite) {
+        let data = self.data.callers.as_ref().unwrap();
+        let path = data.files.get(site.file);
+        let length = path.len() as u128;
+        let file = if let Some(&index) = data.strings.get(&site.file) {
+            index
+        } else {
+            let mut bytes = Vec::with_capacity(path.len() + 1);
+            bytes.extend_from_slice(path);
+            bytes.push(0);
+            let file = self.text_storage(&bytes);
+            self.data
+                .callers
+                .as_mut()
+                .unwrap()
+                .strings
+                .insert(site.file, file);
+            file
+        };
+        let layout = self.source.caller_layout.as_ref().unwrap();
+        let [filename, line, column, _] = layout
+            .fields
+            .map(|field| self.layouts.field_offset(layout.location, field));
+        let pointer_field = self.source.aggregates.variants[layout.filename_variant as usize]
+            .fields
+            .start;
+        let pointer = filename + self.layouts.field_offset(layout.filename, pointer_field);
+        let object = &mut self.program.constants[index as usize];
+        plan.needs_fixup = false;
+        plan.relocate(pointer, object.align, Relocation::Global(file, 0));
+        plan.scalar(pointer + 8, object.align, Ty::I64, length);
+        plan.scalar(line, object.align, Ty::U32, site.position.line.into());
+        plan.scalar(column, object.align, Ty::U32, site.position.column.into());
+        object.data = ConstantData::Parts(append_parts(
+            &mut self.program.data_parts,
+            plan.parts.drain(..),
+        ));
+        object.needs_fixup = plan.needs_fixup;
+    }
+
+    fn emit_data(&mut self, plan: &mut DataBuilder, offset: u64, align: u32, value: TypedValue) {
+        let size = self.layouts.get(value.ty).unwrap().size;
+        self.emit_data_width(plan, offset, align, value, size);
+    }
+
+    fn emit_data_width(
+        &mut self,
+        plan: &mut DataBuilder,
+        offset: u64,
+        align: u32,
+        value: TypedValue,
+        size: u64,
+    ) {
+        let ty = value.ty;
+        if size == 0 {
+            return;
+        }
+        match value.value {
+            Value::Scalar(bits) => {
+                let native = self.ty(ty).0;
+                plan.scalar(offset, align, data_type(native), u128::from_ne_bytes(bits));
+            }
+            Value::SpecializedFunction(item) => {
+                let def = self.source.callable(item).unwrap();
+                let def = self.addressable_callable(def);
+                plan.relocate(offset, align, Relocation::Rust(def));
+            }
+            Value::Function(def) | Value::Constructor(_, def) => {
+                let def = self.addressable_callable(def);
+                plan.relocate(offset, align, Relocation::Rust(def));
+            }
+            Value::Reference(id) => {
+                let target = self.reference_target(id);
+                plan.relocate(offset, align, target.0);
+                if size == 16
+                    && let Some(referent) = self.source.pointer_target(ty)
+                    && let Some((_, bounds)) = self.source.object_tail(referent)
+                {
+                    let data = self.source.data.as_ref().unwrap();
+                    let from = match data.reference(id) {
+                        Reference::Located(_, ty) | Reference::Owned { ty: Some(ty), .. } => ty,
+                        _ => unreachable!("object constants have concrete referent types"),
+                    };
+                    let concrete = self
+                        .source
+                        .aggregates
+                        .object_storage_source(&self.source.types, from, referent)
+                        .unwrap();
+                    let table = self.reserve_vtable(concrete, bounds, true);
+                    plan.relocate(offset + 8, align, Relocation::Vtable(table));
+                } else if size == 16 && self.wide_pointer(ty) {
+                    plan.scalar(offset + 8, align, Ty::I64, target.1.unwrap().into());
+                }
+            }
+            Value::Pointer(id) => {
+                let pointer = self.source.data.as_ref().unwrap().pointer(id);
+                match pointer.address {
+                    PointerAddress::Absolute(address) => {
+                        plan.scalar(offset, align, Ty::I64, address.into())
+                    }
+                    PointerAddress::TypeIdentity { bits, .. } => {
+                        plan.scalar(offset, align, Ty::I64, bits.into())
+                    }
+                    PointerAddress::Vtable { concrete, object } => {
+                        let Shape::Object(_, bounds) = self.source.types.get(object) else {
+                            unreachable!()
+                        };
+                        let table = self.reserve_vtable(
+                            concrete,
+                            self.source.types.object_runtime_key(bounds),
+                            true,
+                        );
+                        plan.relocate(offset, align, Relocation::Vtable(table));
+                    }
+                    PointerAddress::Referent(id) => {
+                        plan.relocate(offset, align, self.reference_target(id).0)
+                    }
+                    PointerAddress::Subslice { referent, first } => {
+                        let (Relocation::Global(global, start), _) =
+                            self.reference_target(referent)
+                        else {
+                            unreachable!();
+                        };
+                        let displacement = if first == 0 {
+                            0
+                        } else {
+                            let data = self.source.data.as_ref().unwrap();
+                            let backing = match data.reference(referent) {
+                                Reference::Located(_, ty)
+                                | Reference::Owned { ty: Some(ty), .. } => ty,
+                                _ => unreachable!("a subslice has typed array storage"),
+                            };
+                            let Shape::Array(element, _) = self.source.types.get(backing) else {
+                                unreachable!("a subslice has typed array storage");
+                            };
+                            first * self.layouts.get(element).unwrap().size
+                        };
+                        plan.relocate(
+                            offset,
+                            align,
+                            Relocation::Global(global, start + displacement),
+                        );
+                    }
+                }
+                if size == 16
+                    && let Some((_, bounds)) = self
+                        .source
+                        .pointer_target(ty)
+                        .and_then(|ty| self.source.object_tail(ty))
+                {
+                    let table =
+                        self.reserve_vtable(TypeId::new(pointer.metadata as usize), bounds, true);
+                    plan.relocate(offset + 8, align, Relocation::Vtable(table));
+                } else if size == 16 && self.wide_pointer(ty) {
+                    plan.scalar(offset + 8, align, Ty::I64, pointer.metadata.into());
+                }
+            }
+            Value::Variant(variant) => self.emit_tag(plan, offset, align, ty, variant),
+            Value::Product(product) => {
+                let (variant, sequence) = self.source.data.as_ref().unwrap().product(product);
+                if let Some(variant) = variant {
+                    self.emit_tag(plan, offset, align, ty, variant);
+                }
+                self.emit_fields(plan, offset, align, ty, variant, sequence);
+            }
+            Value::Image(id) => self.emit_image(plan, offset, align, id),
+            Value::Text(id) => {
+                let bytes = self.source.data.as_ref().unwrap().bytes(id);
+                debug_assert_eq!(
+                    self.source.types.byte_array_length(ty),
+                    Some(bytes.len() as u64)
+                );
+                plan.parts.push(DataPart {
+                    offset,
+                    kind: DataKind::Bytes(bytes.into(), align),
+                });
+            }
+            _ => unreachable!("only typed initializer values are serialized"),
+        }
+    }
+
+    fn emit_image(&mut self, plan: &mut DataBuilder, base: u64, align: u32, id: u32) {
+        let image = self.source.data.as_ref().unwrap().image(id);
+        let mut first = 0;
+        for (offset, width, ty, value) in image.relocations() {
+            plan.image_bytes(base, align, image, first..offset);
+            let available = align.min(1 << offset.trailing_zeros().min(31));
+            self.emit_data_width(
+                plan,
+                base + offset as u64,
+                available,
+                TypedValue { ty, value },
+                width as u64,
+            );
+            first = offset + width;
+        }
+        plan.image_bytes(base, align, image, first..image.len());
+    }
+
+    fn emit_tag(&self, plan: &mut DataBuilder, offset: u64, align: u32, ty: TypeId, variant: u32) {
+        if let Some(niche) = self.layouts.nullable.get(&ty) {
+            let native = self.carrier_type(niche.carrier.base);
+            let owner = self.source.aggregates.variants[variant as usize].owner;
+            let first = self.source.aggregates.nominals[owner as usize]
+                .variants
+                .start;
+            if let Some(bits) = niche.encoded(first, variant, native.width())
+                && bits != 0
+            {
+                plan.scalar(offset, align, data_type(native), bits);
+            }
+        } else if let Some(tag) = self.layouts.get(ty).unwrap().tag {
+            let native = primitive(Primitive::Integer(tag)).unwrap().0;
+            plan.scalar(
+                offset,
+                align,
+                data_type(native),
+                self.tag_bits(tag, variant),
+            );
+        }
+    }
+
+    fn emit_fields(
+        &self,
+        plan: &mut DataBuilder,
+        offset: u64,
+        align: u32,
+        ty: TypeId,
+        variant: Option<u32>,
+        sequence: Sequence<'_>,
+    ) {
+        let ty = match self.source.types.get(ty) {
+            Shape::Closure(_, _, _, env) => env,
+            _ => ty,
+        };
+        if let Sequence::Union(field, value) = sequence {
+            let child = self.source.aggregates.field_type(ty, field);
+            plan.tasks
+                .push(Task::Value(offset, align, TypedValue { ty: child, value }));
+            return;
+        }
+        let Sequence::Fields(fields) = sequence else {
+            let Sequence::Repeat(value, length) = sequence else {
+                unreachable!()
+            };
+            let Shape::Array(element, _) = self.source.types.get(ty) else {
+                unreachable!()
+            };
+            let layout = self.layouts.get(element).unwrap();
+            if length != 0 && layout.size != 0 {
+                plan.tasks.push(Task::Repeat {
+                    offset,
+                    stride: layout.size,
+                    length,
+                    first_part: plan.parts.len(),
+                });
+                plan.tasks.push(Task::Value(
+                    0,
+                    align.min(layout.align()),
+                    TypedValue { ty: element, value },
+                ));
+            }
+            return;
+        };
+        for (index, &value) in fields.iter().enumerate().rev() {
+            let (child, displacement) = match self.source.types.get(ty) {
+                Shape::Tuple(list) => (
+                    self.source.types.lists.get(list)[index],
+                    self.layouts.tuple_offset(ty, index as u32),
+                ),
+                Shape::Array(element, _) => (
+                    element,
+                    self.layouts.get(element).unwrap().size * index as u64,
+                ),
+                Shape::Aggregate(..) => {
+                    let field = self.source.aggregates.variants[variant.unwrap() as usize]
+                        .fields
+                        .start
+                        + index as u32;
+                    (
+                        self.source.aggregates.field_type(ty, field),
+                        self.layouts.field_offset(ty, field),
+                    )
+                }
+                _ => unreachable!(),
+            };
+            let available = align.min(1 << displacement.trailing_zeros().min(31));
+            plan.tasks.push(Task::Value(
+                offset + displacement,
+                available,
+                TypedValue { ty: child, value },
+            ));
+        }
+    }
+
+    fn reference_target(&mut self, id: u32) -> (Relocation, Option<u64>) {
+        let data = self.source.data.as_ref().unwrap();
+        let (memory, offset, ty) = match data.reference(id) {
+            Reference::Located(path, ty) => {
+                let (root, offset) = self.location_offset(path);
+                match root {
+                    LocationRoot::Static(index) => {
+                        let def = self
+                            .source
+                            .data
+                            .as_ref()
+                            .unwrap()
+                            .initializer_definition(index as usize);
+                        (self.static_address(def).memory, offset, ty)
+                    }
+                    LocationRoot::ImportedStatic(def) => {
+                        (self.static_address(def).memory, offset, ty)
+                    }
+                    LocationRoot::Local(_) => unreachable!("constant local escaped evaluation"),
+                    LocationRoot::Referent(root) => {
+                        let (Relocation::Global(index, base), _) = self.reference_target(root)
+                        else {
+                            unreachable!()
+                        };
+                        (Memory::Global(index), base.wrapping_add(offset), ty)
+                    }
+                }
+            }
+            Reference::Owned {
+                value: Value::Text(text),
+                ..
+            } => {
+                let bytes = data.bytes(text);
+                let index = self.text_storage(bytes);
+                return (Relocation::Global(index, 0), Some(bytes.len() as u64));
+            }
+            Reference::Owned { ty, value } => {
+                let ty = ty.unwrap();
+                let address = self.data_address(Owner::Referent(id), TypedValue { ty, value });
+                (address.memory, 0, ty)
+            }
+        };
+        let Memory::Global(index) = memory else {
+            unreachable!()
+        };
+        let length = self
+            .source
+            .aggregates
+            .tail_array_length(&self.source.types, ty);
+        (Relocation::Global(index, offset), length)
+    }
+
+    fn byte_array(&self, ty: TypeId) -> bool {
+        matches!(self.source.types.get(ty), Shape::Array(element, length)
+            if element == Primitive::Integer(IntType::U8).ty() && array_length(length) >= super::text::WORD_DATA_MIN)
+    }
+
+    fn location_offset(&mut self, mut path: NonZeroU32) -> (LocationRoot, u64) {
+        let data = self.source.data.as_ref().unwrap();
+        let (def, mut offset) = loop {
+            if let Some(&cached) = self.data.paths.get(&path) {
+                break cached;
+            }
+            let (def, projection) = data.location(path);
+            let Some((parent, projection)) = projection else {
+                break (def, 0);
+            };
+            self.data.path_work.push((path, projection));
+            path = parent;
+        };
+        while let Some((path, projection)) = self.data.path_work.pop() {
+            offset = offset.wrapping_add(match projection {
+                StorageProjection::Field(owner, AggregateOp::Field(field)) => {
+                    self.layouts.field_offset(owner, field)
+                }
+                StorageProjection::Field(owner, AggregateOp::TupleField(field)) => {
+                    self.layouts.tuple_offset(owner, field)
+                }
+                StorageProjection::Index(owner, index) => {
+                    let Shape::Array(element, _) = self.source.types.get(owner) else {
+                        unreachable!()
+                    };
+                    self.layouts.get(element).unwrap().size * index
+                }
+                StorageProjection::ByteOffset(_, offset) => offset,
+                _ => unreachable!(),
+            });
+            self.data.paths.insert(path, (def, offset));
+        }
+        (def, offset)
+    }
+
+    pub(super) fn initialize_fixups(&self, build: &mut Builder) {
+        let mut walk = DataWalk::default();
+        for (index, object) in self.program.constants.iter().enumerate() {
+            if !object.needs_fixup {
+                continue;
+            }
+            let ConstantData::Parts(parts) = &object.data else {
+                unreachable!()
+            };
+            walk.start(parts.clone());
+            while let Some((offset, kind)) = walk.next(&self.program.data_parts) {
+                let DataKind::Address(relocation, true) = *kind else {
+                    continue;
+                };
+                let value = match relocation {
+                    Relocation::Rust(def) => build.addr(def),
+                    Relocation::Vtable(index) => build.vtable_address(index),
+                    Relocation::Global(index, offset) => {
+                        let address = global_offset(build, index, offset);
+                        build.memory_address(address)
+                    }
+                };
+                let target = global_offset(build, index as u32, offset);
+                build.store_memory(Ty::Ptr, value, target);
+            }
+        }
+    }
+}
+
+impl DataBuilder {
+    fn image_bytes(
+        &mut self,
+        base: u64,
+        align: u32,
+        image: &crate::names::types::constants::image::Image,
+        range: Range<usize>,
+    ) {
+        if !range.is_empty() {
+            let offset = range.start as u64;
+            let width = align.min(1 << offset.trailing_zeros().min(31));
+            self.parts.push(DataPart {
+                offset: base + offset,
+                kind: DataKind::Bytes(image.materialize_bytes(range), width),
+            });
+        }
+    }
+
+    fn scalar(&mut self, offset: u64, align: u32, ty: Ty, bits: u128) {
+        if bits == 0 {
+            return;
+        }
+        let bytes = bits.to_le_bytes();
+        let width = ty.width() / 8;
+        if align >= width {
+            self.parts.push(DataPart {
+                offset,
+                kind: DataKind::Scalar(ty, bytes),
+            });
+        } else {
+            for (index, &byte) in bytes[..width as usize].iter().enumerate() {
+                if byte != 0 {
+                    self.parts.push(DataPart {
+                        offset: offset + index as u64,
+                        kind: DataKind::Scalar(Ty::U8, u128::from(byte).to_le_bytes()),
+                    });
+                }
+            }
+        }
+    }
+
+    fn relocate(&mut self, offset: u64, align: u32, address: Relocation) {
+        let fixup = align < 8;
+        self.needs_fixup |= fixup;
+        self.parts.push(DataPart {
+            offset,
+            kind: DataKind::Address(address, fixup),
+        });
+    }
+}
+
+fn append_parts(parts: &mut Vec<DataPart>, values: impl Iterator<Item = DataPart>) -> Range<u32> {
+    let first = u32::try_from(parts.len()).unwrap();
+    parts.extend(values);
+    // The writer emits each run in address order, even when field IDs
+    // follow declaration order. Keep already ordered runs on the fast path.
+    let run = &mut parts[first as usize..];
+    if run.windows(2).any(|pair| pair[0].offset > pair[1].offset) {
+        run.sort_unstable_by_key(|part| part.offset);
+    }
+    first..u32::try_from(parts.len()).unwrap()
+}
+
+fn global_offset(build: &mut Builder, index: u32, offset: u64) -> Memory {
+    if offset == 0 {
+        Memory::Global(index)
+    } else {
+        let base = build.global_address(index);
+        let offset = build.int(offset.into());
+        Memory::Pointer(build.byte_index(base, offset))
+    }
+}
+
+fn data_type(ty: Ty) -> Ty {
+    match ty {
+        Ty::I1 | Ty::I8 | Ty::U8 => Ty::U8,
+        Ty::I16 | Ty::U16 | Ty::F16 => Ty::U16,
+        Ty::I32 | Ty::U32 | Ty::F32 => Ty::U32,
+        Ty::I64 | Ty::F64 => Ty::I64,
+        Ty::I128 | Ty::F128 => Ty::I128,
+        _ => unreachable!("constant scalar has a data width"),
+    }
+}

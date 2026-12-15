@@ -219,6 +219,11 @@ def assemble_sources(root, work_dir, *, rust_src=None, crate_cache=None, skip_co
             copy_tree_regular(vendor / folder, sources / "vendor" / folder)
         copy_tree_regular(root / "dev/src", sources / "dev/src")
         copy_tree_regular(root / "dev/bin", sources / "dev/bin")
+        # The executable supplies the dynamic object adapter. Freeze it even
+        # for the text transport, since it is part of the compiler being built.
+        adapter = Path("dev/backend-bridge/src/ffi.rs")
+        (sources / adapter).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / adapter, sources / adapter)
         config = maintainer_configuration(root)
     else:
         config = discover_student_configuration(root, sources)
@@ -558,7 +563,7 @@ def do_bridge(root, work_dir, compiler, linker, *, optimization=GRADED_OPTIMIZAT
         "name": "rustgm_backend_bridge",
         "edition": "2024",
         "path": "dev/backend-bridge/src/lib.rs",
-        "cfg": [],
+        "cfg": ["bridge_handshake"],
         "env": envs,
     }
     built = {}
@@ -698,8 +703,8 @@ def main():
     parser.add_argument("--rust-src", type=Path, help="pinned Rust 1.98.0 library directory")
     parser.add_argument("--crate-cache", type=Path, help=".crate cache directory")
     parser.add_argument("--optimization", type=int, choices=range(4), default=GRADED_OPTIMIZATION)
-    parser.add_argument("--artifact", choices=("object", "lowir"),
-                        help="backend transport (student default: object, maintainer default: lowir)")
+    parser.add_argument("--artifact", choices=("object", "lowir"), default="object",
+                        help="backend transport (default: object)")
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("RUSTGM_TEST_JOBS", "4")))
     parser.add_argument("--stage1-timeout", type=int, default=1800)
     parser.add_argument("--stage2-timeout", type=int, default=3600)
@@ -749,7 +754,7 @@ def main():
 
 
 def run(args):
-    artifact = args.artifact or ("lowir" if is_maintainer_repo(ROOT) else "object")
+    artifact = args.artifact
     work_dir = args.work.resolve()
     try:
         if args.action == "stage0":

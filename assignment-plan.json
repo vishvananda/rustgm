@@ -919,8 +919,8 @@
       "manifest": "pa41/tests/units/edition-closure.json",
       "exit": "Close full pinned edition/attribute census with mixed-origin controls.",
       "implementation_evidence": [
-        "dev/src/resolve/unit/editions.rs",
-        "dev/src/resolve/rewording.rs",
+        "dev/src/edition.rs",
+        "dev/src/names/types/attributes.rs",
         "pa41/tests/units/edition-closure.json",
         "pa41/tests/hosted-editions.json"
       ],

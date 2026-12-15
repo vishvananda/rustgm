@@ -1,0 +1,620 @@
+use super::*;
+use crate::names::types::store::TypeCheckpoint;
+
+#[derive(Default)]
+pub(super) struct ClosedSubgoals {
+    scope: Option<Scope>,
+    revision: usize,
+    proven: HashSet<(Application, bool, Option<WitnessMode>)>,
+    type_walk: ClosedTypeWalk,
+    static_types: HashSet<TypeId>,
+    region_requirements: HashSet<Predicate>,
+    region_proof: Option<Box<regions::Proof>>,
+    selections: Option<Box<RegionSelections>>,
+}
+
+struct Scope {
+    stable: TypeCheckpoint,
+    assumptions: usize,
+    discharge_static_regions: bool,
+    selection_site: Option<Site>,
+}
+
+type RegionEquality = (Region, Region);
+type SelectionKey = (Application, Option<NonZeroU32>, WitnessMode);
+
+#[derive(Default)]
+struct RegionSelections {
+    entries: HashMap<SelectionKey, RegionSelection>,
+    requirements: Vec<Predicate>,
+    equalities: Vec<RegionEquality>,
+    repeated: HashSet<RegionEquality>,
+}
+
+struct RegionSelection {
+    evidence: Evidence,
+    requirements: std::ops::Range<usize>,
+    equalities: std::ops::Range<usize>,
+}
+
+#[derive(Default)]
+pub(super) struct InstanceSelections {
+    revision: usize,
+    entries: HashMap<Application, Evidence>,
+}
+
+const SELECTION_LIMIT: usize = 4096;
+const EFFECTS_PER_SELECTION: usize = 256;
+const EFFECTS_LIMIT: usize = 16_384;
+
+impl RegionSelections {
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.requirements.clear();
+        self.equalities.clear();
+        self.repeated.clear();
+    }
+
+    fn retain(
+        &mut self,
+        key: SelectionKey,
+        evidence: Evidence,
+        requirements: &[Predicate],
+        equalities: &[RegionEquality],
+    ) {
+        let first_required = self.requirements.len();
+        let first_equal = self.equalities.len();
+        let count = requirements.len() + equalities.len();
+        if self.entries.len() >= SELECTION_LIMIT
+            || count > EFFECTS_PER_SELECTION
+            || first_required + first_equal + count > EFFECTS_LIMIT
+        {
+            return;
+        }
+        self.requirements.extend_from_slice(requirements);
+        self.equalities.extend_from_slice(equalities);
+        self.entries.insert(
+            key,
+            RegionSelection {
+                evidence,
+                requirements: first_required..self.requirements.len(),
+                equalities: first_equal..self.equalities.len(),
+            },
+        );
+    }
+
+    fn compact_equalities(&mut self, equalities: &mut Vec<RegionEquality>, start: usize) {
+        // Repeated sibling proofs can contribute the same edges. There are
+        // no newly allocated witnesses or ordered proof records here. Keep the
+        // first occurrence of every directed edge in this proof's suffix.
+        let end = equalities.len();
+        let mut written = start;
+        if end - start <= 12 {
+            for read in start..end {
+                let edge = equalities[read];
+                if !equalities[start..written].contains(&edge) {
+                    equalities[written] = edge;
+                    written += 1;
+                }
+            }
+        } else {
+            self.repeated.clear();
+            for read in start..end {
+                let edge = equalities[read];
+                if self.repeated.insert(edge) {
+                    equalities[written] = edge;
+                    written += 1;
+                    if written - start == EFFECTS_PER_SELECTION {
+                        // This block has reached the per-proof replay bound.
+                        // Keep the rest verbatim without growing the set.
+                        equalities.copy_within(read + 1..end, written);
+                        written += end - read - 1;
+                        break;
+                    }
+                }
+            }
+        }
+        equalities.truncate(written);
+    }
+}
+
+impl ClosedSubgoals {
+    fn reset_proofs(&mut self, revision: usize) {
+        self.revision = revision;
+        self.proven.clear();
+        self.region_requirements.clear();
+        if let Some(selections) = &mut self.selections {
+            selections.clear();
+        }
+        if let Some(proof) = &mut self.region_proof {
+            proof.forget_type_summaries();
+        }
+    }
+
+    fn static_type(&mut self, types: &Types, ty: TypeId) -> bool {
+        !types.has_parameters(ty)
+            && (!types.has_regions(ty)
+                || self.static_types.contains(&ty)
+                || self
+                    .type_walk
+                    .check(types, ty, false, Some(&mut self.static_types)))
+    }
+
+    fn complete_static_requirements(
+        &mut self,
+        checker: &Checker<'_>,
+        source: Site,
+        requirements: &[Predicate],
+    ) -> bool {
+        for &requirement in requirements {
+            let ty = match requirement {
+                Predicate::WellFormed(ty) | Predicate::Type(ty, Region::Static) => ty,
+                Predicate::Region(Region::Static, Region::Static) => continue,
+                _ => return false,
+            };
+            if self.region_requirements.contains(&requirement) {
+                continue;
+            }
+            let types = &checker.typed.types;
+            if !self.scope.as_ref().unwrap().stable.retains_type(ty)
+                || types.contains_projection(ty)
+                || !self.static_type(types, ty)
+            {
+                return false;
+            }
+            // Check static debts with no witness or caller facts before
+            // removing them from the main proof.
+            let proof = self.region_proof.get_or_insert_with(Box::default);
+            proof.start(0, 0, &[]);
+            proof.predicate(&checker.typed, requirement, false, source);
+            if proof
+                .check_outlives(checker.graph, source, formation::ARGUMENT_LIFETIME)
+                .is_err()
+            {
+                return false;
+            }
+            self.region_requirements.insert(requirement);
+        }
+        true
+    }
+}
+
+impl TraitProof {
+    pub(super) fn instance_selection_key(
+        &self,
+        assumptions: &Assumptions,
+        goal: &Goal,
+        key: Application,
+    ) -> bool {
+        let Some((environment, stable)) = &self.instance_scope else {
+            return false;
+        };
+        // The same proof engine also runs with caller assumptions and
+        // candidate-local witnesses. Neither can escape into this cache.
+        *environment == std::ptr::from_ref(assumptions).addr()
+            && self.next_witness.is_none()
+            && self.witness_mode == WitnessMode::Matched
+            && self.constant_request.is_none()
+            && self
+                .quantified_witnesses
+                .as_ref()
+                .is_none_or(|witnesses| witnesses.depth == 0)
+            && self
+                .implementation_conditions
+                .as_ref()
+                .is_none_or(|work| !work.in_scope())
+            && goal.origin.is_none()
+            && !goal.assumption_only
+            && !self.active.contains_key(&key)
+            && stable.retains_application(key.subject, key.lifetimes, key.arguments)
+    }
+
+    pub(super) fn select_instance_cached(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+        key: Application,
+    ) -> Result<Outcome> {
+        let revision = checker.type_publication_revision();
+        if let Some(memo) = &mut self.instance_selections {
+            if memo.revision != revision {
+                memo.entries.clear();
+                memo.revision = revision;
+            } else if let Some(&evidence) = memo.entries.get(&key) {
+                return Ok(Outcome::Proven(evidence));
+            }
+        }
+        let effects = (self.requirements.len(), self.equalities.len());
+        let state = self.scoped_selection_state();
+        let outcome = if self.scoped_selection_key(checker, source, assumptions, key) {
+            self.select_scoped(checker, source, terms, assumptions, goal, key)?
+        } else {
+            self.select_key_uncached(checker, source, terms, assumptions, goal, Some(key))?
+        };
+        // Across calls retain only the selection, never a caller's debt.
+        if let Outcome::Proven(
+            evidence @ Evidence::Implemented {
+                arguments,
+                lifetimes,
+                ..
+            },
+        ) = outcome
+            && revision == checker.type_publication_revision()
+            && state == self.scoped_selection_state()
+            && effects == (self.requirements.len(), self.equalities.len())
+            && self.instance_scope.as_ref().unwrap().1.retains_application(
+                key.subject,
+                lifetimes,
+                arguments,
+            )
+            && !key.contains_projection(&checker.typed.types)
+            && key.has_runtime_inputs(&checker.typed)
+        {
+            let memo = self.instance_selections.get_or_insert_with(Box::default);
+            memo.revision = revision;
+            if memo.entries.len() < SELECTION_LIMIT {
+                memo.entries.insert(key, evidence);
+            }
+        }
+        Ok(outcome)
+    }
+
+    pub(super) fn begin_candidate_subgoals(
+        &mut self,
+        checker: &Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        owner: DefId,
+    ) -> bool {
+        // A single premise has no sibling to reuse its proof. Start a
+        // transaction-local cache at the first fork in the obligation graph.
+        if self
+            .closed_subgoals
+            .as_ref()
+            .is_some_and(|memo| memo.scope.is_some())
+            || checker
+                .owner_predicates(owner)
+                .iter()
+                .filter(|&&(_, predicate)| matches!(predicate, Predicate::Trait(_)))
+                .nth(1)
+                .is_none()
+        {
+            return false;
+        }
+        self.begin_subgoals(checker, source, assumptions, false)
+    }
+
+    pub(super) fn begin_subgoals(
+        &mut self,
+        checker: &Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        discharge_static_regions: bool,
+    ) -> bool {
+        let memo = self.closed_subgoals.get_or_insert_with(Box::default);
+        if memo.scope.is_some() {
+            return false;
+        }
+        memo.scope = Some(Scope {
+            stable: checker.typed.types.checkpoint(),
+            assumptions: std::ptr::from_ref(assumptions).addr(),
+            discharge_static_regions,
+            selection_site: (!discharge_static_regions
+                && checker.for_lowir
+                && !checker.inspect_semantics
+                && checker.graph.has_source_sysroot())
+            .then_some(source),
+        });
+        memo.revision = checker.type_publication_revision();
+        true
+    }
+
+    pub(super) fn end_subgoals(&mut self, checker: &Checker<'_>) {
+        let memo = self.closed_subgoals.as_mut().unwrap();
+        memo.scope = None;
+        memo.reset_proofs(checker.type_publication_revision());
+        memo.static_types.clear();
+    }
+
+    pub(super) fn retain_inherent_premise(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+    ) -> Result<Option<bool>> {
+        self.witness_mode = WitnessMode::Fresh;
+        let mut outcome = self.select(checker, source, terms, assumptions, goal)?;
+        if self.witness_mode == WitnessMode::Opened
+            && matches!(outcome, Outcome::Missing | Outcome::Deferred)
+        {
+            self.witness_mode = WitnessMode::Matched;
+            outcome = self.select(checker, source, terms, assumptions, goal)?;
+        }
+        Ok(match outcome {
+            Outcome::Proven(Evidence::Implemented {
+                implementation,
+                lifetimes,
+                arguments,
+            }) => {
+                checker.typed.traits.dispatch_uses.push((
+                    source,
+                    implementation.owner,
+                    lifetimes,
+                    arguments,
+                ));
+                Some(true)
+            }
+            Outcome::Proven(_) => Some(true),
+            Outcome::Partial | Outcome::Deferred => Some(false),
+            Outcome::Missing => None,
+        })
+    }
+
+    pub(in crate::names::types::declarations::traits) fn check_closed_projection(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: Application,
+        regions: &mut regions::Proof,
+    ) -> Result<Option<Evidence>> {
+        // This cache belongs to a single proof in a fixed environment.
+        let owns_scope = self.begin_subgoals(checker, source, assumptions, true);
+        // Retain the instantiated header in the declaration's proof scope.
+        // The caller-facing projection result uses the original captures.
+        let open = checker.inspect_traits && goal.has_regions(&checker.typed.types);
+        let result = self.check_declaration_application(
+            checker,
+            source,
+            terms,
+            assumptions,
+            goal,
+            regions,
+            open,
+        );
+        if owns_scope {
+            self.end_subgoals(checker);
+        }
+        result
+    }
+
+    pub(super) fn scoped_selection_key(
+        &self,
+        checker: &Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        key: Application,
+    ) -> bool {
+        let Some(scope) = self
+            .closed_subgoals
+            .as_ref()
+            .and_then(|memo| memo.scope.as_ref())
+        else {
+            return false;
+        };
+        let types = &checker.typed.types;
+        scope.selection_site == Some(source)
+            && scope.assumptions == std::ptr::from_ref(assumptions).addr()
+            && (self.next_witness.is_none() || self.depth != 0)
+            && self
+                .quantified_witnesses
+                .as_ref()
+                .is_none_or(|witnesses| witnesses.depth == 0)
+            && self
+                .implementation_conditions
+                .as_ref()
+                .is_none_or(|work| !work.in_scope())
+            && scope
+                .stable
+                .retains_application(key.subject, key.lifetimes, key.arguments)
+            && key.has_regions(types)
+            && !key.contains_projection(types)
+            && !self.active.contains_key(&key)
+            && checker.closed_trait_inputs_with(key, |ty| !types.has_parameters(ty))
+    }
+
+    pub(super) fn select_scoped(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+        key: Application,
+    ) -> Result<Outcome> {
+        let revision = checker.type_publication_revision();
+        let memo = self.closed_subgoals.as_mut().unwrap();
+        if memo.revision != revision {
+            memo.reset_proofs(revision);
+        }
+        // The same inputs may be checked both with and without a supply of
+        // witnesses. Reuse only within this exact supply and opening mode.
+        let selection = (key, self.next_witness, self.witness_mode);
+        if let Some(selections) = &memo.selections
+            && let Some(proof) = selections.entries.get(&selection)
+        {
+            self.requirements
+                .extend_from_slice(&selections.requirements[proof.requirements.clone()]);
+            self.equalities
+                .extend_from_slice(&selections.equalities[proof.equalities.clone()]);
+            return Ok(Outcome::Proven(proof.evidence));
+        }
+        let effects = (self.requirements.len(), self.equalities.len());
+        let state = self.scoped_selection_state();
+        let result =
+            self.select_key_uncached(checker, source, terms, assumptions, goal, Some(key))?;
+        if let Outcome::Proven(
+            evidence @ Evidence::Implemented {
+                arguments,
+                lifetimes,
+                ..
+            },
+        ) = result
+            && revision == checker.type_publication_revision()
+            && state == self.scoped_selection_state()
+        {
+            let memo = self.closed_subgoals.as_mut().unwrap();
+            let stable = &memo.scope.as_ref().unwrap().stable;
+            let requirements = &self.requirements[effects.0..];
+            // The caller still checks the original obligations. Replays
+            // must not refer to types a candidate may roll back.
+            if stable.retains_application(key.subject, lifetimes, arguments)
+                && requirements.iter().all(|&required| match required {
+                    Predicate::Region(..) => true,
+                    Predicate::Type(ty, _) | Predicate::WellFormed(ty) => stable.retains_type(ty),
+                    _ => false,
+                })
+            {
+                let selections = memo.selections.get_or_insert_with(Box::default);
+                selections.compact_equalities(&mut self.equalities, effects.1);
+                selections.retain(
+                    selection,
+                    evidence,
+                    requirements,
+                    &self.equalities[effects.1..],
+                );
+            }
+        }
+        Ok(result)
+    }
+
+    fn scoped_selection_state(
+        &self,
+    ) -> (
+        Option<NonZeroU32>,
+        WitnessMode,
+        usize,
+        u32,
+        u32,
+        bool,
+        bool,
+        bool,
+    ) {
+        (
+            self.next_witness,
+            self.witness_mode,
+            self.quantified_witnesses
+                .as_ref()
+                .map_or(0, |witnesses| witnesses.origins.len()),
+            self.cycle_hits,
+            self.alias_equalities,
+            self.rejected_negative,
+            self.opaque_assumption,
+            self.callable_lifetime_mismatch,
+        )
+    }
+
+    pub(super) fn check_premise(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+    ) -> Result<Option<bool>> {
+        let status = |outcome| match outcome {
+            Outcome::Missing => None,
+            Outcome::Partial | Outcome::Deferred => Some(false),
+            Outcome::Proven(_) => Some(true),
+        };
+        let Some(memo) = self.closed_subgoals.as_mut() else {
+            return self
+                .select(checker, source, terms, assumptions, goal)
+                .map(status);
+        };
+        let Some(scope) = memo
+            .scope
+            .as_ref()
+            .filter(|scope| scope.assumptions == std::ptr::from_ref(assumptions).addr())
+        else {
+            return self
+                .select(checker, source, terms, assumptions, goal)
+                .map(status);
+        };
+        let discharge_static_regions = scope.discharge_static_regions;
+        let key = goal
+            .resolve(&mut checker.typed.types, terms)
+            .map_err(|failure| checker.error(source, failure.message()))?;
+        let cache_key = key
+            .filter(|key| {
+                // A candidate probe can rewind types allocated during this
+                // query. Only keys that survived every possible rewind qualify.
+                scope
+                    .stable
+                    .retains_application(key.subject, key.lifetimes, key.arguments)
+                    && !self.active.contains_key(key)
+                    && !key.contains_projection(&checker.typed.types)
+            })
+            .filter(|&key| {
+                checker.closed_trait_inputs_with(key, |ty| {
+                    let types = &checker.typed.types;
+                    if discharge_static_regions {
+                        memo.static_type(types, ty)
+                    } else {
+                        !types.has_regions(ty) && !types.has_parameters(ty)
+                    }
+                })
+            })
+            // Probes suppress witnesses. Share a proof only with requests
+            // that use the same allocation policy.
+            .map(|key| {
+                (
+                    key,
+                    goal.assumption_only,
+                    self.next_witness.map(|_| self.witness_mode),
+                )
+            });
+        let revision = checker.type_publication_revision();
+        if let Some(key) = cache_key {
+            let memo = self.closed_subgoals.as_mut().unwrap();
+            // Header and storage demands may publish facts during selection.
+            if memo.revision != revision {
+                memo.reset_proofs(revision);
+            }
+            if memo.proven.contains(&key) {
+                return Ok(Some(true));
+            }
+        }
+        let requirements = self.requirements.len();
+        let effects = (
+            self.equalities.len(),
+            self.next_witness,
+            self.witness_mode,
+            self.cycle_hits,
+        );
+        let outcome = self.select_key(checker, source, terms, assumptions, goal, key)?;
+        if let Some(key) = cache_key
+            && matches!(outcome, Outcome::Proven(_))
+            && revision == checker.type_publication_revision()
+            && effects
+                == (
+                    self.equalities.len(),
+                    self.next_witness,
+                    self.witness_mode,
+                    self.cycle_hits,
+                )
+        {
+            let memo = self.closed_subgoals.as_mut().unwrap();
+            if self.requirements.len() == requirements
+                || discharge_static_regions
+                    && memo.complete_static_requirements(
+                        checker,
+                        source,
+                        &self.requirements[requirements..],
+                    )
+            {
+                self.requirements.truncate(requirements);
+                if memo.proven.len() < 4096 {
+                    memo.proven.insert(key);
+                }
+            }
+        }
+        Ok(status(outcome))
+    }
+}

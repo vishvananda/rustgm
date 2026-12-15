@@ -1,0 +1,437 @@
+use crate::fasthash::HashMap;
+use std::num::NonZeroU32;
+
+use crate::interner::{NameId, Names};
+use crate::lexer::Kind;
+use crate::parser::{FragmentKind, FragmentScratch};
+use crate::source::{Source, Spelling};
+use crate::syntax::{Arena, Relocation};
+
+use super::definition::{Definition, Inst, LiteralToken, RepeatId, Rule, VariableId};
+use super::input::{Input, InputToken};
+use super::{Capture, CaptureId, Parsed, Position, Result, error};
+
+#[derive(Clone, Copy)]
+pub(crate) enum Event {
+    Enter(RepeatId),
+    Leave,
+    Capture(VariableId, CaptureId),
+}
+
+#[derive(Clone, Copy)]
+struct Trace {
+    previous: Option<NonZeroU32>,
+    event: Event,
+}
+
+#[derive(Clone, Copy)]
+struct State {
+    pc: u32,
+    trace: Option<NonZeroU32>,
+}
+
+impl State {
+    fn at(self, pc: u32) -> Self {
+        Self { pc, ..self }
+    }
+    fn next(self) -> Self {
+        self.at(self.pc + 1)
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct Visit {
+    generation: u32,
+    count: u8,
+}
+
+#[derive(Default)]
+pub(crate) struct Scratch {
+    visit: Vec<Visit>,
+    pending: Vec<State>,
+    next: Vec<State>,
+    trace: Vec<Trace>,
+    memo: HashMap<(Position, FragmentKind), CaptureId>,
+    generation: u32,
+    fragments: FragmentScratch,
+}
+
+pub(crate) struct Matched {
+    pub(crate) rule: usize,
+    pub(crate) captures: Vec<Capture>,
+    parsed: Option<Box<ParsedCaptures>>,
+    pub(crate) events: Vec<Event>,
+    pub(crate) parser_calls: u32,
+}
+
+#[derive(Default)]
+struct ParsedCaptures {
+    fragments: Vec<Parsed>,
+    arena: Arena,
+    images: Vec<super::input::SpellingImage>,
+}
+
+impl Matched {
+    pub(crate) fn fragment_tokens<'a>(
+        &'a self,
+        capture: CaptureId,
+        input: &'a Input,
+        relocation: Relocation,
+    ) -> super::FragmentTokens<'a> {
+        let capture = &self.captures[capture as usize];
+        let parsed = self.parsed.as_ref().unwrap();
+        let entry = &parsed.fragments[capture.parsed.unwrap().get() as usize - 1];
+        let image = entry.image.map(|id| &parsed.images[id.get() as usize - 1]);
+        input.fragment_tokens(capture.start, capture.end, image, relocation)
+    }
+
+    pub(crate) fn retained(
+        &self,
+        capture: CaptureId,
+    ) -> Option<(&crate::parser::ParsedFragment, &Arena)> {
+        let id = self.captures[capture as usize].parsed?;
+        if id.get() == Capture::FORWARDED {
+            return None;
+        }
+        let parsed = self.parsed.as_ref().unwrap();
+        let entry = &parsed.fragments[id.get() as usize - 1];
+        Some((&entry.syntax, &parsed.arena))
+    }
+    pub(crate) fn syntax<'a>(
+        &'a self,
+        capture: CaptureId,
+        source: &'a Source,
+    ) -> Option<(&'a crate::parser::ParsedFragment, &'a Arena, Spelling<'a>)> {
+        let id = self.captures[capture as usize].parsed?;
+        if id.get() == Capture::FORWARDED {
+            return None;
+        }
+        let parsed = self.parsed.as_ref().unwrap();
+        let entry = &parsed.fragments[id.get() as usize - 1];
+        let spelling = entry.image.map_or(Spelling::Physical(source), |image| {
+            parsed.images[image.get() as usize - 1].view(source)
+        });
+        Some((&entry.syntax, &parsed.arena, spelling))
+    }
+}
+
+pub(crate) fn match_rules(
+    source: &Source,
+    definition_source: &Source,
+    definition: &Definition,
+    input: &Input,
+    names: &mut Names,
+    scratch: &mut Scratch,
+    opaque: Option<&dyn crate::parser::OpaqueFragments>,
+) -> Result<Matched> {
+    // Clearing an occupied table scans its capacity. Bound reusable storage
+    // by this invocation so a large call cannot slow all following small ones.
+    if scratch.memo.capacity() > input.tokens.len().max(64).saturating_mul(4) {
+        scratch.memo = HashMap::default();
+    } else {
+        scratch.memo.clear();
+    }
+    let mut engine = Matcher {
+        source,
+        definition_source,
+        definition,
+        input,
+        names,
+        scratch,
+        opaque,
+        work: 1_000_000 + 128 * (input.tokens.len() as u64),
+        captures: Vec::new(),
+        parsed: None,
+        parser_calls: 0,
+    };
+    for (index, rule) in definition.rules.iter().enumerate() {
+        if let Some(winner) = engine.rule(rule)? {
+            let mut events = Vec::new();
+            let mut trace = winner.trace;
+            while let Some(id) = trace {
+                let record = engine.scratch.trace[id.get() as usize - 1];
+                events.push(record.event);
+                trace = record.previous;
+            }
+            events.reverse();
+            return Ok(Matched {
+                rule: index,
+                captures: engine.captures,
+                parsed: engine.parsed,
+                events,
+                parser_calls: engine.parser_calls,
+            });
+        }
+    }
+    let offset = input.tokens.first().map_or(0, |token| token.origin.start);
+    Err(error(offset, "no macro rule matches this invocation"))
+}
+
+struct Matcher<'a> {
+    source: &'a Source,
+    definition_source: &'a Source,
+    definition: &'a Definition,
+    input: &'a Input,
+    names: &'a mut Names,
+    scratch: &'a mut Scratch,
+    opaque: Option<&'a dyn crate::parser::OpaqueFragments>,
+    work: u64,
+    captures: Vec<Capture>,
+    parsed: Option<Box<ParsedCaptures>>,
+    parser_calls: u32,
+}
+
+impl Matcher<'_> {
+    fn charge(&mut self, position: Position, amount: u64) -> Result<()> {
+        self.work = self.work.checked_sub(amount).ok_or_else(|| {
+            error(
+                self.input.offset(position),
+                "macro matcher work limit exceeded",
+            )
+        })?;
+        Ok(())
+    }
+
+    fn rule(&mut self, rule: &Rule) -> Result<Option<State>> {
+        self.scratch.pending.clear();
+        self.scratch.next.clear();
+        self.scratch.trace.clear();
+        self.scratch.pending.push(State {
+            pc: rule.start,
+            trace: None,
+        });
+        let mut position = Position::new(0);
+        loop {
+            let scratch = &mut *self.scratch;
+            scratch.generation = scratch.generation.wrapping_add(1);
+            if scratch.generation == 0 {
+                scratch.visit.fill(Visit::default());
+                scratch.generation = 1;
+            }
+            let token = self.input.token(position);
+            let mut token_name = None;
+            let mut fragment = None;
+            let mut accepted = None;
+            while let Some(state) = self.scratch.pending.pop() {
+                self.charge(position, 1)?;
+                if !self.visit(state.pc - rule.start) {
+                    continue;
+                }
+                match self.definition.matcher[state.pc as usize] {
+                    Inst::Crate => {
+                        if token.is_some_and(|token| token.kind == Kind::CrateRoot) {
+                            self.scratch.next.push(state.next());
+                        }
+                    }
+                    Inst::Accept if token.is_none() => {
+                        if accepted.replace(state).is_some() {
+                            return Err(self.ambiguity(position));
+                        }
+                    }
+                    Inst::Accept => {}
+                    Inst::Token(literal) => {
+                        if self.literal_matches(position, literal) {
+                            self.scratch.next.push(state.next());
+                        }
+                    }
+                    Inst::Name(kind, name) => {
+                        if self.name_matches(position, token, &mut token_name, kind, name) {
+                            self.scratch.next.push(state.next());
+                        }
+                    }
+                    Inst::Skip(target) => {
+                        self.scratch.pending.push(state.at(target));
+                        self.scratch.pending.push(state.next());
+                    }
+                    Inst::Enter(id) => self.record_pending(state.next(), Event::Enter(id)),
+                    Inst::Leave => self.record_pending(state.next(), Event::Leave),
+                    Inst::RepeatName { start, kind, name } => {
+                        if self.name_matches(position, token, &mut token_name, kind, name) {
+                            self.scratch.next.push(state.at(start));
+                        }
+                        self.scratch.pending.push(state.next());
+                    }
+                    Inst::Repeat { start, separator } => {
+                        if let Some(separator) = separator {
+                            if self.literal_matches(position, separator) {
+                                self.scratch.next.push(state.at(start));
+                            }
+                        } else {
+                            self.scratch.pending.push(state.at(start));
+                        }
+                        self.scratch.pending.push(state.next());
+                    }
+                    Inst::Capture(id) => {
+                        let kind = self.definition.variables[id as usize].kind;
+                        if token.is_some_and(|token| {
+                            !token.is_close()
+                                && token.opaque().map_or_else(
+                                    || {
+                                        kind.can_begin(
+                                            token.kind,
+                                            self.input.spelling(self.source, position),
+                                            self.source.token_edition(
+                                                token.lexed(position.byte).token.span.start,
+                                            ),
+                                        )
+                                    },
+                                    |id| kind.accepts_opaque(FragmentKind::opaque_kind(id)),
+                                )
+                        }) && fragment.replace((state, id, kind)).is_some()
+                        {
+                            return Err(self.ambiguity(position));
+                        }
+                    }
+                }
+            }
+            if let Some((state, variable, kind)) = fragment {
+                if !self.scratch.next.is_empty() {
+                    return Err(self.ambiguity(position));
+                }
+                let (end, id) = self.capture(position, kind)?;
+                self.record_pending(state.next(), Event::Capture(variable, id));
+                position = end;
+            } else if self.scratch.next.is_empty() {
+                return Ok(accepted);
+            } else {
+                std::mem::swap(&mut self.scratch.pending, &mut self.scratch.next);
+                position = Position::new(position.index + 1);
+            }
+        }
+    }
+
+    fn visit(&mut self, pc: u32) -> bool {
+        let scratch = &mut *self.scratch;
+        let pc = pc as usize;
+        if pc >= scratch.visit.len() {
+            scratch.visit.resize(pc + 1, Visit::default());
+        }
+        let entry = &mut scratch.visit[pc];
+        if entry.generation != scratch.generation {
+            *entry = Visit {
+                generation: scratch.generation,
+                count: 1,
+            };
+            true
+        } else if entry.count == 1 {
+            // Retain two histories since a shared suffix can reveal ambiguity.
+            entry.count = 2;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn ambiguity(&self, position: Position) -> crate::source::Diagnostic {
+        error(
+            self.input.offset(position),
+            "local ambiguity in macro matcher",
+        )
+    }
+
+    fn name_matches(
+        &mut self,
+        position: Position,
+        token: Option<InputToken>,
+        cached: &mut Option<Option<NameId>>,
+        kind: Kind,
+        name: NameId,
+    ) -> bool {
+        token.is_some_and(|token| token.kind == kind)
+            && *cached.get_or_insert_with(|| {
+                self.names
+                    .find_spelling(self.input.spelling(self.source, position))
+            }) == Some(name)
+    }
+
+    fn literal_matches(&self, position: Position, literal: LiteralToken) -> bool {
+        self.input
+            .token(position)
+            .is_some_and(|token| token.kind == literal.kind)
+            && self.input.matches(
+                self.source,
+                position,
+                self.definition_source.spelling(literal.span),
+            )
+    }
+
+    fn record_pending(&mut self, state: State, event: Event) {
+        self.scratch.trace.push(Trace {
+            previous: state.trace,
+            event,
+        });
+        self.scratch.pending.push(State {
+            trace: NonZeroU32::new(self.scratch.trace.len() as u32),
+            ..state
+        });
+    }
+
+    fn composite_opaque(&self, start: Position, kind: FragmentKind) -> bool {
+        let next = self.input.next_tree(start);
+        if self.input.token(next).is_none() {
+            return false;
+        }
+        let spelling = self.input.spelling(self.source, next);
+        match kind {
+            FragmentKind::Expr | FragmentKind::Expr2021 => {
+                matches!(spelling, "as" | "?" | "." | "(" | "[" | ".." | "..=")
+                    || crate::syntax::BinaryOp::parse(spelling).is_some()
+            }
+            FragmentKind::Pat => matches!(spelling, "|" | ".." | "..="),
+            FragmentKind::PatParam => matches!(spelling, ".." | "..="),
+            _ => false,
+        }
+    }
+
+    fn capture(&mut self, start: Position, kind: FragmentKind) -> Result<(Position, CaptureId)> {
+        let key = (start, kind);
+        let memoize = self.definition.rules.len() > 1;
+        if memoize && let Some(&id) = self.scratch.memo.get(&key) {
+            return Ok((self.captures[id as usize].end, id));
+        }
+        let forwarded = self
+            .input
+            .token(start)
+            .and_then(InputToken::opaque)
+            .is_some();
+        let composite = forwarded && !kind.transparent() && self.composite_opaque(start, kind);
+        let (end, parsed) = if forwarded && !kind.transparent() && !composite {
+            (
+                self.input.next_tree(start),
+                NonZeroU32::new(Capture::FORWARDED),
+            )
+        } else if kind.transparent() {
+            (self.input.next_tree(start), None)
+        } else {
+            self.parser_calls += 1;
+            let parsed = self.parsed.get_or_insert_with(Box::default);
+            let (end, syntax, image) = self.input.parse(
+                self.source,
+                start,
+                kind,
+                &mut parsed.arena,
+                &mut self.scratch.fragments,
+                self.opaque,
+            )?;
+            let image = image.map(|image| {
+                parsed.images.push(image);
+                NonZeroU32::new(parsed.images.len() as u32).unwrap()
+            });
+            parsed.fragments.push(Parsed { syntax, image });
+            let id = NonZeroU32::new(parsed.fragments.len() as u32);
+            self.charge(start, u64::from(end.index - start.index))?;
+            (end, id)
+        };
+        let id = self.captures.len() as CaptureId;
+        self.captures.push(Capture {
+            kind,
+            start,
+            end,
+            parsed,
+        });
+        if memoize {
+            self.scratch.memo.insert(key, id);
+        }
+        Ok((end, id))
+    }
+}

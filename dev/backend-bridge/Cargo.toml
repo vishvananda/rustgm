@@ -16,8 +16,7 @@ build = "build.rs"
 [lib]
 path = "src/lib.rs"
 
-# The `rustgm` command line with `--emit-object`: the object is compiled in
-# process, and a form the bridge does not state takes the text path visibly.
+# Exercise the reference compiler with the bridge package built in the graph.
 [[bin]]
 name = "rustgm-inprocess"
 path = "bin/inprocess.rs"

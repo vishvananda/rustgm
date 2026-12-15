@@ -1,0 +1,878 @@
+use crate::fasthash::{HashMap, HashSet};
+use std::num::NonZeroU32;
+
+use super::places::{Places, Root, Step, offset};
+use super::points::Points;
+use super::*;
+use crate::names::types::store::Region;
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) struct Location {
+    pub(super) block: BlockId,
+    pub(super) point: u32,
+}
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) struct ReachingDefinition {
+    pub(super) local: LocalId,
+    pub(super) read: Location,
+    pub(super) definition: Location,
+}
+
+#[derive(Clone, Copy)]
+enum Definition {
+    Live,
+    Store(Place, ValueId),
+    View(Place, bool),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(super) enum Visit {
+    Unknown,
+    Current,
+    Previous,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) struct Candidate {
+    pub(super) visit: Visit,
+    pub(super) path: PathId,
+    parents: u32,
+    definition: Option<NonZeroU32>,
+}
+
+impl Candidate {
+    pub(super) fn direct(path: PathId) -> Self {
+        Self {
+            path,
+            visit: Visit::Unknown,
+            parents: 0,
+            definition: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Parent {
+    loan: u32,
+    previous: u32,
+}
+
+struct SharedBorrow {
+    value: ValueId,
+    path: PathId,
+    suffix: usize,
+    previous: u32,
+}
+
+#[derive(Default)]
+pub(super) struct Provenance {
+    definitions: Vec<(LocalId, Location, Definition)>,
+    offsets: Vec<u32>,
+    values: Vec<Option<Location>>,
+    sources: Vec<(u32, u32)>,
+    by_root: Vec<(Root, u32)>,
+    candidates: Vec<Candidate>,
+    parents: Vec<Parent>,
+    parent_ids: HashMap<(u32, u32), u32>,
+    reaching: Vec<ReachingDefinition>,
+    reaching_ids: HashMap<ReachingDefinition, NonZeroU32>,
+    work: Vec<Query>,
+    predecessors: Vec<Location>,
+    seen: Vec<u32>,
+    epoch: u32,
+    steps: Vec<Step>,
+    aliases: Vec<PathId>,
+    visited_values: HashSet<Query>,
+    shared_borrows: Vec<SharedBorrow>,
+}
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct Query {
+    cursor: Cursor,
+    suffix: Vec<Step>,
+    fields: Vec<Step>,
+    fallback: PathId,
+    opaque: Option<(PathId, Visit)>,
+    parents: u32,
+    definition: Option<NonZeroU32>,
+    read_line: Option<BlockId>,
+    shared_borrow: u32,
+}
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum Cursor {
+    Address(PathId, Location),
+    Load(PathId, Location),
+    Value(ValueId),
+    External,
+}
+
+impl Provenance {
+    pub(super) fn build(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        places: &mut Places,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        self.index(cx, points, budget)?;
+        self.candidates.clear();
+        self.by_root.clear();
+        self.sources.clear();
+        self.sources.resize(places.loans.len(), (0, 0));
+        let mut output = Vec::new();
+        for id in 0..places.loans.len() {
+            let loan = places.loans[id];
+            let Some(location) = self.values[loan.value.index()] else {
+                continue;
+            };
+            self.resolve(cx, points, places, loan.path, location, budget, &mut output)?;
+            let start = self.candidates.len() as u32;
+            self.candidates.extend(output.iter().copied());
+            self.by_root
+                .extend(output.iter().map(|c| (places[c.path].root, id as u32)));
+            if let Some(path) = places.capture_path(id as u32) {
+                self.by_root.push((places[path].root, id as u32));
+            }
+            self.sources[id] = (start, self.candidates.len() as u32);
+        }
+        self.by_root.sort_unstable();
+        self.by_root.dedup();
+        Ok(())
+    }
+
+    pub(super) fn index(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        self.definitions.clear();
+        self.values.clear();
+        self.values.resize(cx.body.values.indices().len(), None);
+        self.seen.clear();
+        self.seen.resize(cx.blocks().len(), 0);
+        self.epoch = 0;
+        self.parents.clear();
+        self.parent_ids.clear();
+        self.reaching.clear();
+        self.reaching_ids.clear();
+        for &block in &points.order {
+            let start = points.block(block).start;
+            for (offset, statement) in cx
+                .model
+                .statements(&cx.blocks()[block.index()])
+                .iter()
+                .enumerate()
+            {
+                budget.charge(1)?;
+                let location = Location {
+                    block,
+                    point: start + offset as u32,
+                };
+                let (local, definition) = match statement.kind {
+                    Instruction::Eval(id) => {
+                        self.values[id.index()] = Some(location);
+                        continue;
+                    }
+                    Instruction::Live(local) | Instruction::Dead(local) => {
+                        (local, Definition::Live)
+                    }
+                    Instruction::Store(place, id) => {
+                        let Some(Place::Local(local)) = cx.model.place_root(cx.body, place) else {
+                            continue;
+                        };
+                        (local, Definition::Store(place, id))
+                    }
+                    Instruction::BindView(local, place) => {
+                        let LocalRole::GuardView(view) =
+                            cx.model.locals(cx.body)[local.index()].role
+                        else {
+                            unreachable!()
+                        };
+                        (
+                            local,
+                            Definition::View(place, cx.model.guard_views[view as usize].by_ref),
+                        )
+                    }
+                    _ => continue,
+                };
+                let ty = cx.model.locals(cx.body)[local.index()].ty;
+                if cx.types.has_regions(ty) {
+                    self.definitions.push((local, location, definition));
+                }
+            }
+        }
+        self.definitions
+            .sort_unstable_by_key(|&(local, location, _)| {
+                (local.index(), location.block.index(), location.point)
+            });
+        self.offsets.clear();
+        self.offsets.resize(cx.model.locals(cx.body).len() + 1, 0);
+        for &(local, _, _) in &self.definitions {
+            self.offsets[local.index() + 1] += 1;
+        }
+        for index in 1..self.offsets.len() {
+            self.offsets[index] += self.offsets[index - 1];
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn in_root(&self, root: Root) -> impl Iterator<Item = u32> + '_ {
+        let start = self.by_root.partition_point(|&(other, _)| other < root);
+        self.by_root[start..]
+            .iter()
+            .take_while(move |&&(other, _)| other == root)
+            .map(|&(_, id)| id)
+    }
+
+    pub(super) fn root_loans(&self, root: Root, first: u32, last: u32) -> &[(Root, u32)] {
+        let start = self.by_root.partition_point(|&entry| entry < (root, first));
+        let entries = &self.by_root[start..];
+        let end = entries.partition_point(|&entry| entry <= (root, last));
+        &entries[..end]
+    }
+
+    pub(super) fn expired(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        value: ValueId,
+        location: Location,
+        budget: &mut Budget,
+    ) -> Check<bool> {
+        let Some(&TemporaryEnd {
+            block: end_block,
+            statement: end_statement,
+            ..
+        }) = cx.model.temporary_ends.get(&value)
+        else {
+            return Ok(false);
+        };
+        let end = points.block(end_block).start + end_statement
+            - cx.blocks()[end_block.index()].statements.start;
+        let Some(definition) = self.values[value.index()] else {
+            return Ok(false);
+        };
+        if definition.block == location.block && definition.point < location.point {
+            return Ok(end_block == location.block
+                && definition.point < end
+                && end <= location.point);
+        }
+        self.epoch += 1;
+        let epoch = self.epoch;
+        self.predecessors.clear();
+        self.predecessors.push(location);
+        while let Some(Location { block, point }) = self.predecessors.pop() {
+            budget.charge(1)?;
+            let has_definition = block == definition.block && definition.point < point;
+            if block == end_block && end <= point && (!has_definition || definition.point < end) {
+                return Ok(true);
+            }
+            if has_definition {
+                continue;
+            }
+            for (point, block) in points.before(points.block(block).start, block) {
+                if self.seen[block.index()] != epoch {
+                    self.seen[block.index()] = epoch;
+                    self.predecessors.push(Location { block, point });
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    pub(super) fn loan(&self, id: u32) -> &[Candidate] {
+        let (start, end) = self.sources[id as usize];
+        &self.candidates[start as usize..end as usize]
+    }
+
+    pub(super) fn generation(&self, loan: &places::Loan) -> Option<Location> {
+        self.values[loan.value.index()]
+    }
+
+    pub(super) fn candidate_definition(&self, candidate: Candidate) -> Option<ReachingDefinition> {
+        candidate
+            .definition
+            .map(|id| self.reaching[id.get() as usize - 1])
+    }
+
+    pub(super) fn last_definition(&self, local: LocalId, at: Location) -> Option<Location> {
+        let (defs, index) = Self::local_definitions(&self.definitions, &self.offsets, local, at);
+        defs[..index]
+            .iter()
+            .rev()
+            .take_while(|(_, def, _)| def.block == at.block)
+            .find_map(|&(_, location, definition)| match definition {
+                Definition::Store(Place::Local(_), _) | Definition::Live | Definition::View(..) => {
+                    Some(location)
+                }
+                _ => None,
+            })
+    }
+
+    fn local_definitions<'a>(
+        definitions: &'a [(LocalId, Location, Definition)],
+        offsets: &[u32],
+        local: LocalId,
+        at: Location,
+    ) -> (&'a [(LocalId, Location, Definition)], usize) {
+        let range = offsets[local.index()] as usize..offsets[local.index() + 1] as usize;
+        let defs = &definitions[range];
+        let index = defs.partition_point(|&(_, def, _)| {
+            (def.block.index(), def.point) < (at.block.index(), at.point)
+        });
+        (defs, index)
+    }
+
+    pub(super) fn value_source(
+        &self,
+        cx: &Context<'_>,
+        points: &Points,
+        value: ValueId,
+    ) -> Option<NodeId> {
+        let location = self.values[value.index()]?;
+        let index = location.point - points.block(location.block).start;
+        Some(cx.model.statements(&cx.blocks()[location.block.index()])[index as usize].source)
+    }
+
+    pub(super) fn ancestors(&self, candidate: Candidate) -> impl Iterator<Item = u32> + '_ {
+        let mut parents = candidate.parents;
+        std::iter::from_fn(move || {
+            let index = parents.checked_sub(1)?;
+            let parent = self.parents[index as usize];
+            parents = parent.previous;
+            Some(parent.loan)
+        })
+    }
+
+    pub(super) fn permits(
+        &self,
+        candidate: Candidate,
+        loan: u32,
+        budget: &mut Budget,
+    ) -> Check<bool> {
+        for parent in self.ancestors(candidate) {
+            budget.charge(1)?;
+            if parent == loan {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn parent(&mut self, loan: u32, previous: u32) -> u32 {
+        *self.parent_ids.entry((loan, previous)).or_insert_with(|| {
+            self.parents.push(Parent { loan, previous });
+            self.parents.len() as u32
+        })
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn resolve(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        places: &mut Places,
+        path: PathId,
+        location: Location,
+        budget: &mut Budget,
+        output: &mut Vec<Candidate>,
+    ) -> Check<()> {
+        self.resolve_from(cx, points, places, path, None, location, budget, output)
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn resolve_from(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        places: &mut Places,
+        path: PathId,
+        reference: Option<ValueId>,
+        location: Location,
+        budget: &mut Budget,
+        output: &mut Vec<Candidate>,
+    ) -> Check<()> {
+        output.clear();
+        self.work.clear();
+        self.visited_values.clear();
+        self.shared_borrows.clear();
+        self.work.push(Query {
+            cursor: reference.map_or(Cursor::Address(path, location), Cursor::Value),
+            suffix: Vec::new(),
+            fields: Vec::new(),
+            fallback: path,
+            opaque: None,
+            parents: 0,
+            definition: None,
+            read_line: Some(points.straight_line_head(location.block)),
+            shared_borrow: 0,
+        });
+        while let Some(mut query) = self.work.pop() {
+            budget.charge(1)?;
+            match query.cursor {
+                Cursor::Address(path, location) => {
+                    if places.has_guard_origins(cx, path) {
+                        places.expand_guard_origins(cx, path, budget, &mut self.aliases)?;
+                        for &origin in self.aliases.iter().rev() {
+                            budget.charge(query.suffix.len() + query.fields.len())?;
+                            let mut next = query.clone();
+                            next.cursor = Cursor::Address(origin, location);
+                            self.work.push(next);
+                        }
+                    } else if places[path].dereference {
+                        let (pointer, deref) =
+                            split_address(places, path, &mut query.suffix, budget)?;
+                        query.fallback = deref;
+                        query.cursor = Cursor::Load(pointer, location);
+                        self.work.push(query);
+                    } else {
+                        output.push(resolve_suffix(places, path, query));
+                    }
+                }
+                Cursor::Load(path, location) if !places[path].dereference => {
+                    match places[path].root {
+                        Root::Local(local) => {
+                            let binding = &cx.model.locals(cx.body)[local.index()];
+                            if matches!(binding.role, LocalRole::Parameter(_)) && !binding.mutable {
+                                // A caller value in an immutable parameter slot has
+                                // no other reaching definition.
+                                output.push(fallback(places, query));
+                            } else {
+                                extend_fields(places, path, &mut query.fields, budget)?;
+                                let track = query.fields.is_empty()
+                                    && matches!(
+                                        cx.types.get(binding.ty),
+                                        Shape::Reference(true, ..)
+                                    );
+                                self.load(points, places, query, local, location, track, budget)?;
+                            }
+                        }
+                        Root::Value(value) => {
+                            extend_fields(places, path, &mut query.fields, budget)?;
+                            query.cursor = Cursor::Value(value);
+                            self.work.push(query);
+                        }
+                        Root::Static(_) => output.push(fallback(places, query)),
+                    }
+                }
+                Cursor::Value(value) => {
+                    budget.charge(query.suffix.len() + query.fields.len())?;
+                    // A traversal history changes neither the value nor the
+                    // permissions already established for this query.
+                    let key = Query {
+                        shared_borrow: 0,
+                        ..query.clone()
+                    };
+                    if self.visited_values.insert(key) {
+                        self.value(cx, points, places, (value, location), query, output, budget)?;
+                    }
+                }
+                Cursor::Load(..) | Cursor::External => output.push(fallback(places, query)),
+            }
+        }
+        output.sort_unstable();
+        output.dedup();
+        Ok(())
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn load(
+        &mut self,
+        points: &Points,
+        places: &mut Places,
+        query: Query,
+        local: LocalId,
+        location: Location,
+        track: bool,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        let track = track
+            && query.definition.is_none()
+            && query.read_line == Some(points.straight_line_head(location.block))
+            && self.offsets[local.index() + 1] - self.offsets[local.index()] > 1;
+        let read = location;
+        self.epoch += 1;
+        let epoch = self.epoch;
+        self.predecessors.clear();
+        self.predecessors.push(location);
+        while let Some(location) = self.predecessors.pop() {
+            budget.charge(1)?;
+            let block = location.block;
+            let (defs, index) =
+                Self::local_definitions(&self.definitions, &self.offsets, local, location);
+            let mut found = false;
+            for &(_, at, definition) in defs[..index].iter().rev() {
+                if at.block != block {
+                    break;
+                }
+                budget.charge(1)?;
+                let mut next = query.clone();
+                if points.straight_line_order(at, read) != Some(std::cmp::Ordering::Less) {
+                    next.read_line = None;
+                }
+                budget.charge(next.fields.len() + next.suffix.len())?;
+                match definition {
+                    Definition::Store(place, value) => {
+                        self.steps.clear();
+                        let stored = places.intern(place);
+                        extend_fields(places, stored, &mut self.steps, budget)?;
+                        if !next.fields.ends_with(&self.steps) {
+                            continue;
+                        }
+                        next.fields.truncate(next.fields.len() - self.steps.len());
+                        next.cursor = Cursor::Value(value);
+                    }
+                    Definition::View(place, true) => {
+                        next.cursor = Cursor::Address(places.intern(place), at);
+                    }
+                    Definition::View(place, false) => {
+                        next.cursor = Cursor::Load(places.intern(place), at);
+                    }
+                    Definition::Live => {
+                        // The parameter value or the caller's memory is an
+                        // external base. Retain the original pointer recipe
+                        // without following a fallback into another value.
+                        next.cursor = Cursor::External;
+                    }
+                }
+                // A definition earlier on the same straight-line path is
+                // unique. Keep the selected definition at a control-flow join.
+                if track && points.straight_line_order(at, read) != Some(std::cmp::Ordering::Less) {
+                    let condition = ReachingDefinition {
+                        local,
+                        read,
+                        definition: at,
+                    };
+                    let id = *self.reaching_ids.entry(condition).or_insert_with(|| {
+                        self.reaching.push(condition);
+                        NonZeroU32::new(self.reaching.len() as u32).unwrap()
+                    });
+                    next.definition = Some(id);
+                }
+                self.work.push(next);
+                found = true;
+                break;
+            }
+            if !found {
+                let start = points.block(block).start;
+                for (point, predecessor) in points.before(start, block) {
+                    if self.seen[predecessor.index()] != epoch {
+                        self.seen[predecessor.index()] = epoch;
+                        let position = Location {
+                            block: predecessor,
+                            point,
+                        };
+                        self.predecessors.push(position);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn value(
+        &mut self,
+        cx: &Context<'_>,
+        points: &Points,
+        places: &mut Places,
+        (value, origin): (ValueId, Location),
+        mut query: Query,
+        output: &mut Vec<Candidate>,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        let Some(location) = self.values[value.index()] else {
+            output.push(fallback(places, query));
+            return Ok(());
+        };
+        if query.read_line != Some(points.straight_line_head(location.block)) {
+            query.read_line = None;
+        }
+        match cx.value(value).kind {
+            Rvalue::Borrow(place, borrow) if query.fields.is_empty() => {
+                let path = places.intern(place);
+                let mut generated = places.generated(value).peekable();
+                if places.has_guard_origins(cx, path) {
+                    let mut aliases = std::mem::take(&mut self.aliases);
+                    places.expand_guard_origins(cx, path, budget, &mut aliases)?;
+                    for &origin in &aliases {
+                        let loan =
+                            generated.next_if(|&loan| places.loans[loan as usize].path == origin);
+                        budget.charge(query.suffix.len())?;
+                        self.borrow_path(
+                            places,
+                            query.clone(),
+                            origin,
+                            location,
+                            loan,
+                            (value, borrow),
+                            output,
+                            budget,
+                        )?;
+                    }
+                    self.aliases = aliases;
+                } else {
+                    self.borrow_path(
+                        places,
+                        query,
+                        path,
+                        location,
+                        generated.next(),
+                        (value, borrow),
+                        output,
+                        budget,
+                    )?;
+                }
+                return Ok(());
+            }
+            Rvalue::Constrain(input) => query.cursor = Cursor::Value(input),
+            Rvalue::Read(place, _) => query.cursor = Cursor::Load(places.intern(place), location),
+            Rvalue::Aggregate(index) if !query.fields.is_empty() => {
+                let field = match query.fields.pop().unwrap() {
+                    Step::Tuple(field) | Step::Field(field) | Step::UnionField(field) => field,
+                    Step::Index(index) => u32::try_from(offset(index)).unwrap_or(u32::MAX),
+                    _ => u32::MAX,
+                };
+                let fields = &cx.model.aggregates[index as usize].fields;
+                let range = fields.start as usize..fields.end as usize;
+                let Some((_, input)) = cx.model.fields[range]
+                    .iter()
+                    .find(|&&(key, _)| key == field)
+                else {
+                    output.push(fallback(places, query));
+                    return Ok(());
+                };
+                query.cursor = Cursor::Value(*input);
+            }
+            Rvalue::Repeat(input)
+                if matches!(query.fields.last(), Some(Step::Index(_) | Step::Dynamic(_))) =>
+            {
+                query.fields.pop();
+                query.cursor = Cursor::Value(input);
+            }
+            Rvalue::Call { args, .. } => {
+                let Some((result, mutable)) = returned_reference(cx, value, &query.fields, budget)?
+                else {
+                    output.push(fallback(places, query));
+                    return Ok(());
+                };
+                let mut from_argument = false;
+                for &arg in cx.arguments(args) {
+                    budget.charge(1)?;
+                    if matches!(cx.types.get(cx.value(arg).ty), Shape::Reference(_, region, _) if region == result)
+                    {
+                        if !query.fields.is_empty() {
+                            // Fields returned by an opaque call can be
+                            // disjoint. Follow the argument for permissions
+                            // while keeping the field's address identity.
+                            if query.opaque.is_none() {
+                                let result = places.opaque_result(value);
+                                let field = suffix_path(places, result, &query.fields);
+                                let referent = places.project(field, Step::Deref(mutable));
+                                // A mutable result read after its call on the
+                                // same straight path is from this visit unless
+                                // its definition came from before that path.
+                                let visit = if mutable
+                                    && points.straight_line_order(location, origin)
+                                        == Some(std::cmp::Ordering::Less)
+                                {
+                                    if query.read_line.is_some() {
+                                        Visit::Current
+                                    } else {
+                                        Visit::Previous
+                                    }
+                                } else {
+                                    Visit::Unknown
+                                };
+                                query.opaque =
+                                    Some((suffix_path(places, referent, &query.suffix), visit));
+                            }
+                            query.fields.clear();
+                            query.suffix.clear();
+                        }
+                        from_argument = true;
+                        let mut next = query.clone();
+                        next.cursor = Cursor::Value(arg);
+                        self.work.push(next);
+                    }
+                }
+                if !from_argument {
+                    output.push(fallback(places, query));
+                }
+                return Ok(());
+            }
+            _ => {
+                output.push(fallback(places, query));
+                return Ok(());
+            }
+        }
+        self.work.push(query);
+        Ok(())
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn borrow_path(
+        &mut self,
+        places: &mut Places,
+        mut query: Query,
+        path: PathId,
+        location: Location,
+        loan: Option<u32>,
+        (value, borrow): (ValueId, BorrowKind),
+        output: &mut Vec<Candidate>,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        if let Some(loan) = loan {
+            if self.permits(
+                Candidate {
+                    path,
+                    visit: Visit::Unknown,
+                    parents: query.parents,
+                    definition: query.definition,
+                },
+                loan,
+                budget,
+            )? {
+                return Ok(());
+            }
+            query.parents = self.parent(loan, query.parents);
+        } else if places[path].shared && !places[path].raw && !borrow.mutable() {
+            self.follow_shared_borrow(&mut query, path, value, budget)?;
+        }
+        if places[path].raw {
+            // A raw access creates a reference independently of other
+            // accesses through the pointer. Track safe reborrows from
+            // that reference using the reference value's identity.
+            let root = places.intern(Place::Temporary(value));
+            let referent = places.project(root, Step::Deref(borrow.mutable()));
+            output.push(resolve_suffix(places, referent, query));
+        } else {
+            query.cursor = Cursor::Address(path, location);
+            self.work.push(query);
+        }
+        Ok(())
+    }
+
+    fn follow_shared_borrow(
+        &mut self,
+        query: &mut Query,
+        path: PathId,
+        value: ValueId,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        let mut previous = query.shared_borrow;
+        while let Some(index) = previous.checked_sub(1) {
+            budget.charge(1)?;
+            let borrow = &self.shared_borrows[index as usize];
+            if borrow.value == value && borrow.path == path {
+                if query.suffix.len() > borrow.suffix {
+                    // Repeated iterations can reach arbitrarily deep into
+                    // this frozen referent. Its enclosing place covers them
+                    // with the same loan permissions.
+                    query.suffix.clear();
+                }
+                return Ok(());
+            }
+            previous = borrow.previous;
+        }
+        self.shared_borrows.push(SharedBorrow {
+            value,
+            path,
+            suffix: query.suffix.len(),
+            previous: query.shared_borrow,
+        });
+        query.shared_borrow = self.shared_borrows.len() as u32;
+        Ok(())
+    }
+}
+
+fn returned_reference(
+    cx: &Context<'_>,
+    value: ValueId,
+    fields: &[Step],
+    budget: &mut Budget,
+) -> Check<Option<(Region, bool)>> {
+    let mut ty = cx.value(value).ty;
+    for &field in fields.iter().rev() {
+        budget.charge(1)?;
+        ty = match (cx.types.get(ty), field) {
+            (Shape::Tuple(fields), Step::Tuple(index)) => {
+                cx.types.lists.get(fields)[index as usize]
+            }
+            (Shape::Aggregate(..), Step::Field(field) | Step::UnionField(field)) => {
+                cx.aggregates.field_type(ty, field)
+            }
+            (
+                Shape::Array(element, _) | Shape::DependentArray(element, _),
+                Step::Index(_) | Step::Dynamic(_),
+            ) => element,
+            _ => return Ok(None),
+        };
+    }
+    Ok(match cx.types.get(ty) {
+        Shape::Reference(mutable, region, _)
+            if !matches!(region, Region::Static | Region::Erased) =>
+        {
+            Some((region, mutable))
+        }
+        _ => None,
+    })
+}
+
+pub(super) fn split_address(
+    places: &Places,
+    mut path: PathId,
+    suffix: &mut Vec<Step>,
+    budget: &mut Budget,
+) -> Check<(PathId, PathId)> {
+    while let Some((parent, step)) = places[path].projection {
+        budget.charge(1)?;
+        if step.dereference() {
+            return Ok((parent, path));
+        }
+        suffix.push(step);
+        path = parent;
+    }
+    unreachable!()
+}
+
+fn extend_fields(
+    places: &Places,
+    mut path: PathId,
+    fields: &mut Vec<Step>,
+    budget: &mut Budget,
+) -> Check<()> {
+    while let Some((parent, step)) = places[path].projection {
+        budget.charge(1)?;
+        fields.push(step);
+        path = parent;
+    }
+    Ok(())
+}
+
+fn fallback(places: &mut Places, query: Query) -> Candidate {
+    resolve_suffix(places, query.fallback, query)
+}
+
+fn resolve_suffix(places: &mut Places, path: PathId, query: Query) -> Candidate {
+    let (path, visit) = query
+        .opaque
+        .unwrap_or_else(|| (suffix_path(places, path, &query.suffix), Visit::Unknown));
+    Candidate {
+        path,
+        visit,
+        parents: query.parents,
+        definition: query.definition,
+    }
+}
+
+fn suffix_path(places: &mut Places, mut path: PathId, suffix: &[Step]) -> PathId {
+    for &step in suffix.iter().rev() {
+        path = places.project(path, step);
+    }
+    path
+}

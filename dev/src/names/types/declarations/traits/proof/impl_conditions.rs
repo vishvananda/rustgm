@@ -1,0 +1,340 @@
+use super::*;
+
+impl TraitProof {
+    pub(super) fn check_conditions(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        (owner, mut condition_site): (DefId, ConditionSite<'_>),
+        lifetimes: &[Region],
+        arguments: &mut [Argument],
+    ) -> Result<Conditions> {
+        let mut proved = Vec::new();
+        let mut complete = match self.deduce_associated_parameters(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            lifetimes,
+            arguments,
+            Some(&mut proved),
+        )? {
+            Conditions::Complete => true,
+            Conditions::Pending => false,
+            rejected => return Ok(rejected),
+        };
+        let inspect_conditions = checker.inspect_semantics
+            && self.next_witness.is_some()
+            && !matches!(condition_site, ConditionSite::ProjectionPremises);
+        let mut condition_types = regions::substitute::Substituter::default();
+        let recursive = match condition_site {
+            ConditionSite::Implementation { goal, .. } if inspect_conditions && self.depth == 1 => {
+                Some(goal)
+            }
+            _ => None,
+        };
+        let mut retain_recursive_shape = recursive.is_some();
+        let mut sibling_equalities = self.equalities.len();
+        let len = checker.owner_predicates(owner).len();
+        Self::infer_condition_inputs(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            lifetimes,
+            arguments,
+        )?;
+        proved.sort_unstable();
+        for index in 0..len {
+            let (_, predicate) = checker.owner_predicates(owner)[index];
+            if let Predicate::Trait(required) = predicate {
+                if proved.binary_search(&(index as u32)).is_ok() {
+                    continue;
+                }
+                let sibling = recursive.filter(|goal| required.definition == goal.definition);
+                if retain_recursive_shape && let Some(goal) = sibling {
+                    retain_recursive_shape = false;
+                    // One walk retains the shape of the recursive input and
+                    // its children while the proof keeps their exact regions.
+                    if let Some(ty) = terms.root(goal.subject).concrete()
+                        && checker.typed.types.has_regions(ty)
+                    {
+                        let scratch = self.projection_regions.get_or_insert_with(Box::default);
+                        // Candidate transactions can rewind the type table.
+                        // Reuse its buffers across goals with a fresh memo.
+                        scratch.reset();
+                        retain_condition_shape(&mut checker.typed.types, scratch, ty);
+                    }
+                }
+                let equalities = self.equalities.len();
+                let partial = required.contains_projection(&checker.typed.types)
+                    && !complete_projection_arguments(checker, source, terms, arguments)?;
+                let required = if partial {
+                    // Only the parameters used by projections must be known
+                    // before the rest of this premise can guide inference.
+                    let (required, status) = self.instantiate_partial_premise(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        required,
+                        (owner, lifetimes, arguments),
+                    )?;
+                    match status {
+                        Some(true) => required,
+                        Some(false) => {
+                            complete = false;
+                            continue;
+                        }
+                        None => return Ok(Conditions::Rejected(None)),
+                    }
+                } else {
+                    self.instantiate(
+                        checker,
+                        source,
+                        terms,
+                        required,
+                        Some(owner),
+                        lifetimes,
+                        arguments,
+                    )?
+                };
+                if sibling.is_none() {
+                    self.equalities[sibling_equalities..equalities].reverse();
+                }
+                let outcome = if matches!(condition_site, ConditionSite::InherentConstant) {
+                    self.retain_inherent_premise(checker, source, terms, assumptions, &required)?
+                } else {
+                    self.check_premise(checker, source, terms, assumptions, &required)?
+                };
+                let Some(ready) = outcome else {
+                    return Ok(Conditions::Rejected(None));
+                };
+                complete &= ready;
+                if sibling.is_some() {
+                    self.equalities[equalities..].reverse();
+                } else {
+                    sibling_equalities = self.equalities.len();
+                }
+            }
+        }
+        // Report completed sibling proofs in stack order. Their witness
+        // slots and each child's own equation order remain unchanged.
+        self.equalities[sibling_equalities..].reverse();
+        match self.settle_condition_arguments(
+            checker,
+            source,
+            terms,
+            assumptions,
+            owner,
+            arguments,
+            inspect_conditions.then_some(&mut condition_types),
+        )? {
+            Conditions::Complete => {}
+            Conditions::Pending => complete = false,
+            rejected => return Ok(rejected),
+        }
+        let environment = (owner, lifetimes, &*arguments);
+        let mut frame = None;
+        for index in 0..len {
+            let (_, predicate) = checker.owner_predicates(owner)[index];
+            match predicate {
+                Predicate::Trait(_) => {}
+                Predicate::ForAll(id) => {
+                    if !complete {
+                        return Ok(Conditions::Pending);
+                    }
+                    let result = self.check_condition_clause(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        id,
+                        environment,
+                        (&mut condition_site, &mut frame),
+                    )?;
+                    match result {
+                        Conditions::Complete => {}
+                        outcome => return Ok(outcome),
+                    }
+                }
+                Predicate::Capability(ty, cap, _) => {
+                    match resolve_condition_type(checker, source, terms, ty, environment)? {
+                        Some(ty) => {
+                            let missing = |types: &Types, ty| {
+                                (!cap_holds(types, assumptions, ty, cap)).then_some(cap)
+                            };
+                            if let Conditions::Rejected(capability) =
+                                self.check_capabilities(checker, source, assumptions, ty, missing)?
+                            {
+                                return Ok(Conditions::Rejected(capability));
+                            }
+                            if inspect_conditions && cap != regions::Capability::Sized {
+                                retain_condition_shape(
+                                    &mut checker.typed.types,
+                                    &mut condition_types,
+                                    ty,
+                                );
+                            }
+                        }
+                        None => complete = false,
+                    }
+                }
+                Predicate::Type(ty, region) => {
+                    if let Some(ty) =
+                        resolve_condition_type(checker, source, terms, ty, environment)?
+                    {
+                        let region = replace_region(region, lifetimes);
+                        if inspect_conditions {
+                            retain_outlives_shape(
+                                &mut checker.typed.types,
+                                &mut condition_types,
+                                ty,
+                                region,
+                            );
+                        }
+                        self.requirements.push(Predicate::Type(ty, region));
+                    } else {
+                        complete = false;
+                    }
+                }
+                Predicate::Region(left, right) => {
+                    self.requirements.push(Predicate::Region(
+                        replace_region(left, lifetimes),
+                        replace_region(right, lifetimes),
+                    ));
+                }
+                Predicate::WellFormed(_) => self.requirements.push(predicate),
+                Predicate::ProjectionEq(left, right) => {
+                    if !complete && checker.is_call_output(left) {
+                        return Ok(Conditions::Pending);
+                    }
+                    let mut known = [left, right];
+                    for ty in &mut known {
+                        let Some(value) =
+                            resolve_condition_type(checker, source, terms, *ty, environment)?
+                        else {
+                            return Ok(Conditions::Pending);
+                        };
+                        *ty = value;
+                    }
+                    match self.compare_condition_results(
+                        checker,
+                        source,
+                        assumptions,
+                        known,
+                        complete,
+                    )? {
+                        Conditions::Complete => {}
+                        Conditions::Pending => complete = false,
+                        outcome => return Ok(outcome),
+                    }
+                }
+            }
+        }
+        Ok(if complete {
+            Conditions::Complete
+        } else {
+            Conditions::Pending
+        })
+    }
+
+    fn infer_condition_inputs(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        lifetimes: &[Region],
+        arguments: &mut [Argument],
+    ) -> Result<()> {
+        if !checker.for_lowir
+            || checker.inspect_traits
+            || !checker.has_associated_equations()
+            || complete_projection_arguments(checker, source, terms, arguments)?
+        {
+            return Ok(());
+        }
+        for index in 0..checker.owner_predicates(owner).len() {
+            let (_, predicate) = checker.owner_predicates(owner)[index];
+            if let Predicate::ProjectionEq(left, right) = predicate {
+                Self::infer_open_condition_equation(
+                    checker,
+                    source,
+                    terms,
+                    assumptions,
+                    [left, right],
+                    (owner, lifetimes, arguments),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn settle_condition_arguments(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        owner: DefId,
+        arguments: &mut [Argument],
+        mut condition_types: Option<&mut regions::substitute::Substituter>,
+    ) -> Result<Conditions> {
+        let mut complete = true;
+        for (index, argument) in arguments.iter_mut().enumerate() {
+            let parameter =
+                checker.generics.parameters[checker.generics.range(owner).start + index];
+            if let Argument::Type(term) = *argument {
+                let Some(ty) = terms
+                    .finish_known(&mut checker.typed.types, term)
+                    .map_err(|failure| checker.error(source, failure.message()))?
+                else {
+                    if !crate::names::types::declarations::receivers::possible_capabilities(
+                        &checker.typed,
+                        terms,
+                        term,
+                        parameter.sized,
+                        parameter.required,
+                        false,
+                    ) {
+                        return Ok(Conditions::Rejected(None));
+                    }
+                    complete = false;
+                    continue;
+                };
+                let value_traits = parameter.required & (COPY | CLONE) != 0;
+                if parameter.sized || value_traits {
+                    let missing = |types: &Types, ty| {
+                        parameter_capabilities(parameter)
+                            .find(|&cap| !cap_holds(types, assumptions, ty, cap))
+                    };
+                    if let Conditions::Rejected(capability) =
+                        self.check_capabilities(checker, source, assumptions, ty, missing)?
+                        && (value_traits || !checker.sized_during_storage_normalization(ty))
+                    {
+                        return Ok(Conditions::Rejected(capability));
+                    }
+                }
+                if let Some(condition_types) = &mut condition_types
+                    && parameter.required & (COPY | CLONE) != 0
+                {
+                    retain_condition_shape(&mut checker.typed.types, condition_types, ty);
+                }
+                *argument = ty.into();
+            } else if let Argument::Const(value) = argument {
+                *value = terms.const_root(*value);
+                complete &= !matches!(value, ConstArgument::Infer(_));
+            }
+        }
+        Ok(if complete {
+            Conditions::Complete
+        } else {
+            Conditions::Pending
+        })
+    }
+}

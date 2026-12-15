@@ -1,0 +1,459 @@
+use super::*;
+use crate::names::external::AutoMarker;
+use crate::names::types::{declarations::opaque::HiddenSubstitution, store::OpaqueId};
+
+#[derive(Default)]
+pub(in crate::names::types::declarations::traits) struct StructuralProofs {
+    stable_types: usize,
+    proven: HashSet<(AutoTrait, TypeId)>,
+    explicit: HashSet<(DefId, AutoTraitHead)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct AutoTrait(u32);
+
+enum Obligation {
+    Prove(AutoTrait, TypeId),
+    FinishField(AutoTrait, TypeId),
+    FinishOpaque(OpaqueId),
+}
+
+#[cfg(test)]
+const _: () = assert!(std::mem::size_of::<(AutoTrait, TypeId)>() == 8);
+
+impl AutoTrait {
+    const BUILTIN: u32 = 1 << 31;
+
+    fn of(graph: &crate::names::Graph, definition: DefId) -> Self {
+        if let Some(marker) = graph.auto_marker(definition) {
+            Self::builtin(marker)
+        } else {
+            let index = definition.index() as u32;
+            assert!(
+                index < Self::BUILTIN,
+                "auto trait definition arena exhausted"
+            );
+            Self(index)
+        }
+    }
+
+    fn builtin(marker: AutoMarker) -> Self {
+        Self(Self::BUILTIN | marker as u32)
+    }
+
+    fn marker(self) -> Option<AutoMarker> {
+        (self.0 & Self::BUILTIN != 0).then(|| AutoMarker::ALL[(self.0 & !Self::BUILTIN) as usize])
+    }
+
+    fn definition(self, graph: &crate::names::Graph) -> Option<DefId> {
+        match self.marker() {
+            Some(marker) => graph.auto_marker_definition(marker),
+            None => Some(DefId::new(self.0 as usize)),
+        }
+    }
+
+    fn pointee(self, raw: bool, mutable: bool) -> Option<std::result::Result<Self, ()>> {
+        use AutoMarker::*;
+        match (self.marker(), raw, mutable) {
+            (Some(Unpin), ..) => None,
+            (Some(Send | Sync), true, _) | (Some(UnwindSafe), false, true) => Some(Err(())),
+            (Some(Send), false, false) => Some(Ok(Self::builtin(Sync))),
+            (Some(UnwindSafe), _, _) => Some(Ok(Self::builtin(RefUnwindSafe))),
+            _ => Some(Ok(self)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum AutoTraitHead {
+    Shape(Head),
+    Tuple(u32),
+    Function(u32),
+}
+
+impl AutoTraitHead {
+    fn of(types: &Types, ty: TypeId) -> Self {
+        match types.get(ty) {
+            Shape::Tuple(fields) => Self::Tuple(types.lists.get(fields).len() as u32),
+            Shape::Function { parameters, .. } => {
+                Self::Function(types.lists.get(parameters).len() as u32)
+            }
+            // A range has an exact scalar base and domain. An explicit
+            // impl for a generic non-null pointer pattern cannot suppress
+            // structural proof for unrelated scalar ranges.
+            Shape::Item(..) | Shape::Pattern(_, Some(_)) => Self::Shape(Head::Exact(ty)),
+            _ => Self::Shape(Head::of(types, ty)),
+        }
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn reserve_auto_trait_cache(&mut self) {
+        self.typed
+            .traits
+            .auto_trait_cache
+            .get_or_insert_with(Box::default);
+    }
+
+    pub(in crate::names::types) fn start_auto_trait_cache(&mut self) {
+        if let Some(cache) = &mut self.typed.traits.auto_trait_cache {
+            // The headers and fields are complete. These types predate all
+            // speculative body allocations, which can be rewound.
+            cache.stable_types = self.typed.types.shapes.len();
+        }
+    }
+
+    pub(in crate::names::types) fn release_auto_trait_cache(&mut self) {
+        self.typed.traits.auto_trait_cache = None;
+    }
+
+    pub(in crate::names::types::declarations) fn index_auto_trait_header(
+        &mut self,
+        definition: DefId,
+        subject: TypeId,
+    ) {
+        let head = AutoTraitHead::of(&self.typed.types, subject);
+        if let Some(proofs) = &mut self.typed.traits.auto_trait_cache {
+            proofs.explicit.insert((definition, head));
+        }
+    }
+
+    pub(in crate::names::types::declarations) fn auto_trait_has_explicit_header(
+        &self,
+        definition: DefId,
+        subject: TypeId,
+    ) -> bool {
+        self.typed
+            .traits
+            .auto_trait_cache
+            .as_ref()
+            .is_some_and(|proofs| {
+                let head = AutoTraitHead::of(&self.typed.types, subject);
+                proofs.explicit.contains(&(definition, head))
+                    || proofs
+                        .explicit
+                        .contains(&(definition, AutoTraitHead::Shape(Head::Parameter)))
+            })
+    }
+}
+
+impl TraitProof {
+    pub(super) fn can_close_auto_cycle(typed: &TypedCrate, key: Application) -> bool {
+        if matches!(typed.types.get(key.subject), Shape::Opaque(..)) {
+            return false;
+        }
+        if !key.has_regions(&typed.types) {
+            return true;
+        }
+        // An open impl lifetime can be related by the caller, but that
+        // relation does not furnish a base case for the recursive premise.
+        let mut walk = regions::types::Walk::default();
+        !key.uses_region(typed, &mut walk, |region| region != Region::Static) && !walk.exhausted
+    }
+
+    pub(super) fn prove_auto_trait(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        key: Option<Application>,
+    ) -> Result<Outcome> {
+        let Some(root) = key else {
+            return Ok(Outcome::Deferred);
+        };
+        let root_trait = AutoTrait::of(checker.graph, root.definition);
+        if checker
+            .typed
+            .traits
+            .auto_trait_cache
+            .as_ref()
+            .is_some_and(|cache| cache.proven.contains(&(root_trait, root.subject)))
+        {
+            return Ok(Outcome::Proven(Evidence::Builtin));
+        }
+        let effects = (
+            self.requirements.len(),
+            self.equalities.len(),
+            self.next_witness,
+            self.witness_mode,
+        );
+        let opaque_depth = self.opaque_depth;
+        let result = self.auto_trait_fields(
+            checker,
+            source,
+            terms,
+            assumptions,
+            (root_trait, root.subject),
+        );
+        self.opaque_depth = opaque_depth;
+        if !matches!(result, Ok(Outcome::Proven(_))) {
+            self.requirements.truncate(effects.0);
+            self.equalities.truncate(effects.1);
+            self.next_witness = effects.2;
+            self.witness_mode = effects.3;
+        }
+        result
+    }
+
+    fn auto_trait_fields(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        root: (AutoTrait, TypeId),
+    ) -> Result<Outcome> {
+        let mut pending = vec![Obligation::Prove(root.0, root.1)];
+        let mut seen = HashSet::default();
+        let mut active_fields = checker.opaque_readiness.is_some().then(HashMap::default);
+        let mut active_opaques = HashSet::default();
+        let mut hidden_substitution: Option<Box<HiddenSubstitution>> = None;
+        let mut structural = true;
+        while let Some(task) = pending.pop() {
+            let (trait_, subject) = match task {
+                Obligation::Prove(trait_, subject) => (trait_, subject),
+                Obligation::FinishOpaque(id) => {
+                    active_opaques.remove(&id);
+                    self.opaque_depth -= 1;
+                    continue;
+                }
+                Obligation::FinishField(trait_, subject) => {
+                    active_fields.as_mut().unwrap().remove(&(trait_, subject));
+                    continue;
+                }
+            };
+            let item = (trait_, subject);
+            let shape = checker.typed.types.get(subject);
+            if let Shape::Opaque(id, ..) = shape
+                && active_opaques.contains(&id)
+            {
+                return Err(checker.error(source, "cycle in opaque hidden-type proof dependencies"));
+            }
+            if !seen.insert(item) {
+                if active_fields
+                    .as_ref()
+                    .and_then(|fields| fields.get(&item))
+                    .is_some_and(|&depth| depth < self.opaque_depth)
+                {
+                    return Err(
+                        checker.error(source, "cycle in opaque hidden-type proof dependencies")
+                    );
+                }
+                continue;
+            }
+            checker.spend_trait_work(source)?;
+            if checker
+                .typed
+                .traits
+                .auto_trait_cache
+                .as_ref()
+                .is_some_and(|cache| cache.proven.contains(&item))
+            {
+                continue;
+            }
+            if let Some(fields) = &mut active_fields {
+                fields.insert(item, self.opaque_depth);
+                pending.push(Obligation::FinishField(trait_, subject));
+            }
+            if let Some(definition) = trait_.definition(checker.graph) {
+                let key = Application {
+                    definition,
+                    subject,
+                    lifetimes: List::EMPTY,
+                    arguments: List::EMPTY,
+                };
+                let mut goal = Goal::from_application(&checker.typed.types, key);
+                let opaque = matches!(shape, Shape::Parameter(..) | Shape::Projection(..));
+                if item != root && (opaque || !assumptions.for_subject(subject).is_empty()) {
+                    goal.assumption_only = true;
+                    let assumed = if matches!(shape, Shape::Projection(..)) {
+                        // Look up the written projection here. The field
+                        // walk can normalize it once if that proof is absent.
+                        self.select_uncached(checker, source, terms, assumptions, &goal, Some(key))
+                    } else {
+                        self.select(checker, source, terms, assumptions, &goal)
+                    };
+                    match assumed? {
+                        Outcome::Proven(_) => {
+                            structural = false;
+                            continue;
+                        }
+                        Outcome::Missing => {}
+                        outcome => return Ok(outcome),
+                    }
+                    goal.assumption_only = false;
+                }
+                if item != root && checker.metadata_work.is_some() {
+                    checker.demand_impls_for_subject(source, definition, subject)?;
+                }
+                let mut explicit = checker.auto_trait_has_explicit_header(definition, subject);
+                if !explicit && checker.header_readiness.is_some() {
+                    checker.index_early_auto_trait_headers(source, key)?;
+                    explicit = checker.auto_trait_has_explicit_header(definition, subject);
+                }
+                if explicit {
+                    structural = false;
+                    // A written impl suppresses synthesis for the entire outer family.
+                    if item == root {
+                        return Ok(Outcome::Missing);
+                    }
+                    match self.select(checker, source, terms, assumptions, &goal)? {
+                        Outcome::Proven(_) => continue,
+                        outcome => return Ok(outcome),
+                    }
+                }
+            }
+            match shape {
+                Shape::Foreign(_)
+                | Shape::Future(..)
+                | Shape::Generator(..)
+                | Shape::Coroutine(..) => {
+                    return Ok(Outcome::Missing);
+                }
+                Shape::Object(_, bounds) => {
+                    use crate::names::types::store::ObjectBound;
+                    let present = trait_.definition(checker.graph).is_some_and(|definition| {
+                        checker.typed.types.object_bound_list(bounds).iter().any(|bound| {
+                            matches!(*bound, ObjectBound::Marker(def) | ObjectBound::InheritedMarker(def) if def == definition)
+                        })
+                    });
+                    if !present {
+                        return Ok(Outcome::Missing);
+                    }
+                }
+                Shape::Reference(mutable, _, ty) | Shape::Pointer(mutable, ty) => {
+                    match trait_.pointee(matches!(shape, Shape::Pointer(..)), mutable) {
+                        Some(Ok(dependency)) => pending.push(Obligation::Prove(dependency, ty)),
+                        Some(Err(())) => return Ok(Outcome::Missing),
+                        None => {}
+                    }
+                }
+                Shape::Array(ty, _)
+                | Shape::DependentArray(ty, _)
+                | Shape::Slice(ty)
+                | Shape::Pattern(ty, _) => {
+                    pending.push(Obligation::Prove(trait_, ty));
+                }
+                Shape::Tuple(fields) => pending.extend(
+                    checker
+                        .typed
+                        .types
+                        .lists
+                        .get(fields)
+                        .iter()
+                        .map(|&field| Obligation::Prove(trait_, field)),
+                ),
+                Shape::Aggregate(def, nominal, _, args) => {
+                    // PhantomData has no stored fields, but owns its type
+                    // argument for structural auto-trait selection.
+                    if checker
+                        .graph
+                        .role(crate::names::source_bindings::Role::PhantomData)
+                        == Some(def)
+                        && let [Argument::Type(ty)] = checker.typed.types.arguments.get(args)
+                        && let Some(ty) = ty.concrete()
+                    {
+                        pending.push(Obligation::Prove(trait_, ty));
+                        continue;
+                    }
+                    checker.require_nominal_fields(nominal, source)?;
+                    checker.prepare_const_application(subject)?;
+                    let variants = checker.typed.aggregates.variants(nominal).len();
+                    for index in 0..variants {
+                        let fields = checker.typed.aggregates.variants(nominal)[index]
+                            .fields
+                            .clone();
+                        for field in fields {
+                            let ty = checker.resolve_applied_field(source, subject, field)?;
+                            pending.push(Obligation::Prove(
+                                trait_,
+                                ty.unwrap_or(checker.typed.aggregates.fields[field as usize].ty),
+                            ));
+                        }
+                    }
+                }
+                Shape::Projection(..) => {
+                    // Resolving a field projection can use a caller equation
+                    // or introduce region obligations for the selected impl.
+                    // Leave this proof in the requesting environment.
+                    let result =
+                        self.normalize_constraint_type(checker, source, assumptions, subject)?;
+                    if result == subject {
+                        return Ok(Outcome::Missing);
+                    }
+                    structural = false;
+                    pending.push(Obligation::Prove(trait_, result));
+                }
+                Shape::Opaque(id, _, regions, arguments) => {
+                    structural = false;
+                    if !assumptions.has_opaque_contract(subject)
+                        && let Some(definition) = trait_.definition(checker.graph)
+                    {
+                        let mut contract = Assumptions::default();
+                        contract.extend_opaque_contract(checker, source, subject)?;
+                        if contract.contains(Application {
+                            definition,
+                            subject,
+                            lifetimes: List::EMPTY,
+                            arguments: List::EMPTY,
+                        }) {
+                            continue;
+                        }
+                    }
+                    if !checker.require_opaque_body(source, id)? {
+                        return Ok(Outcome::Missing);
+                    }
+                    let Some(template) = checker
+                        .typed
+                        .opaque_returns
+                        .as_ref()
+                        .unwrap()
+                        .get(id)
+                        .hidden
+                    else {
+                        return Ok(Outcome::Missing);
+                    };
+                    let types = &checker.typed.types;
+                    let hidden = if types.has_regions(template) || types.has_parameters(template) {
+                        let scratch = hidden_substitution.get_or_insert_with(Box::default);
+                        checker.instantiate_hidden_type(
+                            source,
+                            id,
+                            (regions, arguments),
+                            template,
+                            (terms, scratch),
+                            false,
+                        )?
+                    } else {
+                        template
+                    };
+                    self.opaque_depth = self.opaque_depth.checked_add(1).ok_or_else(|| {
+                        checker.error(source, "opaque hidden-type proof work budget exhausted")
+                    })?;
+                    active_opaques.insert(id);
+                    pending.push(Obligation::FinishOpaque(id));
+                    pending.push(Obligation::Prove(trait_, hidden));
+                }
+                Shape::Parameter(..) => return Ok(Outcome::Missing),
+                Shape::Closure(_, _, _, env) => pending.push(Obligation::Prove(trait_, env)),
+                Shape::Never | Shape::Primitive(_) | Shape::Item(..) | Shape::Function { .. } => {}
+            }
+        }
+        // Structural cycles add no new requirements. The enclosing query
+        // succeeds only after every reachable field has been visited.
+        if structural
+            && let Some(cache) = &mut checker.typed.traits.auto_trait_cache
+            && cache.stable_types != 0
+            && cache.proven.len() + seen.len() <= 65_536
+        {
+            // Publish only after the entire graph succeeds, including
+            // dependencies that lie on a structural cycle.
+            cache.proven.extend(
+                seen.into_iter()
+                    .filter(|&(_, ty)| ty.index() < cache.stable_types),
+            );
+        }
+        Ok(Outcome::Proven(Evidence::Builtin))
+    }
+}

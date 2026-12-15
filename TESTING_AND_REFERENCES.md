@@ -247,16 +247,19 @@ remaining handout prose are still written and reviewed by hand.
 ## Development checkpoints
 
 Maintainer integration roots under `dev/tests/` are registered as modules in
-13 binaries under `dev/tests/suites/`. `make test-harness` checks that every
+11 binaries under `dev/tests/suites/`. `make test-harness` checks that every
 root appears exactly once in an unconditional target. Add new roots to their
 owning group; do not change test bodies or ignore markers to move a suite.
+Tests awaiting migration from the former internal API are inventoried
+under [tests/porting](tests/porting/README.md). Run `make test-reductions`
+to exercise the new [compiler regressions](tests/reductions/README.md).
 List the mapping with `python3 scripts/maintainer_suites.py list`.
 
 Focused selection retains the original suite name:
 
 ```sh
 python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py run constant_patterns
-python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py run lexer --case lifetime_and_character_boundaries
+python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py run expanded_cli --case expanded_cli_preserves_stdin_name_and_explicit_crate_name
 ```
 
 Add `--ignored` to run a suite's backend and interoperability controls.
@@ -286,8 +289,8 @@ call against 20 ms. Builds keep the toolchain file's own selection.
 The private library lane accepts complete test paths, with no substring filters:
 
 ```sh
-python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py batch lexer constant_patterns
-python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py batch lexer --lib-case resolve::body_origin::tests::example
+python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py batch expanded_cli constant_patterns
+python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py batch expanded_cli --lib-case names::tests::semantic_record_sizes
 ```
 
 The private path above illustrates the syntax; choose an existing test from the
@@ -322,9 +325,9 @@ edits and coherent development pushes:
 
 ```sh
 make setup-audit  # once per checkout
-make fastcheck FAST_ARGS='lexer'
-make fastcheck FAST_ARGS='constant_patterns --lib-case complete::private::test_path'
-make fastcheck FAST_ARGS='lexer --pa pa1'
+make fastcheck FAST_ARGS='expanded_cli'
+make fastcheck FAST_ARGS='constant_patterns --lib-case names::tests::semantic_record_sizes'
+make fastcheck FAST_ARGS='expanded_cli --pa pa1'
 make smoke
 make integration-check  # before publishing to main
 ```

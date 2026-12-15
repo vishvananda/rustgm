@@ -1,0 +1,340 @@
+use super::*;
+
+impl Body<'_, '_> {
+    pub(in crate::names::types::body) fn trait_declaration_item(
+        &mut self,
+        site: Site,
+        declaration: DefId,
+        goal: Goal,
+        source: Option<(Option<Site>, bool)>,
+        context: (bool, Option<Term>),
+        receiver: Option<&mut super::super::methods::SelectedReceiver>,
+    ) -> Result<Value> {
+        self.trait_declaration_use(
+            (site, true, true),
+            declaration,
+            goal,
+            source,
+            context,
+            receiver,
+        )
+    }
+
+    pub(in crate::names::types::body) fn trait_declaration_use(
+        &mut self,
+        (site, retain_binding, written): (Site, bool, bool),
+        declaration: DefId,
+        mut goal: Goal,
+        source: Option<(Option<Site>, bool)>,
+        (bound, result_hint): (bool, Option<Term>),
+        mut receiver: Option<&mut super::super::methods::SelectedReceiver>,
+    ) -> Result<Value> {
+        if let Some(subject) = self.scratch.terms.root(goal.subject).concrete()
+            && matches!(self.checker.typed.types.get(subject), Shape::Object(..))
+            && self
+                .checker
+                .typed
+                .traits
+                .object_methods(goal.definition)
+                .contains(&declaration)
+        {
+            self.prepare_object_contract(subject);
+        }
+        if self.checker.inspect_semantics {
+            if self.direct_callee == Some(site)
+                && source.is_some_and(|(written, _)| written.is_some())
+                && self.scratch.trait_work.universal_count != 0
+                && self
+                    .method_receiver_shape(declaration)
+                    .is_some_and(|(_, depth)| depth == 0)
+            {
+                goal.subject = self.open_written_reference_self(site, goal.subject);
+            }
+            // Retain the region selected for inferred Self separately from
+            // the operand's region and the implementation's witness.
+            self.scratch.terms.mark_generic_argument(goal.subject);
+        }
+        let mut arguments = Vec::with_capacity(1 + goal.arguments.len());
+        arguments.push(Argument::Type(goal.subject));
+        arguments.extend_from_slice(&goal.arguments);
+        let prior = (!retain_binding)
+            .then(|| self.checker.references.get(&site).copied())
+            .flatten();
+        if written {
+            arguments.extend(self.method_value_arguments(site, declaration)?);
+        }
+        if retain_binding {
+            self.checker.references.insert(site, declaration);
+            if self.checker.for_bodies {
+                self.checker
+                    .typed
+                    .links
+                    .push((site, NodeLink::Binding(declaration)));
+            }
+        }
+        let caller_result = source.is_some_and(|(subject, explicit)| explicit && subject.is_some())
+            && self.direct_projected_result(site, declaration)
+            && goal.subject.concrete().is_some_and(|ty| {
+                goal.lifetimes != store::List::EMPTY || self.checker.typed.types.has_regions(ty)
+            })
+            && goal.arguments.iter().all(|argument| match argument {
+                Argument::Type(ty) => ty.concrete().is_some(),
+                Argument::Const(value) => !matches!(value, ConstArgument::Infer(_)),
+            });
+        use crate::names::source_bindings::Role;
+        let open_projection = match self.shape(goal.subject) {
+            (term, Some(shape)) if term.concrete().is_none() => match shape {
+                Shape::Future(..) => [Role::IntoFutureIntoFuture, Role::FuturePoll]
+                    .into_iter()
+                    .any(|role| self.checker.graph.role(role) == Some(declaration)),
+                Shape::Aggregate(..) | Shape::Reference(..)
+                    if self.checker.graph.role(Role::IntoIterIntoIter) == Some(declaration) =>
+                {
+                    match shape {
+                        Shape::Reference(_, _, referent) => matches!(
+                            self.shape(referent).1,
+                            Some(Shape::Array(..) | Shape::DependentArray(..)),
+                        ),
+                        _ => true,
+                    }
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        let projected = self
+            .checker
+            .typed
+            .traits
+            .results
+            .as_ref()
+            .and_then(|results| results.method(declaration))
+            // Local projection selection can expose a generated shape
+            // before dispatch settles every argument of its receiver.
+            .filter(|_| !caller_result && !open_projection);
+        if let Some(declaration) = projected {
+            let results = self
+                .scratch
+                .trait_work
+                .projected_results
+                .get_or_insert_with(Box::default);
+            results.pending.insert(
+                site,
+                PendingProjection {
+                    trait_definition: goal.definition,
+                    result: ProjectedResult {
+                        declaration,
+                        callable: self.scratch.terms.variable(Class::Any),
+                        invocation: self.scratch.terms.variable(Class::Any),
+                    },
+                    stored: None,
+                },
+            );
+        }
+        let captures = self
+            .checker
+            .typed
+            .types
+            .region_lists
+            .get(goal.lifetimes)
+            .to_vec();
+        let mut checked_dispatch = false;
+        if let Some(receiver) = receiver.as_deref_mut()
+            && receiver.borrows_reference_self()
+        {
+            goal.origin = Some(GoalOrigin::Dispatch {
+                scoped_result: false,
+            });
+            checked_dispatch = self.prepare_reference_self_dispatch(site, &goal, receiver)?;
+        }
+        let opaque_body_call = receiver.as_ref().is_some_and(|r| {
+            r.inspection == super::super::methods::ReceiverInspection::OpaqueBodyCall
+        });
+        let deferred = bound
+            && source.is_none()
+            && (!captures.is_empty()
+                || opaque_body_call
+                || receiver.as_ref().is_some_and(|r| {
+                    matches!(
+                        r.inspection,
+                        super::super::methods::ReceiverInspection::OpaqueProducer
+                            | super::super::methods::ReceiverInspection::OpaqueLookup
+                    )
+                }));
+        if bound && self.checker.inspect_generics && self.direct_callee == Some(site) {
+            self.prepare_forwarded_family_call(site, declaration, &goal);
+        }
+        let owned = if !bound
+            && !checked_dispatch
+            && source.is_none()
+            && receiver
+                .as_ref()
+                .is_some_and(|receiver| receiver.borrow.is_none())
+        {
+            self.stage_owned_opaque_receiver(site, declaration, &mut goal)?
+        } else {
+            None
+        };
+        let (callable, scoped_result) = if let Some(receiver) = receiver
+            .as_deref_mut()
+            .filter(|receiver| receiver.inspection.quantified())
+        {
+            self.specialize_quantified_bound_receiver(
+                site,
+                declaration,
+                &mut arguments,
+                &captures,
+                (receiver, &goal),
+            )?
+        } else {
+            let item = self.specialize_associated_capture(
+                site,
+                declaration,
+                &mut arguments,
+                &captures,
+                (deferred, result_hint, false),
+            );
+            if !retain_binding {
+                if let Some(prior) = prior {
+                    self.checker.references.insert(site, prior);
+                } else {
+                    self.checker.references.remove(&site);
+                }
+            }
+            (item?, false)
+        };
+        if opaque_body_call {
+            // The selected caller premise supplies the only generic input.
+            // Its method has no further conditions to check at body finish.
+            debug_assert_eq!(self.scratch.generic_items.last(), Some(&(site, callable)));
+            self.scratch.generic_items.pop();
+        }
+        if let Some(owned) = owned {
+            self.finish_owned_opaque_receiver(site, callable, owned, receiver.unwrap())?;
+            checked_dispatch = true;
+        }
+        if self.scratch.trait_work.has_universal_aliases()
+            && self.checker.has_projected_signature(declaration)
+        {
+            let Argument::Type(subject) = arguments[0] else {
+                unreachable!();
+            };
+            goal.subject = subject;
+            let end = 1 + goal.arguments.len();
+            goal.arguments.copy_from_slice(&arguments[1..end]);
+        }
+        self.retain_trait_use(
+            site,
+            declaration,
+            &goal,
+            source,
+            (callable, bound, retain_binding),
+        );
+        if !checked_dispatch && (!bound || goal.assumption_only || projected.is_some()) {
+            let caller_lifetimes = self.checker.inspect_traits
+                && source.is_some_and(|(subject, explicit)| explicit && subject.is_some())
+                && self.checker.has_projected_signature(declaration)
+                && captures
+                    .iter()
+                    .any(|&region| self.scratch.trait_work.is_universal_alias(region));
+            if caller_lifetimes
+                || self.projected_path_has_type_captures(site, declaration, &arguments)
+            {
+                // Queue the projections' callable premises in the caller's
+                // scope before opening the selected impl's dispatch scope.
+                self.collect_callable_traits()?;
+            }
+            goal.origin = Some(GoalOrigin::Dispatch { scoped_result });
+            self.scratch.trait_work.pending.push((site, goal));
+        } else if bound
+            && !checked_dispatch
+            && self.checker.inspect_generics
+            && self.has_trait_opaque_result(declaration)
+        {
+            // Lookup already found the complete caller premise, with no
+            // generic inputs or witnesses left to open for dispatch.
+            self.retain_dispatch_proof(site, self.dispatch_proof_position());
+            self.retain_bound_opaque_callable(site, callable)?;
+        }
+        Ok(Value::new(callable))
+    }
+
+    fn retain_trait_use(
+        &mut self,
+        site: Site,
+        declaration: DefId,
+        goal: &Goal,
+        source: Option<(Option<Site>, bool)>,
+        (callable, bound, retain_binding): (Term, bool, bool),
+    ) {
+        if !self.checker.inspect_semantics {
+            return;
+        }
+        if bound {
+            self.scratch
+                .trait_work
+                .bound_items
+                .get_or_insert_with(Box::default)
+                .insert(callable);
+            if source.is_some() && self.direct_callee != Some(site) {
+                self.retain_universal_aliases(site);
+            }
+        }
+        let traits = &mut self.checker.typed.traits;
+        if let Some((written, explicit)) = source {
+            traits
+                .paths
+                .push((site, declaration, goal.definition, written, explicit, bound));
+        } else if retain_binding {
+            let opaque = self.checker.inspect_generics
+                && self
+                    .scratch
+                    .terms
+                    .root(goal.subject)
+                    .concrete()
+                    .is_some_and(|ty| {
+                        matches!(self.checker.typed.types.get(ty), Shape::Opaque(..))
+                    });
+            traits
+                .dot_methods
+                .insert(site, (declaration, bound && !opaque));
+        }
+    }
+
+    fn prepare_reference_self_dispatch(
+        &mut self,
+        site: Site,
+        goal: &Goal,
+        receiver: &mut super::super::methods::SelectedReceiver,
+    ) -> Result<bool> {
+        let (subject, Some(Shape::Reference(mutable, _, referent))) = self.shape(goal.subject)
+        else {
+            unreachable!();
+        };
+        if subject.concrete().is_none() {
+            return Ok(false);
+        }
+        let invocation = self.region_var(site, RegionOrigin::CallArgument);
+        let borrow = self.region_var(site, RegionOrigin::ExpressionBorrow);
+        let outer = Shape::Reference(receiver.borrow.unwrap(), borrow, subject);
+        receiver.borrow_term = Some(self.scratch.terms.defer_structure(outer, &[]));
+        receiver.open_reference_self(invocation);
+        // Opening the outer receiver also establishes that its projected
+        // reference is well formed for the invocation. The impl still
+        // witnesses the original inner lifetime of Self.
+        let projected = self.scratch.terms.structure(
+            &mut self.checker.typed.types,
+            Shape::Reference(mutable, invocation, referent),
+            &[],
+        );
+        self.scratch.inferred_well_formed.push((site, projected));
+        let proven = matches!(self.prove_body_trait(site, goal)?, Outcome::Proven(_));
+        if receiver.borrow == Some(true) && receiver.dereferences != 0 {
+            self.finish_local_input_borrows()?;
+        }
+        if receiver.dereferences == 0 {
+            self.retain_receiver_shape(subject, receiver.borrow.unwrap());
+        }
+        Ok(proven)
+    }
+}

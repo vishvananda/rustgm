@@ -1,0 +1,878 @@
+use std::fmt::Write;
+use std::ops::Range;
+
+use crate::lexer::Lexer;
+use crate::syntax::Children;
+use crate::syntax::items::{GenericKind, Item, Shape};
+use crate::token_tree::TreeId;
+
+use super::source_builtins::SourceBuiltin;
+use super::*;
+
+mod projection_bounds;
+mod standard;
+pub(super) use standard::Standard;
+
+type Role = super::super::source_bindings::Role;
+
+#[derive(Default)]
+pub(super) struct Derives {
+    attributes: HashMap<Site, Vec<DeriveAttribute>>,
+    clone_members: HashSet<Site>,
+    clone_member: Option<Site>,
+    needed: Vec<Derive>,
+    packed: HashSet<Site>,
+    defaults: HashSet<Site>,
+    non_exhaustive: HashSet<Site>,
+}
+
+struct Derive {
+    site: Site,
+    module: ModuleId,
+    lexical: Snapshot,
+    origin: (Context, u32),
+    groups: Vec<DeriveAttribute>,
+}
+
+struct DeriveAttribute {
+    group: TreeId,
+    path_start: TreeId,
+}
+
+impl Derives {
+    pub(super) fn attribute(&mut self, file: &load::File, site: Site, attr: NameAttribute) {
+        match attr {
+            NameAttribute::Derive { group, path_start } => {
+                self.attributes
+                    .entry(site)
+                    .or_default()
+                    .push(DeriveAttribute { group, path_start });
+            }
+            NameAttribute::DefaultVariant => {
+                self.defaults.insert(site);
+            }
+            NameAttribute::Representation(Some(group))
+                if file
+                    .arena
+                    .forest
+                    .group_contents(group)
+                    .any(|(_, tree)| file.source.spelling(tree.span) == "packed") =>
+            {
+                self.packed.insert(site);
+            }
+            NameAttribute::Api(crate::syntax::configuration::ApiAttribute::NonExhaustive, ..)
+                if matches!(file.arena.node(site.node).kind, Syntax::Variant(_)) =>
+            {
+                self.non_exhaustive.insert(site);
+            }
+            NameAttribute::SourceLanguage { start, end, .. }
+                if end == start + 1
+                    && super::super::source_bindings::string_value(file, start).as_deref()
+                        == Some("clone_fn") =>
+            {
+                self.clone_members.insert(site);
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn item(
+        &mut self,
+        site: Site,
+        module: ModuleId,
+        lexical: Snapshot,
+        origin: (Context, u32),
+    ) {
+        if self.clone_members.remove(&site) {
+            self.clone_member.get_or_insert(site);
+        }
+        if let Some(groups) = self.attributes.remove(&site) {
+            self.needed.push(Derive {
+                site,
+                module,
+                lexical,
+                origin,
+                groups,
+            });
+        }
+    }
+
+    fn clone_method(&self, graph: &Graph) -> Option<String> {
+        let site = self.clone_member?;
+        let file = graph.modules.file(site.file);
+        let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
+            return None;
+        };
+        Some(
+            file.source
+                .spelling(file.arena.items.records[id.0 as usize].name?)
+                .to_owned(),
+        )
+    }
+}
+
+impl Session<'_> {
+    pub(super) fn expand_derives_before_attribute(
+        &mut self,
+        task: Task,
+        site: Site,
+        preceding: &[TreeId],
+    ) -> ExpandResult<()> {
+        let Some(mut groups) = self.derives.attributes.remove(&site) else {
+            return Ok(());
+        };
+        groups.retain(|attribute| preceding.contains(&attribute.group));
+        if groups.is_empty() {
+            return Ok(());
+        }
+        let work = std::mem::take(&mut self.work);
+        let ready = std::mem::take(&mut self.ready);
+        let result = self.expand_derive_batch(vec![Derive {
+            site,
+            module: task.module,
+            lexical: task.lexical,
+            origin: (task.parent, task.depth),
+            groups,
+        }]);
+        self.work = work;
+        self.ready = ready;
+        result
+    }
+
+    pub(super) fn expand_derives(&mut self) -> ExpandResult<()> {
+        if self.derives.clone_member.is_none() {
+            self.derives.clone_member = self
+                .expansion
+                .language_values
+                .iter()
+                .filter_map(|(&(site, _), &node)| {
+                    let file = self.graph.modules.file(site.file);
+                    (super::super::source_bindings::expanded_role(file, node)
+                        == Some(Role::CloneFn))
+                    .then_some(site)
+                })
+                .min_by_key(|site| (site.file, site.node.index()));
+        }
+        while !self.derives.needed.is_empty() {
+            let batch = std::mem::take(&mut self.derives.needed);
+            self.expand_derive_batch(batch)?;
+        }
+        Ok(())
+    }
+
+    fn expand_derive_batch(&mut self, batch: Vec<Derive>) -> ExpandResult<()> {
+        let mut names = Vec::new();
+        let mut paths = Vec::new();
+        let mut requests = Vec::new();
+        for derive in batch {
+            let mut subject = None;
+            let mut procedural_input = None;
+            let source = self.graph.has_source_sysroot();
+            let mut resolved = [false; 2];
+            let mut derives_copy = false;
+            for attribute in &derive.groups {
+                let file = self.graph.modules.file(derive.site.file);
+                let last = file.arena.forest.nodes[(attribute.group - 1) as usize].span;
+                let word = file.source.spelling(last);
+                let constant = word.strip_prefix("r#").unwrap_or(word) == "derive_const";
+                let qualified = attribute.group != attribute.path_start + 1;
+                if source && (qualified || !resolved[constant as usize]) {
+                    self.check_derive_attribute(
+                        &derive,
+                        attribute.path_start..attribute.group,
+                        constant,
+                        &mut names,
+                    )?;
+                }
+                if !qualified {
+                    resolved[constant as usize] = true;
+                }
+                names.clear();
+                derive_paths(
+                    self.graph.modules.file(derive.site.file),
+                    attribute.group,
+                    &mut self.graph.names,
+                    &mut names,
+                    &mut paths,
+                );
+                for (span, path, absolute) in paths.drain(..) {
+                    let selected =
+                        self.derive_macro(derive.module, derive.lexical, &names[path], absolute);
+                    derives_copy = derives_copy
+                        || selected.is_some_and(|id| {
+                            match self.expansion.records[id as usize].kind {
+                                MacroKind::SourceBuiltin {
+                                    builtin: SourceBuiltin::DeriveCopy,
+                                    ..
+                                } => true,
+                                MacroKind::Imported(index) => matches!(
+                                    self.imported_derive(index),
+                                    Ok((Some(SourceBuiltin::DeriveCopy), _))
+                                ),
+                                _ => false,
+                            }
+                        });
+                    requests.push((span, selected, constant, attribute.group));
+                }
+            }
+            for (span, selected, constant, group) in requests.drain(..) {
+                if let Some(selected) = selected
+                    && matches!(
+                        self.expansion.records[selected as usize].kind,
+                        MacroKind::Procedural(_)
+                    )
+                {
+                    if procedural_input
+                        .as_ref()
+                        .is_none_or(|(last, _)| *last != group)
+                    {
+                        procedural_input =
+                            Some((group, self.procedural_derive_input(derive.site, group)));
+                    }
+                    let input = &procedural_input.as_ref().unwrap().1;
+                    let (parent, depth) = derive.origin;
+                    self.append_procedural_derive(
+                        Task {
+                            site: derive.site,
+                            path: derive.site.node,
+                            module: derive.module,
+                            grammar: MacroSite::Items(parser::ItemOwner::Free),
+                            parent,
+                            depth,
+                            waiting: None,
+                            literal_metadata: false,
+                            lexical: derive.lexical,
+                        },
+                        selected,
+                        span,
+                        input,
+                    )?;
+                    continue;
+                }
+                if !source {
+                    continue;
+                }
+                self.expand_derive(
+                    &derive,
+                    span,
+                    selected,
+                    (constant, derives_copy),
+                    &mut subject,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_derive_attribute(
+        &mut self,
+        derive: &Derive,
+        path: Range<TreeId>,
+        constant: bool,
+        names: &mut Vec<NameId>,
+    ) -> ExpandResult<()> {
+        let attribute = if constant { "derive_const" } else { "derive" };
+        let site = derive.site;
+        let file = self.graph.modules.file(site.file);
+        let first = file.arena.forest.nodes[path.start as usize].span;
+        let qualified = path.end != path.start + 1;
+        let offset = if qualified {
+            first.start
+        } else {
+            file.span(site.node).start
+        };
+        if constant && !self.graph.requests_feature(attribute) {
+            return Err(self.error(
+                site.file,
+                offset,
+                "derive_const requires the derive_const feature",
+                None,
+            ));
+        }
+        let absolute = file.source.spelling(first) == "::";
+        names.clear();
+        for id in (path.start + u32::from(absolute)..path.end).step_by(2) {
+            let word = file
+                .source
+                .spelling(file.arena.forest.nodes[id as usize].span);
+            names.push(
+                self.graph
+                    .names
+                    .intern(word.strip_prefix("r#").unwrap_or(word)),
+            );
+        }
+        let selected = self
+            .derive_macro(derive.module, derive.lexical, names, absolute)
+            .or_else(|| {
+                (!qualified)
+                    .then(|| self.metadata_source_macro(attribute))
+                    .flatten()
+            });
+        let builtin = selected.and_then(|id| match self.expansion.records[id as usize].kind {
+            MacroKind::SourceBuiltin { builtin, .. } => Some(builtin),
+            MacroKind::Imported(index) => self.imported_derive(index).ok()?.0,
+            _ => None,
+        });
+        if builtin.is_some_and(|builtin| builtin.name() == attribute) {
+            Ok(())
+        } else {
+            Err(self.error(site.file, offset, "unresolved derive attribute macro", None))
+        }
+    }
+
+    fn expand_derive(
+        &mut self,
+        derive: &Derive,
+        original: Span,
+        selected: Option<MacroId>,
+        (constant, derives_copy): (bool, bool),
+        subject: &mut Option<standard::Subject>,
+    ) -> ExpandResult<()> {
+        let site = derive.site;
+        let fail =
+            |session: &Self, message| session.error(site.file, original.start, message, None);
+        let Some(selected) = selected else {
+            return Err(fail(self, "unresolved derive macro"));
+        };
+        let (builtin, member) = match self.expansion.records[selected as usize].kind {
+            MacroKind::SourceBuiltin {
+                builtin: SourceBuiltin::DeriveClone,
+                ..
+            } => (
+                Some(SourceBuiltin::DeriveClone),
+                self.derives.clone_method(self.graph),
+            ),
+            MacroKind::SourceBuiltin { builtin, .. } => (Some(builtin), None),
+            MacroKind::Imported(index) => {
+                let (builtin, member) = self
+                    .imported_derive(index)
+                    .map_err(|message| fail(self, message))?;
+                (builtin, member.map(str::to_owned))
+            }
+            _ => (None, None),
+        };
+        let file = self.graph.modules.file(site.file);
+        let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
+            unreachable!()
+        };
+        let item = &file.arena.items.records[id.0 as usize];
+        if let Some(kind) = builtin.and_then(SourceBuiltin::standard_derive) {
+            if matches!(item.kind, ItemKind::Union(..)) {
+                return Err(fail(self, "this derive does not support unions"));
+            }
+            if !matches!(item.kind, ItemKind::Struct(..) | ItemKind::Enum(..)) {
+                return Err(fail(self, "builtin derive requires a struct or enum"));
+            }
+            let subject = subject.get_or_insert_with(|| {
+                standard::Subject::new(
+                    file,
+                    item,
+                    self.derives.packed.contains(&site),
+                    &mut self.graph.names,
+                )
+            });
+            let generated = kind
+                .implementation(file, item, site, subject, &self.derives, constant)
+                .map_err(|message| fail(self, message))?;
+            return self.parse_derive(derive, selected, original, generated);
+        }
+        let role = match builtin {
+            Some(SourceBuiltin::DeriveClone) => Role::Clone,
+            Some(SourceBuiltin::DeriveCopy) => Role::Copy,
+            _ => return Err(fail(self, "macro is not a builtin derive")),
+        };
+        let clone_method = if role == Role::Clone {
+            Some(member.ok_or_else(|| {
+                fail(
+                    self,
+                    "builtin Clone derive requires the clone function role",
+                )
+            })?)
+        } else {
+            None
+        };
+        if !matches!(
+            item.kind,
+            ItemKind::Struct(..) | ItemKind::Enum(..) | ItemKind::Union(..)
+        ) {
+            return Err(fail(
+                self,
+                "builtin derive requires a struct, enum, or union",
+            ));
+        }
+        let packed = clone_method.is_some() && self.derives.packed.contains(&site);
+        let copy_body = clone_method.is_some()
+            && derives_copy
+            && file
+                .arena
+                .children(item.generics)
+                .filter_map(|node| file.unwrap(node))
+                .all(|node| {
+                    let Syntax::Generic(id) = file.arena.node(node).kind else {
+                        unreachable!()
+                    };
+                    !matches!(
+                        file.arena.items.generics[id as usize].kind,
+                        GenericKind::Type
+                    )
+                });
+        let subject = subject.get_or_insert_with(|| {
+            standard::Subject::new(
+                file,
+                item,
+                self.derives.packed.contains(&site),
+                &mut self.graph.names,
+            )
+        });
+        let generated = implementation(
+            file,
+            item,
+            role,
+            clone_method.as_deref(),
+            (constant, packed, copy_body),
+            &subject.projections,
+        );
+        self.parse_derive(derive, selected, original, generated)
+    }
+
+    fn parse_derive(
+        &mut self,
+        derive: &Derive,
+        selected: MacroId,
+        original: Span,
+        generated: Implementation,
+    ) -> ExpandResult<()> {
+        self.parse_generated_items(
+            (derive.site, derive.module, derive.lexical),
+            selected,
+            original,
+            generated,
+        )
+    }
+
+    pub(super) fn parse_generated_items(
+        &mut self,
+        (site, module, lexical): (Site, ModuleId, Snapshot),
+        selected: MacroId,
+        original: Span,
+        generated: Implementation,
+    ) -> ExpandResult<()> {
+        let context = self.expansion.calls.len() as Context + 1;
+        let parent = self
+            .expansion
+            .physical(Location {
+                file: site.file,
+                offset: original.start,
+            })
+            .1;
+        self.expansion.calls.push(Invocation {
+            parent,
+            selected,
+            site,
+            original,
+            generated: original,
+            rule: None,
+            parser_calls: 0,
+        });
+        let span = self.append(site.file, &generated.text, context)?;
+        self.expansion.language_names.extend(
+            generated
+                .roles
+                .into_iter()
+                .map(|(offset, role)| ((site.file, span.start + offset as Offset), role)),
+        );
+        self.expansion.calls[context as usize - 1].generated = span;
+        self.expansion.origins[site.file.index()].push(Origin {
+            span,
+            file: site.file,
+            source: original,
+            context: NonZeroU32::new(context),
+            include: None,
+        });
+        let file = self.graph.modules.file(site.file);
+        let mut lexer = Lexer::from_offset(&file.source, span.start);
+        let mut roots = generated.roots.into_iter().peekable();
+        self.tokens.clear();
+        while let Some(mut token) = lexer
+            .next_significant()
+            .map_err(|error| self.diagnostic(site.file, error, Some(context)))?
+        {
+            if roots
+                .next_if_eq(&(token.token.span.start - span.start))
+                .is_some()
+            {
+                token.token.kind = TokenKind::CrateRoot;
+            }
+            if generated.private_names
+                && token.token.kind == TokenKind::Punctuation
+                && file.source.spelling(token.token.span) == "$"
+            {
+                // Only generated code can introduce this spelling as an identifier.
+                let name = lexer.next_significant().unwrap().unwrap();
+                assert_eq!(name.token.kind, TokenKind::Identifier);
+                assert_eq!(token.token.span.end, name.token.span.start);
+                let start = token.token.span.start;
+                token = name;
+                token.token.span.start = start;
+            }
+            self.tokens.push(token);
+        }
+        let marks = OutputMarks::new(file);
+        let task = Task {
+            site,
+            path: site.node,
+            module,
+            grammar: MacroSite::Items(parser::ItemOwner::Free),
+            parent,
+            depth: 0,
+            waiting: None,
+            literal_metadata: false,
+            lexical,
+        };
+        let (root, events) = self.parse_output(task, context, span)?;
+        let file = self.graph.modules.file(site.file);
+        let Syntax::Expansion(items, None) = file.arena.node(root).kind else {
+            unreachable!()
+        };
+        self.expansion
+            .derived_items
+            .entry(site)
+            .or_default()
+            .extend(file.arena.children(items));
+        let expansion = &*self.expansion;
+        self.graph.names.intern("crate");
+        self.graph.modules.files[site.file.index()].intern_appended(
+            &mut self.graph.names,
+            |_| false,
+            |span| expansion.imported_root(site.file, span),
+        );
+        self.index_attributes(site.file, marks.name_attributes)?;
+        for event in events.into_iter().rev() {
+            self.work.push(Work::Event(Event {
+                file: site.file,
+                context,
+                depth: 1,
+                event,
+                waiting: None,
+                literal_metadata: false,
+            }));
+        }
+        let previous = std::mem::replace(&mut self.modules, vec![module]);
+        let result = self.walk();
+        self.modules = previous;
+        result
+    }
+}
+
+pub(super) fn derive_paths(
+    file: &load::File,
+    group: TreeId,
+    names: &mut Names,
+    segments: &mut Vec<NameId>,
+    paths: &mut Vec<(Span, Range<usize>, bool)>,
+) {
+    let mut start = 0;
+    let mut span = None::<Span>;
+    let mut absolute = false;
+    for (_, tree) in file.arena.forest.group_contents(group) {
+        let word = file.source.spelling(tree.span);
+        match word {
+            "," => {
+                if let Some(span) = span.take() {
+                    paths.push((span, start..segments.len(), absolute));
+                    start = segments.len();
+                }
+                absolute = false;
+            }
+            "::" if span.is_none() => {
+                absolute = true;
+                span = Some(tree.span);
+            }
+            "::" => {}
+            _ => {
+                segments.push(names.intern(word.strip_prefix("r#").unwrap_or(word)));
+                span.get_or_insert(tree.span).end = tree.span.end;
+            }
+        }
+    }
+    if let Some(span) = span {
+        paths.push((span, start..segments.len(), absolute));
+    }
+}
+
+pub(super) struct Implementation {
+    text: String,
+    roles: Vec<(usize, Role)>,
+    roots: Vec<Offset>,
+    private_names: bool,
+}
+
+impl Implementation {
+    pub(super) fn with_private_names(text: String) -> Self {
+        Self {
+            text,
+            private_names: true,
+            ..Self::new()
+        }
+    }
+
+    fn new() -> Self {
+        Self {
+            text: String::new(),
+            roles: Vec::new(),
+            roots: Vec::new(),
+            private_names: false,
+        }
+    }
+
+    fn library(&mut self, path: &str) {
+        self.roots.push(self.text.len() as Offset);
+        self.text.push_str("crate::");
+        self.text.push_str(path);
+    }
+    fn role(&mut self, role: Role) {
+        self.roles.push((self.text.len(), role));
+        self.text.push_str(match role {
+            Role::Clone => "Clone",
+            Role::Copy => "Copy",
+            Role::Sized => "Sized",
+            Role::StructuralPartialEq => "StructuralPartialEq",
+            Role::ConstParamTy => "ConstParamTy_",
+            _ => unreachable!(),
+        });
+    }
+}
+
+fn implementation(
+    file: &load::File,
+    item: &Item,
+    role: Role,
+    clone: Option<&str>,
+    (constant, packed, copy_body): (bool, bool, bool),
+    projections: &[Span],
+) -> Implementation {
+    let name = file.source.spelling(item.name.unwrap());
+    let arena = &file.arena;
+    let mut implementation = Implementation::new();
+    implementation.header(
+        file,
+        item,
+        |output, _| {
+            output.role(Role::Sized);
+            output.text.push_str(" + ");
+            if constant && !copy_body {
+                output.text.push_str("[const] ");
+            }
+            output.role(if copy_body { Role::Copy } else { role });
+            if packed && !copy_body {
+                output.text.push_str(" + ");
+                output.role(Role::Copy);
+            }
+        },
+        |output| output.role(role),
+        (true, constant),
+        projections,
+    );
+    let text = &mut implementation.text;
+    if let Some(method) = clone {
+        write!(text, "fn {method}(&self) -> Self {{").unwrap();
+        if copy_body || matches!(item.kind, ItemKind::Union(..)) {
+            text.push_str("*self");
+        } else if packed && let ItemKind::Struct(shape, fields) = item.kind {
+            packed_clone(file, (shape, fields), name, method, &mut implementation);
+        } else if matches!(item.kind, ItemKind::Enum(variants) if arena.children(variants).all(|node| file.unwrap(node).is_none()))
+        {
+            text.push_str("match *self {}");
+        } else {
+            text.push_str("match self {");
+            match item.kind {
+                ItemKind::Struct(shape, fields) => {
+                    clone_arm(file, (shape, fields), name, method, &mut implementation)
+                }
+                ItemKind::Enum(variants) => {
+                    for node in arena
+                        .children(variants)
+                        .filter_map(|node| file.unwrap(node))
+                    {
+                        let Syntax::Variant(id) = arena.node(node).kind else {
+                            unreachable!()
+                        };
+                        let variant = &arena.items.variants[id as usize];
+                        let path = format!("{name}::{}", file.source.spelling(variant.name));
+                        clone_arm(
+                            file,
+                            (variant.shape, variant.fields),
+                            &path,
+                            method,
+                            &mut implementation,
+                        );
+                    }
+                }
+                _ => unreachable!(),
+            }
+            implementation.text.push('}');
+        }
+        implementation.text.push('}');
+    }
+    implementation.text.push('}');
+    implementation
+}
+
+fn packed_clone(
+    file: &load::File,
+    (shape, fields): (Shape, Children),
+    name: &str,
+    method: &str,
+    output: &mut Implementation,
+) {
+    output.text.push_str(name);
+    let Some((open, close)) = standard::delimiters(shape) else {
+        return;
+    };
+    output.text.push(open);
+    for (index, node) in file
+        .arena
+        .children(fields)
+        .filter_map(|node| file.unwrap(node))
+        .enumerate()
+    {
+        let (name, _, _) = file.arena.node(node).kind.field().unwrap();
+        let name = name.map(|name| file.source.spelling(name));
+        if let Some(name) = name {
+            write!(output.text, "{name}:").unwrap();
+        }
+        output.role(Role::Clone);
+        write!(output.text, "::{method}(&{{self.").unwrap();
+        if let Some(name) = name {
+            output.text.push_str(name);
+        } else {
+            write!(output.text, "{index}").unwrap();
+        }
+        output.text.push_str("}),");
+    }
+    output.text.push(close);
+}
+
+impl Implementation {
+    fn header(
+        &mut self,
+        file: &load::File,
+        item: &Item,
+        extra_bounds: impl Fn(&mut Self, &str),
+        trait_name: impl Fn(&mut Self),
+        (bound_types, constant): (bool, bool),
+        projections: &[Span],
+    ) {
+        let arena = &file.arena;
+        let name = file.source.spelling(item.name.unwrap());
+        self.text.push_str("\n#[automatically_derived]\n");
+        if constant {
+            self.text.push_str("const ");
+        }
+        self.text.push_str("impl");
+        let generics = arena.children(item.generics).filter_map(|node| {
+            let Syntax::Generic(id) = arena.node(file.unwrap(node)?).kind else {
+                unreachable!()
+            };
+            Some(&arena.items.generics[id as usize])
+        });
+        let mut arguments = String::new();
+        for parameter in generics {
+            let text = &mut self.text;
+            let identifier = file.source.spelling(parameter.name);
+            text.push(if arguments.is_empty() { '<' } else { ',' });
+            if matches!(parameter.kind, GenericKind::Const) {
+                write!(
+                    text,
+                    "const {identifier}:{}",
+                    file.source.spelling(file.span(parameter.ty.unwrap()))
+                )
+                .unwrap();
+            } else {
+                let mut bounds = arena.children(parameter.bounds).peekable();
+                text.push_str(identifier);
+                let requires_derive = bound_types && matches!(parameter.kind, GenericKind::Type);
+                if requires_derive || bounds.peek().is_some() {
+                    text.push(':');
+                    for bound in bounds {
+                        write!(text, "{} + ", file.source.spelling(file.span(bound))).unwrap();
+                    }
+                    if requires_derive {
+                        extra_bounds(self, identifier);
+                    } else {
+                        text.truncate(text.len() - 3);
+                    }
+                }
+            }
+            arguments.push(if arguments.is_empty() { '<' } else { ',' });
+            arguments.push_str(identifier);
+        }
+        if !arguments.is_empty() {
+            arguments.push('>');
+            self.text.push('>');
+        }
+        self.text.push(' ');
+        trait_name(self);
+        let text = &mut self.text;
+        write!(text, " for {name}{arguments}").unwrap();
+        for (index, node) in arena.children(item.where_clause).enumerate() {
+            text.push_str(if index == 0 { " where " } else { "," });
+            text.push_str(file.source.spelling(file.span(node)));
+        }
+        if bound_types {
+            let mut first = arena.children(item.where_clause).len() == 0;
+            for &projection in projections {
+                self.text.push_str(if first { " where " } else { "," });
+                let subject = file.source.spelling(projection);
+                write!(self.text, "{subject}:").unwrap();
+                extra_bounds(self, subject);
+                first = false;
+            }
+        }
+        self.text.push_str(" {");
+    }
+}
+
+fn clone_arm(
+    file: &load::File,
+    (shape, fields): (Shape, Children),
+    path: &str,
+    method: &str,
+    implementation: &mut Implementation,
+) {
+    let (open, close) = match shape {
+        Shape::Unit => {
+            write!(implementation.text, "&{path} => {path},").unwrap();
+            return;
+        }
+        Shape::Record => ('{', '}'),
+        Shape::Tuple => ('(', ')'),
+    };
+    for pattern in [true, false] {
+        if pattern {
+            implementation.text.push('&');
+        }
+        write!(implementation.text, "{path}{open}").unwrap();
+        for (index, field) in file
+            .arena
+            .children(fields)
+            .filter_map(|node| file.unwrap(node))
+            .enumerate()
+        {
+            let (name, _, _) = file.arena.node(field).kind.field().unwrap();
+            if let Some(name) = name {
+                write!(implementation.text, "{}:", file.source.spelling(name)).unwrap();
+            }
+            if pattern {
+                write!(implementation.text, "ref __derive_field_{index},").unwrap();
+            } else {
+                implementation.role(Role::Clone);
+                write!(implementation.text, "::{method}(__derive_field_{index}),").unwrap();
+            }
+        }
+        implementation.text.push(close);
+        implementation
+            .text
+            .push_str(if pattern { " => " } else { "," });
+    }
+}

@@ -1,0 +1,1915 @@
+mod aggregates;
+mod assembly;
+mod async_closure;
+mod async_drop;
+mod atomic;
+mod bits;
+mod callable_abi;
+mod caller;
+mod calls;
+mod data;
+mod destruction;
+mod float_assembly;
+mod immediates;
+mod inline_assembly;
+mod intrinsic;
+mod masked_assembly;
+mod memory;
+mod memory_assembly;
+mod model;
+mod native_object;
+mod resumable;
+mod scalar_assembly;
+mod simd;
+mod value_layout;
+use super::super::instances::{AtomicInstance, Intrinsic, IntrinsicOp};
+mod float;
+mod object;
+mod output;
+mod pointers;
+mod references;
+mod remainder;
+mod scalar;
+mod unsized_place;
+mod unwind;
+pub(in crate::names::types) use float::owns_float_symbol;
+mod text;
+
+use crate::fasthash::{HashMap, HashSet};
+use std::collections::VecDeque;
+use std::num::NonZeroU32;
+
+use crate::literal::number::{FloatType, IntType};
+use crate::syntax::BinaryOp;
+
+use super::destruction::RecipeId;
+use super::flow::{Orders, Traversal};
+use super::{
+    BlockId, Body, BodyCrate, BodyKind, Cast, DefId, Instruction, LocalId, LocalRole, Place,
+    ProjectionKind, ReadKind, Rvalue, Terminator, TypeId, ValueId,
+};
+use crate::names::types::store::{Abi, NEVER, Primitive, Shape, Types, UNIT, array_length};
+use crate::names::types::{
+    Graph, Result,
+    layout::{Layout, Layouts},
+};
+
+use aggregates::{Address, Selection};
+pub(crate) use model::Program;
+use model::{
+    Builder, Callee, Convert, End, Memory, Operand, Procedure, SignatureId, Slot, Symbol, Ty,
+};
+pub(crate) use native_object::ObjectWriter;
+pub(crate) use output::UnitWriter;
+
+type ScalarType = (Ty, bool);
+
+pub(in crate::names::types) struct Prepared {
+    vector_copies: bool,
+    order: Orders,
+    native: Vec<Option<ScalarType>>,
+    layouts: Layouts,
+    recipe_numbers: Vec<u32>,
+    intrinsic_operands: HashMap<usize, immediates::CheckedOperand>,
+}
+
+pub(in crate::names::types) struct NativeTypes(Vec<Option<ScalarType>>);
+
+pub(super) const UNSUPPORTED: &str = "type is outside the PA11 scalar executable profile";
+
+impl NativeTypes {
+    pub(in crate::names::types) fn new(types: &super::Types, layouts: &Layouts) -> Self {
+        let mut native: Vec<Option<ScalarType>> = Vec::with_capacity(types.shapes.len());
+        for (index, &shape) in types.shapes.iter().enumerate() {
+            let ty = match shape {
+                Shape::Opaque(..) | Shape::Projection(..) => types
+                    .revealed(TypeId::new(index))
+                    .and_then(|hidden| match types.get(hidden) {
+                        Shape::Primitive(kind) => primitive(kind),
+                        Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. } => {
+                            Some((Ty::Ptr, false))
+                        }
+                        _ => layouts.get(hidden).map(|layout| {
+                            (if layout.size == 0 { Ty::Void } else { Ty::Ptr }, false)
+                        }),
+                    }),
+                Shape::Never => Some((Ty::Void, false)),
+                Shape::Tuple(_) if TypeId::new(index) == UNIT => Some((Ty::Void, false)),
+                Shape::Primitive(Primitive::Str) | Shape::Object(..) => Some((Ty::Ptr, false)),
+                Shape::Primitive(kind) => primitive(kind),
+                Shape::Slice(_) if !types.has_parameters(TypeId::new(index)) => {
+                    Some((Ty::Ptr, false))
+                }
+                Shape::Pattern(base, _) => native[base.index()],
+                Shape::Tuple(_)
+                | Shape::Array(..)
+                | Shape::Aggregate(..)
+                | Shape::Generator(..)
+                | Shape::Coroutine(..)
+                | Shape::Future(..) => layouts
+                    .get(TypeId::new(index))
+                    .map(|layout| (if layout.size == 0 { Ty::Void } else { Ty::Ptr }, false))
+                    .or_else(|| {
+                        layouts
+                            .unsized_alignment(TypeId::new(index))
+                            .map(|_| (Ty::Ptr, false))
+                    }),
+                Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee)
+                    if types.thin_pointee(pointee)
+                        || layouts.unsized_alignment(pointee).is_some()
+                        // Passing a wide pointer only needs the pointer's own
+                        // layout. Dereferencing it can separately demand the
+                        // layout and alignment of its unsized pointee.
+                        || layouts.get(TypeId::new(index)).is_some_and(|layout| layout.size == 16)
+                        || matches!(
+                            types.get(pointee),
+                            Shape::Slice(_) | Shape::Object(..) | Shape::Primitive(Primitive::Str)
+                        ) =>
+                {
+                    Some((Ty::Ptr, false))
+                }
+                Shape::Function {
+                    result,
+                    parameters,
+                    abi,
+                    ..
+                } => {
+                    // The interner assigns IDs after their constituent types.
+                    let foreign = abi.uses_sysv();
+                    let supported = |ty: TypeId| {
+                        native[ty.index()].is_some()
+                            && !(foreign
+                                && layouts
+                                    .get(ty)
+                                    .is_some_and(|layout| layout.vector() && !layout.vector_128()))
+                    };
+                    let supported = types.sized(result)
+                        && supported(result)
+                        && types.lists.get(parameters).iter().copied().all(|ty| {
+                            supported(ty)
+                                && (matches!(abi, Abi::Rust | Abi::RustCall) || types.sized(ty))
+                        })
+                        && (abi != Abi::RustCall
+                            || crate::names::types::linkage::rust_call_inputs(types, parameters)
+                                .is_some_and(|(_, arguments)| {
+                                    arguments.iter().all(|&ty| types.sized(ty))
+                                }));
+                    supported.then_some((Ty::Ptr, false))
+                }
+                Shape::Item(_, signature, _, ..) if native[signature.index()].is_some() => {
+                    Some((Ty::Void, false))
+                }
+                Shape::Closure(_, signature, _, env) if native[signature.index()].is_some() => {
+                    native[env.index()]
+                }
+                _ => None,
+            };
+            native.push(ty);
+        }
+        Self(native)
+    }
+
+    pub(super) fn unsupported(
+        &self,
+        types: &Types,
+        model: &super::Model,
+        body: &Body,
+        real_order: &[BlockId],
+        real_locals: &mut Vec<bool>,
+    ) -> Option<super::Site> {
+        if body.has(Body::IMAGINARY) {
+            record_live_locals(model, body, real_order, real_locals);
+        }
+        let BodyKind::Function(signature) = body.kind else {
+            unreachable!()
+        };
+        if self.0[signature.index()].is_none() {
+            return Some(body.source);
+        }
+        if let Some(local) = model
+            .locals(body)
+            .iter()
+            .enumerate()
+            .find_map(|(index, local)| {
+                ((!body.has(Body::IMAGINARY) || real_locals[index])
+                    && (self.0[local.ty.index()].is_none()
+                        || !types.sized(local.ty)
+                            && !matches!(
+                                local.role,
+                                LocalRole::Parameter(_) | LocalRole::Temporary(Some(_))
+                            )))
+                .then_some(local)
+            })
+        {
+            return Some(body.source.child(local.source));
+        }
+        let blocks = model.blocks(body);
+        let find = |block: &super::Block| {
+            model.statements(block).iter().find_map(|statement| {
+                let Instruction::Eval(id) = statement.kind else {
+                    return None;
+                };
+                let value = model.value(body, id);
+                (self.0[value.ty.index()].is_none()
+                    || !types.sized(value.ty) && !matches!(value.kind, Rvalue::Read(..)))
+                .then_some(body.source.child(statement.source))
+            })
+        };
+        if body.has(Body::IMAGINARY) {
+            real_order
+                .iter()
+                .filter_map(|id| find(&blocks[id.index()]).map(|site| (*id, site)))
+                .min_by_key(|&(id, _)| id)
+                .map(|(_, site)| site)
+        } else {
+            blocks.iter().find_map(find)
+        }
+    }
+}
+
+pub(in crate::names::types) struct StaticLinkage {
+    pub(in crate::names::types) libc: bool,
+    pub(in crate::names::types) imports: HashMap<DefId, super::super::constants::ImportedStatic>,
+    pub(in crate::names::types) exports: Vec<DefId>,
+}
+
+impl BodyCrate {
+    pub(in crate::names::types) fn has_caller_locations(&self) -> bool {
+        self.caller_layout.is_some()
+    }
+
+    pub(in crate::names::types) fn prepare_lowir(
+        &mut self,
+        graph: &Graph,
+        layouts: Layouts,
+        order: Orders,
+        entries: &[DefId],
+        native: NativeTypes,
+    ) -> Result<Prepared> {
+        self.overflow_checks = graph.source_options.overflow_checks;
+        self.model
+            .destruction
+            .check_emission(&self.recipes)
+            .map_err(|message| graph.type_diagnostic(self.model.bodies[0].source, message))?;
+        if self.types.has_aggregate_storage() || self.types.has_object_types() {
+            self.validate_demands(graph, &native, &order, entries)?;
+        }
+        let intrinsic_operands = self.check_intrinsic_operands(graph)?;
+        self.target_features = None;
+        Ok(Prepared {
+            vector_copies: graph.has_source_sysroot(),
+            intrinsic_operands,
+            order,
+            native: native.0,
+            layouts,
+            recipe_numbers: std::mem::take(&mut self.recipe_numbers),
+        })
+    }
+
+    fn validate_demands(
+        &self,
+        graph: &Graph,
+        native: &NativeTypes,
+        orders: &Orders,
+        entries: &[DefId],
+    ) -> Result<()> {
+        let mut unsupported = HashMap::default();
+        let model = &self.model;
+        let mut real_locals = Vec::new();
+        let check_objects = self.types.has_object_types();
+        // Executable assembly checked each appended instance as it was kept.
+        for (index, body) in model.bodies.iter().enumerate() {
+            if self.instance_names.contains_key(&body.def) {
+                continue;
+            }
+            if let Some(site) = native.unsupported(
+                &self.types,
+                model,
+                body,
+                orders.get(index),
+                &mut real_locals,
+            ) {
+                unsupported.insert(body.def, site);
+            }
+        }
+        if unsupported.is_empty() && !check_objects {
+            return Ok(());
+        }
+        let index: HashMap<_, _> = self
+            .model
+            .bodies
+            .iter()
+            .enumerate()
+            .map(|(index, body)| (body.def, (index, body)))
+            .collect();
+        let mut work = entries.to_vec();
+        let mut seen = crate::fasthash::HashSet::default();
+        let mut recipe_work = Vec::new();
+        let mut recipes = crate::fasthash::HashSet::default();
+        let mut traversal = Traversal::default();
+        let mut object_order = Vec::new();
+        while let Some(def) = work.pop() {
+            if !seen.insert(def) {
+                continue;
+            }
+            if let Some(&site) = unsupported.get(&def) {
+                return Err(graph.type_diagnostic(site, UNSUPPORTED));
+            }
+            if let Some(Intrinsic {
+                operation:
+                    IntrinsicOp::DropGlue(Some(recipe)) | IntrinsicOp::AsyncDropPoll(Some(recipe)),
+                ..
+            }) = Intrinsic::get(&self.intrinsics, def)
+            {
+                recipe_work.push(recipe);
+                self.drop_dependencies(&mut recipe_work, &mut recipes, &mut work);
+            }
+            if let Some(Intrinsic {
+                operation: IntrinsicOp::AsyncDropPoll(_),
+                signature,
+            }) = Intrinsic::get(&self.intrinsics, def)
+            {
+                if let Some(body) = self.async_drop_body(signature) {
+                    work.extend(self.callable_in(def, body.constructor));
+                    work.extend(body.resume.map(|(resume, _)| resume));
+                }
+                if let Some(components) = self
+                    .types
+                    .async_drop_components
+                    .as_ref()
+                    .and_then(|plans| plans.get(&self.async_drop_receiver(signature)))
+                {
+                    work.extend(
+                        components
+                            .fields
+                            .iter()
+                            .filter_map(|field| field.resume.map(|(resume, _)| resume)),
+                    );
+                    recipe_work.extend(components.fields.iter().filter_map(|field| field.sync));
+                    self.drop_dependencies(&mut recipe_work, &mut recipes, &mut work);
+                }
+            }
+            let Some(&(body_index, body)) = index.get(&def) else {
+                continue;
+            };
+            if check_objects {
+                let mut real = orders.get(body_index);
+                if real.is_empty() {
+                    object_order.clear();
+                    traversal.order(model.blocks(body), &mut object_order, false);
+                    real = &object_order;
+                }
+                if let Some(site) = self.unsupported_object_conversion(body, real) {
+                    return Err(graph.type_diagnostic(
+                        site,
+                        "object table requires virtual methods or destruction metadata",
+                    ));
+                }
+            }
+            for block in model.blocks(body) {
+                for statement in model.statements(block) {
+                    match statement.kind {
+                        Instruction::Destroy(id) => {
+                            recipe_work.push(model.destruction.operations[id as usize].recipe);
+                        }
+                        Instruction::DestroyParts(id) => {
+                            let plan = model.destruction.partials[id as usize];
+                            recipe_work.extend(
+                                model.destruction.steps[plan.start as usize..plan.end as usize]
+                                    .iter()
+                                    .filter_map(|step| step.recipe()),
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            self.drop_dependencies(&mut recipe_work, &mut recipes, &mut work);
+            for value in &model.values[body.values.indices()] {
+                let input = match value.kind {
+                    Rvalue::Call { callee, .. } => {
+                        self.types.callable_leaf(model.value(body, callee).ty)
+                    }
+                    Rvalue::Reify(callee)
+                    | Rvalue::Cast(
+                        Cast::FunctionPointer | Cast::FunctionToPointer | Cast::FunctionToInteger,
+                        callee,
+                    ) => model.value(body, callee).ty,
+                    _ => continue,
+                };
+                if let Some(target) = self.callable_in(body.def, input) {
+                    work.push(target);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn drop_dependencies(
+        &self,
+        pending: &mut Vec<RecipeId>,
+        seen: &mut crate::fasthash::HashSet<RecipeId>,
+        methods: &mut Vec<DefId>,
+    ) {
+        while let Some(id) = pending.pop() {
+            if seen.insert(id) {
+                let recipe = self.recipes.get(id);
+                methods.extend(recipe.method.map(|method| {
+                    recipe
+                        .method_type
+                        .map_or(method, |ty| self.drop_instances[&(method, ty)])
+                }));
+                self.recipes.children(id, pending);
+            }
+        }
+    }
+
+    pub(in crate::names::types) fn lower_lowir(
+        &mut self,
+        prepared: Prepared,
+        entries: &[DefId],
+        (main, startup): (Option<DefId>, Option<super::super::startup::Startup>),
+        imports: HashMap<DefId, TypeId>,
+        statics: &StaticLinkage,
+        exact_aliases: &HashMap<DefId, DefId>,
+        (caller_graph, unwind): (Option<&Graph>, bool),
+    ) -> Program {
+        use crate::names::types::instances::object::{CallableReceiver, CallableTarget};
+
+        let mut index: HashMap<_, _> = self
+            .model
+            .bodies
+            .iter()
+            .enumerate()
+            .map(|(index, body)| {
+                (
+                    body.def,
+                    Demand {
+                        body: NonZeroU32::new(u32::try_from(index).unwrap() + 1),
+                        queued: false,
+                    },
+                )
+            })
+            .chain(imports.keys().map(|&def| {
+                (
+                    def,
+                    Demand {
+                        body: None,
+                        queued: false,
+                    },
+                )
+            }))
+            .chain((0..self.intrinsics.len()).map(|index| {
+                (
+                    Intrinsic::symbol(index),
+                    Demand {
+                        body: None,
+                        queued: false,
+                    },
+                )
+            }))
+            .chain(self.object_instances.iter().flat_map(|objects| {
+                (0..objects.methods.len()).map(|index| {
+                    (
+                        crate::names::types::instances::object::VirtualMethod::symbol(index),
+                        Demand {
+                            body: None,
+                            queued: false,
+                        },
+                    )
+                })
+            }))
+            .chain(self.object_instances.iter().flat_map(|objects| {
+                (0..objects.targets.len()).map(|index| {
+                    (
+                        crate::names::types::instances::object::CallableTarget::symbol(index),
+                        Demand {
+                            body: None,
+                            queued: false,
+                        },
+                    )
+                })
+            }))
+            .collect();
+        let shared_sources = self.storage_aliases.as_ref().map(|aliases| {
+            let mut sources = HashMap::default();
+            for (&alias, &original) in aliases.iter() {
+                index.insert(alias, index[&original]);
+                sources.insert(original, None);
+            }
+            Box::new(sources)
+        });
+        for (target, callable) in self
+            .object_instances
+            .iter()
+            .flat_map(|objects| objects.targets.iter().enumerate())
+        {
+            if matches!(callable.receiver, CallableReceiver::DirectOwned(_)) {
+                let body = index[&callable.callee.unwrap()].body;
+                index.get_mut(&CallableTarget::symbol(target)).unwrap().body = body;
+            }
+        }
+        let imported_closures = std::mem::take(&mut self.imported_closures);
+        let mut lower = Lower {
+            source: self,
+            imports: &imports,
+            caller_graph,
+            unwind,
+            caller_parameter: None,
+            owned_capture: None,
+            tracked_signatures: None,
+            caller_shims: None,
+            statics,
+            exact_aliases,
+            native: &prepared.native,
+            layouts: &prepared.layouts,
+            intrinsic_operands: &prepared.intrinsic_operands,
+            x86_immediates: None,
+            index,
+            shared_sources,
+            signatures: vec![None; self.types.shapes.len()],
+            slice_read: None,
+            remainders: [None; 2],
+            float_runtime: None,
+            abort: None,
+            unwind_resume: None,
+            libc: statics.libc,
+            vector_copies: prepared.vector_copies,
+            memory_runtime: [None; 4],
+            drop_signature: None,
+            dynamic_drop_signatures: [None; 2],
+            demanded_recipes: crate::fasthash::HashSet::default(),
+            drop_flags: Vec::new(),
+            frame_drop_flags: None,
+            demands: VecDeque::new(),
+            drop_dependencies: VecDeque::new(),
+            building_glue: false,
+            slots: Vec::new(),
+            local_order: Vec::new(),
+            frame_locals: None,
+            frame_values: HashMap::default(),
+            frame_base: None,
+            frame_saved: None,
+            generator_result: None,
+            guard_values: HashMap::default(),
+            values: Vec::new(),
+            objects: HashMap::default(),
+            inline_results: None,
+            unsized_operands: None,
+            vtables: None,
+            virtual_shapes: HashMap::default(),
+            spills: HashMap::default(),
+            spill_roots: Vec::new(),
+            reference_uses: Vec::new(),
+            reference_slots: None,
+            zero_locals: Vec::new(),
+            addressed: Vec::new(),
+            projections: Vec::new(),
+            selections: HashMap::default(),
+            projection_work: Vec::new(),
+            call_args: Vec::new(),
+            parameter_types: Vec::new(),
+            c_aggregates: HashMap::default(),
+            c_abi_visited: HashSet::default(),
+            c_transparent_path: Vec::new(),
+            field_values: Vec::new(),
+            data: data::DataLowering::default(),
+            interior_mutability: None,
+            text_indices: crate::arena_index::ArenaIndex::new(),
+            text_hash: crate::fasthash::Build::default(),
+            visited: Vec::new(),
+            real_locals: Vec::new(),
+            unwind_layout: unwind::BlockLayout::default(),
+            program: Program {
+                instance_names: self.instance_names.clone(),
+                imported_closures,
+                intrinsics: self.intrinsics.clone(),
+                recipe_numbers: prepared.recipe_numbers,
+                closure_count: self.closure_count,
+                ..Program::default()
+            },
+        };
+        for &def in &statics.exports {
+            lower.static_address(def);
+        }
+        for &entry in entries {
+            lower.demand_rust(entry);
+        }
+        for def in &self.global_assembly {
+            let index = lower.index[def].body.unwrap().get() as usize - 1;
+            lower.standalone_assembly(&self.model.bodies[index]);
+        }
+        lower.program.global_assembly_count = lower.program.inline_assembly.len();
+        let mut traversal = Traversal::default();
+        let mut order_scratch = Vec::new();
+        while let Some(symbol) = lower.demands.pop_front().or_else(|| {
+            lower.finish_data();
+            let dependency = lower
+                .demands
+                .pop_front()
+                .or_else(|| lower.drop_dependencies.pop_front());
+            dependency.or_else(|| {
+                lower.demand_table_dependencies();
+                lower.demands.pop_front()
+            })
+        }) {
+            let procedure = match symbol {
+                Symbol::Rust(def) if let Some(target) = lower.caller_shim_target(def) => {
+                    lower.caller_shim(def, target)
+                }
+                Symbol::Rust(def) if let Some(body) = lower.index[&def].body => {
+                    let index = body.get() as usize - 1;
+                    let mut order = prepared.order.get(index);
+                    if order.is_empty() {
+                        order_scratch.clear();
+                        let blocks = self.model.blocks(&self.model.bodies[index]);
+                        traversal.order(blocks, &mut order_scratch, false);
+                        order = &order_scratch;
+                    }
+                    lower.procedure_for(def, index, order)
+                }
+                Symbol::Rust(def) if let Some(method) = self.virtual_method(def) => {
+                    lower.virtual_procedure(def, method)
+                }
+                Symbol::Rust(def) if let Some(target) = self.callable_target(def) => {
+                    lower.callable_target_procedure(def, target)
+                }
+                Symbol::Rust(def)
+                    if let Some(intrinsic) = Intrinsic::get(&self.intrinsics, def) =>
+                {
+                    match intrinsic.operation {
+                        IntrinsicOp::Memory(op) => {
+                            lower.memory_procedure(symbol, intrinsic.signature, op)
+                        }
+                        IntrinsicOp::Volatile(op, element) => {
+                            lower.volatile_procedure(symbol, intrinsic.signature, op, element)
+                        }
+                        IntrinsicOp::Atomic(op) => {
+                            lower.atomic_procedure(symbol, intrinsic.signature, op)
+                        }
+                        IntrinsicOp::DropGlue(recipe) => {
+                            lower.drop_glue_procedure(symbol, intrinsic.signature, recipe)
+                        }
+                        IntrinsicOp::AsyncDropStart(frame) => {
+                            lower.async_drop_start(symbol, intrinsic.signature, frame)
+                        }
+                        IntrinsicOp::AsyncDropPoll(recipe) => {
+                            lower.async_drop_poll(symbol, intrinsic.signature, recipe)
+                        }
+                        IntrinsicOp::Transmute => {
+                            lower.transmute_procedure(symbol, intrinsic.signature)
+                        }
+                        IntrinsicOp::Pause => lower.pause_procedure(symbol, intrinsic.signature),
+                        IntrinsicOp::Xgetbv => lower.xgetbv_procedure(symbol, intrinsic.signature),
+                        IntrinsicOp::X86(operation) => {
+                            lower.x86_procedure(symbol, intrinsic.signature, operation, [0; 4])
+                        }
+                        IntrinsicOp::FloatExtremum(op) => {
+                            lower.float_extremum_procedure(symbol, intrinsic.signature, op)
+                        }
+                        IntrinsicOp::Source(_)
+                        | IntrinsicOp::SimdLane(..)
+                        | IntrinsicOp::SimdArithmetic(..)
+                        | IntrinsicOp::SimdCast(..)
+                        | IntrinsicOp::SimdCompare(..)
+                        | IntrinsicOp::SimdShuffle { .. }
+                        | IntrinsicOp::SimdMemory { .. }
+                        | IntrinsicOp::SimdReduction(..)
+                        | IntrinsicOp::SimdMask(..)
+                        | IntrinsicOp::SimdPointer(..)
+                        | IntrinsicOp::SourceAtomic(_)
+                        | IntrinsicOp::TypeAssertion(..)
+                        | IntrinsicOp::NeedsDrop(_)
+                        | IntrinsicOp::Pointer(..)
+                        | IntrinsicOp::LayoutQuery(..)
+                        | IntrinsicOp::WriteBox(_) => {
+                            unreachable!("direct source intrinsic has no procedure")
+                        }
+                    }
+                }
+                Symbol::Rust(def) => Procedure {
+                    symbol,
+                    signature: lower.call_signature(imports[&def], self.tracks_caller(def)),
+                    body: None,
+                },
+                Symbol::ReadSliceCursor => lower.slice_read_procedure(),
+                Symbol::X86Immediate(index) => lower.x86_immediate_procedure(index),
+                Symbol::RemF32 | Symbol::RemF64 => {
+                    let ty = if matches!(symbol, Symbol::RemF32) {
+                        Ty::F32
+                    } else {
+                        Ty::F64
+                    };
+                    Procedure {
+                        symbol,
+                        signature: lower.remainder(ty).1,
+                        body: Some(remainder::build(ty)),
+                    }
+                }
+                Symbol::Abort => Procedure {
+                    symbol,
+                    signature: lower.abort.unwrap(),
+                    body: None,
+                },
+                Symbol::UnwindResume => Procedure {
+                    symbol,
+                    signature: lower.unwind_resume.unwrap(),
+                    body: None,
+                },
+                Symbol::Memory(op) => Procedure {
+                    symbol,
+                    signature: lower.memory_runtime[op as usize].unwrap(),
+                    body: None,
+                },
+                Symbol::FloatRuntime(operation) => Procedure {
+                    symbol,
+                    signature: lower.float_runtime_signature(operation),
+                    body: None,
+                },
+                Symbol::Drop(recipe) => {
+                    lower.building_glue = true;
+                    let procedure = lower.drop_procedure(recipe);
+                    lower.building_glue = false;
+                    procedure
+                }
+                Symbol::Entry => unreachable!(),
+            };
+            lower.program.procedures.push(procedure);
+        }
+        if let Some(main) = main {
+            lower.entry(main, startup);
+        }
+        lower.finish_vtables();
+        for (owner, borrowed) in lower.program.owned_closure_names.values_mut() {
+            *borrowed = lower.index[owner].queued;
+        }
+        lower.program.caller_shim_count = lower
+            .caller_shims
+            .as_ref()
+            .map_or(0, |shims| shims.targets.len());
+        lower.program
+    }
+}
+
+fn record_live_locals(
+    model: &super::Model,
+    body: &Body,
+    order: &[BlockId],
+    locals: &mut Vec<bool>,
+) {
+    locals.clear();
+    locals.resize(model.locals(body).len(), false);
+    for &id in order {
+        for statement in model.statements(&model.blocks(body)[id.index()]) {
+            if let Instruction::Live(local) = statement.kind {
+                locals[local.index()] = true;
+            }
+        }
+    }
+}
+
+fn record_local_order(model: &super::Model, body: &Body, locals: &mut Vec<LocalId>) {
+    locals.clear();
+    // Statement storage preserves construction order through cleanup
+    // selection. Basic block IDs and execution order can differ from it.
+    let ranges = model.blocks(body).iter().map(|block| &block.statements);
+    let (start, end) = ranges
+        .filter(|range| !range.is_empty())
+        .fold((u32::MAX, 0), |(start, end), range| {
+            (start.min(range.start), end.max(range.end))
+        });
+    for statement in &model.statements[start.min(end) as usize..end as usize] {
+        if let Instruction::Live(local) = statement.kind {
+            locals.push(local);
+        }
+    }
+}
+
+fn primitive(kind: Primitive) -> Option<ScalarType> {
+    Some(match kind {
+        Primitive::Bool => (Ty::I1, false),
+        Primitive::Char => (Ty::U32, false),
+        Primitive::Integer(int) => {
+            use IntType::*;
+            let ty = match int {
+                I8 => Ty::I8,
+                U8 => Ty::U8,
+                I16 => Ty::I16,
+                U16 => Ty::U16,
+                I32 => Ty::I32,
+                U32 => Ty::U32,
+                I64 | U64 | Isize | Usize => Ty::I64,
+                I128 | U128 => Ty::I128,
+            };
+            (ty, int.is_signed())
+        }
+        Primitive::Float(kind) => (Ty::float(kind), true),
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy)]
+
+struct Demand {
+    body: Option<NonZeroU32>,
+    queued: bool,
+}
+
+struct Lower<'a> {
+    source: &'a BodyCrate,
+    imports: &'a HashMap<DefId, TypeId>,
+    caller_graph: Option<&'a Graph>,
+    unwind: bool,
+    caller_parameter: Option<Operand>,
+    owned_capture: Option<TypeId>,
+    tracked_signatures: Option<Box<HashMap<TypeId, SignatureId>>>,
+    caller_shims: Option<Box<caller::Shims>>,
+    statics: &'a StaticLinkage,
+    exact_aliases: &'a HashMap<DefId, DefId>,
+    native: &'a [Option<ScalarType>],
+    layouts: &'a Layouts,
+    intrinsic_operands: &'a HashMap<usize, immediates::CheckedOperand>,
+    x86_immediates: Option<Box<inline_assembly::X86Immediates>>,
+    index: HashMap<DefId, Demand>,
+    shared_sources: Option<Box<HashMap<DefId, Option<usize>>>>,
+    signatures: Vec<Option<SignatureId>>,
+    slice_read: Option<(SignatureId, Layout)>,
+    remainders: [Option<SignatureId>; 2],
+    float_runtime: Option<Box<HashMap<float::Runtime, SignatureId>>>,
+    abort: Option<SignatureId>,
+    unwind_resume: Option<SignatureId>,
+    libc: bool,
+    vector_copies: bool,
+    memory_runtime: [Option<SignatureId>; 4],
+    drop_signature: Option<SignatureId>,
+    dynamic_drop_signatures: [Option<SignatureId>; 2],
+    demanded_recipes: crate::fasthash::HashSet<super::destruction::RecipeId>,
+    drop_flags: Vec<Slot>,
+    frame_drop_flags: Option<(Address, u32)>,
+    demands: VecDeque<Symbol>,
+    drop_dependencies: VecDeque<Symbol>,
+    building_glue: bool,
+    slots: Vec<Option<Slot>>,
+    local_order: Vec<LocalId>,
+    frame_locals: Option<Box<[Option<Address>]>>,
+    frame_values: HashMap<ValueId, Address>,
+    frame_base: Option<(TypeId, Address)>,
+    frame_saved: Option<&'a super::build::resumable::GeneratorFrame>,
+    generator_result: Option<TypeId>,
+    unwind_layout: unwind::BlockLayout,
+    guard_values: HashMap<super::LocalId, Slot>,
+    values: Vec<Option<Operand>>,
+    objects: HashMap<ValueId, Slot>,
+    inline_results: Option<Box<inline_assembly::Results>>,
+    unsized_operands: Option<Box<unsized_place::Operands>>,
+    vtables: Option<Box<object::Vtables>>,
+    virtual_shapes: HashMap<crate::names::types::store::List, u32>,
+    spills: HashMap<ValueId, Option<Slot>>,
+    spill_roots: Vec<Option<Place>>,
+    reference_uses: Vec<u8>,
+    reference_slots: Option<Box<HashMap<ValueId, (BlockId, Slot)>>>,
+    zero_locals: Vec<bool>,
+    addressed: Vec<bool>,
+    projections: Vec<Option<Address>>,
+    selections: HashMap<super::ProjectionId, Selection>,
+    projection_work: Vec<super::ProjectionId>,
+    call_args: Vec<Operand>,
+    parameter_types: Vec<Ty>,
+    c_aggregates: HashMap<TypeId, callable_abi::AggregateAbi>,
+    c_abi_visited: HashSet<(TypeId, u8)>,
+    c_transparent_path: Vec<TypeId>,
+    field_values: Vec<Option<ValueId>>,
+    data: data::DataLowering,
+    interior_mutability: Option<Box<super::super::aggregates::InteriorMutability>>,
+    text_indices: crate::arena_index::ArenaIndex<u32>,
+    text_hash: crate::fasthash::Build,
+    visited: Vec<bool>,
+    real_locals: Vec<bool>,
+    program: Program,
+}
+
+impl Lower<'_> {
+    fn procedure_for(&mut self, def: DefId, index: usize, order: &[BlockId]) -> Procedure {
+        use crate::names::types::instances::object::CallableReceiver;
+
+        let source = &self.source.model.bodies[index];
+        let original = source.def;
+        if let Some(target) = self.source.callable_target(def)
+            && let CallableReceiver::DirectOwned(environment) = target.receiver
+        {
+            self.program
+                .owned_closure_names
+                .insert(def, (original, false));
+            self.owned_capture = Some(environment);
+            let mut procedure = self.procedure(index, order, Some(target.signature));
+            self.owned_capture = None;
+            procedure.symbol = Symbol::Rust(def);
+            return procedure;
+        }
+        if self
+            .source
+            .naked_assembly
+            .as_deref()
+            .is_some_and(|bodies| bodies.contains_key(&original))
+        {
+            let BodyKind::Function(signature) = source.kind else {
+                unreachable!()
+            };
+            let assembly = self.standalone_assembly(source);
+            self.program
+                .naked_assembly
+                .get_or_insert_with(Box::default)
+                .insert(def, assembly);
+            return Procedure {
+                symbol: Symbol::Rust(def),
+                signature: self.signature(signature),
+                body: None,
+            };
+        }
+        if let Some(shared) = &mut self.shared_sources
+            && let Some(first) = shared.get_mut(&original)
+        {
+            if let Some(&first) = first.as_ref() {
+                self.program
+                    .shared_bodies
+                    .get_or_insert_with(Box::default)
+                    .insert(def, first);
+                return Procedure {
+                    symbol: Symbol::Rust(def),
+                    signature: self.program.procedures[first].signature,
+                    body: None,
+                };
+            }
+            *first = Some(self.program.procedures.len());
+        }
+        let mut procedure = self.procedure(index, order, None);
+        procedure.symbol = Symbol::Rust(def);
+        procedure
+    }
+
+    fn demand(&mut self, symbol: Symbol) {
+        if self.building_glue {
+            self.drop_dependencies.push_back(symbol);
+        } else {
+            self.demands.push_back(symbol);
+        }
+    }
+
+    fn demand_rust(&mut self, def: DefId) -> DefId {
+        let def = self.exact_aliases.get(&def).copied().unwrap_or(def);
+        let demand = self.index.get_mut(&def).unwrap();
+        if !demand.queued {
+            demand.queued = true;
+            if let Some(intrinsic) = Intrinsic::get(&self.source.intrinsics, def) {
+                let ordinal = self.program.intrinsic_ordinals.len()
+                    + usize::from(self.program.slice_read_ordinal.is_some());
+                self.program.intrinsic_ordinals.insert(def, ordinal);
+                if matches!(intrinsic.operation, IntrinsicOp::Atomic(_)) {
+                    self.demand_abort();
+                }
+            }
+            self.demand(Symbol::Rust(def));
+        }
+        def
+    }
+
+    fn demand_abort(&mut self) -> SignatureId {
+        if let Some(id) = self.abort {
+            return id;
+        }
+        let id = self.program.signature([], Ty::Void, true);
+        self.abort = Some(id);
+        self.demand(Symbol::Abort);
+        id
+    }
+
+    fn remainder(&mut self, ty: Ty) -> (Symbol, SignatureId) {
+        let (symbol, index) = match ty {
+            Ty::F32 => (Symbol::RemF32, 0),
+            Ty::F64 => (Symbol::RemF64, 1),
+            _ => unreachable!(),
+        };
+        let id = if let Some(id) = self.remainders[index] {
+            id
+        } else {
+            let id = self.program.signature([ty, ty], ty, false);
+            self.remainders[index] = Some(id);
+            self.demand(symbol);
+            id
+        };
+        (symbol, id)
+    }
+
+    fn ty(&self, ty: TypeId) -> ScalarType {
+        self.native[ty.index()].unwrap()
+    }
+
+    fn signature(&mut self, ty: TypeId) -> SignatureId {
+        if let Some(id) = self.signatures[ty.index()] {
+            return id;
+        }
+        let Shape::Function {
+            parameters,
+            result,
+            abi,
+            variadic,
+            ..
+        } = self.source.types.get(ty)
+        else {
+            unreachable!()
+        };
+        if abi.uses_sysv() {
+            let id = self.c_signature(self.source.types.lists.get(parameters), result);
+            self.program.signatures[id.index()].variadic = variadic;
+            self.signatures[ty.index()] = Some(id);
+            return id;
+        }
+        let (prefix, tuple) = if abi == Abi::RustCall {
+            crate::names::types::linkage::rust_call_inputs(&self.source.types, parameters).unwrap()
+        } else {
+            (self.source.types.lists.get(parameters), &[][..])
+        };
+        let parameters = prefix.iter().chain(tuple);
+        let unsized_parameters = !self.source.types.function_io_sized(ty);
+        let id = if unsized_parameters
+            || self.source.types.has_aggregate_storage()
+            || self.indirect(result)
+            || parameters.clone().any(|&ty| self.indirect(ty))
+        {
+            let has_result = self.indirect(result);
+            let mut scratch = std::mem::take(&mut self.parameter_types);
+            scratch.extend(has_result.then_some(Ty::Ptr));
+            if unsized_parameters {
+                for &param in parameters {
+                    if self.source.types.sized(param) {
+                        let ty = self.abi_type(param);
+                        scratch.extend((ty != Ty::Void).then_some(ty));
+                    } else {
+                        scratch.extend([Ty::Ptr, self.unsized_metadata_type(param)]);
+                    }
+                }
+            } else {
+                scratch.extend(
+                    parameters
+                        .map(|&param| self.abi_type(param))
+                        .filter(|&ty| ty != Ty::Void),
+                );
+            }
+            let result_ty = if has_result {
+                Ty::Void
+            } else {
+                self.abi_type(result)
+            };
+            let id = self
+                .program
+                .signature(scratch.drain(..), result_ty, result == NEVER);
+            self.parameter_types = scratch;
+            id
+        } else {
+            let params = parameters
+                .map(|param| self.native[param.index()].unwrap().0)
+                .filter(|&ty| ty != Ty::Void);
+            self.program
+                .signature(params, self.ty(result).0, result == NEVER)
+        };
+        self.signatures[ty.index()] = Some(id);
+        id
+    }
+
+    fn procedure(
+        &mut self,
+        index: usize,
+        order: &[BlockId],
+        adjusted_signature: Option<TypeId>,
+    ) -> Procedure {
+        let model = &self.source.model;
+        let body = &model.bodies[index];
+        let BodyKind::Function(signature) = body.kind else {
+            unreachable!()
+        };
+        let signature = adjusted_signature.unwrap_or(signature);
+        let frame = model
+            .generator_frames
+            .as_ref()
+            .and_then(|frames| frames.get(&body.def));
+        self.generator_result = frame.map(|_| {
+            let Shape::Function { result, .. } = self.source.types.get(signature) else {
+                unreachable!()
+            };
+            result
+        });
+        let tracked = self.source.tracks_caller(body.def);
+        let source_signature = signature;
+        let signature = self.call_signature(signature, tracked);
+        self.caller_parameter = tracked.then(|| {
+            Operand::parameter(self.program.signatures[signature.index()].params.len() as u32 - 1)
+        });
+        let abi_result = self.program.signatures[signature.index()].result;
+        let foreign_wide = self.program.signatures[signature.index()].foreign_wide_float;
+        let wide_result = foreign_wide
+            .then(|| {
+                self.c_aggregate(body.result)
+                    .scalar()
+                    .unwrap_or_else(|| self.abi_type(body.result))
+            })
+            .filter(|ty| ty.wide_float());
+        let blocks = model.blocks(body);
+
+        self.values.clear();
+        self.values.resize(body.values.indices().len(), None);
+        self.slots.clear();
+        self.guard_values.clear();
+        self.objects.clear();
+        if let Some(results) = &mut self.inline_results {
+            results.clear();
+        }
+        if let Some(operands) = &mut self.unsized_operands {
+            operands.clear();
+        }
+        self.prepare_spills(body);
+        self.record_drop_backing(body, order);
+        self.projections.clear();
+        self.projections
+            .resize(body.projections.indices().len(), None);
+        self.demand_projections(body, order);
+        self.prepare_selections(body);
+        let mut build = Builder::new(blocks.len());
+        // Bootstrap programs retain their specified aggregate copy form.
+        build.vector_copies = self.vector_copies;
+        self.frame_saved = frame;
+        let mut generator = frame
+            .map(|frame| resumable::GeneratorDispatch::new(self, &mut build, body, order, frame));
+        let result = self.object_layout(body.result);
+        let first_parameter = u32::from(self.generator_result.map_or_else(
+            || abi_result == Ty::Void && result.is_some(),
+            |result| self.indirect(result),
+        ));
+        self.bind_procedure_locals(
+            &mut build,
+            body,
+            order,
+            (source_signature, foreign_wide, first_parameter),
+            frame,
+        );
+        let frame_flags = frame
+            .and_then(|frame| frame.cleanup.as_deref())
+            .map_or(0, |cleanup| cleanup.flag_count());
+        self.prepare_drop_flags(body, &mut build, frame_flags);
+
+        if let Some(generator) = &mut generator {
+            generator.start(self, &mut build, body, frame.unwrap());
+        }
+        let order = generator
+            .as_ref()
+            .map_or(order, |generator| generator.order.as_slice());
+        let mut exceptions = unwind::Exceptions::collect(blocks, order);
+        let mut unwind_layout = std::mem::take(&mut self.unwind_layout);
+        if self.unwind {
+            exceptions.layout(blocks, &mut unwind_layout);
+        }
+        let order = if unwind_layout.order.is_empty() {
+            order
+        } else {
+            &unwind_layout.order
+        };
+        let mut abort_exit = (!self.unwind).then(|| exceptions.abort_exit()).flatten();
+        for &id in order {
+            build.current = id;
+            let block = &blocks[id.index()];
+            if !self.unwind && matches!(block.terminator, Terminator::TerminateUnwind) {
+                continue;
+            }
+            if let Some(generator) = &generator {
+                generator.enter(self, &mut build, body, frame.unwrap());
+            }
+            let drop_scope = matches!(block.terminator, Terminator::DropScope(..));
+            let has_drops = (drop_scope || exceptions.is_cleanup(id))
+                && model.statements(block).iter().any(|statement| {
+                    matches!(
+                        statement.kind,
+                        Instruction::Destroy(_) | Instruction::DestroyParts(_)
+                    )
+                });
+            if drop_scope && has_drops {
+                exceptions.begin_drop_scope(&mut build);
+            }
+            let cleanup = if has_drops {
+                exceptions.begin_cleanup(id, &mut build)
+            } else {
+                None
+            };
+            for statement in model.statements(block) {
+                match statement.kind {
+                    Instruction::Eval(id) => {
+                        let invoke = match block.terminator {
+                            Terminator::Invoke(value, _, cleanup) if value == id => Some(cleanup),
+                            _ => None,
+                        };
+                        if let Some(target) = invoke {
+                            exceptions.begin_invoke(&mut build, target);
+                        }
+                        let mut value = self.value(body, statement.source, id, &mut build);
+                        if invoke.is_some() {
+                            build.end_unwind_region();
+                        }
+                        if let Some(operand) = value
+                            && self.reference_snapshot(body, id)
+                        {
+                            let backing = build.slot(Ty::Ptr);
+                            build.store(Ty::Ptr, operand, backing);
+                            value = Some(build.load(Ty::Ptr, backing));
+                            self.retain_reference_slot(id, build.current, backing);
+                        }
+                        self.values[id.index()] = value;
+                        if let Some(generator) = &generator {
+                            generator.save(self, &mut build, body, id);
+                        }
+                        if let Some(operand) = value
+                            && let Some(slot) = self.spills.get_mut(&id)
+                        {
+                            let ty = self.native[model.value(body, id).ty.index()].unwrap().0;
+                            let backing = build.slot(ty);
+                            build.store(ty, operand, backing);
+                            *slot = Some(backing);
+                        }
+                    }
+                    Instruction::Store(place, value) => {
+                        if let Place::Local(local) = place
+                            && matches!(
+                                model.locals(body)[local.index()].role,
+                                LocalRole::Temporary(_)
+                            )
+                        {
+                            continue;
+                        }
+                        let ty = model.value(body, value).ty;
+                        if let Place::Local(local) = place
+                            && let Some(operand) = self.values[value.index()]
+                            && let Some(slot) = self.slots[local.index()]
+                        {
+                            build.store(self.ty(ty).0, operand, slot);
+                        } else if self.ty(ty).0 != Ty::Void {
+                            let target = self.address(body, place, &mut build).unwrap();
+                            if let Place::Projection(projection) = place
+                                && let ProjectionKind::Field {
+                                    selection: super::AggregateOp::Field(field),
+                                    ..
+                                } = model.projection(body, projection).kind
+                                && let Some(operand) = self.values[value.index()]
+                            {
+                                self.require_nonzero(&mut build, field, operand);
+                            }
+                            self.store_value(&mut build, ty, value, target);
+                        }
+                    }
+                    Instruction::Project(id) => {
+                        let cleanup = match block.terminator {
+                            Terminator::CheckBounds(projection, _, cleanup) if projection == id => {
+                                Some(cleanup)
+                            }
+                            _ => None,
+                        };
+                        if let Some(target) = cleanup {
+                            exceptions.begin_invoke(&mut build, target);
+                        }
+                        self.checked_projection(body, statement.source, id, &mut build);
+                        if cleanup.is_some() {
+                            build.end_unwind_region();
+                        }
+                    }
+                    Instruction::Destroy(index) => self.destroy(body, index, &mut build),
+                    Instruction::DestroyParts(index) => self.destroy_parts(body, index, &mut build),
+                    Instruction::DropFlag(index, initialized) => {
+                        let value = build.int(u128::from(initialized));
+                        let flag = self.drop_flag(&mut build, index);
+                        build.store_memory(Ty::U8, value, flag);
+                    }
+                    Instruction::EndTemporary(_) => {
+                        unreachable!("cleanup candidate was not selected")
+                    }
+                    Instruction::Probe(place) => {
+                        self.address(body, place, &mut build);
+                    }
+                    Instruction::ProbeValue(place) => {
+                        // A test of a zero-sized value needs no address.
+                        // A later borrow still computes one for the place.
+                        if self.native[self.place_type(body, place).index()]
+                            .is_none_or(|(ty, _)| ty != Ty::Void)
+                        {
+                            self.address(body, place, &mut build);
+                        }
+                    }
+                    Instruction::Select(_) => {}
+                    Instruction::BindView(local, place) => {
+                        self.bind_view(body, local, place, &mut build);
+                    }
+                    Instruction::GuardStart(_)
+                    | Instruction::GuardEnd(_)
+                    | Instruction::GuardUse(_) => {}
+                    Instruction::Validate(_)
+                    | Instruction::CaptureInput(_)
+                    | Instruction::Mention(_)
+                    | Instruction::TransferTemporary(_)
+                    | Instruction::EndBorrowedTemporary(_)
+                    | Instruction::RequireDestruction(_)
+                    | Instruction::Live(_)
+                    | Instruction::Dead(_)
+                    | Instruction::EndStorage { .. } => {}
+                }
+            }
+            let end = match block.terminator {
+                Terminator::Return(value) if let Some(generator) = &generator => {
+                    generator.complete(self, &mut build, frame.unwrap(), value)
+                }
+                Terminator::Return(value) => {
+                    if let Some(ty) = wide_result {
+                        let value = if let Some(&slot) = self.objects.get(&value) {
+                            build.load(ty, slot)
+                        } else {
+                            self.values[value.index()].unwrap()
+                        };
+                        End::Return(Some(build.pack_float(ty, value)))
+                    } else if let Some(layout) = result {
+                        let slot = self.objects[&value];
+                        if abi_result == Ty::Object {
+                            End::Return(Some(Operand::slot(slot)))
+                        } else if abi_result != Ty::Void {
+                            End::Return(Some(build.load(abi_result, slot)))
+                        } else {
+                            build.copy_object(
+                                layout.size,
+                                layout.align(),
+                                Memory::Slot(slot),
+                                Memory::Pointer(Operand::parameter(0)),
+                            );
+                            End::Return(None)
+                        }
+                    } else {
+                        End::Return(self.values[value.index()])
+                    }
+                }
+                Terminator::Jump(next) | Terminator::FalseEdge(next, _) => End::Jump(next),
+                Terminator::Invoke(_, normal, _) | Terminator::CheckBounds(_, normal, _) => {
+                    End::Jump(normal)
+                }
+                Terminator::DropScope(normal, cleanup) => {
+                    exceptions.end_drop_scope(self, &mut build, normal, cleanup)
+                }
+                Terminator::Branch(cond, yes, no) => {
+                    End::Branch(self.values[cond.index()].unwrap(), yes, no)
+                }
+                Terminator::TerminateUnwind => {
+                    self.terminate_unwind(&mut build, false);
+                    End::Unreachable
+                }
+                Terminator::Abort => End::Jump(build.panic_block()),
+                Terminator::Resume => {
+                    exceptions.resume(self, &mut build);
+                    End::Unreachable
+                }
+                Terminator::Yield(item, _) => generator.as_ref().unwrap().yield_item(
+                    self,
+                    &mut build,
+                    (id, item),
+                    frame.unwrap(),
+                ),
+                Terminator::Unreachable => End::Unreachable,
+            };
+            if let Some(landing) = cleanup {
+                exceptions.end_cleanup(landing, end, self, &mut build);
+            } else {
+                build.end(end);
+            }
+            if matches!(block.terminator, Terminator::Invoke(..))
+                && let Some(exit) = abort_exit.take()
+            {
+                build.current = exit;
+                self.terminate_unwind(&mut build, false);
+                build.end(End::Unreachable);
+            }
+        }
+        exceptions.finish(&mut build);
+        if let Some(generator) = generator {
+            generator.finish(self, &mut build, frame.unwrap());
+        } else {
+            self.finish_function_blocks(&mut build, order, blocks.len());
+        }
+        self.frame_locals = None;
+        self.frame_values.clear();
+        self.frame_base = None;
+        self.frame_saved = None;
+        self.generator_result = None;
+        if frame.is_none() && !unwind_layout.numbers.is_empty() {
+            build.number_source_blocks(&unwind_layout.numbers);
+        }
+        self.unwind_layout = unwind_layout;
+        Procedure {
+            symbol: Symbol::Rust(body.def),
+            signature,
+            body: Some(build.body),
+        }
+    }
+
+    fn bind_procedure_locals(
+        &mut self,
+        build: &mut Builder,
+        body: &Body,
+        order: &[BlockId],
+        (signature, foreign_wide, mut param): (TypeId, bool, u32),
+        frame: Option<&super::build::resumable::GeneratorFrame>,
+    ) {
+        let model = &self.source.model;
+        let expanded_parameter = self.expanded_rust_call_parameter(signature);
+        let unsized_parameters = !self.source.types.function_io_sized(signature);
+        let c_abi = matches!(
+            self.source.types.get(signature),
+            Shape::Function { abi, .. } if abi.uses_sysv()
+        );
+        let mut saved_locals = Vec::new();
+        if let Some(frame) = frame {
+            param += u32::from(frame.kind.pinned());
+            saved_locals.resize(model.locals(body).len(), false);
+            for &storage in &frame.saved {
+                if let super::build::resumable::Storage::Local(local) = storage {
+                    saved_locals[local.index()] = true;
+                }
+            }
+        }
+        if body.has(Body::IMAGINARY) {
+            record_live_locals(model, body, order, &mut self.real_locals);
+        }
+        let locals = model.locals(body);
+        self.slots.resize(locals.len(), None);
+        let mut local_order = std::mem::take(&mut self.local_order);
+        if body.deferred_locals {
+            record_local_order(model, body, &mut local_order);
+        }
+        for ordinal in 0..if body.deferred_locals {
+            local_order.len()
+        } else {
+            locals.len()
+        } {
+            let index = if body.deferred_locals {
+                local_order[ordinal].index()
+            } else {
+                ordinal
+            };
+            // A new live range can reuse the same slot. Coroutine resumes
+            // reload one ABI input even when several blocks mark it live.
+            if saved_locals.get(index).copied().unwrap_or(false)
+                || body.deferred_locals && self.slots[index].is_some()
+            {
+                continue;
+            }
+            let local = &locals[index];
+            let capture = self
+                .owned_capture
+                .filter(|_| matches!(local.role, LocalRole::Parameter(0)));
+            let local_ty = capture.unwrap_or(local.ty);
+            if body.has(Body::IMAGINARY) && !self.real_locals[index] {
+                continue;
+            }
+            if matches!(local.role, LocalRole::Temporary(_)) {
+                continue;
+            }
+            if unsized_parameters
+                && matches!(local.role, LocalRole::Parameter(_))
+                && !self.source.types.sized(local_ty)
+            {
+                self.bind_unsized_parameter(super::LocalId::new(index), param);
+                param += 2;
+                continue;
+            }
+            let ty = self.ty(local_ty).0;
+            let slot = if ty == Ty::Void {
+                (self.zero_locals.get(index).copied().unwrap_or(false) || capture.is_some()).then(
+                    || {
+                        let align = self.slot_alignment(local_ty);
+                        build.object(u64::from(align), align)
+                    },
+                )
+            } else if let LocalRole::GuardView(id) = local.role {
+                Some(self.guard_slot(body, id, build))
+            } else {
+                let layout = self.object_layout(local_ty);
+                let slot = if let Some(layout) = layout {
+                    build.object(layout.size, layout.align())
+                } else {
+                    build.slot(ty)
+                };
+                if let LocalRole::Parameter(index) = local.role {
+                    if expanded_parameter == Some(index as usize) {
+                        self.store_rust_call_tuple(build, slot, local_ty, param);
+                    } else {
+                        let tag = if c_abi && layout.is_some() {
+                            self.c_aggregate(local_ty).scalar()
+                        } else {
+                            None
+                        };
+                        let tag = tag.or_else(|| self.abi_tag(local_ty));
+                        let storage = tag.unwrap_or(ty);
+                        if foreign_wide && storage.wide_float() {
+                            let value = build.unpack_float(storage, Operand::parameter(param));
+                            build.store(storage, value, slot);
+                        } else {
+                            self.store_parameter(build, slot, local_ty, layout, param, tag);
+                        }
+                        param += 1;
+                    }
+                }
+                Some(slot)
+            };
+            self.slots[index] = slot;
+        }
+        self.local_order = local_order;
+    }
+
+    fn finish_function_blocks(&mut self, build: &mut Builder, order: &[BlockId], count: usize) {
+        if order.len() != count {
+            self.visited.clear();
+            self.visited.resize(count, false);
+            for &id in order {
+                self.visited[id.index()] = true;
+            }
+            for (index, &visited) in self.visited.iter().enumerate() {
+                if !visited {
+                    build.current = BlockId::new(index);
+                    build.end(End::Unreachable);
+                }
+            }
+        }
+        self.finish_panic_block(build);
+    }
+
+    fn finish_panic_block(&mut self, build: &mut Builder) {
+        if let Some(panic) = build.panic {
+            let signature = self.demand_abort();
+            build.current = panic;
+            build.call(Callee::Direct(Symbol::Abort), signature, Ty::Void, []);
+            build.end(End::Unreachable);
+        }
+    }
+
+    fn value(
+        &mut self,
+        body: &Body,
+        source: super::NodeId,
+        id: ValueId,
+        build: &mut Builder,
+    ) -> Option<Operand> {
+        let model = &self.source.model;
+        let value = model.value(body, id);
+        let ty = self.ty(value.ty);
+        let value_type = |id| model.value(body, id).ty;
+        let operand = |id: ValueId| self.values[id.index()].unwrap();
+        let kind = match value.kind {
+            Rvalue::Read(Place::Local(local), access)
+                if self.slots[local.index()].is_none()
+                    && let LocalRole::Temporary(Some(input)) =
+                        model.locals(body)[local.index()].role =>
+            {
+                Rvalue::Read(Place::Temporary(input), access)
+            }
+            kind => kind,
+        };
+        let lowered = match kind {
+            Rvalue::Unit | Rvalue::AssemblySymbol(_) => return None,
+            Rvalue::StreamingStore(op, address, input) => {
+                let input_ty = model.value(body, input).ty;
+                self.streaming_store(op, address, (input, input_ty), build);
+                return None;
+            }
+            Rvalue::StreamingLoad(op, address) => {
+                self.streaming_load(op, address, (id, value.ty), build);
+                return None;
+            }
+            Rvalue::ScalarAssembly(op, inputs) => {
+                let inputs =
+                    inputs.map(|input| input.map(|id| (operand(id), self.ty(value_type(id)).0)));
+                if matches!(
+                    op,
+                    crate::syntax::assembly::ScalarAssembly::RegisterBarrier { .. }
+                ) {
+                    self.register_barrier((id, value.ty), inputs, build);
+                    return None;
+                }
+                return self.scalar_assembly(op, inputs, build);
+            }
+            Rvalue::CpuId(leaf, subleaf) => {
+                let inputs =
+                    [leaf, subleaf].map(|input| (operand(input), self.ty(value_type(input)).0));
+                self.cpuid((id, value.ty), inputs, build);
+                return None;
+            }
+            Rvalue::DivideWide(inputs) => {
+                let inputs = inputs.map(|input| (operand(input), self.ty(value_type(input)).0));
+                self.divide_wide((id, value.ty), inputs, build);
+                return None;
+            }
+            Rvalue::FloatAssembly(op, inputs) => {
+                let inputs = inputs.map(|input| input.map(operand));
+                self.float_assembly(op, inputs, build)
+            }
+            Rvalue::MemoryAssembly(op, first) => {
+                let contexts =
+                    &model.arguments[first as usize..first as usize + op.operands().len()];
+                let mut inputs = [None; 5];
+                for (slot, &input) in inputs.iter_mut().zip(contexts) {
+                    *slot = Some((operand(input), self.ty(value_type(input)).0));
+                }
+                self.memory_assembly(op, (id, value.ty), inputs.into_iter().flatten(), build);
+                return None;
+            }
+            Rvalue::InlineAssembly(template, first) => {
+                self.inline_assembly(body, (id, value.ty), (template, first), build);
+                return None;
+            }
+            Rvalue::InlineOutput(packet, index) => {
+                return self.inline_output((id, value.ty), (packet, index), build);
+            }
+            Rvalue::MaskedAssembly(op, inputs) => {
+                self.masked_assembly(op, (id, value.ty), (inputs, body), build);
+                return None;
+            }
+            Rvalue::ConstParameter(_) => {
+                unreachable!("const parameter requires a concrete instance")
+            }
+            Rvalue::AggregateArgument(argument) => {
+                return self.aggregate_argument(argument, value.ty, id, build);
+            }
+            Rvalue::InlineConstant(site) => return self.inline_constant(body.def, site, id, build),
+            Rvalue::ImportedInline(inline) => {
+                return self.imported_inline_constant(body.def, inline, id, build);
+            }
+            Rvalue::LayoutOffset(owner, start, count) => {
+                let steps = &model.offset_steps()[start as usize..(start + count) as usize];
+                let offset = self
+                    .layouts
+                    .offset_path(&self.source.types, &self.source.aggregates, owner, steps)
+                    .expect("checked field offset");
+                build.int(offset.into())
+            }
+            Rvalue::Immediate(bits) => build.int(bits.into()),
+            Rvalue::TextTest(place, text) => self.test_text(body, place, text, build),
+            Rvalue::TextLiteral(text) => return self.text_literal(id, value.ty, text, build),
+            Rvalue::Length(place) => match self.source.types.get(self.place_type(body, place)) {
+                Shape::Array(_, length) => build.int(array_length(length).into()),
+                _ => self.address(body, place, build).unwrap().metadata.unwrap(),
+            },
+            Rvalue::SliceTest(place, minimum, exact) => {
+                let length = self.address(body, place, build).unwrap().metadata.unwrap();
+                let limit = build.int(minimum.into());
+                let cmp = if exact {
+                    model::Cmp::Eq
+                } else {
+                    model::Cmp::UGe
+                };
+                build.cmp(cmp, Ty::I64, length, limit)
+            }
+            Rvalue::RangeTest(place, range) => self.test_range(body, place, range, build),
+            Rvalue::Function(def) => {
+                debug_assert!(
+                    matches!(self.source.types.get(value.ty), Shape::Item(target, _, _, ..) if target == def)
+                );
+                return None;
+            }
+            Rvalue::Scalar(index) => {
+                let bits = u128::from_le_bytes(self.source.scalars[index as usize].bits);
+                build.scalar_literal(ty.0, bits)
+            }
+            Rvalue::ImportedScalar(index) => {
+                let bits = u128::from_le_bytes(self.source.imported_scalars[index as usize]);
+                build.scalar_literal(ty.0, bits)
+            }
+            Rvalue::Read(place, ReadKind::SliceCursor) => {
+                self.read_slice_cursor(body, place, id, value.ty, build);
+                return None;
+            }
+            Rvalue::Read(place, _) if !self.source.types.sized(value.ty) => {
+                self.move_unsized(body, id, place, build);
+                return None;
+            }
+            Rvalue::Read(Place::Temporary(input), _) if self.object_layout(value.ty).is_none() => {
+                if ty.0 != Ty::Void
+                    && let Some(address) = self.pinned_value(input, build)
+                {
+                    return Some(build.load_memory(ty.0, address.memory));
+                }
+                if body.has(Body::DESTRUCTION)
+                    && let Some(Some(slot)) = self.spills.get(&input)
+                {
+                    return Some(build.load(ty.0, *slot));
+                }
+                return self.values[input.index()];
+            }
+            Rvalue::Read(Place::Local(local), _)
+                if !matches!(
+                    model.locals(body)[local.index()].role,
+                    LocalRole::GuardView(_)
+                ) && ty.0 != Ty::Void
+                    && self.object_layout(value.ty).is_none() =>
+            {
+                if let Some(address) = self.frame_local(local, build) {
+                    build.load_memory(ty.0, address.memory)
+                } else {
+                    build.load(ty.0, self.slots[local.index()]?)
+                }
+            }
+            Rvalue::Read(place, _) => {
+                if ty.0 == Ty::Void {
+                    return None;
+                }
+                let source = self.address(body, place, build).unwrap();
+                if let Some(layout) = self.object_layout(value.ty) {
+                    let target = build.object(layout.size, layout.align());
+                    self.objects.insert(id, target);
+                    build.copy_object(
+                        layout.size,
+                        layout.align().min(source.align),
+                        source.memory,
+                        Memory::Slot(target),
+                    );
+                    return None;
+                }
+                build.load_memory(ty.0, source.memory)
+            }
+            Rvalue::Borrow(place, _) => return self.borrow(body, place, value.ty, id, build),
+            Rvalue::Aggregate(index) => {
+                self.aggregate_value(body, id, index, build);
+                return None;
+            }
+            Rvalue::Variant(variant) => {
+                if let Some(layout) = self.object_layout(value.ty) {
+                    let slot = build.object(layout.size, layout.align());
+                    self.objects.insert(id, slot);
+                    self.store_tag(build, slot, value.ty, layout, variant);
+                }
+                return None;
+            }
+            Rvalue::Repeat(input) => {
+                self.repeat(body, id, input, build);
+                return None;
+            }
+            Rvalue::Constant(def) => return self.constant_value(def, id, build),
+            Rvalue::AssociatedConstant(_, site) => {
+                use super::super::declarations::traits::constants::ConstantOperand;
+                return self.associated_value(body.def, ConstantOperand::Local(site), id, build);
+            }
+            Rvalue::ImportedAssociatedConstant(operand) => {
+                use super::super::declarations::traits::constants::ConstantOperand;
+                return self.associated_value(
+                    body.def,
+                    ConstantOperand::Imported(operand),
+                    id,
+                    build,
+                );
+            }
+            Rvalue::VariantTest(place, variant) => self.test_variant(body, place, variant, build),
+            Rvalue::Constrain(input) => {
+                if let Some(&slot) = self.objects.get(&input) {
+                    self.objects.insert(id, slot);
+                }
+                return self.values[input.index()];
+            }
+            Rvalue::Reify(input) | Rvalue::Cast(Cast::FunctionPointer, input) => {
+                if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
+                    build.addr(self.addressable_callable(def))
+                } else {
+                    operand(input)
+                }
+            }
+            Rvalue::Unary(op, input, literal) => {
+                if ty.0.wide_float() {
+                    let sign = build.int(1 << (ty.0.width() - 1));
+                    build.binary(model::Binary::Xor, ty.0, operand(input), sign)
+                } else {
+                    let input = operand(input);
+                    if self.unwind
+                        && op == crate::syntax::UnaryOp::Negate
+                        && !literal
+                        && !ty.0.is_float()
+                    {
+                        build.scalar_panics[0] = self.runtime_panic(
+                            crate::names::source_bindings::Role::PanicNegOverflow,
+                            Some((body, source, Some(id))),
+                            build,
+                        );
+                    }
+                    let value = build.scalar_unary(op, ty.0, input, literal);
+                    build.scalar_panics[0] = None;
+                    value
+                }
+            }
+            Rvalue::Binary(op, left, right) => {
+                let left_ty = self.ty(value_type(left));
+                if self.wide_pointer(value_type(left)) {
+                    return Some(self.compare_wide_pointers(op, left, right, build));
+                }
+                if left_ty.0 == Ty::Void {
+                    // Both unit operands have already evaluated, including any
+                    // calls or stores that computed them.
+                    let result = matches!(op, BinaryOp::Eq | BinaryOp::Le | BinaryOp::Ge);
+                    return Some(build.int(u128::from(result)));
+                }
+                if left_ty.0.wide_float() || op == BinaryOp::Rem && left_ty.0.is_float() {
+                    let (a, b) = (operand(left), operand(right));
+                    return Some(self.float_binary(op, left_ty.0, a, b, build));
+                }
+                let right_ty = self.ty(value_type(right)).0;
+                let (left, right) = (operand(left), operand(right));
+                if self.unwind && !left_ty.0.is_float() {
+                    build.scalar_panics = self.scalar_panic_targets((body, source, id), op, build);
+                }
+                let value = build.scalar_binary(op, left_ty, right_ty, left, right);
+                build.scalar_panics = [None; 2];
+                value
+            }
+            Rvalue::Cast(Cast::EnumToInteger, input) => {
+                self.enum_cast(build, ty, value_type(input), input)
+            }
+            Rvalue::Cast(Cast::RawPointer | Cast::ReferenceUnsize, input) => {
+                return self.cast_raw_pointer(value_type(input), value.ty, input, id, build);
+            }
+            Rvalue::Cast(kind @ (Cast::FunctionToInteger | Cast::FunctionToPointer), input) => {
+                let pointer =
+                    if let Some(def) = self.source.callable_in(body.def, value_type(input)) {
+                        build.addr(self.addressable_callable(def))
+                    } else {
+                        operand(input)
+                    };
+                if matches!(kind, Cast::FunctionToInteger) {
+                    build.scalar_cast(Cast::PointerToInteger, ty, (Ty::Ptr, false), pointer)
+                } else {
+                    pointer
+                }
+            }
+            Rvalue::Cast(kind, input) => {
+                let from = self.ty(value_type(input));
+                let value = operand(input);
+                if from.0.wide_float() || ty.0.wide_float() {
+                    self.float_cast(kind, from, ty, value, build)
+                } else {
+                    build.scalar_cast(kind, ty, from, value)
+                }
+            }
+            Rvalue::Call {
+                signature,
+                callee,
+                args,
+                ..
+            } => {
+                return self.lower_call(
+                    body,
+                    (id, source, value.ty),
+                    (signature, callee, args),
+                    build,
+                );
+            }
+        };
+        Some(lowered)
+    }
+
+    fn entry(&mut self, main: DefId, startup: Option<super::super::startup::Startup>) {
+        let mut build = Builder::new(1);
+        self.initialize_fixups(&mut build);
+        let signature = if let Some(startup) = startup {
+            let start = self.signature(startup.signature);
+            let main = build.addr(main);
+            let argc = build.convert(Convert::SExt, Ty::I64, Ty::I32, Operand::parameter(0));
+            let argv = Operand::parameter(1);
+            // The std start ABI uses zero for the platform's default policy.
+            let default_sigpipe = build.int(0);
+            let status = build
+                .call(
+                    Callee::Direct(Symbol::Rust(startup.symbol)),
+                    start,
+                    Ty::I64,
+                    [main, argc, argv, default_sigpipe],
+                )
+                .unwrap();
+            let status = build.convert(Convert::Trunc, Ty::I32, Ty::I64, status);
+            build.end(End::Return(Some(status)));
+            self.program.signature([Ty::I32, Ty::Ptr], Ty::I32, false)
+        } else {
+            let main_signature = self.program.procedures[0].signature;
+            build.call(
+                Callee::Direct(Symbol::Rust(main)),
+                main_signature,
+                Ty::Void,
+                [],
+            );
+            if self.program.signatures[main_signature.index()].never {
+                build.end(End::Unreachable);
+            } else {
+                let status = build.int(0);
+                build.end(End::Return(Some(status)));
+            }
+            self.program.signature([], Ty::I64, false)
+        };
+        self.program.procedures.push(Procedure {
+            symbol: Symbol::Entry,
+            signature,
+            body: Some(build.body),
+        });
+    }
+}

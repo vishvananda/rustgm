@@ -13,6 +13,23 @@ contains the assignment materials, starter code and pinned reference tools.
 RustGM code and original course materials are licensed under [Apache-2.0](LICENSE).
 See [NOTICE](NOTICE) for third-party terms and attribution.
 
+## Reference compiler
+
+The implementation in `dev/` comes from the Sol `opt` branch at
+`d8360009`, with frontend fixes through `00b4b4f4` on
+`urustc-integration`. The command line, reference wrapper, object emitter
+and self-hosted stages use this implementation. The course retains its
+own dependency lock, proc-macro protocol and pinned CPPGM ABI 5 backend.
+
+`dev/src/lib.rs` exposes the compiler through `rustgm::run`. The driver
+accepts arguments and an object backend factory. Only an object request
+opens CPPGM. The separate bridge package also owns the standalone LowIR
+model used to construct the independent backend handshake.
+
+The migration is in progress. Some maintainer checks assume the former
+library's internal types or CLI options. See the [test migration inventory](tests/porting/README.md)
+and [compiler regressions](tests/reductions/README.md) for scope.
+
 ## Current state
 
 - PA1 has a working safe Rust lexer, its draft handout and an executed oracle
@@ -98,6 +115,7 @@ The [Rust 1.98.0 Reference](doc/README.md) is vendored for offline reading.
 make
 make test
 make test-report
+make test-reductions
 make -C pa1 test
 make lint
 make setup-audit
@@ -119,12 +137,9 @@ wrapper `dev/rustgm-ref` invokes the same maintained solution. Override
 `RUSTGM_TEST_APP=/absolute/path/to/candidate` to test another implementation
 against the committed oracles without regenerating them.
 
-The maintainer also provides `--emit-semantics` and `--count-semantics` for
-PA19 trait/method inspection. PA20 uses `--emit-trait-semantics` and
-`--count-trait-semantics` to expose associated contracts and retained normal forms.
-PA21 adds `--emit-generic-semantics` and `--count-generic-semantics` for quantified
-contracts, complete families, opaque captures and retained proof scopes.
-All LowIR lanes retain complete execution proofs.
+For PA19 through PA21, the semantic views are `--emit-semantics`,
+`--emit-trait-semantics` and `--emit-generic-semantics`. The former
+maintainer-only `--count-*` measurements need new instrumentation.
 
 ## CPPGM backend
 
@@ -138,6 +153,7 @@ library. Install the release pinned by `backend.lock.json` and
 ```sh
 python3 scripts/setup_backend.py
 make test-backend test-native
+dev/rustgm --emit-object --object-opt-level=3 -o obj/program.o program.rs
 dev/rustgm --emit-lowir -o obj/program.lowir program.rs
 python3 scripts/backend.py obj/program.lowir -o obj/program
 ```

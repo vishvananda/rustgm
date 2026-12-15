@@ -1,0 +1,161 @@
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+
+use crate::driver::Failure;
+use crate::names;
+
+#[derive(Default)]
+pub(super) struct Options {
+    pub(super) output: Option<PathBuf>,
+    pub(super) native_links: Option<PathBuf>,
+    pub(super) source_contract: names::SourceContractLimits,
+    pub(super) target_census: super::target_census::Options,
+    inputs: Vec<(Option<String>, PathBuf)>,
+    self_check: bool,
+}
+
+impl Options {
+    pub(super) fn validate_target_census(&self, source_analysis: bool) -> Result<(), Failure> {
+        self.target_census
+            .validate(source_analysis && self.output.is_none() && self.native_links.is_none())
+    }
+
+    pub(super) fn validates_source_graph(&self) -> bool {
+        self.inputs.is_empty() && !self.self_check && self.output.is_none()
+    }
+
+    pub(super) fn parse(
+        &mut self,
+        option: &[u8],
+        args: &mut impl Iterator<Item = OsString>,
+    ) -> Result<bool, Failure> {
+        match option {
+            b"--metadata-output" => {
+                let value = args
+                    .next()
+                    .ok_or(Failure::Usage("expected a metadata output path"))?;
+                if self.output.replace(value.into()).is_some() {
+                    return Err(Failure::Usage(
+                        "expected at most one --metadata-output option",
+                    ));
+                }
+            }
+            b"--native-links-output" => {
+                let path = args
+                    .next()
+                    .ok_or(Failure::Usage("expected a native links output path"))?;
+                if self.native_links.replace(path.into()).is_some() {
+                    return Err(Failure::Usage(
+                        "expected at most one --native-links-output option",
+                    ));
+                }
+            }
+            b"--extern" => {
+                let value = args
+                    .next()
+                    .ok_or(Failure::Usage("expected ALIAS=FILE after --extern"))?;
+                let bytes = value.as_encoded_bytes();
+                let split = bytes
+                    .iter()
+                    .position(|&byte| byte == b'=')
+                    .ok_or(Failure::Usage("expected ALIAS=FILE after --extern"))?;
+                let (alias, path) = (&bytes[..split], &bytes[split + 1..]);
+                let alias = std::str::from_utf8(alias)
+                    .map_err(|_| Failure::Usage("invalid extern alias"))?;
+                if !alias
+                    .as_bytes()
+                    .first()
+                    .is_some_and(|byte| byte.is_ascii_alphabetic() || *byte == b'_')
+                    || !alias
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+                    || alias == "_"
+                    || path.is_empty()
+                {
+                    return Err(Failure::Usage("invalid extern alias or metadata path"));
+                }
+                // The split is at the ASCII '=' boundary of an OsString.
+                let path = OsStr::from_bytes(path);
+                self.inputs.push((Some(alias.into()), path.into()));
+            }
+            b"--dependency-metadata" => {
+                let path = args
+                    .next()
+                    .ok_or(Failure::Usage("expected a dependency metadata path"))?;
+                self.inputs.push((None, path.into()));
+            }
+            b"--metadata-self-check" => self.self_check = true,
+            b"--export-census" | b"--target-intrinsics" => {
+                self.target_census.parse(option, args)?
+            }
+            _ => {
+                let (value, limit) = if let Some(value) =
+                    option.strip_prefix(b"--source-contract-attempted-bytes=")
+                {
+                    (value, &mut self.source_contract.attempted)
+                } else if let Some(value) =
+                    option.strip_prefix(b"--source-contract-retained-bytes=")
+                {
+                    (value, &mut self.source_contract.retained)
+                } else {
+                    return Ok(false);
+                };
+                let bytes = std::str::from_utf8(value)
+                    .ok()
+                    .and_then(|value| value.parse().ok())
+                    .ok_or(Failure::Usage("invalid source contract byte limit"))?;
+                if limit.replace(bytes).is_some() {
+                    return Err(Failure::Usage(
+                        "expected at most one option per source contract byte limit",
+                    ));
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    pub(super) fn validate(&self, lowir: bool, library: bool) -> Result<(), Failure> {
+        if self.output.is_some() && !library {
+            return Err(Failure::Usage("--metadata-output requires a LowIR library"));
+        }
+        if !lowir && !self.inputs.is_empty() {
+            return Err(Failure::Usage("metadata inputs require --emit-lowir"));
+        }
+        if !lowir && (self.native_links.is_some() || self.source_contract != Default::default()) {
+            return Err(Failure::Usage(
+                "native link output and source contract limits require --emit-lowir",
+            ));
+        }
+        if self.self_check && (!lowir || self.inputs.is_empty()) {
+            return Err(Failure::Usage(
+                "--metadata-self-check requires LowIR metadata inputs",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(super) fn load(
+        &self,
+        identity: Option<&names::LibraryIdentity>,
+        source_client: bool,
+    ) -> Result<Option<names::MetadataInputs>, Failure> {
+        if self.inputs.is_empty() {
+            return Ok(None);
+        }
+        names::MetadataInputs::load(
+            &self.inputs,
+            identity.map(names::LibraryIdentity::crate_identity),
+            self.self_check,
+        )
+        .map(Some)
+        .map_err(|error| match error {
+            names::MetadataLoadError::Version => Failure::MetadataVersion(if source_client {
+                "unsupported source row version or defining edition"
+            } else {
+                "invalid metadata base profile"
+            }),
+            names::MetadataLoadError::Detail(detail) => Failure::Metadata(detail),
+        })
+    }
+}

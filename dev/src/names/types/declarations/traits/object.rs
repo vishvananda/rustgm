@@ -1,0 +1,1458 @@
+use super::*;
+use crate::names::Kind;
+use crate::names::external::CallTrait;
+use crate::names::types::regions::quantified::{self, Clause};
+use crate::names::types::store::{ObjectBound, ObjectInputs};
+
+const PRINCIPAL: &str = "object requires exactly one principal trait";
+const MISSING_EQUALITY: &str = "object requires an equality for each associated type";
+
+impl Types {
+    pub(in crate::names::types) fn object_clause(
+        &mut self,
+        subject: TypeId,
+        bound: ObjectBound,
+    ) -> Option<Clause> {
+        let (regions, predicate) = match bound {
+            ObjectBound::Principal(definition, inputs) => (
+                inputs.binders,
+                Predicate::Trait(Application {
+                    definition,
+                    subject,
+                    lifetimes: inputs.lifetimes,
+                    arguments: inputs.arguments,
+                }),
+            ),
+            ObjectBound::Marker(definition) => (
+                0,
+                Predicate::Trait(Application {
+                    definition,
+                    subject,
+                    lifetimes: List::EMPTY,
+                    arguments: List::EMPTY,
+                }),
+            ),
+            ObjectBound::Equality(member, inputs, result) => {
+                let projection = self.intern(Shape::Projection(
+                    member,
+                    subject,
+                    inputs.lifetimes,
+                    inputs.arguments,
+                ));
+                (inputs.binders, Predicate::ProjectionEq(projection, result))
+            }
+            ObjectBound::InheritedMarker(_)
+            | ObjectBound::Supertrait(..)
+            | ObjectBound::SelfOutlives(_) => return None,
+        };
+        Some(Clause { regions, predicate })
+    }
+}
+
+#[derive(Default)]
+pub(in crate::names::types) struct Interface {
+    pub(in crate::names::types) required: Vec<DefId>,
+    pub(in crate::names::types) methods: Vec<DefId>,
+    pub(in crate::names::types) incompatible: Option<(DefId, &'static str)>,
+}
+
+pub(in crate::names::types) const INTERFACE_ERRORS: &[&str] = &[
+    "unsupported supertrait",
+    "requires Self: Sized",
+    "uses Self as a supertrait argument",
+    "uses Self outside an associated projection or receiver",
+    "has a generic associated type",
+    "has an associated constant",
+    "method has an unsupported Self requirement",
+    "has an associated function without a receiver",
+    "has a dispatchable generic method",
+    "has a dispatchable opaque result",
+    "uses Self outside its receiver",
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Parent {
+    application: Application,
+    binders: u32,
+}
+
+impl Parent {
+    fn inputs(self) -> ObjectInputs {
+        ObjectInputs {
+            binders: self.binders,
+            lifetimes: self.application.lifetimes,
+            arguments: self.application.arguments,
+        }
+    }
+}
+
+#[derive(Default)]
+struct ObjectContract {
+    required: Vec<(DefId, Parent)>,
+    equalities: HashMap<(DefId, ObjectInputs), TypeId>,
+    markers: Vec<DefId>,
+    parents: Vec<Parent>,
+    lifetimes: Vec<Region>,
+}
+
+impl Annotation<'_, '_> {
+    pub(in crate::names::types::declarations) fn lower_single_trait_object(
+        &mut self,
+        site: Site,
+        default: Option<Region>,
+    ) -> Result<TypeId> {
+        self.checker.lint_bare_trait_object(site)?;
+        self.lower_object_bounds(site, default, std::iter::once(Some((site, None, site))))
+    }
+
+    pub(in crate::names::types::declarations) fn lower_object_type(
+        &mut self,
+        site: Site,
+        bounds: Children,
+        default: Option<Region>,
+    ) -> Result<TypeId> {
+        self.check_erased_self_defaults(site, bounds)?;
+        let graph = self.checker.graph;
+        let file = graph.modules.file(site.file);
+        let span = file.span(site.node);
+        let explicit = file
+            .source
+            .spelling(span)
+            .strip_prefix("dyn")
+            .is_some_and(|tail| {
+                tail.chars()
+                    .next()
+                    .is_none_or(|ch| !crate::identifier::is_continue(ch))
+            });
+        if !explicit {
+            self.checker.lint_bare_trait_object(site)?;
+        }
+        let bounds = file.arena.children(bounds).map(|node| {
+            let bound = site.child(node);
+            match graph.syntax(bound) {
+                Syntax::Bound(false, quantifier, path, _) => {
+                    Some((bound, quantifier, bound.child(path)))
+                }
+                _ => None,
+            }
+        });
+        self.lower_object_bounds(site, default, bounds)
+    }
+
+    fn lower_object_bounds(
+        &mut self,
+        site: Site,
+        default: Option<Region>,
+        bounds: impl Iterator<Item = Option<(Site, Option<Children>, Site)>>,
+    ) -> Result<TypeId> {
+        let mut principal = None;
+        let mut explicit = None;
+        let mut markers = Vec::new();
+        let mut equations = Vec::new();
+        let mut constraints = Vec::new();
+        let mut binder = None;
+        let graph = self.checker.graph;
+        let mut supplied = false;
+        let mut alias_static = false;
+        for bound in bounds {
+            let Some((bound, quantifier, path)) = bound else {
+                return Err(self.checker.error(site, PRINCIPAL));
+            };
+            if is_lifetime(self.checker, path) {
+                if explicit.replace(path).is_some() || quantifier.is_some() {
+                    return Err(self
+                        .checker
+                        .error(bound, "trait object cannot have multiple lifetime bounds"));
+                }
+                continue;
+            }
+            let quantifier = quantifier.filter(|&parameters| {
+                self.checker
+                    .children(bound, parameters)
+                    .any(|parameter| graph.unwrapped(parameter).is_some())
+            });
+            let definition = self.checker.resolved_type(path).ok_or_else(|| {
+                self.checker
+                    .error(path, "object principal must be dyn compatible")
+            })?;
+            if self.checker.is_auto_trait(definition) {
+                self.trait_application(path, UNIT, definition)?;
+                markers.push(definition);
+                continue;
+            }
+            if std::mem::replace(&mut supplied, true) {
+                return Err(self.checker.error(path, PRINCIPAL));
+            }
+            if self.checker.graph.def(definition).kind == Kind::TraitAlias && quantifier.is_none() {
+                let start = self.predicates.len();
+                self.lower_trait_alias_bound(path, UNIT, definition, None)?;
+                for (_, predicate) in self.predicates.drain(start..) {
+                    match predicate {
+                        Predicate::Trait(goal) if self.checker.is_auto_trait(goal.definition) => {
+                            markers.push(goal.definition);
+                        }
+                        Predicate::Trait(goal) if principal.is_none() => {
+                            principal = Some(Parent {
+                                application: goal,
+                                binders: 0,
+                            });
+                        }
+                        Predicate::ProjectionEq(left, right) => equations.push((0, left, right)),
+                        Predicate::Type(UNIT, Region::Static) => alias_static = true,
+                        _ => return Err(self.checker.error(site, PRINCIPAL)),
+                    }
+                }
+                continue;
+            }
+            if self.checker.graph.call_trait(definition).is_some() {
+                if self.checker.type_table && !self.checker.for_lowir {
+                    let output = graph.callable_output_member().unwrap();
+                    principal = Some(self.lower_source_object_callable(
+                        bound,
+                        path,
+                        definition,
+                        output,
+                        quantifier,
+                        &mut equations,
+                    )?);
+                    continue;
+                }
+                let frame = quantifier
+                    .map(|parameters| self.checker.nominal_binder(bound, parameters))
+                    .transpose()?;
+                let application =
+                    self.call_trait_application_with_binder(path, UNIT, definition, frame)?;
+                principal = Some(Parent {
+                    application,
+                    binders: 0,
+                });
+                continue;
+            }
+            if let Some(output) = self.source_call_bound_output(path, definition) {
+                principal = Some(self.lower_source_object_callable(
+                    bound,
+                    path,
+                    definition,
+                    output,
+                    quantifier,
+                    &mut equations,
+                )?);
+                continue;
+            }
+            if !self.checker.typed.traits.schemas.contains_key(&definition) {
+                let message = if self.checker.graph.def(definition).kind == Kind::BuiltinTrait {
+                    "object principal must be dyn compatible"
+                } else {
+                    "bound requires a trait declaration"
+                };
+                return Err(self.checker.error(path, message));
+            }
+            if let Some(quantifier) = quantifier {
+                let mut frame = self.checker.nominal_binder(bound, quantifier)?;
+                frame.mode = LifetimeMode::Predicate;
+                self.frames.push(frame);
+            }
+            let (application, written) =
+                self.trait_application_and_constraints(path, UNIT, definition)?;
+            if quantifier.is_some() {
+                binder = self.frames.pop();
+            }
+            principal = Some(Parent {
+                application,
+                binders: binder.as_ref().map_or(0, |frame| frame.next),
+            });
+            constraints = written;
+        }
+        if principal.is_none() && markers.is_empty() {
+            return Err(self.checker.error(site, PRINCIPAL));
+        }
+
+        let mut contract = if let Some(principal) = principal {
+            self.checker.object_contract(site, principal)?
+        } else {
+            ObjectContract::default()
+        };
+        if alias_static {
+            contract.lifetimes.push(Region::Static);
+        }
+        let lifetime = self.object_lifetime(site, explicit, default, &contract.lifetimes)?;
+        let mut normalized = Vec::new();
+        if let Some(principal) = principal {
+            normalized.push(ObjectBound::Principal(
+                principal.application.definition,
+                principal.inputs(),
+            ));
+        }
+        markers.sort_unstable();
+        markers.dedup();
+        normalized.extend(markers.into_iter().map(ObjectBound::Marker));
+        contract.markers.sort_unstable();
+        contract.markers.dedup();
+        normalized.extend(
+            contract
+                .markers
+                .iter()
+                .copied()
+                .map(ObjectBound::InheritedMarker),
+        );
+        normalized.extend(
+            contract.parents.iter().map(|parent| {
+                ObjectBound::Supertrait(parent.application.definition, parent.inputs())
+            }),
+        );
+        for (binders, left, right) in equations {
+            if let Shape::Projection(member, _, lifetimes, arguments) =
+                self.checker.typed.types.get(left)
+            {
+                contract.equalities.insert(
+                    (
+                        member,
+                        ObjectInputs {
+                            binders,
+                            lifetimes,
+                            arguments,
+                        },
+                    ),
+                    right,
+                );
+            }
+        }
+        let has_binder_frame = binder.is_some();
+        if let Some(frame) = binder {
+            self.frames.push(frame);
+        }
+        let outer_binders = principal.map_or(0, |principal| principal.binders);
+        let mut written = HashSet::default();
+        for constraint in constraints {
+            self.lower_object_equality(
+                site,
+                constraint,
+                outer_binders,
+                &mut contract,
+                &mut written,
+            )?;
+        }
+        if has_binder_frame {
+            self.frames.pop();
+        }
+        if contract
+            .required
+            .iter()
+            .any(|&(member, parent)| !contract.equalities.contains_key(&(member, parent.inputs())))
+        {
+            return Err(self.checker.error(site, MISSING_EQUALITY));
+        }
+        let mut bindings: Vec<_> = contract.equalities.into_iter().collect();
+        bindings.sort_unstable_by_key(|&((member, inputs), _)| {
+            (member, inputs.binders, inputs.lifetimes, inputs.arguments)
+        });
+        normalized.extend(
+            bindings
+                .into_iter()
+                .map(|((member, inputs), result)| ObjectBound::Equality(member, inputs, result)),
+        );
+        let mut seen = HashSet::default();
+        normalized.extend(
+            contract
+                .lifetimes
+                .into_iter()
+                .filter(|&region| seen.insert(region))
+                .map(ObjectBound::SelfOutlives),
+        );
+        let types = &mut self.checker.typed.types;
+        if normalized
+            .iter()
+            .any(|bound| bound.inputs().is_some_and(|inputs| inputs.binders != 0))
+        {
+            let mut substitutions = regions::substitute::Substituter::default();
+            for bound in &mut normalized {
+                *bound = lower_independent_object_bound(types, &mut substitutions, *bound);
+            }
+        }
+        let bounds = types.intern_object_bounds(&normalized);
+        Ok(types.intern(Shape::Object(lifetime, bounds)))
+    }
+
+    fn lower_source_object_callable(
+        &mut self,
+        bound: Site,
+        path: Site,
+        definition: DefId,
+        output: DefId,
+        quantifier: Option<Children>,
+        equations: &mut Vec<(u32, TypeId, TypeId)>,
+    ) -> Result<Parent> {
+        let previous = self.quantifier_frame;
+        let depth = self.frames.len();
+        if let Some(parameters) = quantifier {
+            let mut frame = self.checker.nominal_binder(bound, parameters)?;
+            frame.mode = LifetimeMode::Predicate;
+            self.frames.push(frame);
+            self.quantifier_frame = self.frames.len();
+        } else {
+            self.quantifier_frame = 0;
+        }
+        let start = self.predicates.len();
+        let lowered = self.lower_call_trait_bound(
+            (bound, path),
+            UNIT,
+            (definition, Some(output)),
+            None,
+            true,
+        );
+        self.quantifier_frame = previous;
+        if lowered.is_err() {
+            self.frames.truncate(depth);
+        }
+        lowered?;
+        let binders = quantifier.map_or(0, |_| self.frames.pop().unwrap().next);
+        let mut principal = None;
+        for (_, predicate) in self.predicates.drain(start..) {
+            let (binders, predicate) = match predicate {
+                Predicate::ForAll(clause) => {
+                    let clause = self.checker.typed.quantified(clause);
+                    (clause.regions, clause.predicate)
+                }
+                predicate => (binders, predicate),
+            };
+            match predicate {
+                Predicate::Trait(application) => {
+                    principal = Some(Parent {
+                        application,
+                        binders,
+                    })
+                }
+                Predicate::ProjectionEq(left, right) => equations.push((binders, left, right)),
+                _ => unreachable!(),
+            }
+        }
+        Ok(principal.unwrap())
+    }
+
+    fn object_lifetime(
+        &mut self,
+        site: Site,
+        explicit: Option<Site>,
+        default: Option<Region>,
+        candidates: &[Region],
+    ) -> Result<Region> {
+        if let Some(explicit) = explicit {
+            return self.lifetime(explicit, Some(explicit));
+        }
+        if candidates.contains(&Region::Static) {
+            return Ok(Region::Static);
+        }
+        if let Some(default) = default {
+            return Ok(default);
+        }
+        let eligible = |region| match region {
+            Region::Bound { depth, index } => self
+                .frames
+                .iter()
+                .rev()
+                .nth(depth as usize)
+                .is_some_and(|frame| {
+                    self.signature_source.is_none()
+                        || frame
+                            .names
+                            .values()
+                            .any(|slot| slot.index == Some(index) && slot.predicate)
+                }),
+            _ => true,
+        };
+        let mut available = candidates
+            .iter()
+            .copied()
+            .filter(|&region| eligible(region));
+        if let Some(one) = available.next() {
+            if available.any(|region| region != one) {
+                return Err(self.checker.error(
+                    site,
+                    "ambiguous trait object lifetime requires an explicit bound",
+                ));
+            }
+            return Ok(one);
+        }
+        if self.local {
+            return self.lifetime(site, None);
+        }
+        Ok(Region::Static)
+    }
+
+    fn lower_object_equality(
+        &mut self,
+        site: Site,
+        constraint: Site,
+        outer_binders: u32,
+        contract: &mut ObjectContract,
+        written: &mut HashSet<(DefId, ObjectInputs)>,
+    ) -> Result<()> {
+        let Syntax::Constraint(name, Some(value), _) = self.checker.syntax(constraint) else {
+            return Err(self.checker.error(
+                constraint,
+                "trait objects require associated type equalities",
+            ));
+        };
+        let (_, name) = self.constraint_name(constraint.child(name));
+        let mut found = contract
+            .required
+            .iter()
+            .copied()
+            .filter(|&(member, _)| self.checker.graph.def(member).name == name);
+        let Some((member, parent)) = found.next() else {
+            return Err(self
+                .checker
+                .error(constraint, "trait bound has no such associated type"));
+        };
+        if found.next().is_some() {
+            return Err(self
+                .checker
+                .error(constraint, "ambiguous inherited associated type binding"));
+        }
+        let inputs = parent.inputs();
+        if !written.insert((member, inputs)) {
+            return Err(self.checker.error(
+                site,
+                "dynamic associated members must be unique and ordered",
+            ));
+        }
+        let mut result = self
+            .lower(constraint.child(value), 0)?
+            .concrete()
+            .ok_or_else(|| self.checker.error(constraint, "type annotations needed"))?;
+        if inputs.binders != 0 && outer_binders == 0 {
+            self.substitutions.reset();
+            result = self.substitutions.rewrite(
+                &mut self.checker.typed.types,
+                result,
+                0,
+                &|region, nesting| match region {
+                    Region::Bound { depth, .. } if depth >= nesting => {
+                        regions::substitute::shift(region, 1)
+                    }
+                    _ => region,
+                },
+            );
+        }
+        if inputs.binders != 0 {
+            self.checker
+                .check_object_equality_regions(constraint, inputs, result)?;
+        }
+        contract.equalities.insert((member, inputs), result);
+        Ok(())
+    }
+}
+
+fn lower_independent_object_bound(
+    types: &mut Types,
+    substitutions: &mut regions::substitute::Substituter,
+    bound: ObjectBound,
+) -> ObjectBound {
+    let Some(inputs) = bound.inputs().filter(|inputs| inputs.binders != 0) else {
+        return bound;
+    };
+    // Rewrite the bound's inputs and any result under the same binder.
+    let (definition, subject) = match bound {
+        ObjectBound::Principal(definition, _) | ObjectBound::Supertrait(definition, _) => {
+            (definition, UNIT)
+        }
+        ObjectBound::Equality(member, _, result) => (types.declaring_trait(member), result),
+        _ => unreachable!(),
+    };
+    let clause = Clause {
+        regions: inputs.binders,
+        predicate: Predicate::Trait(Application {
+            definition,
+            subject,
+            lifetimes: inputs.lifetimes,
+            arguments: inputs.arguments,
+        }),
+    };
+    match clause.independent(types, substitutions) {
+        Some(Predicate::Trait(application)) => bound.map(
+            |_| ObjectInputs {
+                binders: 0,
+                lifetimes: application.lifetimes,
+                arguments: application.arguments,
+            },
+            |_| application.subject,
+        ),
+        None => bound,
+        _ => unreachable!(),
+    }
+}
+
+impl ObjectContract {
+    fn insert_equation(&mut self, types: &Types, binders: u32, left: TypeId, right: TypeId) {
+        if let Shape::Projection(member, UNIT, lifetimes, arguments) = types.get(left) {
+            self.equalities.insert(
+                (
+                    member,
+                    ObjectInputs {
+                        binders,
+                        lifetimes,
+                        arguments,
+                    },
+                ),
+                right,
+            );
+        }
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn portable_object_views(
+        &mut self,
+        source: Site,
+        bounds: List,
+    ) -> Result<Vec<List>> {
+        let mut views = Vec::new();
+        let count = self.typed.types.object_bound_list(bounds).len();
+        let mut rows = Vec::new();
+        for index in 0..count {
+            let ObjectBound::Supertrait(definition, inputs) =
+                self.typed.types.object_bound_list(bounds)[index]
+            else {
+                continue;
+            };
+            let root = Parent {
+                application: Application {
+                    definition,
+                    subject: UNIT,
+                    lifetimes: inputs.lifetimes,
+                    arguments: inputs.arguments,
+                },
+                binders: inputs.binders,
+            };
+            let contract = self.object_contract(source, root)?;
+            rows.clear();
+            rows.push(ObjectBound::Principal(definition, inputs));
+            rows.extend(contract.parents.iter().map(|parent| {
+                ObjectBound::Supertrait(parent.application.definition, parent.inputs())
+            }));
+            // The view needs the same receiver ABI and inherited slot order.
+            // Its lifetime and auto-trait permissions stay with the typed reference.
+            views.push(self.typed.types.intern_object_bounds(&rows));
+        }
+        Ok(views)
+    }
+
+    fn object_contract(&mut self, source: Site, root: Parent) -> Result<ObjectContract> {
+        let mut contract = ObjectContract::default();
+        let mut seen = HashSet::default();
+        let mut pending = vec![root];
+        while let Some(parent) = pending.pop() {
+            if !seen.insert(parent) {
+                continue;
+            }
+            self.spend_trait_work(source)?;
+            let goal = parent.application;
+            if self.is_auto_trait(goal.definition) {
+                contract.markers.push(goal.definition);
+                continue;
+            }
+            if parent != root {
+                contract.parents.push(parent);
+            }
+            self.check_object_interface(source, goal.definition)?;
+            let interfaces = self.typed.traits.object_interfaces.as_ref().unwrap();
+            contract.required.extend(
+                interfaces[&goal.definition]
+                    .required
+                    .iter()
+                    .map(|&member| (member, parent)),
+            );
+            if let Some(kind) = self.graph.call_trait(goal.definition) {
+                if let Some(next) = CallTrait::ALL.get(kind as usize + 1) {
+                    let definition =
+                        self.graph.call_traits.as_ref().unwrap().definitions[*next as usize];
+                    pending.push(Parent {
+                        application: Application { definition, ..goal },
+                        ..parent
+                    });
+                }
+                continue;
+            }
+            self.require_trait_environment(goal.definition)?;
+            let schema = self.typed.traits.schemas[&goal.definition];
+            let formal = self.typed.traits.identities[&goal.definition].subject;
+            let lifetimes = self.typed.types.region_lists.get(goal.lifetimes).to_vec();
+            let arguments = self.typed.types.arguments.get(goal.arguments).to_vec();
+            let predicates = self.owner_predicates(goal.definition).to_vec();
+            let parents = self
+                .typed
+                .traits
+                .supertraits
+                .get(&goal.definition)
+                .cloned()
+                .unwrap_or_default();
+            let mut environment = TypeEnvironment::new(
+                self,
+                source,
+                (schema.self_def, UNIT),
+                goal.definition,
+                &lifetimes,
+                &arguments,
+            );
+            for (_, inherited) in parents {
+                pending.push(Parent {
+                    application: environment.application(inherited)?,
+                    ..parent
+                });
+            }
+            for (_, predicate) in predicates {
+                match predicate {
+                    Predicate::ForAll(id) => {
+                        let clause = environment.quantified_clause(id)?;
+                        let clause = merge_binders(environment.checker, parent.binders, clause);
+                        match clause.predicate {
+                            Predicate::Trait(application) if application.subject == UNIT => {
+                                pending.push(Parent {
+                                    application,
+                                    binders: clause.regions,
+                                });
+                            }
+                            Predicate::ProjectionEq(left, right) => {
+                                contract.insert_equation(
+                                    &environment.checker.typed.types,
+                                    clause.regions,
+                                    left,
+                                    right,
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                    Predicate::Type(subject, region) if subject == formal => {
+                        match environment.region(region) {
+                            Region::Bound { depth: 0, .. } if parent.binders != 0 => {}
+                            Region::Bound { depth, index } if parent.binders != 0 => {
+                                contract.lifetimes.push(Region::Bound {
+                                    depth: depth - 1,
+                                    index,
+                                });
+                            }
+                            region => contract.lifetimes.push(region),
+                        }
+                    }
+                    Predicate::Trait(inherited) if inherited.subject == formal => {
+                        pending.push(Parent {
+                            application: environment.application(inherited)?,
+                            ..parent
+                        });
+                    }
+                    Predicate::ProjectionEq(left, right) => {
+                        let left = environment.ty(left)?;
+                        let right = environment.ty(right)?;
+                        contract.insert_equation(
+                            &environment.checker.typed.types,
+                            parent.binders,
+                            left,
+                            right,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(contract)
+    }
+
+    fn check_object_equality_regions(
+        &self,
+        site: Site,
+        inputs: ObjectInputs,
+        result: TypeId,
+    ) -> Result<()> {
+        let mut walk = regions::types::Walk::default();
+        let regions = self.typed.types.region_lists.get(inputs.lifetimes);
+        let mut used = HashSet::default();
+        used.extend(regions.iter().copied());
+        for &argument in self.typed.types.arguments.get(inputs.arguments) {
+            if let Argument::Type(ty) = argument {
+                used.extend(
+                    walk.summary(&self.typed, ty.concrete().unwrap())
+                        .free
+                        .iter()
+                        .copied(),
+                );
+            }
+        }
+        if walk.summary(&self.typed, result).free.iter().any(|region| {
+            matches!(region, Region::Bound { depth: 0, .. }) && !used.contains(region)
+        }) {
+            return Err(self.error(
+                site,
+                "object associated result lifetime is unconstrained by its parent inputs",
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_object_interface(&mut self, source: Site, definition: DefId) -> Result<()> {
+        self.prepare_object_interface(definition)?;
+        if let Some((def, reason)) =
+            self.typed.traits.object_interfaces.as_ref().unwrap()[&definition].incompatible
+        {
+            let ordinal =
+                super::super::super::store::declaration_number(def, &self.typed.generic_parameters);
+            return Err(self.error(
+                source,
+                format!("trait is not dyn compatible: definition {ordinal}: {reason}"),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn prepare_object_interface(
+        &mut self,
+        definition: DefId,
+    ) -> Result<()> {
+        let cache = self
+            .typed
+            .traits
+            .object_interfaces
+            .get_or_insert_with(Box::default);
+        if !cache.contains_key(&definition) {
+            let interface = self.object_interface(definition)?;
+            self.typed
+                .traits
+                .object_interfaces
+                .as_mut()
+                .unwrap()
+                .insert(definition, interface);
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn multiple_upcast_supertraits(
+        &mut self,
+        definition: DefId,
+        compatible: &mut HashMap<DefId, bool>,
+    ) -> Result<bool> {
+        let mut direct = self.direct_upcast_supertraits(definition)?;
+        direct.sort_unstable_by_key(|&(binders, application)| {
+            (
+                application.definition,
+                binders,
+                application.lifetimes.raw(),
+                application.arguments.raw(),
+            )
+        });
+        direct.dedup();
+        if direct.len() < 2 {
+            return Ok(false);
+        }
+        let mut seen = HashSet::default();
+        let mut pending = vec![definition];
+        while let Some(def) = pending.pop() {
+            if !seen.insert(def) {
+                continue;
+            }
+            match compatible.get(&def) {
+                Some(true) => continue,
+                Some(false) => {
+                    compatible.insert(definition, false);
+                    return Ok(false);
+                }
+                None => {}
+            }
+            self.prepare_object_interface(def)?;
+            if self.typed.traits.object_interfaces.as_ref().unwrap()[&def]
+                .incompatible
+                .is_some()
+            {
+                compatible.insert(def, false);
+                compatible.insert(definition, false);
+                return Ok(false);
+            }
+            if def == definition {
+                pending.extend(direct.iter().map(|&(_, parent)| parent.definition));
+            } else {
+                pending.extend(
+                    self.direct_upcast_supertraits(def)?
+                        .into_iter()
+                        .map(|(_, parent)| parent.definition),
+                );
+            }
+        }
+        compatible.extend(seen.into_iter().map(|def| (def, true)));
+        Ok(true)
+    }
+
+    fn direct_upcast_supertraits(&mut self, definition: DefId) -> Result<Vec<(u32, Application)>> {
+        use crate::names::source_bindings::Role;
+
+        self.require_trait_environment(definition)?;
+        let Some(identity) = self.typed.traits.identities.get(&definition) else {
+            return Ok(Vec::new());
+        };
+        let subject = identity.subject;
+        let parents = self
+            .typed
+            .traits
+            .supertraits
+            .get(&definition)
+            .into_iter()
+            .flatten();
+        let predicates = self
+            .owner_predicates(definition)
+            .iter()
+            .filter_map(|&(_, predicate)| match predicate {
+                Predicate::Trait(parent) => Some((0, parent)),
+                Predicate::ForAll(id) => {
+                    let clause = self.typed.quantified(id);
+                    match clause.predicate {
+                        Predicate::Trait(parent) => Some((clause.regions, parent)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            });
+        let sizing = [
+            self.graph.role(Role::PointeeSized),
+            self.graph.role(Role::MetaSized),
+        ];
+        Ok(parents
+            .map(|&(_, parent)| (0, parent))
+            .chain(predicates)
+            .filter(|&(_, parent)| {
+                parent.subject == subject
+                    && !self.is_auto_trait(parent.definition)
+                    && !sizing.contains(&Some(parent.definition))
+            })
+            .collect())
+    }
+
+    fn object_interface(&mut self, definition: DefId) -> Result<Interface> {
+        let mut interface = Interface::default();
+        if self.graph.call_trait(definition).is_some() && (self.for_lowir || self.type_table) {
+            interface.methods.push(definition);
+            return Ok(interface);
+        }
+        let Some(&schema) = self.typed.traits.schemas.get(&definition) else {
+            interface.incompatible = Some((definition, "unsupported supertrait"));
+            return Ok(interface);
+        };
+        let Some(source) = self.graph.def(definition).site else {
+            interface.incompatible = Some((definition, "unsupported supertrait"));
+            return Ok(interface);
+        };
+        let item = self.item(source);
+        let ItemKind::Trait { bounds, items, .. } = item.kind else {
+            unreachable!()
+        };
+        if self.has_object_sized_bound(source, bounds)
+            || self.object_sized_opt_out(source, item, schema.self_def)
+        {
+            interface.incompatible = Some((definition, "requires Self: Sized"));
+            return Ok(interface);
+        }
+        if self
+            .children(source, bounds)
+            .any(|bound| self.object_uses_erased_self(bound, schema.self_def, true))
+        {
+            interface.incompatible = Some((definition, "uses Self as a supertrait argument"));
+            return Ok(interface);
+        }
+        let predicate_bounds = self
+            .children(source, item.where_clause)
+            .filter_map(|clause| {
+                let Syntax::Where(_, _, bounds) = self.syntax(clause) else {
+                    return None;
+                };
+                Some(self.children(clause, bounds))
+            });
+        let parameter_bounds = self
+            .children(source, item.generics)
+            .filter_map(|parameter| {
+                let parameter = self.graph.unwrapped(parameter)?;
+                let Syntax::Generic(id) = self.syntax(parameter) else {
+                    return None;
+                };
+                let generic =
+                    &self.graph.modules.file(parameter.file).arena.items.generics[id as usize];
+                Some(self.children(parameter, generic.bounds))
+            });
+        if predicate_bounds
+            .chain(parameter_bounds)
+            .flatten()
+            .any(|bound| self.object_uses_erased_self(bound, schema.self_def, true))
+        {
+            interface.incompatible = Some((
+                definition,
+                "uses Self outside an associated projection or receiver",
+            ));
+            return Ok(interface);
+        }
+        let graph = self.graph;
+        let arena = &graph.modules.file(source.file).arena;
+        let mut items = arena.children(items);
+        let mut parents = Vec::new();
+        loop {
+            let Some(node) = items.next() else {
+                let Some(parent) = parents.pop() else {
+                    break;
+                };
+                items = parent;
+                continue;
+            };
+            let Some(member) = graph.unwrapped(source.child(node)) else {
+                continue;
+            };
+            let item = self.item(member);
+            if let ItemKind::MacroInvocation(node) = item.kind
+                && let Syntax::Expansion(expanded, _) = self.syntax(member.child(node))
+            {
+                parents.push(std::mem::replace(&mut items, arena.children(expanded)));
+                continue;
+            }
+            let Some(name) = item.name else { continue };
+            let file = self.graph.modules.file(member.file);
+            let name = self.graph.names.find(file.source.spelling(name)).unwrap();
+            let opt_out = self.object_sized_opt_out(member, item, schema.self_def);
+            let generics = self.children(member, item.generics).len() != 0;
+            match &item.kind {
+                ItemKind::TypeAlias(..) if !opt_out => {
+                    let def = self
+                        .typed
+                        .traits
+                        .results
+                        .as_ref()
+                        .unwrap()
+                        .declaration(definition, name)
+                        .unwrap();
+                    if generics {
+                        interface.incompatible = Some((def, "has a generic associated type"));
+                        break;
+                    }
+                    interface.required.push(def);
+                }
+                ItemKind::Const(..) => {
+                    interface.incompatible = Some((definition, "has an associated constant"));
+                    break;
+                }
+                ItemKind::Function {
+                    parameters,
+                    result,
+                    qualifiers,
+                    ..
+                } if !opt_out => {
+                    let def = self
+                        .graph
+                        .binding(crate::names::Key {
+                            context: 0,
+                            scope: self.graph.def(definition).members.unwrap(),
+                            name,
+                            namespace: Namespace::Value,
+                        })
+                        .map_or(definition, |binding| binding.def);
+                    if self.graph.policy_flag(def, crate::names::api_policy::FINAL) {
+                        interface.methods.push(def);
+                        continue;
+                    }
+                    if let Some(reason) = self.object_method_incompatibility(
+                        member,
+                        item,
+                        *parameters,
+                        *result,
+                        qualifiers.asynchronous,
+                        schema.self_def,
+                    ) {
+                        interface.incompatible = Some((def, reason));
+                        break;
+                    }
+                    let receiver = self.object_borrowed_receiver(member, *parameters);
+                    let consuming_callable = receiver == Some(true)
+                        && self.graph.source_call_kind(definition) == Some(CallTrait::Once);
+                    if receiver == Some(false) || consuming_callable {
+                        if self.object_method_requires_erased_self(
+                            member,
+                            item.where_clause,
+                            schema.self_def,
+                        )? {
+                            interface.incompatible =
+                                Some((def, "method has an unsupported Self requirement"));
+                            break;
+                        }
+                        interface.methods.push(def);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(interface)
+    }
+
+    fn object_method_requires_erased_self(
+        &mut self,
+        source: Site,
+        where_clause: Children,
+        self_def: DefId,
+    ) -> Result<bool> {
+        let arena = &self.graph.modules.file(source.file).arena;
+        for node in arena.children(where_clause) {
+            let Syntax::Where(_, subject, bounds) = arena.node(node).kind else {
+                continue;
+            };
+            let site = source.child(node);
+            let subject = site.child(subject);
+            let direct = self.resolved_type(subject) == Some(self_def);
+            if !direct && self.object_uses_erased_self(subject, self_def, false) {
+                return Ok(true);
+            }
+            for bound in arena.children(bounds).map(|bound| site.child(bound)) {
+                if self.object_uses_erased_self(bound, self_def, false) {
+                    return Ok(true);
+                }
+                let Syntax::Bound(false, _, path, _) = self.syntax(bound) else {
+                    continue;
+                };
+                let path = bound.child(path);
+                if !direct || is_lifetime(self, path) {
+                    continue;
+                }
+                let Some(definition) = self.resolved_type(path) else {
+                    continue;
+                };
+                if self.is_auto_trait(definition) {
+                    continue;
+                }
+                if self.graph.def(definition).kind == Kind::TraitAlias {
+                    let (_, clauses) = self.trait_alias_clauses(definition)?;
+                    if clauses.iter().all(|&(_, predicate)| match predicate {
+                        Predicate::Trait(goal) => self.is_auto_trait(goal.definition),
+                        Predicate::Type(_, _) => true,
+                        _ => false,
+                    }) {
+                        continue;
+                    }
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn has_object_sized_bound(&self, source: Site, bounds: Children) -> bool {
+        self.children(source, bounds).any(|bound| {
+            let Syntax::Bound(false, None, path, _) = self.syntax(bound) else {
+                return false;
+            };
+            let path = bound.child(path);
+            matches!(
+                self.capability(path),
+                Some(generics::SIZED | generics::COPY | generics::CLONE)
+            ) || self.bound_implies_sized_self(path)
+        })
+    }
+
+    fn object_sized_opt_out(&self, source: Site, item: &Item, self_def: DefId) -> bool {
+        self.children(source, item.where_clause).any(|predicate| {
+            matches!(self.syntax(predicate), Syntax::Where(None, subject, bounds)
+                if self.resolved_type(predicate.child(subject)) == Some(self_def)
+                    && self.has_object_sized_bound(predicate, bounds))
+        })
+    }
+
+    fn object_method_incompatibility(
+        &self,
+        source: Site,
+        item: &Item,
+        parameters: Children,
+        result: Option<NodeId>,
+        asynchronous: bool,
+        self_def: DefId,
+    ) -> Option<&'static str> {
+        match self.object_borrowed_receiver(source, parameters) {
+            Some(true) => return None,
+            None => return Some("has an associated function without a receiver"),
+            Some(false) => {}
+        }
+        let parameters = self
+            .children(source, parameters)
+            .filter_map(|site| self.graph.unwrapped(site))
+            .skip(1);
+        if self.children(source, item.generics).any(|parameter| {
+            let Some(parameter) = self.graph.unwrapped(parameter) else {
+                return false;
+            };
+            let Syntax::Generic(id) = self.syntax(parameter) else {
+                return false;
+            };
+            !matches!(
+                self.graph.modules.file(parameter.file).arena.items.generics[id as usize].kind,
+                GenericKind::Lifetime
+            )
+        }) {
+            return Some("has a dispatchable generic method");
+        }
+        if asynchronous
+            || result.is_some_and(|ty| {
+                matches!(self.syntax(source.child(ty)), Syntax::TraitType(true, _))
+            })
+        {
+            return Some("has a dispatchable opaque result");
+        }
+        if result
+            .into_iter()
+            .map(|ty| source.child(ty))
+            .chain(parameters.filter_map(|parameter| {
+                let Syntax::Parameter(_, Some(ty)) = self.syntax(parameter) else {
+                    return None;
+                };
+                Some(parameter.child(ty))
+            }))
+            .any(|ty| self.object_uses_erased_self(ty, self_def, false))
+        {
+            return Some("uses Self outside its receiver");
+        }
+        None
+    }
+
+    fn object_borrowed_receiver(&self, source: Site, parameters: Children) -> Option<bool> {
+        let parameter = self
+            .children(source, parameters)
+            .find_map(|site| self.graph.unwrapped(site))?;
+        let Syntax::Parameter(pattern, annotation) = self.syntax(parameter) else {
+            return None;
+        };
+        let pattern = parameter.child(pattern);
+        match self.syntax(pattern) {
+            Syntax::Receiver(..) => Some(false),
+            Syntax::ReferencePattern(_, binding) if self.name(pattern.child(binding)) == "self" => {
+                Some(false)
+            }
+            Syntax::Binding { .. } if self.name(pattern) == "self" => {
+                match annotation.map(|ty| self.syntax(parameter.child(ty))) {
+                    None | Some(Syntax::Name) => Some(true),
+                    Some(Syntax::Type(TypeFlavor::Ref | TypeFlavor::RefMut, _)) => Some(false),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn object_uses_erased_self(&self, root: Site, self_def: DefId, in_trait_bound: bool) -> bool {
+        let mut pending = vec![root];
+        while let Some(site) = pending.pop() {
+            if self.resolved_type(site) == Some(self_def) {
+                return true;
+            }
+            match self.syntax(site) {
+                // A shorthand projection resolves on the whole path. Its
+                // leading Self is still an erased trait-bound input.
+                Syntax::Name if in_trait_bound && self.name(site) == "Self" => return true,
+                Syntax::Type(_, list) | Syntax::Path(_, list) | Syntax::TraitType(_, list) => {
+                    pending.extend(self.children(site, list));
+                }
+                Syntax::Bound(_, _, path, _) => pending.push(site.child(path)),
+                Syntax::Applied(_, arguments, result, _) => {
+                    pending.extend(self.children(site, arguments));
+                    pending.extend(result.map(|result| site.child(result)));
+                }
+                Syntax::Qualified(subject, qualification, member) if in_trait_bound => {
+                    pending.push(site.child(subject));
+                    pending.extend(qualification.map(|qualification| site.child(qualification)));
+                    pending.push(site.child(member));
+                }
+                Syntax::FunctionType(id) => {
+                    let file = self.graph.modules.file(site.file);
+                    let function = &file.arena.items.function_types[id as usize];
+                    pending.extend(function.result.map(|result| site.child(result)));
+                    pending.extend(self.children(site, function.parameters).filter_map(
+                        |parameter| {
+                            let parameter = self.graph.unwrapped(parameter)?;
+                            self.syntax(parameter)
+                                .field()
+                                .map(|(_, _, ty)| parameter.child(ty))
+                        },
+                    ));
+                }
+                Syntax::Group(ty)
+                | Syntax::Attributed(_, _, ty)
+                | Syntax::Expansion(_, Some(ty)) => {
+                    pending.push(site.child(ty));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+}
+
+impl Traits {
+    pub(in crate::names::types) fn object_methods(&self, definition: DefId) -> &[DefId] {
+        self.object_interfaces
+            .as_ref()
+            .and_then(|interfaces| interfaces.get(&definition))
+            .map_or(&[], |interface| interface.methods.as_slice())
+    }
+
+    pub(in crate::names::types) fn object_slots<'a>(
+        &'a self,
+        graph: &'a Graph,
+        types: &'a Types,
+        bounds: List,
+    ) -> impl Iterator<Item = (DefId, DefId, ObjectInputs, usize)> + 'a {
+        types
+            .object_bound_list(bounds)
+            .iter()
+            .enumerate()
+            .filter_map(|(parent, &bound)| match bound {
+                ObjectBound::Principal(def, inputs) | ObjectBound::Supertrait(def, inputs) => {
+                    Some((def, inputs, parent))
+                }
+                _ => None,
+            })
+            .flat_map(move |(def, inputs, parent)| {
+                self.object_methods(def)
+                    .iter()
+                    .copied()
+                    .filter(|&method| !graph.policy_flag(method, crate::names::api_policy::FINAL))
+                    .map(move |method| (method, def, inputs, parent))
+            })
+    }
+}
+
+impl Types {
+    pub(super) fn object_associated_result(
+        &self,
+        member: DefId,
+        goal: Application,
+    ) -> Option<TypeId> {
+        let Shape::Object(_, bounds) = self.get(goal.subject) else {
+            return None;
+        };
+        let inputs = ObjectInputs {
+            binders: 0,
+            lifetimes: goal.lifetimes,
+            arguments: goal.arguments,
+        };
+        self.object_bound_list(bounds)
+            .iter()
+            .find_map(|&bound| match bound {
+                ObjectBound::Equality(def, actual, result) if def == member && actual == inputs => {
+                    Some(result)
+                }
+                _ => None,
+            })
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn object_method_applicable(
+        &mut self,
+        source: Site,
+        method: DefId,
+        definition: DefId,
+        concrete: TypeId,
+        inputs: ObjectInputs,
+        solver: &mut TraitProof,
+        terms: &mut Terms,
+    ) -> Result<bool> {
+        if self.owner_predicates(method).is_empty() {
+            return Ok(true);
+        }
+        let arguments = self.typed.types.arguments.get(inputs.arguments).to_vec();
+        let lifetimes = self.typed.types.region_lists.get(inputs.lifetimes).to_vec();
+        let self_def = self.typed.traits.schemas[&definition].self_def;
+        let mut environment =
+            TypeEnvironment::new(self, source, (self_def, concrete), method, &lifetimes, &[]);
+        environment.inherited = Some((definition, &arguments));
+        let assumptions = Assumptions::default();
+        let mut proof = regions::Proof::default();
+        proof.start_default_scope(0);
+        for index in 0..environment.checker.owner_predicates(method).len() {
+            let (_, predicate) = environment.checker.owner_predicates(method)[index];
+            match environment.predicate(predicate)? {
+                goal @ (Predicate::Trait(_)
+                | Predicate::ProjectionEq(..)
+                | Predicate::ForAll(_)) => {
+                    terms.reset();
+                    if !solver.prove_type_requirement(
+                        environment.checker,
+                        source,
+                        terms,
+                        &assumptions,
+                        goal,
+                        &mut proof,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                Predicate::Capability(ty, capability, _) => {
+                    if !solver.object_slot_capability(
+                        environment.checker,
+                        source,
+                        ty,
+                        capability,
+                    )? {
+                        return Ok(false);
+                    }
+                }
+                // The invocation keeps its lifetime contract, including
+                // requirements on the method's own lifetime parameters.
+                Predicate::Type(..) | Predicate::Region(..) | Predicate::WellFormed(_) => {}
+            }
+        }
+        Ok(true)
+    }
+}
+
+impl TraitProof {
+    pub(super) fn object_evidence(&self, types: &Types, key: Application) -> bool {
+        let Shape::Object(_, bounds) = types.get(key.subject) else {
+            return false;
+        };
+        types
+            .object_bound_list(bounds)
+            .iter()
+            .any(|&bound| match bound {
+                ObjectBound::Principal(definition, inputs)
+                | ObjectBound::Supertrait(definition, inputs) => {
+                    definition == key.definition
+                        && inputs.binders == 0
+                        && inputs.lifetimes == key.lifetimes
+                        && inputs.arguments == key.arguments
+                }
+                ObjectBound::Marker(definition) | ObjectBound::InheritedMarker(definition) => {
+                    definition == key.definition
+                        && key.lifetimes == List::EMPTY
+                        && key.arguments == List::EMPTY
+                }
+                ObjectBound::Equality(..) | ObjectBound::SelfOutlives(_) => false,
+            })
+    }
+}
+
+fn merge_binders(checker: &mut Checker<'_>, outer: u32, clause: Clause) -> Clause {
+    if outer == 0 || clause.regions == 0 {
+        return Clause {
+            regions: outer + clause.regions,
+            ..clause
+        };
+    }
+    let mut substitute = regions::substitute::Substituter::default();
+    let predicate = quantified::rewrite(
+        &mut checker.typed.types,
+        &mut substitute,
+        clause.predicate,
+        &|region, nesting| match region {
+            Region::Bound { depth, index } if depth == nesting => Region::Bound {
+                depth,
+                index: index + outer,
+            },
+            Region::Bound { depth, index } if depth > nesting => Region::Bound {
+                depth: depth - 1,
+                index,
+            },
+            _ => region,
+        },
+    );
+    Clause {
+        regions: outer + clause.regions,
+        predicate,
+    }
+}

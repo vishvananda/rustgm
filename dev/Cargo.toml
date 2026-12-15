@@ -19,7 +19,9 @@ unicode-ident = "=1.0.24"
 unicode-normalization = "=0.1.25"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(bridge_handshake)'] }
 unused_must_use = "deny"
 unfulfilled_lint_expectations = "deny"
 
@@ -87,16 +89,8 @@ name = "suite_ownership"
 path = "tests/suites/ownership/mod.rs"
 
 [[test]]
-name = "suite_regions"
-path = "tests/suites/regions/mod.rs"
-
-[[test]]
 name = "suite_projections"
 path = "tests/suites/projections/mod.rs"
-
-[[test]]
-name = "suite_inference"
-path = "tests/suites/inference/mod.rs"
 
 [[test]]
 name = "suite_lowering"

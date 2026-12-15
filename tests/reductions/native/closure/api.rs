@@ -1,0 +1,1 @@
+pub fn adjusted(x: u8) -> u8 { let add = |y: u8| x + y; add(3) }

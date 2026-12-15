@@ -17,7 +17,7 @@ all:
 observe:
 	$(PYTHON) scripts/storage.py run --no-prune -- env CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=8 $(CARGO) build --manifest-path dev/Cargo.toml --profile observe --locked --bin rustgm
 .PHONY: fastcheck
-# Example: make fastcheck FAST_ARGS='lexer --lib-case full::private::test'
+# Example: make fastcheck FAST_ARGS='expanded_cli --lib-case names::tests::semantic_record_sizes'
 fastcheck:
 	$(PYTHON) scripts/fastcheck.py $(FAST_ARGS)
 .PHONY: integration-check
@@ -27,17 +27,10 @@ fastcheck:
 integration-check:
 	$(PYTHON) scripts/integration_check.py $(ACTIVE_PAS) $(INTEGRATION_ARGS)
 .PHONY: smoke
-SMOKE_CASES := lexer \
-	provider_traits::source_copy_clone_and_callable_bodies_pass_ordinary_original_and_instance_proofs \
-	provider_traits::source_roles_reject_wrong_owners_and_unsupported_header_profiles \
-	provider_traits::source_pointee_thin_alias_checks_concrete_calls_before_lowir \
-	ctfe_selector::source_ctfe_selector_uses_owned_tuple_and_actual_callback_without_placeholder \
-	ctfe_selector::source_ctfe_selector_keeps_reached_fault_and_argument_ownership \
-	crate_linking::instantiable::actual_generic_originals_execute_runtime_and_constant_instances_after_roundtrip \
-	crate_linking::packet_libraries::cli_required_trait_methods_accept_fresh_local_implementations \
-	temporary_editions::destruction_sources_and_opposing_borrows_reach_complete_lowering \
-	never_editions::opposite_token_origins_reach_source_validation_and_lowir \
-	expanded_cli::source_edition_options_retain_configuration_and_keep_metadata_profile_closed
+SMOKE_CASES := expanded_cli::expanded_cli_preserves_stdin_name_and_explicit_crate_name \
+	constant_patterns::executed_constants_supply_patterns \
+	constructor_matches::constructor_reads_and_moves_reject_invalid_places \
+	--lib-case names::tests::shared_source_keeps_requested_children_and_literal_ranges
 smoke:
 	$(PYTHON) scripts/fastcheck.py $(SMOKE_CASES) $(SMOKE_ARGS)
 .PHONY: tidy-archive
@@ -61,6 +54,13 @@ test-report: all
 	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
+.PHONY: test-reductions
+test-reductions: all
+	@status=0; for check in check native env; do \
+		$(PYTHON) scripts/storage.py run --prune-under obj/reductions -- \
+		$(PYTHON) tests/reductions/$$check.py --app "$(RUSTGM_TEST_APP)" --work obj/reductions || status=1; \
+	done; exit $$status
+
 test-pa34-driver: all
 	$(GUARDED) $(PYTHON) scripts/grade_pa34_driver.py --app "$(RUSTGM_TEST_APP)"
 test-workloads: all

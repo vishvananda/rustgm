@@ -1,0 +1,190 @@
+use super::*;
+
+impl TypedCrate {
+    pub(in crate::names::types) fn slice_pointer_element(&self, ty: TypeId) -> Option<TypeId> {
+        let types = &self.types;
+        let (Shape::Pointer(_, target) | Shape::Reference(_, _, target)) = types.get(ty) else {
+            return None;
+        };
+        match types.get(target) {
+            Shape::Slice(element) => Some(element),
+            Shape::Primitive(Primitive::Str) => Some(Primitive::Integer(IntType::U8).ty()),
+            _ => None,
+        }
+    }
+}
+
+impl Evaluation<'_, '_> {
+    pub(super) fn decode_slice_image(
+        &mut self,
+        image: &Image,
+        offset: usize,
+        ty: TypeId,
+        element: TypeId,
+        source: Site,
+    ) -> Result<Value> {
+        let error = |message| self.checker.error(source, message);
+        if let Ok(Some(value)) = image.pointer(offset, 16, |a, b| self.same_provenance(a, b)) {
+            return Ok(value);
+        }
+        let word = image
+            .pointer(offset, 8, |a, b| self.same_provenance(a, b))
+            .map_err(error)?;
+        let metadata = image.scalar(offset + 8, 8).map_err(error)? as u64;
+        let mut address = match word {
+            Some(Value::Pointer(id)) => self.products.pointer(id).address,
+            Some(Value::Reference(id)) => PointerAddress::Referent(id),
+            None => PointerAddress::Absolute(image.scalar(offset, 8).map_err(error)? as u64),
+            _ => return Err(error("constant typed load requires pointer provenance")),
+        };
+        let reference = match self.checker.typed.types.get(ty) {
+            Shape::Reference(mutable, _, _) => Some(mutable),
+            _ => None,
+        };
+        if reference.is_some()
+            && let PointerAddress::Referent(referent) = address
+        {
+            // The reference uses the loaded length even when its data word
+            // still points to the start of a larger allocation.
+            address = PointerAddress::Subslice { referent, first: 0 };
+        }
+        let value = match word {
+            Some(Value::Pointer(id))
+                if matches!(self.products.pointer(id), ConstantPointer {
+                    address: current, metadata: length
+                } if current == address && length == metadata) =>
+            {
+                Value::Pointer(id)
+            }
+            _ => self.constant_pointer(ConstantPointer { address, metadata }),
+        };
+        if let Some(mutable) = reference {
+            let place = self.dereference_place(source, value)?;
+            let place = self.raw_slice_place(place, value);
+            self.check_slice_reference(place, element, metadata, mutable, source)?;
+            let borrowed = self.borrow_const_place(source, place, mutable)?;
+            return Ok(self.reborrow_pointer_metadata(value, borrowed));
+        }
+        Ok(value)
+    }
+
+    pub(in crate::names::types::constants) fn raw_slice_place(
+        &self,
+        mut place: Place,
+        value: Value,
+    ) -> Place {
+        place.raw = RawPlace::Slice;
+        if let Value::Pointer(id) = value {
+            place.slice = NonZeroU32::new(id + 1);
+        }
+        place
+    }
+
+    pub(in crate::names::types::constants) fn raw_slice_element(
+        &mut self,
+        mut place: Place,
+        index: u64,
+        element: TypeId,
+        source: Site,
+    ) -> Result<Place> {
+        let view = self.slice_view(place).ok_or_else(|| {
+            self.checker.error(
+                source,
+                "constant slice length requires initialized slice metadata",
+            )
+        })?;
+        if index >= view.length {
+            self.runtime_fault = true;
+            return Err(self
+                .checker
+                .error(source, "constant index is out of bounds"));
+        }
+        let layout = self.transfer_layout(element)?;
+        if index != 0 && layout.size != 0 {
+            self.check_raw_lifetime(place, source)?;
+        }
+        let outside = |this: &Self| {
+            this.checker.error(
+                source,
+                "constant raw slice element is outside backing bounds",
+            )
+        };
+        let projected = if let Some(owner) = place.ty
+            && let Shape::Array(stored, length) = self.checker.typed.types.get(owner)
+            && stored == element
+            && !place.byte_addressed
+        {
+            let index = view
+                .first
+                .checked_add(index)
+                .filter(|&index| index < store::array_length(length))
+                .ok_or_else(|| outside(self))?;
+            place.slice = None;
+            self.index_const_place(place, index, source)?
+        } else if element == Primitive::Integer(IntType::U8).ty()
+            && let Value::Text(text) = place.value
+        {
+            let index = view
+                .first
+                .checked_add(index)
+                .filter(|&index| index < self.products.text(text).len() as u64)
+                .ok_or_else(|| outside(self))?;
+            place.slice = None;
+            self.index_const_place(place, index, source)?
+        } else {
+            let extent = self.pointer_extent(place, element)?;
+            let root = extent.root.ok_or_else(|| outside(self))?;
+            let offset = index
+                .checked_mul(layout.size)
+                .and_then(|bytes| extent.offset.checked_add(bytes))
+                .filter(|&offset| offset <= extent.size && layout.size <= extent.size - offset)
+                .ok_or_else(|| outside(self))?;
+            Place {
+                origin: Some(
+                    self.products
+                        .location_child(root, StorageProjection::ByteOffset(extent.ty, offset)),
+                ),
+                ty: Some(element),
+                inline_index: u64::MAX,
+                byte_addressed: true,
+                ..place
+            }
+        };
+        Ok(Place {
+            raw: RawPlace::Direct,
+            slice: None,
+            ..projected
+        })
+    }
+
+    pub(in crate::names::types::constants::places) fn check_slice_reference(
+        &mut self,
+        place: Place,
+        element: TypeId,
+        length: u64,
+        mutable: bool,
+        source: Site,
+    ) -> Result<()> {
+        let extent = self.pointer_extent(place, element)?;
+        self.check_transfer_lifetime(extent, source)?;
+        let layout = self.transfer_layout(element)?;
+        if !extent.is_aligned(layout.align()) {
+            let message = if mutable {
+                "constant raw mutable reference is unaligned"
+            } else {
+                "constant raw shared reference is unaligned"
+            };
+            return Err(self.checker.error(source, message));
+        }
+        if extent.offset > extent.size
+            || !length
+                .checked_mul(layout.size)
+                .is_some_and(|bytes| bytes <= extent.size - extent.offset)
+        {
+            return Err(self
+                .checker
+                .error(source, "constant range is out of bounds"));
+        }
+        Ok(())
+    }
+}

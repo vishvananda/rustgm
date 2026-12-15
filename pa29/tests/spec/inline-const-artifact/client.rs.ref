@@ -34,8 +34,8 @@ function @entry() -> i32 {
     %t10 = index u8 %t9, 1
     %t11 = load u8 %t10
     store u8 %t11, $s4
-    %t12 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6()
-    %t13 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i7()
+    %t12 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i5()
+    %t13 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6()
     %t14 = load u8 $s1
     %t15 = load u8 $s3
     %t16 = load u8 $s4
@@ -135,21 +135,15 @@ function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$6_696e766f6b65$
   block ^b0:
     store u8 %p0, $s0
     %t0 = load u8 $s0
-    %t1 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25.i5(%t0)
+    %t1 = call u8 @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25(%t0)
     return u8 %t1
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6() -> u8 [binding=internal] {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i5() -> u8 [binding=internal] {
   block ^b0:
     return u8 17
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i7() -> u8 [binding=internal] {
+function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$f$5_76616c7565$.i6() -> u8 [binding=internal] {
   block ^b0:
     return u8 29
 }
-function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25.i5(%p0 : u8) -> u8 [binding=internal] {
-  slot $s0 : u8
-  block ^b0:
-    store u8 %p0, $s0
-    %t0 = load u8 $s0
-    return u8 %t0
-}
+declare function @rgc$4_62617365$17_706132395f696e6c696e655f636f6e7374$b$4$d$25(%p0 : u8) -> u8

@@ -1,0 +1,1167 @@
+use super::generics::{Argument, substitute::Substitute};
+use super::store::OpaqueId;
+use super::*;
+use crate::fasthash::HashSet;
+use crate::names::{AnonymousTypeInputs, ModuleId, ScopeId};
+use crate::names::{Definition, Kind};
+use std::num::NonZeroU32;
+use std::ops::Range;
+
+pub(in crate::names::types) const ASYNC_DROP_BACKEND: &str =
+    "async drop requires compiler-generated future storage and poll glue";
+
+#[derive(Default)]
+pub(in crate::names::types) struct OpaqueReturns {
+    pub(in crate::names::types) declarations: Vec<OpaqueReturn>,
+    owners: HashMap<DefId, OwnerReturns>,
+    imported: Option<Box<HashMap<(DefId, u32), OpaqueId>>>,
+    quantified: Option<Box<HashMap<u32, QuantifiedGroups>>>,
+    pub(in crate::names::types) overrides: HashMap<(DefId, u32), OpaqueOverride>,
+    pub(in crate::names::types) has_trait_results: bool,
+    pub(in crate::names::types) alias_body_results: Option<Box<HashMap<DefId, TypeId>>>,
+}
+
+pub(in crate::names::types) struct OpaqueOverride {
+    pub(in crate::names::types) template: TypeId,
+    pub(in crate::names::types) parent_regions: u32,
+    pub(in crate::names::types) regions: List,
+}
+
+struct OwnerReturns {
+    last: u32,
+    compound_result: Option<TypeId>,
+}
+
+struct QuantifiedGroups {
+    first: Range<u32>,
+    rest: Vec<Range<u32>>,
+}
+
+pub(in crate::names::types) struct OpaqueReturn {
+    pub(in crate::names::types) application: TypeId,
+    pub(in crate::names::types) ordinal: u32,
+    pub(in crate::names::types) parent: Option<DefId>,
+    pub(in crate::names::types) source: Site,
+    pub(in crate::names::types) bounds: Box<[(Site, Predicate)]>,
+    pub(in crate::names::types) hidden: Option<TypeId>,
+    pub(in crate::names::types) outlives: List,
+    pub(in crate::names::types) trait_result: bool,
+    pub(in crate::names::types) quantified_family: bool,
+    previous: Option<NonZeroU32>,
+    // Only declarations that omit lifetime slots need a map.
+    pub(in crate::names::types) region_map: Option<Box<[Option<NonZeroU32>]>>,
+}
+
+impl OpaqueReturns {
+    pub(in crate::names::types) fn quantified_group(
+        &self,
+        id: OpaqueId,
+        index: usize,
+    ) -> Range<usize> {
+        let groups = &self.quantified.as_ref().unwrap()[&id.index];
+        let group = if index == 0 {
+            &groups.first
+        } else {
+            &groups.rest[index - 1]
+        };
+        group.start as usize..group.end as usize
+    }
+
+    pub(in crate::names::types) fn quantified_groups(
+        &self,
+        id: OpaqueId,
+    ) -> impl Iterator<Item = &Range<u32>> + Clone {
+        self.quantified
+            .as_ref()
+            .and_then(|groups| groups.get(&id.index))
+            .into_iter()
+            .flat_map(|groups| std::iter::once(&groups.first).chain(&groups.rest))
+    }
+
+    pub(in crate::names::types) fn record_quantified_group(
+        &mut self,
+        id: OpaqueId,
+        group: Range<usize>,
+    ) {
+        if !group.is_empty() {
+            let group = group.start as u32..group.end as u32;
+            self.quantified
+                .get_or_insert_with(Box::default)
+                .entry(id.index)
+                .and_modify(|groups| groups.rest.push(group.clone()))
+                .or_insert_with(|| QuantifiedGroups {
+                    first: group,
+                    rest: Vec::new(),
+                });
+        }
+    }
+
+    fn reserve(&mut self, owner: DefId, mut declaration: OpaqueReturn) -> OpaqueId {
+        self.has_trait_results |= declaration.trait_result;
+        let index = self.declarations.len() as u32;
+        let previous = self.owners.insert(
+            owner,
+            OwnerReturns {
+                last: index,
+                compound_result: None,
+            },
+        );
+        declaration.previous = previous.map(|owner| NonZeroU32::new(owner.last + 1).unwrap());
+        self.declarations.push(declaration);
+        OpaqueId { owner, index }
+    }
+
+    pub(in crate::names::types) fn reserve_imported(
+        &mut self,
+        owner: DefId,
+        ordinal: u32,
+        source: Site,
+    ) -> OpaqueId {
+        if let Some(&id) = self
+            .imported
+            .as_ref()
+            .and_then(|entries| entries.get(&(owner, ordinal)))
+        {
+            return id;
+        }
+        let id = self.reserve(
+            owner,
+            OpaqueReturn {
+                application: UNIT,
+                ordinal,
+                parent: None,
+                source,
+                bounds: Box::new([]),
+                hidden: None,
+                outlives: List::EMPTY,
+                trait_result: false,
+                quantified_family: false,
+                previous: None,
+                region_map: None,
+            },
+        );
+        self.imported
+            .get_or_insert_with(Box::default)
+            .insert((owner, ordinal), id);
+        id
+    }
+
+    pub(in crate::names::types) fn indices(&self, owner: DefId) -> impl Iterator<Item = u32> + '_ {
+        std::iter::successors(self.owners.get(&owner).map(|owner| owner.last), |&index| {
+            self.declarations[index as usize]
+                .previous
+                .map(|index| index.get() - 1)
+        })
+    }
+
+    pub(in crate::names::types) fn get(&self, id: OpaqueId) -> &OpaqueReturn {
+        &self.declarations[id.index as usize]
+    }
+
+    pub(in crate::names::types) fn get_mut(&mut self, id: OpaqueId) -> &mut OpaqueReturn {
+        &mut self.declarations[id.index as usize]
+    }
+
+    pub(in crate::names::types) fn contains_owner(&self, owner: DefId) -> bool {
+        self.owners.contains_key(&owner)
+    }
+
+    pub(in crate::names::types) fn record_body_result(&mut self, owner: DefId, result: TypeId) {
+        self.owners.get_mut(&owner).unwrap().compound_result = Some(result);
+    }
+
+    pub(in crate::names::types) fn compound_result(&self, owner: DefId) -> Option<TypeId> {
+        self.owners.get(&owner)?.compound_result
+    }
+
+    pub(in crate::names::types) fn body_result(&self, owner: DefId) -> Option<TypeId> {
+        if let Some(&result) = self
+            .alias_body_results
+            .as_ref()
+            .and_then(|bodies| bodies.get(&owner))
+        {
+            return Some(result);
+        }
+        let owner = self.owners.get(&owner)?;
+        owner
+            .compound_result
+            .or(self.declarations[owner.last as usize].hidden)
+    }
+
+    pub(in crate::names::types) fn body_results(
+        &self,
+    ) -> impl Iterator<Item = (DefId, TypeId)> + '_ {
+        self.owners
+            .keys()
+            .filter_map(|&owner| Some((owner, self.body_result(owner)?)))
+    }
+}
+
+#[derive(Default)]
+pub(in crate::names::types) struct HiddenSubstitution {
+    pub(in crate::names::types) substitute: super::generics::substitute::Scratch,
+    arguments: Vec<Argument>,
+    regions: Vec<Region>,
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn instantiate_hidden_type(
+        &mut self,
+        site: Site,
+        id: OpaqueId,
+        (regions, arguments): (List, List),
+        template: TypeId,
+        (terms, scratch): (&mut Terms, &mut HiddenSubstitution),
+        erase_pending: bool,
+    ) -> Result<TypeId> {
+        let declaration = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let types = &mut self.typed.types;
+        scratch.arguments.clear();
+        scratch
+            .arguments
+            .extend_from_slice(types.arguments.get(arguments));
+        scratch.regions.clear();
+        scratch
+            .regions
+            .extend(declaration.iter_region_arguments(types.region_lists.get(regions)));
+        let arguments = &scratch.arguments;
+        let generics = &self.generics;
+        let parent = declaration.parent;
+        let parent_count = parent.map_or(0, |parent| generics.range(parent).len());
+        let mut self_type = None;
+        let (inherited, own) = if declaration.trait_result {
+            let (own, remaining) = arguments.split_at(generics.range(id.owner).len());
+            let (_, self_def) = self.typed.traits.method_traits[&id.owner];
+            self_type = Some((self_def, remaining[parent_count]));
+            (&remaining[..parent_count], own)
+        } else {
+            arguments.split_at(parent_count)
+        };
+        let selected = Substitute::new(types, terms, self.graph, site, |parameter| {
+            generics
+                .argument(id.owner, own, parameter)
+                .or_else(|| {
+                    parent.and_then(|parent| generics.argument(parent, inherited, parameter))
+                })
+                .or_else(|| {
+                    self_type
+                        .filter(|&(def, _)| def == parameter)
+                        .map(|(_, arg)| arg)
+                })
+        })
+        .with_storage_region_arguments(&scratch.regions, erase_pending)
+        .apply_reusing(template, &mut scratch.substitute)?;
+        Ok(selected.concrete().unwrap())
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn check_named_opaque_definitions(&mut self) -> Result<()> {
+        if !self.graph.requests_feature("type_alias_impl_trait") {
+            return Ok(());
+        }
+        let Some(returns) = &self.typed.opaque_returns else {
+            return Ok(());
+        };
+        let mut work = Vec::new();
+        for declaration in &returns.declarations {
+            let Shape::Opaque(id, ..) = self.typed.types.get(declaration.application) else {
+                continue;
+            };
+            let def = self.graph.def(id.owner);
+            if def.kind == Kind::Alias && def.site.is_some() {
+                let hidden = declaration.hidden.ok_or_else(|| {
+                    self.error(declaration.source, "opaque alias has no defining use")
+                })?;
+                work.push((
+                    id.owner,
+                    declaration.source,
+                    declaration.application,
+                    hidden,
+                ));
+            }
+        }
+        let mut assumptions = super::traits::Assumptions::default();
+        let mut solver = super::traits::TraitProof::default();
+        let mut proof = regions::Proof::default();
+        let mut terms = Terms::default();
+        let mut previous_owner = None;
+        let mut owner_bounds = Vec::new();
+        for (owner, source, application, hidden) in work {
+            terms.reset();
+            if previous_owner != Some(owner) {
+                previous_owner = Some(owner);
+                assumptions.clear();
+                owner_bounds.clear();
+                if let Some(bounds) = self
+                    .typed
+                    .associated
+                    .alias_predicates
+                    .as_ref()
+                    .and_then(|aliases| aliases.get(&owner))
+                {
+                    owner_bounds.extend_from_slice(bounds);
+                }
+                assumptions.extend_predicates(self, source, &owner_bounds)?;
+            }
+            let binders = self
+                .typed
+                .contracts
+                .arities
+                .get(&owner)
+                .copied()
+                .unwrap_or(0);
+            proof.start(binders, 0, &[]);
+            for &(site, premise) in owner_bounds.iter().chain(&assumptions.implied) {
+                proof.predicate(&self.typed, premise, true, site);
+            }
+            proof.well_formed(&self.typed, hidden, false, source);
+            for (site, predicate) in self.opaque_predicates(source, application, hidden)? {
+                if matches!(
+                    predicate,
+                    Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
+                ) {
+                    if !solver.prove_type_requirement(
+                        self,
+                        site,
+                        &mut terms,
+                        &assumptions,
+                        predicate,
+                        &mut proof,
+                    )? {
+                        return Err(
+                            self.error(site, "opaque hidden type must satisfy the alias bounds")
+                        );
+                    }
+                } else {
+                    proof.predicate(&self.typed, predicate, false, site);
+                }
+            }
+            proof.prove_capabilities(&self.typed, self.graph, source, [])?;
+            proof.check_outlives(
+                self.graph,
+                source,
+                "opaque hidden type does not satisfy the alias lifetime bounds",
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::names::types) fn check_opaque_template_cycles(&self) -> Result<()> {
+        let Some(returns) = &self.typed.opaque_returns else {
+            return Ok(());
+        };
+        let types = &self.typed.types;
+        let mut states = HashMap::default();
+        let mut pending = Vec::new();
+        for declaration in &returns.declarations {
+            let Some(hidden) = declaration.hidden else {
+                continue;
+            };
+            let Shape::Opaque(id, ..) = types.get(declaration.application) else {
+                unreachable!()
+            };
+            let declaration_site = self.graph.def(id.owner).site;
+            if declaration_site.is_none() && !self.metadata_self_check {
+                continue;
+            }
+            pending.push((hidden, false));
+            while let Some((ty, done)) = pending.pop() {
+                let shape = types.get(ty);
+                if matches!(
+                    shape,
+                    Shape::Primitive(..)
+                        | Shape::Parameter(..)
+                        | Shape::Never
+                        | Shape::Projection(..)
+                ) {
+                    // A projection may normalize away its inputs. Its selected
+                    // storage is checked during concrete reveal and layout.
+                    continue;
+                }
+                if done {
+                    states.insert(ty, true);
+                    continue;
+                }
+                match states.get(&ty).copied() {
+                    Some(true) => continue,
+                    Some(false) => {
+                        return Err(self.error(
+                            declaration_site.unwrap_or(declaration.source),
+                            "recursive type has infinite size",
+                        ));
+                    }
+                    None => {}
+                }
+                states.insert(ty, false);
+                pending.push((ty, true));
+                let arguments = match shape {
+                    Shape::Opaque(id, _, _, args) => {
+                        pending.extend(returns.get(id).hidden.map(|ty| (ty, false)));
+                        args
+                    }
+                    Shape::Item(_, _, args, _)
+                    | Shape::Aggregate(_, _, _, args)
+                    | Shape::Future(_, _, args)
+                    | Shape::Coroutine(_, args) => args,
+                    Shape::Generator(_, item, args) => {
+                        pending.push((item, false));
+                        args
+                    }
+                    Shape::Reference(_, _, child)
+                    | Shape::Pointer(_, child)
+                    | Shape::Array(child, _)
+                    | Shape::DependentArray(child, _)
+                    | Shape::Slice(child) => {
+                        pending.push((child, false));
+                        continue;
+                    }
+                    Shape::Function {
+                        parameters, result, ..
+                    } => {
+                        pending.push((result, false));
+                        pending.extend(types.lists.get(parameters).iter().map(|&ty| (ty, false)));
+                        continue;
+                    }
+                    Shape::Tuple(fields) => {
+                        pending.extend(types.lists.get(fields).iter().map(|&ty| (ty, false)));
+                        continue;
+                    }
+                    Shape::Closure(_, _, _, environment) => {
+                        pending.push((environment, false));
+                        continue;
+                    }
+                    Shape::Object(_, bounds) => {
+                        for &bound in types.object_bound_list(bounds) {
+                            pending.extend(bound.result().map(|ty| (ty, false)));
+                            if let Some(inputs) = bound.inputs() {
+                                pending.extend(
+                                    types.arguments.get(inputs.arguments).iter().filter_map(
+                                        |arg| {
+                                            let Argument::Type(ty) = *arg else {
+                                                return None;
+                                            };
+                                            Some((ty.concrete().unwrap(), false))
+                                        },
+                                    ),
+                                );
+                            }
+                        }
+                        continue;
+                    }
+                    _ => unreachable!(),
+                };
+                pending.extend(types.arguments.get(arguments).iter().filter_map(|arg| {
+                    let Argument::Type(ty) = *arg else {
+                        return None;
+                    };
+                    Some((ty.concrete().unwrap(), false))
+                }));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Graph {
+    pub(in crate::names) fn collect_anonymous_type_inputs(
+        &mut self,
+        scopes: &HashMap<(ModuleId, crate::syntax::NodeId), ScopeId>,
+    ) {
+        if !self.has_impl_traits {
+            return;
+        }
+        let mut inputs = Vec::new();
+        let mut work = Vec::new();
+        for (index, definition) in self.definitions.iter().enumerate() {
+            let Some(source) = definition
+                .site
+                .filter(|_| definition.kind == Kind::Function)
+            else {
+                continue;
+            };
+            let Syntax::Item(item, _) = self.syntax(source) else {
+                continue;
+            };
+            let arena = &self.modules.file(source.file).arena;
+            let ItemKind::Function { parameters, .. } = arena.items.records[item.0 as usize].kind
+            else {
+                continue;
+            };
+            for parameter in arena.children(parameters) {
+                let Some(parameter) = self.unwrapped(source.child(parameter)) else {
+                    continue;
+                };
+                let Syntax::Parameter(_, Some(ty)) = self.syntax(parameter) else {
+                    continue;
+                };
+                work.push(parameter.child(ty));
+                while let Some(ty) = self.next_opaque_type(&mut work) {
+                    let scope = scopes[&(self.scope(definition.scope).module, source.node)];
+                    inputs.push((DefId::new(index), scope, ty));
+                }
+            }
+        }
+        if !inputs.is_empty() {
+            self.anonymous_inputs = AnonymousTypeInputs::Unreserved(inputs.into_boxed_slice());
+        }
+    }
+
+    pub(in crate::names::types) fn reserve_anonymous_type_inputs(&mut self) {
+        let AnonymousTypeInputs::Unreserved(_) = &self.anonymous_inputs else {
+            return;
+        };
+        let AnonymousTypeInputs::Unreserved(inputs) = std::mem::take(&mut self.anonymous_inputs)
+        else {
+            unreachable!()
+        };
+        let name = self.names.intern("impl Trait");
+        let inputs = inputs
+            .into_iter()
+            .map(|(owner, scope, site)| {
+                let parameter = self.new_def(Definition {
+                    name,
+                    scope,
+                    access: self.def(owner).access,
+                    site: Some(site),
+                    members: None,
+                    namespace: Namespace::Type,
+                    kind: Kind::Generic,
+                });
+                (owner, parameter)
+            })
+            .collect();
+        self.anonymous_inputs = AnonymousTypeInputs::Reserved(inputs);
+    }
+
+    pub(in crate::names::types) fn anonymous_type_inputs(&self) -> &[(DefId, DefId)] {
+        match &self.anonymous_inputs {
+            AnonymousTypeInputs::Reserved(inputs) => inputs,
+            _ => &[],
+        }
+    }
+}
+
+impl Checker<'_> {
+    pub(in crate::names::types) fn check_async_drop_signature(
+        &self,
+        def: DefId,
+        signature: TypeId,
+    ) -> crate::names::metadata::WireResult<()> {
+        use crate::names::source_bindings::Role;
+        const ERROR: &str = "incorrect async drop language item signature";
+        let types = &self.typed.types;
+        let Shape::Function {
+            binders: 1,
+            parameters,
+            result,
+            unsafe_: true,
+            abi: Abi::Rust,
+            variadic: false,
+        } = types.get(signature)
+        else {
+            return Err(ERROR);
+        };
+        let [formal] = &self.generics.parameters[self.generics.range(def)] else {
+            return Err(ERROR);
+        };
+        let [input] = types.lists.get(parameters) else {
+            return Err(ERROR);
+        };
+        let region = Region::Bound { depth: 0, index: 0 };
+        let Some(target) = self.typed.definitions[formal.def.index()] else {
+            return Err(ERROR);
+        };
+        if formal.sized
+            || !matches!(formal.kind, GenericKind::Type)
+            || types.get(*input) != Shape::Reference(true, region, target)
+        {
+            return Err(ERROR);
+        }
+        let Shape::Opaque(id, _, captured, arguments) = types.get(result) else {
+            return Err(ERROR);
+        };
+        if id.owner != def
+            || types.region_lists.get(captured) != [region]
+            || types.arguments.get(arguments) != [Argument::Type(target.into())]
+        {
+            return Err(ERROR);
+        }
+        let opaque = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let [
+            (_, Predicate::Trait(future)),
+            (_, Predicate::ProjectionEq(output, UNIT)),
+        ] = *opaque.bounds
+        else {
+            return Err(ERROR);
+        };
+        let Shape::Projection(member, subject, List::EMPTY, List::EMPTY) = types.get(output) else {
+            return Err(ERROR);
+        };
+        if opaque.application != result
+            || opaque.hidden.is_some()
+            || opaque.parent.is_some()
+            || future.subject != result
+            || subject != result
+            || future.lifetimes != List::EMPTY
+            || future.arguments != List::EMPTY
+            || self.graph.role(Role::Future) != Some(future.definition)
+            || self.graph.role(Role::FutureOutput) != Some(member)
+        {
+            return Err(ERROR);
+        }
+        Ok(())
+    }
+}
+
+impl Annotation<'_, '_> {
+    pub(super) fn lower_opaque_return(
+        &mut self,
+        owner: DefId,
+        site: Site,
+    ) -> Result<Option<TypeId>> {
+        if !(self.checker.for_lowir || self.checker.inspect_traits) {
+            return Ok(None);
+        }
+        let Some(site) = self.checker.graph.unwrapped(site) else {
+            return Ok(None);
+        };
+        let Syntax::TraitType(true, bounds) = self.checker.syntax(site) else {
+            return Ok(None);
+        };
+        let capture = self.impl_trait_capture(site, bounds, true)?;
+        let (_, required) = self
+            .checker
+            .parameter_capabilities(self.checker.children(site, bounds), false)?;
+        let (id, opaque) =
+            self.reserve_opaque_return(owner, site, (capture, Some(bounds)), required)?;
+        let first = self.predicates.len();
+        let opaque_frame = self.opaque_result_frame.take();
+        self.lower_bound_list(
+            site,
+            bounds,
+            Predicate::Type(opaque, Region::Static),
+            (false, false),
+            (None, Some(id)),
+        )?;
+        self.opaque_result_frame = opaque_frame;
+        let clauses = self.predicates.split_off(first).into_boxed_slice();
+        let returns = self.checker.typed.opaque_returns.as_mut().unwrap();
+        let region_map = returns.get_mut(id).region_map.take();
+        if let Some(map) = &region_map {
+            self.check_opaque_bound_captures(site, &clauses, map)?;
+        }
+        let quantified_family = self.checker.inspect_generics && clauses.iter().any(|&(_, predicate)| {
+            let Predicate::ForAll(id) = predicate else { return false };
+            matches!(self.checker.typed.quantified(id).predicate, Predicate::ProjectionEq(left, _)
+                if self.checker.family(self.checker.projection_goal(left).0).is_some())
+        });
+        let declaration = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_mut()
+            .unwrap()
+            .get_mut(id);
+        declaration.bounds = clauses;
+        declaration.quantified_family = quantified_family;
+        declaration.region_map = region_map;
+        Ok(Some(opaque))
+    }
+
+    pub(super) fn lower_async_return(
+        &mut self,
+        owner: DefId,
+        source: Site,
+        output: Term,
+    ) -> Result<Term> {
+        use crate::names::source_bindings::Role;
+        let graph = self.checker.graph;
+        let future = graph.role(Role::Future).zip(graph.role(Role::FutureOutput));
+        let Some((future, member)) = future else {
+            return Err(self.checker.error(
+                source,
+                "async signature requires the source Future and Output bindings",
+            ));
+        };
+        let output = self
+            .terms
+            .finish(&mut self.checker.typed.types, output)
+            .map_err(|failure| self.checker.error(source, failure.message()))?;
+        if !self.checker.typed.types.sized(output) {
+            return Err(self.checker.error(source, "async output must be sized"));
+        }
+        let (id, opaque) = self.reserve_opaque_return(owner, source, (None, None), 0)?;
+        let typed = &mut self.checker.typed;
+        let application = super::traits::Application {
+            definition: future,
+            subject: opaque,
+            lifetimes: List::EMPTY,
+            arguments: List::EMPTY,
+        };
+        let projection =
+            typed
+                .types
+                .intern(Shape::Projection(member, opaque, List::EMPTY, List::EMPTY));
+        typed.opaque_returns.as_mut().unwrap().get_mut(id).bounds = Box::new([
+            (source, Predicate::Trait(application)),
+            (source, Predicate::ProjectionEq(projection, output)),
+        ]);
+        Ok(opaque.into())
+    }
+
+    fn reserve_opaque_return(
+        &mut self,
+        owner: DefId,
+        site: Site,
+        (capture, bounds): (Option<Site>, Option<Children>),
+        required: u8,
+    ) -> Result<(OpaqueId, TypeId)> {
+        let parent = self.projection_parent;
+        let schema =
+            parent.and_then(|parent| self.checker.typed.traits.schemas.get(&parent).copied());
+        // The return owns all of the surrounding function's parameter slots.
+        let frame = self.frames.last_mut().unwrap();
+        let mut unused: Vec<_> = frame
+            .names
+            .iter_mut()
+            .filter(|(_, slot)| slot.index.is_none())
+            .collect();
+        unused.sort_unstable_by_key(|(def, _)| **def);
+        for (_, slot) in unused {
+            slot.index = Some(frame.next);
+            frame.next += 1;
+        }
+        let implicit = bounds
+            .filter(|_| {
+                capture.is_none()
+                    && schema.is_none()
+                    && self.frames.last().unwrap().next != 0
+                    && self.checker.graph.def(owner).kind != Kind::Alias
+                    && self
+                        .checker
+                        .graph
+                        .edition_at(site.file, self.checker.span(site).start)
+                        < crate::edition::Edition::E2024
+            })
+            .map(|bounds| self.legacy_opaque_regions(site, bounds));
+        let (captured, region_map) =
+            self.opaque_captures(owner, parent, capture, implicit.as_deref())?;
+        let mut arguments = self.checker.rigid_arguments(owner);
+        if let Some(parent) = parent {
+            let inherited = self.checker.rigid_arguments(parent);
+            if let Some(schema) = schema {
+                arguments.extend(inherited);
+                arguments.push(
+                    self.checker.typed.definitions[schema.self_def.index()]
+                        .unwrap()
+                        .into(),
+                );
+            } else if !inherited.is_empty() {
+                let own = std::mem::replace(&mut arguments, inherited);
+                arguments.extend(own);
+            }
+        }
+        let types = &mut self.checker.typed.types;
+        let regions = types.region_lists.intern(&captured);
+        let arguments = types.arguments.intern(&arguments);
+        let returns = self
+            .checker
+            .typed
+            .opaque_returns
+            .get_or_insert_with(Box::default);
+        let id = returns.reserve(
+            owner,
+            OpaqueReturn {
+                application: UNIT,
+                ordinal: returns.declarations.len() as u32,
+                parent,
+                source: site,
+                bounds: Box::new([]),
+                hidden: None,
+                outlives: List::EMPTY,
+                trait_result: schema.is_some(),
+                quantified_family: false,
+                previous: None,
+                region_map,
+            },
+        );
+        let opaque = types.opaque_return(
+            id,
+            regions,
+            arguments,
+            (
+                required & (generics::COPY | generics::SOURCE_COPY) != 0,
+                required & generics::CLONE != 0,
+            ),
+        );
+        let typed = &mut self.checker.typed;
+        typed
+            .opaque_returns
+            .as_mut()
+            .unwrap()
+            .get_mut(id)
+            .application = opaque;
+        if self.checker.for_lowir
+            && schema.is_none()
+            && self.checker.graph.def(owner).kind == Kind::Function
+        {
+            typed
+                .templates
+                .entry(owner)
+                .or_insert_with(|| instances::Template::new(std::iter::empty()));
+        }
+        Ok((id, opaque))
+    }
+
+    pub(super) fn anonymous_input(&self, site: Site) -> Option<TypeId> {
+        let owner = self.projection_owner?;
+        let def = self.checker.bindings.get(&site)?;
+        self.checker
+            .generics
+            .is_anonymous(owner, *def)
+            .then(|| self.checker.typed.definitions[def.index()].unwrap())
+    }
+
+    pub(super) fn lower_anonymous_input_bounds(&mut self) -> Result<()> {
+        let Some(owner) = self.projection_owner else {
+            return Ok(());
+        };
+        for index in self.checker.generics.anonymous_parameters(owner) {
+            let def = self.checker.generics.parameters[index].def;
+            let site = self.checker.graph.def(def).site.unwrap();
+            let Syntax::TraitType(true, bounds) = self.checker.syntax(site) else {
+                unreachable!()
+            };
+            self.impl_trait_capture(site, bounds, false)?;
+            let subject = self.checker.typed.definitions[def.index()].unwrap();
+            self.lower_outlives(
+                site,
+                bounds,
+                Predicate::Type(subject, Region::Static),
+                (false, false),
+                None,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+impl OpaqueReturn {
+    pub(in crate::names::types) fn captured_region(
+        &self,
+        captured: &[Region],
+        index: usize,
+    ) -> Region {
+        if let Some(map) = &self.region_map {
+            map[index].map_or(Region::Erased, |slot| captured[slot.get() as usize - 1])
+        } else {
+            captured[index]
+        }
+    }
+
+    pub(in crate::names::types) fn iter_region_arguments<'a>(
+        &'a self,
+        captured: &'a [Region],
+    ) -> impl ExactSizeIterator<Item = Region> + 'a {
+        let count = self
+            .region_map
+            .as_ref()
+            .map_or(captured.len(), |map| map.len());
+        (0..count).map(|index| self.captured_region(captured, index))
+    }
+
+    pub(in crate::names::types) fn region_arguments(&self, captured: &[Region]) -> Vec<Region> {
+        self.iter_region_arguments(captured).collect()
+    }
+}
+
+impl Annotation<'_, '_> {
+    fn impl_trait_capture(
+        &self,
+        site: Site,
+        bounds: Children,
+        allow_capture: bool,
+    ) -> Result<Option<Site>> {
+        let mut capture = None;
+        let mut has_trait = false;
+        for bound in self.checker.children(site, bounds) {
+            match self.checker.syntax(bound) {
+                Syntax::PreciseCapture(_) => {
+                    if !allow_capture {
+                        return Err(self
+                            .checker
+                            .error(bound, "precise captures require return-position impl Trait"));
+                    }
+                    if capture.replace(bound).is_some() {
+                        return Err(self
+                            .checker
+                            .error(bound, "impl Trait has multiple precise capture bounds"));
+                    }
+                }
+                Syntax::Bound(_, _, name, _) if !is_lifetime(self.checker, bound.child(name)) => {
+                    has_trait = true;
+                }
+                _ => {}
+            }
+        }
+        if !has_trait {
+            return Err(self
+                .checker
+                .error(site, "impl Trait requires at least one trait bound"));
+        }
+        Ok(capture)
+    }
+
+    fn legacy_opaque_regions(&self, site: Site, bounds: Children) -> Vec<bool> {
+        let frame = self.frames.last().unwrap();
+        let mut used = vec![false; frame.next as usize];
+        let mut pending: Vec<_> = self.checker.children(site, bounds).collect();
+        while let Some(site) = pending.pop() {
+            match self.checker.syntax(site) {
+                Syntax::Name if is_lifetime(self.checker, site) => {
+                    if let Some(index) = self
+                        .checker
+                        .references
+                        .get(&site)
+                        .and_then(|def| frame.names.get(def))
+                        .and_then(|slot| slot.index)
+                    {
+                        used[index as usize] = true;
+                    } else if self.checker.name(site) == "_"
+                        && let Some(Region::Bound { depth: 0, index }) = frame.candidate
+                    {
+                        used[index as usize] = true;
+                    }
+                }
+                Syntax::Path(_, list) | Syntax::Type(_, list) | Syntax::TraitType(_, list) => {
+                    pending.extend(self.checker.children(site, list));
+                }
+                Syntax::Bound(_, binders, path, _) => {
+                    pending.push(site.child(path));
+                    pending.extend(
+                        binders
+                            .into_iter()
+                            .flat_map(|list| self.checker.children(site, list)),
+                    );
+                }
+                Syntax::Applied(base, arguments, result, _) => {
+                    pending.push(site.child(base));
+                    pending.extend(self.checker.children(site, arguments));
+                    pending.extend(result.map(|node| site.child(node)));
+                }
+                Syntax::Constraint(member, ty, bounds) => {
+                    pending.push(site.child(member));
+                    pending.extend(ty.map(|node| site.child(node)));
+                    pending.extend(self.checker.children(site, bounds));
+                }
+                Syntax::Qualified(subject, qualification, member) => {
+                    pending.extend([site.child(subject), site.child(member)]);
+                    pending.extend(qualification.map(|node| site.child(node)));
+                }
+                Syntax::FunctionType(id) => {
+                    let file = self.checker.graph.modules.file(site.file);
+                    let function = &file.arena.items.function_types[id as usize];
+                    pending.extend(self.checker.children(site, function.parameters));
+                    pending.extend(function.result.map(|node| site.child(node)));
+                }
+                Syntax::Parameter(_, Some(ty))
+                | Syntax::Group(ty)
+                | Syntax::Attributed(_, _, ty)
+                | Syntax::Expansion(_, Some(ty)) => {
+                    pending.push(site.child(ty));
+                }
+                _ => {}
+            }
+        }
+        used
+    }
+
+    fn opaque_captures(
+        &mut self,
+        owner: DefId,
+        parent: Option<DefId>,
+        capture: Option<Site>,
+        implicit: Option<&[bool]>,
+    ) -> Result<(Vec<Region>, Option<Box<[Option<NonZeroU32>]>>)> {
+        let slots = self.frames.last().unwrap().next;
+        let Some(capture) = capture else {
+            let captured: Vec<_> = (0..slots)
+                .filter(|&index| implicit.as_ref().is_none_or(|used| used[index as usize]))
+                .map(|index| Region::Bound { depth: 0, index })
+                .collect();
+            let map = (captured.len() < slots as usize).then(|| {
+                let mut map = vec![None; slots as usize];
+                for (capture, region) in captured.iter().enumerate() {
+                    let Region::Bound { index, .. } = *region else {
+                        unreachable!()
+                    };
+                    map[index as usize] = NonZeroU32::new(capture as u32 + 1);
+                }
+                map.into_boxed_slice()
+            });
+            return Ok((captured, map));
+        };
+        if !self.checker.generics.anonymous_parameters(owner).is_empty() {
+            return Err(self.checker.error(
+                capture,
+                "precise capture cannot name an anonymous input parameter",
+            ));
+        }
+        let Syntax::PreciseCapture(names) = self.checker.syntax(capture) else {
+            unreachable!()
+        };
+        let names: Vec<_> = self.checker.children(capture, names).collect();
+        let mut seen_parameters = HashSet::default();
+        let schema =
+            parent.and_then(|parent| self.checker.typed.traits.schemas.get(&parent).copied());
+        let self_def = schema.map(|schema| schema.self_def);
+        let mut region_map = vec![None; slots as usize];
+        let mut captured = Vec::new();
+        for name in names {
+            if is_lifetime(self.checker, name) {
+                if !seen_parameters.is_empty() {
+                    return Err(self.checker.error(
+                        name,
+                        "captured lifetimes must precede type and const parameters",
+                    ));
+                }
+                if self.checker.name(name) == "static" {
+                    return Err(self
+                        .checker
+                        .error(name, "precise capture requires a lifetime parameter"));
+                }
+                let region = self.lifetime(name, Some(name))?;
+                let Region::Bound { depth: 0, index } = region else {
+                    return Err(self
+                        .checker
+                        .error(name, "precise capture requires a lifetime parameter"));
+                };
+                if region_map[index as usize]
+                    .replace(NonZeroU32::new(captured.len() as u32 + 1).unwrap())
+                    .is_some()
+                {
+                    return Err(self
+                        .checker
+                        .error(name, "precise capture repeats a parameter"));
+                }
+                captured.push(region);
+            } else {
+                let Some(def) = self.checker.references.get(&name).copied().filter(|&def| {
+                    Some(def) == self_def
+                        || self
+                            .checker
+                            .generics
+                            .parameter_owner(def)
+                            .is_some_and(|binder| binder == owner || Some(binder) == parent)
+                }) else {
+                    return Err(self
+                        .checker
+                        .error(name, "precise capture names a non-parameter"));
+                };
+                if !seen_parameters.insert(def) {
+                    return Err(self
+                        .checker
+                        .error(name, "precise capture repeats a parameter"));
+                }
+            }
+        }
+        let parameters = self.checker.generics.range(owner).len()
+            + parent.map_or(0, |parent| self.checker.generics.range(parent).len())
+            + usize::from(self_def.is_some());
+        if seen_parameters.len() != parameters {
+            return Err(self
+                .checker
+                .error(capture, "precise capture omits a type or const parameter"));
+        }
+        if let Some(schema) = schema
+            && region_map[..schema.lifetimes as usize]
+                .iter()
+                .any(Option::is_none)
+        {
+            return Err(self.checker.error(
+                capture,
+                "precise trait result capture omits a trait lifetime",
+            ));
+        }
+        // Capture identity follows declaration slots, independent of list spelling.
+        captured.sort_unstable_by_key(|region| {
+            let Region::Bound { index, .. } = region else {
+                unreachable!()
+            };
+            *index
+        });
+        for (index, slot) in region_map.iter_mut().flatten().enumerate() {
+            *slot = NonZeroU32::new(index as u32 + 1).unwrap();
+        }
+        let map = (captured.len() != slots as usize).then(|| region_map.into_boxed_slice());
+        Ok((captured, map))
+    }
+
+    fn check_opaque_bound_captures(
+        &mut self,
+        site: Site,
+        clauses: &[(Site, Predicate)],
+        map: &[Option<NonZeroU32>],
+    ) -> Result<()> {
+        use std::cell::Cell;
+        let excluded = Cell::new(false);
+        let check = |region, depth| {
+            if excludes_region(map, region, depth) {
+                excluded.set(true);
+            }
+            region
+        };
+        let types = &mut self.checker.typed.types;
+        let quantifiers = self.checker.typed.contracts.quantifiers.as_deref();
+        self.substitutions.reset();
+        for &(_, clause) in clauses {
+            match clause {
+                Predicate::ForAll(id) => {
+                    let predicate = quantifiers.unwrap().clauses[id.0 as usize].predicate;
+                    regions::quantified::rewrite(
+                        types,
+                        &mut self.substitutions,
+                        predicate,
+                        &|region, depth| check(region, depth + 1),
+                    );
+                }
+                Predicate::Type(_, region) => {
+                    check(region, 0);
+                }
+                Predicate::Trait(goal) => {
+                    for &region in types.region_lists.get(goal.lifetimes) {
+                        check(region, 0);
+                    }
+                    for index in 0..types.arguments.get(goal.arguments).len() {
+                        if let Argument::Type(ty) = types.arguments.get(goal.arguments)[index] {
+                            self.substitutions
+                                .rewrite(types, ty.concrete().unwrap(), 0, &check);
+                        }
+                    }
+                }
+                Predicate::ProjectionEq(left, right) => {
+                    self.substitutions.rewrite(types, left, 0, &check);
+                    self.substitutions.rewrite(types, right, 0, &check);
+                }
+                _ => {}
+            }
+        }
+        self.substitutions.reset();
+        if excluded.get() {
+            return Err(self
+                .checker
+                .error(site, "opaque bound uses an excluded lifetime capture"));
+        }
+        Ok(())
+    }
+}
+
+pub(in crate::names::types) fn excludes_region(
+    map: &[Option<NonZeroU32>],
+    region: Region,
+    nesting: u32,
+) -> bool {
+    matches!(region, Region::Bound { depth, index } if depth == nesting
+        && map.get(index as usize).is_none_or(Option::is_none))
+}

@@ -1,23 +1,21 @@
-//! The in-process backend bridge: `RustGM`'s typed `LowIR` stated to the pinned
-//! CPPGM `LowIR` library, which returns a relocatable object.
+//! CPPGM integration for the reference driver and the independent ABI check.
 //!
-//! The bridge states the module that the pinned text reader builds from the
-//! text `RustGM`'s writer serializes for the same program: identities are
-//! created in the order that text first mentions them, and each literal is
-//! one pool entry with the bits the reader gives its spelling in the context
-//! its instruction reads it. The writer's typed checks run first, so a
-//! program the writer rejects is rejected here with the same message.
+//! The driver supplies [`open`] to [`rustgm::run`]. The compiler submits its
+//! typed instructions directly and CPPGM returns the relocatable object.
 //!
-//! A form the bridge does not state, including every form the text reader
-//! itself refuses, is reported as [`Failure::Unsupported`] with the count of
-//! each such form in the module; the caller then takes the text path.
+//! The handshake binary constructs a separate test module with [`lowir`].
+//! Its writer and stater exercise the text and library transports on the
+//! same records and report unsupported forms via [`Failure::Unsupported`].
 mod ffi;
+pub mod lowir;
+pub mod support;
+pub use ffi::open;
 mod instructions;
 mod literals;
 mod records;
 mod stater;
 
-use rustgm::lowir::program::Program;
+use crate::lowir::program::Program;
 use std::{collections::BTreeMap, fmt, path::Path};
 
 /// The cppgm release named by the backend lock this crate was built against.

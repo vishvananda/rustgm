@@ -11,7 +11,7 @@ function @rg.54() -> void {
     call void @observe(%t3)
     return void
 }
-function @rg.35.i1(%p0 : u8, %p1 : u8) -> u8 {
+function @rg.35.i1(%p0 : u8, %p1 : u8) -> u8 [binding=internal] {
   slot $s0 : u8
   slot $s1 : u8
   block ^b0:

@@ -1,0 +1,328 @@
+use super::*;
+use crate::names::types::x86_intrinsics::{Encoding, OperandType, Operation};
+use crate::syntax::assembly::{ASM_RAW, ExplicitRegister};
+use model::{Binary, Cmp};
+
+mod encoded;
+mod fixed;
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+struct ImmediateInstance {
+    operation: Operation,
+    signature: TypeId,
+    bytes: [u8; 4],
+}
+
+#[derive(Default)]
+pub(in crate::names::types::ir::lowir) struct X86Immediates {
+    index: HashMap<ImmediateInstance, u32>,
+    instances: Vec<ImmediateInstance>,
+}
+
+impl Lower<'_> {
+    pub(in crate::names::types::ir::lowir) fn demand_x86_immediate(
+        &mut self,
+        operation: Operation,
+        signature: TypeId,
+        bytes: [u8; 4],
+    ) -> Symbol {
+        let cache = self.x86_immediates.get_or_insert_with(Default::default);
+        let instance = ImmediateInstance {
+            operation,
+            signature,
+            bytes,
+        };
+        let index = match cache.index.entry(instance) {
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let index = cache.instances.len() as u32;
+                cache.instances.push(instance);
+                entry.insert(index);
+                self.demand(Symbol::X86Immediate(index));
+                index
+            }
+        };
+        Symbol::X86Immediate(index)
+    }
+
+    pub(in crate::names::types::ir::lowir) fn x86_immediate_procedure(
+        &mut self,
+        index: u32,
+    ) -> Procedure {
+        let ImmediateInstance {
+            operation,
+            signature,
+            bytes,
+        } = self.x86_immediates.as_ref().unwrap().instances[index as usize];
+        self.x86_procedure(Symbol::X86Immediate(index), signature, operation, bytes)
+    }
+
+    pub(in crate::names::types::ir::lowir) fn x86_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+        operation: Operation,
+        immediates: [u8; 4],
+    ) -> Procedure {
+        let instruction = operation.instruction();
+        let Shape::Function {
+            parameters, result, ..
+        } = self.source.types.get(signature)
+        else {
+            unreachable!();
+        };
+        let parameters = self.source.types.lists.get(parameters);
+        let signature = self.signature(signature);
+        let (template, clears_vectors) = match instruction.encoding {
+            Encoding::Prefetch => {
+                let [write, locality, data, prfchw] = immediates;
+                let code = match (write, locality, data, prfchw) {
+                    (_, _, 0, _) => None,
+                    (1, _, _, 1) => Some(".byte 0x0f, 0x0d, 0x0f"),
+                    (_, 0, _, _) => Some(".byte 0x0f, 0x18, 0x07"),
+                    (_, 1, _, _) => Some(".byte 0x0f, 0x18, 0x1f"),
+                    (_, 2, _, _) => Some(".byte 0x0f, 0x18, 0x17"),
+                    (_, _, _, _) => Some(".byte 0x0f, 0x18, 0x0f"),
+                };
+                if let Some(code) = code {
+                    return self.fixed_procedure(
+                        symbol,
+                        signature,
+                        crate::names::types::x86_intrinsics::Fixed::prefetch(code),
+                        immediates,
+                        (parameters, result),
+                    );
+                }
+                let mut build = Builder::new(1);
+                build.end(End::Return(None));
+                return Procedure {
+                    symbol,
+                    signature,
+                    body: Some(build.body),
+                };
+            }
+            Encoding::Assembly(template) => (template, false),
+            Encoding::VectorClear(template) => (template, true),
+            Encoding::Fixed(fixed) => {
+                return self.fixed_procedure(
+                    symbol,
+                    signature,
+                    fixed,
+                    immediates,
+                    (parameters, result),
+                );
+            }
+            Encoding::PackedTest(bytes) => return packed_test(symbol, signature, bytes),
+            Encoding::Encoded(operation) => {
+                return self.encoded_procedure(
+                    symbol,
+                    signature,
+                    operation,
+                    (instruction, immediates),
+                    (parameters, result),
+                );
+            }
+        };
+        let mut build = Builder::new(1);
+        let (mut constraints, mut carriers) = (Vec::new(), Vec::new());
+        let vector_result = self.object_layout(result);
+        let first = self.program.inline_arguments.len() as u32;
+        let hidden = u32::from(vector_result.is_some());
+        let mut reads_memory = false;
+        let mut writes_memory = false;
+        for (index, (&kind, &ty)) in instruction.inputs.iter().zip(parameters).enumerate() {
+            let class = register_class(kind);
+            reads_memory |= matches!(kind, OperandType::Address(_, false));
+            writes_memory |= matches!(kind, OperandType::Address(_, true));
+            constraints.push(Constraint {
+                class,
+                input: true,
+                output: false,
+                late: false,
+                discard: false,
+            });
+            carriers.push(self.inline_carrier(class, Some(ty)));
+            self.program
+                .inline_arguments
+                .push(Argument::Value(Operand::parameter(hidden + index as u32)));
+        }
+        let mut status = None;
+        match instruction.result {
+            OperandType::Unit if clears_vectors => {
+                // Both hints destroy at least the upper half of all sixteen YMM registers.
+                for register in 0..16 {
+                    let register = ExplicitRegister::parse(&format!("ymm{register}")).unwrap();
+                    constraints.push(Constraint {
+                        class: OperandClass::Register(AssemblyRegister::Explicit(register)),
+                        input: false,
+                        output: true,
+                        late: true,
+                        discard: true,
+                    });
+                    carriers.push(Carrier {
+                        ty: Ty::Object,
+                        storage: Some(Layout::scalar(32)),
+                    });
+                }
+            }
+            OperandType::Unit => {}
+            kind => {
+                let class = register_class(kind);
+                constraints.push(Constraint {
+                    class,
+                    input: false,
+                    output: true,
+                    late: true,
+                    discard: false,
+                });
+                let (carrier, output) = if matches!(kind, OperandType::Flag) {
+                    let slot = build.slot(Ty::U8);
+                    status = Some(slot);
+                    (
+                        Carrier {
+                            ty: Ty::U8,
+                            storage: None,
+                        },
+                        build.memory_address(Memory::Slot(slot)),
+                    )
+                } else {
+                    (
+                        self.inline_carrier(class, Some(result)),
+                        Operand::parameter(0),
+                    )
+                };
+                carriers.push(carrier);
+                self.program.inline_arguments.push(Argument::Value(output));
+            }
+        }
+        let options = ASM_NOSTACK
+            | if writes_memory {
+                0
+            } else if reads_memory {
+                ASM_READONLY
+            } else {
+                ASM_NOMEM
+            }
+            | if clears_vectors {
+                ASM_RAW
+            } else if matches!(instruction.result, OperandType::Unit) {
+                0
+            } else {
+                ASM_PURE
+            }
+            | if status.is_some() {
+                0
+            } else {
+                ASM_PRESERVES_FLAGS
+            };
+        let names = [""; 16];
+        let template = Template::parse(
+            template,
+            &names[..constraints.len()],
+            constraints.into_boxed_slice(),
+            (options, Default::default()),
+        )
+        .expect("checked x86 intrinsic template");
+        let index = self.program.inline_assembly.len() as u32;
+        self.program.inline_assembly.push(Assembly {
+            template: Arc::new(template),
+            carriers: carriers.into_boxed_slice(),
+            first,
+        });
+        build.body.insts.push(Inst::InlineAssembly(index));
+        let status = status.map(|slot| {
+            let byte = build.load(Ty::U8, slot);
+            build.convert(Convert::ZExt, Ty::I32, Ty::U8, byte)
+        });
+        build.end(End::Return(status));
+        Procedure {
+            symbol,
+            signature,
+            body: Some(build.body),
+        }
+    }
+}
+
+fn packed_test(symbol: Symbol, signature: SignatureId, bytes: u8) -> Procedure {
+    // The pinned backend lacks VPTEST. Accumulate its two independent
+    // flag predicates across the entire 256-bit integer operand.
+    let mut build = Builder::new(1);
+    let zero = build.int(0);
+    let ones = build.int(u128::from(u64::MAX));
+    let mut shared = zero;
+    let mut missing = zero;
+    for offset in (0..bytes).step_by(8) {
+        let offset = build.int(u128::from(offset));
+        let a = build.byte_index(Operand::parameter(0), offset);
+        let b = build.byte_index(Operand::parameter(1), offset);
+        let a = build.load_memory(Ty::I64, Memory::Pointer(a));
+        let b = build.load_memory(Ty::I64, Memory::Pointer(b));
+        let common = build.binary(Binary::And, Ty::I64, a, b);
+        let complement = build.binary(Binary::Xor, Ty::I64, a, ones);
+        let absent = build.binary(Binary::And, Ty::I64, complement, b);
+        shared = build.binary(Binary::Or, Ty::I64, shared, common);
+        missing = build.binary(Binary::Or, Ty::I64, missing, absent);
+    }
+    let shared = build.cmp(Cmp::Ne, Ty::I64, shared, zero);
+    let missing = build.cmp(Cmp::Ne, Ty::I64, missing, zero);
+    let result = build.binary(Binary::And, Ty::I64, shared, missing);
+    let result = build.convert(Convert::Trunc, Ty::I32, Ty::I64, result);
+    build.end(End::Return(Some(result)));
+    Procedure {
+        symbol,
+        signature,
+        body: Some(build.body),
+    }
+}
+
+fn register_class(kind: OperandType) -> OperandClass {
+    use AssemblyRegister::*;
+    OperandClass::Register(match kind {
+        OperandType::Vector { lanes, bits, .. } => match u16::from(lanes) * u16::from(bits) {
+            128 => Xmm,
+            256 => Ymm,
+            512 => Zmm,
+            _ => unreachable!("checked x86 vector width"),
+        },
+        OperandType::Address(..) => General,
+        OperandType::Flag | OperandType::Mask(_) => Byte,
+        OperandType::Float(_) => Xmm,
+        OperandType::Integer(_) => General,
+        OperandType::Immediate(_) => unreachable!("immediate has no register class"),
+        OperandType::MaskPair(_) | OperandType::IntegerPair(..) => {
+            unreachable!("pair uses two registers")
+        }
+        OperandType::Unit => unreachable!("unit has no register class"),
+    })
+}
+
+struct FixedOperands {
+    constraints: Vec<Constraint>,
+    carriers: Vec<Carrier>,
+}
+
+impl FixedOperands {
+    fn push(
+        &mut self,
+        lower: &Lower<'_>,
+        class: OperandClass,
+        ty: Option<TypeId>,
+        input: bool,
+        output: bool,
+    ) {
+        self.constraints.push(Constraint {
+            class,
+            input,
+            output,
+            late: output,
+            discard: output && ty.is_none(),
+        });
+        self.carriers.push(lower.inline_carrier(class, ty));
+    }
+}
+
+fn fixed_register(register: &str) -> OperandClass {
+    OperandClass::Register(AssemblyRegister::Explicit(
+        ExplicitRegister::parse(register).unwrap(),
+    ))
+}

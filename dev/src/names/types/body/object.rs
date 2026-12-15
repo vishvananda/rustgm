@@ -1,0 +1,539 @@
+use super::*;
+use crate::names::types::declarations::generics::Argument;
+use crate::names::types::declarations::traits::{
+    Application, Assumptions, Goal, Outcome, UNSATISFIED,
+};
+use crate::names::types::regions::{quantified::Clause, substitute};
+use crate::names::types::store::{List, ObjectBound, ObjectInputs};
+
+impl Body<'_, '_> {
+    pub(super) fn object_closure_hint(&mut self, site: Site, object: Term) -> Result<Option<Term>> {
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let Some(bounds) = terms.object_bound_terms(types, object) else {
+            return Ok(None);
+        };
+        let mut signature = None;
+        for (bound, arguments) in bounds {
+            let (def, inputs) = match bound {
+                ObjectBound::Principal(def, inputs) | ObjectBound::Supertrait(def, inputs) => {
+                    (def, inputs)
+                }
+                _ => continue,
+            };
+            if self.checker.graph.call_trait(def).is_none() || inputs.binders != 0 {
+                continue;
+            }
+            let &[Argument::Type(candidate)] = arguments else {
+                unreachable!()
+            };
+            if signature
+                .replace(candidate)
+                .is_some_and(|previous| previous != candidate)
+            {
+                return Ok(None);
+            }
+        }
+        match signature {
+            Some(signature) => self
+                .normalize_callable_type(site, signature, false)
+                .map(Some),
+            None => self.source_object_closure_hint(site, object),
+        }
+    }
+
+    fn source_object_closure_hint(&mut self, site: Site, object: Term) -> Result<Option<Term>> {
+        let Some(output) = self
+            .checker
+            .graph
+            .role(crate::names::source_bindings::Role::FnOnceOutput)
+        else {
+            return Ok(None);
+        };
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let mut signature = None;
+        for (bound, arguments) in terms.object_bound_terms(types, object).unwrap() {
+            let ObjectBound::Equality(member, inputs, result) = bound else {
+                continue;
+            };
+            if member != output {
+                continue;
+            }
+            let &[Argument::Type(tuple)] = arguments else {
+                continue;
+            };
+            let tuple = terms.find_root(tuple);
+            let Some(Shape::Tuple(parameters)) = terms.shape(types, tuple) else {
+                continue;
+            };
+            let callable = (inputs.binders, tuple, parameters, terms.find_root(result));
+            if signature
+                .replace(callable)
+                .is_some_and(|previous| previous != callable)
+            {
+                return Ok(None);
+            }
+        }
+        let Some((binders, tuple, parameters, result)) = signature else {
+            return Ok(None);
+        };
+        let shape = Shape::Function {
+            binders,
+            parameters,
+            result,
+            unsafe_: false,
+            abi: store::Abi::Rust,
+            variadic: false,
+        };
+        let shift_outer = |region, depth| match region {
+            Region::Bound { depth: owner, .. } if owner >= depth => substitute::shift(region, 1),
+            _ => region,
+        };
+        if tuple.concrete().is_none() || result.concrete().is_none() {
+            // The callable inputs are available before the object's result
+            // type is inferred. Keep that result in the caller's terms.
+            let children: Vec<_> = (0..terms.list_len(types, tuple, parameters))
+                .map(|index| terms.list_child(types, tuple, parameters, index))
+                .collect();
+            let mut signature =
+                self.scratch
+                    .terms
+                    .structure(&mut self.checker.typed.types, shape, &children);
+            if binders == 0 {
+                signature = self
+                    .map_deferred_closure_signature(site, signature, 0, &|region, depth| {
+                        Some(shift_outer(region, depth))
+                    })?
+                    .0;
+            }
+            return self.normalize_callable_context(site, signature).map(Some);
+        }
+        let shape = shape.map(|term| term.concrete().unwrap(), |list| list);
+        let types = &mut self.checker.typed.types;
+        let Shape::Function {
+            binders,
+            parameters,
+            result,
+            ..
+        } = shape
+        else {
+            unreachable!()
+        };
+        let signature = if binders == 0
+            && (types.has_regions(result)
+                || types
+                    .lists
+                    .get(parameters)
+                    .iter()
+                    .any(|&ty| types.has_regions(ty)))
+        {
+            // Unquantified object clauses use regions in the enclosing scope.
+            self.scratch.substitutions.map_signature(
+                types,
+                shape,
+                0,
+                &shift_outer,
+                substitute::SignatureOrder::Inputs,
+            )
+        } else {
+            types.intern(shape)
+        };
+        self.normalize_callable_type(site, signature.into(), false)
+            .map(Some)
+    }
+
+    pub(super) fn outlives_argument_source(&mut self, site: Site, ty: TypeId) -> Site {
+        if !self.checker.typed.types.has_object_types() {
+            return site;
+        }
+        let inputs =
+            self.scratch
+                .trait_work
+                .outlives_call_source(site, ty, &mut self.scratch.terms);
+        if let Some(source) = inputs {
+            return source;
+        }
+        if matches!(self.checker.typed.types.get(ty), Shape::Reference(..))
+            && declarations::path_argument_sites(self.checker, site, false)
+                .is_ok_and(|args| args.is_some())
+        {
+            return self.regions.root;
+        }
+        site
+    }
+
+    pub(super) fn relate_object_storage(
+        &mut self,
+        source: Site,
+        concrete: Term,
+        object: TypeId,
+    ) -> Result<()> {
+        self.relate_object_storage_at(source, self.reborrow_source(source), concrete, object)
+    }
+
+    pub(super) fn relate_object_storage_at(
+        &mut self,
+        source: Site,
+        lifetime_site: Site,
+        concrete: Term,
+        object: TypeId,
+    ) -> Result<()> {
+        let Shape::Object(lifetime, bounds) = self.checker.typed.types.get(object) else {
+            unreachable!()
+        };
+        let (concrete, shape) = self.shape(concrete);
+        if concrete.concrete().is_none()
+            && matches!(shape, Some(Shape::Closure(..)))
+            && let Some(signature) = self.object_closure_hint(source, object.into())?
+        {
+            self.constrain_object_closure(source, concrete, bounds, signature)?;
+        }
+        if self.checker.for_lowir
+            && concrete.concrete().is_none()
+            && matches!(shape, Some(Shape::Aggregate(..)))
+        {
+            self.infer_object_storage_inputs(source, concrete, bounds)?;
+        }
+        let concrete = self.finish_term(concrete)?;
+        if let Shape::Object(previous, from) = self.checker.typed.types.get(concrete) {
+            self.check_object_upcast(source, concrete, from, bounds)?;
+            self.require_predicate(lifetime_site, Predicate::Region(previous, lifetime));
+            if from != bounds {
+                self.record_object_conversion(source, concrete, object);
+            }
+            return Ok(());
+        }
+        if !self.checker.typed.types.sized(concrete)
+            && !self.checker.typed.types.contains_projection(concrete)
+        {
+            return Err(self.checker.error(source, "generic argument must be sized"));
+        }
+        self.require_capability(
+            source,
+            concrete,
+            Capability::Sized,
+            CapabilityCause::Argument,
+        )?;
+        let count = self.checker.typed.types.object_bound_list(bounds).len();
+        let mut captured = None;
+        for index in 0..count {
+            let bound = self.checker.typed.types.object_bound_list(bounds)[index];
+            let subject = if bound.inputs().is_some_and(|inputs| inputs.binders != 0) {
+                *captured.get_or_insert_with(|| {
+                    self.scratch.substitutions.reset();
+                    self.scratch.substitutions.rewrite(
+                        &mut self.checker.typed.types,
+                        concrete,
+                        0,
+                        &|region, nesting| match region {
+                            Region::Bound { depth, .. } if depth >= nesting => {
+                                substitute::shift(region, 1)
+                            }
+                            _ => region,
+                        },
+                    )
+                })
+            } else {
+                concrete
+            };
+            let Some(clause) = self.checker.typed.types.object_clause(subject, bound) else {
+                continue;
+            };
+            let proof_site =
+                if matches!(clause.predicate, Predicate::ProjectionEq(..)) && clause.regions > 1 {
+                    lifetime_site
+                } else {
+                    source
+                };
+            self.prove_object_clause(proof_site, clause)?;
+        }
+        if self.checker.graph.has_source_sysroot()
+            && self.checker.typed.aggregates.has_projected_fields
+            && self.checker.typed.types.has_parameters(concrete)
+        {
+            self.scratch
+                .trait_work
+                .storage_outlives
+                .get_or_insert_with(Box::default)
+                .insert(concrete);
+        }
+        self.require_predicate(lifetime_site, Predicate::Type(concrete, lifetime));
+        self.record_object_conversion(source, concrete, object);
+        Ok(())
+    }
+
+    fn infer_object_storage_inputs(
+        &mut self,
+        site: Site,
+        subject: Term,
+        bounds: List,
+    ) -> Result<()> {
+        use declarations::traits::TraitProof;
+
+        let count = self.checker.typed.types.object_bound_list(bounds).len();
+        for index in 0..count {
+            let bound = self.checker.typed.types.object_bound_list(bounds)[index];
+            let ObjectBound::Equality(member, inputs, result) = bound else {
+                continue;
+            };
+            if inputs.binders != 0 {
+                continue;
+            }
+            self.prepare_trait_assumptions()?;
+            TraitProof::infer_open_object_equation(
+                self.checker,
+                site,
+                &mut self.scratch.terms,
+                &self.scratch.trait_work.assumptions,
+                subject,
+                (member, inputs, result),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn constrain_object_closure(
+        &mut self,
+        source: Site,
+        closure: Term,
+        bounds: List,
+        signature: Term,
+    ) -> Result<()> {
+        let definition = self
+            .checker
+            .typed
+            .types
+            .object_bound_list(bounds)
+            .iter()
+            .find_map(|bound| {
+                let def = match *bound {
+                    ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _) => def,
+                    _ => return None,
+                };
+                self.checker.graph.call_trait(def).map(|kind| (kind, def))
+            });
+        let Some((_, definition)) = definition else {
+            if let Some(Shape::Closure(_, actual, ..)) = self.shape(closure).1 {
+                self.relate(actual, signature, Relation::ClosureInference, source)?;
+            }
+            return Ok(());
+        };
+        let goal = Goal {
+            definition,
+            subject: closure,
+            assumption_only: false,
+            origin: None,
+            arguments: vec![Argument::Type(signature)],
+            lifetimes: List::EMPTY,
+        };
+        if matches!(self.prove_body_trait(source, &goal)?, Outcome::Missing) {
+            return Err(self.callable_proof_failure(source, UNSATISFIED));
+        }
+        Ok(())
+    }
+
+    pub(super) fn record_object_conversion(
+        &mut self,
+        source: Site,
+        concrete: TypeId,
+        object: TypeId,
+    ) {
+        if !self.checker.for_lowir {
+            return;
+        }
+        let typed = &mut self.checker.typed;
+        let types = &typed.types;
+        match types.get(object) {
+            Shape::Object(_, bounds) => {
+                // Header-only tables still need a runtime key when the
+                // concrete storage can carry regions, including after
+                // specialization or normalization.
+                if typed.aggregates.destructors.is_empty()
+                    && !types.has_regions(concrete)
+                    && !types.has_parameters(concrete)
+                    && !types.contains_projection(concrete)
+                    && !matches!(types.get(concrete), Shape::Opaque(..))
+                    && typed
+                        .traits
+                        .object_slots(self.checker.graph, types, bounds)
+                        .next()
+                        .is_none()
+                {
+                    return;
+                }
+            }
+            Shape::Parameter(..) | Shape::Projection(..) => {}
+            _ => return,
+        }
+        if self.scratch.retain_template && typed.types.has_parameters(object) {
+            self.scratch.template_types.push(object);
+        }
+        let types = typed.types.lists.intern(&[concrete, object]);
+        typed.has_object_conversions = true;
+        typed
+            .links
+            .push((source, NodeLink::ObjectConversion(types)));
+    }
+
+    fn check_object_upcast(
+        &mut self,
+        source: Site,
+        object: TypeId,
+        from: List,
+        to: List,
+    ) -> Result<()> {
+        let count = self.checker.typed.types.object_bound_list(to).len();
+        let mut intrinsic = None;
+        for index in 0..count {
+            let types = &self.checker.typed.types;
+            let need = types.object_bound_list(to)[index];
+            let available = types.object_bound_list(from);
+            match need {
+                ObjectBound::Principal(definition, inputs) => {
+                    if available.iter().any(|bound| {
+                        matches!(*bound, ObjectBound::Principal(def, actual) | ObjectBound::Supertrait(def, actual)
+                            if def == definition && actual == inputs)
+                    }) {
+                        continue;
+                    }
+                    let same_trait = available.iter().any(|bound| {
+                        matches!(*bound, ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _)
+                            if def == definition)
+                    });
+                    if same_trait {
+                        let assumptions = intrinsic.get_or_insert_with(|| self.intrinsic_object_contract(object));
+                        self.prove_upcast_application(source, object, definition, inputs, assumptions)?;
+                        continue;
+                    }
+                    if !same_trait && inputs.binders == 0 {
+                        let goal = object_application(object, definition, inputs);
+                        let goal = Goal::from_application(types, goal);
+                        if matches!(self.prove_body_trait(source, &goal)?, Outcome::Proven(_)) {
+                            return Err(self.checker.error(source, "trait object upcast requires an intrinsic supertrait bound"));
+                        }
+                    }
+                    return Err(self.checker.error(source, UNSATISFIED));
+                }
+                ObjectBound::Marker(definition) => {
+                    if !available.iter().any(|bound| {
+                        matches!(*bound, ObjectBound::Marker(def) | ObjectBound::InheritedMarker(def) if def == definition)
+                    }) {
+                        return Err(self.checker.error(source, UNSATISFIED));
+                    }
+                }
+                ObjectBound::Equality(member, inputs, result) if !available.contains(&need) => {
+                    let assumptions = intrinsic.get_or_insert_with(|| self.intrinsic_object_contract(object));
+                    self.prove_upcast_equality(source, object, (member, inputs, result), assumptions)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn intrinsic_object_contract(&mut self, object: TypeId) -> Assumptions {
+        let mut assumptions = Assumptions::default();
+        assumptions.extend_object_contract(
+            &mut self.checker.typed.types,
+            object,
+            &mut self.scratch.substitutions,
+        );
+        assumptions
+    }
+
+    fn prove_upcast_equality(
+        &mut self,
+        site: Site,
+        object: TypeId,
+        (member, mut inputs, mut result): (DefId, ObjectInputs, TypeId),
+        assumptions: &Assumptions,
+    ) -> Result<()> {
+        if inputs.binders != 0 {
+            let lifetimes: Vec<_> = (0..inputs.binders)
+                .map(|_| self.region_var(site, RegionOrigin::QuantifiedUniversal(1)))
+                .collect();
+            let types = &mut self.checker.typed.types;
+            let left = types.intern(Shape::Projection(
+                member,
+                UNIT,
+                inputs.lifetimes,
+                inputs.arguments,
+            ));
+            let clause = Clause {
+                regions: inputs.binders,
+                predicate: Predicate::ProjectionEq(left, result),
+            };
+            let Predicate::ProjectionEq(left, right) =
+                clause.open(types, &mut self.scratch.substitutions, &lifetimes)
+            else {
+                unreachable!()
+            };
+            let Shape::Projection(_, _, lifetimes, arguments) = types.get(left) else {
+                unreachable!()
+            };
+            inputs.lifetimes = lifetimes;
+            inputs.arguments = arguments;
+            result = right;
+        }
+        let projection = self.checker.typed.types.intern(Shape::Projection(
+            member,
+            object,
+            inputs.lifetimes,
+            inputs.arguments,
+        ));
+        let mut types = [projection, result];
+        assumptions.normalize_equations(self.checker, site, &mut types, 0)?;
+        if types[0] == projection {
+            return Err(self.checker.error(site, "incompatible types"));
+        }
+        self.unify(types[0].into(), types[1].into(), site)
+    }
+
+    fn prove_upcast_application(
+        &mut self,
+        site: Site,
+        object: TypeId,
+        definition: DefId,
+        inputs: ObjectInputs,
+        assumptions: &Assumptions,
+    ) -> Result<()> {
+        let mut application = object_application(UNIT, definition, inputs);
+        if inputs.binders != 0 {
+            let lifetimes: Vec<_> = (0..inputs.binders)
+                .map(|_| self.region_var(site, RegionOrigin::QuantifiedUniversal(1)))
+                .collect();
+            let clause = Clause {
+                regions: inputs.binders,
+                predicate: Predicate::Trait(application),
+            };
+            let Predicate::Trait(opened) = clause.open(
+                &mut self.checker.typed.types,
+                &mut self.scratch.substitutions,
+                &lifetimes,
+            ) else {
+                unreachable!()
+            };
+            application = opened;
+        }
+        application.subject = object;
+        let mut goal = Goal::from_application(&self.checker.typed.types, application);
+        goal.assumption_only = true;
+        if !matches!(
+            self.prove_trait(site, &goal, Some(assumptions), None, None)?,
+            Outcome::Proven(_)
+        ) {
+            return Err(self.checker.error(site, UNSATISFIED));
+        }
+        Ok(())
+    }
+}
+
+fn object_application(subject: TypeId, definition: DefId, inputs: ObjectInputs) -> Application {
+    Application {
+        definition,
+        subject,
+        lifetimes: inputs.lifetimes,
+        arguments: inputs.arguments,
+    }
+}

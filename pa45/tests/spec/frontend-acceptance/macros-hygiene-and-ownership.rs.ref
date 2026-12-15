@@ -11,7 +11,6 @@ function @rg.21() -> void {
   slot $s6 : u32
   slot $s7 : obj<4x4>
   slot $s8 : obj<4x4>
-  slot $s9 : ptr
   block ^b0:
     store u32 10, $s0
     %t0 = load u32 $s0
@@ -73,12 +72,10 @@ function @rg.21() -> void {
     %t36 = convert trunc i1 i64 %t35
     call void @rg.13(%t36)
     %t37 = addr @rg.data.0
-    store ptr %t37, $s9
-    %t38 = load ptr $s9
-    %t39 = load u32 %t38
-    %t40 = cmp eq u32 %t39, 12
-    %t41 = convert trunc i1 i64 %t40
-    call void @rg.13(%t41)
+    %t38 = load u32 %t37
+    %t39 = cmp eq u32 %t38, 12
+    %t40 = convert trunc i1 i64 %t39
+    call void @rg.13(%t40)
     return void
   block ^b1:
     call void @abort()

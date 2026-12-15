@@ -1,0 +1,277 @@
+use super::*;
+use crate::fasthash::HashMap;
+use crate::names::types::store::ObjectBound;
+
+#[derive(Default)]
+pub(super) struct Alpha {
+    // The root has no binder. Each frame records its nesting and parent.
+    frames: Vec<(u32, u32)>,
+    names: HashMap<(u32, bool, u32), u32>,
+    open_outer: bool,
+    instantiate_outer: bool,
+    report_callable_lifetimes: bool,
+    callable_lifetime_mismatch: bool,
+}
+
+impl Alpha {
+    pub(super) fn new(report_callable_lifetimes: bool) -> Self {
+        Self {
+            report_callable_lifetimes,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn callable_lifetime_mismatch(&self) -> bool {
+        self.callable_lifetime_mismatch
+    }
+
+    pub(super) fn reject_binder_capture(&mut self) -> Result<(), Failure> {
+        self.mismatch(false).map(|_| ())
+    }
+
+    fn mismatch(&mut self, method_family_input: bool) -> Result<Option<(Region, Region)>, Failure> {
+        if self.report_callable_lifetimes {
+            // Continue checking the remaining type structure. Another type
+            // mismatch takes precedence over a binder mismatch.
+            self.callable_lifetime_mismatch = true;
+            Ok(None)
+        } else if method_family_input {
+            Err(Failure::FamilyLifetimeIdentity)
+        } else {
+            Err(Failure::Mismatch)
+        }
+    }
+
+    pub(super) fn allow_outer_opening(&mut self) {
+        self.open_outer = true;
+    }
+
+    pub(super) fn instantiate_outer_inputs(&mut self) {
+        self.instantiate_outer = true;
+        self.allow_outer_opening();
+    }
+
+    pub(super) fn enter(&mut self, parent: u32) -> u32 {
+        let depth = self.depth(parent) + 1;
+        let frame = self.frames.len() as u32 + 1;
+        self.frames.push((parent, depth));
+        frame
+    }
+
+    pub(super) fn depth(&self, frame: u32) -> u32 {
+        if frame == 0 {
+            0
+        } else {
+            self.frames[(frame - 1) as usize].1
+        }
+    }
+
+    pub(super) fn align(
+        &mut self,
+        mut frame: u32,
+        left: Region,
+        right: Region,
+        method_family_input: bool,
+    ) -> Result<Option<(Region, Region)>, Failure> {
+        let nesting = self.depth(frame);
+        match (left, right) {
+            (
+                Region::Bound {
+                    depth: a,
+                    index: left,
+                },
+                Region::Bound {
+                    depth: b,
+                    index: right,
+                },
+            ) if a == b && a < nesting => {
+                for _ in 0..a {
+                    frame = self.frames[(frame - 1) as usize].0;
+                }
+                for (side, from, to) in [(false, left, right), (true, right, left)] {
+                    // Two independent closure inputs may take the same
+                    // lifetime in a call. Each input still maps consistently.
+                    if side && frame == 1 && self.instantiate_outer {
+                        continue;
+                    }
+                    if *self.names.entry((frame, side, from)).or_insert(to) != to {
+                        return self.mismatch(false);
+                    }
+                }
+                Ok(None)
+            }
+            (Region::Bound { depth, .. }, _)
+                if self.open_outer
+                    && depth + 1 == nesting
+                    && !captures_inner_region(right, nesting) =>
+            {
+                // Type equations may settle before the call proof opens
+                // this binder. A type hole still cannot capture its slots.
+                Ok(None)
+            }
+            _ if captures_inner_region(left, nesting) || captures_inner_region(right, nesting) => {
+                self.mismatch(method_family_input)
+            }
+            _ => {
+                let leave = |region| match region {
+                    Region::Bound { depth, index } => Region::Bound {
+                        depth: depth - nesting,
+                        index,
+                    },
+                    _ => region,
+                };
+                Ok(Some((leave(left), leave(right))))
+            }
+        }
+    }
+}
+
+impl Terms {
+    pub(super) fn captures_trait_binder(
+        &mut self,
+        types: &Types,
+        value: Term,
+        outer: u32,
+    ) -> Result<bool, Failure> {
+        self.has_bound_regions(types, value, Some(outer))
+    }
+
+    pub(in crate::names::types) fn has_free_bound_regions(
+        &mut self,
+        types: &Types,
+        value: Term,
+    ) -> Result<bool, Failure> {
+        self.has_bound_regions(types, value, None)
+    }
+
+    fn has_bound_regions(
+        &mut self,
+        types: &Types,
+        value: Term,
+        outer: Option<u32>,
+    ) -> Result<bool, Failure> {
+        let mut work = vec![(value, 0)];
+        let mut seen = HashSet::default();
+        while let Some((term, inner)) = work.pop() {
+            self.spend()?;
+            let term = self.root(term);
+            if term.concrete().is_some_and(|ty| !types.has_regions(ty))
+                || !seen.insert((term, inner))
+            {
+                continue;
+            }
+            let captures = |region, inner| {
+                matches!(region, Region::Bound { depth, .. }
+                if depth >= inner && outer.is_none_or(|outer| depth - inner < outer))
+            };
+            if let Some(object) = self.object_term(types, term) {
+                if captures(object.region, inner) {
+                    return Ok(true);
+                }
+                let bounds = object.bounds(self, types);
+                for index in 0..bounds.len() {
+                    let bound = bounds.get(index);
+                    if let Some(inputs) = bound.inputs() {
+                        let depth = inner + u32::from(inputs.binders != 0);
+                        if types
+                            .region_lists
+                            .get(inputs.lifetimes)
+                            .iter()
+                            .any(|&region| captures(region, depth))
+                        {
+                            return Ok(true);
+                        }
+                        work.extend(bound.result().map(|result| (result, depth)));
+                        work.extend(
+                            object
+                                .arguments(self, types, inputs.arguments)
+                                .iter()
+                                .filter_map(|arg| match *arg {
+                                    Argument::Type(ty) => Some((ty, depth)),
+                                    Argument::Const(_) => None,
+                                }),
+                        );
+                    } else if let ObjectBound::SelfOutlives(region) = bound
+                        && captures(region, inner)
+                    {
+                        return Ok(true);
+                    }
+                }
+                continue;
+            }
+            match self.shape(types, term) {
+                Some(Shape::Reference(_, region, _)) if captures(region, inner) => return Ok(true),
+                Some(
+                    Shape::Aggregate(_, _, regions, _)
+                    | Shape::Opaque(_, _, regions, _)
+                    | Shape::Item(_, _, _, regions)
+                    | Shape::Projection(_, _, regions, _, ..),
+                ) if types
+                    .region_lists
+                    .get(regions)
+                    .iter()
+                    .any(|&region| captures(region, inner)) =>
+                {
+                    return Ok(true);
+                }
+                Some(Shape::Projection(_, _, _, arguments))
+                    if types
+                        .region_lists
+                        .get(types.arguments.family_arguments(arguments).0)
+                        .iter()
+                        .any(|&region| captures(region, inner)) =>
+                {
+                    return Ok(true);
+                }
+                Some(shape) => {
+                    let inner = inner + u32::from(matches!(shape, Shape::Function { .. }));
+                    self.walk.clear();
+                    // Canonical and deferred nodes use distinct child lists.
+                    if let Some(ty) = term.concrete() {
+                        self.walk_canonical_children(types, ty, shape);
+                    } else {
+                        self.push_children(types, term, shape);
+                    }
+                    work.extend(self.walk.iter().copied().map(|child| (child, inner)));
+                }
+                None => {}
+            }
+        }
+        Ok(false)
+    }
+
+    fn walk_canonical_children(&mut self, types: &Types, ty: TypeId, shape: Shape<Term>) {
+        let (arguments, family_args) = match shape {
+            Shape::Item(_, signature, arguments, _) => {
+                self.walk.push(signature);
+                (arguments, List::EMPTY)
+            }
+            Shape::Closure(_, signature, arguments, environment) => {
+                self.walk.extend([signature, environment]);
+                (arguments, List::EMPTY)
+            }
+            Shape::Aggregate(_, _, _, arguments) | Shape::Opaque(_, _, _, arguments) => {
+                (arguments, List::EMPTY)
+            }
+            Shape::Projection(_, subject, _, arguments) => {
+                self.walk.push(subject);
+                (arguments, types.arguments.family_arguments(arguments).1)
+            }
+            _ => {
+                self.push_children(types, ty.into(), shape);
+                return;
+            }
+        };
+        self.walk.extend(
+            types
+                .arguments
+                .get(arguments)
+                .iter()
+                .chain(types.arguments.get(family_args))
+                .filter_map(|arg| match arg {
+                    Argument::Type(term) => Some(*term),
+                    Argument::Const(_) => None,
+                }),
+        );
+    }
+}

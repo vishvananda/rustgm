@@ -1,0 +1,970 @@
+use crate::syntax::BinaryOp;
+
+use super::super::{AggregateOp, ProjectionId, ProjectionKind};
+use super::model::{Binary, Cmp};
+use super::*;
+use crate::names::types::layout::Layout;
+use crate::names::types::store::array_length;
+
+#[derive(Clone, Copy)]
+pub(super) struct Address {
+    pub(super) memory: Memory,
+    pub(super) align: u32,
+    pub(super) metadata: Option<Operand>,
+}
+
+#[cfg(test)]
+const _: () = assert!(std::mem::size_of::<Address>() == 16);
+
+pub(super) enum FrameInput {
+    Value(ValueId),
+    TupleField(Address),
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Selection {
+    anchor: Place,
+    offset: u64,
+}
+
+impl Address {
+    pub(super) fn slot(slot: Slot, align: u32) -> Self {
+        Self {
+            memory: Memory::Slot(slot),
+            align,
+            metadata: None,
+        }
+    }
+
+    pub(super) fn offset(self, build: &mut Builder, offset: u64) -> Self {
+        if offset == 0 {
+            return self;
+        }
+        let align = self.align.min(1 << offset.trailing_zeros().min(31));
+        let base = build.memory_address(self.memory);
+        let offset = build.int(offset as u128);
+        Self {
+            memory: Memory::Pointer(build.byte_index(base, offset)),
+            align,
+            metadata: self.metadata,
+        }
+    }
+
+    pub(super) fn indexed(self, build: &mut Builder, offset: Operand, stride: u64) -> Self {
+        let base = build.memory_address(self.memory);
+        let align = self.align.min(1 << stride.trailing_zeros().min(31));
+        Self {
+            memory: Memory::Pointer(build.byte_index(base, offset)),
+            align,
+            metadata: None,
+        }
+    }
+}
+
+impl Lower<'_> {
+    pub(super) fn object_layout(&self, ty: TypeId) -> Option<Layout> {
+        let ty = self.source.types.revealed(ty).unwrap_or(ty);
+        if self.wide_pointer(ty)
+            || matches!(
+                self.source.types.get(ty),
+                Shape::Aggregate(..)
+                    | Shape::Tuple(_)
+                    | Shape::Array(..)
+                    | Shape::Closure(..)
+                    | Shape::Generator(..)
+                    | Shape::Coroutine(..)
+                    | Shape::Future(..)
+            )
+        {
+            self.layouts.get(ty).filter(|layout| layout.size != 0)
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn abi_tag(&self, ty: TypeId) -> Option<Ty> {
+        if let Some(&carrier) = self.layouts.transparent_pointers.get(&ty) {
+            return Some(self.carrier_type(carrier));
+        }
+        if let Some(nullable) = self.layouts.nullable.get(&ty) {
+            let native = self.carrier_type(nullable.carrier.base);
+            let layout = self.layouts.get(ty).unwrap();
+            return (layout.size == u64::from(native.width().div_ceil(8))).then_some(native);
+        }
+        let Shape::Aggregate(_, id, _, _) = self.source.types.get(ty) else {
+            return None;
+        };
+        let nominal = &self.source.aggregates.nominals[id as usize];
+        // The default Rust layout can use a tag for storage without making
+        // it the enum's calling convention.
+        if !nominal.fieldless || (nominal.repr.integer.is_none() && !nominal.repr.c) {
+            return None;
+        }
+        let layout = self.layouts.get(ty)?;
+        let tag = layout.tag?;
+        (u64::from(tag.width() / 8) == layout.size)
+            .then(|| primitive(Primitive::Integer(tag)).unwrap().0)
+    }
+
+    pub(super) fn carrier_type(&self, ty: TypeId) -> Ty {
+        if matches!(self.source.types.get(ty), Shape::Reference(..)) {
+            Ty::Ptr
+        } else {
+            self.ty(ty).0
+        }
+    }
+
+    pub(super) fn require_nonzero(&self, build: &mut Builder, field: u32, value: Operand) {
+        if let Some(&carrier) = self.layouts.required_nonzero.get(&field) {
+            let zero = build.int(0);
+            let invalid = build.cmp(Cmp::Eq, self.carrier_type(carrier), value, zero);
+            build.guard(invalid);
+        }
+    }
+
+    pub(super) fn indirect(&self, ty: TypeId) -> bool {
+        self.object_layout(ty).is_some() && self.abi_tag(ty).is_none()
+    }
+
+    pub(super) fn abi_type(&self, ty: TypeId) -> Ty {
+        self.abi_tag(ty).unwrap_or_else(|| self.ty(ty).0)
+    }
+
+    pub(super) fn store_parameter(
+        &self,
+        build: &mut Builder,
+        slot: Slot,
+        ty: TypeId,
+        layout: Option<Layout>,
+        parameter: u32,
+        tag: Option<Ty>,
+    ) {
+        let input = Operand::parameter(parameter);
+        if let Some(layout) = layout
+            && tag.is_none()
+        {
+            build.copy_object(
+                layout.size,
+                layout.align(),
+                Memory::Pointer(input),
+                Memory::Slot(slot),
+            );
+        } else {
+            build.store(tag.unwrap_or_else(|| self.abi_type(ty)), input, slot);
+        }
+    }
+
+    pub(super) fn slot_alignment(&self, ty: TypeId) -> u32 {
+        if matches!(self.source.types.get(ty), Shape::Object(..)) {
+            return 1;
+        }
+        self.layouts.get(ty).map_or_else(
+            || {
+                self.layouts
+                    .unsized_alignment(ty)
+                    .unwrap_or_else(|| (self.ty(ty).0.width() / 8).max(1))
+            },
+            |layout| layout.align(),
+        )
+    }
+
+    pub(super) fn address(
+        &mut self,
+        body: &Body,
+        mut place: Place,
+        build: &mut Builder,
+    ) -> Option<Address> {
+        let model = &self.source.model;
+        let mut result = loop {
+            match place {
+                Place::Local(local) => {
+                    if let Some(address) = self.frame_local(local, build) {
+                        break Some(address);
+                    }
+                    let local_data = &model.locals(body)[local.index()];
+                    let ty = local_data.ty;
+                    if !self.source.types.sized(ty)
+                        && let Some(address) = self.unsized_parameter_address(local, ty)
+                    {
+                        break Some(address);
+                    }
+                    if let LocalRole::Temporary(Some(value)) = local_data.role
+                        && self.slots[local.index()].is_none()
+                    {
+                        place = Place::Temporary(value);
+                        continue;
+                    }
+                    if matches!(local_data.role, LocalRole::GuardView(_)) {
+                        break self.slots[local.index()].map(|slot| Address {
+                            memory: Memory::Pointer(build.load(Ty::Ptr, slot)),
+                            align: self.slot_alignment(ty),
+                            metadata: None,
+                        });
+                    }
+                    break self.slots[local.index()]
+                        .map(|slot| Address::slot(slot, self.slot_alignment(ty)));
+                }
+                Place::Temporary(id) => {
+                    if let Some(address) = self.promoted_address(body, id) {
+                        break Some(address);
+                    }
+                    if let Some(address) = self.pinned_value(id, build) {
+                        break Some(address);
+                    }
+                    let ty = model.value(body, id).ty;
+                    if !self.source.types.sized(ty)
+                        && let Some(address) = self.moved_unsized_address(id)
+                    {
+                        break Some(address);
+                    }
+                    break self
+                        .objects
+                        .get(&id)
+                        .copied()
+                        .or_else(|| self.spills.get(&id).copied().flatten())
+                        .map(|slot| Address::slot(slot, self.slot_alignment(ty)));
+                }
+                Place::Projection(id) => {
+                    if let Some(selection) = self.selections.get(&id) {
+                        // A resumed decision can be reached without executing
+                        // the block that last used this projection.
+                        self.projection_work.push(id);
+                        place = selection.anchor;
+                        continue;
+                    }
+                    let projection = model.projection(body, id);
+                    if self.resume_capture_projection(id)
+                        || self.saved_array_index(projection.kind).is_some()
+                    {
+                        self.projection_work.push(id);
+                        place = projection.base;
+                        continue;
+                    }
+                    if let Some(address) = self.projections[id.index()] {
+                        break Some(address);
+                    }
+                    match projection.kind {
+                        ProjectionKind::Field { .. }
+                        | ProjectionKind::Elements { .. }
+                        | ProjectionKind::Subarray { .. }
+                        | ProjectionKind::Slice(_) => {
+                            self.projection_work.push(id);
+                            place = projection.base;
+                        }
+                        ProjectionKind::Index { array, .. }
+                            if matches!(self.source.types.get(array), Shape::Array(element, _)
+                                if self.layouts.get(element).is_some_and(|layout| layout.size == 0)) =>
+                        {
+                            place = projection.base;
+                        }
+                        ProjectionKind::Index { .. }
+                        | ProjectionKind::Dereference { .. }
+                        | ProjectionKind::OwnedDeref { .. } => {
+                            break None;
+                        }
+                    }
+                }
+                Place::Static(def) => break Some(self.static_address(def)),
+            }
+        };
+        let mut reload = false;
+        while let Some(id) = self.projection_work.pop() {
+            if let Some(selection) = self.selections.get(&id) {
+                result = result.map(|address| address.offset(build, selection.offset));
+            } else {
+                let projection = model.projection(body, id);
+                reload |= self.resume_capture_projection(id);
+                result = result.map(|address| match projection.kind {
+                    ProjectionKind::Dereference { .. } => {
+                        self.load_pointee(address, projection.ty, build)
+                    }
+                    ProjectionKind::Slice(selection) => {
+                        let ty = self.place_type(body, projection.base);
+                        self.slice_projection(address, ty, selection, build)
+                    }
+                    ProjectionKind::Index { .. } => {
+                        // The authored check already validated this coordinate.
+                        // Derive its address from the current frame after a move.
+                        let (index, stride) = self.saved_array_index(projection.kind).unwrap();
+                        let index = self.values[index.index()].unwrap();
+                        let scale = build.int(stride.into());
+                        let offset = build.binary(Binary::Mul, Ty::I64, index, scale);
+                        address.indexed(build, offset, stride.max(1))
+                    }
+                    _ => {
+                        let offset = self.projection_offset(projection.kind).unwrap();
+                        let mut projected = if self.source.object_tail(projection.ty).is_some() {
+                            let owner = self.place_type(body, projection.base);
+                            let prefix = self.layouts.object_prefix_size(owner, offset);
+                            self.dynamic_tail_address(address, projection.ty, prefix, build)
+                        } else {
+                            address.offset(build, offset)
+                        };
+                        if self.source.types.sized(projection.ty) {
+                            projected.metadata = None;
+                        }
+                        projected
+                    }
+                });
+                if !reload {
+                    self.projections[id.index()] = result;
+                }
+            }
+        }
+        result
+    }
+
+    pub(super) fn prepare_selections(&mut self, body: &Body) {
+        self.selections.clear();
+        let model = &self.source.model;
+        let Some(facts) = model.guard_body(body) else {
+            return;
+        };
+        for &id in &model.selections[facts.selections.indices()] {
+            let mut anchor = Place::Projection(id);
+            let mut offset = 0;
+            while let Place::Projection(base) = anchor {
+                if let Some(recipe) = self.selections.get(&base) {
+                    anchor = recipe.anchor;
+                    offset = recipe.offset;
+                    break;
+                }
+                let projection = model.projection(body, base);
+                if self.source.object_tail(projection.ty).is_some()
+                    || self.projection_offset(projection.kind).is_none()
+                {
+                    break;
+                }
+                self.projection_work.push(base);
+                anchor = projection.base;
+            }
+            while let Some(base) = self.projection_work.pop() {
+                offset += self
+                    .projection_offset(model.projection(body, base).kind)
+                    .unwrap();
+                self.selections.insert(base, Selection { anchor, offset });
+            }
+        }
+    }
+
+    fn projection_offset(&self, kind: ProjectionKind) -> Option<u64> {
+        match kind {
+            ProjectionKind::Field { owner, selection } => Some(match selection {
+                AggregateOp::Field(field)
+                    if self.layouts.get(owner).is_some()
+                        || self.layouts.unsized_alignment(owner).is_some() =>
+                {
+                    self.layouts.field_offset(owner, field)
+                }
+                AggregateOp::TupleField(field)
+                    if self.layouts.get(owner).is_some()
+                        || self.layouts.unsized_alignment(owner).is_some() =>
+                {
+                    self.layouts.tuple_offset(owner, field)
+                }
+                AggregateOp::Field(_) | AggregateOp::TupleField(_) => return None,
+                AggregateOp::Constructor(_) => unreachable!(),
+            }),
+            ProjectionKind::Elements { array, first }
+            | ProjectionKind::Subarray { array, first } => {
+                let Shape::Array(element, _) = self.source.types.get(array) else {
+                    unreachable!()
+                };
+                Some(self.layouts.get(element)?.size * array_length(first))
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn checked_projection(
+        &mut self,
+        body: &Body,
+        source: super::super::NodeId,
+        id: ProjectionId,
+        build: &mut Builder,
+    ) {
+        if self.resume_capture_projection(id) {
+            return;
+        }
+        let projection = self.source.model.projection(body, id);
+        if matches!(
+            projection.kind,
+            ProjectionKind::Dereference { .. } | ProjectionKind::OwnedDeref { .. }
+        ) {
+            if self.addressed[id.index()] {
+                let address = if let ProjectionKind::OwnedDeref { owner } = projection.kind {
+                    let (field, payload) = self
+                        .source
+                        .aggregates
+                        .box_storage(&self.source.types, owner)
+                        .unwrap();
+                    let base = self.require_address(body, projection.base, build);
+                    self.box_payload(base, owner, field, payload, build)
+                } else {
+                    self.dereference(body, projection, build)
+                };
+                self.projections[id.index()] = Some(address);
+            }
+            return;
+        }
+        if let ProjectionKind::Slice(selection) = projection.kind {
+            let base = self.require_address(body, projection.base, build);
+            let ty = self.place_type(body, projection.base);
+            self.projections[id.index()] = Some(self.slice_projection(base, ty, selection, build));
+            return;
+        }
+        // The hidden receiver's field addresses dominate the source uses,
+        // including reads and cleanup after a partial move.
+        if self.capture_field(body, projection) {
+            self.address(body, Place::Projection(id), build);
+            return;
+        }
+        let ProjectionKind::Index { array, index } = projection.kind else {
+            return;
+        };
+        let index = self.values[index.index()].unwrap();
+        let (element, length, slice, empty) = match self.source.types.get(array) {
+            Shape::Array(element, length) => (
+                element,
+                build.int(array_length(length).into()),
+                None,
+                length == [0, 0]
+                    && matches!(projection.base, Place::Projection(id)
+                        if matches!(self.source.model.projection(body, id).kind,
+                            ProjectionKind::Field { owner, .. }
+                                if matches!(self.source.types.get(owner),
+                                    Shape::Aggregate(_, _, _, arguments)
+                                        if arguments != crate::names::types::store::List::EMPTY))),
+            ),
+            Shape::Slice(element) => {
+                let base = self.address(body, projection.base, build).unwrap();
+                (element, base.metadata.unwrap(), Some(base), false)
+            }
+            Shape::Primitive(Primitive::Str) => {
+                let base = self.address(body, projection.base, build).unwrap();
+                let byte = Primitive::Integer(crate::literal::number::IntType::U8).ty();
+                (byte, base.metadata.unwrap(), Some(base), false)
+            }
+            _ => unreachable!(),
+        };
+        let stride = self.layouts.get(element).unwrap().size;
+        let address_used = self.addressed.get(id.index()).copied().unwrap_or(false);
+        let borrowed_base = matches!(projection.base, Place::Projection(id)
+            if matches!(self.source.model.projection(body, id).kind, ProjectionKind::Dereference { .. }));
+        // A guard view supplies the base pointer for the indexed place. Take
+        // that pointer before branching, including through static fields.
+        let projected_base = match projection.base {
+            Place::Projection(id) => self
+                .projection_offset(self.source.model.projection(body, id).kind)
+                .is_some_and(|offset| offset != 0),
+            _ => false,
+        };
+        let early_address = (slice.is_none()
+            && !empty
+            && stride != 0
+            && (projected_base
+                || body.guard_body.is_some() && self.unformed_guard_view(body, projection.base)))
+        .then(|| self.address(body, projection.base, build))
+        .flatten();
+        let out_of_bounds = build.cmp(Cmp::UGe, Ty::I64, index, length);
+        self.guard_index_bounds(build, (body, source), out_of_bounds, [index, length]);
+        if self.saved_array_index(projection.kind).is_some() {
+            return;
+        }
+        if stride == 0 && !(address_used && (slice.is_some() || borrowed_base)) {
+            if let Some(Place::Static(def)) = self.source.model.place_root(body, projection.base) {
+                self.static_address(def);
+            }
+            return;
+        }
+        let stride_operand = build.int(stride.into());
+        let offset = build.binary(Binary::Mul, Ty::I64, index, stride_operand);
+        // When the whole allocation is zero-sized, the success edge can never
+        // run. Give its typed continuation a fresh, nonaliasing backing slot.
+        let address = slice
+            .or(early_address)
+            .or_else(|| {
+                (!empty)
+                    .then(|| self.address(body, projection.base, build))
+                    .flatten()
+            })
+            .unwrap_or_else(|| {
+                let layout = self.layouts.get(element).unwrap();
+                Address::slot(build.object(layout.size, layout.align()), layout.align())
+            });
+        self.projections[id.index()] = Some(address.indexed(build, offset, stride));
+    }
+
+    fn resume_capture_projection(&self, id: ProjectionId) -> bool {
+        self.frame_saved
+            .is_some_and(|frame| id.index() < frame.capture_projections as usize)
+    }
+
+    fn capture_field(&self, body: &Body, projection: &super::super::Projection) -> bool {
+        if !body.has(Body::CAPTURE_RECEIVER)
+            || !matches!(
+                projection.kind,
+                ProjectionKind::Field {
+                    selection: AggregateOp::TupleField(_),
+                    ..
+                }
+            )
+        {
+            return false;
+        }
+        let receiver = match projection.base {
+            Place::Projection(id) => {
+                let receiver = self.source.model.projection(body, id);
+                if !matches!(receiver.kind, ProjectionKind::Dereference { .. }) {
+                    return false;
+                }
+                receiver.base
+            }
+            receiver => receiver,
+        };
+        matches!(receiver, Place::Local(local) if local.index() == 0)
+    }
+
+    fn unformed_guard_view(&self, body: &Body, mut place: Place) -> bool {
+        let model = &self.source.model;
+        loop {
+            match place {
+                Place::Local(local) => {
+                    return matches!(
+                        model.locals(body)[local.index()].role,
+                        LocalRole::GuardView(_)
+                    );
+                }
+                Place::Projection(id) => {
+                    if let Some(selection) = self.selections.get(&id) {
+                        place = selection.anchor;
+                    } else if self.projections[id.index()].is_none() {
+                        place = model.projection(body, id).base;
+                    } else {
+                        return false;
+                    }
+                }
+                Place::Temporary(_) | Place::Static(_) => return false,
+            }
+        }
+    }
+
+    pub(super) fn store_value(
+        &self,
+        build: &mut Builder,
+        ty: TypeId,
+        value: ValueId,
+        target: Address,
+    ) {
+        if let Some(layout) = self.object_layout(ty) {
+            let source = Memory::Slot(self.objects[&value]);
+            build.copy_object(
+                layout.size,
+                target.align.min(layout.align()),
+                source,
+                target.memory,
+            );
+        } else if let Some(value) = self.values[value.index()] {
+            build.store_memory(self.ty(ty).0, value, target.memory);
+        }
+    }
+
+    pub(super) fn aggregate_value(
+        &mut self,
+        body: &Body,
+        id: ValueId,
+        index: u32,
+        build: &mut Builder,
+    ) {
+        let model = &self.source.model;
+        let ty = model.value(body, id).ty;
+        let Some(layout) = self.object_layout(ty) else {
+            return;
+        };
+        let aggregate = &model.aggregates[index as usize];
+        let fields = &model.fields[aggregate.fields.start as usize..aggregate.fields.end as usize];
+        let wide_fields = if matches!(self.source.types.get(ty), Shape::Tuple(_)) {
+            self.wide_float_fields(body, fields, build)
+        } else {
+            Vec::new()
+        };
+        let mut wide_fields = wide_fields.into_iter().peekable();
+        let slot = build.object(layout.size, layout.align());
+        let target = Address::slot(slot, layout.align());
+        self.objects.insert(id, slot);
+        if let Some(storage) = self.source.types.frame_storage(ty) {
+            let captures = fields
+                .iter()
+                .map(|&(field, value)| (field, FrameInput::Value(value)));
+            self.initialize_dormant_frame(storage, captures, target, build);
+            return;
+        }
+        if self.source.aggregates.is_union(&self.source.types, ty) {
+            let &[(field, value)] = fields else {
+                unreachable!()
+            };
+            let field_ty = self.source.aggregates.field_type(ty, field);
+            self.store_value(build, field_ty, value, target);
+            return;
+        }
+        let Some(variant) = aggregate.variant else {
+            let stride = match self.source.types.get(ty) {
+                Shape::Array(element, _) => Some(self.layouts.get(element).unwrap().size),
+                _ => None,
+            };
+            for &(field, value) in fields {
+                let field_ty = model.value(body, value).ty;
+                let offset = stride.map_or_else(
+                    || self.layouts.tuple_offset(ty, field),
+                    |stride| stride * u64::from(field),
+                );
+                // Selected zero-sized fields still have an address in the
+                // product. store_value emits no write for their values.
+                let address = target.offset(build, offset);
+                if wide_fields.peek().is_some_and(|&(index, _)| index == field) {
+                    let (_, source) = wide_fields.next().unwrap();
+                    let layout = self.layouts.get(field_ty).unwrap();
+                    build.copy_object(
+                        layout.size,
+                        address.align.min(layout.align()),
+                        Memory::Slot(source),
+                        address.memory,
+                    );
+                } else {
+                    self.store_value(build, field_ty, value, address);
+                }
+            }
+            return;
+        };
+        self.store_tag(build, slot, ty, layout, variant);
+        let range = self.source.aggregates.variants[variant as usize]
+            .fields
+            .clone();
+        self.field_values.clear();
+        self.field_values.resize(range.len(), None);
+        for &(field, value) in fields {
+            self.field_values[(field - range.start) as usize] = Some(value);
+        }
+        for (ordinal, field) in range.enumerate() {
+            let offset = self.layouts.field_offset(ty, field);
+            let ty = self.source.aggregates.field_type(ty, field);
+            let native = self.ty(ty).0;
+            let target = target.offset(build, offset);
+            if native == Ty::Void {
+                continue;
+            }
+            let value = self.field_values[ordinal].unwrap();
+            if let Some(operand) = self.values[value.index()] {
+                self.require_nonzero(build, field, operand);
+            }
+            self.store_value(build, ty, value, target);
+        }
+    }
+
+    pub(super) fn initialize_dormant_frame(
+        &self,
+        storage: TypeId,
+        captures: impl Iterator<Item = (u32, FrameInput)>,
+        target: Address,
+        build: &mut Builder,
+    ) {
+        let Shape::Tuple(fields) = self.source.types.get(storage) else {
+            unreachable!()
+        };
+        let mut captures = captures.peekable();
+        for (index, &field) in self.source.types.lists.get(fields).iter().enumerate() {
+            if captures
+                .peek()
+                .is_some_and(|&(slot, _)| slot as usize == index)
+            {
+                let (_, capture) = captures.next().unwrap();
+                let offset = self.layouts.tuple_offset(storage, index as u32);
+                let address = target.offset(build, offset);
+                match capture {
+                    FrameInput::Value(value) => self.store_value(build, field, value, address),
+                    FrameInput::TupleField(input) => {
+                        if let Some(layout) = self.object_layout(field) {
+                            build.copy_object(
+                                layout.size,
+                                input.align.min(address.align),
+                                input.memory,
+                                address.memory,
+                            );
+                        } else {
+                            let ty = self.ty(field).0;
+                            let value = build.load_memory(ty, input.memory);
+                            build.store_memory(ty, value, address.memory);
+                        }
+                    }
+                }
+            } else if matches!(self.source.types.get(field), Shape::Primitive(_)) {
+                // The initial tag is zero. Scalar spills get deterministic
+                // bytes while their storage remains logically uninitialized.
+                let native = self.ty(field).0;
+                let offset = self.layouts.tuple_offset(storage, index as u32);
+                let address = target.offset(build, offset);
+                let zero = build.zero(native);
+                build.store_memory(native, zero, address.memory);
+            }
+        }
+    }
+
+    fn wide_float_fields(
+        &self,
+        body: &Body,
+        fields: &[(u32, ValueId)],
+        build: &mut Builder,
+    ) -> Vec<(u32, Slot)> {
+        let mut slots = Vec::new();
+        for &(field, value) in fields {
+            let ty = self.source.model.value(body, value).ty;
+            let native = self.ty(ty).0;
+            if native.wide_float() {
+                let layout = self.layouts.get(ty).unwrap();
+                let slot = build.object(layout.size, layout.align());
+                build.store(native, self.values[value.index()].unwrap(), slot);
+                slots.push((field, slot));
+            }
+        }
+        slots
+    }
+
+    pub(super) fn test_range(
+        &mut self,
+        body: &Body,
+        place: Place,
+        range: u32,
+        build: &mut Builder,
+    ) -> Operand {
+        use crate::names::types::patterns::ranks;
+
+        let input = self.place_type(body, place);
+        let (storage, primitive) = self.source.types.scalar_pattern_storage(input).unwrap();
+        let bounds = self.source.pattern_ranges[range as usize];
+        let ty = self.ty(storage);
+        let value = if let Place::Temporary(value) = place {
+            self.values[value.index()].unwrap()
+        } else {
+            let address = self.address(body, place, build).unwrap();
+            build.load_memory(ty.0, address.memory)
+        };
+        let low = ranks::bits(primitive, bounds.low);
+        let high = ranks::bits(primitive, bounds.high);
+        if low == high {
+            let expected = build.scalar_literal(ty.0, low);
+            return build.scalar_binary(BinaryOp::Eq, ty, ty.0, value, expected);
+        }
+        let low = build.scalar_literal(ty.0, low);
+        let lower = build.scalar_binary(BinaryOp::Ge, ty, ty.0, value, low);
+        let high = build.scalar_literal(ty.0, high);
+        let upper = build.scalar_binary(BinaryOp::Le, ty, ty.0, value, high);
+        build.binary(Binary::And, Ty::I1, lower, upper)
+    }
+
+    pub(super) fn test_variant(
+        &mut self,
+        body: &Body,
+        place: Place,
+        variant: u32,
+        build: &mut Builder,
+    ) -> Operand {
+        let ty = self.place_type(body, place);
+        let layout = self.layouts.get(ty).unwrap();
+        if let Some(nullable) = self.layouts.nullable.get(&ty) {
+            let address = self.address(body, place, build).unwrap();
+            let native = self.carrier_type(nullable.carrier.base);
+            let value = build.load_memory(native, address.memory);
+            return self.test_niche(build, *nullable, native, value, variant);
+        }
+        let Some(tag) = layout.tag else {
+            return build.int(1);
+        };
+        let address = self.address(body, place, build).unwrap();
+        let native = primitive(Primitive::Integer(tag)).unwrap().0;
+        let value = build.load_memory(native, address.memory);
+        let bits = self.tag_bits(tag, variant);
+        let expected = build.int(bits);
+        build.cmp(Cmp::Eq, native, value, expected)
+    }
+
+    pub(super) fn tag_bits(&self, tag: IntType, variant: u32) -> u128 {
+        let bits = self.source.aggregates.discriminant(variant);
+        bits & (u128::MAX >> (128 - tag.width()))
+    }
+
+    pub(super) fn test_niche(
+        &self,
+        build: &mut Builder,
+        niche: crate::names::types::layout::Nullable,
+        native: Ty,
+        value: Operand,
+        variant: u32,
+    ) -> Operand {
+        let owner = self.source.aggregates.variants[variant as usize].owner;
+        let variants = &self.source.aggregates.nominals[owner as usize].variants;
+        if let Some(expected) = niche.encoded(variants.start, variant, native.width()) {
+            let expected = build.niche_value(native, expected);
+            return build.cmp(Cmp::Eq, native, value, expected);
+        }
+        let invalid = build.niche_value(native, niche.carrier.invalid());
+        if variants.len() == 2 {
+            return build.cmp(Cmp::Ne, native, value, invalid);
+        }
+        let rank = build.binary(Binary::Sub, native, value, invalid);
+        let count = build.int((variants.len() - 1) as u128);
+        build.cmp(Cmp::UGe, native, rank, count)
+    }
+
+    pub(super) fn repeat(&mut self, body: &Body, id: ValueId, input: ValueId, build: &mut Builder) {
+        let ty = self.source.model.value(body, id).ty;
+        let Some(layout) = self.object_layout(ty) else {
+            return;
+        };
+        let Shape::Array(element, length) = self.source.types.get(ty) else {
+            unreachable!()
+        };
+        let length = array_length(length);
+        let slot = build.object(layout.size, layout.align());
+        self.objects.insert(id, slot);
+        let target = Address::slot(slot, layout.align());
+        if length == 1 {
+            self.store_value(build, element, input, target);
+            return;
+        }
+
+        let length = build.int(length.into());
+        let stride = self.layouts.get(element).unwrap().size;
+        let bytes = build.int(stride.into());
+        let counter = build.slot(Ty::I64);
+        let zero = build.int(0);
+        let one = build.int(1);
+        let header = build.allocate_block();
+        let each = build.allocate_block();
+        let exit = build.allocate_block();
+        build.store(Ty::I64, zero, counter);
+        build.end(End::Jump(header));
+        build.current = header;
+        let index = build.load(Ty::I64, counter);
+        let more = build.cmp(Cmp::ULt, Ty::I64, index, length);
+        build.end(End::Branch(more, each, exit));
+        build.current = each;
+        let offset = build.binary(Binary::Mul, Ty::I64, index, bytes);
+        let target = target.indexed(build, offset, stride);
+        self.store_value(build, element, input, target);
+        let next = build.binary(Binary::Add, Ty::I64, index, one);
+        build.store(Ty::I64, next, counter);
+        build.end(End::Jump(header));
+        build.current = exit;
+    }
+
+    pub(super) fn store_tag(
+        &self,
+        build: &mut Builder,
+        slot: Slot,
+        ty: TypeId,
+        layout: Layout,
+        variant: u32,
+    ) {
+        if let Some(nullable) = self.layouts.nullable.get(&ty) {
+            let native = self.carrier_type(nullable.carrier.base);
+            let owner = self.source.aggregates.variants[variant as usize].owner;
+            let first = self.source.aggregates.nominals[owner as usize]
+                .variants
+                .start;
+            if let Some(bits) = nullable.encoded(first, variant, native.width()) {
+                let invalid = build.niche_value(native, bits);
+                build.store(native, invalid, slot);
+            }
+        }
+        if let Some(tag) = layout.tag {
+            let bits = self.tag_bits(tag, variant);
+            let discriminant = build.int(bits);
+            build.store(
+                primitive(Primitive::Integer(tag)).unwrap().0,
+                discriminant,
+                slot,
+            );
+        }
+    }
+
+    pub(super) fn enum_cast(
+        &self,
+        build: &mut Builder,
+        to: ScalarType,
+        source: TypeId,
+        input: ValueId,
+    ) -> Operand {
+        self.discriminant_at(build, to, source, || Memory::Slot(self.objects[&input]))
+    }
+
+    pub(super) fn discriminant_at(
+        &self,
+        build: &mut Builder,
+        to: ScalarType,
+        source: TypeId,
+        address: impl FnOnce() -> Memory,
+    ) -> Operand {
+        let Shape::Aggregate(_, nominal, _, _) = self.source.types.get(source) else {
+            return build.int(0);
+        };
+        let nominal = &self.source.aggregates.nominals[nominal as usize];
+        if !nominal.is_enum || nominal.variants.is_empty() {
+            return build.int(0);
+        }
+        if let Some(nullable) = self.layouts.nullable.get(&source) {
+            let native = self.carrier_type(nullable.carrier.base);
+            let value = build.load_memory(native, address());
+            let invalid = build.niche_value(native, nullable.carrier.invalid());
+            let range = &nominal.variants;
+            let primary = nullable.primary - range.start;
+            if range.len() > 2 {
+                let rank = build.binary(Binary::Sub, native, value, invalid);
+                let count = build.int((range.len() - 1) as u128);
+                let alternate = build.cmp(Cmp::ULt, native, rank, count);
+                let primary = build.int(u128::from(primary));
+                let skip = build.cmp(Cmp::UGe, native, rank, primary);
+                let widen = |build: &mut Builder, from, value| {
+                    build.scalar_cast(Cast::IntegerToInteger, (to.0, false), (from, false), value)
+                };
+                let skip = widen(build, Ty::I64, skip);
+                let alternate = widen(build, Ty::I64, alternate);
+                let rank = widen(build, native, rank);
+                let ordinal = build.binary(Binary::Add, to.0, rank, skip);
+                let change = build.binary(Binary::Sub, to.0, ordinal, primary);
+                let change = build.binary(Binary::Mul, to.0, change, alternate);
+                return build.binary(Binary::Add, to.0, primary, change);
+            }
+            let alternate = build.cmp(Cmp::Eq, native, value, invalid);
+            let alternate = build.scalar_cast(
+                Cast::IntegerToInteger,
+                (to.0, false),
+                (Ty::I64, false),
+                alternate,
+            );
+            let data_tag = self.source.aggregates.discriminant(nullable.primary);
+            let alternate_tag = self
+                .source
+                .aggregates
+                .discriminant(range.start + (1 - primary));
+            let tag = build.int(data_tag);
+            let delta = build
+                .int(alternate_tag.wrapping_sub(data_tag) & (u128::MAX >> (128 - to.0.width())));
+            let offset = build.binary(Binary::Mul, to.0, alternate, delta);
+            return build.binary(Binary::Add, to.0, tag, offset);
+        }
+        let layout = self.layouts.get(source).unwrap();
+        let (from, value) = if let Some(tag) = layout.tag {
+            let from = primitive(Primitive::Integer(tag)).unwrap();
+            let value = build.load_memory(from.0, address());
+            (from, value)
+        } else {
+            let kind = nominal.repr.integer.unwrap_or(IntType::Isize);
+            let bits = self.source.aggregates.discriminant(nominal.variants.start);
+            (
+                primitive(Primitive::Integer(kind)).unwrap(),
+                build.int(bits),
+            )
+        };
+        build.scalar_cast(Cast::IntegerToInteger, to, from, value)
+    }
+}

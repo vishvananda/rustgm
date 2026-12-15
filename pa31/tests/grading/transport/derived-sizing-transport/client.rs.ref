@@ -82,7 +82,7 @@ function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1
     %t1 = load ptr $s0
     store ptr %t1, $s2
     %t2 = load ptr $s2
-    %t3 = call u8 @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1$d$22.i4(%t2)
+    %t3 = call u8 @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1$d$22(%t2)
     %t4 = addr $s3
     call void @rgc$6_636c69656e74$31_646572697665645f73697a696e675f7472616e73706f72745f636c69656e74$internal$rg.69.i1(%t4, %t3)
     %t5 = addr $s3
@@ -101,11 +101,4 @@ function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1
   block ^b4:
     unreachable
 }
-function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1$d$22.i4(%p0 : ptr) -> u8 [binding=internal] {
-  slot $s0 : ptr
-  block ^b0:
-    store ptr %p0, $s0
-    %t0 = load ptr $s0
-    %t1 = load u8 %t0
-    return u8 %t1
-}
+declare function @rgc$4_62617365$24_646572697665645f73697a696e675f7472616e73706f7274$b$1$d$22(%p0 : ptr) -> u8

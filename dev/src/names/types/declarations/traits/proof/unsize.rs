@@ -1,0 +1,359 @@
+use super::super::generics::substitute::DeferredProjection;
+use super::*;
+use crate::names::types::store::ObjectBound;
+
+impl TraitProof {
+    pub(super) fn infer_pointee_unsize(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+    ) -> Result<Option<Outcome>> {
+        if let Some(outcome) = self.infer_array_unsize(checker, source, terms, goal)? {
+            return Ok(Some(outcome));
+        }
+        let [Argument::Type(target)] = goal.arguments.as_slice() else {
+            return Ok(None);
+        };
+        if goal.lifetimes != List::EMPTY
+            || !matches!(
+                terms.shape(&checker.typed.types, terms.find_root(goal.subject)),
+                Some(Shape::Aggregate(..))
+            )
+        {
+            return Ok(None);
+        }
+        let Some(target) = terms
+            .finish_known(&mut checker.typed.types, *target)
+            .map_err(|failure| checker.error(source, failure.message()))?
+        else {
+            return Ok(None);
+        };
+        let checkpoint = terms.checkpoint();
+        let result = (|| {
+            if !self.infer_object_tail(checker, source, terms, assumptions, goal.subject, target)? {
+                return Ok(None);
+            }
+            let Some(application) = goal
+                .resolve(&mut checker.typed.types, terms)
+                .map_err(|failure| checker.error(source, failure.message()))?
+            else {
+                return Ok(None);
+            };
+            self.prove_pointee_unsize(checker, source, terms, assumptions, application)
+                .map(Some)
+        })();
+        terms.resolve_checkpoint(checkpoint, matches!(result, Ok(Some(Outcome::Proven(_)))));
+        result
+    }
+
+    fn infer_object_tail(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        mut from: Term,
+        mut to: TypeId,
+    ) -> Result<bool> {
+        for _ in 0..128 {
+            let types = &checker.typed.types;
+            from = terms.find_root(from);
+            if from.concrete().is_some() {
+                return Ok(false);
+            }
+            match (terms.shape(types, from), types.get(to)) {
+                (Some(Shape::Aggregate(..)), Shape::Object(_, bounds)) => {
+                    return self.infer_object_equalities(
+                        checker,
+                        source,
+                        terms,
+                        assumptions,
+                        from,
+                        to,
+                        bounds,
+                    );
+                }
+                (
+                    Some(Shape::Aggregate(owner, nominal, lifetimes, arguments)),
+                    Shape::Aggregate(target_owner, target, target_regions, target_arguments),
+                ) if nominal == target => {
+                    let Some(tail) = checker.typed.aggregates.struct_tail(nominal) else {
+                        return Ok(false);
+                    };
+                    let arguments = terms.item_arguments(types, from, arguments).to_vec();
+                    let lifetimes = types.region_lists.get(lifetimes).to_vec();
+                    let target_arguments = types.arguments.get(target_arguments).to_vec();
+                    let target_regions = types.region_lists.get(target_regions).to_vec();
+                    let template = checker.typed.aggregates.fields[tail as usize].ty;
+                    from = substitute_type(
+                        checker,
+                        source,
+                        terms,
+                        template,
+                        Some(owner),
+                        &lifetimes,
+                        &arguments,
+                    )?;
+                    // Preview only the selected field. The eventual concrete
+                    // proof is responsible for completing storage layouts.
+                    to = substitute_type(
+                        checker,
+                        source,
+                        terms,
+                        template,
+                        Some(target_owner),
+                        &target_regions,
+                        &target_arguments,
+                    )?
+                    .concrete()
+                    .unwrap();
+                }
+                _ => return Ok(false),
+            }
+        }
+        Ok(false)
+    }
+
+    fn infer_object_equalities(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        from: Term,
+        to: TypeId,
+        bounds: List,
+    ) -> Result<bool> {
+        let mut projections = Vec::new();
+        let types = &mut checker.typed.types;
+        for index in 0..types.object_bound_list(bounds).len() {
+            if let ObjectBound::Equality(member, inputs, result) =
+                types.object_bound_list(bounds)[index]
+                && inputs.binders == 0
+            {
+                projections.push(DeferredProjection {
+                    member,
+                    original: types.intern(Shape::Projection(
+                        member,
+                        to,
+                        inputs.lifetimes,
+                        inputs.arguments,
+                    )),
+                    depth: 0,
+                    subject: from,
+                    regions: inputs.lifetimes,
+                    arguments: types.arguments.get(inputs.arguments).to_vec(),
+                    result: result.into(),
+                    family: None,
+                });
+            }
+        }
+        if projections.is_empty() {
+            return Ok(false);
+        }
+        // Infer through the selected members before validating the concrete
+        // unsize and publishing its layout and lifetime requirements.
+        projections::LocalProjections::preview_projection_shapes(
+            (self, false),
+            checker,
+            (source, 0),
+            terms,
+            Some(assumptions),
+            projections,
+        )
+    }
+
+    fn infer_array_unsize(
+        &mut self,
+        checker: &Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        goal: &Goal,
+    ) -> Result<Option<Outcome>> {
+        let [Argument::Type(target)] = goal.arguments.as_slice() else {
+            return Ok(None);
+        };
+        if goal.lifetimes != List::EMPTY {
+            return Ok(None);
+        }
+        let types = &checker.typed.types;
+        let (subject, target) = (terms.root(goal.subject), terms.root(*target));
+        let Some(Shape::Array(element, _) | Shape::DependentArray(element, _)) =
+            terms.shape(types, subject)
+        else {
+            return Ok(None);
+        };
+        let Some(Shape::Slice(wanted)) = terms.shape(types, target) else {
+            return Ok(None);
+        };
+        // The slice fixes the element type even before the array has a
+        // complete type. Leave other pointee conversions to normal lookup.
+        let checkpoint = terms.checkpoint();
+        let outcome = self.relate_unsize_elements(checker, source, terms, element, wanted);
+        terms.resolve_checkpoint(checkpoint, matches!(outcome, Ok(Outcome::Proven(_))));
+        outcome.map(Some)
+    }
+
+    fn relate_unsize_elements(
+        &mut self,
+        checker: &Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        left: Term,
+        right: Term,
+    ) -> Result<Outcome> {
+        match terms.relate(
+            &checker.typed.types,
+            left,
+            right,
+            Relation::TraitEqual,
+            true,
+        ) {
+            Ok(()) => {
+                self.equalities.extend(terms.region_pairs.iter().copied());
+                Ok(Outcome::Proven(Evidence::Builtin))
+            }
+            Err(Failure::Budget) => Err(checker.error(source, Failure::Budget.message())),
+            Err(_) => Ok(Outcome::Missing),
+        }
+    }
+
+    pub(super) fn prove_pointee_unsize(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        application: Application,
+    ) -> Result<Outcome> {
+        let types = &checker.typed.types;
+        let [Argument::Type(target)] = types.arguments.get(application.arguments) else {
+            return Ok(Outcome::Missing);
+        };
+        let from = application.subject;
+        let to = target.concrete().unwrap();
+        let proven = Outcome::Proven(Evidence::Builtin);
+        match (types.get(from), types.get(to)) {
+            (Shape::Array(left, _) | Shape::DependentArray(left, _), Shape::Slice(right)) => {
+                self.relate_unsize_elements(checker, source, terms, left.into(), right.into())
+            }
+            (Shape::Object(previous, available), Shape::Object(lifetime, required)) => {
+                let available = types.object_bound_list(available);
+                let supplied = types.object_bound_list(required).iter().all(|&need| {
+                    available.contains(&need)
+                        || match need {
+                            ObjectBound::Principal(def, args) => {
+                                available.contains(&ObjectBound::Supertrait(def, args))
+                            }
+                            ObjectBound::Marker(def) => {
+                                available.contains(&ObjectBound::InheritedMarker(def))
+                            }
+                            ObjectBound::Supertrait(..) | ObjectBound::SelfOutlives(_) => true,
+                            _ => false,
+                        }
+                });
+                if !supplied {
+                    return Ok(Outcome::Missing);
+                }
+                self.requirements
+                    .push(Predicate::Region(previous, lifetime));
+                Ok(proven)
+            }
+            (_, Shape::Object(lifetime, bounds)) => {
+                checker.prepare_storage_use(from)?;
+                if !cap_holds(
+                    &checker.typed.types,
+                    assumptions,
+                    from,
+                    regions::Capability::Sized,
+                ) {
+                    return Ok(Outcome::Missing);
+                }
+                let mut substitute = regions::substitute::Substituter::default();
+                for index in 0..checker.typed.types.object_bound_list(bounds).len() {
+                    let bound = checker.typed.types.object_bound_list(bounds)[index];
+                    if let Some(clause) = checker.typed.types.object_clause(from, bound) {
+                        let condition = if clause.regions == 0 {
+                            self.check_opened_condition(
+                                checker,
+                                source,
+                                terms,
+                                assumptions,
+                                clause.predicate,
+                            )
+                        } else {
+                            self.check_applied_quantified(
+                                checker,
+                                source,
+                                terms,
+                                assumptions,
+                                clause,
+                                &mut substitute,
+                            )
+                        };
+                        match condition? {
+                            Conditions::Complete => {}
+                            Conditions::Pending => return Ok(Outcome::Deferred),
+                            _ => return Ok(Outcome::Missing),
+                        }
+                    }
+                }
+                self.requirements.push(Predicate::Type(from, lifetime));
+                Ok(proven)
+            }
+            (Shape::Aggregate(_, left, ..), Shape::Aggregate(_, right, ..))
+                if left == right && from != to =>
+            {
+                self.prove_tail_unsize(checker, source, terms, assumptions, (from, to), application)
+            }
+            _ => Ok(Outcome::Missing),
+        }
+    }
+
+    fn prove_tail_unsize(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        (from, to): (TypeId, TypeId),
+        application: Application,
+    ) -> Result<Outcome> {
+        let Shape::Aggregate(_, nominal, ..) = checker.typed.types.get(from) else {
+            unreachable!()
+        };
+        let Some(tail) = checker.typed.aggregates.struct_tail(nominal) else {
+            return Ok(Outcome::Missing);
+        };
+        checker.prepare_application(from)?;
+        checker.prepare_application(to)?;
+        let aggregates = &checker.typed.aggregates;
+        let mut fields = aggregates.variants(nominal)[0].fields.clone();
+        if !fields
+            .by_ref()
+            .take_while(|&field| field != tail)
+            .all(|field| aggregates.field_type(from, field) == aggregates.field_type(to, field))
+        {
+            return Ok(Outcome::Missing);
+        }
+        let from = aggregates.field_type(from, tail);
+        let to = aggregates.field_type(to, tail);
+        let arguments = checker
+            .typed
+            .types
+            .arguments
+            .intern(&[Argument::Type(to.into())]);
+        let goal = Goal::from_application(
+            &checker.typed.types,
+            Application {
+                subject: from,
+                arguments,
+                ..application
+            },
+        );
+        self.select(checker, source, terms, assumptions, &goal)
+    }
+}

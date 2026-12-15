@@ -32,7 +32,7 @@ function @entry(%p0 : u8) -> i32 {
     store u8 %t8, $s3
     %t9 = load u8 $s0
     %t10 = addr $s9
-    call void @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$.i2(%t10, %t9)
+    call void @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$(%t10, %t9)
     %t11 = load u8 $s9
     store u8 %t11, $s4
     %t12 = addr $s9
@@ -167,29 +167,4 @@ function @entry(%p0 : u8) -> i32 {
   block ^b20:
     unreachable
 }
-function @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$.i2(%p0 : ptr, %p1 : u8) -> void [binding=internal] {
-  slot $s0 : u8
-  slot $s1 : obj<3x1>
-  slot $s2 : i64
-  block ^b0:
-    store u8 %p1, $s0
-    %t0 = load u8 $s0
-    store i64 0, $s2
-    jump ^b1
-  block ^b1:
-    %t1 = load i64 $s2
-    %t2 = cmp ult i64 %t1, 3
-    branch %t2, ^b2, ^b3
-  block ^b2:
-    %t3 = binary mul i64 %t1, 1
-    %t4 = addr $s1
-    %t5 = index u8 %t4, %t3
-    store u8 %t0, %t5
-    %t6 = binary add i64 %t1, 1
-    store i64 %t6, $s2
-    jump ^b1
-  block ^b3:
-    %t7 = addr $s1
-    copyobj 3x1 %t7, %p0
-    return void
-}
+declare function @rgc$4_62617365$16_706132395f61727261795f636f756e74$f$8_7265706561746564$(%p0 : ptr, %p1 : u8) -> void

@@ -10,8 +10,8 @@
 //! in a float context it is that float's value. A float spelling is rounded
 //! once to the float context's kind, and is an `f64` elsewhere; in an integer
 //! context the reader refuses it.
+use crate::lowir::{program::Literal, vocabulary::Type};
 use crate::records::{KIND_F32, KIND_F64, Literal as Bits, VALUE_FLOAT, VALUE_INTEGER};
-use rustgm::lowir::{program::Literal, vocabulary::Type};
 
 /// The type a use reads its operand in.
 #[derive(Clone, Copy, Debug)]
