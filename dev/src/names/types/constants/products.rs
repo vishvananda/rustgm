@@ -34,6 +34,9 @@ pub(super) struct Products {
     local_fields: HashMap<(NonZeroU32, TypeId, AggregateOp), NonZeroU32>,
     writable: HashSet<u32>,
     pub(super) imported: HashMap<DefId, Value>,
+    // Compact scalar writes keep just the field and bits. Preserve the
+    // checked size, including tail padding, for the constants view.
+    pub(super) union_sizes: HashMap<TypeId, usize>,
 }
 
 // Promotion results are discarded after qualification. A temporary product
@@ -102,6 +105,7 @@ impl Default for Products {
             local_fields: HashMap::default(),
             writable: HashSet::default(),
             imported: HashMap::default(),
+            union_sizes: HashMap::default(),
         }
     }
 }
@@ -385,6 +389,7 @@ impl Products {
         }
         bytes(&self.constant)
             + bytes(&self.promotion)
+            + self.union_sizes.capacity() * size_of::<(TypeId, usize)>()
             + self.local_fields.len() * size_of::<((NonZeroU32, TypeId, AggregateOp), NonZeroU32)>()
     }
 
@@ -419,14 +424,10 @@ impl Products {
 
     pub(super) fn element(&self, value: Value, index: u64) -> Option<Value> {
         match value {
-            Value::Text(id) => {
-                let (storage, id) = self.lookup(id);
-                storage
-                    .text
-                    .get(id as u32)
-                    .get(usize::try_from(index).ok()?)
-                    .map(|&byte| Value::scalar(byte.into()))
-            }
+            Value::Text(id) => self
+                .text(id)
+                .get(usize::try_from(index).ok()?)
+                .map(|&byte| Value::scalar(byte.into())),
             Value::Product(id) => {
                 let (storage, id) = self.lookup(id);
                 match storage.nodes[id] {
@@ -451,14 +452,16 @@ impl Products {
     ) -> Option<Value> {
         let last = first.checked_add(len)?;
         if let Value::Text(id) = value {
-            if last > self.text(id).len() as u64 {
+            let first = usize::try_from(first).ok()?;
+            let last = usize::try_from(last).ok()?;
+            if last > self.text(id).len() {
                 return None;
             }
             let start = self.storage(temporary).fields.len();
-            if start.checked_add(len as usize)? > 1_048_576 {
+            if start.checked_add(last - first)? > 1_048_576 {
                 return None;
             }
-            for index in first as usize..last as usize {
+            for index in first..last {
                 let byte = self.text(id)[index];
                 self.storage(temporary)
                     .fields
@@ -484,11 +487,13 @@ impl Products {
                 fields,
             } if last <= fields.indices().len() as u64 => {
                 let base = fields.indices().start;
+                let first = usize::try_from(first).ok()?;
+                let last = usize::try_from(last).ok()?;
                 let start = self.storage(temporary).fields.len();
-                if start.checked_add(len as usize)? > 1_048_576 {
+                if start.checked_add(last - first)? > 1_048_576 {
                     return None;
                 }
-                for index in base + first as usize..base + last as usize {
+                for index in base + first..base + last {
                     let field = self.lookup(id).0.fields[index];
                     self.share(field);
                     self.storage(temporary).fields.push(field);
@@ -588,8 +593,7 @@ impl Products {
         let Product::Union { field, value, .. } = storage.nodes[id] else {
             unreachable!()
         };
-        let types = &typed.types;
-        let shape = |field| types.get(typed.aggregates.field_type(owner, field));
+        let shape = |field| typed.types.get(typed.aggregates.field_type(owner, field));
         let (Shape::Primitive(target_type), Value::Scalar(_)) = (shape(target), value) else {
             if field == target {
                 return Ok(Some(value));
@@ -610,7 +614,7 @@ impl Products {
             Primitive::Bool if bits > 1 => {
                 Err("constant union scalar read has invalid bool representation")
             }
-            Primitive::Char if char::from_u32(bits as u32).is_none() => {
+            Primitive::Char if u32::try_from(bits).ok().and_then(char::from_u32).is_none() => {
                 Err("constant union scalar read has invalid char representation")
             }
             _ => Ok(Some(Value::scalar(bits))),
@@ -680,7 +684,7 @@ impl Products {
                 unreachable!();
             };
             self.writable.insert(id);
-            return Some((id, index as usize));
+            return Some((id, usize::try_from(index).ok()?));
         }
         let Value::Product(mut id) = value else {
             return None;
@@ -831,8 +835,8 @@ impl Products {
         let LocationRoot::Referent(id) = root else {
             return None;
         };
-        let (storage, index) = self.lookup(id);
-        storage.heap.as_ref()?.get(&(index as u32)).copied()
+        let (storage, _) = self.lookup(id);
+        storage.heap.as_ref()?.get(&(id & !TEMPORARY)).copied()
     }
 
     pub(super) fn set_heap_allocation(&mut self, id: u32, allocation: HeapAllocation) {
@@ -858,8 +862,8 @@ impl Products {
     }
 
     pub(super) fn text(&self, id: u32) -> &[u8] {
-        let (storage, id) = self.lookup(id);
-        storage.text.get(id as u32)
+        let (storage, _) = self.lookup(id);
+        storage.text.get(id & !TEMPORARY)
     }
 
     pub(super) fn expand(
@@ -1111,7 +1115,9 @@ pub(in crate::names::types) enum Sequence<'a> {
 impl Evaluation<'_, '_> {
     pub(super) fn complete_update(&mut self, key: Key, site: Site, fields: Children) -> bool {
         self.index_operations(key);
-        let Operation::Aggregate(AggregateOp::Constructor(variant)) = self.operations[&site] else {
+        let Some(&Operation::Aggregate(AggregateOp::Constructor(variant))) =
+            self.operations.get(&site)
+        else {
             unreachable!()
         };
         let count = self
@@ -1141,7 +1147,9 @@ impl Evaluation<'_, '_> {
             return Ok(());
         }
         self.index_operations(key);
-        let Operation::Aggregate(AggregateOp::Constructor(variant)) = self.operations[&site] else {
+        let Some(&Operation::Aggregate(AggregateOp::Constructor(variant))) =
+            self.operations.get(&site)
+        else {
             unreachable!()
         };
         let aggregates = &self.checker.typed.aggregates;
@@ -1207,7 +1215,7 @@ impl Evaluation<'_, '_> {
         } else {
             graph.atomic_constructor(def)?
         };
-        let template = typed.definitions[owner.index()].unwrap();
+        let template = typed.definitions[owner.index()]?;
         let Shape::Aggregate(_, nominal, ..) = typed.types.get(template) else {
             unreachable!()
         };
@@ -1269,51 +1277,7 @@ impl Evaluation<'_, '_> {
                         .map(|node| super::Task::Eval(site.child(node))),
                 );
             }
-            Syntax::Struct(_, fields, base) => {
-                let Operation::Aggregate(AggregateOp::Constructor(variant)) =
-                    self.operations[&site]
-                else {
-                    unreachable!()
-                };
-                let first = self.record_fields.len();
-                let base = base.map(|node| site.child(node));
-                self.tasks.push(super::Task::Product(Task::Record {
-                    variant,
-                    start,
-                    fields: first,
-                    update: base.is_some(),
-                }));
-                if let Some(base) = base {
-                    let load = self
-                        .checker
-                        .children(site, fields)
-                        .filter(|&site| self.checker.active(site))
-                        .count()
-                        < self.checker.typed.aggregates.variants[variant as usize]
-                            .fields
-                            .len();
-                    self.tasks
-                        .push(super::Task::Place(places::Task::Update(load)));
-                    self.tasks
-                        .push(super::Task::Place(places::Task::Eval(base)));
-                }
-                for field in self
-                    .checker
-                    .children(site, fields)
-                    .rev()
-                    .filter_map(|site| self.checker.graph.unwrapped(site))
-                {
-                    let Syntax::FieldInit(_, value) = self.checker.syntax(field) else {
-                        unreachable!()
-                    };
-                    let Operation::Aggregate(AggregateOp::Field(id)) = self.operations[&field]
-                    else {
-                        unreachable!()
-                    };
-                    self.record_fields.push(id);
-                    self.tasks.push(super::Task::Eval(field.child(value)));
-                }
-            }
+            Syntax::Struct(_, fields, base) => self.record_expression(site, fields, base)?,
             Syntax::Repeat(value, _) => {
                 let ty = self.specialized_constant_type(site)?;
                 let Shape::Array(_, length) = self.checker.typed.types.get(ty) else {
@@ -1338,6 +1302,90 @@ impl Evaluation<'_, '_> {
                 }
             }
             _ => unreachable!(),
+        }
+        Ok(())
+    }
+
+    fn record_expression(
+        &mut self,
+        site: Site,
+        fields: Children,
+        base: Option<super::NodeId>,
+    ) -> Result<()> {
+        let Some(&Operation::Aggregate(AggregateOp::Constructor(variant))) =
+            self.operations.get(&site)
+        else {
+            return Err(Missing("constant record constructor").into());
+        };
+        let aggregates = &self.checker.typed.aggregates;
+        let owner = aggregates.variants[variant as usize].owner;
+        if aggregates.nominals[owner as usize].is_union {
+            self.check_union_image(site, variant)?;
+        }
+        let start = self.values.len();
+        let first = self.record_fields.len();
+        let base = base.map(|node| site.child(node));
+        self.tasks.push(super::Task::Product(Task::Record {
+            variant,
+            start,
+            fields: first,
+            update: base.is_some(),
+        }));
+        if let Some(base) = base {
+            let load = self
+                .checker
+                .children(site, fields)
+                .filter(|&site| self.checker.active(site))
+                .count()
+                < self.checker.typed.aggregates.variants[variant as usize]
+                    .fields
+                    .len();
+            self.tasks
+                .push(super::Task::Place(places::Task::Update(load)));
+            self.tasks
+                .push(super::Task::Place(places::Task::Eval(base)));
+        }
+        for field in self
+            .checker
+            .children(site, fields)
+            .rev()
+            .filter_map(|site| self.checker.graph.unwrapped(site))
+        {
+            let Syntax::FieldInit(_, value) = self.checker.syntax(field) else {
+                return Err(Missing("constant record field").into());
+            };
+            let Some(&Operation::Aggregate(AggregateOp::Field(id))) = self.operations.get(&field)
+            else {
+                return Err(Missing("constant record field").into());
+            };
+            self.record_fields.push(id);
+            self.tasks.push(super::Task::Eval(field.child(value)));
+        }
+        Ok(())
+    }
+
+    fn check_union_image(&mut self, source: Site, variant: u32) -> Result<()> {
+        const SCALAR_IMAGE_LIMIT: u64 = 64 * 1024;
+        let ty = self.specialized_constant_type(source)?;
+        if self.products.union_sizes.contains_key(&ty) {
+            return Ok(());
+        }
+        let size = self.transfer_layout(ty)?.size;
+        if size <= SCALAR_IMAGE_LIMIT {
+            self.products.union_sizes.insert(ty, usize::try_from(size)?);
+            return Ok(());
+        }
+        // Large aggregate unions use ordinary aggregate storage. Only the
+        // scalar image contract imposes the smaller, per-image limit.
+        let typed = &self.checker.typed;
+        let mut fields = typed.aggregates.variants[variant as usize].fields.clone();
+        if fields.all(|field| {
+            let child = typed.aggregates.field_type(ty, field);
+            matches!(typed.types.get(child), Shape::Primitive(_))
+        }) {
+            return Err(self
+                .checker
+                .error(source, "constant scalar union image exceeds 64 KiB"));
         }
         Ok(())
     }
@@ -1388,7 +1436,7 @@ impl Evaluation<'_, '_> {
                 let count = info.fields.len();
                 let first = storage.fields.len();
                 let supplied = self.record_fields.len() - fields;
-                let base = update.then(|| self.values.pop().unwrap());
+                let base = update.then(|| pop_value(&mut self.values)).transpose()?;
                 storage.fields.resize(first + count, Value::Unfilled);
                 for (id, value) in self
                     .record_fields

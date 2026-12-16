@@ -3,12 +3,14 @@ use std::io::{self, BufWriter, Write};
 
 use super::super::declarations::traits::constants::ConstantUse;
 use super::super::layout::pointer::MetadataWord;
+use super::image::Image;
 use super::{
     AggregateOp, ClosureId, ConstantPointer, Data, DefId, Graph, HashMap, InitializerKind, IntType,
     LocationRoot, NonZeroU32, PointerAddress, Primitive, PromotionOwner, Reference, Sequence,
     Shape, Site, StorageProjection, TypeId, TypedCrate, TypedValue, Value, associated, inline,
     publication, site_key, store,
 };
+use crate::source::{Missing, output_index};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum ValueKey {
@@ -49,62 +51,72 @@ struct AssociatedArguments<'a> {
 }
 
 impl<'a> AssociatedArguments<'a> {
-    fn new(typed: &'a TypedCrate) -> Self {
-        let types = &typed.types;
+    fn new(typed: &'a TypedCrate) -> io::Result<Self> {
         let published = typed.constant_publication.as_deref();
         let mut result = Self {
             published,
             mixed: HashMap::default(),
             scoped_lifetimes: HashMap::default(),
-            unscoped_lifetimes: (types.region_lists.checkpoint() as u32)
+            unscoped_lifetimes: output_index(typed.types.region_lists.checkpoint())?
                 .max(published.map_or(0, publication::Arguments::lifetime_count)),
         };
         if result.published.is_some() {
-            return result;
+            return Ok(result);
         }
-        for &shape in &types.shapes {
-            let (regions, arguments) = match shape {
-                Shape::Aggregate(_, _, regions, arguments)
-                | Shape::Projection(_, _, regions, arguments)
-                | Shape::Opaque(_, _, regions, arguments) => (regions, arguments),
-                Shape::Item(_, _, arguments, regions) => (regions, arguments),
-                _ => continue,
+        for &shape in &typed.types.shapes {
+            let (Shape::Aggregate(_, _, regions, arguments)
+            | Shape::Projection(_, _, regions, arguments)
+            | Shape::Opaque(_, _, regions, arguments)
+            | Shape::Item(_, _, arguments, regions)) = shape
+            else {
+                continue;
             };
             if arguments != store::List::EMPTY {
-                result.bundle(regions, arguments, None);
+                result.bundle(regions, arguments, None)?;
             }
         }
-        result
+        Ok(result)
     }
 
-    fn bundle(&mut self, regions: store::List, arguments: store::List, owner: Option<Site>) -> u32 {
-        let next =
-            self.published.map_or(0, publication::Arguments::count) + self.mixed.len() as u32 + 1;
-        assert!(next < 1 << 31, "associated argument arena exhausted");
-        *self
+    fn next_number(base: u32, count: usize) -> io::Result<u32> {
+        let count = output_index(count)?;
+        base.checked_add(count)
+            .and_then(|last| last.checked_add(1))
+            .filter(|&next| next < 1 << 31)
+            .ok_or_else(|| io::Error::other("associated constant argument table is full"))
+    }
+
+    fn bundle(
+        &mut self,
+        regions: store::List,
+        arguments: store::List,
+        owner: Option<Site>,
+    ) -> io::Result<u32> {
+        let count = self.published.map_or(0, publication::Arguments::count);
+        let next = Self::next_number(count, self.mixed.len())?;
+        Ok(*self
             .mixed
             .entry((regions, arguments, owner))
-            .or_insert((1 << 31) | next)
+            .or_insert((1 << 31) | next))
     }
 
-    fn number(&mut self, selection: ConstantUse, owner: Option<Site>) -> u32 {
+    fn number(&mut self, selection: ConstantUse, owner: Option<Site>) -> io::Result<u32> {
         if let Some(id) = self
             .published
             .and_then(|published| published.number(selection, owner))
         {
-            return id;
+            return Ok(id);
         }
         if selection.arguments == store::List::EMPTY {
             let Some(owner) = owner else {
-                return selection.lifetimes.raw();
+                return Ok(selection.lifetimes.raw());
             };
-            let next = self.unscoped_lifetimes + self.scoped_lifetimes.len() as u32 + 1;
-            assert!(next < 1 << 31, "associated lifetime arena exhausted");
+            let next = Self::next_number(self.unscoped_lifetimes, self.scoped_lifetimes.len())?;
             // A bound input list can be shared by independent caller proofs.
-            return *self
+            return Ok(*self
                 .scoped_lifetimes
                 .entry((selection.lifetimes, owner))
-                .or_insert(next);
+                .or_insert(next));
         }
         // Generic argument bundles and lifetime-only lists have separate
         // number spaces. Keep the complete bundle when it contains both.
@@ -312,17 +324,15 @@ impl Output<'_> {
                 selection.lifetimes,
             )
         });
-        let mut numbering = AssociatedArguments::new(self.typed);
-        let mut rows: Vec<_> = selections
-            .into_iter()
-            .map(|(selection, owner, value)| {
-                (
-                    self.def_number(selection.declaration),
-                    numbering.number(selection, owner),
-                    value,
-                )
-            })
-            .collect();
+        let mut numbering = AssociatedArguments::new(self.typed)?;
+        let mut rows = Vec::with_capacity(selections.len());
+        for (selection, owner, value) in selections {
+            rows.push((
+                self.def_number(selection.declaration),
+                numbering.number(selection, owner)?,
+                value,
+            ));
+        }
         rows.sort_by_key(|&(def, arguments, value)| (def, arguments, value.is_none()));
         rows.dedup_by_key(|row| (row.0, row.1));
         for &(def, arguments, value) in &rows {
@@ -474,23 +484,12 @@ impl Output<'_> {
                 }
                 _ => unreachable!(),
             },
-            Value::Scalar(bits) => {
-                let bits = u128::from_ne_bytes(bits);
-                match self.typed.types.get(ty) {
-                    Shape::Primitive(Primitive::Bool) => write!(writer, "bool bits={bits}")?,
-                    Shape::Primitive(Primitive::Char) => write!(writer, "char bits={bits:08x}")?,
-                    Shape::Primitive(Primitive::Float(kind)) => {
-                        let width = kind.hex_digits();
-                        write!(writer, "{} bits={bits:0width$x}", kind.spelling())?;
-                    }
-                    _ => write!(writer, "integer bits={bits:032x}")?,
-                }
-            }
+            Value::Scalar(bits) => self.scalar_row(writer, ty, u128::from_ne_bytes(bits))?,
             Value::Variant(variant) => write!(writer, "product variant={variant} fields=[]")?,
             Value::Product(id) => self.product_row(writer, ty, id)?,
             Value::Function(def) | Value::Constructor(_, def) => {
                 if let Some(closure) = ClosureId::from_symbol(def, self.typed.closure_count) {
-                    let instance = self.closure_instance(closure);
+                    let instance = self.closure_instance(closure)?;
                     write!(
                         writer,
                         "function closure={} instance={instance} signature={ty} const=false",
@@ -528,14 +527,34 @@ impl Output<'_> {
                 )?,
                 _ => unreachable!(),
             },
-            Value::Reference(_) | Value::Text(_) | Value::Unfilled | Value::Image(_) => {
-                unreachable!()
+            Value::Image(id) => {
+                let image = self.data.image(id);
+                image.write_contents(writer)?;
+                for (offset, width, child, pointer) in image.relocations() {
+                    let value = self.value(child, pointer);
+                    write!(writer, " relocation={offset}:{width}:v{value}")?;
+                }
+            }
+            Value::Reference(_) | Value::Text(_) | Value::Unfilled => {
+                return Err(Missing("printable constant value").into());
             }
         }
         writeln!(writer, " metadata=none")
     }
 
-    fn closure_instance(&mut self, closure: ClosureId) -> TypeId {
+    fn scalar_row(&self, writer: &mut impl Write, ty: TypeId, bits: u128) -> io::Result<()> {
+        match self.typed.types.get(ty) {
+            Shape::Primitive(Primitive::Bool) => write!(writer, "bool bits={bits}"),
+            Shape::Primitive(Primitive::Char) => write!(writer, "char bits={bits:08x}"),
+            Shape::Primitive(Primitive::Float(kind)) => {
+                let width = kind.hex_digits();
+                write!(writer, "{} bits={bits:0width$x}", kind.spelling())
+            }
+            _ => write!(writer, "integer bits={bits:032x}"),
+        }
+    }
+
+    fn closure_instance(&mut self, closure: ClosureId) -> io::Result<TypeId> {
         let instances = self.closure_types.get_or_insert_with(|| {
             let mut instances = vec![None; self.typed.closure_count as usize];
             for (index, &shape) in self.typed.types.shapes.iter().enumerate() {
@@ -547,14 +566,32 @@ impl Output<'_> {
             }
             instances
         });
-        instances[closure.0 as usize].unwrap()
+        Ok(instances
+            .get(closure.0 as usize)
+            .copied()
+            .flatten()
+            .ok_or(Missing("constant closure instance"))?)
     }
 
     fn product_row(&mut self, writer: &mut impl Write, ty: TypeId, id: u32) -> io::Result<()> {
         let (variant, sequence) = self.data.product(id);
         match sequence {
             Sequence::Union(field, value) => {
-                let child = self.typed.aggregates.field_type(ty, field);
+                let owner = self.typed.types.revealed(ty).unwrap_or(ty);
+                let child = self.typed.aggregates.field_type(owner, field);
+                if let Value::Scalar(_) = value
+                    && let Shape::Primitive(primitive) = self.typed.types.get(child)
+                    && let Some(&size) = self.data.products.union_sizes.get(&owner)
+                {
+                    let width = super::super::layout::primitive_size(primitive);
+                    let width = usize::try_from(width).map_err(io::Error::other)?;
+                    if width > size {
+                        return Err(Missing("constant union field storage").into());
+                    }
+                    let mut image = Image::new(size);
+                    image.write_scalar(0, width, value.bits());
+                    return image.write_contents(writer);
+                }
                 write!(
                     writer,
                     "union field={field} value=v{}",
@@ -714,7 +751,9 @@ impl Output<'_> {
                     StorageProjection::ByteOffset(_, bytes) => {
                         return writeln!(writer, "origin=byte-offset:a{id}:{bytes} contents=alias");
                     }
-                    _ => unreachable!(),
+                    StorageProjection::Field(_, AggregateOp::Constructor(_)) => {
+                        return Err(Missing("constant allocation field").into());
+                    }
                 };
                 writeln!(writer, "origin=projection:a{id}:{member} contents=alias")
             }

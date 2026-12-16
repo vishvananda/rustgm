@@ -75,6 +75,22 @@ impl Image {
         Ok(bytes)
     }
 
+    pub(super) fn write_contents(&self, writer: &mut impl std::io::Write) -> std::io::Result<()> {
+        write!(writer, "image size={} bytes=", self.len())?;
+        for (index, byte) in self.bytes.iter().enumerate() {
+            if self.initialized(index) {
+                write!(writer, "{byte:02x}")?;
+            } else {
+                writer.write_all(b"??")?;
+            }
+        }
+        writer.write_all(b" initialized=")?;
+        for word in &self.initialized {
+            write!(writer, "{word:016x}")?;
+        }
+        Ok(())
+    }
+
     fn initialized(&self, index: usize) -> bool {
         self.initialized[index / 64] & (1 << (index % 64)) != 0
     }
@@ -256,7 +272,7 @@ impl Image {
         const CHUNK: usize = 4096;
         let mut left_bytes = Self::new(size.min(CHUNK));
         // Two views of the same image require snapshotting both ranges before either write.
-        let mut right_bytes = other.is_none().then(|| Self::new(size.min(CHUNK)));
+        let mut right_bytes = None;
         for offset in (0..size).step_by(CHUNK) {
             let count = (size - offset).min(CHUNK);
             let a = left + offset;
@@ -266,7 +282,7 @@ impl Image {
                 self.copy_from(a, other, b, count);
                 other.copy_from(b, &left_bytes, 0, count);
             } else {
-                let scratch = right_bytes.as_mut().unwrap();
+                let scratch = right_bytes.get_or_insert_with(|| Self::new(size.min(CHUNK)));
                 scratch.copy_from(0, self, b, count);
                 self.copy_from(a, scratch, 0, count);
                 self.copy_from(b, &left_bytes, 0, count);
