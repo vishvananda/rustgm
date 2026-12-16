@@ -156,7 +156,10 @@ impl Checker<'_> {
             .classify(0, &self.typed.types, &self.typed.aggregates);
         self.check_coverage()?;
         self.check_dead_places()?;
-        if self.for_regions && !self.inspect_semantics && !self.for_patterns {
+        // Selecting storage for hidden lifetimes requires a proof of the
+        // enclosing body. Type inspection stops before this region check,
+        // including when the function returns a closure.
+        if self.for_regions && !self.inspect_semantics && !self.for_patterns && !self.type_table {
             self.typed.close_opaque_captures(self.graph)?;
         }
         // Instance discovery can build ordinary bodies to select cleanup

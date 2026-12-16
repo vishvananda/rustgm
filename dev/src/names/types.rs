@@ -699,6 +699,7 @@ struct Checker<'a> {
     aggregate_properties_ready: bool,
     for_bodies: bool,
     type_table: bool,
+    describe_callable_bounds: bool,
     for_lowir: bool,
     for_const_calls: bool,
     inspect_constants: bool,
@@ -781,6 +782,7 @@ impl Graph {
         if self.source_provider() {
             self.resolve_source_intrinsics(true)?;
         }
+        self.reserve_anonymous_type_inputs();
         let library = linkage::Library::discover(self, false)?;
         self.check_types_with_library(
             Some(attributes::Attributes::check(self)?),
@@ -1333,6 +1335,18 @@ impl Graph {
             object_reflection: None,
             for_bodies: attributes.is_some() || mode == TypeMode::Layouts,
             type_table,
+            // Declaration-only listings expose the written Fn tuple,
+            // binder and Output equation. A crate with value definitions
+            // needs the same callable representation as body lowering.
+            describe_callable_bounds: type_table
+                && !self.source_provider()
+                && !self.definitions.locals().any(|(_, def)| {
+                    def.site.is_some()
+                        && matches!(
+                            def.kind,
+                            super::Kind::Function | super::Kind::Const | super::Kind::Static
+                        )
+                }),
             for_lowir,
             for_const_calls: for_lowir,
             inspect_constants: matches!(mode, TypeMode::Constants { .. }),

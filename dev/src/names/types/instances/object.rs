@@ -75,6 +75,7 @@ pub(in crate::names::types) enum CallableReceiver {
     },
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum AdapterSource {
     BoundCall {
         regions: List,
@@ -532,7 +533,7 @@ impl Selection {
                 identity.0
             };
             let target = if checker.graph.source_call_kind(definition) == Some(CallTrait::Once) {
-                self.consuming_method_target(checker, concrete, symbol)
+                self.consuming_method_target(checker, concrete, symbol)?
             } else {
                 symbol
             };
@@ -649,7 +650,12 @@ impl Selection {
         self.opaque_storage
             .complete(checker, &mut self.terms, &mut self.trait_proof)?;
         checker.prepare_applications()?;
-        let cleanups = self.cleanups.as_mut().ok_or(Missing("cleanups"))?;
+        // A callable can acquire an environment with drop obligations
+        // when its opaque captures are specialized. Earlier bodies may
+        // already have completed without requesting cleanup plans.
+        let cleanups = self
+            .cleanups
+            .get_or_insert_with(|| Box::new(ir::CleanupDemand::new(&checker.typed, true)));
         let start = self.methods.len();
         let recipe = cleanups.callable_storage_recipe(
             &checker.typed,

@@ -374,7 +374,7 @@ impl Selection {
                     regions: List::EMPTY,
                     open_body_first: false,
                 },
-            );
+            )?;
             Some(owned)
         } else if layers != 0 || declared_kind != kind {
             let receiver = if layers == 0 && kind == CallTrait::Once {
@@ -414,7 +414,7 @@ impl Selection {
                     regions,
                     open_body_first,
                 },
-            );
+            )?;
             if new {
                 self.forward_callable_target(checker, site, adapter, closure, regions)?;
             }

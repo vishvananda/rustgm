@@ -2007,9 +2007,10 @@ impl Body<'_, '_> {
                     .map_err(|failure| self.checker.error(site, failure.message()))?;
                 if let Some(known) = known {
                     known
-                } else if !closure && binders == 0 {
-                    return Ok(self.shape(term));
                 } else {
+                    // Removing the signature binder also shifts enclosing
+                    // lifetimes into the caller's scope, even when the
+                    // signature binds no lifetimes of its own.
                     let opened = self.open_deferred_callable_signature(site, term, binders)?;
                     return Ok(self.shape(opened));
                 }

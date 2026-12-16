@@ -438,7 +438,7 @@ impl Body<'_, '_> {
             hints.after_arguments,
             (hints.unsize, constructor),
         )?;
-        self.retain_call_arguments(site, tracked.zip(call_terms), closure_input, result);
+        self.retain_call_arguments(site, tracked.zip(call_terms), closure_input, result)?;
         let executes = reachable && !diverges;
         let borrows = self.finish_argument_borrows(
             callee_source,
@@ -926,13 +926,14 @@ impl Body<'_, '_> {
         tracked: Option<(DefId, Vec<(Site, Term)>)>,
         closure_input: Option<ClosureArgument>,
         result: Term,
-    ) {
+    ) -> Result<()> {
         if let Some(ClosureArgument::Shared(closure, previous)) = closure_input {
-            self.retain_shared_result_inputs(closure, previous, result);
+            self.retain_shared_result_inputs(closure, previous, result)?;
         }
         if let Some((def, terms)) = tracked {
             self.remember_item_call(def, site, &terms);
         }
+        Ok(())
     }
 
     fn finish_argument_borrows(

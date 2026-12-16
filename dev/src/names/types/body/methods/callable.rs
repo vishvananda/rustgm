@@ -63,7 +63,18 @@ impl Body<'_, '_> {
         if self.scratch.trait_work.universal_count != 0
             && self.checker.has_projected_signature(method)
         {
-            self.open_projected_type_captures(site, arguments);
+            // A trait object is already the receiver in the caller's
+            // scope. Its associated types must keep their original outer
+            // lifetimes when we open the method's type arguments.
+            let inputs = match arguments {
+                [Argument::Type(subject), rest @ ..]
+                    if matches!(self.shape(*subject).1, Some(Shape::Object(..))) =>
+                {
+                    rest
+                }
+                _ => &mut *arguments,
+            };
+            self.open_projected_type_captures(site, inputs);
         }
         if let Some(hint) = result_hint
             && let Some(expected) =

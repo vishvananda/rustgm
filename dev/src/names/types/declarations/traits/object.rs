@@ -209,23 +209,8 @@ impl Annotation<'_, '_> {
                 }
                 continue;
             }
-            if self.checker.graph.call_trait(definition).is_some() {
-                if self.checker.type_table && !graph.source_provider() {
-                    // Preserve the written binder and output projection in
-                    // inspection mode even when executable bodies are checked.
-                    let output = graph.callable_output_member().ok_or_else(|| {
-                        self.checker.error(bound, "missing callable output member")
-                    })?;
-                    principal = Some(self.lower_source_object_callable(
-                        bound,
-                        path,
-                        definition,
-                        output,
-                        quantifier,
-                        &mut equations,
-                    )?);
-                    continue;
-                }
+            let builtin_callable = graph.call_trait(definition).is_some();
+            if builtin_callable && !self.checker.describe_callable_bounds {
                 let frame = quantifier
                     .map(|parameters| self.checker.nominal_binder(bound, parameters))
                     .transpose()?;
@@ -237,7 +222,16 @@ impl Annotation<'_, '_> {
                 });
                 continue;
             }
-            if let Some(output) = self.source_call_bound_output(path, definition) {
+            let output = if builtin_callable {
+                Some(
+                    graph
+                        .callable_output_member()
+                        .ok_or(Missing("callable output member"))?,
+                )
+            } else {
+                self.source_call_bound_output(path, definition)
+            };
+            if let Some(output) = output {
                 principal = Some(self.lower_source_object_callable(
                     bound,
                     path,
@@ -414,7 +408,14 @@ impl Annotation<'_, '_> {
             self.frames.truncate(depth);
         }
         lowered?;
-        let binders = quantifier.map_or(0, |_| self.frames.pop().unwrap().next);
+        let binders = if quantifier.is_some() {
+            self.frames
+                .pop()
+                .ok_or(Missing("callable object binder"))?
+                .next
+        } else {
+            0
+        };
         let mut principal = None;
         for (_, predicate) in self.predicates.drain(start..) {
             let (binders, predicate) = match predicate {

@@ -474,7 +474,7 @@ impl Body<'_, '_> {
             let [Argument::Type(input)] = types.arguments.get(bound.arguments) else {
                 continue;
             };
-            let input = input.concrete().unwrap();
+            let input = input.concrete()?;
             if let Some(kind) = builtin
                 && matches!(types.get(input), Shape::Function { .. })
             {
@@ -937,7 +937,7 @@ impl Body<'_, '_> {
             Some(uses) => self.form_environment(source, id, *uses, (&scope, &capture_regions))?,
             None => UNIT.into(),
         };
-        capture_regions.form_joins(self, source, id, &scope);
+        capture_regions.form_joins(self, source, id, &scope)?;
         capture_regions.record_origins(root, self.regions.root, &scope, &mut facts.regions);
         scope.constrain_receiver_inputs(
             (source, self.regions.root, root),

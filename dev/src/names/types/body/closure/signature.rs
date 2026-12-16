@@ -57,11 +57,13 @@ pub(in crate::names::types) fn is_shared_input(id: NonZeroU32) -> bool {
     id.get() >= FIRST_SHARED_INPUT
 }
 
+type JoinedInput = (Region, Option<NonZeroU32>, Vec<Region>);
+
 #[derive(Default)]
 pub(super) struct CapturedRegions {
     first: Cell<u32>,
     imports: RefCell<Option<Imports>>,
-    joined: RefCell<Vec<(Region, Option<NonZeroU32>, Vec<Region>)>>,
+    joined: RefCell<Vec<JoinedInput>>,
     writes: RefCell<Vec<(Region, Region, Site)>>,
 }
 
@@ -139,14 +141,21 @@ impl CapturedRegions {
         Region::Bound { depth: 0, index }
     }
 
-    pub(super) fn bind_borrow(&self, slot: Region, origin: Region) {
+    pub(super) fn bind_borrow(&self, slot: Region, origin: Region) -> Result<()> {
         let Region::Bound { depth: 0, index } = slot else {
-            unreachable!()
+            return Err(Missing("closure borrow slot").into());
         };
+        let offset = index
+            .checked_sub(self.public_end())
+            .ok_or(Missing("closure borrow offset"))?;
         let mut imports = self.imports.borrow_mut();
-        let entry = &mut imports.as_mut().unwrap().origins[(index - self.public_end()) as usize];
+        let entry = imports
+            .as_mut()
+            .and_then(|table| table.origins.get_mut(offset as usize))
+            .ok_or(Missing("reserved closure borrow"))?;
         debug_assert!(entry.is_none());
         *entry = Some(origin);
+        Ok(())
     }
 
     pub(super) fn join(&self, incoming: Vec<Region>) -> Region {
@@ -169,17 +178,20 @@ impl CapturedRegions {
         source: Site,
         id: ClosureId,
         scope: &Scope,
-    ) {
+    ) -> Result<()> {
         for (slot, input, incoming) in self.joined.take() {
             let result = if let Some(input) = input {
-                let (result, opened) = body.open_result_input(source, input);
+                let (result, opened) = body.open_result_input(source, input)?;
                 let inputs = body
                     .checker
                     .body_regions
                     .shared_closure_inputs
                     .as_deref()
-                    .unwrap();
-                let owner = inputs.dependent[&input];
+                    .ok_or(Missing("shared closure input table"))?;
+                let owner = *inputs
+                    .dependent
+                    .get(&input)
+                    .ok_or(Missing("joined input owner"))?;
                 if opened && body.closure_lexical.is_some() && body.regions.root != owner {
                     body.require_enclosing_argument(source, input, result);
                 }
@@ -203,7 +215,7 @@ impl CapturedRegions {
                     .predicates
                     .push((source, Predicate::Region(region, slot)));
             }
-            self.bind_borrow(slot, result);
+            self.bind_borrow(slot, result)?;
         }
         for (origin, target, site) in self.writes.take() {
             let local = scope.capture_origin(origin, 0, self);
@@ -219,6 +231,7 @@ impl CapturedRegions {
                 .predicates
                 .push((site, Predicate::Region(origin, target)));
         }
+        Ok(())
     }
 
     pub(super) fn record_origins(
@@ -493,9 +506,9 @@ impl Body<'_, '_> {
         closure: ClosureId,
         previous: u32,
         result: Term,
-    ) {
+    ) -> Result<()> {
         if previous == self.shared_input_count() {
-            return;
+            return Ok(());
         }
         let regions = self.pending_signature_regions(result);
         let owner = self
@@ -503,16 +516,17 @@ impl Body<'_, '_> {
             .typed
             .closure_signature_owners
             .as_deref()
-            .unwrap()[&closure]
+            .and_then(|owners| owners.get(&closure))
+            .ok_or(Missing("closure signature owner"))?
             .body;
         let inputs = self
             .checker
             .body_regions
             .shared_closure_inputs
             .as_deref_mut()
-            .unwrap();
+            .ok_or(Missing("shared closure input table"))?;
         let Some(witnesses) = inputs.witnesses.get(&closure) else {
-            return;
+            return Ok(());
         };
         inputs
             .dependent
@@ -520,6 +534,7 @@ impl Body<'_, '_> {
                 Region::Pending(id) if witnesses.contains(&region) => Some((id, owner)),
                 _ => None,
             }));
+        Ok(())
     }
 
     pub(super) fn is_result_input(&self, input: NonZeroU32) -> bool {
@@ -530,16 +545,16 @@ impl Body<'_, '_> {
             .is_some_and(|inputs| inputs.dependent.contains_key(&input))
     }
 
-    fn open_result_input(&mut self, site: Site, input: NonZeroU32) -> (Region, bool) {
+    fn open_result_input(&mut self, site: Site, input: NonZeroU32) -> Result<(Region, bool)> {
         let key = (self.regions.root, input);
         let inputs = self
             .checker
             .body_regions
             .shared_closure_inputs
             .as_deref()
-            .unwrap();
+            .ok_or(Missing("shared closure input table"))?;
         if let Some(&local) = inputs.local_regions.get(&key) {
-            return (local, false);
+            return Ok((local, false));
         }
         let storage = inputs.is_storage(Region::Pending(input));
         let local = self.region_var(site, RegionOrigin::CallArgument);
@@ -547,7 +562,7 @@ impl Body<'_, '_> {
             .body_regions
             .shared_closure_inputs
             .as_deref_mut()
-            .unwrap()
+            .ok_or(Missing("shared closure input table"))?
             .local_regions
             .insert(key, local);
         if storage {
@@ -560,7 +575,7 @@ impl Body<'_, '_> {
                     local: RegionFact::pack_region(local),
                 });
         }
-        (local, true)
+        Ok((local, true))
     }
 
     pub(super) fn open_capture_storage(
@@ -577,7 +592,7 @@ impl Body<'_, '_> {
             self.checker
                 .error(source, "closure region work budget exhausted")
         })?;
-        let (local, _) = self.open_result_input(source, slot);
+        let (local, _) = self.open_result_input(source, slot)?;
         self.require_enclosing_argument(source, slot, local);
         Ok((Region::Pending(slot), local))
     }
@@ -633,27 +648,27 @@ impl Body<'_, '_> {
                 .as_deref()
                 .and_then(|owners| owners.get(&id))
                 .is_some_and(|owner| owner.body != self.regions.root);
-        let mut open = |id| {
+        let mut open = |id| -> Result<_> {
             let (region, opened) = if self.is_result_input(id) {
-                self.open_result_input(site, id)
+                self.open_result_input(site, id)?
             } else {
                 (self.region_var(site, RegionOrigin::CallArgument), true)
             };
             if opened && crosses_scope {
                 self.require_enclosing_argument(site, id, region);
             }
-            (id, region)
+            Ok((id, region))
         };
         let single;
         let multiple;
         let replacements = if extra.is_empty() {
-            single = [open(first)];
+            single = [open(first)?];
             single.as_slice()
         } else {
             extra.push(first);
             extra.sort_unstable();
             extra.dedup();
-            multiple = extra.into_iter().map(open).collect::<Vec<_>>();
+            multiple = extra.into_iter().map(open).collect::<Result<Vec<_>>>()?;
             multiple.as_slice()
         };
         Ok(self.scratch.substitutions.map_signature(
@@ -714,7 +729,7 @@ impl Body<'_, '_> {
                     .checker
                     .error(site, "closure input region work budget exhausted"));
             };
-            let (region, _) = self.open_result_input(site, shared);
+            let (region, _) = self.open_result_input(site, shared)?;
             self.checker
                 .typed
                 .regions
@@ -852,12 +867,26 @@ impl Body<'_, '_> {
                 .finish_known(&mut self.checker.typed.types, actual)
                 .map_err(|failure| self.checker.error(source, failure.message()))?
         };
-        let Some(ty) = ty else { return Ok(()) };
+        let scope = (self.regions.next, self.universal_slots);
+        let Some(ty) = ty else {
+            // An argument can already carry a borrow when its referent is
+            // still awaiting inference, for example an integer before
+            // defaulting. Save only the visible caller endpoints.
+            let regions = self.signature_regions(actual, |region| input_endpoint(region, scope));
+            if !regions.is_empty() {
+                self.scratch
+                    .late_closure_inputs
+                    .get_or_insert_with(Box::default)
+                    .entry(closure)
+                    .or_default()
+                    .extend(regions);
+            }
+            return Ok(());
+        };
         if !self.checker.typed.types.has_regions(ty) {
             return Ok(());
         }
         let walk = &mut self.scratch.region_types;
-        let scope = (self.regions.next, self.universal_slots);
         for &region in &walk.summary(&self.checker.typed, ty).free {
             if input_endpoint(region, scope) {
                 self.scratch
@@ -907,7 +936,7 @@ impl Body<'_, '_> {
                     inputs.insert(region, index);
                 } else if let Region::Pending(id) = region {
                     let owned = owned_inputs.binary_search(&id).is_ok();
-                    if !owned && !(witnessed && id >= self.regions.next) {
+                    if !(owned || witnessed && id >= self.regions.next) {
                         continue;
                     }
                     inputs.entry(region).or_insert_with(|| {
@@ -1041,7 +1070,7 @@ impl Body<'_, '_> {
         // this closure's parameter. Bind its local view in this body.
         let mut caller_slots = Vec::new();
         for &(index, id) in &storage {
-            let (local, _) = self.open_result_input(source, id);
+            let (local, _) = self.open_result_input(source, id)?;
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
                 source,

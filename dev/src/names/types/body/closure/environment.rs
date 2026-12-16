@@ -1795,7 +1795,7 @@ impl Body<'_, '_> {
                 &slots,
                 &mut fields,
                 borrows.anchors,
-            );
+            )?;
         }
         let environment =
             self.route_capture_environment(source, uses, (kind, fields, paths), slots);
@@ -2005,7 +2005,7 @@ impl Body<'_, '_> {
         slots: &[Option<u32>],
         fields: &mut [Field<Term>],
         borrows: HashMap<u32, Region>,
-    ) {
+    ) -> Result<()> {
         let mut selected = Vec::<Option<u32>>::with_capacity(paths.len());
         for (index, path) in paths.iter().enumerate() {
             let field = slots[index].or_else(|| {
@@ -2013,10 +2013,10 @@ impl Body<'_, '_> {
                     .and_then(|(parent, _)| selected[parent as usize])
             });
             selected.push(field);
-            let Some(&borrow) = borrows.get(&(index as u32)) else {
+            let Some(&borrow) = borrows.get(&u32::try_from(index)?) else {
                 continue;
             };
-            let slot = field.expect("borrowed path has a selected capture");
+            let slot = field.ok_or(Missing("selected borrowed capture"))?;
             let field = &mut fields[slot as usize];
             let origin = if field.owned {
                 // The child's place proof rejects a result borrowed from an
@@ -2051,8 +2051,9 @@ impl Body<'_, '_> {
                 }
                 origin
             };
-            regions.bind_borrow(borrow, origin);
+            regions.bind_borrow(borrow, origin)?;
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn finish_capture_environments(&mut self) -> Result<()> {

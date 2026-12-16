@@ -913,7 +913,7 @@ impl Selection {
                                 site,
                                 (instance, requester),
                                 subject,
-                                call,
+                                &call,
                             )?;
                         }
                         Shape::Aggregate(..) if bound && checker.graph.has_source_sysroot() => {

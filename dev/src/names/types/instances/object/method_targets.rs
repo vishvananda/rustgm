@@ -10,20 +10,21 @@ impl Selection {
         checker: &Checker<'_>,
         concrete: TypeId,
         symbol: DefId,
-    ) -> DefId {
+    ) -> Result<DefId> {
         let signature =
             if let Some(index) = symbol.index().checked_sub(checker.graph.definitions.len()) {
                 self.instances.bodies[index].signature
             } else {
-                let item = checker.typed.definitions[symbol.index()].unwrap();
+                let item = checker.typed.definitions[symbol.index()]
+                    .ok_or(Missing("consuming method type"))?;
                 let Shape::Item(_, signature, ..) = checker.typed.types.get(item) else {
-                    unreachable!()
+                    return Err(Missing("consuming method signature").into());
                 };
                 signature
             };
         // The method identity distinguishes implementations for different
         // argument tuples even when their native signatures coincide.
-        self.intern_callable_target(
+        let (adapter, _) = self.intern_callable_target(
             signature,
             signature,
             None,
@@ -33,8 +34,8 @@ impl Selection {
             },
             None,
             AdapterSource::ObjectTable(List::EMPTY),
-        )
-        .0
+        )?;
+        Ok(adapter)
     }
 
     pub(in crate::names::types::instances) fn select_object_call(
@@ -43,7 +44,7 @@ impl Selection {
         source: Site,
         (instance, requester): (Option<usize>, DefId),
         mut subject: TypeId,
-        call: BoundCall,
+        call: &BoundCall,
     ) -> Result<()> {
         let specialize = |ty| instance.map_or(ty, |index| self.instances.bodies[index].ty(ty));
         let signature = specialize(call.signature);
@@ -69,7 +70,7 @@ impl Selection {
             layers += 1;
         }
         let Shape::Object(_, bounds) = types.get(subject) else {
-            unreachable!()
+            return Err(Missing("callable receiver object").into());
         };
         if borrow.is_none() && layers == 0 {
             return Err(checker.error(source, "cannot move a non-Copy value out of a reference"));
@@ -84,7 +85,7 @@ impl Selection {
         };
         let types = &mut checker.typed.types;
         let Shape::Function { binders, .. } = types.get(signature) else {
-            unreachable!()
+            return Err(Missing("object call function").into());
         };
         let signature = super::super::super::body::closure::prepend_receiver(
             types, signature, receiver, binders,
@@ -134,7 +135,7 @@ impl Selection {
                 let mut regions = regions::substitute::Substituter::default();
                 let expected = if source_callable {
                     let Shape::Function { parameters, .. } = types.get(signature) else {
-                        unreachable!()
+                        return Err(Missing("source callable signature").into());
                     };
                     types.intern(Shape::Tuple(parameters))
                 } else {
@@ -147,7 +148,7 @@ impl Selection {
                         .inputs()
                         .ok_or(Missing("object bound inputs"))?;
                     let [Argument::Type(candidate)] = types.arguments.get(inputs.arguments) else {
-                        unreachable!()
+                        return Err(Missing("callable slot signature").into());
                     };
                     if erased_signature(&mut regions, types, candidate.resolved_type()?) == expected
                         && selected.replace(slot.index).is_some()
@@ -162,6 +163,42 @@ impl Selection {
             None => None,
         };
         Ok(slot.map(|slot| (runtime_key, slot)))
+    }
+
+    fn forward_object_method(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        (concrete, layers): (TypeId, u32),
+        bounds: List,
+        kind: CallTrait,
+        inputs: ObjectInputs,
+    ) -> Result<Option<DefId>> {
+        let [Argument::Type(signature)] = checker.typed.types.arguments.get(inputs.arguments)
+        else {
+            return Err(Missing("callable object signature").into());
+        };
+        let signature = signature.resolved_type()?;
+        let Some((key, slot)) =
+            self.callable_object_slot(checker, source, bounds, kind, signature)?
+        else {
+            return Ok(None);
+        };
+        let types = &mut checker.typed.types;
+        let Shape::Function { binders, .. } = types.get(signature) else {
+            return Err(Missing("callable object function").into());
+        };
+        let signature = super::super::super::body::closure::prepend_receiver(
+            types, signature, concrete, binders,
+        );
+        // The table's data pointer addresses the reference value.
+        // Its innermost reference already has the fat pair layout.
+        Ok(Some(self.intern_virtual_method(
+            key,
+            slot,
+            signature,
+            Some(layers - 1),
+        )))
     }
 
     pub(super) fn callable_table_entry(
@@ -179,6 +216,17 @@ impl Selection {
             ty = referent;
             layers += 1;
             forwarded = forwarded.and_then(|kind| kind.forwarded(mutable));
+        }
+        // The conversion reveals the outer storage type. A borrowed
+        // callable can still hide its closure under the receiver references.
+        if matches!(checker.typed.types.get(ty), Shape::Opaque(..)) {
+            ty = self.opaque_storage.reveal(
+                checker,
+                &mut self.terms,
+                &mut self.trait_proof,
+                source,
+                ty,
+            )?;
         }
         let mut receiver = CallableReceiver::Borrowed(layers);
         let (signature, callee, closure, regions) = match checker.typed.types.get(ty) {
@@ -224,10 +272,10 @@ impl Selection {
                     self.reference_closure(checker.graph, body);
                     return Ok(Some(body));
                 }
-                let regions = if env != store::UNIT {
-                    self.object_closure_regions(&mut checker.typed, ty)
-                } else {
+                let regions = if env == store::UNIT {
                     List::EMPTY
+                } else {
+                    self.object_closure_regions(&mut checker.typed, ty)
                 };
                 if regions == List::EMPTY {
                     self.reference_closure(checker.graph, body);
@@ -243,32 +291,14 @@ impl Selection {
                 let Some(kind) = forwarded else {
                     return Ok(None);
                 };
-                let [Argument::Type(signature)] =
-                    checker.typed.types.arguments.get(inputs.arguments)
-                else {
-                    unreachable!();
-                };
-                let signature = signature.resolved_type()?;
-                let Some((key, slot)) =
-                    self.callable_object_slot(checker, source, bounds, kind, signature)?
-                else {
-                    return Ok(None);
-                };
-                let types = &mut checker.typed.types;
-                let Shape::Function { binders, .. } = types.get(signature) else {
-                    unreachable!()
-                };
-                let signature = super::super::super::body::closure::prepend_receiver(
-                    types, signature, concrete, binders,
+                return self.forward_object_method(
+                    checker,
+                    source,
+                    (concrete, layers),
+                    bounds,
+                    kind,
+                    inputs,
                 );
-                // The table's data pointer addresses the reference value.
-                // Its innermost reference already has the fat pair layout.
-                return Ok(Some(self.intern_virtual_method(
-                    key,
-                    slot,
-                    signature,
-                    Some(layers - 1),
-                )));
             }
             _ => {
                 return Err(
@@ -283,7 +313,7 @@ impl Selection {
             receiver,
             closure,
             AdapterSource::ObjectTable(regions),
-        );
+        )?;
         if new {
             self.forward_callable_target(checker, source, adapter, ty, regions)?;
         }
@@ -298,7 +328,7 @@ impl Selection {
         receiver: CallableReceiver,
         closure: Option<CallTrait>,
         source: AdapterSource,
-    ) -> (DefId, bool) {
+    ) -> Result<(DefId, bool)> {
         let (regions, open_body_first) = match source {
             AdapterSource::BoundCall {
                 regions,
@@ -316,34 +346,38 @@ impl Selection {
         // Each conversion has already proved its own lifetimes. The key
         // retains the receiver representation and its opened lifetime slots.
         let key = (ty, receiver, closure, regions);
-        let mut new = false;
-        let symbol = *work.targets.entry(key).or_insert_with(|| {
-            new = true;
-            let index = objects.targets.len();
-            let symbol = CallableTarget::symbol(index);
-            let closure = closure.map(|kind| {
-                let ordinal = if let Some(body) = callee.filter(|body| {
-                    active == Some(*body) || work.targets_after_body.contains_key(body)
-                }) {
-                    // Discover the body's dependencies before numbering
-                    // the forwarding adapter and its opened target.
-                    work.targets_after_body.entry(body).or_default().push(index);
-                    None
-                } else {
-                    self.next_instance_ordinal += 1;
-                    NonZeroU32::new(self.next_instance_ordinal as u32)
-                };
-                ClosureTarget { kind, ordinal }
-            });
-            objects.targets.push(CallableTarget {
-                signature,
-                callee,
-                receiver,
-                closure,
-            });
-            symbol
+        let entry = match work.targets.entry(key) {
+            std::collections::hash_map::Entry::Occupied(existing) => {
+                return Ok((*existing.get(), false));
+            }
+            std::collections::hash_map::Entry::Vacant(entry) => entry,
+        };
+        let index = objects.targets.len();
+        let symbol = CallableTarget::symbol(index);
+        let closure = if let Some(kind) = closure {
+            let ordinal = if let Some(body) = callee
+                .filter(|body| active == Some(*body) || work.targets_after_body.contains_key(body))
+            {
+                // Discover the body's dependencies before numbering
+                // the forwarding adapter and its opened target.
+                work.targets_after_body.entry(body).or_default().push(index);
+                None
+            } else {
+                self.next_instance_ordinal += 1;
+                NonZeroU32::new(u32::try_from(self.next_instance_ordinal)?)
+            };
+            Some(ClosureTarget { kind, ordinal })
+        } else {
+            None
+        };
+        objects.targets.push(CallableTarget {
+            signature,
+            callee,
+            receiver,
+            closure,
         });
-        (symbol, new)
+        entry.insert(symbol);
+        Ok((symbol, true))
     }
 
     pub(in crate::names::types::instances) fn forward_callable_target(
@@ -380,7 +414,7 @@ impl Selection {
             return Ok(());
         }
         let Shape::Closure(id, _, arguments, _) = checker.typed.types.get(closure) else {
-            unreachable!()
+            return Err(Missing("forwarded closure").into());
         };
         let body = objects.targets[index].callee.ok_or(Missing("callee"))?;
         let canonical = body.index() - checker.graph.definitions.len();

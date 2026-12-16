@@ -371,7 +371,9 @@ impl Body<'_, '_> {
             );
         }
         let infer_closure = source_sysroot && matches!(shape, Some(Shape::Closure(..)));
-        let public_opaque = source_sysroot && matches!(shape, Some(Shape::Opaque(..)));
+        // Even a fully determined opaque operand can constrain an open
+        // consumer through the argument and result types of its public bound.
+        let public_opaque = matches!(shape, Some(Shape::Opaque(..)));
         let fixed_item = source_sysroot
             && operand.concrete().is_some()
             && matches!(shape, Some(Shape::Item(..)));
