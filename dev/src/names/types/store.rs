@@ -20,8 +20,12 @@ impl TypeId {
         Self(NonZeroU32::new(index as u32 + 1).unwrap())
     }
 
+    pub(super) const fn ordinal(self) -> u32 {
+        self.0.get() - 1
+    }
+
     pub(super) const fn index(self) -> usize {
-        (self.0.get() - 1) as usize
+        self.ordinal() as usize
     }
 }
 

@@ -247,11 +247,8 @@ impl DependencyOrder {
                             });
                         return Err(diagnostic.map_or_else(
                             || {
-                                Error::layout(
-                                    child.index() as u32,
-                                    "recursive type has infinite size",
-                                )
-                                .into()
+                                Error::layout(child.ordinal(), "recursive type has infinite size")
+                                    .into()
                             },
                             |(site, message)| graph.type_diagnostic(site, message),
                         ));
@@ -294,9 +291,10 @@ pub(super) fn dependency(
         }
         Shape::Aggregate(_, id, _, _) => {
             let variants = aggregates.variants(id);
-            let start = variants.first()?.fields.start as usize;
-            let end = variants.last()?.fields.end as usize;
-            (index < end - start).then(|| aggregates.field_type(ty, (start + index) as u32))
+            let start = variants.first()?.fields.start;
+            let end = variants.last()?.fields.end;
+            let field = start.checked_add(u32::try_from(index).ok()?)?;
+            (field < end).then(|| aggregates.field_type(ty, field))
         }
         _ => None,
     }
@@ -447,14 +445,21 @@ fn source_scalar_tag(
 }
 
 impl Checker<'_> {
-    pub(super) fn check_projected_transparent_layouts(&self) -> Result<()> {
+    pub(super) fn check_transparent_declarations(&self) -> Result<()> {
         let typed = &self.typed;
         let mut work = LayoutWork::default();
         for nominal in &typed.aggregates.nominals {
-            if !nominal.repr.transparent
-                || !nominal.projected_fields
-                || !typed.types.has_parameters(nominal.ty)
-            {
+            if !nominal.repr.transparent {
+                continue;
+            }
+            // Concrete layouts are checked during lowering. Type listings
+            // stop earlier, so check their transparent declarations here too.
+            let required = if typed.types.has_parameters(nominal.ty) {
+                nominal.projected_fields
+            } else {
+                self.type_table
+            };
+            if !required {
                 continue;
             }
             let fields = nominal.variants.clone().flat_map(|variant| {
@@ -464,7 +469,9 @@ impl Checker<'_> {
             });
             let mut found = false;
             for field in fields {
-                if !typed.types.has_parameters(field.ty) {
+                // An unsized tail contributes storage even when its prefix
+                // has size zero and byte alignment.
+                if typed.types.sized(field.ty) && !typed.types.has_parameters(field.ty) {
                     work.prepare(
                         &typed.aggregates,
                         &typed.types,
@@ -1307,7 +1314,7 @@ impl Layouts {
                     let fields = types.lists.get(fields);
                     (
                         *fields.last()?,
-                        self.tuple_offset(ty, (fields.len() - 1) as u32),
+                        self.tuple_offset(ty, u32::try_from(fields.len() - 1).ok()?),
                         0,
                     )
                 }
@@ -1461,7 +1468,7 @@ impl Layouts {
         graph: &Graph,
         ty: TypeId,
     ) -> Result<()> {
-        let failure = |message| ExpansionError::from(Error::layout(ty.index() as u32, message));
+        let failure = |message| ExpansionError::from(Error::layout(ty.ordinal(), message));
         let layout = match types.get(ty) {
             Shape::Opaque(..)
             | Shape::Projection(..)
@@ -1631,7 +1638,7 @@ impl Layouts {
         let tag_bytes = tag.map_or(0, |kind| kind.width() / 8);
         let overflow = || {
             ExpansionError::from(Error::layout(
-                ty.index() as u32,
+                ty.ordinal(),
                 "layout exceeds the target object-size limit",
             ))
         };

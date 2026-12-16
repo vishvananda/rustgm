@@ -107,6 +107,8 @@ impl Checker<'_> {
                     ty,
                     capability,
                     CapabilityCause::NominalArgument
+                    | CapabilityCause::GenericTypeArgument
+                    | CapabilityCause::QuantifiedStorage
                     | CapabilityCause::ValueNominalArgument
                     | CapabilityCause::OpaqueMethodArgument
                     | CapabilityCause::OpaqueResult,
@@ -713,11 +715,10 @@ impl<'a> Check<'a> {
                     a.len() == b.len()
                         && a.iter().zip(b).all(|(&a, &b)| match (a, b) {
                             (Argument::Type(a), Argument::Type(b)) => {
-                                self.pairs.push((
-                                    a.concrete().unwrap(),
-                                    b.concrete().unwrap(),
-                                    depth,
-                                ));
+                                let (Some(left), Some(right)) = (a.concrete(), b.concrete()) else {
+                                    return false;
+                                };
+                                self.pairs.push((left, right, depth));
                                 true
                             }
                             _ => a == b,
@@ -819,7 +820,7 @@ impl AssumptionKey {
         if let Shape::Aggregate(def, _, _, args) = types.get(ty) {
             let exact = types.arguments.get(args).iter().all(|arg| {
                 !matches!(arg, super::super::declarations::generics::Argument::Type(ty)
-                    if types.has_regions(ty.concrete().unwrap()))
+                    if ty.concrete().is_none_or(|arg| types.has_regions(arg)))
             });
             return Self::Nominal(def, exact.then_some(args));
         }

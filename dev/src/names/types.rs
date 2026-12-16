@@ -1889,8 +1889,8 @@ impl Checker<'_> {
             attributes.inherit_trait_marks(self.graph, &self.typed.traits);
         }
         self.validate_closed_traits()?;
-        if self.typed.traits.results.is_some() {
-            self.check_projected_transparent_layouts()?;
+        if self.type_table || self.typed.traits.results.is_some() {
+            self.check_transparent_declarations()?;
         }
         {
             let mut field_witness_ends = HashMap::default();

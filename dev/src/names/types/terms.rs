@@ -23,7 +23,7 @@ pub(super) struct Term(u32);
 
 impl From<TypeId> for Term {
     fn from(ty: TypeId) -> Self {
-        Self(ty.index() as u32 | Self::CANONICAL)
+        Self(ty.ordinal() | Self::CANONICAL)
     }
 }
 

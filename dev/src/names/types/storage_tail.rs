@@ -19,8 +19,11 @@ impl Aggregates {
                     };
                     ty = self.field_type(ty, field);
                 }
-                Shape::Tuple(fields) if !types.lists.get(fields).is_empty() => {
-                    ty = *types.lists.get(fields).last().unwrap();
+                Shape::Tuple(fields) => {
+                    let Some(&tail) = types.lists.get(fields).last() else {
+                        return Some(ty);
+                    };
+                    ty = tail;
                 }
                 _ => return Some(ty),
             }

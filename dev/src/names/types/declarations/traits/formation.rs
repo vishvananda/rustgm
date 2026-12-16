@@ -843,8 +843,22 @@ impl Checker<'_> {
         (proof, solver, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
         argument_requirements: &mut HashMap<DefId, Vec<Predicate>>,
     ) -> Result<()> {
+        let types = &self.typed.types;
+        // A trait bound may assume its subject implements the trait, but its
+        // storage must still be well formed, even for an unused declaration.
+        if !types.well_formed(goal.subject)
+            && !self
+                .typed
+                .storage_formation([(goal.subject, false)], |needed| {
+                    assumptions.implied.iter().any(|&(_, predicate)| {
+                        matches!(predicate, Predicate::Capability(ty, cap, _)
+                        if ty == needed && cap.implies(regions::Capability::Sized))
+                    })
+                })
+        {
+            return Err(self.error(site, "trait subject must be well-formed"));
+        }
         let Some(schema) = self.typed.traits.schemas.get(&goal.definition).copied() else {
-            let types = &self.typed.types;
             for &argument in types.arguments.get(goal.arguments) {
                 let Argument::Type(signature) = argument else {
                     unreachable!()
@@ -857,7 +871,6 @@ impl Checker<'_> {
             }
             return Ok(());
         };
-        let types = &self.typed.types;
         let arguments = types.arguments.get(goal.arguments);
         let failure = "trait argument does not satisfy its declaration requirements";
         for (parameter, actual) in self.generics.parameters[self.generics.range(goal.definition)]
