@@ -225,8 +225,17 @@ class OutputCapTests(unittest.TestCase):
             process = Mock(pid=123, returncode=0)
             process.poll.return_value = 0
             record = {'token': 'final-success', 'budget_bytes': 16384, 'used_bytes': 4096}
+            # A real rewrite on a compressed filesystem can change allocation.
+            # Exercise stable allocation here and block growth in the rescan test.
+            def stable_receipt(*args, **kwargs):
+                finished(*args, **kwargs)
+                receipt = Mock()
+                receipt.stat.return_value.st_blocks = 8
+                return receipt
+
             with patch('resource_runner.subprocess.Popen', return_value=process), \
                  patch('resource_runner.scope_active', return_value=False), \
+                 patch('resource_runner.finished', side_effect=stable_receipt), \
                  patch('resource_runner.usage', return_value=8192) as final_usage:
                 self.assertEqual(supervise(['unused'], root, {}, policy, {'outputs': ['obj']},
                                            record, directory / 'slot-0.json', ()), 0)
