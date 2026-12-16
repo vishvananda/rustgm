@@ -462,7 +462,7 @@ impl Checker<'_> {
                 (member, definition, result),
                 (regions, arguments),
                 binders,
-            )
+            )?
         {
             return Ok(Some(selected));
         }
@@ -474,7 +474,7 @@ impl Checker<'_> {
             .collect();
         lifetimes.extend_from_slice(self.typed.types.region_lists.get(regions));
         let family_arguments = self.typed.types.arguments.get(arguments).to_vec();
-        let parent = self.rigid_arguments(owner);
+        let parent = self.rigid_arguments(owner)?;
         let self_type = self.typed.definitions[owner.index()]
             .ok_or(Missing("type of a resolved definition"))?;
         let mut env =
@@ -504,22 +504,27 @@ impl Checker<'_> {
         (member, definition, template): (DefId, DefId, TypeId),
         (regions, arguments): (List, List),
         binders: u32,
-    ) -> Option<TypeId> {
+    ) -> FactResult<Option<TypeId>> {
         let types = &self.typed.types;
-        let application = self
+        let Some(application) = self
             .typed
             .traits
             .results
-            .as_ref()?
-            .impl_application(owner)?;
-        let definition_family = self.family(definition)?;
+            .as_ref()
+            .and_then(|results| results.impl_application(owner))
+        else {
+            return Ok(None);
+        };
+        let Some(definition_family) = self.family(definition) else {
+            return Ok(None);
+        };
         let Shape::Reference(mutable, Region::Bound { depth: 0, index }, referent) =
             types.get(application.subject)
         else {
-            return None;
+            return Ok(None);
         };
         let Shape::Projection(target, subject, lifetimes, inputs) = types.get(template) else {
-            return None;
+            return Ok(None);
         };
         if (target, subject, lifetimes) != (member, referent, application.lifetimes)
             || types.arguments.get(inputs) != types.arguments.get(application.arguments)
@@ -530,7 +535,7 @@ impl Checker<'_> {
                 .iter()
                 .any(|region| matches!(region, Region::Bound { depth: 0, .. }))
         {
-            return None;
+            return Ok(None);
         }
         let (formal_regions, formal_arguments) = types.arguments.family_arguments(inputs);
         let identity_regions = (definition_family.captures..definition_family.regions)
@@ -541,24 +546,22 @@ impl Checker<'_> {
             .iter()
             .copied()
             .eq(identity_regions)
-            || !types
-                .arguments
-                .get(formal_arguments)
-                .iter()
-                .copied()
-                .eq(self.rigid_argument_iter(definition))
         {
-            return None;
+            return Ok(None);
+        }
+        let arguments_to_match = types.arguments.get(formal_arguments);
+        let rigid = self.rigid_argument_iter(definition);
+        if rigid.len() != arguments_to_match.len() {
+            return Ok(None);
+        }
+        for (expected, &actual) in rigid.zip(arguments_to_match) {
+            if expected? != actual {
+                return Ok(None);
+            }
         }
 
         let crate_data = &mut self.typed;
-        let views = &mut crate_data
-            .traits
-            .results
-            .as_mut()?
-            .families
-            .as_mut()?
-            .signature_views;
+        let views = &mut crate_data.traits.families_mut()?.signature_views;
         let rebase = &mut views.get_or_insert_with(Box::default).rebase;
         let types = &mut crate_data.types;
         let open = |region, depth| open_family_slot(region, depth, binders);
@@ -602,7 +605,7 @@ impl Checker<'_> {
         rebase.arguments(types, arguments, 0, &|region, depth| {
             open_family_slot_after(region, depth, binders, binders)
         });
-        Some(selected)
+        Ok(Some(selected))
     }
 
     pub(in crate::names::types::declarations::traits) fn family_application_requirements(

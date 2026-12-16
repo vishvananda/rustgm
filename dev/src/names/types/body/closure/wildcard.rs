@@ -367,7 +367,7 @@ impl Body<'_, '_> {
         );
         let ty = self.local_annotation(site)?;
         if let Some(work) = &mut self.scratch.local_projections.pending {
-            work.record_initializer(first, initializer);
+            work.record_initializer(first, initializer)?;
         }
         Ok(ty)
     }

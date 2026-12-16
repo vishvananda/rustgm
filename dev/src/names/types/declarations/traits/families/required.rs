@@ -165,7 +165,7 @@ impl RequiredBounds {
     }
 
     fn propagate(&mut self, checker: &mut Checker<'_>) -> Result<()> {
-        let (mut edges, outgoing, incoming) = self.dependencies(checker);
+        let (mut edges, outgoing, incoming) = self.dependencies(checker)?;
         if edges.is_empty() {
             return Ok(());
         }
@@ -183,7 +183,7 @@ impl RequiredBounds {
         while let Some(member) = pending.pop_front() {
             queued.remove(&member);
             let changed = dirty.remove(&member)
-                && self.intersect(member, direct.get(&member), &incoming[&member], &edges);
+                && self.intersect(member, direct.get(&member), &incoming[&member], &edges)?;
             let Some(indices) = outgoing.get(&member) else {
                 continue;
             };
@@ -238,36 +238,40 @@ impl RequiredBounds {
         direct: Option<&HashSet<Predicate>>,
         incoming: &[usize],
         edges: &[Dependency],
-    ) -> bool {
+    ) -> Result<bool> {
         let mut premises = direct.into_iter().chain(
             incoming
                 .iter()
                 .filter_map(|&index| edges[index].inferred.as_ref()),
         );
-        let mut intersection = premises.next().unwrap().clone();
+        let mut intersection = premises
+            .next()
+            .ok_or(Missing("incoming family requirement"))?
+            .clone();
         for bounds in premises {
             intersection.retain(|bound| bounds.contains(bound));
         }
         if self.required.get(&member) == Some(&intersection) {
-            return false;
+            return Ok(false);
         }
         self.required.insert(member, intersection);
-        true
+        Ok(true)
     }
 
     fn dependencies(
         &mut self,
         checker: &Checker<'_>,
-    ) -> (Vec<Dependency>, DependencyIndex, DependencyIndex) {
-        let results = checker.typed.traits.results.as_ref().unwrap();
-        let mut members: Vec<_> = results
+    ) -> Result<(Vec<Dependency>, DependencyIndex, DependencyIndex)> {
+        let results = checker.typed.traits.results()?;
+        let families = results
             .families
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("associated families"))?;
+        let mut members: Vec<_> = families
             .members
-            .keys()
-            .copied()
-            .filter(|&member| checker.graph.def(member).site.is_some())
+            .iter()
+            .filter(|&(&member, _)| checker.graph.def(member).site.is_some())
+            .map(|(&member, family)| (member, family.parent))
             .collect();
         members.sort_unstable();
         let mut edges: Vec<Dependency> = Vec::new();
@@ -276,8 +280,7 @@ impl RequiredBounds {
         let mut indexed = HashMap::default();
         let mut roots = [Vec::new(), Vec::new()];
         let types = &checker.typed.types;
-        for member in members {
-            let owner = checker.family(member).unwrap().parent;
+        for (member, owner) in members {
             if !checker.typed.traits.identities.contains_key(&owner) {
                 continue;
             }
@@ -307,9 +310,8 @@ impl RequiredBounds {
                     _ => {}
                 }
             }
-            for (nesting, roots) in roots.iter().enumerate() {
-                self.walk
-                    .start_at_depth(roots.iter().copied(), nesting as u32);
+            for (nesting, roots) in (0..).zip(&roots) {
+                self.walk.start_at_depth(roots.iter().copied(), nesting);
                 while let Some((projection, depth)) = self.walk.next_projection(types) {
                     let (target, _) = checker.projection_goal(projection);
                     if target == member
@@ -334,7 +336,7 @@ impl RequiredBounds {
                 }
             }
         }
-        (edges, outgoing, incoming)
+        Ok((edges, outgoing, incoming))
     }
 
     fn start(

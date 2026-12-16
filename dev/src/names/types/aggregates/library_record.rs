@@ -127,7 +127,7 @@ impl AggregateDeclarations {
         regions: List,
         fields: [(&str, TypeId, Access); N],
     ) -> std::result::Result<(), Missing> {
-        let arguments = checker.rigid_arguments(definition);
+        let arguments = checker.rigid_arguments(definition)?;
         let typed = &mut checker.typed;
         let aggregates = &mut typed.aggregates;
         let owner = output_index(aggregates.nominals.len())?;

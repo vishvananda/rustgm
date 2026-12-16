@@ -262,7 +262,7 @@ impl<'a> TypeName<'a, '_> {
                 self.text.push_str(", ");
             }
             match argument {
-                Argument::Type(ty) => self.ty(ty.concrete().unwrap(), depth)?,
+                Argument::Type(ty) => self.ty(ty.concrete().ok_or(fmt::Error)?, depth)?,
                 Argument::Const(value) => self.constant(value, depth)?,
             }
         }

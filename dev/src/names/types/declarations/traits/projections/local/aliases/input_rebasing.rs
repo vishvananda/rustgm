@@ -31,8 +31,11 @@ impl LocalProjections {
         .then_some((index, subject))
     }
 
-    pub(in crate::names::types) fn alias_initializer(&self, index: u32) -> Option<Site> {
-        self.sites(&self.requests[index as usize]).initializer
+    pub(in crate::names::types) fn alias_initializer(
+        &self,
+        index: u32,
+    ) -> FactResult<Option<Site>> {
+        Ok(self.sites(&self.requests[index as usize])?.initializer)
     }
 
     pub(in crate::names::types) fn retain_callable_alias_input(
@@ -43,7 +46,7 @@ impl LocalProjections {
         (view, fact): (Term, usize),
     ) -> Result<()> {
         if checker.inspect_traits {
-            if let Some(site) = self.alias_initializer(index) {
+            if let Some(site) = self.alias_initializer(index)? {
                 self.uses
                     .as_mut()
                     .ok_or(Missing("recorded uses"))?

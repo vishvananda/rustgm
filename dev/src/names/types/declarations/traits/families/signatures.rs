@@ -89,7 +89,7 @@ impl Checker<'_> {
                 .into_iter()
                 .flat_map(|contract| contract.early.iter().map(|slot| slot.index)),
         );
-        work.retain(self, identity, shape);
+        work.retain(self, identity, shape)?;
         self.note_header_type_publication();
         self.typed.traits.families_mut()?.signature_slots = Some(work);
         Ok(())
@@ -97,7 +97,12 @@ impl Checker<'_> {
 }
 
 impl Slots {
-    fn retain(&mut self, checker: &mut Checker<'_>, identity: Application, shape: Shape<TypeId>) {
+    fn retain(
+        &mut self,
+        checker: &mut Checker<'_>,
+        identity: Application,
+        shape: Shape<TypeId>,
+    ) -> FactResult<()> {
         let Shape::Function {
             binders,
             parameters,
@@ -156,7 +161,7 @@ impl Slots {
                     .chain(types.arguments.get(family))
                 {
                     if let Argument::Type(ty) = argument {
-                        self.anchor(crate_data, ty.concrete().unwrap(), binders);
+                        self.anchor(crate_data, ty.resolved_type()?, binders);
                     }
                 }
             } else {
@@ -166,7 +171,7 @@ impl Slots {
         self.anchor(crate_data, result, binders);
         self.regions.clear();
         if !self.family_only.contains(&true) {
-            return;
+            return Ok(());
         }
         // Keep the declaration polymorphic. This additional view supplies
         // the fallback for input slots with no independent lifetime input.
@@ -193,6 +198,7 @@ impl Slots {
             },
             SignatureOrder::Inputs,
         );
+        Ok(())
     }
 
     fn anchor(&mut self, crate_data: &TypedCrate, ty: TypeId, binders: u32) {

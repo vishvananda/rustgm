@@ -1873,7 +1873,7 @@ impl Body<'_, '_> {
         place_scope: Option<(usize, usize)>,
     ) -> Result<(OperandShape, CalleeAdjustment)> {
         if let Some(projections) = &mut self.scratch.local_projections.pending {
-            projections.record_invocation(provisional, site);
+            projections.record_invocation(provisional, site)?;
         }
         let mut adjustment = CalleeAdjustment::default();
         let first = u32::try_from(self.scratch.deref_steps.len())?;

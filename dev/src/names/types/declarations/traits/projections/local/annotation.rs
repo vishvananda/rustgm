@@ -48,7 +48,7 @@ impl Comparisons {
             source,
             (bindings, occurrences),
             true,
-        );
+        )?;
         if assumptions.has_equations() {
             let result = self.resolve_equation(
                 checker,
@@ -122,7 +122,7 @@ impl Comparisons {
             checker.typed.types.rewind(mark);
         }
         let first = unit.next;
-        premise.open(unit, &mut checker.typed.regions, source);
+        premise.open(unit, &mut checker.typed.regions, source)?;
         self.witnesses.clear();
         self.witnesses
             .extend(Region::pending_between(first, unit.next));
@@ -162,7 +162,11 @@ impl Comparisons {
         Ok(result)
     }
 
-    pub(super) fn finish(&mut self, checker: &mut Checker<'_>, unit: &mut RegionUnit) {
+    pub(super) fn finish(
+        &mut self,
+        checker: &mut Checker<'_>,
+        unit: &mut RegionUnit,
+    ) -> Result<()> {
         let mut first_binding = 0;
         let mut first_occurrence = 0;
         for request in self.requests.drain(..) {
@@ -177,11 +181,12 @@ impl Comparisons {
                     &self.occurrences[first_occurrence..occurrence_end],
                 ),
                 true,
-            );
+            )?;
             first_binding = binding_end;
             first_occurrence = occurrence_end;
         }
         self.bindings.clear();
         self.occurrences.clear();
+        Ok(())
     }
 }

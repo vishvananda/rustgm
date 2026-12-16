@@ -124,9 +124,9 @@ impl OpaqueReturns {
         Ok(())
     }
 
-    fn reserve(&mut self, owner: DefId, mut declaration: OpaqueReturn) -> OpaqueId {
+    fn reserve(&mut self, owner: DefId, mut declaration: OpaqueReturn) -> FactResult<OpaqueId> {
         self.has_trait_results |= declaration.trait_result;
-        let index = self.declarations.len() as u32;
+        let index = output_index(self.declarations.len())?;
         let previous = self.owners.insert(
             owner,
             OwnerReturns {
@@ -134,9 +134,9 @@ impl OpaqueReturns {
                 compound_result: None,
             },
         );
-        declaration.previous = previous.map(|owner| NonZeroU32::new(owner.last + 1).unwrap());
+        declaration.previous = previous.and_then(|owner| NonZeroU32::new(owner.last + 1));
         self.declarations.push(declaration);
-        OpaqueId { owner, index }
+        Ok(OpaqueId { owner, index })
     }
 
     pub(in crate::names::types) fn reserve_imported(
@@ -144,13 +144,13 @@ impl OpaqueReturns {
         owner: DefId,
         ordinal: u32,
         source: Site,
-    ) -> OpaqueId {
+    ) -> FactResult<OpaqueId> {
         if let Some(&id) = self
             .imported
             .as_ref()
             .and_then(|entries| entries.get(&(owner, ordinal)))
         {
-            return id;
+            return Ok(id);
         }
         let id = self.reserve(
             owner,
@@ -167,11 +167,11 @@ impl OpaqueReturns {
                 previous: None,
                 region_map: None,
             },
-        );
+        )?;
         self.imported
             .get_or_insert_with(Box::default)
             .insert((owner, ordinal), id);
-        id
+        Ok(id)
     }
 
     pub(in crate::names::types) fn indices(&self, owner: DefId) -> impl Iterator<Item = u32> + '_ {
@@ -476,28 +476,18 @@ impl Checker<'_> {
                         for &bound in types.object_bound_list(bounds) {
                             pending.extend(bound.result().map(|ty| (ty, false)));
                             if let Some(inputs) = bound.inputs() {
-                                pending.extend(
-                                    types.arguments.get(inputs.arguments).iter().filter_map(
-                                        |arg| {
-                                            let Argument::Type(ty) = *arg else {
-                                                return None;
-                                            };
-                                            Some((ty.concrete().unwrap(), false))
-                                        },
-                                    ),
-                                );
+                                for ty in types.arguments.resolved_types(inputs.arguments) {
+                                    pending.push((ty?, false));
+                                }
                             }
                         }
                         continue;
                     }
                     _ => unreachable!(),
                 };
-                pending.extend(types.arguments.get(arguments).iter().filter_map(|arg| {
-                    let Argument::Type(ty) = *arg else {
-                        return None;
-                    };
-                    Some((ty.concrete().unwrap(), false))
-                }));
+                for ty in types.arguments.resolved_types(arguments) {
+                    pending.push((ty?, false));
+                }
             }
         }
         Ok(())
@@ -790,7 +780,7 @@ impl Annotation<'_, '_> {
             .filter(|_| {
                 capture.is_none()
                     && schema.is_none()
-                    && self.frames.last().unwrap().next != 0
+                    && frame.next != 0
                     && self.checker.graph.def(owner).kind != Kind::Alias
                     && self
                         .checker
@@ -798,12 +788,12 @@ impl Annotation<'_, '_> {
                         .edition_at(site.file, self.checker.span(site).start)
                         < crate::edition::Edition::E2024
             })
-            .map(|bounds| self.legacy_opaque_regions(site, bounds));
+            .map(|bounds| Self::legacy_opaque_regions(self.checker, frame, site, bounds));
         let (captured, region_map) =
             self.opaque_captures(owner, parent, capture, implicit.as_deref())?;
-        let mut arguments = self.checker.rigid_arguments(owner);
+        let mut arguments = self.checker.rigid_arguments(owner)?;
         if let Some(parent) = parent {
-            let inherited = self.checker.rigid_arguments(parent);
+            let inherited = self.checker.rigid_arguments(parent)?;
             if let Some(schema) = schema {
                 arguments.extend(inherited);
                 arguments.push(self.checker.typed.definition_type(schema.self_def)?.into());
@@ -835,7 +825,7 @@ impl Annotation<'_, '_> {
                 previous: None,
                 region_map,
             },
-        );
+        )?;
         let opaque = types.opaque_return(
             id,
             regions,
@@ -864,13 +854,16 @@ impl Annotation<'_, '_> {
         Ok((id, opaque))
     }
 
-    pub(super) fn anonymous_input(&self, site: Site) -> Option<TypeId> {
-        let owner = self.projection_owner?;
-        let def = self.checker.bindings.get(&site)?;
+    pub(super) fn anonymous_input(&self, site: Site) -> FactResult<Option<TypeId>> {
+        let (Some(owner), Some(&def)) = (self.projection_owner, self.checker.bindings.get(&site))
+        else {
+            return Ok(None);
+        };
         self.checker
             .generics
-            .is_anonymous(owner, *def)
-            .then(|| self.checker.typed.definitions[def.index()].unwrap())
+            .is_anonymous(owner, def)
+            .then(|| self.checker.typed.definition_type(def))
+            .transpose()
     }
 
     pub(super) fn lower_anonymous_input_bounds(&mut self) -> Result<()> {
@@ -963,56 +956,59 @@ impl Annotation<'_, '_> {
         Ok(capture)
     }
 
-    fn legacy_opaque_regions(&self, site: Site, bounds: Children) -> Vec<bool> {
-        let frame = self.frames.last().unwrap();
+    fn legacy_opaque_regions(
+        checker: &Checker<'_>,
+        frame: &super::Binder,
+        site: Site,
+        bounds: Children,
+    ) -> Vec<bool> {
         let mut used = vec![false; frame.next as usize];
-        let mut pending: Vec<_> = self.checker.children(site, bounds).collect();
+        let mut pending: Vec<_> = checker.children(site, bounds).collect();
         while let Some(site) = pending.pop() {
-            match self.checker.syntax(site) {
-                Syntax::Name if is_lifetime(self.checker, site) => {
-                    if let Some(index) = self
-                        .checker
+            match checker.syntax(site) {
+                Syntax::Name if is_lifetime(checker, site) => {
+                    if let Some(index) = checker
                         .references
                         .get(&site)
                         .and_then(|def| frame.names.get(def))
                         .and_then(|slot| slot.index)
                     {
                         used[index as usize] = true;
-                    } else if self.checker.name(site) == "_"
+                    } else if checker.name(site) == "_"
                         && let Some(Region::Bound { depth: 0, index }) = frame.candidate
                     {
                         used[index as usize] = true;
                     }
                 }
                 Syntax::Path(_, list) | Syntax::Type(_, list) | Syntax::TraitType(_, list) => {
-                    pending.extend(self.checker.children(site, list));
+                    pending.extend(checker.children(site, list));
                 }
                 Syntax::Bound(_, binders, path, _) => {
                     pending.push(site.child(path));
                     pending.extend(
                         binders
                             .into_iter()
-                            .flat_map(|list| self.checker.children(site, list)),
+                            .flat_map(|list| checker.children(site, list)),
                     );
                 }
                 Syntax::Applied(base, arguments, result, _) => {
                     pending.push(site.child(base));
-                    pending.extend(self.checker.children(site, arguments));
+                    pending.extend(checker.children(site, arguments));
                     pending.extend(result.map(|node| site.child(node)));
                 }
                 Syntax::Constraint(member, ty, bounds) => {
                     pending.push(site.child(member));
                     pending.extend(ty.map(|node| site.child(node)));
-                    pending.extend(self.checker.children(site, bounds));
+                    pending.extend(checker.children(site, bounds));
                 }
                 Syntax::Qualified(subject, qualification, member) => {
                     pending.extend([site.child(subject), site.child(member)]);
                     pending.extend(qualification.map(|node| site.child(node)));
                 }
                 Syntax::FunctionType(id) => {
-                    let file = self.checker.graph.modules.file(site.file);
+                    let file = checker.graph.modules.file(site.file);
                     let function = &file.arena.items.function_types[id as usize];
-                    pending.extend(self.checker.children(site, function.parameters));
+                    pending.extend(checker.children(site, function.parameters));
                     pending.extend(function.result.map(|node| site.child(node)));
                 }
                 Syntax::Parameter(_, Some(ty))
@@ -1042,11 +1038,11 @@ impl Annotation<'_, '_> {
                 .collect();
             let map = (captured.len() < slots as usize).then(|| {
                 let mut map = vec![None; slots as usize];
-                for (capture, region) in captured.iter().enumerate() {
+                for (capture, region) in (1..=slots).zip(&captured) {
                     let Region::Bound { index, .. } = *region else {
                         unreachable!()
                     };
-                    map[index as usize] = NonZeroU32::new(capture as u32 + 1);
+                    map[index as usize] = NonZeroU32::new(capture);
                 }
                 map.into_boxed_slice()
             });

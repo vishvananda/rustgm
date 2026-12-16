@@ -1954,7 +1954,7 @@ impl<'a, 'g> Body<'a, 'g> {
             && let Some(initializer) = initializer
             && let Some(work) = &mut self.scratch.local_projections.pending
         {
-            work.record_initializer(projections, initializer);
+            work.record_initializer(projections, initializer)?;
         }
         let annotation_root =
             annotation.and_then(|_| self.scratch.annotation_roots.len().checked_sub(1));

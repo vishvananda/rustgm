@@ -1187,7 +1187,7 @@ impl Conformance {
         self.selected_arguments.clear();
         for ((expected, actual), argument) in expected
             .zip(actual)
-            .zip(checker.rigid_arguments(method.declaration))
+            .zip(checker.rigid_arguments(method.declaration)?)
         {
             let expected = checker.generics.parameters[expected];
             let actual = checker.generics.parameters[actual];

@@ -313,14 +313,12 @@ impl Annotation<'_, '_> {
                 .and_then(|results| results.impl_application(parameter));
             // The forming application identifies impl Self's members. Its
             // predicates are still private to header elaboration.
-            let forming = || {
-                if self.projection_owner == Some(parameter) {
-                    self.checker.active_impl_application(parameter)
-                } else {
-                    None
-                }
+            let goal = if published.is_none() && self.projection_owner == Some(parameter) {
+                self.checker.active_impl_application(parameter)?
+            } else {
+                published
             };
-            if let Some(goal) = published.or_else(forming) {
+            if let Some(goal) = goal {
                 let mut found =
                     self.impl_shorthand(site, parameter, name, goal, published.is_some())?;
                 self.rebase_shorthand(&mut found, nesting);
@@ -629,7 +627,7 @@ impl Annotation<'_, '_> {
         let kind = self.checker.graph.def(parameter).kind;
         if kind == Kind::SelfType
             && let ItemKind::Trait { bounds, .. } = self.checker.item(source).kind
-            && self.checker.trait_environment_is_active(owner)
+            && self.checker.trait_environment_is_active(owner)?
             && !self.checker.typed.traits.supertraits.contains_key(&owner)
         {
             // Resolve written siblings while the trait's own supertraits
@@ -662,7 +660,7 @@ impl Annotation<'_, '_> {
         if kind == Kind::SelfType {
             let parent = parent.unwrap_or(owner);
             if let Some(&goal) = self.checker.typed.traits.identities.get(&parent) {
-                if self.checker.trait_environment_is_active(parent) {
+                if self.checker.trait_environment_is_active(parent)? {
                     self.consider_shorthand(site, name, goal, &mut direct)?;
                     if let Some(supers) = self.checker.typed.traits.supertraits.get(&parent) {
                         seeds.extend(

@@ -268,7 +268,7 @@ pub(in crate::names::types) struct Inventory {
     pub(in crate::names::types) predicates: HashMap<DefId, Vec<(Site, Predicate)>>,
     pub(in crate::names::types) alias_predicates: Option<Box<AliasPredicates>>,
     pub(in crate::names::types) header_inputs: HashMap<DefId, List>,
-    late_members: Option<Box<(usize, HashMap<DefId, u32>)>>,
+    late_members: Option<Box<(usize, HashMap<DefId, usize>)>>,
     legacy_receiver_tails: Option<Box<HashMap<DefId, Box<[ReceiverLayer]>>>>,
 }
 
@@ -282,14 +282,14 @@ impl Inventory {
             .get_or_insert_with(|| Box::new((start, HashMap::default())))
             .as_mut();
         for (index, member) in self.members.iter().enumerate().skip(start) {
-            late.insert(member.def, index as u32);
+            late.insert(member.def, index);
         }
     }
 
     pub(in crate::names::types) fn member(&self, def: DefId) -> Option<Member> {
         let sorted = if let Some((end, late)) = self.late_members.as_deref() {
             if let Some(&slot) = late.get(&def) {
-                return Some(self.members[slot as usize]);
+                return Some(self.members[slot]);
             }
             &self.members[..*end]
         } else {
@@ -624,16 +624,16 @@ impl Checker<'_> {
         let ty = self.trait_self_type(definition, schema.self_def, source, &item)?;
         self.typed.definitions[schema.self_def.index()] = Some(ty);
         self.complete_parameter_declarations(definition)?;
-        self.record_trait_identity(definition, ty, schema.lifetimes);
+        self.record_trait_identity(definition, ty, schema.lifetimes)?;
         Ok(ty)
     }
 }
 
 impl Associated {
-    pub(super) fn collect(checker: &Checker<'_>) -> Self {
+    pub(super) fn collect(checker: &Checker<'_>) -> FactResult<Self> {
         let mut result = Self::default();
         if !checker.for_lowir && !checker.inspect_semantics {
-            return result;
+            return Ok(result);
         }
         for (index, def) in checker.graph.definitions.locals() {
             let Some(site) = def.site else { continue };
@@ -694,7 +694,7 @@ impl Associated {
                 } => (OwnerKind::Inherent, unsafe_),
                 _ => continue,
             };
-            let owner = result.inventory.owners.len() as u32;
+            let owner = crate::source::output_index(result.inventory.owners.len())?;
             result.scopes.insert(def.scope, owner);
             result.inventory.owners.push(Owner {
                 self_def: DefId::new(index),
@@ -702,7 +702,7 @@ impl Associated {
                 unsafe_,
             });
         }
-        result
+        Ok(result)
     }
 
     pub(super) fn owns(&self, scope: ScopeId) -> bool {
@@ -792,7 +792,7 @@ impl Associated {
                     let self_type = checker.typed.definition_type(owner.self_def)?;
                     checker.complete_parameter_declarations(def)?;
                     let lifetimes = checker.typed.traits.schemas[&def].lifetimes;
-                    checker.record_trait_identity(def, self_type, lifetimes);
+                    checker.record_trait_identity(def, self_type, lifetimes)?;
                 }
             }
             drops.prepare_signatures(checker, terms, facts)?

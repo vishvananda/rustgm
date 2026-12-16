@@ -57,26 +57,26 @@ impl LocalProjections {
         checker: &Checker<'_>,
         implementation: Implementation,
         member: DefId,
-    ) -> bool {
+    ) -> Result<bool> {
         let types = &checker.typed.types;
         let subject = implementation.application.subject;
         let Shape::Parameter(parameter, _) = types.get(subject) else {
             // The application of an alias with a completely open Self does
             // not pick a receiver from the set of visible impl headers.
-            return false;
+            return Ok(false);
         };
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let Some(result) = results
             .find_definition(implementation.owner, member)
             .and_then(|def| checker.typed.definitions[def.index()])
         else {
-            return false;
+            return Ok(false);
         };
         // Closed shapes and independent arguments are usable before Self
         // is known. The identity case retains its own result term.
-        result == subject
+        Ok(result == subject
             || !types.has_parameters(result)
-            || !types.generic_inputs(result).contains(&parameter)
+            || !types.generic_inputs(result).contains(&parameter))
     }
 
     pub(super) fn separate_alias_input(
@@ -553,7 +553,7 @@ impl LocalProjections {
                 .map(|region| (region, region)),
         );
         work.captures
-            .sort_unstable_by_key(|&(region, _)| binder_position(region).unwrap());
+            .sort_unstable_by_key(|&(region, _)| binder_position(region));
         work.captures.dedup();
         let application = goal
             .resolve(&mut checker.typed.types, terms)
@@ -596,8 +596,8 @@ impl LocalProjections {
                     && let Some(owner) = owner.checked_sub(depth)
                     && let Ok(slot) = work
                         .captures
-                        .binary_search_by_key(&(owner, index), |&(bound, _)| {
-                            binder_position(bound).unwrap()
+                        .binary_search_by_key(&Some((owner, index)), |&(bound, _)| {
+                            binder_position(bound)
                         })
                 {
                     return work.captures[slot].1;

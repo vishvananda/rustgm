@@ -167,17 +167,20 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(in crate::names::types) fn retain_trait_alias_parameters(&mut self) {
+    pub(in crate::names::types) fn retain_trait_alias_parameters(
+        &mut self,
+    ) -> crate::names::types::FactResult<()> {
         if let Some(aliases) = &self.typed.trait_aliases {
-            self.typed
-                .associated
-                .parameters
-                .extend(aliases.definitions.values().map(|alias| {
-                    let def = alias.self_def;
-                    let ty = self.typed.definitions[def.index()].unwrap();
-                    (def, def, ty.into(), None)
-                }));
+            for alias in aliases.definitions.values() {
+                let def = alias.self_def;
+                let ty = self.typed.definition_type(def)?;
+                self.typed
+                    .associated
+                    .parameters
+                    .push((def, def, ty.into(), None));
+            }
         }
+        Ok(())
     }
 }
 

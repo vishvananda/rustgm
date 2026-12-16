@@ -45,12 +45,12 @@ pub(super) struct CheckedParents {
 }
 
 impl CheckedParents {
-    pub(super) fn new(checker: &Checker<'_>, owner: DefId) -> Self {
-        Self {
-            rigid: checker.rigid_arguments(owner),
+    pub(super) fn new(checker: &Checker<'_>, owner: DefId) -> FactResult<Self> {
+        Ok(Self {
+            rigid: checker.rigid_arguments(owner)?,
             seen: CallableParents::default(),
             parents: Vec::new(),
-        }
+        })
     }
 
     pub(super) fn retain(&mut self, types: &Types, goal: Application, evidence: Evidence) -> bool {

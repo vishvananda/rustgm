@@ -14,7 +14,7 @@ use crate::syntax::items::GenericKind;
 impl Checker<'_> {
     pub(in crate::names::types) fn retain_semantic_parameters(&mut self) -> FactResult<()> {
         use crate::names::Kind;
-        self.retain_trait_alias_parameters();
+        self.retain_trait_alias_parameters()?;
         let mut lifetime_count = HashMap::default();
         let mut lifetime_parameters = Vec::new();
         let owners = self

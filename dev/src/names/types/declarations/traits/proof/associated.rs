@@ -203,7 +203,7 @@ impl TraitProof {
         };
         let open = written != subject;
         if let Some(views) = views.as_deref_mut().filter(|_| open) {
-            views.retain(checker, legacy, subject, regions.declaration_witness_base());
+            views.retain(checker, legacy, subject, regions.declaration_witness_base())?;
         }
         if self
             .check_declaration_application(
@@ -219,7 +219,7 @@ impl TraitProof {
         }
         let goal = application(deref);
         if let Some(views) = views.as_deref_mut().filter(|_| open) {
-            views.retain(checker, deref, subject, regions.declaration_witness_base());
+            views.retain(checker, deref, subject, regions.declaration_witness_base())?;
         }
         let Some(evidence) = self.check_declaration_application(
             (checker, source, terms),
@@ -250,7 +250,7 @@ impl TraitProof {
             {
                 let base = regions.declaration_witness_base();
                 if let Some(views) = views {
-                    views.retain(checker, deref, subject, base);
+                    views.retain(checker, deref, subject, base)?;
                 }
                 // Apply the selected Target under local lifetime witnesses.
                 // Reuse the selected implementation and its type arguments.

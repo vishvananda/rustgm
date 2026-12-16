@@ -459,7 +459,7 @@ impl Checker<'_> {
         let regions: Vec<_> = (parent.next..parent.next + family.next)
             .map(|index| Region::Bound { depth: 0, index })
             .collect();
-        let arguments = self.rigid_arguments(def);
+        let arguments = self.rigid_arguments(def)?;
         let types = &mut self.typed.types;
         let regions = types.region_lists.intern(&regions);
         let arguments = types.arguments.intern(&arguments);
@@ -690,17 +690,18 @@ impl Formation {
         let mut regions = types.region_lists.get(goal.lifetimes).to_vec();
         regions.extend((captures..universals).map(|index| Region::Bound { depth: 0, index }));
         let arguments = types.arguments.get(goal.arguments).to_vec();
-        let expected = checker.rigid_arguments(declaration);
-        let actual = checker.rigid_arguments(definition);
+        let expected = checker.rigid_arguments(declaration)?;
+        let actual = checker.rigid_arguments(definition)?;
         let schema = checker.typed.traits.schemas[&goal.definition];
         for (&expected, &actual) in expected.iter().zip(&actual) {
             if let (Argument::Type(expected), Argument::Type(actual)) = (expected, actual) {
                 let types = &checker.typed.types;
+                let expected = expected.resolved_type()?;
+                let actual = actual.resolved_type()?;
                 if [Capability::Sized, Capability::Copy, Capability::Clone]
                     .iter()
                     .any(|&capability| {
-                        capability.holds(types, expected.concrete().unwrap())
-                            != capability.holds(types, actual.concrete().unwrap())
+                        capability.holds(types, expected) != capability.holds(types, actual)
                     })
                 {
                     return Err(checker.error(site, CONTRACT));

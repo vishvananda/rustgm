@@ -646,10 +646,15 @@ impl LocalProjections {
         Ok(())
     }
 
-    pub(in crate::names::types) fn record_initializer(&mut self, first: usize, site: Site) {
+    pub(in crate::names::types) fn record_initializer(
+        &mut self,
+        first: usize,
+        site: Site,
+    ) -> FactResult<()> {
         for index in first..self.requests.len() {
-            self.use_sites(index).initializer = Some(site);
+            self.use_sites(index)?.initializer = Some(site);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn record_operand(&mut self, result: Term, site: Site) -> bool {
@@ -671,32 +676,48 @@ impl LocalProjections {
         matches!(&request.selected, Some(Selected::Implemented(selected)) if selected.alias_reborrow)
     }
 
-    pub(in crate::names::types) fn record_invocation(&mut self, result: Term, site: Site) {
+    pub(in crate::names::types) fn record_invocation(
+        &mut self,
+        result: Term,
+        site: Site,
+    ) -> FactResult<()> {
         if result.concrete().is_none()
             && let Some(&index) = self
                 .uses
                 .as_ref()
                 .and_then(|uses| uses.results.get(&result))
         {
-            self.use_sites(index as usize)
+            self.use_sites(index as usize)?
                 .invocation
                 .get_or_insert(site);
         }
+        Ok(())
     }
 
-    fn use_sites(&mut self, index: usize) -> &mut UseSites {
+    fn use_sites(&mut self, index: usize) -> FactResult<&mut UseSites> {
         let sites = &mut self.uses.get_or_insert_with(Box::default).sites;
-        let slot = self.requests[index].uses.get_or_insert_with(|| {
+        let request = &mut self.requests[index];
+        let slot = if let Some(slot) = request.uses {
+            slot
+        } else {
+            let slot = NonZeroU32::new(output_index(sites.len() + 1)?)
+                .ok_or(Missing("projection use slot"))?;
             sites.push(UseSites::default());
-            NonZeroU32::new(sites.len() as u32).unwrap()
-        });
-        &mut sites[(slot.get() - 1) as usize]
+            request.uses = Some(slot);
+            slot
+        };
+        Ok(&mut sites[(slot.get() - 1) as usize])
     }
 
-    fn sites(&self, request: &Request) -> UseSites {
-        request.uses.map_or_else(UseSites::default, |slot| {
-            self.uses.as_ref().unwrap().sites[(slot.get() - 1) as usize]
-        })
+    fn sites(&self, request: &Request) -> FactResult<UseSites> {
+        let Some(slot) = request.uses else {
+            return Ok(UseSites::default());
+        };
+        self.uses
+            .as_ref()
+            .and_then(|uses| uses.sites.get((slot.get() - 1) as usize))
+            .copied()
+            .ok_or(Missing("projection use sites"))
     }
 
     pub(super) fn retain_alias_application(&mut self, source: Site, result: Term) {
@@ -2096,8 +2117,8 @@ impl LocalProjections {
         else {
             return Ok(None);
         };
-        if open_alias_member
-            .is_some_and(|member| !Self::preview_open_alias(checker, implementation, member))
+        if let Some(member) = open_alias_member
+            && !Self::preview_open_alias(checker, implementation, member)?
         {
             return Ok(None);
         }
@@ -2534,7 +2555,7 @@ impl LocalProjections {
         };
         let result =
             Self::separate_alias_input(terms, request.scope, &request.goal, &mut selected, result);
-        let sites = self.sites(request);
+        let sites = self.sites(request)?;
         if let Err(failure) = terms.relate(
             &checker.typed.types,
             result,
@@ -2693,7 +2714,7 @@ impl LocalProjections {
                     // The body can trace these terms back to a suspended child.
                     *stalled = Some((first.site, first.goal.clone(), first.result));
                 }
-                let sites = self.sites(first);
+                let sites = self.sites(first)?;
                 return Err(match (ready, first.selected.is_some()) {
                     (true, true) if checker.graph.def(first.goal.definition).site.is_some() => {
                         sites.unresolved(checker, first.site, UNSATISFIED)
@@ -2737,7 +2758,7 @@ impl LocalProjections {
             retry
         };
         if let Some(comparisons) = &mut self.annotation_comparisons {
-            comparisons.finish(checker, regions);
+            comparisons.finish(checker, regions)?;
         }
         self.check_callable_families(checker, terms, &mut completed)?;
         Ok(completed)
@@ -2752,7 +2773,7 @@ impl LocalProjections {
         regions: &mut RegionUnit,
         closure_source: &dyn Fn(ClosureId) -> Option<Site>,
     ) -> Result<Option<ProjectionProof>> {
-        let sites = self.sites(request);
+        let sites = self.sites(request)?;
         if matches!(request.selected, Some(Selected::PendingBuiltin)) {
             let Some(application) = request
                 .goal

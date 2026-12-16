@@ -130,10 +130,9 @@ impl Work {
         // body's values. The chosen impl still opens independent witnesses.
         let first_alias = body.first_alias.unwrap_or(unit.next);
         if body.first_alias.is_some() {
-            self.aliases.extend(
-                (0..body.universals)
-                    .map(|offset| Region::Pending(first_alias.checked_add(offset).unwrap())),
-            );
+            for offset in 0..body.universals {
+                self.aliases.push(Region::pending_at(first_alias, offset)?);
+            }
         } else {
             for index in 0..body.universals {
                 let alias = unit.fresh(&mut self.facts, root, RegionOrigin::Inference);

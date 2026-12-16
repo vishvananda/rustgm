@@ -4,18 +4,24 @@ impl Body<'_, '_> {
     pub(in crate::names::types::body) fn callable_alias_initializer(
         &mut self,
         expected: Term,
-    ) -> Option<Site> {
+    ) -> Result<Option<Site>> {
         let (expected, Some(Shape::Function { parameters, .. })) = self.shape(expected) else {
-            return None;
+            return Ok(None);
         };
-        let work = self.scratch.local_projections.pending.as_deref()?;
+        let Some(work) = self.scratch.local_projections.pending.as_deref() else {
+            return Ok(None);
+        };
         let types = &self.checker.typed.types;
         let terms = &mut self.scratch.terms;
-        (0..terms.list_len(types, expected, parameters)).find_map(|index| {
+        for index in 0..terms.list_len(types, expected, parameters) {
             let input = terms.list_child(types, expected, parameters, index);
-            let (index, _) = work.inferred_callable_alias_input(terms, input)?;
-            work.alias_initializer(index)
-        })
+            if let Some((index, _)) = work.inferred_callable_alias_input(terms, input)
+                && let Some(site) = work.alias_initializer(index)?
+            {
+                return Ok(Some(site));
+            }
+        }
+        Ok(None)
     }
 
     pub(in crate::names::types::body) fn open_callable_alias_inputs(

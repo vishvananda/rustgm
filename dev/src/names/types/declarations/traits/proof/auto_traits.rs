@@ -32,7 +32,7 @@ impl AutoTrait {
         if let Some(marker) = graph.auto_marker(definition) {
             Self::builtin(marker)
         } else {
-            let index = definition.index() as u32;
+            let index = definition.ordinal();
             assert!(
                 index < Self::BUILTIN,
                 "auto trait definition arena exhausted"
@@ -71,17 +71,15 @@ impl AutoTrait {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum AutoTraitHead {
     Shape(Head),
-    Tuple(u32),
-    Function(u32),
+    Tuple(usize),
+    Function(usize),
 }
 
 impl AutoTraitHead {
     fn of(types: &Types, ty: TypeId) -> Self {
         match types.get(ty) {
-            Shape::Tuple(fields) => Self::Tuple(types.lists.get(fields).len() as u32),
-            Shape::Function { parameters, .. } => {
-                Self::Function(types.lists.get(parameters).len() as u32)
-            }
+            Shape::Tuple(fields) => Self::Tuple(types.lists.get(fields).len()),
+            Shape::Function { parameters, .. } => Self::Function(types.lists.get(parameters).len()),
             // A range has an exact scalar base and domain. An explicit
             // impl for a generic non-null pointer pattern cannot suppress
             // structural proof for unrelated scalar ranges.

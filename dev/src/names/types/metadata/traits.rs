@@ -499,7 +499,8 @@ impl<'g> Checker<'g> {
         if lifetimes != 0 {
             self.typed.contracts.arities.insert(def, lifetimes);
         }
-        self.record_trait_identity(def, subject, lifetimes);
+        self.record_trait_identity(def, subject, lifetimes)
+            .map_err(|missing| missing.0)?;
         let parents = self.read_supertraits(def, subject, input)?;
         self.record_supertraits(def, subject, parents)
             .map_err(|missing| missing.0)?;

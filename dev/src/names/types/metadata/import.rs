@@ -239,7 +239,9 @@ impl<'a> ImportWork<'a> {
                             self.pending.push(def);
                         }
                         let returns = opaques.get_or_insert_with(Box::default);
-                        let id = returns.reserve_imported(def, ordinal, source);
+                        let id = returns
+                            .reserve_imported(def, ordinal, source)
+                            .map_err(|missing| missing.0)?;
                         return Ok((def, id.index));
                     }
                     TypeReference::TypeParameter

@@ -642,8 +642,8 @@ impl Checker<'_> {
         definition: DefId,
         subject: TypeId,
         binders: u32,
-    ) {
-        let args = self.rigid_arguments(definition);
+    ) -> FactResult<()> {
+        let args = self.rigid_arguments(definition)?;
         let lifetimes: Vec<_> = (0..binders)
             .map(|index| Region::Bound { depth: 0, index })
             .collect();
@@ -657,6 +657,7 @@ impl Checker<'_> {
                 arguments: types.arguments.intern(&args),
             },
         );
+        Ok(())
     }
 
     pub(super) fn trait_supertraits(
@@ -1362,7 +1363,7 @@ impl Checker<'_> {
         }
         let mut proof = regions::Proof::default();
         let mut checker = HeaderChecks::default();
-        let mut coherence = CoherenceCandidates::new(&self.typed.traits, self.graph);
+        let mut coherence = CoherenceCandidates::new(&self.typed.traits, self.graph)?;
         let specialization_checked =
             self.graph.has_source_sysroot() && self.specialization_enabled();
         let mut trait_proof = TraitProof::default();
@@ -1807,7 +1808,8 @@ impl Checker<'_> {
             && binders == 0
             && !supers.is_empty()
             && !goal.has_regions(&work.checker.typed.types))
-        .then(|| dispatch::CheckedParents::new(work.checker, implementation.owner));
+        .then(|| dispatch::CheckedParents::new(work.checker, implementation.owner))
+        .transpose()?;
         for (_, supertrait) in supers {
             let required = work.application(supertrait)?;
             let required = aliases.application(&mut work.checker.typed.types, required);
@@ -2154,7 +2156,7 @@ struct CoherenceCandidates {
 }
 
 impl CoherenceCandidates {
-    fn new(traits: &TraitTable, graph: &crate::names::Graph) -> Self {
+    fn new(traits: &TraitTable, graph: &crate::names::Graph) -> Result<Self> {
         let mut wildcard_peers = HashMap::<DefId, Vec<u32>>::default();
         for (index, implementation) in traits.implementations.iter().enumerate() {
             let definition = implementation.application.definition;
@@ -2170,14 +2172,14 @@ impl CoherenceCandidates {
                 wildcard_peers
                     .entry(definition)
                     .or_default()
-                    .push(index as u32);
+                    .push(crate::source::output_index(index)?);
             }
         }
-        Self {
+        Ok(Self {
             wildcard_peers,
             arguments: selection::ArgumentCandidates::default(),
             rigid_arguments: selection::RigidArguments::default(),
-        }
+        })
     }
 
     fn matching(

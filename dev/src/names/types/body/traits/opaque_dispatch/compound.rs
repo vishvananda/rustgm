@@ -195,8 +195,9 @@ impl Body<'_, '_> {
             .unwrap_or_default();
         work.rigid_arguments.clear();
         if inferred {
-            work.rigid_arguments
-                .extend(self.checker.rigid_argument_iter(method));
+            for argument in self.checker.rigid_argument_iter(method) {
+                work.rigid_arguments.push(argument?);
+            }
         }
         let first = work.leaves.len();
         let selected =

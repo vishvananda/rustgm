@@ -501,23 +501,20 @@ impl AssociatedResults {
                         })
                     {
                         return Err(checker.error(
-                            checker.graph.def(member).site.unwrap(),
+                            checker.graph.def(member).source_site()?,
                             "cannot specialize a final associated type",
                         ));
                     }
                 }
                 return Ok(());
             }
-            if checker.graph.def(owner).site.is_none() {
+            let Some(site) = checker.graph.def(owner).site else {
                 return Ok(());
-            }
+            };
             if results.members.get(&owner).map(Vec::len) == required.get(&definition).copied() {
                 Ok(())
             } else {
-                Err(checker.error(
-                    checker.graph.def(owner).site.unwrap(),
-                    "implementation is missing a required associated type",
-                ))
+                Err(checker.error(site, "implementation is missing a required associated type"))
             }
         };
         for &(owner, application, _) in &checker.typed.traits.headers {
@@ -1689,10 +1686,10 @@ impl ResultFormation {
                     first
                 });
             self.equation_lifetimes.clear();
-            self.equation_lifetimes.extend(
-                (0..written.regions)
-                    .map(|index| Region::Pending(first.checked_add(index).unwrap())),
-            );
+            for slot in 0..written.regions {
+                self.equation_lifetimes
+                    .push(Region::pending_at(first, slot)?);
+            }
             let start = proof.requirement_count();
             if matches!(written.predicate, Predicate::Trait(..)) {
                 if !solver.prove_opened_quantified_requirement(

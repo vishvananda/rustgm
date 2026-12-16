@@ -3,9 +3,9 @@ use super::{
     ASSOCIATED_LIFETIME, Annotation, Application, Argument, Assumptions, CallableParents, Checker,
     DefId, DeferredProjection, EquationOrigin, Evidence, FileId, Goal, GoalOrigin, HashMap,
     HashSet, ItemKind, List, MISSING_IMPLEMENTATION, MISSING_VALIDATED_IMPLEMENTATION, Missing,
-    NodeId, NominalApplications, NonZeroU32, Predicate, ProjectionRequirement, ProofWork, Region,
-    RegionUnit, Relation, Result, Selection, Shape, Site, Syntax, Term, Terms, TraitProof,
-    TypeEnvironment, TypeId, regions,
+    NodeId, NominalApplications, Predicate, ProjectionRequirement, ProofWork, Region, RegionUnit,
+    Relation, Result, Selection, Shape, Site, Syntax, Term, Terms, TraitProof, TypeEnvironment,
+    TypeId, regions,
 };
 use crate::names::Kind;
 use crate::names::types::FactResult;
@@ -2082,19 +2082,16 @@ impl Checker<'_> {
         // before applying the call's independent lifetime substitutions.
         let types = &mut crate_data.types;
         let Shape::Function {
-            parameters, result, ..
+            binders,
+            parameters,
+            result,
+            ..
         } = types.get(signature)
         else {
             unreachable!()
         };
         substitute.reset();
-        let alias = |region, depth| match region {
-            Region::Bound {
-                depth: owner,
-                index,
-            } if owner == depth => Region::Pending(NonZeroU32::new(index + 1).unwrap()),
-            _ => region,
-        };
+        let alias = |region: Region, depth| region.signature_alias(depth, binders);
         for index in 0..types.lists.get(parameters).len() {
             let parameter = types.lists.get(parameters)[index];
             if types.contains_projection(parameter) {

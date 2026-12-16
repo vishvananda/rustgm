@@ -248,16 +248,16 @@ impl ReceiverCandidateViews {
         definition: DefId,
         subject: TypeId,
         base: NonZeroU32,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut checker.typed;
         let Shape::Aggregate(head, ..) = typed.types.get(subject) else {
-            return;
+            return Ok(());
         };
         let headers = typed
             .traits
             .candidates_for((definition, selection::Head::Nominal(head)), false);
         if headers.len() < 2 || !self.retained.insert((definition, head, base)) {
-            return;
+            return Ok(());
         }
         // Inspection keeps the written candidate headers in the local
         // witness scope. Selection still proves the original application.
@@ -268,10 +268,9 @@ impl ReceiverCandidateViews {
             }
             self.substitute.reset();
             self.lifetimes.clear();
-            self.lifetimes.extend(
-                (0..implementation.universals)
-                    .map(|slot| Region::Pending(base.checked_add(slot).unwrap())),
-            );
+            for slot in 0..implementation.universals {
+                self.lifetimes.push(Region::pending_at(base, slot)?);
+            }
             self.substitute.apply(
                 &mut typed.types,
                 implementation.application.subject,
@@ -283,6 +282,7 @@ impl ReceiverCandidateViews {
                 },
             );
         }
+        Ok(())
     }
 }
 

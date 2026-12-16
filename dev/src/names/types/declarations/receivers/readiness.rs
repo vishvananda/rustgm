@@ -150,9 +150,9 @@ impl Readiness {
 
     // Most crates finish headers in order. Build the pending index only
     // when a projection or constant asks for one before that pass finishes.
-    fn index(&mut self, checker: &Checker<'_>) {
+    fn index(&mut self, checker: &Checker<'_>) -> FactResult<()> {
         if self.pending.is_some() {
-            return;
+            return Ok(());
         }
         let mut index = HashMap::default();
         for entry in &mut self.owners {
@@ -164,14 +164,14 @@ impl Readiness {
             {
                 continue;
             }
-            let source = checker.graph.def(owner.self_def).site.unwrap();
+            let source = checker.graph.def(owner.self_def).source_site()?;
             let ItemKind::Impl { target, .. } = checker.item(source).kind else {
                 unreachable!();
             };
-            let head = checker.typed.definitions[owner.self_def.index()].map_or_else(
-                || written_head(checker, source.child(target)),
-                |subject| Head::of(&checker.typed.types, subject),
-            );
+            let head = match checker.typed.definitions[owner.self_def.index()] {
+                Some(subject) => Head::of(&checker.typed.types, subject),
+                None => written_head(checker, source.child(target))?,
+            };
             entry.head = head;
             entry.target = checker.typed.definitions[owner.self_def.index()]
                 .and_then(|ty| closed_shape(&checker.typed.types, ty));
@@ -188,6 +188,7 @@ impl Readiness {
             }
         }
         self.pending = Some(index);
+        Ok(())
     }
 
     fn insert_pending(index: &mut HashMap<Bucket, Pending>, key: Bucket, owner: DefId) {
@@ -288,10 +289,10 @@ impl Readiness {
         entry.application = application;
     }
 
-    fn owner_index(&self, owner: DefId) -> usize {
+    fn owner_index(&self, owner: DefId) -> FactResult<usize> {
         self.owners
             .binary_search_by_key(&owner, |entry| entry.owner.self_def)
-            .unwrap()
+            .map_err(|_| Missing("implementation header owner"))
     }
 
     fn next_candidate(&self, buckets: &[Option<Bucket>], after: Option<DefId>) -> Option<DefId> {
@@ -402,14 +403,14 @@ fn trait_argument_buckets(
     ]
 }
 
-fn written_head(checker: &Checker<'_>, mut source: Site) -> Head {
+fn written_head(checker: &Checker<'_>, mut source: Site) -> FactResult<Head> {
     loop {
         match checker.syntax(source) {
             Syntax::Group(child)
             | Syntax::Attributed(_, _, child)
             | Syntax::Expansion(_, Some(child)) => source = source.child(child),
             Syntax::Type(flavor, _) => {
-                return match flavor {
+                return Ok(match flavor {
                     TypeFlavor::Tuple => Head::Tuple,
                     TypeFlavor::Slice => Head::Slice,
                     TypeFlavor::Array => Head::Array,
@@ -418,22 +419,21 @@ fn written_head(checker: &Checker<'_>, mut source: Site) -> Head {
                     TypeFlavor::PointerConst => Head::Pointer(false),
                     TypeFlavor::PointerMut => Head::Pointer(true),
                     TypeFlavor::Pattern => Head::Pattern,
-                };
+                });
             }
-            Syntax::FunctionType(_) => return Head::Callable,
-            Syntax::NeverType => return Head::Exact(NEVER),
+            Syntax::FunctionType(_) => return Ok(Head::Callable),
+            Syntax::NeverType => return Ok(Head::Exact(NEVER)),
             Syntax::Name | Syntax::Path(..) => {
-                return checker
-                    .resolved_type(source)
-                    .map_or(Head::Parameter, |def| match checker.graph.def(def).kind {
-                        Kind::Struct | Kind::Enum => Head::Nominal(def),
-                        Kind::Primitive => {
-                            Head::Exact(checker.typed.definitions[def.index()].unwrap())
-                        }
-                        _ => Head::Parameter,
-                    });
+                let Some(def) = checker.resolved_type(source) else {
+                    return Ok(Head::Parameter);
+                };
+                return Ok(match checker.graph.def(def).kind {
+                    Kind::Struct | Kind::Enum => Head::Nominal(def),
+                    Kind::Primitive => Head::Exact(checker.typed.definition_type(def)?),
+                    _ => Head::Parameter,
+                });
             }
-            _ => return Head::Parameter,
+            _ => return Ok(Head::Parameter),
         }
     }
 }
@@ -682,12 +682,16 @@ impl Checker<'_> {
     pub(in crate::names::types::declarations) fn active_impl_application(
         &self,
         owner: DefId,
-    ) -> Option<Application> {
-        let readiness = self.header_readiness.as_ref()?;
-        match readiness.owners[readiness.owner_index(owner)].state {
-            State::PredicatesActive(application) => application,
-            _ => None,
-        }
+    ) -> FactResult<Option<Application>> {
+        let Some(readiness) = &self.header_readiness else {
+            return Ok(None);
+        };
+        Ok(
+            match readiness.owners[readiness.owner_index(owner)?].state {
+                State::PredicatesActive(application) => application,
+                _ => None,
+            },
+        )
     }
 
     pub(in crate::names::types::declarations) fn check_impl_alias_readiness(
@@ -707,7 +711,7 @@ impl Checker<'_> {
         else {
             return Ok(());
         };
-        let entry = &readiness.owners[readiness.owner_index(owner)];
+        let entry = &readiness.owners[readiness.owner_index(owner)?];
         // Resolving `Self::Item` lexically within an impl does not bypass
         // the dependency on the trait application that identifies the item.
         if matches!(entry.state, State::TargetActive | State::ApplicationActive) {
@@ -951,7 +955,7 @@ impl Checker<'_> {
         let Some(mut work) = self.header_readiness.take() else {
             return Ok(());
         };
-        work.index(self);
+        work.index(self)?;
         work.index_heads(self, HeadIndex::All)?;
         self.header_readiness = Some(work);
         let head = Head::of(&self.typed.types, goal.subject);
@@ -973,7 +977,7 @@ impl Checker<'_> {
                 .header_readiness
                 .as_ref()
                 .ok_or(Missing("header readiness state"))?
-                .owner_index(owner);
+                .owner_index(owner)?;
             self.require_impl_target(index, &mut Terms::default(), &mut Vec::new())?;
             if let Some(target) = self.typed.definitions[owner.index()]
                 && !matches!(self.typed.types.get(target), Shape::Projection(..))
@@ -1063,7 +1067,7 @@ impl Checker<'_> {
         let Some(mut readiness) = self.header_readiness.take() else {
             return Ok(());
         };
-        readiness.index(self);
+        readiness.index(self)?;
         let readiness = self.header_readiness.insert(readiness);
         if !readiness.prepared_inherent_targets.insert((nominal, name)) {
             return Ok(());
@@ -1106,7 +1110,7 @@ impl Checker<'_> {
                 .header_readiness
                 .as_ref()
                 .ok_or(Missing("header readiness state"))?
-                .owner_index(owner);
+                .owner_index(owner)?;
             self.require_impl_target(index, &mut terms, &mut facts)?;
         }
         Ok(())
@@ -1123,7 +1127,7 @@ impl Checker<'_> {
         let Some(mut work) = self.header_readiness.take() else {
             return Ok(());
         };
-        work.index(self);
+        work.index(self)?;
         match buckets.first().copied().flatten() {
             Some(Bucket::TraitByHeadArguments(_, _, _, true)) => {
                 work.index_heads(self, HeadIndex::OpenSubjectArguments)?;
@@ -1176,7 +1180,7 @@ impl Checker<'_> {
                 .header_readiness
                 .as_ref()
                 .ok_or(Missing("header readiness state"))?
-                .owner_index(owner);
+                .owner_index(owner)?;
             self.require_impl_application(index)?;
             let state = &self
                 .header_readiness
@@ -1273,7 +1277,7 @@ impl Checker<'_> {
                 .header_readiness
                 .as_ref()
                 .ok_or(Missing("header readiness state"))?
-                .owner_index(schema.self_def);
+                .owner_index(schema.self_def)?;
             self.require_impl_predicates(index)?;
         }
         Ok(())
@@ -1282,15 +1286,15 @@ impl Checker<'_> {
     pub(in crate::names::types::declarations) fn trait_environment_is_active(
         &self,
         definition: DefId,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let Some(readiness) = &self.header_readiness else {
-            return false;
+            return Ok(false);
         };
         let self_def = self.typed.traits.schemas[&definition].self_def;
-        matches!(
-            readiness.owners[readiness.owner_index(self_def)].state,
+        Ok(matches!(
+            readiness.owners[readiness.owner_index(self_def)?].state,
             State::PredicatesActive(_)
-        )
+        ))
     }
 
     pub(in crate::names::types::declarations) fn note_header_type_publication(&mut self) {

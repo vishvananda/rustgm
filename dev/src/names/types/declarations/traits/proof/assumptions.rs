@@ -872,9 +872,9 @@ impl Assumptions {
                 premises.insert(&typed.types, clause);
                 if checker.for_lowir
                     && let Predicate::Trait(application) = clause.predicate
+                    && let Some(headers) = checker.graph.call_traits.as_deref()
                     && let Some(kind) = checker.graph.call_trait(application.definition)
                 {
-                    let headers = checker.graph.call_traits.as_deref().unwrap();
                     for &definition in &headers.definitions[kind as usize + 1..] {
                         let predicate = Predicate::Trait(Application {
                             definition,
@@ -1232,7 +1232,7 @@ impl Assumptions {
         env.application_with_arguments(parent, |env, argument| {
             if let Argument::Type(ty) = argument
                 && let Shape::Projection(member, subject, List::EMPTY, List::EMPTY) =
-                    env.checker.typed.types.get(ty.concrete().unwrap())
+                    env.checker.typed.types.get(ty.resolved_type()?)
             {
                 let receiver = env.ty(subject)?;
                 if let Some(&Some(result)) = equations.get(&(member, receiver)) {

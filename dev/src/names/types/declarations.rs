@@ -224,7 +224,7 @@ impl Checker<'_> {
         constructors: &mut Vec<(DefId, TypeId, u32)>,
     ) -> Result<destruction::DropImpls> {
         let drop_impls = destruction::DropImpls::collect(self)?;
-        let mut associated = receivers::Associated::collect(self);
+        let mut associated = receivers::Associated::collect(self)?;
         self.for_regions |= !drop_impls.is_empty();
         if let Some(base) = self.graph.primitive_base {
             for (offset, primitive) in Primitive::ALL.into_iter().enumerate() {
@@ -1008,11 +1008,8 @@ impl Checker<'_> {
                 || self.typed.traits.method_traits.contains_key(&def)
                     && types.lists.get(fields).iter().any(|&ty| self.borrowed_family_projection(ty)));
         let mut arguments = vec![None; binders as usize];
-        for (index, param) in contract.early.iter().enumerate() {
-            arguments[param.index as usize] = Some(Region::Bound {
-                depth: 1,
-                index: index as u32,
-            });
+        for (index, param) in (0_u32..).zip(&contract.early) {
+            arguments[param.index as usize] = Some(Region::Bound { depth: 1, index });
         }
         let mut late = 0;
         let arguments: Vec<_> = arguments
@@ -2519,7 +2516,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             {
                 ty.into()
             }
-            Syntax::TraitType(true, _) if let Some(ty) = self.anonymous_input(site) => ty.into(),
+            Syntax::TraitType(true, _) if let Some(ty) = self.anonymous_input(site)? => ty.into(),
             Syntax::FunctionType(id) => {
                 let signature = &self
                     .checker

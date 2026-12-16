@@ -2,9 +2,10 @@ use super::super::generics::rebase_callable_goal;
 use super::super::results::sibling_result_equation;
 use super::proof::Elaboration;
 use super::{
-    Application, Argument, Assumptions, Checker, DefId, HashMap, HashSet, List, NameId,
-    NominalApplications, Predicate, Result, Shape, Site, TypeEnvironment, TypeId, regions, results,
+    Application, Assumptions, Checker, DefId, HashMap, HashSet, List, NameId, NominalApplications,
+    Predicate, Result, Shape, Site, TypeEnvironment, TypeId, regions, results,
 };
+use std::collections::hash_map::Entry;
 
 type ResultContractContext<'a> = (
     Option<(Site, &'a mut Elaboration)>,
@@ -228,8 +229,7 @@ impl HeaderResultInputs {
             }
             let name = checker.graph.def(member).name;
             let key = (definition, name);
-            let std::collections::hash_map::Entry::Vacant(slot) = self.member_slots.entry(key)
-            else {
+            let Entry::Vacant(slot) = self.member_slots.entry(key) else {
                 continue;
             };
             slot.insert(self.members.len());
@@ -321,38 +321,39 @@ impl RecursiveResultHeaders {
             return Ok(());
         }
         let cache = cache.get_or_insert_with(Self::default);
-        let range = cache.members.entry(member).or_insert_with(|| {
-            let start = cache.operands.len();
-            cache.seen.clear();
-            let results = recursive.checker.typed.traits.results.as_ref().unwrap();
-            let types = &recursive.checker.typed.types;
-            let mut record = |ty| {
-                if cache.seen.insert(ty) {
-                    cache.operands.push(ty);
-                }
-            };
-            for &(site, predicate) in results.where_contract(member) {
-                if recursive.checker.has_erased_binder(site) {
-                    continue;
-                }
-                match predicate {
-                    Predicate::ProjectionEq(left, right) => {
-                        record(left);
-                        record(right);
+        let range = match cache.members.entry(member) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let start = cache.operands.len();
+                cache.seen.clear();
+                let results = recursive.checker.typed.traits.results()?;
+                let types = &recursive.checker.typed.types;
+                let mut record = |ty| {
+                    if cache.seen.insert(ty) {
+                        cache.operands.push(ty);
                     }
-                    Predicate::Trait(application) => {
-                        record(application.subject);
-                        for &argument in types.arguments.get(application.arguments) {
-                            if let Argument::Type(ty) = argument {
-                                record(ty.concrete().unwrap());
+                };
+                for &(site, predicate) in results.where_contract(member) {
+                    if recursive.checker.has_erased_binder(site) {
+                        continue;
+                    }
+                    match predicate {
+                        Predicate::ProjectionEq(left, right) => {
+                            record(left);
+                            record(right);
+                        }
+                        Predicate::Trait(application) => {
+                            record(application.subject);
+                            for ty in types.arguments.resolved_types(application.arguments) {
+                                record(ty?);
                             }
                         }
+                        _ => {}
                     }
-                    _ => {}
                 }
+                entry.insert(start..cache.operands.len())
             }
-            start..cache.operands.len()
-        });
+        };
         // Retain only the types formed in this child scope. The normal result
         // worklist proves each application with its complete arguments.
         for &ty in &cache.operands[range.clone()] {

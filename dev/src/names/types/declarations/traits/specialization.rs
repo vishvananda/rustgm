@@ -137,7 +137,7 @@ impl Checker<'_> {
         let Some(mode) = self.specialization_mode() else {
             return Ok(());
         };
-        let mut candidates = CoherenceCandidates::new(&self.typed.traits, self.graph);
+        let mut candidates = CoherenceCandidates::new(&self.typed.traits, self.graph)?;
         let mut headers = HeaderChecks::default();
         let minimal = self.graph.requests_feature("min_specialization");
         for index in 0..self.typed.traits.implementations.len() {

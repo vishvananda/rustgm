@@ -203,8 +203,14 @@ impl Checker<'_> {
             .get(2)
             .and_then(|p| self.typed.definitions[p.def.index()]);
         if matches!(operation, Op::Autodiff | Op::Offload | Op::ReturnAddress) {
-            let parameter_type =
-                |index: usize| self.typed.definitions[formals[index].def.index()].unwrap();
+            let parameter_type = |index: usize| {
+                let formal = formals
+                    .get(index)
+                    .ok_or("missing target intrinsic parameter")?;
+                self.typed
+                    .definition_type(formal.def)
+                    .map_err(|missing| missing.0)
+            };
             let u32_ty = Primitive::Integer(IntType::U32).ty();
             let dimensions = |ty| {
                 matches!(types.get(ty), Shape::Array(element, length)
@@ -214,15 +220,15 @@ impl Checker<'_> {
                 (Op::Autodiff, [target, derivative, arguments]) => {
                     [*target, *derivative, *arguments, result]
                         == [
-                            parameter_type(0),
-                            parameter_type(1),
-                            parameter_type(2),
-                            parameter_type(3),
+                            parameter_type(0)?,
+                            parameter_type(1)?,
+                            parameter_type(2)?,
+                            parameter_type(3)?,
                         ]
                 }
                 (Op::Offload, [kernel, workgroups, threads, cache, arguments]) => {
                     [*kernel, *arguments, result]
-                        == [parameter_type(0), parameter_type(1), parameter_type(2)]
+                        == [parameter_type(0)?, parameter_type(1)?, parameter_type(2)?]
                         && dimensions(*workgroups)
                         && dimensions(*threads)
                         && *cache == u32_ty
@@ -558,8 +564,8 @@ impl Checker<'_> {
             && nominal
                 .variants
                 .clone()
-                .zip([-1i8, 0, 1])
-                .all(|(variant, tag)| aggregates.discriminant(variant) as i8 == tag)
+                .zip([u8::MAX, 0, 1])
+                .all(|(variant, tag)| aggregates.discriminant(variant).to_le_bytes()[0] == tag)
         {
             Ok(())
         } else {

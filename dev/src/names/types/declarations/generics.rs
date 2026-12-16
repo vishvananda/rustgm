@@ -71,16 +71,16 @@ impl ConstArgument {
         )
     }
 
-    const INFERENCE_BIT: usize = 1 << 31;
+    const INFERENCE_BIT: u32 = 1 << 31;
 
     pub(in crate::names::types) fn inference_parameter(index: u32) -> DefId {
-        DefId::new(Self::INFERENCE_BIT | index as usize)
+        DefId::new((Self::INFERENCE_BIT | index) as usize)
     }
 
     pub(in crate::names::types) fn from_array_parameter(parameter: DefId) -> Self {
-        let index = parameter.index();
+        let index = parameter.ordinal();
         if index & Self::INFERENCE_BIT != 0 {
-            Self::Infer((index & !Self::INFERENCE_BIT) as u32)
+            Self::Infer(index & !Self::INFERENCE_BIT)
         } else {
             Self::Parameter(parameter)
         }
@@ -976,21 +976,19 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(in crate::names::types) fn rigid_arguments(&self, def: DefId) -> Vec<Argument> {
+    pub(in crate::names::types) fn rigid_arguments(&self, def: DefId) -> FactResult<Vec<Argument>> {
         self.rigid_argument_iter(def).collect()
     }
 
     pub(in crate::names::types) fn rigid_argument_iter(
         &self,
         def: DefId,
-    ) -> impl ExactSizeIterator<Item = Argument> + '_ {
+    ) -> impl ExactSizeIterator<Item = FactResult<Argument>> + '_ {
         self.generics.parameters[self.generics.range(def)]
             .iter()
             .map(|parameter| match parameter.kind {
-                GenericKind::Type => self.typed.definitions[parameter.def.index()]
-                    .unwrap()
-                    .into(),
-                GenericKind::Const => Argument::Const(ConstArgument::Parameter(parameter.def)),
+                GenericKind::Type => self.typed.definition_type(parameter.def).map(Into::into),
+                GenericKind::Const => Ok(Argument::Const(ConstArgument::Parameter(parameter.def))),
                 GenericKind::Lifetime => unreachable!(),
             })
     }

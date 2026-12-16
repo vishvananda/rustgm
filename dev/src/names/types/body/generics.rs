@@ -333,8 +333,8 @@ impl Body<'_, '_> {
         if self.checker.inspect_traits
             && !captures_caller
             && !explicit.is_empty()
-            && let Some(initializer) =
-                expected.and_then(|expected| self.callable_alias_initializer(expected))
+            && let Some(expected) = expected
+            && let Some(initializer) = self.callable_alias_initializer(expected)?
             && arguments.iter().take(explicit.len()).any(|argument| {
                 matches!(*argument, Argument::Type(term) if term.concrete().is_some_and(|ty|
                     has_caller_region(&self.checker.typed, &mut self.scratch.region_types, ty)))

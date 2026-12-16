@@ -117,7 +117,7 @@ impl TraitProof {
         }
         let result = (|| {
             let mut arguments = fresh_arguments(checker, terms, owner);
-            let mut target = checker.typed.definitions[owner.index()].unwrap();
+            let mut target = checker.typed.definition_type(owner)?;
             let mut lifetimes = Vec::new();
             if scope.is_some() {
                 let arity = checker

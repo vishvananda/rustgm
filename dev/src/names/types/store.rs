@@ -122,6 +122,13 @@ impl Region {
         }
     }
 
+    pub(super) fn pending_at(first: NonZeroU32, offset: u32) -> Result<Self, Missing> {
+        first
+            .checked_add(offset)
+            .map(Self::Pending)
+            .ok_or(Missing("representable inference slot"))
+    }
+
     // Inference slots start at one. Both ranges exclude zero by construction.
     pub(super) fn first_pending(count: u32) -> impl Iterator<Item = Self> + Clone {
         (1..=count).filter_map(NonZeroU32::new).map(Self::Pending)
@@ -470,6 +477,16 @@ impl TypeArguments {
 
     pub(super) fn get(&self, id: List) -> &[Argument] {
         self.ordinary.get(self.trait_arguments(id))
+    }
+
+    pub(super) fn resolved_types(
+        &self,
+        id: List,
+    ) -> impl DoubleEndedIterator<Item = Result<TypeId, Missing>> + '_ {
+        self.get(id).iter().filter_map(|argument| match *argument {
+            Argument::Type(ty) => Some(ty.resolved_type()),
+            Argument::Const(_) => None,
+        })
     }
 
     pub(super) fn trait_arguments(&self, id: List) -> List {

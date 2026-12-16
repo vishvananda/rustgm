@@ -629,7 +629,7 @@ impl AggregateDeclarations {
                 for slot in checker.generics.range(id) {
                     checker.reserve_rigid_parameter(slot)?;
                 }
-                let arguments = checker.rigid_arguments(id);
+                let arguments = checker.rigid_arguments(id)?;
                 let types = &mut checker.typed.types;
                 let arguments = types.arguments.intern(&arguments);
                 let regions = types.region_lists.intern(&regions);

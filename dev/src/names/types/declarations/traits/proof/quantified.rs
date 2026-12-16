@@ -39,14 +39,14 @@ impl AnnotationPremise {
         unit: &mut RegionUnit,
         facts: &mut Vec<RegionFact>,
         source: Site,
-    ) {
+    ) -> FactResult<()> {
         Self::publish(
             unit,
             facts,
             source,
             (self.bindings(), self.occurrences()),
             false,
-        );
+        )
     }
 
     pub(in crate::names::types) fn open_with_anchors(
@@ -56,7 +56,7 @@ impl AnnotationPremise {
         source: Site,
         anchors: &HashMap<Region, u32>,
         first: NonZeroU32,
-    ) {
+    ) -> FactResult<()> {
         Self::publish_bound_witnesses(
             unit,
             facts,
@@ -64,11 +64,11 @@ impl AnnotationPremise {
             self.bindings().len(),
             self.occurrences(),
             |actual| {
-                anchors.get(&actual).map_or(actual, |&slot| {
-                    Region::Pending(first.checked_add(slot).unwrap())
-                })
+                anchors
+                    .get(&actual)
+                    .map_or(Ok(actual), |&slot| Region::pending_at(first, slot))
             },
-        );
+        )
     }
 
     pub(in crate::names::types::declarations::traits) fn publish(
@@ -77,7 +77,7 @@ impl AnnotationPremise {
         source: Site,
         (bindings, occurrences): (&[Option<Region>], &[(u32, Region)]),
         retain_exact_inputs: bool,
-    ) {
+    ) -> FactResult<()> {
         if retain_exact_inputs {
             facts.extend(
                 bindings
@@ -87,9 +87,7 @@ impl AnnotationPremise {
                     .map(|&actual| RegionFact::equality(unit.root, source, actual, actual)),
             );
         }
-        Self::publish_bound_witnesses(unit, facts, source, bindings.len(), occurrences, |actual| {
-            actual
-        });
+        Self::publish_bound_witnesses(unit, facts, source, bindings.len(), occurrences, Ok)
     }
 
     fn publish_bound_witnesses(
@@ -98,21 +96,22 @@ impl AnnotationPremise {
         source: Site,
         count: usize,
         occurrences: &[(u32, Region)],
-        anchor: impl Fn(Region) -> Region,
-    ) {
+        anchor: impl Fn(Region) -> FactResult<Region>,
+    ) -> FactResult<()> {
         let first = unit.next;
         for _ in 0..count {
             unit.fresh(facts, source, RegionOrigin::Inference);
         }
         for &(slot, actual) in occurrences {
-            let witness = Region::Pending(first.checked_add(slot).unwrap());
+            let witness = Region::pending_at(first, slot)?;
             facts.push(RegionFact::equality(
                 unit.root,
                 source,
-                anchor(actual),
+                anchor(actual)?,
                 witness,
             ));
         }
+        Ok(())
     }
 }
 

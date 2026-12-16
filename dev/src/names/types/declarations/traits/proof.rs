@@ -627,7 +627,7 @@ impl Checker<'_> {
             if predicates.is_empty() {
                 continue;
             }
-            let mut arguments = self.rigid_arguments(owner);
+            let mut arguments = self.rigid_arguments(owner)?;
             let source = self.graph.def(param.def).source_site()?;
             let self_type = self.typed.traits.schemas.get(&owner).map_or(
                 (owner, super::super::store::UNIT),

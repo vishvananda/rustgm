@@ -236,7 +236,7 @@ impl Body<'_, '_> {
                 application,
             )? {
                 if application.has_closed_regions(&self.checker.typed.types) {
-                    premise.open(&mut self.regions, &mut self.checker.typed.regions, source);
+                    premise.open(&mut self.regions, &mut self.checker.typed.regions, source)?;
                     continue;
                 }
                 let bounds = work.anchors.reset();
@@ -284,7 +284,7 @@ impl Body<'_, '_> {
                     source,
                     &work.anchors.slots,
                     first,
-                );
+                )?;
             }
         }
         Ok(())

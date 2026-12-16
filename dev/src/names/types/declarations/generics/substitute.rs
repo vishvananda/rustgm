@@ -64,17 +64,23 @@ impl LexicalScopes {
         if scope == 0 { 0 } else { self.get(scope).depth }
     }
 
-    fn child(&mut self, ty: TypeId, parent: u32, binders: u32) -> u32 {
+    fn child(&mut self, ty: TypeId, parent: u32, binders: u32) -> FactResult<u32> {
+        use std::collections::hash_map::Entry;
         let depth = self.depth(parent) + 1;
-        *self.children.entry((ty, parent)).or_insert_with(|| {
-            self.entries.push(LexicalScope {
-                parent,
-                depth,
-                binders,
-                proof: 0,
-            });
-            self.entries.len() as u32
-        })
+        match self.children.entry((ty, parent)) {
+            Entry::Occupied(entry) => Ok(*entry.get()),
+            Entry::Vacant(entry) => {
+                let index = crate::source::output_index(self.entries.len() + 1)?;
+                self.entries.push(LexicalScope {
+                    parent,
+                    depth,
+                    binders,
+                    proof: 0,
+                });
+                entry.insert(index);
+                Ok(index)
+            }
+        }
     }
 }
 
@@ -607,10 +613,10 @@ impl Walk<'_> {
             .map_or(context, |scopes| scopes.depth(context))
     }
 
-    fn callable_child(&mut self, ty: TypeId, parent: u32, binders: u32) -> u32 {
+    fn callable_child(&mut self, ty: TypeId, parent: u32, binders: u32) -> FactResult<u32> {
         self.lexical_scopes
             .as_mut()
-            .map_or(parent + 1, |scopes| scopes.child(ty, parent, binders))
+            .map_or(Ok(parent + 1), |scopes| scopes.child(ty, parent, binders))
     }
 
     fn needed(&self, ty: TypeId) -> bool {
@@ -668,23 +674,14 @@ impl Walk<'_> {
                     let child = if inputs.binders == 0 {
                         depth
                     } else {
-                        self.callable_child(ty, depth, inputs.binders)
+                        self.callable_child(ty, depth, inputs.binders)?
                     };
                     if let Some(result) = bound.result() {
                         self.scratch.pending.push(Work::Visit(result, child));
                     }
-                    self.scratch.pending.extend(
-                        self.types
-                            .arguments
-                            .get(inputs.arguments)
-                            .iter()
-                            .filter_map(|argument| match *argument {
-                                Argument::Type(ty) => {
-                                    Some(Work::Visit(ty.concrete().unwrap(), child))
-                                }
-                                Argument::Const(_) => None,
-                            }),
-                    );
+                    for argument in self.types.arguments.resolved_types(inputs.arguments) {
+                        self.scratch.pending.push(Work::Visit(argument?, child));
+                    }
                 }
                 return Ok(());
             }
@@ -748,12 +745,13 @@ impl Walk<'_> {
                 {
                     return Err(self.budget_error());
                 }
-                self.scratch
-                    .pending
-                    .extend(args.iter().chain(family_args).filter_map(|arg| match *arg {
-                        Argument::Type(ty) => Some(Work::Visit(ty.concrete().unwrap(), depth)),
-                        Argument::Const(_) => None,
-                    }));
+                for &argument in args.iter().chain(family_args) {
+                    if let Argument::Type(ty) = argument {
+                        self.scratch
+                            .pending
+                            .push(Work::Visit(ty.resolved_type()?, depth));
+                    }
+                }
                 return Ok(());
             }
             Shape::Tuple(fields) => (fields, depth),
@@ -763,7 +761,7 @@ impl Walk<'_> {
                 result,
                 ..
             } => {
-                let child = self.callable_child(ty, depth, binders);
+                let child = self.callable_child(ty, depth, binders)?;
                 if depth != 0 || self.callable_result.is_none() {
                     self.scratch.pending.push(Work::Visit(result, child));
                 }
@@ -813,14 +811,18 @@ impl Walk<'_> {
                 {
                     return Ok(replacement);
                 }
-                let selected = self.select_arguments(lookup, inputs, depth);
+                let selected = self.select_arguments(lookup, inputs, depth)?;
                 let subject = self.selected(subject, depth);
                 let regions = self.select_regions(regions, depth);
                 let family = self.types.arguments.family_arguments(inputs);
-                let family = (family != (List::EMPTY, List::EMPTY)).then(|| DeferredFamily {
-                    regions: self.select_regions(family.0, depth),
-                    arguments: self.select_arguments(lookup, family.1, depth),
-                });
+                let family = if family == (List::EMPTY, List::EMPTY) {
+                    None
+                } else {
+                    Some(DeferredFamily {
+                        regions: self.select_regions(family.0, depth),
+                        arguments: self.select_arguments(lookup, family.1, depth)?,
+                    })
+                };
                 if let Some(projections) = &mut self.projections {
                     let result = self.terms.variable(Class::Any);
                     projections.push(DeferredProjection {
@@ -857,7 +859,7 @@ impl Walk<'_> {
             Shape::Array(element, length) => Shape::Array(self.selected(element, depth), length),
             Shape::Generator(def, item, arguments) => {
                 let item = self.selected(item, depth);
-                let arguments = self.select_arguments(lookup, arguments, depth);
+                let arguments = self.select_arguments(lookup, arguments, depth)?;
                 return Ok(self.terms.generator(self.types, def, item, &arguments));
             }
             Shape::DependentArray(element, parameter) => {
@@ -885,7 +887,7 @@ impl Walk<'_> {
             Shape::Closure(id, signature, arguments, env) => {
                 let signature = self.selected(signature, depth);
                 let env = self.selected(env, depth);
-                let arguments = self.select_arguments(lookup, arguments, depth);
+                let arguments = self.select_arguments(lookup, arguments, depth)?;
                 if let Some(signature) = signature.concrete()
                     && let Some(env) = env.concrete()
                     && arguments.iter().all(|argument| match *argument {
@@ -903,7 +905,7 @@ impl Walk<'_> {
                 return Ok(self.terms.closure(id, signature, &arguments, env));
             }
             Shape::Opaque(owner, flags, regions, arguments) => {
-                let arguments = self.select_arguments(lookup, arguments, depth);
+                let arguments = self.select_arguments(lookup, arguments, depth)?;
                 let regions = self.select_regions(regions, depth);
                 if self.defer_opaques {
                     return Ok(self.terms.defer_opaque(owner, flags, regions, &arguments));
@@ -913,19 +915,19 @@ impl Walk<'_> {
                     .opaque(self.types, owner, flags, regions, &arguments));
             }
             Shape::Future(owner, regions, arguments) => {
-                let arguments = self.select_arguments(lookup, arguments, depth);
+                let arguments = self.select_arguments(lookup, arguments, depth)?;
                 let regions = self.select_regions(regions, depth);
                 return Ok(self.terms.future(self.types, owner, regions, &arguments));
             }
             Shape::Coroutine(def, arguments) => {
-                let arguments = self.select_arguments(lookup, arguments, depth);
+                let arguments = self.select_arguments(lookup, arguments, depth)?;
                 return Ok(self.terms.coroutine(self.types, def, &arguments));
             }
             Shape::Object(region, bounds) => {
                 return self.finish_object(lookup, ty, region, bounds, depth);
             }
             Shape::Aggregate(def, index, regions, arguments) => {
-                let selected = self.select_arguments(lookup, arguments, depth);
+                let selected = self.select_arguments(lookup, arguments, depth)?;
                 let regions = self.select_regions(regions, depth);
                 if self.defer_nominals {
                     return Ok(self.terms.defer_nominal(def, index, regions, &selected));
@@ -942,7 +944,7 @@ impl Walk<'_> {
                 abi,
                 variadic,
             } => {
-                let child = self.callable_child(ty, depth, binders);
+                let child = self.callable_child(ty, depth, binders)?;
                 self.select_children(parameters, child);
                 Shape::Function {
                     binders: if depth == 0 {
@@ -1044,7 +1046,7 @@ impl Walk<'_> {
         depth: u32,
     ) -> Result<Term> {
         let signature = self.selected(signature, depth);
-        let selected = self.select_arguments(lookup, arguments, depth);
+        let selected = self.select_arguments(lookup, arguments, depth)?;
         if selected.is_empty() {
             return Ok(self.terms.structure(
                 self.types,
@@ -1065,7 +1067,12 @@ impl Walk<'_> {
         Ok(item)
     }
 
-    fn select_arguments(&self, lookup: &Lookup<'_>, arguments: List, depth: u32) -> Vec<Argument> {
+    fn select_arguments(
+        &self,
+        lookup: &Lookup<'_>,
+        arguments: List,
+        depth: u32,
+    ) -> FactResult<Vec<Argument>> {
         self.types
             .arguments
             .get(arguments)
@@ -1074,14 +1081,19 @@ impl Walk<'_> {
             .collect()
     }
 
-    fn select_argument(&self, lookup: &Lookup<'_>, argument: Argument, depth: u32) -> Argument {
-        match argument {
-            Argument::Type(ty) => Argument::Type(self.selected(ty.concrete().unwrap(), depth)),
+    fn select_argument(
+        &self,
+        lookup: &Lookup<'_>,
+        argument: Argument,
+        depth: u32,
+    ) -> FactResult<Argument> {
+        Ok(match argument {
+            Argument::Type(ty) => Argument::Type(self.selected(ty.resolved_type()?, depth)),
             Argument::Const(ConstArgument::Parameter(parameter)) => {
                 lookup(parameter).unwrap_or(argument)
             }
             Argument::Const(_) => argument,
-        }
+        })
     }
 
     fn finish_object(
@@ -1105,10 +1117,10 @@ impl Walk<'_> {
                 let child = if inputs.binders == 0 {
                     depth
                 } else {
-                    self.callable_child(ty, depth, inputs.binders)
+                    self.callable_child(ty, depth, inputs.binders)?
                 };
                 for &argument in self.types.arguments.get(inputs.arguments) {
-                    let argument = self.select_argument(lookup, argument, child);
+                    let argument = self.select_argument(lookup, argument, child)?;
                     let argument = match argument {
                         Argument::Type(ty) => {
                             let ty = self.terms.root(ty);
