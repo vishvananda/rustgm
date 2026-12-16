@@ -87,7 +87,12 @@ impl TypedCrate {
         out.byte(nominal.equality);
         out.word(repr.packed);
         out.word(repr.align);
-        out.byte(repr.integer.map_or(0, PrimitiveIndex::integer));
+        out.byte(
+            repr.integer
+                .map(PrimitiveIndex::integer)
+                .transpose()?
+                .unwrap_or(0),
+        );
         out.count(nominal.variants.len())?;
         for variant_id in nominal.variants.clone() {
             let variant = &self.aggregates.variants[variant_id as usize];
@@ -530,8 +535,9 @@ impl aggregates::Aggregates {
 struct PrimitiveIndex;
 
 impl PrimitiveIndex {
-    fn integer(kind: IntType) -> u8 {
-        (store::Primitive::Integer(kind).ty().index() - 1) as u8
+    fn integer(kind: IntType) -> WireResult<u8> {
+        u8::try_from(store::Primitive::Integer(kind).ordinal() + 1)
+            .map_err(|_| "invalid metadata integer representation")
     }
 
     fn read_integer(tag: u8) -> WireResult<Option<IntType>> {

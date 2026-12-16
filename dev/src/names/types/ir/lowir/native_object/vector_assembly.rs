@@ -32,7 +32,7 @@ impl Unit<'_> {
             1,
             false,
             Some((1, false, registers(0, [10, 11], 0))),
-        );
+        )?;
         match template {
             VectorTemplate::Streaming(op) => streaming(&mut packet, &mut text, op)?,
             VectorTemplate::Masked(op) => masked(&mut packet, &mut text, op)?,
@@ -86,7 +86,7 @@ fn streaming(
         access,
         !op.load && value == Ty::Object,
         Some((1, op.load, registers)),
-    );
+    )?;
     if op.load {
         piece(packet, text, &format!("{} ", op.mnemonic))?;
         operand(packet, 1);
@@ -114,7 +114,7 @@ fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) -> 
         1,
         false,
         Some((1, false, registers(2, [1, 2], 8))),
-    );
+    )?;
     let (input, output, access) = match mode {
         Merge => (2, 3, 3),
         Zero => (abi::NO_ID, 2, 2),
@@ -127,7 +127,7 @@ fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) -> 
         access,
         false,
         Some((1, false, registers(1, [14, 15], 0))),
-    );
+    )?;
     if mode == Store {
         piece(packet, text, &format!("{mnemonic} ["))?;
         operand(packet, 0);

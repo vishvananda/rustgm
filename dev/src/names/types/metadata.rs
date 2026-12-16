@@ -186,6 +186,18 @@ impl<'a> MetadataWriter<'a> {
             definitions.row(|row| {
                 if let Some(&owner) = self.plan.closures.get(&def) {
                     let blocks = &self.plan.generated_blocks;
+                    let capture = |frame: Option<DefId>| {
+                        frame
+                            .map(|def| {
+                                let projections = blocks
+                                    .blocks
+                                    .get(&def)
+                                    .and_then(|block| block.capture_projections)
+                                    .ok_or("missing closure frame capture projections")?;
+                                Ok::<_, &'static str>((def, projections))
+                            })
+                            .transpose()
+                    };
                     let frames = blocks
                         .closure_frames
                         .get(&def)
@@ -195,13 +207,10 @@ impl<'a> MetadataWriter<'a> {
                                 .flatten()
                                 .all(|frame| self.plan.bodies.contains_key(frame))
                         })
-                        .map(|frames| {
-                            frames.map(|frame| {
-                                frame.map(|def| {
-                                    (def, blocks.blocks[&def].capture_projections.unwrap())
-                                })
-                            })
-                        });
+                        .map(|&[first, second]| -> WireResult<_> {
+                            Ok([capture(first)?, capture(second)?])
+                        })
+                        .transpose()?;
                     return typed.write_closure_declaration(
                         def,
                         owner,
@@ -332,8 +341,12 @@ impl<'a> MetadataWriter<'a> {
             .and_then(|head| self.plan.traits.inherent_methods.get(&head))
             .into_iter()
             .flatten()
-            .map(|(member, _)| exports.ordinal(member.def).unwrap())
-            .collect();
+            .map(|(member, _)| {
+                exports
+                    .ordinal(member.def)
+                    .ok_or("missing exported slice method")
+            })
+            .collect::<WireResult<_>>()?;
         slice_methods.sort_unstable();
         let source_ordinals = graph.has_source_sysroot()
             || graph.source_options.portable_bodies
@@ -747,7 +760,7 @@ impl<'g> Checker<'g> {
         let mut projected = Vec::new();
         let mut traits = Vec::new();
         let mut enum_intrinsics = Vec::new();
-        while let Some((def, (krate, ordinal))) = work.pop() {
+        while let Some((def, (krate, ordinal))) = work.pop()? {
             let artifact = work.artifact(krate);
             let mut row = artifact.row(&artifact.definitions[ordinal as usize]);
             row.byte()?;
@@ -1273,7 +1286,7 @@ impl<'g> Checker<'g> {
     pub(super) fn metadata_site(&self) -> Site {
         Site {
             file: FileId::new(0),
-            node: self.graph.modules.files[0].expansion.as_ref().unwrap().root,
+            node: self.root_node,
         }
     }
 

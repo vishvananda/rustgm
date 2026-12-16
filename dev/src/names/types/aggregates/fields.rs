@@ -280,8 +280,16 @@ impl Checker<'_> {
         };
         let source = nominal.source;
         let variants = nominal.variants.clone();
-        let complete_tail = (state == State::TailComplete)
-            .then(|| self.typed.aggregates.struct_tail(index).unwrap());
+        let complete_tail = if state == State::TailComplete {
+            Some(
+                self.typed
+                    .aggregates
+                    .struct_tail(index)
+                    .ok_or(Missing("completed struct tail"))?,
+            )
+        } else {
+            None
+        };
         let item = self.item(source).clone();
         self.complete_nominal_predicates(def, source, &item)?;
         for variant in variants {

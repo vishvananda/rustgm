@@ -156,7 +156,7 @@ pub(super) struct DefinitionOrder {
 }
 
 impl DefinitionOrder {
-    pub(super) fn new(graph: &Graph, parameters: &[DefId], view: SemanticView) -> Self {
+    pub(super) fn new(graph: &Graph, parameters: &[DefId], view: SemanticView) -> FactResult<Self> {
         let prefix = graph
             .primitive_base
             .map_or(0, |base| base.index() + super::super::METADATA_PRIMITIVES);
@@ -197,9 +197,10 @@ impl DefinitionOrder {
         parameters.extend(values.iter().copied());
         parameters.extend((prefix..end).map(DefId::new));
         parameters.extend(anonymous.iter().map(|&(_, def)| def));
-        parameters.sort_by_cached_key(|&def| {
+        let mut keys = Vec::with_capacity(parameters.len());
+        for &def in &parameters {
             let definition = graph.def(def);
-            let site = definition.site.unwrap();
+            let site = definition.source_site()?;
             let span = graph.modules.file(site.file).span(site.node);
             let mut owner = definition.scope;
             while !graph
@@ -207,21 +208,27 @@ impl DefinitionOrder {
                 .flags
                 .has(crate::names::ScopeFlags::BARRIER)
             {
-                owner = graph.scope(owner).parent.unwrap();
+                owner = graph
+                    .scope(owner)
+                    .parent
+                    .ok_or(crate::source::Missing("generic parameter owner"))?;
             }
             let written = !matches!(graph.syntax(site), Syntax::TraitType(true, _));
-            (owner, written, span.start, site_key(site))
-        });
+            keys.push(((owner, written, span.start, site_key(site)), def));
+        }
+        keys.sort_by_key(|row| row.0);
+        parameters.clear();
+        parameters.extend(keys.into_iter().map(|(_, def)| def));
         for (index, def) in parameters.iter().enumerate() {
             indices[def.index()] = first_parameter + index;
         }
-        Self {
+        Ok(Self {
             prefix,
             first_parameter,
             after_parameters: end,
             parameters,
             indices,
-        }
+        })
     }
 
     pub(super) fn number(&self, def: DefId) -> usize {
@@ -257,7 +264,7 @@ impl TypedCrate {
             SemanticView::Generic => "generic-semantics 1",
         };
         writeln!(out, "{header}")?;
-        let order = DefinitionOrder::new(graph, &self.generic_parameters, view);
+        let order = DefinitionOrder::new(graph, &self.generic_parameters, view)?;
         let call_headers = graph
             .call_traits
             .as_deref()
@@ -1022,25 +1029,19 @@ impl TypedCrate {
         let facts = const_arguments
             .into_iter()
             .flat_map(|evidence| &evidence.facts)
-            .chain(
-                self.regions
-                    .iter()
-                    .enumerate()
-                    .filter_map(move |(index, fact)| {
-                        let index = index as u32;
-                        let local_annotation = contains_region_fact(&mut annotation_ranges, index)
-                            && matches!(
-                                fact,
-                                RegionFact::Variable { .. }
-                                    | RegionFact::Equal { .. }
-                                    | RegionFact::AliasEqual { .. }
-                            );
-                        (!local_annotation
-                            && (matches!(fact, RegionFact::Variable { .. })
-                                || !contains_region_fact(&mut proof_facts, index)))
-                        .then_some(fact)
-                    }),
-            );
+            .chain((0..).zip(&self.regions).filter_map(move |(index, fact)| {
+                let local_annotation = contains_region_fact(&mut annotation_ranges, index)
+                    && matches!(
+                        fact,
+                        RegionFact::Variable { .. }
+                            | RegionFact::Equal { .. }
+                            | RegionFact::AliasEqual { .. }
+                    );
+                (!local_annotation
+                    && (matches!(fact, RegionFact::Variable { .. })
+                        || !contains_region_fact(&mut proof_facts, index)))
+                .then_some(fact)
+            }));
         let mut proof_facts = proof_ranges.peekable();
         let local_facts =
             local_ranges
@@ -1083,13 +1084,13 @@ impl TypedCrate {
             }
         }
         let mut requirement_ranges = scoped.map(|(proof, _)| &proof.requirements).peekable();
-        let requirements =
-            const_arguments
-                .into_iter()
-                .flat_map(|evidence| &evidence.outlives)
-                .chain(self.contracts.uses.iter().enumerate().filter_map(
-                    move |(index, predicate)| {
-                        let index = index as u32;
+        let requirements = const_arguments
+            .into_iter()
+            .flat_map(|evidence| &evidence.outlives)
+            .chain(
+                (0..)
+                    .zip(&self.contracts.uses)
+                    .filter_map(move |(index, predicate)| {
                         while requirement_ranges
                             .peek()
                             .is_some_and(|range| range.end <= index)
@@ -1100,8 +1101,8 @@ impl TypedCrate {
                             .peek()
                             .is_some_and(|range| range.contains(&index)))
                         .then_some(predicate)
-                    },
-                ));
+                    }),
+            );
         // PA19 emits outlives requirements in their recorded order. The
         // extended trait view groups the region requirements first.
         if traits {

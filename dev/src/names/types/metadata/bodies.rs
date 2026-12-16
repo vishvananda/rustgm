@@ -491,7 +491,7 @@ impl TypedCrate {
             let Shape::Function { result, .. } = self.types.get(function.signature) else {
                 unreachable!()
             };
-            if !self.exported_resumable_result(result) {
+            if !self.exported_resumable_result(result)? {
                 return Ok(true);
             }
         }
@@ -512,33 +512,37 @@ impl TypedCrate {
                 Operation::Generator | Operation::AsyncBlock | Operation::Coroutine
             )
         });
-        let calls_frame_constructor =
-            self.export_body_links(function.facts)
-                .iter()
-                .any(|&(_, link)| {
-                    let target = match link {
-                        NodeLink::Direct(def) => def,
-                        NodeLink::Callable(item) | NodeLink::BoundCallable(item) => {
-                            let Shape::Item(def, ..) = self.types.get(item) else {
-                                return false;
-                            };
-                            def
-                        }
-                        _ => return false,
+        let mut calls_frame_constructor = false;
+        for &(_, link) in self.export_body_links(function.facts) {
+            let target = match link {
+                NodeLink::Direct(def) => def,
+                NodeLink::Callable(item) | NodeLink::BoundCallable(item) => {
+                    let Shape::Item(def, ..) = self.types.get(item) else {
+                        continue;
                     };
-                    self.async_function(target).is_some()
-                        || self.function_body(target).is_some_and(|body| {
-                            matches!(self.types.get(body.signature), Shape::Function { result, .. }
-                            if self.exported_resumable_result(result))
-                        })
-                });
+                    def
+                }
+                _ => continue,
+            };
+            if self.async_function(target).is_some() {
+                calls_frame_constructor = true;
+                break;
+            }
+            if let Some(body) = self.function_body(target)
+                && let Shape::Function { result, .. } = self.types.get(body.signature)
+                && self.exported_resumable_result(result)?
+            {
+                calls_frame_constructor = true;
+                break;
+            }
+        }
         if constructs.is_none() && !calls_frame_constructor {
             return Ok(false);
         }
         let Shape::Function { result, .. } = self.types.get(function.signature) else {
             unreachable!()
         };
-        if self.templates.contains_key(&def) || self.exported_resumable_result(result) {
+        if self.templates.contains_key(&def) || self.exported_resumable_result(result)? {
             let site = constructs.map_or(function.source, |&(site, _)| site);
             return Err(
                 graph.type_diagnostic(site, "generated body export requires a portable frame")
@@ -547,21 +551,21 @@ impl TypedCrate {
         Ok(true)
     }
 
-    fn exported_resumable_result(&self, result: TypeId) -> bool {
+    fn exported_resumable_result(&self, result: TypeId) -> FactResult<bool> {
         let result = match self.types.get(result) {
             Shape::Opaque(id, ..) => self
                 .opaque_returns
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("opaque return table"))?
                 .get(id)
                 .hidden
                 .unwrap_or(result),
             _ => result,
         };
-        matches!(
+        Ok(matches!(
             self.types.get(result),
             Shape::Future(..) | Shape::Generator(..) | Shape::Coroutine(..)
-        )
+        ))
     }
 
     fn plan_trait_exports(

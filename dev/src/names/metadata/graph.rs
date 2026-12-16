@@ -936,12 +936,12 @@ impl Exports {
             .and_then(|metadata| metadata.locate(def))
         {
             return ItemRef {
-                krate: index as u32 + 1,
+                krate: crate::arena_index::slot(index).get(),
                 ordinal,
             };
         }
         let ordinal = *self.ordinals.entry(def).or_insert_with(|| {
-            let ordinal = self.definitions.len() as u32;
+            let ordinal = crate::arena_index::offset(self.definitions.len());
             self.definitions.push(def);
             ordinal
         });

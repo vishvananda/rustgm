@@ -311,7 +311,7 @@ impl Walk {
                                 if let super::super::declarations::generics::Argument::Type(ty) =
                                     argument
                                 {
-                                    stack.push((ty.concrete().unwrap(), nesting, None));
+                                    stack.push((ty.canonical_type(), nesting, None));
                                 }
                             }
                             if let Some(result) = bound.result() {
@@ -344,7 +344,7 @@ impl Walk {
                         use super::super::declarations::generics::Argument;
                         for arg in crate_data.types.arguments.get(generics).iter().rev() {
                             if let Argument::Type(ty) = arg {
-                                stack.push((ty.concrete().unwrap(), depth, parent));
+                                stack.push((ty.canonical_type(), depth, parent));
                             }
                         }
                         if self.applied_fields
@@ -431,7 +431,7 @@ impl Walk {
                                 if let Some(Argument::Type(ty)) = actuals.get(index as usize)
                                     && let Some(shorter) = applied_region(shorter)
                                 {
-                                    stack.push((ty.concrete().unwrap(), depth, Some(shorter)));
+                                    stack.push((ty.canonical_type(), depth, Some(shorter)));
                                 }
                             }
                         }
@@ -571,7 +571,7 @@ fn push_argument_types(
     use super::super::declarations::generics::Argument;
     for &argument in typed.types.arguments.get(arguments).iter().rev() {
         if let Argument::Type(ty) = argument {
-            stack.push((ty.concrete().unwrap(), depth, parent));
+            stack.push((ty.canonical_type(), depth, parent));
         }
     }
 }
@@ -1066,7 +1066,7 @@ impl Proof {
                     if let (Argument::Type(l), Argument::Type(r), Some(variance)) =
                         (l, r, pair.variance.compose(variance))
                     {
-                        descend(l.concrete().unwrap(), r.concrete().unwrap(), variance);
+                        descend(l.canonical_type(), r.canonical_type(), variance);
                     }
                 }
                 if l == r && pair.left_env == pair.right_env {
@@ -1107,8 +1107,8 @@ impl Proof {
                 for (&left, &right) in types.arguments.get(la).iter().zip(types.arguments.get(ra)) {
                     if let (Argument::Type(left), Argument::Type(right)) = (left, right) {
                         descend(
-                            left.concrete().unwrap(),
-                            right.concrete().unwrap(),
+                            left.canonical_type(),
+                            right.canonical_type(),
                             Variance::Invariant,
                         );
                     }
@@ -1152,8 +1152,8 @@ impl Proof {
                 for (&left, &right) in arguments {
                     if let (Argument::Type(left), Argument::Type(right)) = (left, right) {
                         descend(
-                            left.concrete().unwrap(),
-                            right.concrete().unwrap(),
+                            left.canonical_type(),
+                            right.canonical_type(),
                             Variance::Invariant,
                         );
                     }

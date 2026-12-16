@@ -680,20 +680,23 @@ impl Body<'_, '_> {
         links.push((source, link));
     }
 
-    fn start_closure_template(&mut self, id: ClosureId) -> (Option<DefId>, List) {
+    fn start_closure_template(&mut self, id: ClosureId) -> Result<(Option<DefId>, List)> {
         let Some(owner) = self.scratch.closure_parent else {
-            return (None, List::EMPTY);
+            return Ok((None, List::EMPTY));
         };
-        let arguments = *self.scratch.closure_arguments.get_or_insert_with(|| {
-            let typed = &mut self.checker.typed;
-            let inputs = typed.templates[&owner].rigid_inputs(typed, self.checker.graph);
-            typed.types.arguments.intern(&inputs)
-        });
-        self.checker
-            .typed
+        let typed = &mut self.checker.typed;
+        let arguments = if let Some(arguments) = self.scratch.closure_arguments {
+            arguments
+        } else {
+            let inputs = typed.templates[&owner].rigid_inputs(typed, self.checker.graph)?;
+            let arguments = typed.types.arguments.intern(&inputs);
+            self.scratch.closure_arguments = Some(arguments);
+            arguments
+        };
+        typed
             .templates
             .insert(id.symbol(), instances::Template::closure(owner, Vec::new()));
-        (Some(owner), arguments)
+        Ok((Some(owner), arguments))
     }
 
     pub(super) fn closure_source(&self) -> Option<Site> {
@@ -799,7 +802,7 @@ impl Body<'_, '_> {
             0
         };
         let id = self.reserve_closure(source, constant, asynchronous)?;
-        let (parent, arguments) = self.start_closure_template(id);
+        let (parent, arguments) = self.start_closure_template(id)?;
         let trait_owner = self.trait_owner.filter(|owner| {
             // Early lifetime evidence requires a distinct import into the
             // child proof. Type-only predicates already have rigid identities.

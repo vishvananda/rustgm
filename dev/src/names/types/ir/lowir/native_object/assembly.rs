@@ -44,7 +44,7 @@ impl Unit<'_> {
             1,
             false,
             Some((1, false, registers(AssemblyRegister::General))),
-        );
+        )?;
         let id = self.context.assembly(&packet)?;
         self.black_box = Some(id);
         Ok(id)
@@ -82,7 +82,7 @@ impl Unit<'_> {
                 access,
                 false,
                 Some((1, false, vec![register])),
-            );
+            )?;
         }
         let id = self.context.assembly(&packet)?;
         self.memory_assemblies.insert(tag, id);
@@ -133,7 +133,7 @@ fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
         operand(&mut result, constraint, carrier, &mut argument)?;
     }
     if template.labels != 0 {
-        result.operand(scalar(Ty::I32), abi::NO_ID, argument, 66, false, None);
+        result.operand(scalar(Ty::I32), abi::NO_ID, argument, 66, false, None)?;
     }
     clobbers(assembly, &mut result)?;
     for &piece in &template.pieces {
@@ -199,8 +199,7 @@ fn operand(
         flags,
         constraint.input && carrier.storage.is_some(),
         Some(alternative),
-    );
-    Ok(())
+    )
 }
 
 fn registers(register: AssemblyRegister) -> Vec<abi::Register> {

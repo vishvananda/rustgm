@@ -108,9 +108,11 @@ impl Identity<'_> {
                 self.object(&mut hash, types.object_bound_list(bounds), depth)?;
             }
             Shape::Pattern(base, pattern) => {
-                pattern
-                    .map(|id| types.type_patterns.as_ref().unwrap().get(id))
-                    .hash(&mut hash);
+                let pattern = match pattern {
+                    Some(id) => Some(types.type_patterns.as_ref()?.get(id)),
+                    None => None,
+                };
+                pattern.hash(&mut hash);
                 self.shape(base, depth + 1)?.hash(&mut hash);
             }
             Shape::Parameter(..)

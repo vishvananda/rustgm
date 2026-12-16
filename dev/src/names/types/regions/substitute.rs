@@ -154,7 +154,7 @@ impl WitnessRebase {
                     let sources = &self.sources;
                     *argument = self
                         .substitute
-                        .rewrite(types, ty.concrete().unwrap(), 0, &|region, nesting| {
+                        .rewrite(types, ty.canonical_type(), 0, &|region, nesting| {
                             sources
                                 .get(&region)
                                 .map_or(region, |&caller| shift(caller, nesting))
@@ -681,7 +681,7 @@ impl Substituter {
         for index in 0..types.arguments.get(list).len() {
             let argument = match types.arguments.get(list)[index] {
                 Argument::Type(ty) => self
-                    .shared_rewrite(types, ty.concrete().unwrap(), depth, map)
+                    .shared_rewrite(types, ty.canonical_type(), depth, map)
                     .into(),
                 argument @ Argument::Const(_) => argument,
             };

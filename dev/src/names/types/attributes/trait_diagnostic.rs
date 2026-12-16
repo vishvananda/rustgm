@@ -248,11 +248,10 @@ impl Attributes {
         internal: bool,
         group: Option<TreeId>,
     ) -> Result<()> {
-        if internal
-            && !*self
-                .rustc_attrs
-                .get_or_insert_with(|| graph.crate_features().1)
-        {
+        if internal && self.rustc_attrs.is_none() {
+            self.rustc_attrs = Some(graph.crate_features(graph.expanded_root_node()?).1);
+        }
+        if internal && self.rustc_attrs == Some(false) {
             return Err(Self::diagnostic(
                 graph,
                 site.file,

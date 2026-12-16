@@ -63,15 +63,19 @@ impl Definitions {
         &mut self.imported[def.index() - self.first]
     }
 
-    #[inline]
     pub(super) fn get(&self, index: usize) -> Option<Definition> {
+        (index < self.len()).then(|| self.at(index))
+    }
+
+    #[inline]
+    pub(super) fn at(&self, index: usize) -> Definition {
         if self.imported.is_empty() || index < self.first {
-            return self.local.get(index).copied();
+            return self.local[index];
         }
         if let Some(header) = self.imported.get(index - self.first) {
-            return Some(header.definition());
+            return header.definition();
         }
-        self.local.get(index - self.imported.len()).copied()
+        self.local[index - self.imported.len()]
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = Definition> + '_ {

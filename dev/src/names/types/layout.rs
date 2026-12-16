@@ -43,6 +43,14 @@ pub(super) struct Layout {
     tuple_start: u32,
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the number of trailing zeros in a u32 is at most 32"
+)]
+fn alignment_exponent(value: u32) -> u8 {
+    value.trailing_zeros() as u8
+}
+
 impl Layout {
     pub(super) fn template() -> Self {
         Self::scalar(0)
@@ -51,7 +59,7 @@ impl Layout {
     pub(super) fn scalar(size: u32) -> Self {
         Self {
             size: size.into(),
-            align_log2: size.max(1).trailing_zeros() as u8,
+            align_log2: alignment_exponent(size.max(1)),
             tag: None,
             flags: INHABITED,
             tuple_start: 0,
@@ -64,7 +72,7 @@ impl Layout {
 
     fn raise_alignment(&mut self, minimum: u32) {
         debug_assert!(minimum.is_power_of_two());
-        self.align_log2 = self.align_log2.max(minimum.trailing_zeros() as u8);
+        self.align_log2 = self.align_log2.max(alignment_exponent(minimum));
     }
 
     pub(super) fn references(self) -> bool {
@@ -411,7 +419,7 @@ fn source_scalar_tag(
             return None;
         }
         let (first, last) =
-            compact::tag_range(record, discriminant, |bits| i128::from(bits as i64));
+            compact::tag_range(record, discriminant, |bits| i128::from(signed_tag(bits)))?;
         Some(compact::smallest_tag(first, last))
     };
     let [first, second] = variants else {
@@ -1836,7 +1844,7 @@ impl Layouts {
             let start = self.applied_field_offsets.len();
             self.applied_field_offsets.resize(start + fields.len(), 0);
             self.applied_offsets
-                .insert(ty, (start as u32, fields.start));
+                .insert(ty, (crate::arena_index::offset(start), fields.start));
             (true, start)
         } else {
             (false, fields.start as usize)
@@ -1893,7 +1901,7 @@ impl Record {
         let align = self.align.max(minimum);
         Some(Layout {
             size: align_up(self.size, align)?,
-            align_log2: u8::try_from(align.trailing_zeros()).ok()?,
+            align_log2: alignment_exponent(align),
             flags: self.flags,
             tag: None,
             tuple_start: 0,
@@ -1923,10 +1931,16 @@ pub(super) fn primitive_size(primitive: Primitive) -> u32 {
     }
 }
 
+// Both C tags and the source scalar fallback interpret the low 64 bits
+// of a discriminant as a signed two's-complement value.
+fn signed_tag(bits: u128) -> i64 {
+    i64::from_ne_bytes(crate::numeric::low_word(bits).to_ne_bytes())
+}
+
 fn c_tag(discriminants: impl Iterator<Item = u128>) -> IntType {
     let (mut min, mut max) = (0, 0);
     for bits in discriminants {
-        let value = bits as i64;
+        let value = signed_tag(bits);
         min = min.min(value);
         max = max.max(value);
     }

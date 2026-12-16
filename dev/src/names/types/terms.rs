@@ -23,6 +23,10 @@ pub(super) struct Term(u32);
 
 impl From<TypeId> for Term {
     fn from(ty: TypeId) -> Self {
+        assert!(
+            ty.ordinal() < Self::CANONICAL,
+            "canonical type arena exhausted"
+        );
         Self(ty.ordinal() | Self::CANONICAL)
     }
 }
@@ -31,7 +35,19 @@ impl Term {
     const CANONICAL: u32 = 1 << 31;
 
     pub(super) fn concrete(self) -> Option<TypeId> {
-        (self.0 & Self::CANONICAL != 0).then(|| TypeId::new((self.0 & !Self::CANONICAL) as usize))
+        (self.0 & Self::CANONICAL != 0).then(|| self.canonical_type())
+    }
+
+    // An interned shape contains only canonical arguments. Inference still
+    // uses the same packed word, so never turn an open variable into a type
+    // by masking off its tag. Callers handling open terms use concrete or
+    // resolved_type instead.
+    pub(super) fn canonical_type(self) -> TypeId {
+        assert!(
+            self.0 & Self::CANONICAL != 0,
+            "unresolved type in canonical shape"
+        );
+        TypeId::new((self.0 & !Self::CANONICAL) as usize)
     }
 
     pub(super) fn resolved_type(self) -> Result<TypeId, super::Missing> {
@@ -310,7 +326,7 @@ impl Terms {
     }
 
     pub(super) fn const_variable(&mut self) -> u32 {
-        let index = self.consts.len() as u32;
+        let index = crate::arena_index::offset(self.consts.len());
         self.consts.push(ConstArgument::Infer(index));
         index
     }
@@ -543,7 +559,12 @@ impl Terms {
     }
 
     fn push(&mut self, entry: Entry) -> Term {
-        let term = Term(self.entries.len() as u32);
+        let index = crate::arena_index::offset(self.entries.len());
+        assert!(
+            index < Term::CANONICAL,
+            "inference variable arena exhausted"
+        );
+        let term = Term(index);
         self.entries.push(entry);
         term
     }
@@ -700,7 +721,7 @@ impl Terms {
 
     pub(super) fn defer_structure(&mut self, shape: Shape<Term>, children: &[Term]) -> Term {
         let list = self.lists.intern(children);
-        let index = self.shapes.len() as u32;
+        let index = crate::arena_index::offset(self.shapes.len());
         self.shapes.push(shape.map(|child| child, |_| list));
         self.push(Entry::Shape(index))
     }
@@ -731,7 +752,7 @@ impl Terms {
         {
             return types.intern(concrete).into();
         }
-        let index = self.shapes.len() as u32;
+        let index = crate::arena_index::offset(self.shapes.len());
         self.shapes.push(shape);
         self.push(Entry::Shape(index))
     }

@@ -478,7 +478,7 @@ impl Layouts {
             nominal,
             |variant| aggregates.discriminant(variant),
             |bits| (bits & mask) ^ sign,
-        );
+        )?;
         let niche = Niche::scalar(Primitive::Integer(tag).ty(), start ^ sign, end ^ sign);
         if nominal.explicit {
             self.carriers.insert(ty, niche);

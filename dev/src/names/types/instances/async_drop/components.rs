@@ -41,6 +41,7 @@ pub(in crate::names::types) struct AsyncDropComponents {
 
 impl AsyncDropComponents {
     pub(super) fn assign_storage(&mut self, storage: &mut Vec<TypeId>) -> FactResult<()> {
+        use std::collections::hash_map::Entry;
         if let ComponentsKind::Array { ref mut cursor, .. } = self.kind {
             *cursor = output_index(storage.len())?;
             storage.push(Primitive::Integer(crate::literal::number::IntType::Usize).ty());
@@ -48,11 +49,15 @@ impl AsyncDropComponents {
         let mut slots = HashMap::default();
         for field in &mut self.fields {
             if let Some(child) = field.child {
-                field.slot = *slots.entry(child).or_insert_with(|| {
-                    let slot = storage.len() as u32;
-                    storage.push(child);
-                    slot
-                });
+                field.slot = match slots.entry(child) {
+                    Entry::Occupied(entry) => *entry.get(),
+                    Entry::Vacant(entry) => {
+                        let slot = output_index(storage.len())?;
+                        storage.push(child);
+                        entry.insert(slot);
+                        slot
+                    }
+                };
             }
         }
         Ok(())
@@ -78,14 +83,9 @@ impl Checker<'_> {
         } else {
             match types.get(target) {
                 Shape::Tuple(fields) => {
-                    candidates.extend(
-                        types
-                            .lists
-                            .get(fields)
-                            .iter()
-                            .enumerate()
-                            .map(|(index, &ty)| (ComponentPlace::Tuple(index as u32), ty)),
-                    );
+                    for (index, &ty) in types.lists.get(fields).iter().enumerate() {
+                        candidates.push((ComponentPlace::Tuple(output_index(index)?), ty));
+                    }
                     ComponentsKind::Product
                 }
                 Shape::Aggregate(def, nominal, ..)

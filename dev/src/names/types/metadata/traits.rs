@@ -25,16 +25,17 @@ pub(super) struct ConstArguments {
 }
 
 impl ConstArguments {
-    fn collect(&mut self, types: &Types, arguments: List) {
+    fn collect(&mut self, types: &Types, arguments: List) -> WireResult<()> {
         for &argument in types.arguments.get(arguments) {
-            if let Argument::Const(ConstArgument::Aggregate { ty, value }) = argument {
-                self.indices.entry((ty, value)).or_insert_with(|| {
-                    let index = self.values.len() as u32;
-                    self.values.push((ty, value));
-                    index
-                });
+            if let Argument::Const(ConstArgument::Aggregate { ty, value }) = argument
+                && let std::collections::hash_map::Entry::Vacant(entry) =
+                    self.indices.entry((ty, value))
+            {
+                entry.insert(wire_index(self.values.len())?);
+                self.values.push((ty, value));
             }
         }
+        Ok(())
     }
 
     fn write_values(
@@ -290,9 +291,9 @@ impl TypedCrate {
             .get(&implementation.owner)
             .map_or(&[][..], Vec::as_slice);
         let mut values = ConstArguments::default();
-        values.collect(&self.types, implementation.application.arguments);
+        values.collect(&self.types, implementation.application.arguments)?;
         if let Some(parent) = parent {
-            values.collect(&self.types, parent.arguments);
+            values.collect(&self.types, parent.arguments)?;
         }
         for &(_, predicate) in predicates {
             let predicate = match predicate {
@@ -300,7 +301,7 @@ impl TypedCrate {
                 predicate => predicate,
             };
             if let regions::Predicate::Trait(application) = predicate {
-                values.collect(&self.types, application.arguments);
+                values.collect(&self.types, application.arguments)?;
             }
         }
         let mut flags = implementation.universals;

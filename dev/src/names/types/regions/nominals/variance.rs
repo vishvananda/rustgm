@@ -309,7 +309,7 @@ impl GenericVariance {
                         .iter()
                         .chain(types.arguments.get(family_args))
                         .filter_map(|arg| match *arg {
-                            Argument::Type(ty) => Some((ty.concrete().unwrap(), depth, INVARIANT)),
+                            Argument::Type(ty) => Some((ty.canonical_type(), depth, INVARIANT)),
                             Argument::Const(_) => None,
                         }),
                 );

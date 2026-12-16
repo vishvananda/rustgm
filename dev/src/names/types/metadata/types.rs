@@ -82,7 +82,8 @@ impl TypeEncoder {
             }
             if previous == self.pending.len() {
                 self.pending.pop();
-                self.ids.insert(ty, self.types.len() as u32);
+                self.ids
+                    .insert(ty, crate::arena_index::offset(self.types.len()));
                 self.types.push(ty);
             }
         }
@@ -736,7 +737,7 @@ pub(super) fn argument_types(
     arguments: List,
 ) -> impl Iterator<Item = TypeId> + Clone + '_ {
     type_arguments(types, arguments).filter_map(|argument| match *argument {
-        Argument::Type(ty) => Some(ty.concrete().unwrap()),
+        Argument::Type(ty) => Some(ty.canonical_type()),
         Argument::Const(ConstArgument::Scalar { ty, .. } | ConstArgument::Variant { ty, .. }) => {
             Some(ty)
         }

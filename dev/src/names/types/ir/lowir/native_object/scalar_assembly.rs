@@ -61,10 +61,10 @@ impl ScalarTemplate {
             Self::CpuId => {
                 packet.memory = 3;
                 packet.arguments = 6;
-                operand(&mut packet, Ty::I32, (abi::NO_ID, 3), 2, true, 0, &[10]);
-                operand(&mut packet, Ty::I32, (0, 2), 3, false, 0, &[0]);
-                operand(&mut packet, Ty::I32, (1, 4), 3, false, 0, &[1]);
-                operand(&mut packet, Ty::I32, (abi::NO_ID, 5), 2, true, 0, &[2]);
+                operand(&mut packet, Ty::I32, (abi::NO_ID, 3), 2, true, 0, &[10])?;
+                operand(&mut packet, Ty::I32, (0, 2), 3, false, 0, &[0])?;
+                operand(&mut packet, Ty::I32, (1, 4), 3, false, 0, &[1])?;
+                operand(&mut packet, Ty::I32, (abi::NO_ID, 5), 2, true, 0, &[2])?;
                 piece(&mut packet, text, "mov ")?;
                 packet.pieces.push(abi::piece_operand(0, 0, 64, 0));
                 piece(&mut packet, text, ", rbx\ncpuid\nxchg ")?;
@@ -73,9 +73,9 @@ impl ScalarTemplate {
             }
             Self::Xgetbv => {
                 packet.arguments = 3;
-                operand(&mut packet, Ty::I32, (0, abi::NO_ID), 1, false, 0, &[1]);
-                operand(&mut packet, Ty::I32, (abi::NO_ID, 1), 2, false, 0, &[0]);
-                operand(&mut packet, Ty::I32, (abi::NO_ID, 2), 2, false, 0, &[2]);
+                operand(&mut packet, Ty::I32, (0, abi::NO_ID), 1, false, 0, &[1])?;
+                operand(&mut packet, Ty::I32, (abi::NO_ID, 1), 2, false, 0, &[0])?;
+                operand(&mut packet, Ty::I32, (abi::NO_ID, 2), 2, false, 0, &[2])?;
                 piece(&mut packet, text, "xgetbv")?;
             }
             Self::DivideWide => {
@@ -90,9 +90,9 @@ impl ScalarTemplate {
                     false,
                     0,
                     &[10, 11],
-                );
-                operand(&mut packet, Ty::I64, (1, 3), 3, false, 0, &[0]);
-                operand(&mut packet, Ty::I64, (2, 4), 3, false, 0, &[2]);
+                )?;
+                operand(&mut packet, Ty::I64, (1, 3), 3, false, 0, &[0])?;
+                operand(&mut packet, Ty::I64, (2, 4), 3, false, 0, &[2])?;
                 piece(&mut packet, text, "div ")?;
                 packet.pieces.push(abi::piece_operand(0, 0, 0, 0));
             }
@@ -113,7 +113,7 @@ fn operand(
     early: bool,
     bank: u8,
     numbers: &[u8],
-) {
+) -> io::Result<()> {
     let registers = numbers
         .iter()
         .map(|&number| abi::register(bank, number, 0, 0))
@@ -125,7 +125,7 @@ fn operand(
         access,
         false,
         Some((1, early, registers)),
-    );
+    )
 }
 
 pub(super) fn piece(
@@ -147,12 +147,12 @@ fn flags(packet: &mut abi::Assembly<'_>, text: &mut String, read: bool) -> io::R
     packet.properties = 13;
     if read {
         packet.state_read = 33;
-        operand(packet, Ty::I64, (abi::NO_ID, 0), 2, false, 0, &[10]);
+        operand(packet, Ty::I64, (abi::NO_ID, 0), 2, false, 0, &[10])?;
         piece(packet, text, "pushfq\npopq ")?;
         packet.pieces.push(abi::piece_operand(0, 0, 0, 0));
     } else {
         packet.state_write = 33;
-        operand(packet, Ty::I64, (0, abi::NO_ID), 1, false, 0, &[10]);
+        operand(packet, Ty::I64, (0, abi::NO_ID), 1, false, 0, &[10])?;
         piece(packet, text, "pushq ")?;
         packet.pieces.push(abi::piece_operand(0, 0, 0, 0));
         piece(packet, text, "\npopfq")?;
@@ -174,7 +174,7 @@ fn bit(
         (3, 1)
     };
     packet.state_write = 1;
-    operand(packet, Ty::Ptr, (0, abi::NO_ID), 1, false, 0, &[10]);
+    operand(packet, Ty::Ptr, (0, abi::NO_ID), 1, false, 0, &[10])?;
     operand(
         packet,
         if wide { Ty::I64 } else { Ty::I32 },
@@ -183,8 +183,8 @@ fn bit(
         false,
         0,
         &[11],
-    );
-    operand(packet, Ty::U8, (abi::NO_ID, 2), 2, true, 0, &[8]);
+    )?;
+    operand(packet, Ty::U8, (abi::NO_ID, 2), 2, true, 0, &[8])?;
     piece(
         packet,
         text,
@@ -205,12 +205,12 @@ fn float(packet: &mut abi::Assembly<'_>, text: &mut String, op: FloatAssembly) -
     packet.properties = 2;
     packet.state_read = 16;
     packet.state_write = 4;
-    operand(packet, ty, (0, inputs), 3, false, 1, &[14]);
+    operand(packet, ty, (0, inputs), 3, false, 1, &[14])?;
     let registers = if inputs == 1 {
         "xmm14, xmm14"
     } else {
-        operand(packet, ty, (1, abi::NO_ID), 1, false, 1, &[15]);
-        operand(packet, ty, (2, abi::NO_ID), 1, false, 1, &[13]);
+        operand(packet, ty, (1, abi::NO_ID), 1, false, 1, &[15])?;
+        operand(packet, ty, (2, abi::NO_ID), 1, false, 1, &[13])?;
         if op.fma4() {
             "xmm14, xmm14, xmm15, xmm13"
         } else {

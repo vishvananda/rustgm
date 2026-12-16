@@ -420,7 +420,7 @@ pub(in crate::names::types) fn read_constant_operand(
             .collect::<WireResult<Vec<_>>>()?;
         for &argument in &arguments {
             if let Argument::Type(ty) = argument {
-                track_type(ty.concrete().unwrap());
+                track_type(ty.resolved_type().map_err(|missing| missing.0)?);
             }
         }
         Ok((

@@ -595,7 +595,7 @@ impl Graph {
     }
 
     fn def(&self, id: DefId) -> Definition {
-        self.definitions.get(id.index()).unwrap()
+        self.definitions.at(id.index())
     }
 
     fn mutable_static(&self, id: DefId) -> bool {

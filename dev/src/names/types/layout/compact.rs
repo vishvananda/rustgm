@@ -4,23 +4,22 @@ pub(super) fn tag_range<T: Ord + Copy>(
     nominal: &Nominal,
     discriminant: impl Fn(u32) -> u128,
     rank: impl Fn(u128) -> T,
-) -> (T, T) {
+) -> Option<(T, T)> {
+    let mut variants = nominal.variants.clone();
+    let initial = variants.next()?;
     if nominal.discr_start.is_none() && !nominal.explicit {
-        return (
+        return Some((
             rank(0),
             rank(u128::from(
                 nominal.variants.end - nominal.variants.start - 1,
             )),
-        );
+        ));
     }
-    let mut values = nominal
-        .variants
-        .clone()
-        .map(|variant| rank(discriminant(variant)));
-    let first = values.next().unwrap();
-    values.fold((first, first), |(min, max), value| {
+    let first = rank(discriminant(initial));
+    Some(variants.fold((first, first), |(min, max), variant| {
+        let value = rank(discriminant(variant));
         (min.min(value), max.max(value))
-    })
+    }))
 }
 
 pub(super) fn smallest_tag(first: i128, last: i128) -> IntType {

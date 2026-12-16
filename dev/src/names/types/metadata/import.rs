@@ -102,9 +102,15 @@ impl<'a> ImportWork<'a> {
         }
     }
 
-    pub(super) fn pop(&mut self) -> Option<(DefId, (usize, u32))> {
-        let def = self.pending.pop()?;
-        Some((def, self.inputs.locate(def).unwrap()))
+    pub(super) fn pop(&mut self) -> WireResult<Option<(DefId, (usize, u32))>> {
+        let Some(def) = self.pending.pop() else {
+            return Ok(None);
+        };
+        let location = self
+            .inputs
+            .locate(def)
+            .ok_or("missing metadata for demanded definition")?;
+        Ok(Some((def, location)))
     }
 
     pub(super) fn artifact(&self, index: usize) -> &'a Artifact {
@@ -173,8 +179,12 @@ impl<'a> ImportWork<'a> {
                 continue;
             }
             self.children.clear();
-            self.children
-                .extend(children.map(|child| self.types[krate].get(child).unwrap()));
+            for child in children {
+                let ty = self.types[krate]
+                    .get(child)
+                    .ok_or("missing imported child type")?;
+                self.children.push(ty);
+            }
             let (types, aggregates, opaques) = (
                 &mut crate_data.types,
                 &mut crate_data.aggregates,
@@ -363,7 +373,9 @@ impl DeclarationReader<'_, '_> {
             .work
             .artifact(self.krate)
             .proof_range(&mut self.row, replay)?;
-        Ok(range.map(|range| (self.krate as u32, range)))
+        range
+            .map(|range| wire_index(self.krate).map(|krate| (krate, range)))
+            .transpose()
     }
 
     pub(in crate::names::types) fn shared_inline_proof(

@@ -99,16 +99,20 @@ impl Template {
         self.types = types;
     }
 
-    pub(super) fn rigid_inputs(&self, typed: &TypedCrate, graph: &Graph) -> Vec<Argument> {
+    pub(super) fn rigid_inputs(
+        &self,
+        typed: &TypedCrate,
+        graph: &Graph,
+    ) -> FactResult<Vec<Argument>> {
         let mut arguments = vec![Argument::Type(store::UNIT.into()); self.parameters.len()];
         for &(def, index) in &self.parameters {
             arguments[index as usize] = if graph.def(def).namespace == Namespace::Value {
                 Argument::Const(ConstArgument::Parameter(def))
             } else {
-                Argument::Type(typed.definitions[def.index()].unwrap().into())
+                Argument::Type(typed.definition_type(def)?.into())
             };
         }
-        arguments
+        Ok(arguments)
     }
 }
 
@@ -866,7 +870,7 @@ impl Selection {
                                     &self.instances.bodies,
                                     work,
                                     (site, link_index),
-                                )
+                                )?
                                 && let frame = self.opaque_storage.reveal(
                                     checker,
                                     &mut self.terms,
@@ -913,7 +917,7 @@ impl Selection {
                             let requester =
                                 instance.map_or(work.def, |i| self.instances.bodies[i].symbol);
                             let call =
-                                Self::bound_receiver(&checker.typed, work.def, site, link_index);
+                                Self::bound_receiver(&checker.typed, work.def, site, link_index)?;
                             self.select_object_call(
                                 checker,
                                 site,
@@ -928,7 +932,7 @@ impl Selection {
                             let requester =
                                 instance.map_or(owner, |i| self.instances.bodies[i].symbol);
                             let call =
-                                Self::bound_receiver(&checker.typed, owner, site, link_index);
+                                Self::bound_receiver(&checker.typed, owner, site, link_index)?;
                             self.select_written_call(
                                 checker,
                                 site,
@@ -1082,15 +1086,15 @@ impl Selection {
         instances: &[Instance],
         work: &Work,
         (site, link): (Site, u32),
-    ) -> Option<TypeId> {
-        let call = Self::bound_receiver(typed, work.def, site, link);
+    ) -> FactResult<Option<TypeId>> {
+        let call = Self::bound_receiver(typed, work.def, site, link)?;
         let signature = work
             .instance
             .map_or(call.signature, |index| instances[index].ty(call.signature));
-        match typed.types.get(signature) {
+        Ok(match typed.types.get(signature) {
             Shape::Function { result, .. } => Some(result),
             _ => None,
-        }
+        })
     }
 
     fn visit_closure_demand(
@@ -1117,7 +1121,7 @@ impl Selection {
         };
         let body = self.select_closure(checker, site, closure, id, arguments)?;
         if let Some((template, subject, link)) = receiver {
-            let call = Self::bound_receiver(&checker.typed, application.0, site, link);
+            let call = Self::bound_receiver(&checker.typed, application.0, site, link)?;
             self.capture_bound_call(
                 checker,
                 site,
@@ -1841,7 +1845,7 @@ impl Selection {
                 .as_ref()
                 .is_some_and(|header| header.cursor_clone == def);
         let arguments = if slice_storage {
-            self.normalize(&mut typed.types, arguments)
+            self.normalize(&mut typed.types, arguments)?
         } else {
             arguments
         };
@@ -1866,7 +1870,7 @@ impl Selection {
         let identity = if canonical {
             (
                 def,
-                self.normalize(&mut typed.types, arguments),
+                self.normalize(&mut typed.types, arguments)?,
                 List::EMPTY,
                 None,
             )
@@ -1892,7 +1896,7 @@ impl Selection {
         } else if !matches!(context, BodyContext::Forwarded(_))
             && (shared_body || !slice_storage && scope.is_none())
         {
-            self.normalize(&mut typed.types, arguments)
+            self.normalize(&mut typed.types, arguments)?
         } else {
             arguments
         };
@@ -2041,18 +2045,18 @@ impl Selection {
         })
     }
 
-    fn normalize(&mut self, types: &mut Types, arguments: List) -> List {
+    fn normalize(&mut self, types: &mut Types, arguments: List) -> FactResult<List> {
         // Selection keeps the argument arena live for its entire worklist.
         // Only ordinary, post-dispatch substitutions have a dense list id.
         // Preserve projection family inputs and their binders verbatim.
         if arguments == List::EMPTY || types.arguments.trait_arguments(arguments) != arguments {
-            return arguments;
+            return Ok(arguments);
         }
         let slot = arguments.raw() as usize;
         if let Some(&list) = self.normalized_lists.get(slot)
             && list != List::EMPTY
         {
-            return list;
+            return Ok(list);
         }
         self.normalized.clear();
         for index in 0..types.arguments.get(arguments).len() {
@@ -2062,7 +2066,7 @@ impl Selection {
                     self.regions
                         .rewrite(
                             types,
-                            ty.concrete().unwrap(),
+                            ty.resolved_type()?,
                             0,
                             &|region, depth| match region {
                                 Region::Bound { depth: binder, .. } if binder < depth => region,
@@ -2084,7 +2088,7 @@ impl Selection {
             self.normalized_lists.resize(slot + 1, List::EMPTY);
         }
         self.normalized_lists[slot] = result;
-        result
+        Ok(result)
     }
 
     fn specialize(
@@ -2125,21 +2129,18 @@ impl Instance {
         let crate_data = &mut checker.typed;
         let parameters =
             function.map_or(0..0, |f| f.parameters.0 as usize..f.parameters.1 as usize);
-        let template_signature = function.map_or_else(
-            || {
-                if let Some(body) = crate_data.imported_bodies.get(&def) {
-                    return body.signature();
-                }
-                let Shape::Item(_, signature, ..) = crate_data
-                    .types
-                    .get(crate_data.definitions[def.index()].unwrap())
-                else {
-                    unreachable!()
-                };
-                signature
-            },
-            |f| f.signature,
-        );
+        let template_signature = if let Some(function) = function {
+            function.signature
+        } else if let Some(body) = crate_data.imported_bodies.get(&def) {
+            body.signature()
+        } else {
+            let Shape::Item(_, signature, ..) =
+                crate_data.types.get(crate_data.definition_type(def)?)
+            else {
+                return Err(Missing("callable instance signature").into());
+            };
+            signature
+        };
         let template = &crate_data.templates[&def];
         let projected = projected_signature
             || (function.is_none()

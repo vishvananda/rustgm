@@ -445,21 +445,27 @@ impl Selection {
         def: DefId,
         site: Site,
         link: u32,
-    ) -> BoundCall {
+    ) -> FactResult<BoundCall> {
         if let Some(body) = typed.imported_bodies.get(&def) {
-            let (value, signature, borrow) = body.bound_receiver(link).unwrap();
-            BoundCall {
+            let (value, signature, borrow) = body
+                .bound_receiver(link)
+                .ok_or(Missing("imported bound call receiver"))?;
+            Ok(BoundCall {
                 signature,
                 borrow,
                 value: Some(value),
-            }
+            })
         } else {
-            let (signature, borrow) = typed.bound_call_receivers.as_ref().unwrap()[&site];
-            BoundCall {
+            let &(signature, borrow) = typed
+                .bound_call_receivers
+                .as_ref()
+                .and_then(|receivers| receivers.get(&site))
+                .ok_or(Missing("bound call receiver"))?;
+            Ok(BoundCall {
                 signature,
                 borrow,
                 value: None,
-            }
+            })
         }
     }
 

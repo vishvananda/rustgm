@@ -30,7 +30,7 @@ impl Selection {
                 && checker.typed.async_function(id.owner).is_some()
                 && checker.typed.generator_body(frame).is_none()
             {
-                let arguments = self.normalize(&mut checker.typed.types, arguments);
+                let arguments = self.normalize(&mut checker.typed.types, arguments)?;
                 if let Some(shape) = checker.typed.named_future_storage(id, arguments)
                     && let Some(canonical) = checker.typed.types.find_shape(shape)
                     && checker.typed.generator_body(canonical).is_some()

@@ -104,7 +104,7 @@ impl Storage {
                 }
                 if declaration.trait_result {
                     let types = &checker.typed.types;
-                    let subject = Self::trait_subject(types, arguments);
+                    let subject = Self::trait_subject(types, arguments)?;
                     if matches!(types.get(subject), Shape::Opaque(..))
                         && types.revealed(subject).is_none()
                     {
@@ -343,11 +343,11 @@ impl Storage {
         canonical
     }
 
-    fn trait_subject(types: &Types, arguments: List) -> TypeId {
-        let &Argument::Type(subject) = types.arguments.get(arguments).last().unwrap() else {
-            unreachable!()
+    fn trait_subject(types: &Types, arguments: List) -> Result<TypeId> {
+        let Some(&Argument::Type(subject)) = types.arguments.get(arguments).last() else {
+            return Err(Missing("opaque trait subject").into());
         };
-        subject.concrete().unwrap()
+        Ok(subject.resolved_type()?)
     }
 
     fn select_override(
@@ -370,7 +370,7 @@ impl Storage {
         let types = &mut checker.typed.types;
         let own = checker.generics.range(id.owner).len();
         let inputs = types.arguments.get(arguments);
-        let subject = Self::trait_subject(types, arguments);
+        let subject = Self::trait_subject(types, arguments)?;
         let subject = types.revealed(subject).unwrap_or(subject).into();
         let trait_arguments = inputs[own..inputs.len() - 1].to_vec();
         let parent_count = types
@@ -476,15 +476,18 @@ impl Storage {
             self.next += 1;
             match checker.typed.types.get(ty) {
                 Shape::Opaque(id, ..) if !checker.typed.types.has_parameters(ty) => {
-                    let source = checker.graph.def(id.owner).site.unwrap_or_else(|| {
-                        checker
-                            .typed
-                            .opaque_returns
-                            .as_ref()
-                            .unwrap()
-                            .get(id)
-                            .source
-                    });
+                    let source = match checker.graph.def(id.owner).site {
+                        Some(site) => site,
+                        None => {
+                            checker
+                                .typed
+                                .opaque_returns
+                                .as_ref()
+                                .ok_or(Missing("opaque return table"))?
+                                .get(id)
+                                .source
+                        }
+                    };
                     self.reveal(checker, terms, solver, source, ty)?;
                 }
                 Shape::Future(..)

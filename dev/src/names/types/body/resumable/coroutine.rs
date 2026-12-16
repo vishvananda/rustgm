@@ -66,7 +66,7 @@ impl Body<'_, '_> {
             Argument::Type(item),
             Argument::Type(output),
         ];
-        arguments.extend(self.frame_arguments());
+        arguments.extend(self.frame_arguments()?);
         let ty = self
             .scratch
             .terms

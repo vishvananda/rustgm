@@ -347,7 +347,7 @@ impl NominalApplications {
                             .iter()
                             .chain(types.arguments.get(family_args))
                             .filter_map(|arg| match *arg {
-                                Argument::Type(ty) => Some((ty.concrete().unwrap(), depth)),
+                                Argument::Type(ty) => Some((ty.canonical_type(), depth)),
                                 Argument::Const(_) => None,
                             }),
                     );
@@ -361,7 +361,7 @@ impl NominalApplications {
                                 .get(args)
                                 .iter()
                                 .filter_map(|arg| match *arg {
-                                    Argument::Type(ty) => Some((ty.concrete().unwrap(), depth)),
+                                    Argument::Type(ty) => Some((ty.canonical_type(), depth)),
                                     Argument::Const(_) => None,
                                 }),
                         );
@@ -408,7 +408,7 @@ impl NominalApplications {
                         self.pending.extend(
                             types.arguments.get(inputs.arguments).iter().filter_map(
                                 |arg| match *arg {
-                                    Argument::Type(ty) => Some((ty.concrete().unwrap(), nesting)),
+                                    Argument::Type(ty) => Some((ty.canonical_type(), nesting)),
                                     Argument::Const(_) => None,
                                 },
                             ),

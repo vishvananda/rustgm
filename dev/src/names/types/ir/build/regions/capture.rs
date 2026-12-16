@@ -67,7 +67,9 @@ impl Work<'_> {
         let Some(Captures { enclosing, origins }) = self.captures.remove(&body) else {
             return;
         };
-        if !self.owners.contains_key(&enclosing) {
+        let equations = if let Some(equations) = self.owners.get_mut(&enclosing) {
+            equations
+        } else {
             self.import(enclosing);
             let mut equations = Equations::default();
             let facts = self
@@ -177,14 +179,13 @@ impl Work<'_> {
                         if variance != 0
                             && let (Argument::Type(x), Argument::Type(y)) = (x, y)
                         {
-                            pairs.push((x.concrete().unwrap(), y.concrete().unwrap()));
+                            pairs.push((x.canonical_type(), y.canonical_type()));
                         }
                     }
                 }
             }
-            self.owners.insert(enclosing, equations);
-        }
-        let equations = self.owners.get_mut(&enclosing).unwrap();
+            self.owners.entry(enclosing).or_insert(equations)
+        };
         let mut representatives = HashMap::default();
         for (input, origin) in origins {
             let Some(origin) = equations.root(origin) else {

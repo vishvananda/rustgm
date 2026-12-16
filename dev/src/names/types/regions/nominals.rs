@@ -485,7 +485,7 @@ fn object_variance_inputs(
                 .get(inputs.arguments)
                 .iter()
                 .filter_map(|argument| match *argument {
-                    Argument::Type(ty) => Some((ty.concrete().unwrap(), nesting, INVARIANT)),
+                    Argument::Type(ty) => Some((ty.canonical_type(), nesting, INVARIANT)),
                     Argument::Const(_) => None,
                 }),
         );

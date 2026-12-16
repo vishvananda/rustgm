@@ -25,9 +25,15 @@ impl TypedCrate {
     pub(crate) fn write(&self, graph: &Graph, foreign: bool, output: impl Write) -> io::Result<()> {
         let mut out = BufWriter::new(output);
         writeln!(out, "typed-crate 1")?;
-        let definitions_order = (!self.generic_parameters.is_empty()).then(|| {
-            semantics::DefinitionOrder::new(graph, &self.generic_parameters, SemanticView::Crate)
-        });
+        let definitions_order = (!self.generic_parameters.is_empty())
+            .then(|| {
+                semantics::DefinitionOrder::new(
+                    graph,
+                    &self.generic_parameters,
+                    SemanticView::Crate,
+                )
+            })
+            .transpose()?;
         let number = |def: DefId| {
             definitions_order
                 .as_ref()
@@ -197,9 +203,15 @@ impl TypedCrate {
         out: impl Write,
     ) -> io::Result<()> {
         let mut sink = io::sink();
-        let order = (!self.generic_parameters.is_empty()).then(|| {
-            semantics::DefinitionOrder::new(graph, &self.generic_parameters, SemanticView::Crate)
-        });
+        let order = (!self.generic_parameters.is_empty())
+            .then(|| {
+                semantics::DefinitionOrder::new(
+                    graph,
+                    &self.generic_parameters,
+                    SemanticView::Crate,
+                )
+            })
+            .transpose()?;
         let definitions = self.write_definitions(graph, &mut sink, order.as_ref(), false)?;
         let foreign = foreign || graph.requests_feature("repr_simd");
         let functions = if graph.source_provider() {

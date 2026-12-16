@@ -1,4 +1,5 @@
-use super::NO_ID;
+use super::{NO_ID, count};
+use std::io;
 #[repr(C)]
 #[derive(Default)]
 pub struct Register {
@@ -110,6 +111,10 @@ pub struct Assembly<'a> {
 }
 
 impl Assembly<'_> {
+    /// Append an operand and its optional register alternatives.
+    ///
+    /// # Errors
+    /// Returns an error if the operand's tables exceed the backend wire widths.
     pub fn operand(
         &mut self,
         ty: u64,
@@ -118,15 +123,25 @@ impl Assembly<'_> {
         flags: u8,
         input_storage: bool,
         alternative: Option<(u8, bool, Vec<Register>)>,
-    ) {
-        let first_alternative = self.alternatives.len() as u32;
+    ) -> io::Result<()> {
+        let first_alternative = count(self.alternatives.len())?;
         let alternative_count = u16::from(alternative.is_some());
         if let Some((locations, early_write, registers)) = alternative {
-            let first_group = self.groups.len() as u32;
-            let group_count = registers.len() as u16;
-            for register in registers {
+            let first_group = count(self.groups.len())?;
+            let group_count = u16::try_from(registers.len()).map_err(io::Error::other)?;
+            let first_register = count(self.registers.len())?;
+            // Check every range before publishing any of the parallel entries.
+            if first_alternative == u32::MAX
+                || first_group.checked_add(group_count.into()).is_none()
+                || first_register.checked_add(group_count.into()).is_none()
+            {
+                return Err(io::Error::other(
+                    "assembly operand table exceeds backend range",
+                ));
+            }
+            for (offset, register) in (0..u32::from(group_count)).zip(registers) {
                 self.groups.push(Group {
-                    first_register: self.registers.len() as u32,
+                    first_register: first_register + offset,
                     register_count: 1,
                     reserved: 0,
                 });
@@ -151,5 +166,6 @@ impl Assembly<'_> {
             input_storage: input_storage.into(),
             ..Operand::default()
         });
+        Ok(())
     }
 }

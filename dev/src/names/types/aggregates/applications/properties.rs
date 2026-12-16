@@ -45,7 +45,10 @@ impl Checker<'_> {
         ty: TypeId,
     ) -> Result<TypeId> {
         self.with_demanded_storage(|checker| {
-            let work = checker.storage_properties.as_mut().unwrap();
+            let work = checker
+                .storage_properties
+                .as_mut()
+                .ok_or(Missing("storage properties"))?;
             let previous = std::mem::replace(&mut work.demand_open_layout, true);
             let result = (|| {
                 let ty = checker.normalize_invariant_storage(site, ty)?;
@@ -55,7 +58,7 @@ impl Checker<'_> {
             checker
                 .storage_properties
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("storage properties"))?
                 .demand_open_layout = previous;
             result
         })
@@ -278,7 +281,7 @@ impl Checker<'_> {
             .get(arguments)
             .get(cursor - fields)
             .map(|argument| match *argument {
-                Argument::Type(ty) => ty.concrete().unwrap(),
+                Argument::Type(ty) => ty.canonical_type(),
                 Argument::Const(_) => UNIT,
             })
     }

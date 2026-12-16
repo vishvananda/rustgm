@@ -188,7 +188,7 @@ impl Body<'_, '_> {
                 .push((site, PendingOp::Known(Operation::Generator)));
         }
         let item = self.scratch.terms.root(item);
-        let arguments = self.frame_arguments();
+        let arguments = self.frame_arguments()?;
         let ty = self
             .scratch
             .terms
@@ -212,7 +212,7 @@ impl Body<'_, '_> {
         )?;
         self.checker.require_poll_contract(site)?;
         let output = Argument::Type(self.scratch.terms.root(output));
-        let mut arguments = self.frame_arguments();
+        let mut arguments = self.frame_arguments()?;
         let arguments = if arguments.is_empty() {
             std::slice::from_ref(&output)
         } else {
@@ -237,14 +237,15 @@ impl Body<'_, '_> {
         Ok(self.simple(site, Value::new(frame)))
     }
 
-    fn frame_arguments(&self) -> Vec<Argument> {
+    fn frame_arguments(&self) -> FactResult<Vec<Argument>> {
         let typed = &self.checker.typed;
         self.scratch
             .closure_contract_owner
             .and_then(|owner| typed.templates.get(&owner))
-            .map_or_else(Vec::new, |template| {
-                template.rigid_inputs(typed, self.checker.graph)
-            })
+            .map_or_else(
+                || Ok(Vec::new()),
+                |template| template.rigid_inputs(typed, self.checker.graph),
+            )
     }
 
     fn resumable_block(

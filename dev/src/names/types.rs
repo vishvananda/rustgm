@@ -688,6 +688,7 @@ pub(crate) struct TypedCrate {
 
 struct Checker<'a> {
     graph: &'a Graph,
+    root_node: NodeId,
     for_type_names: bool,
     metadata_self_check: bool,
     library: Option<&'a linkage::Library>,
@@ -1328,6 +1329,7 @@ impl Graph {
         warnings: Option<&mut Vec<Warning>>,
         metadata_self_check: bool,
     ) -> Result<(TypedCrate, Option<attributes::Attributes>)> {
+        let root_node = self.expanded_root_node()?;
         let (
             wide_float,
             rustc_attrs,
@@ -1336,7 +1338,7 @@ impl Graph {
             trait_alias,
             aggregate_const,
             callable_abis,
-        ) = self.crate_features();
+        ) = self.crate_features(root_node);
         let inspecting_source = matches!(mode, TypeMode::Constants { source_core: true });
         let type_table = mode == TypeMode::Types;
         let inspect_type_contracts = (type_table || mode == TypeMode::Loans)
@@ -1365,6 +1367,7 @@ impl Graph {
         );
         let mut checker = Checker {
             graph: self,
+            root_node,
             metadata_self_check,
             library,
             private_nominal: false,
@@ -1716,9 +1719,17 @@ impl Graph {
         language
     }
 
-    fn crate_features(&self) -> (u8, bool, bool, bool, bool, bool, u8) {
+    fn expanded_root_node(&self) -> FactResult<NodeId> {
+        self.modules
+            .files
+            .first()
+            .and_then(|file| file.expansion.as_ref())
+            .map(|expansion| expansion.root)
+            .ok_or(Missing("expanded crate root"))
+    }
+
+    fn crate_features(&self, root_node: NodeId) -> (u8, bool, bool, bool, bool, bool, u8) {
         let root = &self.modules.files[0];
-        let root_node = root.expansion.as_ref().unwrap().root;
         root.configuration.name_attributes.iter().fold(
             (0, false, false, false, false, false, 0),
             |features @ (
