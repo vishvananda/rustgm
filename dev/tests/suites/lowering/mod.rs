@@ -1,6 +1,8 @@
 //! Maintainer integration suites for lowering.
 #[path = "../../aggregate_lowering.rs"]
 mod aggregate_lowering;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../native_generic_aliases.rs"]
 mod native_generic_aliases;
 #[path = "../../harness/native_references.rs"]

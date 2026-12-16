@@ -14,7 +14,7 @@ fn session(name: &str, guests: &[(&str, &str)]) -> Result<Output> {
 }
 
 fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
-    let (folder, mut command) = crate::guest_crates::prepare_graph(name, &[], false)?;
+    let (folder, mut command) = crate::guest_crates::prepare_graph(name, &[])?;
     let inputs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join(PACKET);

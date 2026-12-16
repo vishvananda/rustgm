@@ -118,7 +118,7 @@ fn pattern_inspection_does_not_claim_region_or_loan_validity()
         let path = folder.join(format!("{name}.rs"));
         // Supply an entry point so the LowIR check reaches the proof boundary.
         std::fs::write(&path, format!("{source}fn main(){{}}"))?;
-        let compiler = env!("CARGO_BIN_EXE_rustgm");
+        let compiler = crate::compiler::path();
         let inspected = Command::new(compiler)
             .arg("--emit-patterns")
             .arg(&path)
@@ -174,7 +174,7 @@ fn reference_pattern_views_and_errors_match_pinned_rustc() -> Result<(), Box<dyn
         for (name, source) in cases {
             let path = folder.join(format!("{name}.rs"));
             std::fs::write(&path, format!("{source}fn main(){{}}"))?;
-            let compiler = env!("CARGO_BIN_EXE_rustgm");
+            let compiler = crate::compiler::path();
             let output = Command::new(compiler)
                 .arg("--emit-patterns")
                 .arg(&path)
@@ -188,22 +188,16 @@ fn reference_pattern_views_and_errors_match_pinned_rustc() -> Result<(), Box<dyn
             );
             std::fs::write(path.with_extension("patterns"), &output.stdout)?;
             std::fs::write(path.with_extension("rustgm-stderr"), &output.stderr)?;
-            let count = Command::new(compiler)
-                .arg("--count-patterns")
-                .arg(&path)
-                .output()?;
-            assert_eq!(count.status.code(), wanted, "{name}");
             if accepted {
                 assert!(output.stderr.is_empty());
-                assert!(count.stderr.is_empty());
                 let view = std::str::from_utf8(&output.stdout)?;
                 assert!(view.starts_with("selected-patterns 1\n"));
-                let footer = view
-                    .lines()
-                    .last()
-                    .and_then(|line| line.strip_prefix("eof "))
-                    .ok_or("missing footer")?;
-                assert_eq!(count.stdout, format!("{footer}\n").as_bytes());
+                assert!(
+                    view.lines()
+                        .last()
+                        .is_some_and(|line| line.starts_with("eof ")),
+                    "missing footer"
+                );
                 let again = Command::new(compiler)
                     .arg("--emit-patterns")
                     .arg(&path)
@@ -213,7 +207,6 @@ fn reference_pattern_views_and_errors_match_pinned_rustc() -> Result<(), Box<dyn
                 check_execution_proofs(compiler, name, &path)?;
             } else {
                 assert!(output.stdout.is_empty());
-                assert!(count.stdout.is_empty());
                 assert!(!output.stderr.is_empty());
             }
             let rustc = Command::new("rustc")
@@ -241,11 +234,11 @@ fn reference_pattern_views_and_errors_match_pinned_rustc() -> Result<(), Box<dyn
 }
 
 fn check_execution_proofs(
-    compiler: &str,
+    compiler: &std::ffi::OsStr,
     name: &str,
     path: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    for mode in ["--emit-body-ir", "--count-ownership", "--emit-lowir"] {
+    for mode in ["--emit-body-ir", "--emit-ownership", "--emit-lowir"] {
         let gate = Command::new(compiler).arg(mode).arg(path).output()?;
         assert_eq!(
             gate.status.code(),

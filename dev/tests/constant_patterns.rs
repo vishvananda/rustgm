@@ -165,7 +165,7 @@ fn constant_pattern_values_agree_with_rustc() -> Result<(), Box<dyn std::error::
     for (name, source) in ACCEPTED {
         let file = folder.join(format!("{name}.rs"));
         std::fs::write(&file, format!("{CHECK}{source}"))?;
-        let compiler = env!("CARGO_BIN_EXE_rustgm");
+        let compiler = crate::compiler::path();
         for stage in ["patterns", "lowir"] {
             let first = Command::new(compiler)
                 .arg(format!("--emit-{stage}"))
@@ -185,16 +185,12 @@ fn constant_pattern_values_agree_with_rustc() -> Result<(), Box<dyn std::error::
             assert!(again.status.success());
             assert_eq!(first.stdout, again.stdout);
             if stage == "patterns" {
-                let count = Command::new(compiler)
-                    .arg("--count-patterns")
-                    .arg(&file)
-                    .output()?;
-                assert!(count.status.success());
                 let view = std::str::from_utf8(&first.stdout)?;
-                let footer = view.lines().last().ok_or("missing footer")?;
-                assert_eq!(
-                    count.stdout,
-                    format!("{}\n", footer.strip_prefix("eof ").ok_or("bad footer")?).as_bytes()
+                assert!(
+                    view.lines()
+                        .last()
+                        .is_some_and(|line| line.starts_with("eof ")),
+                    "missing footer"
                 );
             }
         }
@@ -231,7 +227,7 @@ fn constant_pattern_rejections_agree_with_rustc() -> Result<(), Box<dyn std::err
     for (index, source) in REJECTED.iter().enumerate() {
         let file = folder.join(format!("reject{index}.rs"));
         std::fs::write(&file, source)?;
-        let compiler = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let compiler = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -278,7 +274,7 @@ fn executed_constants_supply_patterns() -> Result<(), Box<dyn std::error::Error>
         rustc::qualify(name, &source, true)?;
         let file = folder.join(format!("{name}.rs"));
         std::fs::write(&file, source)?;
-        let compiler = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let compiler = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -305,7 +301,7 @@ fn named_patterns_in_discriminants_use_completed_ranges() -> Result<(), Box<dyn 
     rustc::qualify("discriminant-named-pattern", source, true)?;
     let file = folder("constant-boundaries")?.join("discriminant.rs");
     std::fs::write(&file, source)?;
-    let compiler = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let compiler = Command::new(crate::compiler::path())
         .arg("--emit-lowir")
         .arg(file)
         .output()?;
@@ -332,7 +328,7 @@ fn deferred_ranges_keep_their_source_file() -> Result<(), Box<dyn std::error::Er
         directory.join("values.rs"),
         "const N:char='🦀';pub fn f(x:char)->u8{match x{N=>1,_=>2}}",
     )?;
-    let ir = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let ir = Command::new(crate::compiler::path())
         .arg("--emit-lowir")
         .arg(&main)
         .output()?;

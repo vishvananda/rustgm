@@ -144,7 +144,7 @@ fn move_directives_reword_without_changing_any_verdict() -> Result {
             &path,
             format!("{}{CORE}{}", case.header, case.items.concat()),
         )?;
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
+        let mut command = Command::new(crate::compiler::path());
         command.args(["--emit-ownership", "--edition=2024"]);
         if case.capped {
             command.arg("--cap-lints=allow");

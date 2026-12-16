@@ -56,7 +56,7 @@ fn logical_result_storage_matches_independent_objects() -> Result<(), Box<dyn st
             "{name}"
         );
         for (mode, expected) in [("--emit-types", inspection), ("--emit-lowir", accepted)] {
-            let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let output = Command::new(crate::compiler::path())
                 .arg(mode)
                 .arg(&source)
                 .output()?;

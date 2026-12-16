@@ -137,18 +137,16 @@ fn long_text_compares_all_bytes_without_expanding_comparison_code()
         "../obj/long-text-pattern-{}/long.rs",
         std::process::id()
     ));
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
-        .arg("--count-lowir")
+    let output = std::process::Command::new(crate::compiler::path())
+        .arg("--emit-lowir")
         .arg(path)
         .output()?;
     assert!(output.status.success() && output.stderr.is_empty());
     let text = String::from_utf8(output.stdout)?;
-    let instructions = text
-        .split_whitespace()
-        .skip_while(|word| *word != "instructions")
-        .nth(1)
-        .ok_or("instruction count")?
-        .parse::<u64>()?;
-    assert!(instructions < 200, "{text}");
+    let instructions = text.lines().filter(|line| line.starts_with("    ")).count();
+    assert!(
+        (1..200).contains(&instructions),
+        "long text used {instructions} instruction lines"
+    );
     Ok(())
 }

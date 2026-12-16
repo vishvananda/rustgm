@@ -1,13 +1,12 @@
 //! Independently qualified outcomes pass through the complete command-line pipeline.
 use crate::qualify as rustc;
 pub use rustc::{qualify, qualify_at};
-use rustgm::WarningCode;
 use std::{collections::HashMap, path::Path, process::Command};
 
 pub struct WarningCase<'a> {
     pub name: &'a str,
     pub stderr: &'a str,
-    pub codes: &'a [(WarningCode, usize)],
+    pub codes: &'a [(&'a str, usize)],
 }
 
 pub fn validate_warnings(
@@ -29,7 +28,7 @@ pub fn validate_warnings(
         let declared: HashMap<_, _> = warning
             .codes
             .iter()
-            .map(|&(code, count)| (code.name(), count))
+            .map(|&(code, count)| (code, count))
             .collect();
         if declared.is_empty()
             || declared.len() != warning.codes.len()
@@ -107,7 +106,7 @@ pub fn check_with_warnings(
         }
         let input = folder.join(format!("{name}.rs"));
         std::fs::write(&input, format!("{source}fn main(){{}}"))?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&input)
             .output()?;

@@ -76,7 +76,7 @@ pub fn check_views_with_rustc_args(
         String::from_utf8_lossy(&independent.stderr)
     );
     for &(mode, frontend) in modes {
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = Command::new(crate::compiler::path())
             .arg(mode)
             .arg(source)
             .output()?;

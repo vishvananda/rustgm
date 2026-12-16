@@ -283,7 +283,7 @@ fn conditional_programs_agree_with_rustc() -> Result<(), Box<dyn std::error::Err
     for (name, source) in ACCEPTED {
         let file = dir.join(format!("{name}.rs"));
         std::fs::write(&file, format!("{CHECK}{source}"))?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -322,30 +322,25 @@ fn conditional_programs_agree_with_rustc() -> Result<(), Box<dyn std::error::Err
             "{name}: {ran:?}"
         );
         for stage in ["patterns", "lowir"] {
-            let first = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let first = Command::new(crate::compiler::path())
                 .arg(format!("--emit-{stage}"))
                 .arg(&file)
                 .output()?;
-            let again = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let again = Command::new(crate::compiler::path())
                 .arg(format!("--emit-{stage}"))
                 .arg(&file)
                 .output()?;
             assert!(first.status.success() && again.status.success());
             assert_eq!(first.stdout, again.stdout);
-            let count = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg(format!("--count-{stage}"))
-                .arg(&file)
-                .output()?;
-            assert!(count.status.success());
             if stage == "patterns" {
                 let view = std::str::from_utf8(&first.stdout)?;
                 assert!(view.contains("condition source="));
-                let footer = view
-                    .lines()
-                    .last()
-                    .and_then(|s| s.strip_prefix("eof "))
-                    .ok_or("missing footer")?;
-                assert_eq!(count.stdout, format!("{footer}\n").as_bytes());
+                assert!(
+                    view.lines()
+                        .last()
+                        .is_some_and(|line| line.starts_with("eof ")),
+                    "missing footer"
+                );
             }
         }
     }
@@ -357,7 +352,7 @@ fn conditional_rejections_agree_with_rustc() -> Result<(), Box<dyn std::error::E
     for (name, source) in REJECTED {
         let file = dir.join(format!("{name}.rs"));
         std::fs::write(&file, source)?;
-        let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let candidate = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -415,8 +410,8 @@ fn conditional_body_storage_grows_linearly() -> Result<(), Box<dyn std::error::E
         ] {
             let file = dir.join(format!("{name}{width}.rs"));
             std::fs::write(&file, format!("fn f(x:u8)->u8{{{body}}}"))?;
-            let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg("--count-body-ir")
+            let output = Command::new(crate::compiler::path())
+                .arg("--emit-body-ir")
                 .arg(&file)
                 .output()?;
             assert!(
@@ -425,6 +420,7 @@ fn conditional_body_storage_grows_linearly() -> Result<(), Box<dyn std::error::E
                 String::from_utf8_lossy(&output.stderr)
             );
             let text = std::str::from_utf8(&output.stdout)?;
+            let text = text.lines().last().ok_or("missing footer")?;
             let blocks: usize = text
                 .split("blocks=")
                 .nth(1)
@@ -461,7 +457,7 @@ fn borrowed_conditions_require_and_pass_executable_proofs() -> Result<(), Box<dy
     {
         let file = dir.join(format!("borrow{index}.rs"));
         std::fs::write(&file, format!("{source}fn main(){{}}"))?;
-        let view = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let view = Command::new(crate::compiler::path())
             .arg("--emit-patterns")
             .arg(&file)
             .output()?;
@@ -471,7 +467,7 @@ fn borrowed_conditions_require_and_pass_executable_proofs() -> Result<(), Box<dy
             String::from_utf8_lossy(&view.stderr)
         );
         assert!(String::from_utf8_lossy(&view.stdout).contains("loan=pending"));
-        let executable = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let executable = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -503,13 +499,13 @@ fn imaginary_branches_do_not_allocate_runtime_storage() -> Result<(), Box<dyn st
         &file,
         "fn main(){let _=0u8 else{let huge:[u8;1000000000];let _=huge;loop{}};}",
     )?;
-    let body = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let body = Command::new(crate::compiler::path())
         .arg("--emit-body-ir")
         .arg(&file)
         .output()?;
     assert!(body.status.success());
     assert!(String::from_utf8_lossy(&body.stdout).contains("false-edge"));
-    let lowir = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let lowir = Command::new(crate::compiler::path())
         .arg("--emit-lowir")
         .arg(&file)
         .output()?;

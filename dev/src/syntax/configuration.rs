@@ -54,7 +54,15 @@ pub(crate) enum NameAttribute {
     NoCore,
     NoStd,
     NoMain,
-    PanicRuntime,
+    PanicRuntime {
+        offset: Offset,
+        required: bool,
+        word: bool,
+    },
+    AllocatorFunction {
+        offset: Offset,
+        valid: bool,
+    },
     AllocatorRequirement {
         offset: crate::source::Offset,
         default_provider: bool,
@@ -280,6 +288,21 @@ impl Configuration {
                         error_handler,
                         word,
                     },
+                    NameAttribute::PanicRuntime {
+                        offset,
+                        required,
+                        word,
+                    } => NameAttribute::PanicRuntime {
+                        offset: spans.offset(offset),
+                        required,
+                        word,
+                    },
+                    NameAttribute::AllocatorFunction { offset, valid } => {
+                        NameAttribute::AllocatorFunction {
+                            offset: spans.offset(offset),
+                            valid,
+                        }
+                    }
                     NameAttribute::AllocatorRequirement {
                         offset,
                         default_provider,
@@ -632,7 +655,6 @@ pub(crate) fn configure_appended(
                                 attribute,
                                 NameAttribute::CrateFeatures { .. }
                                     | NameAttribute::NoCore
-                                    | NameAttribute::PanicRuntime
                                     | NameAttribute::AllocatorRequirement { .. }
                             ) || matches!(capture.style, crate::token_tree::Style::Inner)
                         })
@@ -774,6 +796,50 @@ pub(crate) fn validate_attribute_literal_group(
     Ok(())
 }
 
+/// Interpret the runtime markers retained for crate and item validation.
+fn runtime_attribute(
+    arena: &Arena,
+    record: &crate::attribute::Attribute,
+    word: &str,
+    input: &crate::attribute::Input,
+) -> Option<NameAttribute> {
+    use crate::attribute::Input;
+    use crate::lexer::Kind;
+    use crate::token_tree::TreeKind;
+    match word {
+        "needs_allocator" | "default_lib_allocator" if matches!(input, Input::Word) => {
+            Some(NameAttribute::AllocatorRequirement {
+                offset: record.span.start,
+                default_provider: word == "default_lib_allocator",
+            })
+        }
+        "panic_runtime" | "needs_panic_runtime" => Some(NameAttribute::PanicRuntime {
+            offset: record.span.start,
+            required: word == "needs_panic_runtime",
+            word: matches!(input, Input::Word) && !record.unsafe_wrapped,
+        }),
+        "rustc_allocator"
+        | "rustc_deallocator"
+        | "rustc_reallocator"
+        | "rustc_allocator_zeroed"
+        | "rustc_allocator_zeroed_variant" => {
+            let form = if word == "rustc_allocator_zeroed_variant" {
+                matches!(input, Input::Value(range) if range.end == range.start + 1
+                  && matches!(arena.forest.nodes[range.start as usize].kind, TreeKind::Leaf(Kind::String|Kind::RawString)))
+            } else {
+                matches!(input, Input::Word)
+            };
+            Some(NameAttribute::AllocatorFunction {
+                offset: record.span.start,
+                valid: form
+                    && !record.unsafe_wrapped
+                    && matches!(record.style, crate::token_tree::Style::Outer),
+            })
+        }
+        _ => None,
+    }
+}
+
 fn name_attribute(
     source: &Source,
     arena: &Arena,
@@ -874,6 +940,9 @@ fn name_attribute(
             record.span.start,
             record.unsafe_wrapped,
         ));
+    }
+    if let Some(attribute) = runtime_attribute(arena, record, word, input) {
+        return Some(attribute);
     }
     match word {
         "coroutine" if path.end == path.start + 1 => Some(NameAttribute::Coroutine(
@@ -982,13 +1051,6 @@ fn name_attribute(
         "no_std" if matches!(input, Input::Word) => Some(NameAttribute::NoStd),
         "no_core" if matches!(input, Input::Word) => Some(NameAttribute::NoCore),
         "no_main" if matches!(input, Input::Word) => Some(NameAttribute::NoMain),
-        "needs_allocator" | "default_lib_allocator" if matches!(input, Input::Word) => {
-            Some(NameAttribute::AllocatorRequirement {
-                offset: record.span.start,
-                default_provider: word == "default_lib_allocator",
-            })
-        }
-        "panic_runtime" if matches!(input, Input::Word) => Some(NameAttribute::PanicRuntime),
         "rustc_intrinsic" if matches!(input, Input::Word) => Some(NameAttribute::SourceIntrinsic),
         "rustc_builtin_macro" => match input {
             Input::Word => Some(NameAttribute::SourceBuiltin(record.span.start, None)),

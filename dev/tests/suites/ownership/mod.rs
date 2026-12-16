@@ -1,4 +1,6 @@
 //! Maintainer integration suites for ownership.
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../harness/executable.rs"]
 pub(crate) mod executable;
 #[path = "../../harness/observed_program.rs"]

@@ -38,7 +38,7 @@ fn constructor_permissions_match_independent_lifetime_checks()
             &source,
             accepted,
         )?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&path)
             .output()?;

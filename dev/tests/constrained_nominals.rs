@@ -68,7 +68,7 @@ fn projection_clauses_constrain_otherwise_unused_parameters() -> Result {
     for case in CASES {
         let path = folder.join(format!("{}.rs", case.name));
         std::fs::write(&path, case.source)?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = Command::new(crate::compiler::path())
             .args(["--emit-types", "--edition=2024", "--cap-lints=allow"])
             .arg(&path)
             .output()?;

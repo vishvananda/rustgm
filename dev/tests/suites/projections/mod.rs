@@ -1,6 +1,8 @@
 //! Maintainer integration suites for projections.
 #[path = "../../harness/checked_sources.rs"]
 pub(crate) mod checked_sources;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../deferred_alias_projections.rs"]
 mod deferred_alias_projections;
 #[path = "../../harness/executable.rs"]

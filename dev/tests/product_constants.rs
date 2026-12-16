@@ -134,7 +134,7 @@ fn folder() -> Result<PathBuf, std::io::Error> {
     Ok(path)
 }
 fn frontend(path: &Path, mode: &str) -> Result<Output, std::io::Error> {
-    Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    Command::new(crate::compiler::path())
         .arg(mode)
         .arg(path)
         .output()
@@ -158,16 +158,14 @@ fn product_constant_patterns_select_and_execute_with_rustc()
             let repeated = frontend(&path, &format!("--emit-{stage}"))?;
             assert!(repeated.status.success() && repeated.stderr.is_empty());
             assert_eq!(repeated.stdout, emitted.stdout);
-            let count = frontend(&path, &format!("--count-{stage}"))?;
-            assert!(count.status.success() && count.stderr.is_empty());
             if stage == "patterns" {
                 let text = std::str::from_utf8(&emitted.stdout)?;
-                let footer = text
-                    .lines()
-                    .last()
-                    .and_then(|s| s.strip_prefix("eof "))
-                    .ok_or("missing footer")?;
-                assert_eq!(count.stdout, format!("{footer}\n").as_bytes());
+                assert!(
+                    text.lines()
+                        .last()
+                        .is_some_and(|line| line.starts_with("eof ")),
+                    "missing footer"
+                );
             }
         }
         let executable = path.with_extension("rustc-exe");
@@ -207,12 +205,9 @@ fn invalid_product_patterns_and_initializers_agree_with_rustc()
         let path = directory.join(format!("reject-{index}.rs"));
         std::fs::write(&path, source)?;
         let emitted = frontend(&path, "--emit-lowir")?;
-        let counted = frontend(&path, "--count-lowir")?;
-        for output in [&emitted, &counted] {
-            assert_eq!(output.status.code(), Some(1), "{source}");
-            assert!(output.stdout.is_empty() && !output.stderr.is_empty());
-        }
-        assert_eq!(emitted.stderr, counted.stderr);
+        let output = emitted;
+        assert_eq!(output.status.code(), Some(1), "{source}");
+        assert!(output.stdout.is_empty() && !output.stderr.is_empty());
         let rustc = Command::new("rustc")
             .args([
                 "--edition=2024",
@@ -283,16 +278,13 @@ fn product_values_share_repeats_and_bound_pattern_expansion()
         "const C:[u8;1000001]=[7;1000001];fn f(x:[u8;1000001]){match x{C=>(),_=>()}}",
     )?;
     let emitted = frontend(&path, "--emit-patterns")?;
-    let counted = frontend(&path, "--count-patterns")?;
-    for output in [&emitted, &counted] {
-        assert_eq!(output.status.code(), Some(1));
-        assert!(output.stdout.is_empty());
-        assert!(
-            String::from_utf8_lossy(&output.stderr)
-                .contains("constant pattern expansion work budget exceeded")
-        );
-    }
-    assert_eq!(emitted.stderr, counted.stderr);
+    let output = emitted;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("constant pattern expansion work budget exceeded")
+    );
     Ok(())
 }
 

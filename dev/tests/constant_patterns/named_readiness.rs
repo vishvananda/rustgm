@@ -77,7 +77,7 @@ fn views(folder: &Path, name: &str, accepted: bool, diagnostic: &str) -> TestRes
 }
 fn views_modes(folder: &Path, name: &str, modes: [bool; 3], diagnostic: &str) -> TestResult {
     for (stage, accepted) in ["types", "lowir", "constants"].into_iter().zip(modes) {
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg(format!("--emit-{stage}"))
             .arg(folder.join(format!("{name}.rs")))
             .output()?;
@@ -94,7 +94,7 @@ fn views_modes(folder: &Path, name: &str, modes: [bool; 3], diagnostic: &str) ->
         if accepted {
             assert!(!result.stdout.is_empty() && result.stderr.is_empty());
             if stage == "constants" {
-                let repeated = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+                let repeated = Command::new(crate::compiler::path())
                     .arg("--emit-constants")
                     .arg(folder.join(format!("{name}.rs")))
                     .output()?;

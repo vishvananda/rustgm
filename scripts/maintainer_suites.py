@@ -120,9 +120,16 @@ def main():
     batch.add_argument("--evidence-root", help="fresh evidence directory inside obj")
     for flag in ("release", "all-features", "ignored", "list"):
         batch.add_argument("--" + flag, action="store_true")
+    cli = actions.add_parser("cli", help="run public suites against a prebuilt compiler")
+    cli.add_argument("--app", required=True, help="path to a RustGM-compatible executable")
+    cli.add_argument("--ignored", action="store_true", help="run only ignored native tests")
+    cli.add_argument("suites", nargs="*", metavar="SUITE[::CASE]")
     args = parser.parse_args()
     try:
         suites = discover()
+        if args.action == "cli":
+            from maintainer_cli import run as run_cli
+            return run_cli(suites, args, root=ROOT)
         if args.action == "run":
             return run_suite(suites, args)
         if args.action == "batch":
@@ -134,7 +141,7 @@ def main():
         else:
             print(f"Maintainer suites: {len(suites)} roots in {len(set(suites.values()))} binaries")
         return 0
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
 

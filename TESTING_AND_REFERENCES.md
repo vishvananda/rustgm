@@ -251,7 +251,7 @@ remaining handout prose are still written and reviewed by hand.
 ## Development checkpoints
 
 Maintainer integration roots under `dev/tests/` are registered as modules in
-11 binaries under `dev/tests/suites/`. `make test-harness` checks that every
+13 binaries under `dev/tests/suites/`. `make test-harness` checks that every
 root appears exactly once in an unconditional target. Add new roots to their
 owning group; do not change test bodies or ignore markers to move a suite.
 Tests awaiting migration from the former internal API are inventoried
@@ -259,7 +259,36 @@ under [tests/porting](tests/porting/README.md). Run `make test-reductions`
 to exercise the new [compiler regressions](tests/reductions/README.md).
 List the mapping with `python3 scripts/maintainer_suites.py list`.
 
-Focused selection retains the original suite name:
+### Testing another compiler
+
+Use the same checkout, fixtures and harness for each executable. Supply an
+absolute path to a prebuilt compiler that implements the RustGM CLI.
+
+```sh
+make test-compiler RUSTGM_TEST_APP=/path/to/rustgm
+make test-compiler RUSTGM_TEST_APP=/path/to/rustgm CLI_TEST_ARGS='size_declarations guest_crates'
+make test-compiler RUSTGM_TEST_APP=/path/to/rustgm CLI_TEST_ARGS='--ignored'
+```
+
+The first command runs all regular integration tests. The second selects
+individual suites or exact `suite::case` names. The third runs the separate
+native tests and needs the pinned backend. A missing executable, empty
+selection or failing group fails the command. The runner records the executable
+hash and checks it again after testing. It builds the registered groups with
+the pinned Rust toolchain, without linking the compiler library, and reuses
+verified harness binaries under `obj/rust/maintainer-cli` across candidates.
+Private library tests, the assignment ladder and self-hosting run separately.
+The public suites use the emitted views for scaling checks. The distinct
+`tests/reductions/counts.py` check covers all 20 maintainer count modes,
+including invalid inputs, output routing and consistency with the views.
+Cargo tests and integration qualification always use Cargo's own executable.
+
+Keep public regressions at the command-line boundary. Check declared outcomes,
+output completeness and relevant diagnostic causes. Require exact renderings
+only for specified output contracts. Keep tests of library-only behavior such
+as reuse of an in-memory analysis in the private harness.
+
+### Focused Cargo selection
 
 ```sh
 python3 scripts/storage.py run -- python3 scripts/maintainer_suites.py run constant_patterns

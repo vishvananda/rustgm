@@ -13,7 +13,7 @@ fn source_c_abi_fields_preserve_literal_ownership_and_closed_profiles() -> Resul
         let [name, file, expected, profile, message] = columns.as_slice() else {
             return Err("invalid C ABI derive contract".into());
         };
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
+        let mut command = Command::new(crate::compiler::path());
         let emitter = if *profile == "source" {
             "--emit-expanded-crate"
         } else {

@@ -63,6 +63,9 @@ impl Resolver {
                 ));
             };
             let aliases = definitions.entry(site).or_default();
+            // Each attribute replaces the preceding list on this item.
+            // Still resolve earlier paths so malformed attributes are diagnosed.
+            aliases.clear();
             self.resolve_opaque_attribute(site, scope, offset, group, aliases, &mut names)?;
         }
         self.graph.opaque_defining_aliases = Some(Box::new(
@@ -99,9 +102,6 @@ impl Resolver {
         let group = group.ok_or_else(invalid)?;
         let mut tokens = file.arena.forest.group_contents(group);
         let mut paths = Vec::new();
-        if tokens.peek().is_none() {
-            return Err(invalid());
-        }
         while let Some((_, start)) = tokens.peek() {
             let absolute = tokens.eat(&file.source, TokenKind::Punctuation, "::");
             let first = tokens

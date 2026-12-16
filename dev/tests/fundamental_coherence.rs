@@ -269,7 +269,7 @@ fn disagreements(label: &str, prelude: &str, cases: &[Case]) -> Result<Vec<Strin
         let source = format!("{prelude}{suffix}\n");
         let path = folder.join(format!("{label}-{name}.rs"));
         std::fs::write(&path, &source)?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = Command::new(crate::compiler::path())
             .args(["--emit-types", "--edition=2024", "--cap-lints=allow"])
             .args(["--source-core", "minicore@fundamental_coherence"])
             .args(["--crate-name", "minicore"])
@@ -356,25 +356,25 @@ fn alloc_keeps_its_box_impls_beside_core_blankets_across_the_crate_boundary() ->
     let folder = folder()?;
     let host = folder.join("host.rs");
     std::fs::write(&host, HOST)?;
-    let skip = folder.join("skip.tsv");
-    std::fs::write(&skip, "")?;
+    let main = folder.join("main.rs");
+    std::fs::write(&main, "#![feature(no_core)]\n#![no_core]\nfn main(){}")?;
     let mut failures = Vec::new();
     for (name, suffix, rejected) in [("alloc-shape", shape, None)].into_iter().chain(controls) {
         let source = format!("{ALLOC}{suffix}\n");
         let guest = folder.join(format!("guest-{name}.rs"));
         std::fs::write(&guest, &source)?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-            .args(["--emit-types", "--edition=2024", "--cap-lints=allow"])
+        let output = Command::new(crate::compiler::path())
+            .args(["--emit-lowir", "--edition=2024", "--cap-lints=allow"])
             .args(["--source-core", "core@fundamental_coherence"])
             .args(["--crate-name", "core"])
             .args(["--crate-disambiguator", "fundamental_coherence"])
-            .arg("--bringup-skip-list")
-            .arg(&skip)
-            .arg("--bringup-guest")
-            .arg(format!("alloc={}", guest.display()))
+            .arg("--source-guest")
+            .arg(format!("alloc@2024={}", guest.display()))
+            .arg("--source-guest")
+            .arg(format!("app@2024={}", main.display()))
             .arg(&host)
             .output()?;
-        if let Some(failure) = disagreement(&output, (1, &source), rejected)? {
+        if let Some(failure) = disagreement(&output, (0, &source), rejected)? {
             failures.push(format!("guest/{name}: {failure}"));
         }
     }

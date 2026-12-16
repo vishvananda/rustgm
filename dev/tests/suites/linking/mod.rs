@@ -1,4 +1,6 @@
 //! Maintainer integration suites for linking.
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../ffi_dependencies.rs"]
 mod ffi_dependencies;
 #[path = "../../harness/host_objects.rs"]

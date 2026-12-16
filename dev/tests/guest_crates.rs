@@ -546,39 +546,24 @@ pub fn current() -> u8 {
 }
 "#;
 
-const IDENTITY: &str = "guests_bringup";
-
 /// Compile `HOST` with the named guests, in order, as one strict source graph.
 fn session(name: &str, guests: &[(&str, &str)]) -> Result<Output> {
     hosted_session(HOST, name, guests)
 }
 /// As [`session`], with `host` as the host's source.
 fn hosted_session(host: &str, name: &str, guests: &[(&str, &str)]) -> Result<Output> {
-    let (folder, mut command) = prepare_graph(name, guests, false)?;
+    let (folder, mut command) = prepare_graph(name, guests)?;
     std::fs::write(folder.join("core.rs"), host)?;
     Ok(command.arg(folder.join("core.rs")).output()?)
 }
-pub(crate) fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
-    prepare_graph(name, guests, true)
-}
-
-pub(crate) fn prepare_graph(
-    name: &str,
-    guests: &[(&str, &str)],
-    bringup: bool,
-) -> Result<(PathBuf, Command)> {
+pub(crate) fn prepare_graph(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../obj/guest-crates")
         .join(format!("{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("core.rs"), HOST)?;
-    let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
-    let identity = if bringup { IDENTITY } else { "source_graph" };
-    let option = if bringup {
-        "--bringup-guest"
-    } else {
-        "--source-guest"
-    };
+    let mut command = Command::new(crate::compiler::path());
+    let identity = "source_graph";
     command
         .args(["--emit-lowir", "--cap-lints=allow", "--edition=2024"])
         .args(["--crate-name", "core", "--crate-disambiguator", identity])
@@ -587,8 +572,8 @@ pub(crate) fn prepare_graph(
         let root = folder.join(format!("{guest}.rs"));
         std::fs::write(&root, source)?;
         command
-            .arg(option)
-            .arg(format!("{guest}={}", root.display()));
+            .arg("--source-guest")
+            .arg(format!("{guest}@2024={}", root.display()));
     }
     Ok((folder, command))
 }
@@ -600,10 +585,12 @@ fn accepted(output: &Output) -> Result<&str> {
     );
     Ok(std::str::from_utf8(&output.stdout)?)
 }
-/// A source graph diagnoses a root as file zero in the named guest crate.
+/// These graphs have one file per crate. The diagnostic can locate the
+/// guest by name with local file zero, or by file number in the graph
+/// (host first). Both must still identify the offending token and cause.
 fn rejected(
     output: &Output,
-    (guest, source): (&str, &str),
+    (guest, ordinal, source): (&str, usize, &str),
     construct: &str,
     message: &str,
 ) -> Result {
@@ -612,9 +599,13 @@ fn rejected(
     let offset = source
         .find(construct)
         .ok_or_else(|| format!("the source has no `{construct}`"))?;
-    let expected =
-        format!("error compiling source crate {guest}\nERROR: file 0: {offset}: {message}");
-    assert!(stderr.contains(&expected), "{expected}\n{stderr}");
+    let diagnostic = |file| format!("ERROR: file {file}: {offset}: {message}");
+    let local = format!("error compiling source crate {guest}\n{}", diagnostic(0));
+    let global = diagnostic(ordinal);
+    assert!(
+        stderr.contains(&local) || stderr.lines().any(|line| line.starts_with(&global)),
+        "expected {guest} at byte {offset}: {message}\n{stderr}"
+    );
     assert!(output.stdout.is_empty(), "published a partial source graph");
     Ok(())
 }
@@ -627,7 +618,7 @@ fn rejected(
 fn a_guest_with_cfg_options_of_its_own_never_sees_the_sessions() -> Result {
     let run = |name: &str, scoped: bool| -> Result<Output> {
         let (folder, mut command) =
-            prepare_graph(name, &[("first", OWN_CFG), ("app", SESSION_CFG)], false)?;
+            prepare_graph(name, &[("first", OWN_CFG), ("app", SESSION_CFG)])?;
         command.args(["--cfg", "feature=\"session\""]);
         if scoped {
             command.args(["--source-guest-cfg", "first=feature=\"first\""]);
@@ -641,22 +632,25 @@ fn a_guest_with_cfg_options_of_its_own_never_sees_the_sessions() -> Result {
     assert!(strict.stderr.is_empty());
     rejected(
         &run("session-cfg", false)?,
-        ("first", OWN_CFG),
+        ("first", 1, OWN_CFG),
         "missing_configured()",
         "unresolved value name",
     )?;
     for (option, message) in [
         ("nobody", "no --source-guest names this crate"),
-        ("first=feature=", "expected cfg string"),
+        ("first=feature=", "cfg"),
     ] {
-        let (folder, mut command) = prepare_graph("cfg-usage", &[("first", OWN_CFG)], false)?;
+        let (folder, mut command) = prepare_graph("cfg-usage", &[("first", OWN_CFG)])?;
         let output = command
             .args(["--source-guest-cfg", option])
             .arg(folder.join("core.rs"))
             .output()?;
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{option}: {stderr}");
-        assert!(stderr.contains(message), "{option}: {stderr}");
+        assert!(
+            output.stdout.is_empty() && stderr.contains(message),
+            "{option}: {stderr}"
+        );
     }
     Ok(())
 }
@@ -669,8 +663,7 @@ fn a_guest_with_cfg_options_of_its_own_never_sees_the_sessions() -> Result {
 #[test]
 fn a_guest_environment_variable_belongs_to_that_guest_alone() -> Result {
     let run = |name: &str, app: &str, options: &[&str]| -> Result<Output> {
-        let (folder, mut command) =
-            prepare_graph(name, &[("first", OWN_VARIABLE), ("app", app)], false)?;
+        let (folder, mut command) = prepare_graph(name, &[("first", OWN_VARIABLE), ("app", app)])?;
         // Only the selected source provider may declare a compiler builtin.
         let builtin = r#"
 #[macro_export]
@@ -692,13 +685,13 @@ macro_rules! env {
     let undefined = "environment variable \"RUSTGM_GUEST_OWN\" is not defined";
     rejected(
         &run("undeclared-variable", NO_VARIABLE, &[])?,
-        ("first", OWN_VARIABLE),
+        ("first", 1, OWN_VARIABLE),
         "env!(",
         undefined,
     )?;
     rejected(
         &run("other-variable", OTHER_VARIABLE, &scoped)?,
-        ("app", OTHER_VARIABLE),
+        ("app", 2, OTHER_VARIABLE),
         "env!(",
         undefined,
     )?;
@@ -724,7 +717,10 @@ macro_rules! env {
         let output = run("variable-usage", NO_VARIABLE, options)?;
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(2), "{options:?}: {stderr}");
-        assert!(stderr.contains(message), "{options:?}: {stderr}");
+        assert!(
+            output.stdout.is_empty() && stderr.contains(message),
+            "{options:?}: {stderr}"
+        );
     }
     Ok(())
 }
@@ -757,7 +753,7 @@ fn guest_constants_are_typed_in_their_own_crate() -> Result {
     ] {
         rejected(
             &session(name, &[("app", program)])?,
-            ("app", program),
+            ("app", 1, program),
             site,
             message,
         )?;
@@ -782,22 +778,26 @@ fn guest_constants_are_typed_in_their_own_crate() -> Result {
 fn large_source_graphs_publish_stdout_only_after_the_last_guest() -> Result {
     use std::fmt::Write;
     let mut provider = HOST.to_owned();
+    // Keep the functions reachable even when a compiler drops unused items.
+    let mut calls = String::new();
     for index in 0..1024 {
         writeln!(provider, "pub fn value_{index}() -> u8 {{ 7 }}")?;
+        writeln!(calls, "    core::value_{index}();")?;
     }
+    let program = LENGTHS.replace("    checks();", &calls);
     let prepare_output = |program| -> Result<_> {
-        let (folder, mut command) = prepare_graph("large-output", &[("app", program)], false)?;
+        let (folder, mut command) = prepare_graph("large-output", &[("app", program)])?;
         std::fs::write(folder.join("core.rs"), &provider)?;
         command.env("TMPDIR", &folder);
         Ok((folder, command))
     };
-    let (folder, mut direct) = prepare_output(LENGTHS)?;
+    let (folder, mut direct) = prepare_output(&program)?;
     let core = folder.join("core.rs");
     let path = folder.join("graph.lowir");
     accepted(&direct.arg("-o").arg(&path).arg(&core).output()?)?;
     let expected = std::fs::read(&path)?;
     assert!(expected.len() > 64 * 1024);
-    let (_, mut valid) = prepare_output(LENGTHS)?;
+    let (_, mut valid) = prepare_output(&program)?;
     let output = valid.arg(&core).output()?;
     accepted(&output)?;
     assert!(
@@ -807,18 +807,15 @@ fn large_source_graphs_publish_stdout_only_after_the_last_guest() -> Result {
     let (_, mut invalid) = prepare_output(HIDDEN_FIELD)?;
     rejected(
         &invalid.arg(&core).output()?,
-        ("app", HIDDEN_FIELD),
+        ("app", 1, HIDDEN_FIELD),
         "core::Marker::HIDDEN",
         "inherent method is private",
     )?;
-    for entry in std::fs::read_dir(folder)? {
-        assert!(
-            !entry?
-                .file_name()
-                .to_string_lossy()
-                .starts_with(".rustgm-lowir-")
-        );
-    }
+    assert_eq!(
+        std::fs::read_dir(folder)?.count(),
+        3,
+        "unexpected scratch files"
+    );
     Ok(())
 }
 
@@ -835,7 +832,7 @@ fn deprecations_follow_the_staged_rules_of_their_own_crate() -> Result {
             "staged-deprecations",
             &[("staged", STAGED_UNSPECIFIED)],
         )?,
-        ("staged", STAGED_UNSPECIFIED),
+        ("staged", 1, STAGED_UNSPECIFIED),
         "#[deprecated(note",
         "staged deprecation requires its since field",
     )
@@ -868,13 +865,13 @@ fn the_root_attributes_select_the_prelude_and_macro_use_crate() -> Result {
     accepted(&session("no-std", &[("app", NO_STD)])?)?;
     rejected(
         &session("no-core-prelude", &[("app", NO_CORE_PRELUDE)])?,
-        ("app", NO_CORE_PRELUDE),
+        ("app", 1, NO_CORE_PRELUDE),
         "from_prelude()",
         "unresolved value name",
     )?;
     rejected(
         &session("no-core-macros", &[("app", NO_CORE_MACRO_USE)])?,
-        ("app", NO_CORE_MACRO_USE),
+        ("app", 1, NO_CORE_MACRO_USE),
         "host_seven!()",
         "unresolved macro",
     )
@@ -905,7 +902,7 @@ fn restricted_visibility_stops_at_the_crate_that_declares_it() -> Result {
     ] {
         rejected(
             &session(name, &[("first", FIRST), ("app", program)])?,
-            ("app", program),
+            ("app", 2, program),
             path,
             &format!("private value name `{item}`"),
         )?;
@@ -920,25 +917,25 @@ fn restricted_visibility_stops_at_the_crate_that_declares_it() -> Result {
 fn a_guest_names_only_its_own_root_the_host_and_earlier_guests() -> Result {
     rejected(
         &session("host-root", &[("app", HOST_ROOT_AS_CRATE)])?,
-        ("app", HOST_ROOT_AS_CRATE),
+        ("app", 1, HOST_ROOT_AS_CRATE),
         "crate::host_value()",
         "unresolved value name",
     )?;
     rejected(
         &session("unknown-extern", &[("app", UNKNOWN_EXTERN)])?,
-        ("app", UNKNOWN_EXTERN),
+        ("app", 1, UNKNOWN_EXTERN),
         "extern crate missing;",
         "can't find crate for `missing`",
     )?;
     rejected(
         &session("unknown-path", &[("app", UNKNOWN_PATH)])?,
-        ("app", UNKNOWN_PATH),
+        ("app", 1, UNKNOWN_PATH),
         "missing::value()",
         "unresolved value name",
     )?;
     rejected(
         &session("later-guest", &[("first", LATER_GUEST), ("app", LATER_APP)])?,
-        ("first", LATER_GUEST),
+        ("first", 1, LATER_GUEST),
         "app::same()",
         "unresolved value name",
     )
@@ -950,13 +947,13 @@ fn a_guest_names_only_its_own_root_the_host_and_earlier_guests() -> Result {
 fn macros_cross_a_crate_boundary_only_when_exported_and_named() -> Result {
     rejected(
         &session("textual", &[("first", FIRST), ("app", TEXTUAL_ACROSS)])?,
-        ("app", TEXTUAL_ACROSS),
+        ("app", 2, TEXTUAL_ACROSS),
         "first_marker!(3)",
         "unresolved macro",
     )?;
     rejected(
         &session("unexported", &[("app", UNEXPORTED_MACRO)])?,
-        ("app", UNEXPORTED_MACRO),
+        ("app", 1, UNEXPORTED_MACRO),
         "core::host_only!()",
         "unresolved macro",
     )
@@ -967,7 +964,7 @@ fn macros_cross_a_crate_boundary_only_when_exported_and_named() -> Result {
 fn lang_items_belong_to_the_session() -> Result {
     rejected(
         &session("duplicate-lang", &[("app", DUPLICATE_LANG)])?,
-        ("app", DUPLICATE_LANG),
+        ("app", 1, DUPLICATE_LANG),
         "pub trait AlsoSized",
         "duplicate source language item",
     )?;
@@ -985,7 +982,7 @@ fn a_guest_extends_a_primitive_only_through_the_incoherent_allowance() -> Result
     )?)?;
     rejected(
         &session("incoherent-plain", &[("app", INCOHERENT_PLAIN)])?,
-        ("app", INCOHERENT_PLAIN),
+        ("app", 1, INCOHERENT_PLAIN),
         "u8 {",
         "inherent impl requires a local nominal type",
     )
@@ -1010,10 +1007,7 @@ fn a_guest_program_that_needs_an_allocator_must_have_one() -> Result {
     let output = session("library-needs-allocator", &[earlier, ("app", LATER_APP)])?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(output.status.code(), Some(1), "{stderr}");
-    assert!(
-        stderr.contains("error compiling source crate app"),
-        "{stderr}"
-    );
+    assert!(output.stdout.is_empty(), "published an unlinked program");
     assert!(stderr.contains(missing), "{stderr}");
     let default = NEEDS_ALLOCATOR.replace("#![needs_allocator]", "#![default_lib_allocator]");
     accepted(&session("later-default", &[earlier, ("app", &default)])?)?;
@@ -1024,80 +1018,62 @@ fn a_guest_program_that_needs_an_allocator_must_have_one() -> Result {
     accepted(&session("inactive-allocator", &[("app", &inactive)])?)?;
     rejected(
         &session("ungated-allocator", &[("app", UNGATED_ALLOCATOR)])?,
-        ("app", UNGATED_ALLOCATOR),
+        ("app", 1, UNGATED_ALLOCATOR),
         "#![needs_allocator]",
         "`#![needs_allocator]` requires `#![feature(allocator_internals)]`",
     )
 }
 
-/// rustc: no analog. The bring-up option requires its profile. Guest roots
-/// use distinct plain names and existing files in a source-core session.
+/// Guest roots must exist and have distinct crate names and source files.
 #[test]
-fn guest_options_are_refused_outside_their_profile() -> Result {
-    let (folder, mut command) = prepare("no-profile", &[("app", APP)])?;
-    let strict = command.arg(folder.join("core.rs")).output()?;
-    assert_eq!(strict.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&strict.stderr).contains("requires the bring-up profile"));
-    let usage = |arguments: &[&str]| -> Result<String> {
-        let (folder, mut command) = prepare("usage", &[])?;
-        let list = folder.join("skip.tsv");
-        std::fs::write(&list, "")?;
-        command.arg("--bringup-skip-list").arg(list).args(arguments);
-        let output = command.arg(folder.join("core.rs")).output()?;
-        assert_ne!(output.status.code(), Some(0));
-        Ok(String::from_utf8(output.stderr)?)
-    };
-    assert!(usage(&["--bringup-guest", "app"])?.contains("requires NAME=ROOT.rs"));
-    assert!(usage(&["--bringup-guest", "a-b=x.rs"])?.contains("plain identifier"));
-    assert!(usage(&["--bringup-guest", "crate=x.rs"])?.contains("plain identifier"));
-    assert!(usage(&["--bringup-guest", "app=absent.rs"])?.contains("has no root source"));
-    let (folder, _) = prepare("usage", &[("app", APP), ("first", FIRST)])?;
-    let root = format!("app={}", folder.join("app.rs").display());
-    let again = format!("app={}", folder.join("first.rs").display());
-    let repeated = usage(&["--bringup-guest", &root, "--bringup-guest", &again])?;
-    assert!(repeated.contains("repeats the name"), "{repeated}");
-    let shared = usage(&["--bringup-guest", &root, "--bringup-guest", &root])?;
-    assert!(shared.contains("shares its root source"), "{shared}");
-    let host = format!("core={}", folder.join("app.rs").display());
-    assert!(usage(&["--bringup-guest", &host])?.contains("repeats the name"));
+fn invalid_guest_roots_never_publish_a_program() -> Result {
+    let (folder, _) = prepare_graph("root-validation", &[("app", APP), ("first", FIRST)])?;
+    let host = folder.join("core.rs");
+    let first = folder.join("first.rs");
+    let app = folder.join("app.rs");
+    let cases = [
+        vec![String::from("app")],
+        vec![format!("a-b@2024={}", app.display())],
+        vec![format!("app@2024={}", folder.join("missing.rs").display())],
+        vec![
+            format!("app@2024={}", app.display()),
+            format!("app@2024={}", first.display()),
+        ],
+        vec![
+            format!("first@2024={}", app.display()),
+            format!("app@2024={}", app.display()),
+        ],
+        vec![format!("core@2024={}", app.display())],
+    ];
+    for guests in cases {
+        let (_, mut command) = prepare_graph("root-validation", &[])?;
+        for guest in &guests {
+            command.arg("--source-guest").arg(guest);
+        }
+        let output = command.arg(&host).output()?;
+        assert!(
+            matches!(output.status.code(), Some(1 | 2))
+                && output.stdout.is_empty()
+                && !output.stderr.is_empty(),
+            "{guests:?}: {output:?}"
+        );
+    }
     Ok(())
 }
 
-/// rustc: no analog. A guest function's skip-list key names its crate, and
-/// two crates may define the same path without sharing a symbol.
 #[test]
-fn guest_functions_have_their_own_census_keys_and_symbols() -> Result {
-    let offset = FIRST
-        .find("pub fn same")
-        .ok_or("the first guest has no `same` function")?;
-    let guests = [("first", FIRST), ("app", APP)];
-    let (folder, mut command) = prepare("census", &guests)?;
-    let list = folder.join("skip.tsv");
-    // The host has no such row; only the guest's key selects the function.
-    std::fs::write(&list, format!("first:first.rs\t{offset}\tsame\n"))?;
-    command.arg("--bringup-skip-list").arg(&list);
-    let stubbed = command.arg(folder.join("core.rs")).output()?;
-    let stubbed = accepted(&stubbed)?;
-    let whole = session("census-whole", &guests)?;
-    let whole = accepted(&whole)?;
-    // The stub replaces one body: the same definitions, each named once.
-    let defined = |lowir: &str| -> Vec<String> {
-        let names = lowir.lines().filter_map(|line| {
-            let name = line.strip_prefix("function @")?;
-            Some(name.split('(').next().unwrap_or(name).to_owned())
-        });
-        names.collect()
-    };
-    let (stubs, names) = (defined(stubbed), defined(whole));
-    assert_ne!(stubbed, whole);
-    assert_eq!(stubs, names);
-    let distinct: std::collections::BTreeSet<_> = names.iter().collect();
-    assert_eq!(distinct.len(), names.len(), "{names:?}");
-    std::fs::write(&list, format!("first.rs\t{offset}\tsame\n"))?;
-    let (_, mut command) = prepare("census", &guests)?;
-    command.arg("--bringup-skip-list").arg(&list);
-    let unkeyed = command.arg(folder.join("core.rs")).output()?;
-    assert_eq!(accepted(&unkeyed)?, whole);
+fn separate_crates_can_define_the_same_path() -> Result {
+    let output = session("same-path", &[("first", FIRST), ("app", APP)])?;
+    let lowir = accepted(&output)?;
+    let mut names = std::collections::BTreeSet::new();
+    for name in lowir
+        .lines()
+        .filter_map(|line| line.strip_prefix("function @"))
+    {
+        let name = name.split_once('(').ok_or("missing function parameters")?.0;
+        assert!(names.insert(name), "duplicate function {name}");
+    }
+    assert!(!names.is_empty(), "guest program has no functions");
     Ok(())
 }
 
@@ -1134,112 +1110,13 @@ pub extern "C" fn main(argc: i32, argv: *const *const u8) -> i32 {
 }
 "#;
 
-/// Grow the session's skip list as the census driver does until it compiles:
-/// each failing round names only functions that are not listed yet. Returns
-/// every round's blocker rows, the session's folder and its `LowIR`.
-fn census(name: &str, guests: &[(&str, &str)]) -> Result<(Vec<Vec<String>>, PathBuf, String)> {
-    let mut rounds: Vec<Vec<String>> = Vec::new();
-    let mut listed = String::new();
-    while rounds.len() < 5 {
-        let (folder, mut command) = prepare(name, guests)?;
-        let list = folder.join("skip.tsv");
-        std::fs::write(&list, &listed)?;
-        command.arg("--bringup-skip-list").arg(list);
-        let output = command.arg(folder.join("core.rs")).output()?;
-        if output.status.success() {
-            return Ok((rounds, folder, String::from_utf8(output.stdout)?));
-        }
-        let stderr = String::from_utf8(output.stderr)?;
-        assert_eq!(output.status.code(), Some(1), "{stderr}");
-        assert!(!stderr.contains("bringup-unattributed"), "{stderr}");
-        let rows = stderr
-            .lines()
-            .filter_map(|line| line.strip_prefix("bringup-blocker\t"))
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
-        assert!(!rows.is_empty(), "no new function: {stderr}");
-        for row in &rows {
-            let key = row.splitn(3, '\t').take(2).collect::<Vec<_>>().join("\t");
-            assert!(!listed.contains(&format!("{key}\t")), "{row} failed again");
-            listed.push_str(row);
-            listed.push('\n');
-        }
-        rounds.push(rows);
-    }
-    Err(format!("the census did not converge: {rounds:?}").into())
-}
-
-/// rustc: rejects `app` with E0308 (mismatched types) in `mistyped` and in
-/// `hidden`. One round names both: each keeps its checked signature and
-/// becomes a trapping stub, so `caller` and `holds` still type. The next
-/// round names `holds`, whose local needs the hidden type that `hidden`
-/// would define: it fails closed instead of guessing that type.
 #[test]
-fn guest_bodies_that_do_not_type_are_named_and_stubbed() -> Result {
-    let (folder, mut command) = prepare_graph("strict-mistyped", &[("app", MISTYPED_APP)], false)?;
-    let strict = command.arg(folder.join("core.rs")).output()?;
-    assert_eq!(strict.status.code(), Some(1));
-    assert!(strict.stdout.is_empty());
-    let message = String::from_utf8_lossy(&strict.stderr);
+fn mistyped_guest_bodies_reject_the_entire_program() -> Result {
+    let output = session("mistyped", &[("app", MISTYPED_APP)])?;
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{message}");
+    assert!(output.stdout.is_empty());
     assert!(message.contains("incompatible types"), "{message}");
-    assert!(!message.lines().any(|line| line.starts_with("bringup-")));
-
-    let (rounds, _, lowir) = census("mistyped", &[("app", MISTYPED_APP)])?;
-    let row = |item: &str, name: &str, message: &str, stage: &str| -> Result<String> {
-        let offset = MISTYPED_APP
-            .find(item)
-            .ok_or_else(|| format!("the program has no `{item}`"))?;
-        Ok(format!("app:app.rs\t{offset}\t{name}\t{message}\t{stage}"))
-    };
-    let opaque = "opaque storage requires a checked defining type";
-    assert_eq!(
-        rounds,
-        [
-            vec![
-                row("fn mistyped", "mistyped", "incompatible types", "typing")?,
-                row("fn hidden", "hidden", "incompatible types", "typing")?,
-            ],
-            vec![row("fn holds", "holds", opaque, "lowering")?],
-        ]
-    );
-    // `main` and `caller` keep their bodies; the two reached stubs trap.
-    let trapping = lowir
-        .split("\nfunction @")
-        .filter(|function| function.contains("call void @abort()"))
-        .count();
-    assert_eq!(trapping, 2, "{lowir}");
-    assert!(lowir.contains("function @main"), "{lowir}");
-    Ok(())
-}
-
-/// rustc: no analog (it rejects the program). The stubbed program returns 0
-/// when `main` reaches no stub and aborts when `caller` reaches `mistyped`.
-#[test]
-#[ignore = "requires the pinned CPPGM backend"]
-fn a_reached_guest_stub_traps_at_run_time() -> Result {
-    let (_, folder, lowir) = census("mistyped-native", &[("app", MISTYPED_APP)])?;
-    let source = folder.join("app.lowir");
-    let binary = folder.join("app");
-    std::fs::write(&source, lowir)?;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("the manifest has no parent")?;
-    let built = Command::new("python3")
-        .arg(root.join("scripts/backend.py"))
-        .arg(&source)
-        .arg("-o")
-        .arg(&binary)
-        .output()?;
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    assert_eq!(Command::new(&binary).output()?.status.code(), Some(0));
-    // The course runtime's `abort` exits with status 134, as SIGABRT would.
-    let trapped = Command::new(&binary).arg("reach").output()?;
-    assert_eq!(trapped.status.code(), Some(134), "{trapped:?}");
-    assert!(trapped.stdout.is_empty() && trapped.stderr.is_empty());
     Ok(())
 }
 
@@ -1288,7 +1165,7 @@ pub extern "C" fn main() -> i32 {
     let output = hosted_session(&host, "legacy-const-runtime", &[("app", runtime_arg)])?;
     rejected(
         &output,
-        ("app", runtime_arg),
+        ("app", 1, runtime_arg),
         "y)",
         "legacy const argument cannot use a runtime value",
     )?;

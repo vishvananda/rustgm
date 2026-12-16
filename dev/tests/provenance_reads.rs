@@ -95,7 +95,7 @@ fn symbolic_raw_reads_match_independent_objects() -> Result<(), Box<dyn std::err
         )?;
         assert_eq!(independent.status.code(), Some(i32::from(!rust)), "{name}");
         for mode in ["--emit-types", "--emit-lowir"] {
-            let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let result = Command::new(crate::compiler::path())
                 .arg(mode)
                 .arg(&source)
                 .output()?;

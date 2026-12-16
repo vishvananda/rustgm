@@ -1,5 +1,4 @@
-//! Whole-arm contracts retain exact typed codes, counts, order and byte locations.
-use rustgm::WarningCode;
+//! Whole-arm contracts retain exact warning codes, counts, order and byte locations.
 use std::fmt::Write;
 pub(crate) fn unreachable(
     actual: &[u8],
@@ -9,8 +8,7 @@ pub(crate) fn unreachable(
     for offset in offsets {
         writeln!(
             expected,
-            "warning[{}]: file 0: {offset}: unreachable pattern",
-            WarningCode::UnreachablePatterns.name()
+            "warning[unreachable_patterns]: file 0: {offset}: unreachable pattern"
         )?;
     }
     if actual != expected.as_bytes() {

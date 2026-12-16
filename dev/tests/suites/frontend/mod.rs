@@ -5,8 +5,8 @@ mod applicable_contracts;
 mod block_const_policies;
 #[path = "../../capped_cli.rs"]
 mod capped_cli;
-#[path = "../../census_mode.rs"]
-mod census_mode;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../constrained_nominals.rs"]
 mod constrained_nominals;
 #[path = "../../defaulted_availability.rs"]
@@ -31,8 +31,6 @@ mod legacy_editions;
 mod loader_markers;
 #[path = "../../move_directives.rs"]
 mod move_directives;
-#[path = "../../harness/native_references.rs"]
-pub(crate) mod native_references;
 #[path = "../../harness/observed_program.rs"]
 pub(crate) mod observed_program;
 #[path = "../../prelude_crates.rs"]

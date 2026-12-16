@@ -198,7 +198,7 @@ fn directory() -> Result<PathBuf, std::io::Error> {
     Ok(directory)
 }
 fn frontend(file: &Path, stage: &str) -> Result<Output, std::io::Error> {
-    Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    Command::new(crate::compiler::path())
         .arg(stage)
         .arg(file)
         .output()
@@ -258,10 +258,6 @@ fn views(file: &Path, expected: i32, warnings: &[u32]) -> Result<(), Box<dyn std
         )?;
         if expected != 0 {
             assert!(output.stdout.is_empty() && !output.stderr.is_empty());
-            let count = frontend(file, &format!("--count-{stage}"))?;
-            assert_eq!(count.status.code(), Some(expected));
-            assert!(count.stdout.is_empty());
-            assert_eq!(count.stderr, output.stderr);
             continue;
         }
         crate::warning_contracts::unreachable(&output.stderr, warnings)?;
@@ -269,17 +265,14 @@ fn views(file: &Path, expected: i32, warnings: &[u32]) -> Result<(), Box<dyn std
         assert!(repeated.status.success());
         crate::warning_contracts::unreachable(&repeated.stderr, warnings)?;
         assert_eq!(output.stdout, repeated.stdout);
-        let count = frontend(file, &format!("--count-{stage}"))?;
-        assert!(count.status.success());
-        crate::warning_contracts::unreachable(&count.stderr, warnings)?;
         if stage == "patterns" {
             let text = std::str::from_utf8(&output.stdout)?;
-            let footer = text
-                .lines()
-                .last()
-                .and_then(|line| line.strip_prefix("eof "))
-                .ok_or("missing footer")?;
-            assert_eq!(count.stdout, format!("{footer}\n").as_bytes());
+            assert!(
+                text.lines()
+                    .last()
+                    .is_some_and(|line| line.starts_with("eof ")),
+                "missing footer"
+            );
         }
     }
     Ok(())

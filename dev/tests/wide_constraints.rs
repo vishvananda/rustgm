@@ -38,21 +38,17 @@ fn slice_execution_preserves_access_lifetime_and_alias_rejections()
             .output()?;
         std::fs::write(path.with_extension("rustc.stderr"), &independent.stderr)?;
         assert_eq!(independent.status.code(), Some(1), "{name}");
-        let mut errors = Vec::new();
-        for mode in ["--emit-lowir", "--count-lowir"] {
-            let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg(mode)
-                .arg(&path)
-                .output()?;
-            std::fs::write(
-                path.with_extension(format!("{mode}.stderr")),
-                &candidate.stderr,
-            )?;
-            assert_eq!(candidate.status.code(), Some(1), "{name} {mode}");
-            assert!(candidate.stdout.is_empty() && !candidate.stderr.is_empty());
-            errors.push(candidate.stderr);
-        }
-        assert_eq!(errors[0], errors[1], "{name}");
+        let mode = "--emit-lowir";
+        let candidate = Command::new(crate::compiler::path())
+            .arg(mode)
+            .arg(&path)
+            .output()?;
+        std::fs::write(
+            path.with_extension(format!("{mode}.stderr")),
+            &candidate.stderr,
+        )?;
+        assert_eq!(candidate.status.code(), Some(1), "{name} {mode}");
+        assert!(candidate.stdout.is_empty() && !candidate.stderr.is_empty());
     }
     Ok(())
 }

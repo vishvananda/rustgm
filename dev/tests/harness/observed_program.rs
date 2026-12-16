@@ -39,7 +39,7 @@ pub(crate) fn compare(namespace: &str, fixture: &str, expected: &[u8]) -> Result
     checked(
         &folder,
         "frontend",
-        Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        Command::new(crate::compiler::path())
             .args(["--emit-lowir", "--cap-lints=allow"])
             .arg(&source)
             .arg("-o")

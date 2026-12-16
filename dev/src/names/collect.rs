@@ -95,6 +95,7 @@ impl Resolver {
     }
 
     pub(super) fn run(&mut self, proc_macros: Option<&dyn crate::procedural::Hosts>) -> Result {
+        self.graph.check_runtime_attributes()?;
         self.graph.index_coroutine_markers()?;
         self.gate_source_const_traits = !self.graph.requests_feature("const_trait_impl");
         self.module_scope(ROOT);

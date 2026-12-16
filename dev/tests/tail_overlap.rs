@@ -85,8 +85,7 @@ fn storage_disjointness_retains_header_lifetime_premises() -> Result<(), Box<dyn
 {
     for &(name, expected, source) in CASES {
         rustc::qualify(&format!("tail-overlap-{name}"), source, expected)?;
-        let result = rustgm::analyze(source);
-        assert_eq!(result.is_ok(), expected, "{name}: {:?}", result.err());
+        crate::check_types::check(name, source, expected)?;
     }
     Ok(())
 }

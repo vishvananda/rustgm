@@ -72,7 +72,7 @@ fn drop_targets_check_projected_requirements_at_their_arguments() -> Result {
     for case in CASES {
         let path = folder.join(format!("{}.rs", case.name));
         std::fs::write(&path, format!("{SPLICE}{}", case.destructor))?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = Command::new(crate::compiler::path())
             .args(["--emit-types", "--edition=2024", "--cap-lints=allow"])
             .arg(&path)
             .output()?;

@@ -75,26 +75,23 @@ fn execute(
     std::fs::write(evidence, output.stderr)?;
     Ok(())
 }
+#[allow(
+    dead_code,
+    reason = "the linking suite uses literal sources without the check function prefix"
+)]
 pub fn check_cases(
     suite: &str,
     cases: &[(&str, &str, bool)],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    check_cases_with(suite, cases, |_, path| {
+    check_inputs(suite, cases, true, false, |_, path| {
         compile(
             "frontend",
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .arg("--emit-lowir")
                 .arg(path)
                 .output()?,
         )
     })
-}
-pub fn check_cases_with(
-    suite: &str,
-    cases: &[(&str, &str, bool)],
-    frontend: impl Fn(&str, &Path) -> Result<Vec<u8>, Box<dyn std::error::Error>>,
-) -> Result<(), Box<dyn std::error::Error>> {
-    check_inputs(suite, cases, true, false, frontend)
 }
 /// Literal sources retain leading crate attributes and their independently frozen bytes.
 #[allow(
@@ -137,7 +134,7 @@ fn literal_cases(
     bootstrap: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     check_inputs(suite, cases, false, bootstrap, |_, path| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
+        let mut command = Command::new(crate::compiler::path());
         command.arg("--emit-lowir");
         if cap {
             command.arg("--cap-lints=allow");
@@ -170,7 +167,7 @@ pub fn check_literal_cases_with_warnings(
             .3;
         compile_with_warnings(
             name,
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .arg("--emit-lowir")
                 .arg(path)
                 .output()?,

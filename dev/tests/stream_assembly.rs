@@ -78,7 +78,7 @@ fn original_stream_matches_independent_rust_bits_sentinels_and_movntps() -> Resu
     checked(
         &folder,
         "frontend",
-        Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        Command::new(crate::compiler::path())
             .args([
                 "--emit-lowir",
                 "--cap-lints=allow",

@@ -78,7 +78,7 @@ fn scalar_union_objects_and_execution_contracts() -> Result<(), Box<dyn std::err
             ("--emit-lowir", execution),
             ("--emit-constants", execution),
         ] {
-            let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let result = Command::new(crate::compiler::path())
                 .arg(mode)
                 .arg(&path)
                 .output()?;
@@ -113,7 +113,7 @@ fn image_views_preserve_unknown_bytes_and_validity() -> Result<(), Box<dyn std::
             "invalid char representation",
         ),
     ] {
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-constants")
             .arg(root.join(format!("pa27/tests/spec/{name}.rs")))
             .output()?;
@@ -140,7 +140,7 @@ fn image_views_preserve_unknown_bytes_and_validity() -> Result<(), Box<dyn std::
     ] {
         let path = root.join(format!("pa27/tests/spec/scalar-union/{name}.rs"));
         let run = || {
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .arg("--emit-constants")
                 .arg(&path)
                 .output()

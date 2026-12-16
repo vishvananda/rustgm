@@ -2,13 +2,9 @@ use std::{
     io::Write,
     process::{Command, Output, Stdio},
 };
-fn inspect(source: &str, count: bool) -> Result<Output, Box<dyn std::error::Error>> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-        .arg(if count {
-            "--count-layouts"
-        } else {
-            "--emit-layouts"
-        })
+fn inspect(source: &str) -> Result<Output, Box<dyn std::error::Error>> {
+    let mut child = Command::new(crate::compiler::path())
+        .arg("--emit-layouts")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -33,17 +29,16 @@ fn type_for(output: &str, name: &str) -> Result<String, Box<dyn std::error::Erro
         .to_owned())
 }
 #[test]
-fn layouts_are_deterministic_and_count_the_same_completed_queries()
--> Result<(), Box<dyn std::error::Error>> {
+fn layouts_are_complete_and_deterministic() -> Result<(), Box<dyn std::error::Error>> {
     let source = "#[repr(C)]struct C{a:u8,b:u64,c:u16}type A=[C;3];enum Void{}#[repr(u8)]enum E{A=7,B=Self::A as u8+2}struct Node{next:*const Self}";
-    let full = inspect(source, false)?;
+    let full = inspect(source)?;
     assert!(
         full.status.success(),
         "{}",
         String::from_utf8_lossy(&full.stderr)
     );
     assert!(full.stderr.is_empty());
-    assert_eq!(full.stdout, inspect(source, false)?.stdout);
+    assert_eq!(full.stdout, inspect(source)?.stdout);
     let text = std::str::from_utf8(&full.stdout)?;
     assert!(text.starts_with("layouts 1 target=x86_64-unknown-linux-gnu\n"));
     let record = type_for(text, "C")?;
@@ -66,12 +61,11 @@ fn layouts_are_deterministic_and_count_the_same_completed_queries()
     )));
     let enum_ = type_for(text, "E")?;
     assert!(text.contains(&format!("variant {enum_}:1 discriminant=9\n")));
-    let count = inspect(source, true)?;
-    assert!(count.status.success());
-    assert!(count.stderr.is_empty());
-    assert_eq!(
-        text.lines().last(),
-        Some(format!("eof {}", std::str::from_utf8(&count.stdout)?.trim_end()).as_str())
+    assert!(
+        text.lines()
+            .last()
+            .is_some_and(|line| line.starts_with("eof ")),
+        "missing footer"
     );
     Ok(())
 }
@@ -79,7 +73,7 @@ fn layouts_are_deterministic_and_count_the_same_completed_queries()
 fn zero_sized_layouts_preserve_reference_footprints_without_expanding_arrays()
 -> Result<(), Box<dyn std::error::Error>> {
     let source = "type R=&'static u8;struct S([R;0]);type Huge=[();18446744073709551615];";
-    let output = inspect(source, false)?;
+    let output = inspect(source)?;
     assert!(
         output.status.success(),
         "{}",
@@ -101,12 +95,10 @@ fn incomplete_layouts_never_emit_a_partial_table() -> Result<(), Box<dyn std::er
         "#[repr(transparent)]struct Bad(u8,u64);",
         "enum E{A=1/0}",
     ] {
-        for count in [false, true] {
-            let output = inspect(source, count)?;
-            assert_eq!(output.status.code(), Some(1), "{source}");
-            assert!(output.stdout.is_empty());
-            assert!(output.stderr.starts_with(b"ERROR: "));
-        }
+        let output = inspect(source)?;
+        assert_eq!(output.status.code(), Some(1), "{source}");
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.starts_with(b"ERROR: "));
     }
     Ok(())
 }

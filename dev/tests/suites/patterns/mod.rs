@@ -1,6 +1,8 @@
 //! Maintainer integration suites for patterns.
 #[path = "../../borrowed_patterns.rs"]
 mod borrowed_patterns;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../conditional_patterns.rs"]
 mod conditional_patterns;
 #[path = "../../constant_patterns.rs"]

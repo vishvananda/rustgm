@@ -170,7 +170,7 @@ fn folder() -> Result<PathBuf, std::io::Error> {
     Ok(path)
 }
 fn frontend(path: &Path, mode: &str) -> Result<Output, std::io::Error> {
-    Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    Command::new(crate::compiler::path())
         .arg(mode)
         .arg(path)
         .output()
@@ -210,11 +210,8 @@ fn check(
         path.display(),
         String::from_utf8_lossy(&output.stderr)
     );
-    let counted = frontend(path, "--count-patterns")?;
-    assert_eq!(counted.status.code(), Some(expected));
-    assert_eq!(counted.stderr, output.stderr);
     if expected != 0 {
-        assert!(output.stdout.is_empty() && counted.stdout.is_empty() && !output.stderr.is_empty());
+        assert!(output.stdout.is_empty() && !output.stderr.is_empty());
         return Ok(String::new());
     }
     crate::warning_contracts::unreachable(&output.stderr, warnings)?;
@@ -223,12 +220,12 @@ fn check(
     crate::warning_contracts::unreachable(&repeated.stderr, warnings)?;
     assert_eq!(repeated.stdout, output.stdout);
     let text = String::from_utf8(output.stdout)?;
-    let footer = text
-        .lines()
-        .last()
-        .and_then(|line| line.strip_prefix("eof "))
-        .ok_or("missing footer")?;
-    assert_eq!(counted.stdout, format!("{footer}\n").as_bytes());
+    assert!(
+        text.lines()
+            .last()
+            .is_some_and(|line| line.starts_with("eof ")),
+        "missing footer"
+    );
     Ok(text)
 }
 
@@ -306,16 +303,12 @@ fn slice_partition_work_is_bounded_and_errors_are_atomic() -> Result<(), Box<dyn
         format!("fn f(x:&[bool]){{match x{{[{dense}]=>(),[..,true]=>(),_=>()}}}}"),
     )?;
     let emitted = frontend(&complex, "--emit-patterns")?;
-    let counted = frontend(&complex, "--count-patterns")?;
-    for output in [&emitted, &counted] {
-        assert_eq!(output.status.code(), Some(1));
-        assert!(output.stdout.is_empty());
-        assert!(
-            String::from_utf8_lossy(&output.stderr)
-                .contains("pattern coverage work budget exceeded")
-        );
-    }
-    assert_eq!(emitted.stderr, counted.stderr);
+    let output = emitted;
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("pattern coverage work budget exceeded")
+    );
     Ok(())
 }
 

@@ -7,6 +7,8 @@ mod c_enum_bytes;
 mod captured_values;
 #[path = "../../harness/checked_sources.rs"]
 pub(crate) mod checked_sources;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../helpers/differential_cases.rs"]
 pub(crate) mod differential_cases;
 #[path = "../../enum_bytes.rs"]

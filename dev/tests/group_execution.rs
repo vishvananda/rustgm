@@ -10,7 +10,7 @@ fn const_views_preserve_all_independent_inherent_block_outcomes()
     let mut count = 0;
     for line in cases.lines() {
         let (path, expected) = line.split_once('\t').ok_or("source case fields")?;
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = std::process::Command::new(crate::compiler::path())
             .args(["--emit-constants", "--cap-lints=allow"])
             .arg(root.join(path))
             .output()?;
@@ -55,7 +55,7 @@ fn runtime_specializations_preserve_defining_and_reached_const_checks()
             1,
         ),
     ] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = std::process::Command::new(crate::compiler::path())
             .args(["--emit-lowir", "--cap-lints=allow"])
             .arg(root.join(path))
             .output()?;

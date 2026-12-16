@@ -1,6 +1,10 @@
 //! Maintainer integration suites for declarations.
 #[path = "../../aggregate_bounds.rs"]
 mod aggregate_bounds;
+#[path = "../../harness/check_types.rs"]
+pub(crate) mod check_types;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../constructor_promotions.rs"]
 mod constructor_promotions;
 #[path = "../../harness/executable.rs"]

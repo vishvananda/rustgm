@@ -123,7 +123,7 @@ fn fixture(name: &str) -> Result<std::path::PathBuf> {
 }
 
 fn run(path: &Path, edition: &str) -> Result<Outcome> {
-    let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let output = Command::new(crate::compiler::path())
         .arg("--emit-loans")
         .arg(format!("--edition={edition}"))
         .arg(path)

@@ -66,7 +66,7 @@ fn conditional_static_dependencies_execute_without_linking_false_libraries() -> 
         run(
             &folder,
             &format!("{name}-frontend"),
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .args([
                     "--emit-lowir",
                     "--cap-lints=allow",

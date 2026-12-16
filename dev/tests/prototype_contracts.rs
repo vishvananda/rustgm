@@ -16,7 +16,7 @@ fn exact_cli_header_outcomes_match_the_independently_declared_contract()
     let mut count = 0;
     for line in cases.lines() {
         let (path, status) = line.split_once('\t').ok_or("intrinsic case")?;
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = std::process::Command::new(crate::compiler::path())
             .args([
                 "--emit-constants",
                 "--cap-lints=allow",

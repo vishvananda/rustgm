@@ -1,5 +1,7 @@
 //! Reviewed warning bytes never authorize arbitrary successful stderr.
-use crate::native_references::frontend_diagnostics::accepted;
+#[path = "harness/frontend_diagnostics.rs"]
+mod diagnostics;
+use diagnostics::accepted;
 use std::{
     os::unix::process::ExitStatusExt,
     process::{ExitStatus, Output},
@@ -72,30 +74,4 @@ fn declared_attribute_warning_codes_do_not_relax_byte_comparison() {
         let error = format!("{warning}error: failure\n");
         assert!(accepted(&output(0, b"program", error.as_bytes()), error.as_bytes()).is_err());
     }
-}
-
-#[test]
-fn in_memory_analysis_reuses_the_checked_crate_and_keeps_inputs_isolated()
--> Result<(), Box<dyn std::error::Error>> {
-    let text = "#[must_use] fn value()->u8{3} fn main(){value();}";
-    let checked = rustgm::analyze(text)?;
-    let (code, warning) = checked
-        .warnings()
-        .next()
-        .ok_or("missing must-use warning")?;
-    assert_eq!(code, rustgm::WarningCode::UnusedMustUse);
-    assert!(warning.starts_with("warning[unused_must_use]: file 0: "));
-    let mut first = Vec::new();
-    checked.write_types(&mut first)?;
-    let mut counts = Vec::new();
-    checked.write_counts(&mut counts)?;
-    assert!(first.ends_with(&[b"eof ", counts.as_slice()].concat()));
-    assert!(rustgm::analyze("fn bad()->u32 {false}").is_err());
-    assert!(rustgm::analyze("const VAR:&str=env!(\"PATH\");").is_err());
-    assert!(rustgm::analyze("mod missing;").is_err());
-    let mut again = Vec::new();
-    checked.write_types(&mut again)?;
-    assert_eq!(first, again);
-    assert_eq!(checked.warnings().count(), 1);
-    Ok(())
 }

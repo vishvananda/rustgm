@@ -7,7 +7,7 @@ use std::{
 /// Only a reported source error can satisfy a negative case. Keep process and
 /// protocol failures outside the result compared to each declared outcome.
 pub fn check(source: &str) -> io::Result<Result<(), String>> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let mut child = Command::new(crate::compiler::path())
         .args(["--emit-lowir", "--cap-lints=allow"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -42,6 +42,9 @@ test:
 	@status=0; $(MAKE) test-release || status=1; $(MAKE) test-report || status=1; exit $$status
 test-release:
 	$(GUARDED) $(CARGO) test --manifest-path dev/Cargo.toml --release --locked --no-fail-fast
+.PHONY: test-compiler
+test-compiler:
+	$(GUARDED) $(PYTHON) scripts/maintainer_suites.py cli --app "$(RUSTGM_TEST_APP)" $(CLI_TEST_ARGS)
 test-debug:
 	$(GUARDED) $(CARGO) test --manifest-path dev/Cargo.toml --locked --no-fail-fast
 test-debug-invariants:

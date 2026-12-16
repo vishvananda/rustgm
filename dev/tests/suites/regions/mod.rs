@@ -1,4 +1,6 @@
 //! Maintainer integration suites for regions.
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../harness/executable.rs"]
 pub(crate) mod executable;
 #[path = "../../harness/native_references.rs"]

@@ -34,8 +34,9 @@ backend factory. Only an object request
 opens CPPGM. The separate bridge package also owns the standalone LowIR
 model used to construct the independent backend handshake.
 
-The migration is in progress. Some maintainer checks assume the former
-library's internal types or CLI options. See the [test migration inventory](tests/porting/README.md)
+Run `make test-compiler RUSTGM_TEST_APP=/path/to/rustgm` to check an existing
+executable against the [public integration suites](TESTING_AND_REFERENCES.md#testing-another-compiler).
+The migration is in progress. See the [test migration inventory](tests/porting/README.md)
 and [compiler regressions](tests/reductions/README.md) for scope.
 
 ## Current state
@@ -146,8 +147,8 @@ wrapper `dev/rustgm-ref` invokes the same maintained solution. Override
 against the committed oracles without regenerating them.
 
 For PA19 through PA21, the semantic views are `--emit-semantics`,
-`--emit-trait-semantics` and `--emit-generic-semantics`. The former
-maintainer-only `--count-*` measurements need new instrumentation.
+`--emit-trait-semantics` and `--emit-generic-semantics`. The maintainer-only
+`--count-*` measurements are tested separately by `make test-reductions`.
 
 ## CPPGM backend
 

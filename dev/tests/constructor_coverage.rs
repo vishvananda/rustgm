@@ -174,7 +174,7 @@ fn folder(name: &str) -> Result<PathBuf, std::io::Error> {
     Ok(folder)
 }
 fn candidate(file: &Path, mode: &str) -> Result<Output, std::io::Error> {
-    Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    Command::new(crate::compiler::path())
         .arg(mode)
         .arg(file)
         .output()
@@ -216,23 +216,19 @@ fn constructor_coverage_agrees_with_pinned_rustc() -> Result<(), Box<dyn std::er
                 );
             }
             std::fs::write(file.with_extension("patterns"), &checked.stdout)?;
-            let count = candidate(&file, "--count-patterns")?;
-            assert_eq!(count.status.code(), Some(status));
             if status == 0 {
-                assert!(checked.stderr.is_empty() && count.stderr.is_empty());
+                assert!(checked.stderr.is_empty());
                 let again = candidate(&file, "--emit-patterns")?;
                 assert_eq!(checked.stdout, again.stdout);
                 let text = std::str::from_utf8(&checked.stdout)?;
-                assert_eq!(
+                assert!(
                     text.lines()
                         .last()
-                        .ok_or("missing pattern footer")?
-                        .strip_prefix("eof ")
-                        .ok_or("invalid footer")?,
-                    std::str::from_utf8(&count.stdout)?.trim_end()
+                        .is_some_and(|line| line.starts_with("eof ")),
+                    "missing footer"
                 );
             } else {
-                assert!(checked.stdout.is_empty() && count.stdout.is_empty());
+                assert!(checked.stdout.is_empty());
             }
         }
     }
@@ -281,9 +277,12 @@ fn nested_alternatives_stay_shared_and_arrays_stay_sparse() -> Result<(), Box<dy
         &sparse,
         "fn f(x:[();1000000000000]){match x{[(),..,()]=>()}}",
     )?;
-    let output = candidate(&sparse, "--count-patterns")?;
+    let output = candidate(&sparse, "--emit-patterns")?;
     assert!(output.status.success());
     let counts: Vec<_> = std::str::from_utf8(&output.stdout)?
+        .lines()
+        .last()
+        .ok_or("missing footer")?
         .split_whitespace()
         .collect();
     assert!(counts.contains(&"patterns=3") && counts.contains(&"fields=2"));
@@ -301,7 +300,7 @@ fn empty_domain_proofs_do_not_bypass_place_initialization() -> Result<(), Box<dy
     let body = candidate(&file, "--emit-body-ir")?;
     assert!(body.status.success() && body.stderr.is_empty());
     assert!(String::from_utf8_lossy(&body.stdout).contains("validate l"));
-    for mode in ["--emit-ownership", "--emit-lowir", "--count-lowir"] {
+    for mode in ["--emit-ownership", "--emit-lowir"] {
         let result = candidate(&file, mode)?;
         assert_eq!(result.status.code(), Some(1));
         assert!(result.stdout.is_empty());
@@ -411,13 +410,14 @@ fn scattered_enum_arms_share_domain_updates() -> Result<(), Box<dyn std::error::
         source.push_str("}}");
         let file = folder.join(format!("scattered-{size}.rs"));
         std::fs::write(&file, source)?;
-        let output = candidate(&file, "--count-patterns")?;
+        let output = candidate(&file, "--emit-patterns")?;
         assert!(
             output.status.success(),
             "{size}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
         let counts = std::str::from_utf8(&output.stdout)?;
+        let counts = counts.lines().last().ok_or("missing footer")?;
         let work: u64 = counts
             .split_whitespace()
             .find_map(|part| part.strip_prefix("coverage-work="))

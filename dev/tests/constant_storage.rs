@@ -107,14 +107,14 @@ fn named_constants_and_static_storage_execute_like_rustc() -> Result<(), Box<dyn
         assert!(success(name, Command::new(&native).output()?)?.is_empty());
         let full = success(
             name,
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .arg("--emit-lowir")
                 .arg(&source)
                 .output()?,
         )?;
         let again = success(
             name,
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .arg("--emit-lowir")
                 .arg(&source)
                 .output()?,
@@ -171,7 +171,7 @@ fn persistent_data_growth_is_bounded_before_expanding_nonzero_repeats()
     ] {
         std::fs::write(&path, source)?;
         let target = folder.join("program.lowir");
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&path)
             .stdout(std::fs::File::create(&target)?)
@@ -189,7 +189,7 @@ fn persistent_data_growth_is_bounded_before_expanding_nonzero_repeats()
         &path,
         "static A:[u8;67108865]=[0;67108865];static B:[[u16;8192];8193]=[[0;8192];8193];fn main(){let _=(A[0],B[0][0]);}",
     )?;
-    let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let output = Command::new(crate::compiler::path())
         .arg("--emit-lowir")
         .arg(&path)
         .output()?;

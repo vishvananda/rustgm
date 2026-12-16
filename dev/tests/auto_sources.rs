@@ -231,9 +231,8 @@ fn auto_trait_sources_match_pinned_rustc() -> Result<(), Box<dyn std::error::Err
     let mut failures = Vec::new();
     for &(name, source, accepted) in CASES {
         rustc::qualify(&format!("auto-{name}"), source, accepted)?;
-        let result = rustgm::analyze(source);
-        if result.is_ok() != accepted {
-            failures.push(format!("{name}: {:?}", result.err()));
+        if let Err(error) = crate::check_types::check(name, source, accepted) {
+            failures.push(error.to_string());
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

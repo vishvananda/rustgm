@@ -1,4 +1,6 @@
 //! Maintainer integration suites for inference.
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../harness/executable.rs"]
 pub(crate) mod executable;
 #[path = "../../inferred_parent_proofs.rs"]

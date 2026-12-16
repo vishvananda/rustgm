@@ -51,7 +51,7 @@ fn forward_and_recursive_projections_wait_for_size_evidence()
         ),
     ] {
         rustc::qualify(&format!("size-ready-{name}"), source, true)?;
-        rustgm::analyze(source)?;
+        crate::check_types::check(name, source, true)?;
     }
     Ok(())
 }
@@ -73,7 +73,7 @@ fn source_field_dependencies_keep_long_forward_chains_valid()
         }
         writeln!(source, "struct S{} {{ x: u8 }}", count - 1)?;
         rustc::qualify(&format!("size-forward-{count}"), &source, true)?;
-        rustgm::analyze(&source)?;
+        crate::check_types::check(&format!("size-forward-{count}"), &source, true)?;
     }
     Ok(())
 }
@@ -250,8 +250,7 @@ fn unsized_tails_preserve_field_and_representation_requirements()
 -> Result<(), Box<dyn std::error::Error>> {
     for &(name, accepted, source) in TAIL_CASES {
         rustc::qualify(&format!("size-tail-{name}"), source, accepted)?;
-        let result = rustgm::analyze(source);
-        assert_eq!(result.is_ok(), accepted, "{name}: {:?}", result.err());
+        crate::check_types::check(name, source, accepted)?;
     }
     Ok(())
 }
@@ -312,8 +311,7 @@ fn early_associated_constants_recheck_nominal_size_after_fields_complete()
         ),
     ] {
         rustc::qualify(&format!("size-constant-{name}"), source, accepted)?;
-        let result = rustgm::analyze(source);
-        assert_eq!(result.is_ok(), accepted, "{name}: {:?}", result.err());
+        crate::check_types::check(name, source, accepted)?;
     }
     Ok(())
 }
@@ -370,8 +368,7 @@ fn projected_storage_sizes_use_the_instantiated_tail() -> Result<(), Box<dyn std
     ] {
         let source = format!("{prefix}{body}");
         rustc::qualify(&format!("size-projected-{name}"), &source, accepted)?;
-        let result = rustgm::analyze(&source);
-        assert_eq!(result.is_ok(), accepted, "{name}: {:?}", result.err());
+        crate::check_types::check(name, &source, accepted)?;
     }
     Ok(())
 }
@@ -440,8 +437,7 @@ fn projected_size_proofs_preserve_callable_and_clause_lifetimes()
     ] {
         let source = format!("{prefix}{body}");
         rustc::qualify(&format!("size-scope-{name}"), &source, accepted)?;
-        let result = rustgm::analyze(&source);
-        assert_eq!(result.is_ok(), accepted, "{name}: {:?}", result.err());
+        crate::check_types::check(name, &source, accepted)?;
     }
     Ok(())
 }

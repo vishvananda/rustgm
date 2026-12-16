@@ -15,16 +15,16 @@ impl Checker<'_> {
         let Shape::Aggregate(owner, _, _, arguments) = types.get(boxed) else {
             return false;
         };
-        let [
-            generics::Argument::Type(storage),
-            generics::Argument::Type(allocator),
-        ] = types.arguments.get(arguments)
-        else {
-            return false;
+        // The standalone type view also admits the one-parameter Box
+        // declaration. In an executable graph the second argument must be Global.
+        let storage = match types.arguments.get(arguments) {
+            [generics::Argument::Type(storage)] if self.graph.source_options.inspect_types => storage,
+            [generics::Argument::Type(storage), generics::Argument::Type(allocator)]
+                if allocator.concrete().is_some_and(|allocator| matches!(types.get(allocator),
+                    Shape::Aggregate(def, ..) if Some(def) == self.graph.role(Role::GlobalAllocatorType))) => storage,
+            _ => return false,
         };
         Some(owner) == self.graph.role(Role::OwnedBox)
-            && allocator.concrete().is_some_and(|allocator| matches!(types.get(allocator),
-                Shape::Aggregate(def, ..) if Some(def) == self.graph.role(Role::GlobalAllocatorType)))
             && storage.concrete().is_some_and(|storage| matches!(types.get(storage),
                 Shape::Aggregate(def, _, _, args) if Some(def) == self.graph.role(Role::MaybeUninit)
                     && matches!(types.arguments.get(args), [generics::Argument::Type(arg)] if arg.concrete() == Some(input))))

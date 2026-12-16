@@ -7,7 +7,7 @@ fn source_trait_contracts_match_the_pinned_outcomes() -> Result<(), Box<dyn std:
     let cases = std::fs::read_to_string(root.join("pa31/tests/spec/applicable-traits/cases.tsv"))?;
     for line in cases.lines() {
         let (path, expected) = line.split_once('\t').ok_or("applicability case")?;
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = std::process::Command::new(crate::compiler::path())
             .args([
                 "--emit-constants",
                 "--cap-lints=allow",

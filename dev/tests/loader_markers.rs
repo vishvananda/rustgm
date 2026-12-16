@@ -14,22 +14,24 @@ pub(crate) fn run(
     guests: &str,
 ) -> Result<Output> {
     if profile == "ordinary" {
-        return Ok(Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        return Ok(Command::new(crate::compiler::path())
             .args(["--emit-body-ir", "--cap-lints=allow", "--edition=2024"])
             .arg(packet.join(host))
             .output()?);
     }
-    // The existing expanded view calls both public expansion and name-resolution
-    // APIs. Each CLI process owns its guest selection; no body/lowering phase runs.
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../obj/loader-markers")
         .join(packet.file_name().ok_or("packet has no name")?)
         .join(format!("{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
-    let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
+    let mut command = Command::new(crate::compiler::path());
     command
         .args([
-            "--emit-expanded-crate",
+            if guests == "-" {
+                "--emit-expanded-crate"
+            } else {
+                "--emit-lowir"
+            },
             "--cap-lints=allow",
             "--edition=2024",
         ])
@@ -41,18 +43,20 @@ pub(crate) fn run(
         ])
         .args(["--source-core", "core@panic_marker"]);
     std::fs::copy(packet.join(host), folder.join("core.rs"))?;
-    let skip = folder.join("skip.tsv");
-    std::fs::write(&skip, "")?;
-    command.arg("--bringup-skip-list").arg(skip);
     if guests != "-" {
         for (index, entry) in guests.split('|').enumerate() {
             let (guest, file) = entry.split_once('=').ok_or("invalid panic marker guest")?;
             let path = folder.join(format!("guest-{index}.rs"));
             std::fs::copy(packet.join(file), &path)?;
             command
-                .arg("--bringup-guest")
+                .arg("--source-guest")
                 .arg(format!("{guest}@2024={}", path.display()));
         }
+        let main = folder.join("main.rs");
+        std::fs::write(&main, "#![feature(no_core)]\n#![no_core]\nfn main(){}")?;
+        command
+            .arg("--source-guest")
+            .arg(format!("launch@2024={}", main.display()));
     }
     Ok(command.arg(folder.join("core.rs")).output()?)
 }

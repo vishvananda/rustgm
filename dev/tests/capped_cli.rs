@@ -12,7 +12,7 @@ fn fixture(name: &str) -> Result<String> {
     )?)
 }
 fn run(mode: &str, source: &str, args: &[&str]) -> Result<Output> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let mut child = Command::new(crate::compiler::path())
         .arg(mode)
         .args(args)
         .arg("-")

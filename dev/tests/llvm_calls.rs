@@ -42,7 +42,7 @@ fn unary_llvm_calls_execute_all_widths_without_external_llvm_symbols() -> Result
         checked(
             &folder,
             &format!("{name}-frontend"),
-            Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            Command::new(crate::compiler::path())
                 .args([
                     "--emit-lowir",
                     "--cap-lints=allow",

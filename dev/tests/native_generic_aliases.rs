@@ -147,7 +147,7 @@ fn generic_alias_programs_complete_the_lowir_pipeline() -> Result<(), Box<dyn st
     for &(name, source, _) in CASES {
         let path = folder.join(format!("{name}.rs"));
         std::fs::write(&path, format!("{}{source}", native::CHECK))?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(path)
             .output()?;
@@ -183,7 +183,7 @@ fn ordinary_drop_temporaries_cannot_acquire_static_storage()
     std::fs::create_dir_all(&folder)?;
     let input = folder.join("input.rs");
     std::fs::write(&input, source)?;
-    let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let output = Command::new(crate::compiler::path())
         .arg("--emit-lowir")
         .arg(input)
         .output()?;

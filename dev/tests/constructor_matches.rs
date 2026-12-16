@@ -211,7 +211,7 @@ fn constructors_select_values_without_early_moves() -> Result<(), Box<dyn std::e
     for (name, source) in ACCEPTED {
         let file = folder.join(format!("{name}.rs"));
         std::fs::write(&file, format!("{CHECK}{source}"))?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -227,7 +227,7 @@ fn constructors_select_values_without_early_moves() -> Result<(), Box<dyn std::e
             b""
         };
         assert_eq!(result.stderr.as_slice(), expected_stderr, "{name}");
-        let again = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let again = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -269,7 +269,7 @@ fn constructor_reads_and_moves_reject_invalid_places() -> Result<(), Box<dyn std
     for (name, source) in REJECTED {
         let file = folder.join(format!("{name}.rs"));
         std::fs::write(&file, source)?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -313,8 +313,8 @@ fn decision_and_capture_graphs_do_not_expand_products_of_alternatives()
             &file,
             format!("fn f(x:({types}))->u8{{match x{{({patterns})=>n0,_=>99}}}}"),
         )?;
-        let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-            .arg("--count-body-ir")
+        let output = Command::new(crate::compiler::path())
+            .arg("--emit-body-ir")
             .arg(&file)
             .output()?;
         assert!(
@@ -323,6 +323,7 @@ fn decision_and_capture_graphs_do_not_expand_products_of_alternatives()
             String::from_utf8_lossy(&output.stderr)
         );
         let view = std::str::from_utf8(&output.stdout)?;
+        let view = view.lines().last().ok_or("missing footer")?;
         let blocks: usize = view
             .split("blocks=")
             .nth(1)

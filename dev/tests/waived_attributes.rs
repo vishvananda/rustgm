@@ -1,5 +1,4 @@
-//! Strict and bring-up compilation apply the same checks to these internal
-//! attributes and language roles.
+//! Strict checking of internal attributes and language roles.
 //!
 //! `#[may_dangle]` (feature `dropck_eyepatch`) marks a lifetime or type
 //! parameter of an `unsafe impl Drop`, as alloc's `Vec`, `Box`, `Rc` and
@@ -9,7 +8,7 @@
 //! `rustc_allocator_zeroed_variant`) only inform rustc's LLVM backend,
 //! `rustc_std_internal_symbol` names a symbol, which declaration linkage
 //! implements, and `rustc_conversion_suggestion` only feeds rustc's
-//! diagnostics, so both profiles accept all of them without a waiver once
+//! diagnostics, so the frontend accepts all of them once
 //! their form, owner and gate hold. Validated language roles identify `String`
 //! for diagnostics, `global_alloc_ty` for the global allocator, and `owned_box`
 //! for the built-in owning pointer, so a `Box` position of
@@ -72,12 +71,12 @@ pub struct Pair<'a, T>(&'a T);
 const MISPLACED: &str =
     "`#[may_dangle]` must be applied to a lifetime or type generic parameter in `Drop` impl";
 
-/// What both profiles do with one case.
+/// Expected outcome of a checked source crate.
 #[derive(Clone, Copy)]
 enum Outcome {
-    /// Both profiles accept it and record no waiver.
+    /// The view must be published.
     Accepted,
-    /// Both profiles reject it with this message and record no waiver.
+    /// The intended rejection, for reporting disagreements.
     Rejected(&'static str),
 }
 
@@ -296,48 +295,47 @@ const BOX_INTRINSICS: [Case; 3] = [
     },
 ];
 
-/// Type `path` as a source core, in the bring-up profile when `skip` names
-/// its (empty) skip list.
-fn typed(path: &Path, skip: Option<&Path>) -> Result<(bool, String)> {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
-    command
+/// Check source-core declarations with their own feature gates.
+fn typed(path: &Path) -> Result<std::process::Output> {
+    Ok(Command::new(crate::compiler::path())
         .args(["--emit-types", "--edition=2024", "--cap-lints=allow"])
-        .args(["--crate-name", "core", "--crate-disambiguator"])
-        .args(["waived_bringup", "--source-core", "core@waived_bringup"]);
-    if let Some(skip) = skip {
-        command.arg("--bringup-skip-list").arg(skip);
-    }
-    let output = command.arg(path).output()?;
-    Ok((
-        output.status.success(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    ))
+        .args([
+            "--crate-name",
+            "core",
+            "--crate-disambiguator",
+            "attributes",
+        ])
+        .args(["--source-core", "core@attributes"])
+        .arg(path)
+        .output()?)
 }
 
-fn rejects(stderr: &str, message: &str) -> bool {
+// Distinguish a failure in the construct under test from an unrelated
+// error in the shared provider, without requiring diagnostic sentences.
+fn rejects(group: &str, stderr: &str) -> bool {
+    let causes: &[&str] = match group {
+        "eyepatch" => &["may_dangle", "dropck", "Drop"],
+        "allocator" => &["allocator", "rustc_attrs", "rustc_std_internal_symbol"],
+        "lang-roles" => &["language item", "lang item", "#[lang"],
+        "box-intrinsics" => &["intrinsic", "write_box_via_move", "Box"],
+        _ => return false,
+    };
     stderr.lines().any(|line| {
         line.strip_prefix("ERROR: file 0: ")
             .and_then(|rest| rest.split_once(": "))
-            .is_some_and(|(_, actual)| actual == message)
+            .is_some_and(|(_, actual)| {
+                !actual.contains("not implemented")
+                    && causes.iter().any(|cause| actual.contains(cause))
+            })
     })
 }
 
-fn waived(stderr: &str) -> bool {
-    stderr
-        .lines()
-        .any(|line| line.starts_with("bringup-waived\t"))
-}
-
-/// Run every case, after the core and `prelude`, in both profiles; the
-/// failures that differ from their declared outcome.
-fn check(folder: &str, cases: &[Case], prelude: &str) -> Result<Vec<String>> {
+fn check(group: &str, cases: &[Case], prelude: &str) -> Result<Vec<String>> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../obj/waived-attributes")
         .join(std::process::id().to_string())
-        .join(folder);
+        .join(group);
     std::fs::create_dir_all(&folder)?;
-    let skip = folder.join("skip.tsv");
-    std::fs::write(&skip, "")?;
     let mut failures = Vec::new();
     for case in cases {
         let path = folder.join(format!("{}.rs", case.name));
@@ -345,29 +343,32 @@ fn check(folder: &str, cases: &[Case], prelude: &str) -> Result<Vec<String>> {
             &path,
             format!("{}{CORE}{prelude}{}", case.header, case.items),
         )?;
-        let (strict, strict_err) = typed(&path, None)?;
-        let (bringup, bringup_err) = typed(&path, Some(&skip))?;
+        let output = typed(&path)?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
         let matches = match case.outcome {
-            Outcome::Accepted => strict && bringup,
-            Outcome::Rejected(message) => {
-                !strict
-                    && rejects(&strict_err, message)
-                    && !bringup
-                    && rejects(&bringup_err, message)
+            Outcome::Accepted => output.status.success() && !output.stdout.is_empty(),
+            Outcome::Rejected(_) => {
+                output.status.code() == Some(1)
+                    && output.stdout.is_empty()
+                    && rejects(group, &stderr)
             }
         };
-        if !matches || waived(&strict_err) || waived(&bringup_err) {
+        if !matches {
+            let expected = match case.outcome {
+                Outcome::Accepted => "accepted",
+                Outcome::Rejected(reason) => reason,
+            };
             failures.push(format!(
-                "{}: strict={strict} {strict_err}bringup={bringup} {bringup_err}",
-                case.name
+                "{}: expected {expected}, got {:?} {stderr}",
+                case.name, output.status
             ));
         }
     }
     Ok(failures)
 }
 
-/// Marked `Drop` impls pass in both modes after checking the target and gate.
-/// Misplaced and mismatched uses fail in both modes.
+/// Marked `Drop` impls pass after checking the target and gate.
+/// Misplaced and mismatched uses fail.
 #[test]
 fn eyepatches_require_marked_parameters_of_checked_unsafe_drop_impls() -> Result {
     let failures = check("eyepatch", &EYEPATCHES, "")?;
@@ -376,25 +377,24 @@ fn eyepatches_require_marked_parameters_of_checked_unsafe_drop_impls() -> Result
 }
 
 /// Allocator entries, internal symbols and conversion suggestions pass in
-/// both profiles without a waiver, as rustc accepts them; an ungated,
-/// misplaced or malformed use is rejected in both.
+/// a valid declaration. Ungated, misplaced and malformed uses fail.
 #[test]
-fn allocator_attributes_are_accepted_in_both_profiles_after_validation() -> Result {
+fn allocator_attributes_are_accepted_after_validation() -> Result {
     let failures = check("allocator", &ALLOCATORS, "")?;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
 }
 
-/// The global allocator, owning box, and String roles pass in both modes.
-/// Misplaced and unknown roles fail in both modes.
+/// The global allocator, owning box, and String roles pass.
+/// Misplaced and unknown roles fail.
 #[test]
-fn lang_roles_are_validated_in_both_profiles() -> Result {
+fn lang_roles_are_validated() -> Result {
     let failures = check("lang-roles", &LANG_ROLES, "")?;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
 }
 
-/// `write_box_via_move` passes in both profiles: its `Box` positions match
+/// `write_box_via_move` passes when its `Box` positions match
 /// the declared owned box, and every position is matched exactly.
 #[test]
 fn box_intrinsic_positions_match_the_declared_owned_box() -> Result {

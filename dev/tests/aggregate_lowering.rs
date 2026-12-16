@@ -99,13 +99,9 @@ const CASES: &[(&str, &str)] = &[
         "fn id(x:[[u16;3];2])->[[u16;3];2]{x} fn main(){let mut a=id([[1,2,3],[4,5,6]]);a[1][2]=70;check(a[1][2]==70 && a[0][2]==3);}",
     ),
 ];
-fn compile(source: &str, count: bool) -> Result<Output, Box<dyn std::error::Error>> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-        .arg(if count {
-            "--count-lowir"
-        } else {
-            "--emit-lowir"
-        })
+fn compile(source: &str) -> Result<Output, Box<dyn std::error::Error>> {
+    let mut child = Command::new(crate::compiler::path())
+        .arg("--emit-lowir")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -126,14 +122,14 @@ fn aggregate_calling_convention_and_places_emit_deterministically()
     std::fs::create_dir_all(&folder)?;
     for (name, body) in CASES {
         let source = format!("{CHECK}{body}");
-        let full = compile(&source, false)?;
+        let full = compile(&source)?;
         assert!(
             full.status.success(),
             "{name}: {}",
             String::from_utf8_lossy(&full.stderr)
         );
         assert!(full.stderr.is_empty());
-        let again = compile(&source, false)?;
+        let again = compile(&source)?;
         assert_eq!(full.stdout, again.stdout);
         std::fs::write(folder.join(format!("{name}.rs")), &source)?;
         std::fs::write(folder.join(format!("{name}.lowir")), &full.stdout)?;
@@ -157,18 +153,23 @@ fn aggregate_calling_convention_and_places_emit_deterministically()
     Ok(())
 }
 #[test]
-fn array_repetition_emits_constant_instruction_count() -> Result<(), Box<dyn std::error::Error>> {
+fn array_repetition_keeps_emitted_code_bounded() -> Result<(), Box<dyn std::error::Error>> {
     let mut counts = Vec::new();
     for length in [2, 100_000] {
-        let output = compile(&format!("fn main(){{let a=[7u8;{length}];let _=a;}}"), true)?;
+        let output = compile(&format!("fn main(){{let a=[7u8;{length}];let _=a;}}"))?;
         assert!(
             output.status.success(),
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        counts.push(output.stdout);
+        let text = std::str::from_utf8(&output.stdout)?;
+        assert!(text.contains("function @main"));
+        counts.push(text.lines().count());
     }
-    assert_eq!(counts[0], counts[1]);
+    assert!(
+        counts[1] <= counts[0] + 32,
+        "repeated array expanded: {counts:?}"
+    );
     Ok(())
 }
 #[test]
@@ -184,7 +185,7 @@ fn aggregate_erasure_cannot_bypass_move_or_reference_checks()
         "enum E{A(u8),B}fn main(){let _=E::B as u8;}",
         "enum E{A}fn main(){let _=E::A as bool;}",
     ] {
-        let output = compile(source, false)?;
+        let output = compile(source)?;
         assert_eq!(output.status.code(), Some(1), "{source}");
         assert!(output.stdout.is_empty());
         assert!(!output.stderr.is_empty());

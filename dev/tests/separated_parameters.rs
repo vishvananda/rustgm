@@ -198,7 +198,7 @@ fn check(folder: &str, cases: &[Case], core: Option<&str>) -> Result<Vec<String>
             &path,
             format!("{}{}", core.unwrap_or_default(), case.items.concat()),
         )?;
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rustgm"));
+        let mut command = Command::new(crate::compiler::path());
         command.args(["--emit-types", "--edition=2024", "--cap-lints=allow"]);
         if core.is_some() {
             command

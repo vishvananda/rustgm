@@ -7,7 +7,7 @@ fn fundamental_headers_match_the_independent_outcomes() -> Result<(), Box<dyn st
     let cases = std::fs::read_to_string(root.join("pa31/tests/spec/fundamental-policy/cases.tsv"))?;
     for row in cases.lines() {
         let (path, expected) = row.split_once('\t').ok_or("fundamental case")?;
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let output = std::process::Command::new(crate::compiler::path())
             .args([
                 "--emit-constants",
                 "--cap-lints=allow",

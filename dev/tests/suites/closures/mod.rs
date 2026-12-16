@@ -7,6 +7,8 @@ pub(crate) mod checked_sources;
 mod closure_lifetimes;
 #[path = "../../closure_safety.rs"]
 mod closure_safety;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../erased_callables.rs"]
 mod erased_callables;
 #[path = "../../erased_dispatch.rs"]

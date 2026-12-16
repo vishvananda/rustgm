@@ -15,7 +15,7 @@ fn run_env(
     args: &[&str],
     environment: &[(&str, std::ffi::OsString)],
 ) -> std::io::Result<Output> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let mut child = Command::new(crate::compiler::path())
         .env_clear()
         .envs(environment.iter().map(|(name, value)| (*name, value)))
         .arg(mode)
@@ -60,18 +60,11 @@ fn expanded_cli_preserves_typed_capture_counts_and_deterministic_views() -> std:
     assert!(again.status.success());
     assert_eq!(first.stdout, again.stdout);
     assert_eq!(first.stderr, again.stderr);
-    let count = run("--count-expanded-crate", source)?;
-    assert!(count.status.success());
-    assert!(count.stderr.is_empty());
     let end = text
         .lines()
         .last()
         .ok_or_else(|| std::io::Error::other("empty view"))?;
-    assert_eq!(
-        String::from_utf8_lossy(&count.stdout).trim_end(),
-        end.strip_prefix("end-expanded-crate ")
-            .ok_or_else(|| std::io::Error::other("missing view footer"))?
-    );
+    assert!(end.starts_with("end-expanded-crate "));
     Ok(())
 }
 
@@ -86,12 +79,10 @@ fn expanded_cli_finishes_names_and_emits_no_partial_view_on_source_failure() -> 
         "fn f(){let _=concat!((42));}",
         "compile_error!(concat!(\"stop \", stringify!(now)));",
     ] {
-        for mode in ["--emit-expanded-crate", "--count-expanded-crate"] {
-            let output = run(mode, source)?;
-            assert_eq!(output.status.code(), Some(1), "{source}");
-            assert!(output.stdout.is_empty());
-            assert!(output.stderr.starts_with(b"ERROR: file "));
-        }
+        let output = run("--emit-expanded-crate", source)?;
+        assert_eq!(output.status.code(), Some(1), "{source}");
+        assert!(output.stdout.is_empty());
+        assert!(output.stderr.starts_with(b"ERROR: file "));
     }
     Ok(())
 }
@@ -298,8 +289,6 @@ fn source_expansion_view_consumes_actual_bindings_and_rejects_the_session_only_v
     let rendered = String::from_utf8(output.stdout)?;
     assert!(rendered.starts_with("expanded-crate 1\n"));
     assert!(rendered.contains("u8_legacy_mod") && rendered.contains("i16_legacy_mod"));
-    let output = run_args("--count-expanded-crate", &source, &args)?;
-    assert!(output.status.success() && !output.stdout.is_empty());
     let output = run_args("--emit-expanded", &source, &args)?;
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());

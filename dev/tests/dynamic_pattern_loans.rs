@@ -78,27 +78,23 @@ fn dynamic_captures_preserve_disjointness_and_reject_overlapping_access()
             "rustc {source}: {}",
             String::from_utf8_lossy(&independent.stderr)
         );
-        let mut errors = Vec::new();
-        for mode in ["--emit-lowir", "--count-lowir"] {
-            let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg(mode)
-                .arg(&path)
-                .output()?;
-            std::fs::write(
-                path.with_extension(format!("{mode}.stderr")),
-                &candidate.stderr,
-            )?;
-            assert_eq!(
-                candidate.status.code(),
-                status,
-                "{mode} {source}: {}",
-                String::from_utf8_lossy(&candidate.stderr)
-            );
-            assert_eq!(candidate.stdout.is_empty(), !accepted);
-            assert_eq!(candidate.stderr.is_empty(), accepted);
-            errors.push(candidate.stderr);
-        }
-        assert_eq!(errors[0], errors[1]);
+        let mode = "--emit-lowir";
+        let candidate = Command::new(crate::compiler::path())
+            .arg(mode)
+            .arg(&path)
+            .output()?;
+        std::fs::write(
+            path.with_extension(format!("{mode}.stderr")),
+            &candidate.stderr,
+        )?;
+        assert_eq!(
+            candidate.status.code(),
+            status,
+            "{mode} {source}: {}",
+            String::from_utf8_lossy(&candidate.stderr)
+        );
+        assert_eq!(candidate.stdout.is_empty(), !accepted);
+        assert_eq!(candidate.stderr.is_empty(), accepted);
     }
     Ok(())
 }

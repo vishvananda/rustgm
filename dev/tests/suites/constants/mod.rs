@@ -1,4 +1,8 @@
 //! Maintainer integration suites for constants.
+#[path = "../../harness/check_types.rs"]
+pub(crate) mod check_types;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../const_functions.rs"]
 mod const_functions;
 #[path = "../../constant_storage.rs"]

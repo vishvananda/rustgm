@@ -29,3 +29,7 @@ mod syntax;
 mod token_output;
 mod token_tree;
 mod tree_output;
+
+#[cfg(test)]
+#[path = "../tests/invariants/analysis.rs"]
+mod analysis_tests;

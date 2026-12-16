@@ -175,7 +175,7 @@ fn structural_unsizing_requires_independent_argument_and_reference_proofs()
             "{name}: {}",
             String::from_utf8_lossy(&oracle.stderr)
         );
-        let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let candidate = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&input)
             .output()?;

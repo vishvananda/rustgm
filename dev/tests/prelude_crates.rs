@@ -9,7 +9,7 @@ fn run(name: &str, host: &str, guests: &str) -> Result<Output> {
         .join("..")
         .join(PACKET);
     let (folder, mut command) =
-        crate::guest_crates::prepare_graph(&format!("authored-{name}"), &[], false)?;
+        crate::guest_crates::prepare_graph(&format!("authored-{name}"), &[])?;
     std::fs::copy(inputs.join(host), folder.join("core.rs"))?;
     for (index, guest) in guests.split('|').enumerate() {
         let (identity, input) = guest.split_once('=').ok_or("invalid guest declaration")?;

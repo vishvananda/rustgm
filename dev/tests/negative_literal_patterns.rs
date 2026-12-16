@@ -23,7 +23,7 @@ fn types(name: &str) -> Result<std::process::Output> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../pa31/tests/spec/source-negative-patterns")
         .join(format!("{name}.rs"));
-    Ok(Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    Ok(Command::new(crate::compiler::path())
         .args([
             "--emit-types",
             "--source-core",

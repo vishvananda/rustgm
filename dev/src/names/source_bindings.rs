@@ -412,6 +412,7 @@ roles! {
     MemCmp = "memcmp_fn": FreeFunction,
     Bcmp = "bcmp_fn": FreeFunction,
     StrLen = "strlen_fn": FreeFunction,
+    StringType = "String": Struct(0),
     OwnedBox = "owned_box": Struct(2),
     GlobalAllocatorType = "global_alloc_ty": Struct(0),
     Start = "start": FreeFunction(1), Termination = "termination": Trait(0),
@@ -419,8 +420,10 @@ roles! {
 
 impl Role {
     pub(super) fn client_role(self, crate_name: &str) -> bool {
-        matches!(self, Self::OwnedBox | Self::GlobalAllocatorType)
-            || self.std_role() && crate_name == "std"
+        matches!(
+            self,
+            Self::OwnedBox | Self::GlobalAllocatorType | Self::StringType
+        ) || self.std_role() && crate_name == "std"
     }
 
     pub(super) fn std_role(self) -> bool {
@@ -787,9 +790,78 @@ impl Graph {
             })
     }
 
+    /// The provider and each guest have independent crate roots and features.
+    pub(super) fn check_runtime_attributes(&self) -> Result {
+        let mut markers = [false; 2];
+        for (index, file) in self.modules.files.iter().enumerate() {
+            for &(owner, attr) in &file.configuration.name_attributes {
+                if !file.configuration.is_active(owner) {
+                    continue;
+                }
+                let id = FileId::new(index);
+                match attr {
+                    NameAttribute::PanicRuntime {
+                        offset,
+                        required,
+                        word,
+                    } => {
+                        let name = if required {
+                            "needs_panic_runtime"
+                        } else {
+                            "panic_runtime"
+                        };
+                        let reason = if !word {
+                            format!("malformed `{name}` attribute input")
+                        } else if index != 0
+                            || file
+                                .expansion
+                                .as_ref()
+                                .is_none_or(|contents| contents.root != owner)
+                        {
+                            format!("the `#![{name}]` attribute can only be used at the crate root")
+                        } else if !self.has_source_sysroot() {
+                            format!("{name} requires the actual source-core profile")
+                        } else if !self.requests_feature(name) {
+                            format!("`#![{name}]` requires `#![feature({name})]`")
+                        } else if std::mem::replace(&mut markers[usize::from(required)], true) {
+                            format!("multiple `{name}` attributes")
+                        } else {
+                            continue;
+                        };
+                        return Err(Error::new(id, offset, reason));
+                    }
+                    NameAttribute::AllocatorFunction { offset, valid } => {
+                        let target = file
+                            .unwrap(owner)
+                            .and_then(|node| self.item_kind_at(Site { file: id, node }));
+                        if !valid
+                            || !matches!(target, Some(ItemKind::Function { .. }))
+                            || !self.requests_feature("rustc_attrs")
+                        {
+                            return Err(Error::new(
+                                id,
+                                offset,
+                                "allocator attribute requires a function, its declared form and rustc_attrs",
+                            ));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn declares_panic_runtime(&self) -> bool {
-        self.root_attributes()
-            .any(|attr| matches!(attr, NameAttribute::PanicRuntime))
+        self.root_attributes().any(|attr| {
+            matches!(
+                attr,
+                NameAttribute::PanicRuntime {
+                    required: false,
+                    ..
+                }
+            )
+        })
     }
 
     pub(super) fn source_trait_has_builtin_impls(&self, definition: DefId) -> bool {
@@ -1048,7 +1120,8 @@ impl Graph {
                 let arity = inherited + self.source_role_generics(site).count();
                 count != arity
                     && !(role == Role::OwnedBox
-                        && self.source_options.inspect_headers
+                        && (self.source_options.inspect_headers
+                            || self.source_options.inspect_types)
                         && arity == 1)
             }) {
                 return Err(self.error(

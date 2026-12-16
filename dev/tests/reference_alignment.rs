@@ -191,8 +191,8 @@ fn alignment_checks_unused_borrows_and_resets_at_dereferences()
             "rustc {name}: {}",
             String::from_utf8_lossy(&independent.stderr)
         );
-        for mode in ["--emit-ownership", "--count-ownership", "--emit-lowir"] {
-            let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        for mode in ["--emit-ownership", "--emit-lowir"] {
+            let candidate = Command::new(crate::compiler::path())
                 .arg(mode)
                 .arg(&path)
                 .output()?;

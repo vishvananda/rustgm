@@ -365,7 +365,7 @@ fn guard_programs_agree_with_rustc() -> Result<(), Box<dyn std::error::Error>> {
     for (name, source) in ACCEPTED {
         let file = dir.join(format!("{name}.rs"));
         std::fs::write(&file, format!("{CHECK}{source}"))?;
-        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let result = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
@@ -403,17 +403,12 @@ fn guard_programs_agree_with_rustc() -> Result<(), Box<dyn std::error::Error>> {
             ran.status.success() && ran.stdout.is_empty() && ran.stderr.is_empty(),
             "{name}: {ran:?}"
         );
-        let again = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let again = Command::new(crate::compiler::path())
             .arg("--emit-lowir")
             .arg(&file)
             .output()?;
         assert!(again.status.success() && again.stderr.is_empty());
         assert_eq!(result.stdout, again.stdout);
-        let count = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-            .arg("--count-lowir")
-            .arg(&file)
-            .output()?;
-        assert!(count.status.success() && count.stderr.is_empty());
     }
     Ok(())
 }
@@ -423,15 +418,13 @@ fn guard_rejections_agree_with_rustc() -> Result<(), Box<dyn std::error::Error>>
     for (name, source) in REJECTED {
         let file = dir.join(format!("{name}.rs"));
         std::fs::write(&file, format!("{CHECK}{source}"))?;
-        for mode in ["--emit-lowir", "--count-lowir"] {
-            let candidate = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg(mode)
-                .arg(&file)
-                .output()?;
-            std::fs::write(file.with_extension("candidate.stderr"), &candidate.stderr)?;
-            assert_eq!(candidate.status.code(), Some(1), "{name}");
-            assert!(candidate.stdout.is_empty() && !candidate.stderr.is_empty());
-        }
+        let candidate = Command::new(crate::compiler::path())
+            .arg("--emit-lowir")
+            .arg(&file)
+            .output()?;
+        std::fs::write(file.with_extension("candidate.stderr"), &candidate.stderr)?;
+        assert_eq!(candidate.status.code(), Some(1), "{name}");
+        assert!(candidate.stdout.is_empty() && !candidate.stderr.is_empty());
         let independent = Command::new("rustc")
             .args([
                 "--edition=2024",
@@ -478,8 +471,8 @@ fn guard_retry_graphs_do_not_expand_products() -> Result<(), Box<dyn std::error:
                     "{CHECK}fn main(){{let mut calls=0;match {input}{{{pattern} if {{calls+=1;{condition}}}=>(),_=>()}}check(calls=={expected});}}"
                 ),
             )?;
-            let body = Command::new(env!("CARGO_BIN_EXE_rustgm"))
-                .arg("--count-body-ir")
+            let body = Command::new(crate::compiler::path())
+                .arg("--emit-body-ir")
                 .arg(&file)
                 .output()?;
             assert!(
@@ -488,6 +481,7 @@ fn guard_retry_graphs_do_not_expand_products() -> Result<(), Box<dyn std::error:
                 String::from_utf8_lossy(&body.stderr)
             );
             let text = std::str::from_utf8(&body.stdout)?;
+            let text = text.lines().last().ok_or("missing footer")?;
             for (key, limit) in [("blocks=", 40), ("statements=", 70)] {
                 let count: usize = text
                     .split(key)
@@ -497,7 +491,7 @@ fn guard_retry_graphs_do_not_expand_products() -> Result<(), Box<dyn std::error:
                     .parse()?;
                 assert!(count < limit * width + 100, "{name}/{width}/{key}: {count}");
             }
-            let lowir = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            let lowir = Command::new(crate::compiler::path())
                 .arg("--emit-lowir")
                 .arg(&file)
                 .output()?;

@@ -77,7 +77,7 @@ pub fn check_cases_with_warnings(
                 .output()?,
         )?;
         let expected = successful(name, Command::new(&independent).output()?)?;
-        let compiler = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+        let compiler = Command::new(crate::compiler::path())
             .args(["--emit-lowir", "--crate-name", "object_native"])
             .arg(&input)
             .output()?;

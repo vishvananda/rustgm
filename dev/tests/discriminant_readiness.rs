@@ -88,17 +88,18 @@ const REJECTED: &[(&str, &str)] = &[
 ];
 
 #[test]
-fn local_shape_constants_use_queried_discriminants() -> Result<(), String> {
+fn local_shape_constants_use_queried_discriminants() -> Result<(), Box<dyn std::error::Error>> {
     for &(name, source) in ACCEPTED {
-        rustgm::analyze(source).map_err(|e| format!("{name}: {e}"))?;
+        crate::check_types::check(name, source, true)?;
     }
     Ok(())
 }
 #[test]
-fn provisional_zero_and_invalid_enums_cannot_pass() {
+fn provisional_zero_and_invalid_enums_cannot_pass() -> Result<(), Box<dyn std::error::Error>> {
     for &(name, source) in REJECTED {
-        assert!(rustgm::analyze(source).is_err(), "{name}: {source}");
+        crate::check_types::check(name, source, false)?;
     }
+    Ok(())
 }
 #[test]
 fn enum_argument_outcomes_match_independent_rustc() -> Result<(), Box<dyn std::error::Error>> {
@@ -121,6 +122,6 @@ fn repeated_last_variant_queries_preserve_one_long_predecessor_chain()
         source.push_str("let _:A<{E::V2047 as usize}>=[0;2051];");
     }
     source.push('}');
-    rustgm::analyze(&source)?;
+    crate::check_types::check("long predecessor chain", &source, true)?;
     Ok(())
 }

@@ -3,6 +3,10 @@
 mod alias_obligations;
 #[path = "../../auto_sources.rs"]
 mod auto_sources;
+#[path = "../../harness/check_types.rs"]
+pub(crate) mod check_types;
+#[path = "../../harness/compiler.rs"]
+pub(crate) mod compiler;
 #[path = "../../declared_builtin_results.rs"]
 mod declared_builtin_results;
 #[path = "../../harness/executable.rs"]
