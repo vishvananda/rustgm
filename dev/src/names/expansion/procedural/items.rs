@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::collections::BTreeMap;
 
 use crate::attribute::{self, Effect, Input as AttributeInput};
@@ -232,7 +233,7 @@ impl Session<'_> {
                 consumed.push(group);
                 self.proc_items
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("procedural item state"))?
                     .derive_owners
                     .insert(site, owner.node);
                 self.derive_helpers(task, site, group, &mut helpers)?;
@@ -337,7 +338,7 @@ impl Session<'_> {
         events.reverse();
         self.proc_items
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("procedural item state"))?
             .pending
             .insert(task.site, (events, error));
         self.paths.delay(task, dependencies);
@@ -402,7 +403,12 @@ impl Session<'_> {
             else {
                 unreachable!();
             };
-            for helper in self.provider.proc_macros().unwrap().helpers(entry) {
+            for helper in self
+                .provider
+                .proc_macros()
+                .ok_or(Missing("procedural macro provider"))?
+                .helpers(entry)
+            {
                 helpers.insert(self.graph.names.intern(helper));
             }
         }
@@ -576,7 +582,7 @@ impl Session<'_> {
         let Syntax::Attributed(_, _, inner) = file.arena.node(site.node).kind else {
             unreachable!();
         };
-        let subject = file.unwrap(inner).unwrap();
+        let subject = file.unwrap(inner).ok_or(Missing("attribute subject"))?;
         let attribute = &attributes[index];
         let arguments = match attribute.arguments {
             AttributeInput::Word => 0..0,
@@ -639,7 +645,8 @@ impl Session<'_> {
         // the same splice used by an item-position function-like macro.
         let file = &mut self.graph.modules.files[site.file.index()];
         file.configuration.disable(file.arena.len(), first, inner);
-        let definition = crate::syntax::items::ItemId(file.arena.items.records.len() as u32);
+        let definition =
+            crate::syntax::items::ItemId(u32::try_from(file.arena.items.records.len())?);
         file.arena.items.records.push(Item {
             name: None,
             visibility: crate::syntax::items::Visibility::Private,

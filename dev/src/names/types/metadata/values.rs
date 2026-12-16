@@ -2,6 +2,7 @@ use super::{
     AggregateOp, DeclarationReader, DefId, Exports, Graph, HashMap, Kind, Reader, Shape,
     TypeEncoder, TypeId, TypedCrate, Types, WireResult, Writer, constants, is_scalar_value, store,
 };
+use crate::names::metadata::wire_index;
 use constants::{ConstantPointer, PointerAddress, Reference, Sequence, TypedValue, Value};
 use store::Primitive;
 
@@ -128,7 +129,7 @@ impl TypedCrate {
             .as_ref()
             .ok_or("export has no evaluated constant")?
             .named(def);
-        let first = values.bytes.0.len() as u32;
+        let first = wire_index(values.bytes.0.len())?;
         match self.write_value_graph(
             data.value,
             types,
@@ -140,7 +141,7 @@ impl TypedCrate {
                     def,
                     Range32 {
                         first,
-                        end: values.bytes.0.len() as u32,
+                        end: wire_index(values.bytes.0.len())?,
                     },
                 );
             }
@@ -168,7 +169,7 @@ impl TypedCrate {
         };
         let mut ids = HashMap::<(TypeId, Value), u32>::default();
         let mut allocations = HashMap::<u32, u32>::default();
-        let data = self.data.as_ref().unwrap();
+        let data = self.data.as_ref().ok_or("missing constant data")?;
         // Publish children before their parents so a reader can reconstruct
         // shared values with one forward pass. Repeats have one child edge.
         let mut work = vec![(PendingValue::Value(root), false)];
@@ -176,7 +177,7 @@ impl TypedCrate {
             let value = match pending {
                 PendingValue::Value(value) => value,
                 PendingValue::HeapRelocations(image, heap) => {
-                    graph.heap.as_mut().unwrap()[heap as usize]
+                    graph.heap.as_mut().ok_or("missing allocation graph")?[heap as usize]
                         .record_edges(data.image(image), &ids);
                     continue;
                 }
@@ -194,9 +195,9 @@ impl TypedCrate {
                         && let Some(align) = data.heap_alignment(id)
                     {
                         let images = graph.heap.get_or_insert_with(Box::default);
-                        let heap = images.len() as u32;
+                        let heap = wire_index(images.len())?;
                         let payload = data.image(image);
-                        allocations.insert(id, graph.nodes.len() as u32);
+                        allocations.insert(id, wire_index(graph.nodes.len())?);
                         graph.nodes.push((ty, ValueNode::Heap(heap)));
                         images.push(HeapImage::from_image(align, payload));
                         work.push((PendingValue::HeapRelocations(image, heap), false));
@@ -216,7 +217,7 @@ impl TypedCrate {
                         work.push((PendingValue::Value(TypedValue { ty, value }), false));
                         continue;
                     };
-                    allocations.insert(id, graph.nodes.len() as u32);
+                    allocations.insert(id, wire_index(graph.nodes.len())?);
                     graph.nodes.push((ty, node));
                     continue;
                 }
@@ -299,7 +300,7 @@ impl TypedCrate {
                 native.as_ref().map(|(graph, ..)| *graph),
                 owned,
             )?;
-            let index = graph.nodes.len() as u32;
+            let index = wire_index(graph.nodes.len())?;
             if let Value::Reference(id) = value.value
                 && matches!(node, ValueNode::Reference(_) | ValueNode::Text(_))
             {
@@ -330,7 +331,7 @@ impl TypedCrate {
             Value::Scalar(bits) => Scalar(bits),
             Value::Variant(id) => Variant(self.variant_ordinal(id)),
             Value::Reference(id) => {
-                let data = self.data.as_ref().unwrap();
+                let data = self.data.as_ref().ok_or("missing constant data")?;
                 match data.reference(id) {
                     constants::Reference::Located(path, backing)
                         if (native.is_some() || owned.is_some())
@@ -383,7 +384,11 @@ impl TypedCrate {
                 }
             }
             Value::Pointer(id) => {
-                let pointer = self.data.as_ref().unwrap().pointer(id);
+                let pointer = self
+                    .data
+                    .as_ref()
+                    .ok_or("missing constant data")?
+                    .pointer(id);
                 match pointer.address {
                     PointerAddress::Absolute(_) if portable_absolute(self, value.ty) => {
                         Absolute(pointer)
@@ -416,13 +421,17 @@ impl TypedCrate {
                     {
                         let path = graph.record_referent(self, referent, owned)?;
                         if str_reference(&self.types, value.ty)
-                            && !graph.relocations.as_ref().unwrap().valid_str_subslice(
-                                graph,
-                                &self.types,
-                                path,
-                                first,
-                                pointer.metadata,
-                            )
+                            && !graph
+                                .relocations
+                                .as_ref()
+                                .ok_or("missing relocation table")?
+                                .valid_str_subslice(
+                                    graph,
+                                    &self.types,
+                                    path,
+                                    first,
+                                    pointer.metadata,
+                                )
                         {
                             return Err("constant string subslice requires valid UTF-8 backing");
                         }
@@ -469,43 +478,49 @@ impl TypedCrate {
                 Callable(item)
             }
             Value::Text(id) => {
-                let bytes = self.data.as_ref().unwrap().bytes(id);
+                let bytes = self.data.as_ref().ok_or("missing constant data")?.bytes(id);
                 if self.types.byte_array_length(value.ty) != Some(bytes.len() as u64) {
                     return Err("constant byte array disagrees with its storage type");
                 }
                 ByteArray(graph.add_text(bytes))
             }
             Value::Product(id) => {
-                let (variant, sequence) = self.data.as_ref().unwrap().product(id);
+                let (variant, sequence) = self
+                    .data
+                    .as_ref()
+                    .ok_or("missing constant data")?
+                    .product(id);
                 match sequence {
                     Sequence::Fields(values) => {
-                        let first = fields.len() as u32;
+                        let first = wire_index(fields.len())?;
                         for (index, &field) in values.iter().enumerate() {
                             let ty = self
                                 .constant_element_type(value.ty, variant, index)
-                                .unwrap();
+                                .ok_or("missing constant element type")?;
                             fields.push(ids[&(ty, field)]);
                         }
                         Fields {
                             variant: variant.map(|variant| self.variant_ordinal(variant)),
                             first,
-                            end: fields.len() as u32,
+                            end: wire_index(fields.len())?,
                         }
                     }
                     Sequence::Repeat(_, 0) => Fields {
                         variant: None,
-                        first: fields.len() as u32,
-                        end: fields.len() as u32,
+                        first: wire_index(fields.len())?,
+                        end: wire_index(fields.len())?,
                     },
                     Sequence::Repeat(element, length) => {
-                        let ty = self.constant_element_type(value.ty, None, 0).unwrap();
+                        let ty = self
+                            .constant_element_type(value.ty, None, 0)
+                            .ok_or("missing constant element type")?;
                         Repeat {
                             child: ids[&(ty, element)],
                             length,
                         }
                     }
                     Sequence::Union(field, value_) => {
-                        let variant = variant.unwrap();
+                        let variant = variant.ok_or("missing metadata variant")?;
                         let first = self.aggregates.variants[variant as usize].fields.start;
                         let ty = self.aggregates.field_type(value.ty, field);
                         Union {
@@ -813,14 +828,14 @@ impl ValueGraph {
                 1 => ValueNode::Variant(input.row.word()?),
                 2 => {
                     let variant = input.row.word()?.checked_sub(1);
-                    let first = graph.fields.len() as u32;
+                    let first = wire_index(graph.fields.len())?;
                     for word in input.row.indices()? {
                         graph.fields.push(child_index(&graph.nodes, word)?);
                     }
                     ValueNode::Fields {
                         variant,
                         first,
-                        end: graph.fields.len() as u32,
+                        end: wire_index(graph.fields.len())?,
                     }
                 }
                 3 => {
@@ -846,10 +861,10 @@ impl ValueGraph {
                     }
                 }
                 7 => {
-                    let bits = input.row.bits()?;
+                    // The little-endian pointer frame stores the address first.
                     ValueNode::Absolute(ConstantPointer {
-                        address: PointerAddress::Absolute(bits as u64),
-                        metadata: (bits >> 64) as u64,
+                        address: PointerAddress::Absolute(input.row.wide()?),
+                        metadata: input.row.wide()?,
                     })
                 }
                 8..=10 | 12..=14 => {
@@ -896,7 +911,7 @@ impl ValueGraph {
                 }
                 18 if ty == Primitive::Integer(crate::literal::number::IntType::U8).ty() => {
                     let heap = graph.heap.get_or_insert_with(Box::default);
-                    let ordinal = heap.len() as u32;
+                    let ordinal = wire_index(heap.len())?;
                     heap.push(HeapImage::read(&mut input.row, count)?);
                     ValueNode::Heap(ordinal)
                 }
@@ -1083,8 +1098,11 @@ impl ValueGraph {
                     address: PointerAddress::Vtable { concrete, object },
                     metadata: 0,
                 }),
-                ValueNode::RelocatedReference(path) => {
-                    self.relocations.as_ref().unwrap().materialize(
+                ValueNode::RelocatedReference(path) => self
+                    .relocations
+                    .as_ref()
+                    .ok_or("missing relocation table")?
+                    .materialize(
                         typed,
                         storage,
                         self,
@@ -1093,10 +1111,12 @@ impl ValueGraph {
                         ty,
                         None,
                         &mut projections,
-                    )?
-                }
-                ValueNode::RelocatedPointer(path, metadata) => {
-                    self.relocations.as_ref().unwrap().materialize(
+                    )?,
+                ValueNode::RelocatedPointer(path, metadata) => self
+                    .relocations
+                    .as_ref()
+                    .ok_or("missing relocation table")?
+                    .materialize(
                         typed,
                         storage,
                         self,
@@ -1105,10 +1125,12 @@ impl ValueGraph {
                         ty,
                         Some((None, metadata)),
                         &mut projections,
-                    )?
-                }
-                ValueNode::RelocatedSubslice(path, first, length) => {
-                    self.relocations.as_ref().unwrap().materialize(
+                    )?,
+                ValueNode::RelocatedSubslice(path, first, length) => self
+                    .relocations
+                    .as_ref()
+                    .ok_or("missing relocation table")?
+                    .materialize(
                         typed,
                         storage,
                         self,
@@ -1117,8 +1139,7 @@ impl ValueGraph {
                         ty,
                         Some((Some(first), length)),
                         &mut projections,
-                    )?
-                }
+                    )?,
                 ValueNode::Function(def) => {
                     if typed.definitions[def.index()].is_none()
                         || typed
@@ -1143,7 +1164,10 @@ impl ValueGraph {
             values.push(value);
         }
         for (id, index) in heap {
-            let image = &self.heap.as_ref().unwrap()[index as usize];
+            let image = &self
+                .heap
+                .as_ref()
+                .ok_or("missing imported allocation graph")?[index as usize];
             storage.restore_heap(
                 id,
                 image.align,

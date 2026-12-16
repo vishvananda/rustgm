@@ -356,7 +356,7 @@ impl Session<'_> {
         let kind = MacroKind::Declarative {
             site,
             span: rules.span,
-            rule_count: rules.rule_count() as u32,
+            rule_count: u32::try_from(rules.rule_count())?,
             local_inner: attrs.local_inner,
             opaque_items: self.graph.has_source_sysroot()
                 && attrs

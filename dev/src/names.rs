@@ -29,7 +29,7 @@ use crate::arena_index::ArenaIndex;
 use std::num::NonZeroU32;
 
 use crate::cfg::Options;
-use crate::source::{Diagnostic, Offset, SourceError};
+use crate::source::{Diagnostic, Missing, Offset, SourceError};
 use crate::syntax::{NodeId, Syntax};
 
 use crate::interner::{NameId, Names};
@@ -93,10 +93,6 @@ enum ErrorSubject {
     Layout(u32),
     Invariant,
 }
-
-/// A required fact was absent after its producing phase completed.
-/// Carry only a static description on the successful path through `ok_or`.
-struct Missing(&'static str);
 
 impl From<Missing> for Error {
     #[cold]

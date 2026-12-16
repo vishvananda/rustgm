@@ -1,4 +1,5 @@
 use crate::fasthash::HashSet;
+use crate::names::metadata::wire_index;
 
 use super::{
     DefId, Graph, HashMap, Kind, List, Namespace, Reader, Shape, Site, TypeId, TypedCrate,
@@ -325,7 +326,9 @@ impl<'a> ImportWork<'a> {
             }
             self.types[krate].insert(index, ty);
         }
-        Ok(self.types[krate].get(index).unwrap())
+        self.types[krate]
+            .get(index)
+            .ok_or("unknown metadata type index")
     }
 }
 
@@ -372,7 +375,7 @@ impl DeclarationReader<'_, '_> {
             return Err("metadata proof crosses lexical owners");
         }
         Ok(self.proof_regions().then_some(InlineId {
-            krate: self.krate as u32,
+            krate: wire_index(self.krate)?,
             ordinal,
         }))
     }
@@ -401,7 +404,7 @@ impl DeclarationReader<'_, '_> {
             return Err("metadata inline result type disagrees with its use");
         }
         Ok(InlineId {
-            krate: self.krate as u32,
+            krate: wire_index(self.krate)?,
             ordinal,
         })
     }

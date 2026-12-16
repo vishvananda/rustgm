@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::fmt::Write;
 
 use crate::literal::{Literal, StringKind, number::IntType};
@@ -148,7 +149,7 @@ impl Session<'_> {
                 .map_err(|message| self.error(id, span.start, message, Some(context)))?;
             (encoded, operands, span)
         } else {
-            let span = file.span(input.condition.unwrap());
+            let span = file.span(input.condition.ok_or(Missing("assertion condition"))?);
             let text = format!("assertion failed: {}", file.source.spelling(span));
             (Encoding::Literal(text), Vec::new(), span)
         };

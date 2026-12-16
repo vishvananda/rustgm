@@ -6,6 +6,7 @@ use crate::assembly::template::{
 };
 use crate::assembly::{ASM_MAY_UNWIND, AssemblyRegister, ExplicitRegister};
 use crate::names::metadata::Reader;
+use crate::names::metadata::wire_index;
 use crate::names::types::store::{NEVER, UNIT};
 use std::sync::Arc;
 
@@ -111,7 +112,7 @@ impl Decode<'_, '_, '_> {
         };
         asm.validate()?;
         let table = self.typed.inline_assembly.get_or_insert_with(Box::default);
-        let id = table.len() as u32;
+        let id = wire_index(table.len())?;
         table.push(Arc::new(asm));
         Ok(id)
     }
@@ -123,7 +124,11 @@ impl Decode<'_, '_, '_> {
         first: usize,
         (index, model): (usize, &Model),
     ) -> WireResult<()> {
-        let asm = &self.typed.inline_assembly.as_ref().unwrap()[id as usize];
+        let asm = &self
+            .typed
+            .inline_assembly
+            .as_ref()
+            .ok_or("missing inline assembly templates")?[id as usize];
         let inputs = model
             .arguments
             .get(first..first + usize::from(asm.inputs))
@@ -152,7 +157,10 @@ impl Decode<'_, '_, '_> {
         let mut outputs = outputs.iter().copied();
         for operand in &asm.operands {
             let input = if operand.input {
-                let input = inputs.next().unwrap().index();
+                let input = inputs
+                    .next()
+                    .ok_or("missing inline assembly operand")?
+                    .index();
                 let value = model
                     .values
                     .get(..index)

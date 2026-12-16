@@ -68,7 +68,8 @@ impl TypedCrate {
         let function = self
             .closure_body(def)
             .ok_or("metadata closure is missing its checked body")?;
-        let id = ClosureId::from_symbol(def, self.closure_count).unwrap();
+        let id = ClosureId::from_symbol(def, self.closure_count)
+            .ok_or("invalid metadata closure symbol")?;
         let ordinal = exports
             .ordinal(owner.declaration)
             .ok_or("metadata closure owner is missing")?;

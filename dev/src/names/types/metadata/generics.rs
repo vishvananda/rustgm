@@ -3,6 +3,7 @@ use super::{
     TypeEncoder, TypedCrate, ValueGraph, WireResult, Writer, constants, declarations, store, types,
 };
 use crate::names::metadata::ItemRef;
+use crate::names::metadata::wire_index;
 use crate::syntax::items::GenericKind;
 use declarations::generics::{Argument, CLONE, COPY, ConstArgument, SIZED, SOURCE_COPY};
 
@@ -207,7 +208,7 @@ impl Checker<'_> {
             self.typed
                 .types
                 .parameter_origins
-                .insert(param.def, (owner, ordinal as u32));
+                .insert(param.def, (owner, wire_index(ordinal)?));
         }
         Ok(())
     }

@@ -40,7 +40,12 @@ impl ValueGraph {
         referent: u32,
         owned: Option<u32>,
     ) -> WireResult<u32> {
-        let (path, target) = match typed.data.as_ref().unwrap().reference(referent) {
+        let (path, target) = match typed
+            .data
+            .as_ref()
+            .ok_or("missing constant data")?
+            .reference(referent)
+        {
             Reference::Located(path, ty) => (Some(path), Some(ty)),
             Reference::Owned { .. } if owned.is_some() => (None, None),
             _ => return Err("constant pointer has no metadata backing"),
@@ -55,12 +60,12 @@ impl ValueGraph {
         mut target: Option<TypeId>,
         owned: Option<u32>,
     ) -> WireResult<u32> {
-        let data = typed.data.as_ref().unwrap();
+        let data = typed.data.as_ref().ok_or("missing constant data")?;
         let relocations = self.relocations.get_or_insert_with(Box::default);
         let first = relocations.steps.len();
         let root = loop {
             let Some(location) = path else {
-                break Root::Owned(owned.unwrap());
+                break Root::Owned(owned.ok_or("missing owned relocation target")?);
             };
             let (root, edge) = data.location(location);
             let Some((parent, projection)) = edge else {
@@ -69,8 +74,12 @@ impl ValueGraph {
                         Root::Static(data.initializer_definition(index as usize))
                     }
                     LocationRoot::ImportedStatic(def) => Root::Static(def),
-                    LocationRoot::Referent(_) if owned.is_some() => Root::Owned(owned.unwrap()),
-                    _ => return Err("constant relocation has no metadata backing"),
+                    LocationRoot::Referent(_) => {
+                        Root::Owned(owned.ok_or("missing owned relocation target")?)
+                    }
+                    LocationRoot::Local(_) => {
+                        return Err("constant relocation has no metadata backing");
+                    }
                 };
             };
             let (step, parent_ty) = match projection {
@@ -85,9 +94,10 @@ impl ValueGraph {
                     (Step::Tuple(field), owner)
                 }
                 StorageProjection::Index(owner, index) => (Step::Element(index), owner),
-                StorageProjection::ByteOffset(owner, bytes) => {
-                    (Step::ByteOffset(target.unwrap(), bytes), owner)
-                }
+                StorageProjection::ByteOffset(owner, bytes) => (
+                    Step::ByteOffset(target.ok_or("missing relocation type")?, bytes),
+                    owner,
+                ),
                 _ => return Err("invalid constant relocation projection"),
             };
             relocations.steps.push(step);

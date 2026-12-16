@@ -39,7 +39,7 @@ impl Session<'_> {
             (target, TokenKind::Identifier),
             ("!", TokenKind::Punctuation),
         ] {
-            let end = start + text.len() as u32;
+            let end = start + u32::try_from(text.len())?;
             self.tokens.push(Lexed {
                 token: Token {
                     kind,

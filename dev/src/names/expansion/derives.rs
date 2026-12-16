@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::fmt::Write;
 use std::ops::Range;
 
@@ -234,7 +235,10 @@ impl Session<'_> {
                         procedural_input =
                             Some((group, self.procedural_derive_input(derive.site, group)));
                     }
-                    let input = &procedural_input.as_ref().unwrap().1;
+                    let input = &procedural_input
+                        .as_ref()
+                        .ok_or(Missing("procedural derive input"))?
+                        .1;
                     let (parent, depth) = derive.origin;
                     self.append_procedural_derive(
                         Task {
@@ -476,7 +480,7 @@ impl Session<'_> {
         original: Span,
         generated: Implementation,
     ) -> ExpandResult<()> {
-        let context = self.expansion.calls.len() as Context + 1;
+        let context = self.expansion.next_context()?;
         let parent = self
             .expansion
             .physical(Location {
@@ -527,9 +531,15 @@ impl Session<'_> {
                 && file.source.spelling(token.token.span) == "$"
             {
                 // Only generated code can introduce this spelling as an identifier.
-                let name = lexer.next_significant().unwrap().unwrap();
-                assert_eq!(name.token.kind, TokenKind::Identifier);
-                assert_eq!(token.token.span.end, name.token.span.start);
+                let name = lexer
+                    .next_significant()
+                    .map_err(|error| self.diagnostic(site.file, error, Some(context)))?
+                    .ok_or(Missing("generated identifier"))?;
+                if name.token.kind != TokenKind::Identifier
+                    || token.token.span.end != name.token.span.start
+                {
+                    return Err(Missing("identifier adjacent to generated dollar sign").into());
+                }
                 let start = token.token.span.start;
                 token = name;
                 token.token.span.start = start;

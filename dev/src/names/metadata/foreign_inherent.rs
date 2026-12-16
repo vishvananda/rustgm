@@ -2,6 +2,7 @@ use super::{
     Access, Artifact, DefId, Exports, Graph, ItemRef, Kind, MetadataInputs, NameId,
     PRIMITIVE_BINDINGS, Reader, WireResult, Writer, item_kind,
 };
+use crate::names::metadata::wire_index;
 
 pub(in crate::names) const TAG: &[u8; 4] = b"FIM1";
 
@@ -119,7 +120,7 @@ impl Graph {
                 entries.push(Entry {
                     head,
                     name: definition.name,
-                    krate: krate as u32,
+                    krate: wire_index(krate)?,
                     member,
                     start,
                 });

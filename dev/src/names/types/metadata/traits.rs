@@ -5,6 +5,7 @@ use super::{
     regions, store, types, write_predicates, write_predicates_with_arguments,
 };
 use crate::names::metadata::ItemRef;
+use crate::names::metadata::wire_index;
 use crate::syntax::BoundConst;
 use declarations::generics::{Argument, ConstArgument};
 use declarations::receivers::{Member, Owner, OwnerKind};
@@ -148,7 +149,7 @@ pub(super) fn read_application(
         && (!regions.is_empty()
             || !matches!(arguments.as_slice(),
             [declarations::generics::Argument::Type(ty)]
-                if matches!(typed.types.get(ty.concrete().unwrap()), Shape::Tuple(_) | Shape::Function { .. })))
+                if matches!(typed.types.get(ty.concrete().ok_or("nonconcrete metadata argument")?), Shape::Tuple(_) | Shape::Function { .. })))
     {
         return Err("invalid metadata callable predicate arguments");
     }
@@ -586,7 +587,7 @@ impl<'g> Checker<'g> {
         unsafe_: bool,
         input: &mut DeclarationReader<'_, '_>,
     ) -> WireResult<usize> {
-        let owner = self.typed.associated.owners.len() as u32;
+        let owner = wire_index(self.typed.associated.owners.len())?;
         self.typed.associated.owners.push(Owner {
             self_def,
             kind: OwnerKind::Trait(def),
@@ -781,8 +782,8 @@ impl<'g> Checker<'g> {
             .traits
             .implementations
             .last_mut()
-            .unwrap()
-            .methods = (first as u32, methods.len() as u32);
+            .ok_or("missing trait implementation")?
+            .methods = (wire_index(first)?, wire_index(methods.len())?);
         if !input.row.finished() {
             self.read_opaque_overrides(def, owner, input)?;
         }
@@ -801,7 +802,8 @@ impl<'g> Checker<'g> {
             return Err("invalid metadata function frame flags");
         }
         if flags & FOREIGN_UNWIND != 0 {
-            let signature = self.typed.definitions[def.index()].unwrap();
+            let signature =
+                self.typed.definitions[def.index()].ok_or("missing metadata definition type")?;
             if !native_symbol
                 || generic_body
                 || flags & 9 != 0
@@ -819,9 +821,10 @@ impl<'g> Checker<'g> {
             self.read_target_features(def, input)?;
             if self.typed.target_features(def).implicit_safety()
                 && !matches!(
-                    self.typed
-                        .types
-                        .get(self.typed.definitions[def.index()].unwrap()),
+                    self.typed.types.get(
+                        self.typed.definitions[def.index()]
+                            .ok_or("missing metadata definition type")?
+                    ),
                     Shape::Function { unsafe_: true, .. }
                 )
             {

@@ -6,6 +6,11 @@ pub(super) const INDEXED_VERSION: u16 = 26;
 pub(super) const GENERATED_VERSION: u16 = 16;
 pub(super) const GENERATED_SCHEMA: &[u8; 4] = b"GBF1";
 
+/// Lengths, offsets and table indices share the same wire representation.
+pub(in crate::names) fn wire_index(value: usize) -> Result<u32> {
+    u32::try_from(value).map_err(|_| "metadata index exceeds 32 bits")
+}
+
 pub(in crate::names) type Result<T> = std::result::Result<T, &'static str>;
 
 #[derive(Default)]
@@ -101,6 +106,12 @@ impl<'a> Reader<'a> {
         Ok(bytes)
     }
 
+    pub(super) fn fixed<const WIDTH: usize>(&mut self) -> Result<[u8; WIDTH]> {
+        self.take(WIDTH)?
+            .try_into()
+            .map_err(|_| "invalid metadata scalar width")
+    }
+
     pub(in crate::names) fn byte(&mut self) -> Result<u8> {
         Ok(self.take(1)?[0])
     }
@@ -114,7 +125,7 @@ impl<'a> Reader<'a> {
     }
 
     pub(in crate::names) fn word(&mut self) -> Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.fixed()?))
     }
 
     pub(in crate::names) fn compact_word(&mut self) -> Result<u32> {
@@ -129,15 +140,15 @@ impl<'a> Reader<'a> {
                 return Ok(value);
             }
         }
-        unreachable!()
+        Err("oversized metadata integer")
     }
 
     pub(in crate::names) fn wide(&mut self) -> Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.fixed()?))
     }
 
     pub(in crate::names) fn bits(&mut self) -> Result<u128> {
-        Ok(u128::from_le_bytes(self.take(16)?.try_into().unwrap()))
+        Ok(u128::from_le_bytes(self.fixed()?))
     }
 
     pub(in crate::names) fn count(&mut self, min_size: usize) -> Result<usize> {
@@ -170,8 +181,11 @@ impl<'a> Reader<'a> {
         let count = self.count(4)?;
         Ok(self
             .take(count * 4)?
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().unwrap())))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .copied()
+            .map(u32::from_le_bytes))
     }
 
     pub(super) fn rows(&mut self) -> Result<Vec<Range<u32>>> {
@@ -189,7 +203,7 @@ impl<'a> Reader<'a> {
             let start = self.offset;
             self.take(size)?;
             if let Ok(previous) = &mut rows {
-                match decode(start as u32..self.offset as u32, previous) {
+                match decode(wire_index(start)?..wire_index(self.offset)?, previous) {
                     Ok(row) => previous.push(row),
                     // A framing error anywhere in this table takes precedence.
                     Err(error) => rows = Err(error),

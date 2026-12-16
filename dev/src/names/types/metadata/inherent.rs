@@ -4,6 +4,7 @@ use super::{
     declarations,
 };
 use crate::names::NameId;
+use crate::names::metadata::wire_index;
 use declarations::receivers::{Member, Owner, OwnerKind, closed_shape, inherent_head};
 
 // Once a nominal is opened, keep only a link per method and an offset
@@ -208,7 +209,12 @@ impl Checker<'_> {
         let Some(mut method) = work.nominal_methods.names.remove(&(head, name)) else {
             return Ok(());
         };
-        let (krate, _) = self.graph.metadata.as_ref().unwrap().locate(head).unwrap();
+        let (krate, _) = self
+            .graph
+            .metadata
+            .as_ref()
+            .and_then(|inputs| inputs.locate(head))
+            .ok_or("unknown metadata method owner")?;
         let artifact = work.artifact(krate);
         let start = work.inherent_methods.len();
         loop {
@@ -217,7 +223,11 @@ impl Checker<'_> {
                 receiver,
                 next,
                 ..
-            } = work.nominal_methods.methods.remove(&method).unwrap();
+            } = work
+                .nominal_methods
+                .methods
+                .remove(&method)
+                .ok_or("missing pending nominal method")?;
             work.demand(owner);
             work.demand(method);
             let receiver = if receiver == 0 {
@@ -367,7 +377,7 @@ impl Checker<'_> {
         use crate::names::source_bindings::Role;
         let artifact = input.work.artifact(input.krate);
         let base = artifact.def(0).index();
-        let length = artifact.has_source_role(Role::SliceLen, (head.index() - base) as u32);
+        let length = artifact.has_source_role(Role::SliceLen, wire_index(head.index() - base)?);
         let index = length.then(|| artifact.slice_method_index()).flatten();
         let publish = if head == artifact.def(0) {
             self.graph.source_inherent_root() == Some(head)

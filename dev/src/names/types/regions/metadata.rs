@@ -1,3 +1,4 @@
+use crate::names::metadata::wire_index;
 use crate::names::metadata::{Reader, WireResult, Writer};
 
 use super::{Edge, LIMIT, Node, NonZeroU32, Proof, Site};
@@ -54,7 +55,7 @@ impl Proof {
         for index in 0..count {
             let tag = input.compact_word()?;
             let depth = tag / 2;
-            if index < self.universals as usize && tag != 1 || depth > count as u32 {
+            if index < self.universals as usize && tag != 1 || depth > wire_index(count)? {
                 return Err("invalid metadata region proof node");
             }
             self.nodes.push(if tag % 2 == 0 {
@@ -63,7 +64,7 @@ impl Proof {
                 Node::Universal(depth)
             });
         }
-        let bound = self.nodes.len() as u32;
+        let bound = wire_index(self.nodes.len())?;
         let mut edge_budget = LIMIT;
         for edges in [&mut self.assumptions, &mut self.requirements] {
             let count = input.compact_count(2)?;

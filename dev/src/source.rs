@@ -31,6 +31,10 @@ impl Relocation {
     }
 }
 
+/// A required fact was absent after its producing phase completed.
+/// Carry only a static description on the successful path through `ok_or`.
+pub(crate) struct Missing(pub(crate) &'static str);
+
 #[derive(Debug)]
 pub(crate) struct Diagnostic {
     pub(crate) offset: Offset,

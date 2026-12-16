@@ -229,12 +229,22 @@ impl TypeEncoder {
             }
             Shape::Primitive(kind) => {
                 out.byte(1);
-                out.byte((kind.ty().index() - 2) as u8);
+                out.byte(
+                    u8::try_from(kind.ty().index() - 2)
+                        .map_err(|_| "metadata tag exceeds one byte")?,
+                );
             }
             Shape::Pattern(_, constraint) => {
                 out.byte(18);
                 if let Some(constraint) = constraint {
-                    write_type_pattern(out, types.type_patterns.as_ref().unwrap(), constraint);
+                    write_type_pattern(
+                        out,
+                        types
+                            .type_patterns
+                            .as_ref()
+                            .ok_or("missing type pattern table")?,
+                        constraint,
+                    );
                 } else {
                     out.byte(0);
                 }
@@ -303,7 +313,9 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Projection(member, _, lifetimes, arguments) => {
-                let (owner, flags) = types.projection_header(member).unwrap();
+                let (owner, flags) = types
+                    .projection_header(member)
+                    .ok_or("missing projection header")?;
                 let family = types.arguments.family_arguments(arguments);
                 let has_family_inputs = family != (List::EMPTY, List::EMPTY);
                 out.byte(if has_family_inputs { 15 } else { 13 });
@@ -327,7 +339,14 @@ impl TypeEncoder {
             Shape::Opaque(id, _, regions, arguments) => {
                 out.byte(17);
                 exports.reference(graph, id.owner).write(out);
-                out.word(typed.opaque_returns.as_ref().unwrap().get(id).ordinal);
+                out.word(
+                    typed
+                        .opaque_returns
+                        .as_ref()
+                        .ok_or("missing opaque return table")?
+                        .get(id)
+                        .ordinal,
+                );
                 out.byte(types.is_copy(ty).into());
                 out.byte(types.is_clone(ty).into());
                 write_regions(out, types, regions)?;
@@ -336,7 +355,14 @@ impl TypeEncoder {
             Shape::Future(id, regions, arguments) if typed.async_function(id.owner).is_some() => {
                 out.byte(20);
                 exports.reference(graph, id.owner).write(out);
-                out.word(typed.opaque_returns.as_ref().unwrap().get(id).ordinal);
+                out.word(
+                    typed
+                        .opaque_returns
+                        .as_ref()
+                        .ok_or("missing opaque return table")?
+                        .get(id)
+                        .ordinal,
+                );
                 write_regions(out, types, regions)?;
                 write_arguments(out, graph, types, exports, arguments)?;
             }
@@ -346,7 +372,9 @@ impl TypeEncoder {
             {
                 out.byte(24);
                 exports.reference(graph, id.owner).write(out);
-                out.byte(u8::try_from(id.index).unwrap());
+                out.byte(
+                    u8::try_from(id.index).map_err(|_| "metadata opaque index exceeds one byte")?,
+                );
                 write_regions(out, types, regions)?;
                 write_arguments(out, graph, types, exports, arguments)?;
             }
@@ -596,7 +624,9 @@ pub(super) fn read_shape(
             else {
                 return Err("invalid metadata async closure future arguments");
             };
-            let Shape::Closure(id, signature, ..) = types.get(closure.concrete().unwrap()) else {
+            let Shape::Closure(id, signature, ..) =
+                types.get(closure.concrete().ok_or("nonconcrete metadata closure")?)
+            else {
                 return Err("invalid metadata async closure future receiver");
             };
             if id.symbol() != owner
@@ -645,7 +675,8 @@ pub(super) fn read_shape(
                 else {
                     return Err("invalid metadata pattern scalar base");
                 };
-                let maximum = super::super::patterns::ranks::numeric_max(kind).unwrap();
+                let maximum = super::super::patterns::ranks::numeric_max(kind)
+                    .ok_or("invalid numeric pattern type")?;
                 let signed = matches!(kind, Primitive::Integer(kind) if kind.is_signed());
                 Some(read_type_pattern(
                     input,

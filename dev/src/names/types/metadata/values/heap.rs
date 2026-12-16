@@ -67,7 +67,13 @@ impl HeapImage {
             .map(|_| input.wide())
             .collect::<WireResult<Box<_>>>()?;
         let remainder = bytes.len() % 64;
-        if remainder != 0 && initialized.last().unwrap() >> remainder != 0 {
+        if remainder != 0
+            && initialized
+                .last()
+                .ok_or("empty allocation initialization mask")?
+                >> remainder
+                != 0
+        {
             return Err("invalid metadata heap initialization mask");
         }
         let count = input.count(9)?;

@@ -2,6 +2,7 @@ use super::{
     Body, Decode, Encode, Guard, GuardBody, GuardView, Instruction, LocalId, LocalRole, Model,
     NonZeroU32, ProjectionId, Shape, WireResult, body_range,
 };
+use crate::names::metadata::wire_index;
 use crate::names::types::ir::captured::GuardOffsets;
 
 pub(super) struct TemplateGuards<'a> {
@@ -171,11 +172,11 @@ impl Decode<'_, '_, '_> {
     }
 
     fn guard_view(&mut self, model: &mut Model, index: usize) -> WireResult<()> {
-        let guard = self.index(model.guards.len())? as u32;
+        let guard = wire_index(self.index(model.guards.len())?)?;
         let local = self.local_id()?;
         let by_ref = self.input.row.boolean()?;
         let count = self.input.row.count(5)?;
-        let id = index as u32;
+        let id = wire_index(index)?;
         if !model.guards[guard as usize].views.contains(&id)
             || !matches!(model.locals[local.index()].role, LocalRole::GuardView(view) if view == id)
             || by_ref

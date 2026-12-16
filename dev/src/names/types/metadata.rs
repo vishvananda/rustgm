@@ -23,6 +23,7 @@ const UNSAFE_STATIC_IMPORT: u8 = 3;
 const SAFE_WEAK_STATIC_IMPORT: u8 = 4;
 const UNSAFE_WEAK_STATIC_IMPORT: u8 = 5;
 
+use crate::names::metadata::wire_index;
 pub(super) use bodies::ExportPlan;
 use bodies::ExportTraits;
 
@@ -174,7 +175,11 @@ impl<'a> MetadataWriter<'a> {
         typed.write_implementations(graph, &self.plan.traits, exports, encoder, &mut impl_rows)?;
         let mut definitions = Writer::default();
         let mut index = 0;
-        let crate_prefix = self.identity.prefix().strip_suffix("internal$").unwrap();
+        let crate_prefix = self
+            .identity
+            .prefix()
+            .strip_suffix("internal$")
+            .ok_or("invalid internal symbol prefix")?;
         encoder.reference_declarations(graph, &typed.types, 0, exports);
         let mut seen_types = encoder.types.len();
         while let Some(&def) = exports.definitions.get(index) {
@@ -396,7 +401,7 @@ impl TypedCrate {
             return graph
                 .expansion
                 .as_ref()
-                .unwrap()
+                .ok_or("missing expansion state")?
                 .write_macro(graph, def, exports, out);
         }
         if kind == Kind::SelfType && traits.inherent_owners.contains(&def) {
@@ -759,7 +764,8 @@ impl<'g> Checker<'g> {
                     || operation.atomic().is_some()
                     || operation == crate::names::source_bindings::SourceIntrinsic::ThreeWayCompare)
             {
-                let item = self.typed.definitions[def.index()].unwrap();
+                let item = self.typed.definitions[def.index()]
+                    .ok_or("missing metadata definition type")?;
                 let Shape::Item(_, signature, ..) = self.typed.types.get(item) else {
                     unreachable!()
                 };
@@ -1107,7 +1113,7 @@ impl<'g> Checker<'g> {
             let artifact = input.work.artifact(input.krate);
             if artifact.has_source_role(
                 crate::names::source_bindings::Role::SliceLen,
-                (def.index() - artifact.def(0).index()) as u32,
+                wire_index(def.index() - artifact.def(0).index())?,
             ) {
                 self.read_inherent_methods(def, input)?;
             }
@@ -1409,16 +1415,22 @@ fn write_predicates_with_arguments(
                 out.byte(3);
                 out.word(encoder.index(types, ty));
                 out.byte(
-                    CAPABILITIES
-                        .iter()
-                        .position(|&value| value == capability)
-                        .unwrap() as u8,
+                    u8::try_from(
+                        CAPABILITIES
+                            .iter()
+                            .position(|&value| value == capability)
+                            .ok_or("unknown capability")?,
+                    )
+                    .map_err(|_| "metadata tag exceeds one byte")?,
                 );
                 out.byte(
-                    CAPABILITY_CAUSES
-                        .iter()
-                        .position(|&value| value == cause)
-                        .unwrap() as u8,
+                    u8::try_from(
+                        CAPABILITY_CAUSES
+                            .iter()
+                            .position(|&value| value == cause)
+                            .ok_or("unknown capability cause")?,
+                    )
+                    .map_err(|_| "metadata tag exceeds one byte")?,
                 );
             }
             regions::Predicate::Trait(application) => {

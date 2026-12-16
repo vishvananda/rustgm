@@ -1,6 +1,7 @@
 use crate::names::metadata::{
     Exports, MACRO_EDITION, MacroKey, MacroPaths, TOKEN_EDITIONS, WireResult, Writer,
 };
+use crate::source::Missing;
 use crate::source::Source;
 use crate::token_tree::{Delimiter, Forest, TreeKind};
 
@@ -394,7 +395,7 @@ impl Session<'_> {
         index: u32,
     ) -> WireResult<(Option<source_builtins::SourceBuiltin>, Option<&str>)> {
         let definition = self.expansion.imported_definitions[index as usize];
-        let inputs = self.imported.inputs.unwrap();
+        let inputs = self.imported.inputs.ok_or("missing macro metadata")?;
         if !inputs.macro_source_provider(definition.key, &self.graph.source_options.sysroot) {
             return Err("derive must come from the selected source provider");
         }
@@ -472,12 +473,16 @@ impl Session<'_> {
     ) -> ExpandResult<(NodeId, Vec<MacroEvent>)> {
         let definition = self.expansion.imported_definitions[index as usize];
         if definition.file.is_none() {
-            let inputs = self.imported.inputs.unwrap();
+            let inputs = self
+                .imported
+                .inputs
+                .ok_or(Missing("imported macro inputs"))?;
             let offset = self.expansion.calls[context as usize - 1].original.start;
             let error = |message| self.error(task.site.file, offset, message, Some(context));
             let (_, frame) = inputs.macro_frame(definition.key).map_err(error)?;
             if frame.builtin != 0 {
-                let builtin = source_builtins::SourceBuiltin::from_wire(frame.builtin).unwrap();
+                let builtin = source_builtins::SourceBuiltin::from_wire(frame.builtin)
+                    .ok_or_else(|| error("invalid metadata builtin macro"))?;
                 let sysroot = &self.graph.source_options.sysroot;
                 let selected = if matches!(builtin, source_builtins::SourceBuiltin::StdPanic) {
                     inputs.std_macro_provider(definition.key, sysroot)

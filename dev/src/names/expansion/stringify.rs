@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::ops::Range;
 
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
@@ -132,7 +133,7 @@ impl Session<'_> {
             } else {
                 spelling
             };
-            let frame = *frame_ids.last().unwrap();
+            let frame = *frame_ids.last().ok_or(Missing("stringify frame"))?;
             let place = self.token_place(file, token.span, frame);
             let space = if let Some(previous) = previous {
                 self.token_gap(previous, place)

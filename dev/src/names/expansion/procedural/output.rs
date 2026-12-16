@@ -4,6 +4,7 @@ use super::{
     NodeId, NonZeroU32, Offset, Origin, Session, Span, SpanTable, Task, Token, TokenKind, Tree,
     valid_ident, wire,
 };
+use crate::source::Missing;
 
 struct Output<'a, 'b> {
     session: &'a mut Session<'b>,
@@ -74,7 +75,12 @@ impl Output<'_, '_> {
                             None,
                             None,
                         )?;
-                        let provenance = self.session.expansion.proc_macros.as_mut().unwrap();
+                        let provenance = self
+                            .session
+                            .expansion
+                            .proc_macros
+                            .as_mut()
+                            .ok_or(Missing("procedural macro provenance"))?;
                         if let Some(&marker) = provenance
                             .capture_sites
                             .get(&(file, token.token.span.start))
@@ -144,16 +150,27 @@ impl Output<'_, '_> {
                             };
                             joint = spacing;
                             let text = [ch];
-                            self.append(std::str::from_utf8(&text).unwrap(), part.span)?;
+                            self.append(
+                                std::str::from_utf8(&text)
+                                    .map_err(|_| Missing("valid punctuation spelling"))?,
+                                part.span,
+                            )?;
                         }
                         self.push_token(TokenKind::Punctuation, start)?;
                         if joint {
-                            let end = self.session.tokens.last().unwrap().token.span.end;
+                            let end = self
+                                .session
+                                .tokens
+                                .last()
+                                .ok_or(Missing("procedural output token"))?
+                                .token
+                                .span
+                                .end;
                             self.session
                                 .expansion
                                 .proc_macros
                                 .as_mut()
-                                .unwrap()
+                                .ok_or(Missing("procedural macro provenance"))?
                                 .joint_output
                                 .insert((self.task.site.file, end));
                         }
@@ -278,7 +295,7 @@ impl Output<'_, '_> {
             self.session
                 .proc_items
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("procedural item state"))?
                 .forward_helper(file, span.start, name);
         }
         let expansion = &mut self.session.expansion;
@@ -289,7 +306,7 @@ impl Output<'_, '_> {
                 expansion
                     .proc_macros
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("procedural macro provenance"))?
                     .def_site
                     .insert((file, span.start), self.context);
                 self.context

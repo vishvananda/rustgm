@@ -2,6 +2,7 @@
 //! items. Pool by the exact wire representation, in first declaration order.
 //! A graph borrows the pool through an Arc even when several guests use it.
 use super::{Arc, DefId, HashMap, Reader, WireResult, Writer, api_policy};
+use crate::names::metadata::wire_index;
 use api_policy::Policy;
 
 #[derive(Default)]
@@ -57,7 +58,7 @@ impl Pool {
                 return Err("invalid metadata policy index");
             }
             seen = seen.max(id + 1);
-            by_owner[owner] = id as u32 + 1;
+            by_owner[owner] = wire_index(id)? + 1;
         }
         if seen != count {
             return Err("unused metadata policy");

@@ -1,3 +1,4 @@
+use crate::source::Missing;
 mod allocator;
 mod assembly;
 mod builtins;
@@ -98,9 +99,9 @@ impl ExpansionError {
     }
 }
 
-impl From<super::Missing> for ExpansionError {
+impl From<Missing> for ExpansionError {
     #[cold]
-    fn from(missing: super::Missing) -> Self {
+    fn from(missing: Missing) -> Self {
         Error::from(missing).into()
     }
 }
@@ -336,6 +337,12 @@ impl Expanded {
 
     pub(super) fn macro_count(&self) -> usize {
         self.records.len()
+    }
+
+    // Zero denotes the physical source. Store the next one-based index
+    // only after proving it fits the invocation table's representation.
+    fn next_context(&self) -> ExpandResult<Context> {
+        Ok(Context::try_from(self.calls.len() + 1)?)
     }
 
     pub(super) fn invocation_count(&self) -> usize {
@@ -723,7 +730,7 @@ pub(crate) fn expand(
         return Err(graph
             .expansion
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("expansion state"))?
             .diagnostic(graph, error, None));
     }
     Ok(resolver.graph)
@@ -1003,7 +1010,14 @@ impl Session<'_> {
         let mut modules = vec![ROOT];
         while let Some((source_module, file, index)) = pending.last_mut() {
             let unit = self.graph.modules.file(*file);
-            let Some(event) = unit.expansion.as_ref().unwrap().events.get(*index).copied() else {
+            let Some(event) = unit
+                .expansion
+                .as_ref()
+                .ok_or(Missing("expansion state"))?
+                .events
+                .get(*index)
+                .copied()
+            else {
                 let source = *source_module;
                 if source != ROOT {
                     let finished = modules.pop();
@@ -1013,7 +1027,7 @@ impl Session<'_> {
                 continue;
             };
             *index += 1;
-            let module = *modules.last().unwrap();
+            let module = *modules.last().ok_or(Missing("active expansion module"))?;
             match event {
                 MacroEvent::EnterAttributed(owner, _) => {
                     if self.may_replace_item(Site {
@@ -1026,7 +1040,7 @@ impl Session<'_> {
                             .file(*file)
                             .expansion
                             .as_ref()
-                            .unwrap()
+                            .ok_or(Missing("expansion state"))?
                             .events;
                         let mut remaining = events[*index..].iter().copied();
                         skip_attributed(&mut remaining);
@@ -1149,7 +1163,7 @@ impl Session<'_> {
                         .file(file)
                         .expansion
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("expansion state"))?
                         .events;
                     let Some(&event) = events.get(index) else {
                         continue;
@@ -1204,7 +1218,10 @@ impl Session<'_> {
                     continue;
                 }
             };
-            let module = *self.modules.last().unwrap();
+            let module = *self
+                .modules
+                .last()
+                .ok_or(Missing("active expansion module"))?;
             let active = |node| self.graph.modules.file(file).configuration.is_active(node);
             match event {
                 MacroEvent::EnterAttributed(owner, grammar) if active(owner) => {
@@ -1458,7 +1475,9 @@ impl Session<'_> {
             let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
                 unreachable!()
             };
-            let name = file.arena.items.records[id.0 as usize].name.unwrap();
+            let name = file.arena.items.records[id.0 as usize]
+                .name
+                .ok_or(Missing("macro item name"))?;
             let name = self.graph.names.intern(file.source.spelling(name));
             self.graph.modules.records[child.index()].name = name;
             self.module_member(parent, child, site, name);
@@ -1791,10 +1810,10 @@ impl Session<'_> {
             }
             _ => unreachable!(),
         };
-        let name = self
-            .graph
-            .names
-            .intern(file.source.spelling(item.name.unwrap()));
+        let name = self.graph.names.intern(
+            file.source
+                .spelling(item.name.ok_or(Missing("macro item name"))?),
+        );
         let id = if let Some(&id) = self.definitions.get(&site) {
             id
         } else {
@@ -1807,7 +1826,7 @@ impl Session<'_> {
                     offset: span.start,
                 })
                 .1;
-            let id = self.expansion.records.len() as MacroId;
+            let id = MacroId::try_from(self.expansion.records.len())?;
             self.expansion.records.push(MacroRecord {
                 name,
                 module,
@@ -1967,7 +1986,7 @@ impl Session<'_> {
 
     fn one_unqualified(&mut self, task: Task, name: NameId, selected: MacroId) -> ExpandResult<()> {
         self.unqualified_calls.push(UnqualifiedCall {
-            context: self.expansion.calls.len() as Context + 1,
+            context: self.expansion.next_context()?,
             lexical: task.lexical,
             name,
         });
@@ -2024,7 +2043,7 @@ impl Session<'_> {
         } else {
             task.parent
         };
-        let context = self.expansion.calls.len() as Context + 1;
+        let context = self.expansion.next_context()?;
         self.expansion.calls.push(Invocation {
             parent,
             selected,
@@ -2194,7 +2213,10 @@ impl Session<'_> {
         }
         if let Some(waiting) = task.waiting {
             let waiting = waiting.get();
-            let eager = self.eager.get_mut(&waiting).unwrap();
+            let eager = self
+                .eager
+                .get_mut(&waiting)
+                .ok_or(Missing("pending eager invocation"))?;
             if marks.first_node < file.arena.len() {
                 eager.retire.push((
                     NodeId::new(marks.first_node),
@@ -2208,6 +2230,16 @@ impl Session<'_> {
             }
         }
         Ok(())
+    }
+
+    fn declarative_rules(
+        rules: &[Option<Box<MacroDefinition>>],
+        selected: MacroId,
+    ) -> ExpandResult<&MacroDefinition> {
+        rules
+            .get(selected as usize)
+            .and_then(Option::as_deref)
+            .ok_or_else(|| Missing("selected declarative macro rules").into())
     }
 
     fn declarative(
@@ -2225,10 +2257,10 @@ impl Session<'_> {
             MacroKind::Declarative { site, .. } => site.file,
             MacroKind::Imported(index) => self.expansion.imported_definitions[index as usize]
                 .file
-                .unwrap(),
+                .ok_or(Missing("imported macro source file"))?,
             _ => unreachable!(),
         };
-        let rules = self.rules[selected as usize].as_deref().unwrap();
+        let rules = Self::declarative_rules(&self.rules, selected)?;
         let matched = macros::match_rules(
             &file.source,
             &self.graph.modules.file(definition_file).source,
@@ -2264,9 +2296,7 @@ impl Session<'_> {
                             kind: token.kind,
                             span: token.span,
                         },
-                        suffix_start: self.rules[selected as usize]
-                            .as_deref()
-                            .unwrap()
+                        suffix_start: Self::declarative_rules(&self.rules, selected)?
                             .suffix_start(token),
                     },
                     definition_file,
@@ -2275,7 +2305,7 @@ impl Session<'_> {
                 ),
                 Piece::Invocation(_) | Piece::Lifetime(..) => {
                     let pos = piece.invocation_position();
-                    let token = input.token(pos).unwrap();
+                    let token = input.token(pos).ok_or(Missing("macro invocation token"))?;
                     let copied = if token.is_generated() {
                         self.spelling.clear();
                         let spelling = input.token_spelling(
@@ -2313,10 +2343,7 @@ impl Session<'_> {
                     (token, file_id, None, copied)
                 }
                 Piece::Doc(id) => {
-                    let doc = self.rules[selected as usize]
-                        .as_deref()
-                        .unwrap()
-                        .document(id);
+                    let doc = Self::declarative_rules(&self.rules, selected)?.document(id);
                     let span = doc.origin;
                     let source = &self.graph.modules.file(definition_file).source;
                     let kind = if source.spelling(span).starts_with("//!") {
@@ -2339,10 +2366,8 @@ impl Session<'_> {
                     )
                 }
                 Piece::Integer(expression, value) => {
-                    let span = self.rules[selected as usize]
-                        .as_deref()
-                        .unwrap()
-                        .metavar_span(expression);
+                    let span =
+                        Self::declarative_rules(&self.rules, selected)?.metavar_span(expression);
                     (
                         Lexed {
                             token: Token {
@@ -2357,7 +2382,9 @@ impl Session<'_> {
                     )
                 }
                 Piece::Generated(_) => {
-                    let generated = generated.next().unwrap();
+                    let generated = generated
+                        .next()
+                        .ok_or(Missing("generated macro identifier"))?;
                     let span = generated.origin;
                     (
                         Lexed {
@@ -2395,7 +2422,7 @@ impl Session<'_> {
         let span = Span { start, end };
         let call = &mut self.expansion.calls[context as usize - 1];
         call.generated = span;
-        call.rule = NonZeroU32::new(matched.rule as u32 + 1);
+        call.rule = NonZeroU32::new(u32::try_from(matched.rule + 1)?);
         call.parser_calls = matched.parser_calls;
         if self.opaque.len() != initial_captures {
             self.opaque.retain(file_id, matched, input);

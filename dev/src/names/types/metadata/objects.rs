@@ -209,7 +209,7 @@ impl TypedCrate {
                 .iter()
                 .position(|&candidate| candidate == reason)
                 .ok_or("unknown dyn compatibility diagnostic")?;
-            out.byte(tag as u8);
+            out.byte(u8::try_from(tag).map_err(|_| "metadata tag exceeds one byte")?);
             exports.reference(graph, cause).write(out);
         } else {
             out.byte(1);

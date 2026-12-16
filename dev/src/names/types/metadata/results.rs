@@ -61,7 +61,9 @@ impl Checker<'_> {
             }
         }
         for (owner, member, definition) in work.family_overrides.drain(..) {
-            let declared = self.family(member).unwrap();
+            let declared = self
+                .family(member)
+                .ok_or("missing associated type family")?;
             let captures = self
                 .typed
                 .contracts

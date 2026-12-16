@@ -1,4 +1,5 @@
 use crate::fasthash::HashSet;
+use crate::source::Missing;
 use std::rc::Rc;
 
 use crate::names::metadata::MacroKey;
@@ -888,7 +889,7 @@ impl Session<'_> {
         names: &[NameId],
         absolute: bool,
     ) -> ExpandResult<()> {
-        let (&name, prefixes) = names.split_last().unwrap();
+        let (&name, prefixes) = names.split_last().ok_or(Missing("qualified macro name"))?;
         let selected = match self.expansion_module_path(module, task.lexical, prefixes, absolute) {
             ModulePath::Found(target) => self.paths.macro_member(self.graph, module, target, name),
             ModulePath::Imported(owner) => self

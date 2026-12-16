@@ -225,7 +225,7 @@ impl Checker<'_> {
                 .traits
                 .constants
                 .as_mut()
-                .unwrap()
+                .ok_or("missing associated constant table")?
                 .import_inherent(&self.typed.types, nominal, name, member, ty);
         }
         Ok(())

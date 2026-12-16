@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::path::PathBuf;
 
 use crate::parser::ItemOwner;
@@ -138,7 +139,10 @@ impl Session<'_> {
             source.arena.len(),
             target.arena.len(),
         );
-        let template = source.expansion.as_ref().unwrap();
+        let template = source
+            .expansion
+            .as_ref()
+            .ok_or(Missing("expansion state"))?;
         let output = installed.node(template.root);
         let events: Vec<_> = template
             .events

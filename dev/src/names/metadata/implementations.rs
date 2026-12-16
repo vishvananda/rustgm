@@ -1,6 +1,7 @@
 use super::{
     Arc, DefId, Graph, ItemRef, Kind, MetadataInputs, Range, Reader, WireResult, Writer, types,
 };
+use crate::names::metadata::wire_index;
 
 // Outer type constructors are stable across consumers. Related types
 // within a bucket still use the existing application matcher.
@@ -163,14 +164,14 @@ impl MetadataInputs {
                     } else {
                         row.remaining().len()
                     };
-                    let start = range.start + row.position() as u32;
+                    let start = range.start + wire_index(row.position())?;
                     row.take(length)?;
                     rows.push(ImplRow {
                         definition,
                         head,
                         owner,
-                        krate: krate as u32,
-                        bytes: start..start + length as u32,
+                        krate: wire_index(krate)?,
+                        bytes: start..start + wire_index(length)?,
                     });
                 }
                 row.finish()?;

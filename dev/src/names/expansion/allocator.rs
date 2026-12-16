@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::fmt::Write as _;
 
 use super::{
@@ -130,7 +131,9 @@ impl Session<'_> {
                 },
             ));
         }
-        let name = file.source.spelling(item.name.unwrap());
+        let name = file
+            .source
+            .spelling(item.name.ok_or(Missing("macro item name"))?);
         let text = if handler {
             error_handler(name)
         } else {

@@ -1,6 +1,7 @@
 use super::{
     DefId, Exports, Graph, HashMap, Kind, ROOT_SCOPE, Range, Reader, ScopeId, WireResult, Writer,
 };
+use crate::names::metadata::wire_index;
 
 const TAG: &[u8; 4] = b"NAM1";
 
@@ -84,7 +85,7 @@ impl Paths {
             if prefix.is_empty() {
                 return Err("empty metadata path prefix");
             }
-            prefixes.push(end - prefix.len() as u32..end);
+            prefixes.push(end - wire_index(prefix.len())?..end);
         }
         let count = input.compact_word()? as usize;
         if count >= definitions {

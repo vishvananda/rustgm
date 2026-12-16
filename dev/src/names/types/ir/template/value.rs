@@ -4,6 +4,7 @@ use super::{
     TemplateStart, TypeId, TypedCrate, UnaryOp, Value, ValueId, WireResult,
 };
 use crate::names::Kind;
+use crate::names::metadata::wire_index;
 use crate::names::types::instances::InstanceConstant;
 use crate::names::types::layout::OffsetStep;
 
@@ -451,7 +452,7 @@ impl Decode<'_, '_, '_> {
         let projections = self.bounds.projections;
         Ok(match self.input.row.byte()? {
             0 => Rvalue::Unit,
-            1 => Rvalue::Aggregate(self.index(self.bounds.aggregates)? as u32),
+            1 => Rvalue::Aggregate(wire_index(self.index(self.bounds.aggregates)?)?),
             2 => Rvalue::Length(self.place(projections)?),
             3 => Rvalue::Immediate(self.input.row.word()?),
             4 => Rvalue::Repeat(self.value_id()?),
@@ -462,7 +463,7 @@ impl Decode<'_, '_, '_> {
                 if ScalarKind::of_type(&self.typed.types, ty).is_none() {
                     return Err("invalid metadata scalar operand type");
                 }
-                let id = self.typed.imported_scalars.len() as u32;
+                let id = wire_index(self.typed.imported_scalars.len())?;
                 self.typed.imported_scalars.push(bits);
                 Rvalue::ImportedScalar(id)
             }
@@ -519,7 +520,7 @@ impl Decode<'_, '_, '_> {
                 if low > high {
                     return Err("invalid metadata pattern range");
                 }
-                let id = self.typed.patterns.ranges.len() as u32;
+                let id = wire_index(self.typed.patterns.ranges.len())?;
                 self.typed
                     .patterns
                     .ranges
@@ -640,14 +641,14 @@ impl Decode<'_, '_, '_> {
                     return Err("metadata offset_of has an empty field path");
                 }
                 let offset_steps = offset_steps.get_or_insert_with(Box::default);
-                let start = offset_steps.len() as u32;
+                let start = wire_index(offset_steps.len())?;
                 for _ in 0..count {
                     offset_steps.push(OffsetStep {
                         variant: self.input.row.word()?,
                         field: self.input.row.word()?,
                     });
                 }
-                Rvalue::LayoutOffset(owner, start, count as u32)
+                Rvalue::LayoutOffset(owner, start, wire_index(count)?)
             }
             _ => return Err("invalid metadata body value"),
         })
@@ -696,7 +697,7 @@ impl Decode<'_, '_, '_> {
         Ok(Rvalue::Call {
             signature,
             callee,
-            args: super::super::CallOperands::new(large_calls, args, count as u32),
+            args: super::super::CallOperands::new(large_calls, args, wire_index(count)?),
             symbolic_result,
             forward_call_arguments,
             index_result,

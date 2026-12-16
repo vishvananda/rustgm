@@ -8,6 +8,7 @@ use super::{
     SOURCE_PROVIDER, SOURCE_SLICE_METHODS, ScopeFlags, ScopeId, Site, Syntax, Sysroot, Target,
     WireResult, Writer, api_policy, item_kind, item_tag, policies, source_bindings,
 };
+use crate::names::metadata::wire_index;
 
 impl Graph {
     pub(in crate::names) fn install_metadata(
@@ -267,14 +268,14 @@ impl Graph {
             let (kind, namespace) = item_kind(row.byte()?)?;
             if let Some(constructors) = &mut constructors
                 && super::source_ordinals::value_constructor(kind, namespace)
-                && constructors.next() != Some(ordinal as u32)
+                && constructors.next() != Some(wire_index(ordinal)?)
             {
                 return Err("missing source constructor number");
             }
             let body = owners
                 .next_if(|&(owner, _)| owner == ordinal as u32)
                 .map(|(_, flavor)| flavor);
-            if overrides.next_if_eq(&(ordinal as u32)).is_some()
+            if overrides.next_if_eq(&wire_index(ordinal)?).is_some()
                 && !body.is_some_and(|flavor| flavor.generic && !flavor.closure())
             {
                 return Err("source override has no portable body");
@@ -696,7 +697,11 @@ impl Exports {
             macro_scopes: None,
             builtins: 0,
         };
-        let root = graph.modules.get(ROOT).definition.unwrap();
+        let root = graph
+            .modules
+            .get(ROOT)
+            .definition
+            .ok_or("missing root module definition")?;
         table.reference(graph, root);
         let mut index = 0;
         while let Some(&owner) = table.definitions.get(index) {
@@ -719,7 +724,10 @@ impl Exports {
                                         .get(module)
                                         .definition
                                         .ok_or("macro scope has no definition")?;
-                                    let scope = graph.def(owner).members.unwrap();
+                                    let scope = graph
+                                        .def(owner)
+                                        .members
+                                        .ok_or("missing exported module scope")?;
                                     if !table
                                         .macro_scopes
                                         .get_or_insert_with(Box::default)
@@ -732,11 +740,14 @@ impl Exports {
                             }
                         }
                         let target = if graph.def(binding.def).kind == Kind::Primitive {
-                            let ordinal =
-                                binding.def.index() - graph.primitive_base.unwrap().index();
+                            let ordinal = binding.def.index()
+                                - graph
+                                    .primitive_base
+                                    .ok_or("missing primitive definitions")?
+                                    .index();
                             ItemRef {
                                 krate: PRIMITIVE_BINDINGS,
-                                ordinal: ordinal as u32,
+                                ordinal: wire_index(ordinal)?,
                             }
                         } else {
                             table.reference(graph, binding.def)
@@ -809,7 +820,7 @@ impl Exports {
                 }
             }
         }
-        let public = self.definitions.len() as u32;
+        let public = wire_index(self.definitions.len())?;
         for (role, def) in roles.iter() {
             let reference = self.reference(graph, def);
             if role.requires_associated_owner() {

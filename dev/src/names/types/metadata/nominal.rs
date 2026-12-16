@@ -5,6 +5,7 @@ use super::{
 };
 use crate::literal::number::IntType;
 use crate::names::Access;
+use crate::names::metadata::wire_index;
 use crate::syntax::items::Shape as Form;
 use aggregates::{Field, Nominal, Repr, Variant};
 
@@ -231,7 +232,7 @@ impl Checker<'_> {
             if !simd || !(1..=u32::from(aggregates::MAX_SIMD_LANES)).contains(&value) {
                 return Err("invalid metadata SIMD lane limit");
             }
-            value as u16
+            u16::try_from(value).map_err(|_| "invalid metadata SIMD lane limit")?
         } else {
             0
         };
@@ -286,7 +287,7 @@ impl Checker<'_> {
         };
         let source = self.metadata_site();
         let is_enum = self.graph.def(def).kind == Kind::Enum;
-        let start = self.typed.aggregates.variants.len() as u32;
+        let start = wire_index(self.typed.aggregates.variants.len())?;
         let discr_start = explicit.then(|| {
             NonZeroU32::new(self.typed.aggregates.discriminants.len() as u32 + 1).unwrap()
         });
@@ -307,7 +308,7 @@ impl Checker<'_> {
                     .discriminants
                     .push(input.row.bits()?.to_le_bytes());
             }
-            let first = self.typed.aggregates.fields.len() as u32;
+            let first = wire_index(self.typed.aggregates.fields.len())?;
             let count = input.row.count(5)?;
             if matches!(form, Form::Unit) && count != 0 {
                 return Err("invalid metadata unit variant");
@@ -323,9 +324,9 @@ impl Checker<'_> {
                     let name = input.row.string()?;
                     if self
                         .field_names
-                        .entry(self.typed.aggregates.variants.len() as u32)
+                        .entry(wire_index(self.typed.aggregates.variants.len())?)
                         .or_default()
-                        .insert(name.into(), self.typed.aggregates.fields.len() as u32)
+                        .insert(name.into(), wire_index(self.typed.aggregates.fields.len())?)
                         .is_some()
                     {
                         return Err("duplicate metadata field");
@@ -337,7 +338,7 @@ impl Checker<'_> {
                     name: None,
                 });
             }
-            let fields = first..self.typed.aggregates.fields.len() as u32;
+            let fields = first..wire_index(self.typed.aggregates.fields.len())?;
             self.typed.aggregates.variants.push(Variant {
                 source,
                 owner: index,
@@ -346,7 +347,7 @@ impl Checker<'_> {
                 expression: None,
             });
         }
-        let variants = start..self.typed.aggregates.variants.len() as u32;
+        let variants = start..wire_index(self.typed.aggregates.variants.len())?;
         self.typed.aggregates.nominals[index as usize] = Nominal {
             source,
             ty,

@@ -84,7 +84,7 @@ impl FrameControl {
             Some(Shape::Generator(_, item, ..)) => (item, None, false),
             Some(Shape::Coroutine(..)) => {
                 let [input, item, _] = typed
-                    .coroutine_types(frame.unwrap())
+                    .coroutine_types(frame.ok_or("missing coroutine frame")?)
                     .ok_or("invalid metadata coroutine types")?;
                 (item, Some(input), false)
             }

@@ -1,3 +1,4 @@
+use crate::source::Missing;
 pub(super) mod items;
 mod output;
 mod spans;
@@ -94,7 +95,12 @@ impl Session<'_> {
         let file = self.graph.modules.file(task.site.file);
         let range = file.arena.captures[capture as usize].clone();
         let original = self.expansion.calls[context as usize - 1].original;
-        let definition = &self.expansion.proc_macros.as_ref().unwrap().definitions[&entry];
+        let definition = &self
+            .expansion
+            .proc_macros
+            .as_ref()
+            .ok_or(Missing("procedural macro provenance"))?
+            .definitions[&entry];
         let mut input = Input {
             graph: self.graph,
             expansion: self.expansion,
@@ -131,7 +137,7 @@ impl Session<'_> {
         let MacroKind::Procedural(entry) = self.expansion.records[selected as usize].kind else {
             unreachable!();
         };
-        let context = self.expansion.calls.len() as Context + 1;
+        let context = self.expansion.next_context()?;
         self.expansion.calls.push(Invocation {
             parent: task.parent,
             selected,
@@ -141,14 +147,24 @@ impl Session<'_> {
             rule: None,
             parser_calls: 0,
         });
-        let definition = &self.expansion.proc_macros.as_ref().unwrap().definitions[&entry];
+        let definition = &self
+            .expansion
+            .proc_macros
+            .as_ref()
+            .ok_or(Missing("procedural macro provenance"))?
+            .definitions[&entry];
         let mut input = Input {
             graph: self.graph,
             expansion: self.expansion,
             opaque: &self.opaque,
             spans: SpanTable::new(self.expansion, task.site.file, original, definition.1),
             captures: Vec::new(),
-            item_helpers: Some((self.proc_items.as_ref().unwrap(), &item.helpers)),
+            item_helpers: Some((
+                self.proc_items
+                    .as_ref()
+                    .ok_or(Missing("procedural item state"))?,
+                &item.helpers,
+            )),
         };
         let result = (|| {
             let trees = input.item(task.site.file, item, self.proc_items.as_ref().unwrap())?;
@@ -177,7 +193,12 @@ impl Session<'_> {
         attribute: Option<Vec<Tree>>,
     ) -> ExpandResult<(NodeId, Vec<MacroEvent>)> {
         let original = self.expansion.calls[context as usize - 1].original;
-        let definition = &self.expansion.proc_macros.as_ref().unwrap().definitions[&entry];
+        let definition = &self
+            .expansion
+            .proc_macros
+            .as_ref()
+            .ok_or(Missing("procedural macro provenance"))?
+            .definitions[&entry];
         let edition = self.graph.modules.file(task.site.file).source.edition();
         let mut bridge = Bridge {
             graph: self.graph,
@@ -190,7 +211,7 @@ impl Session<'_> {
         let output = self
             .provider
             .proc_macros()
-            .unwrap()
+            .ok_or(Missing("procedural macro provider"))?
             .expand(entry, [0, 1, 2], &trees, attribute.as_deref(), &mut bridge)
             .map_err(|message| {
                 self.error(task.site.file, original.start, message, Some(context))

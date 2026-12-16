@@ -1,3 +1,4 @@
+use crate::source::Missing;
 use std::path::PathBuf;
 
 use crate::literal::{self, Literal, StringKind};
@@ -251,7 +252,10 @@ impl Session<'_> {
                 }
                 let cause = self.cause(context);
                 let physical = self.graph.modules.file(cause.file);
-                let metadata = physical.expansion.as_ref().unwrap();
+                let metadata = physical
+                    .expansion
+                    .as_ref()
+                    .ok_or(Missing("expansion state"))?;
                 match builtin {
                     Builtin::Line | Builtin::Column => {
                         let source = physical.source.spelling(Span {
@@ -598,7 +602,11 @@ impl Session<'_> {
             let Syntax::AssemblyArguments(templates, ..) = file.arena.node(arguments).kind else {
                 unreachable!()
             };
-            let template = file.arena.children(templates).next_back().unwrap();
+            let template = file
+                .arena
+                .children(templates)
+                .next_back()
+                .ok_or(Missing("assembly template"))?;
             (
                 Some((first, template)),
                 Some(Box::new(RetainedOperands::Assembly(Vec::new()))),
@@ -668,12 +676,17 @@ impl Session<'_> {
             names,
             retained,
             ..
-        } = self.eager.remove(&context).unwrap();
+        } = self
+            .eager
+            .remove(&context)
+            .ok_or(Missing("pending eager invocation"))?;
         let id = task.site.file;
         let file = self.graph.modules.file(id);
         if action.is_assembly() {
-            let RetainedOperands::Assembly(events) = *retained.unwrap() else {
-                unreachable!()
+            let RetainedOperands::Assembly(events) =
+                *retained.ok_or(Missing("retained macro operands"))?
+            else {
+                return Err(Missing("retained assembly operands").into());
             };
             let output = self.assembly_output(task, context, arguments, action)?;
             self.retire_eager(id, retire);
@@ -703,8 +716,10 @@ impl Session<'_> {
             return self.include_source(task, context, path, &name, offset, retire);
         }
         if let EagerAction::Format(mode) = action {
-            let RetainedOperands::Format(format) = *retained.unwrap() else {
-                unreachable!()
+            let RetainedOperands::Format(format) =
+                *retained.ok_or(Missing("retained macro operands"))?
+            else {
+                return Err(Missing("retained format operands").into());
             };
             let output = self.format_output(task, context, mode, arguments, &format)?;
             self.retire_eager(id, retire);
@@ -936,9 +951,13 @@ impl Session<'_> {
         }
         let cause = self.cause(context);
         let file = self.graph.modules.file(cause.file);
-        let path_base = self
-            .include_request_at(context, cause.file)
-            .unwrap_or(&file.expansion.as_ref().unwrap().requested);
+        let path_base = self.include_request_at(context, cause.file).unwrap_or(
+            &file
+                .expansion
+                .as_ref()
+                .ok_or(Missing("expansion state"))?
+                .requested,
+        );
         if path_base == Path::new("<stdin>") {
             let file = self.expansion.calls[context as usize - 1].site.file;
             return Err(self.error(

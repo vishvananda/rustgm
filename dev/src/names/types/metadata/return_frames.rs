@@ -20,7 +20,10 @@ impl TypedCrate {
         if indices.is_empty() {
             return Ok(());
         }
-        let returns = self.opaque_returns.as_ref().unwrap();
+        let returns = self
+            .opaque_returns
+            .as_ref()
+            .ok_or("missing opaque return table")?;
         out.count(indices.len());
         for &index in indices {
             let declaration = &returns.declarations[index as usize];
@@ -108,7 +111,11 @@ impl Checker<'_> {
             let Shape::Opaque(id, ..) = self.typed.types.get(application) else {
                 return Err("invalid metadata opaque implementation application");
             };
-            let returns = self.typed.opaque_returns.as_mut().unwrap();
+            let returns = self
+                .typed
+                .opaque_returns
+                .as_mut()
+                .ok_or("missing opaque return table")?;
             let declared = returns.get(id);
             if declared.application != application
                 || declared.parent != Some(trait_def)
@@ -165,7 +172,12 @@ impl Checker<'_> {
             let Shape::Opaque(id, _, regions, _) = self.typed.types.get(application) else {
                 return Err("invalid metadata opaque result application");
             };
-            let declared = self.typed.opaque_returns.as_ref().unwrap().get(id);
+            let declared = self
+                .typed
+                .opaque_returns
+                .as_ref()
+                .ok_or("missing opaque return table")?
+                .get(id);
             if id.owner != owner
                 || declared.ordinal != ordinal
                 || declared.application != store::UNIT
@@ -241,7 +253,11 @@ impl Checker<'_> {
             {
                 self.record_imported_async(application, frame, &bounds)?;
             }
-            let returns = self.typed.opaque_returns.as_mut().unwrap();
+            let returns = self
+                .typed
+                .opaque_returns
+                .as_mut()
+                .ok_or("missing opaque return table")?;
             let declaration = returns.get_mut(id);
             declaration.application = application;
             declaration.parent = parent;
@@ -269,7 +285,7 @@ impl Checker<'_> {
             self.typed
                 .opaque_returns
                 .as_mut()
-                .unwrap()
+                .ok_or("missing opaque return table")?
                 .record_body_result(owner, result);
         }
         Ok(())
@@ -323,7 +339,12 @@ impl Checker<'_> {
             let Shape::Opaque(id, flags, regions, arguments) = types.get(ty) else {
                 unreachable!()
             };
-            let declared = self.typed.opaque_returns.as_ref().unwrap().get(id);
+            let declared = self
+                .typed
+                .opaque_returns
+                .as_ref()
+                .ok_or("missing opaque return table")?
+                .get(id);
             let Shape::Opaque(_, formal_flags, formal_regions, formals) =
                 types.get(declared.application)
             else {

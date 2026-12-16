@@ -70,7 +70,7 @@ impl Model {
                 wire.exports
                     .proofs
                     .as_mut()
-                    .unwrap()
+                    .ok_or("missing shared proof table")?
                     .intern(out, |row| proof.write_metadata(row));
             }
             TemplateProof::Direct(proof) => out.row(|out| {

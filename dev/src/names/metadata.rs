@@ -20,7 +20,7 @@ mod wire;
 pub(super) use graph::Exports;
 pub(super) use implementations::{ImplHead, ImplRow};
 pub(super) use macros::{MACRO_EDITION, MacroFrame, MacroKey, MacroPaths, TOKEN_EDITIONS};
-pub(super) use wire::{Reader, Result as WireResult, Writer};
+pub(super) use wire::{Reader, Result as WireResult, Writer, wire_index};
 
 use crate::fasthash::HashSet;
 use std::collections::BTreeMap;
@@ -380,7 +380,7 @@ impl Artifact {
         if input.take(MAGIC.len())? != MAGIC {
             return Err("incompatible metadata target or header");
         }
-        let version = u16::from_le_bytes(input.take(2)?.try_into().unwrap());
+        let version = u16::from_le_bytes(input.fixed()?);
         match version {
             VERSION | wire::INDEXED_VERSION => {}
             GENERATED_VERSION if input.take(GENERATED_SCHEMA.len())? == GENERATED_SCHEMA => {}
@@ -397,7 +397,7 @@ impl Artifact {
             input.take(start)?;
             end
         } else {
-            bytes.len() as u32
+            wire_index(bytes.len())?
         };
         let prefix = &bytes[..next as usize];
         Ok((input, version, prefix))
@@ -406,7 +406,7 @@ impl Artifact {
     fn read(bytes: Vec<u8>, mut payloads: Payloads) -> WireResult<Self> {
         let (mut input, version, prefix) = Self::read_header(&bytes)?;
         let indexed = version == wire::INDEXED_VERSION;
-        let mut next = prefix.len() as u32;
+        let mut next = wire_index(prefix.len())?;
         let identity = CrateIdentity::read(&mut input)?;
         let dependencies = (0..input.count(8)?)
             .map(|_| CrateIdentity::read(&mut input))
@@ -462,7 +462,7 @@ impl Artifact {
             )?
         };
         let implementations = input.rows()?;
-        let builtins = u16::from_le_bytes(input.take(2)?.try_into().unwrap());
+        let builtins = u16::from_le_bytes(input.fixed()?);
         if builtins
             & !(1
                 | AUTO_FLAGS

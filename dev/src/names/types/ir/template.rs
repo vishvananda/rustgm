@@ -1,5 +1,6 @@
 mod caller;
 mod frame_control;
+use crate::names::metadata::wire_index;
 pub(super) use frame_control::write_frame_control;
 mod asm_encoding;
 mod constant;
@@ -190,7 +191,7 @@ impl Model {
         row: &mut Writer,
         (proof, resumable): (Option<TemplateProof<'_>>, bool),
     ) -> WireResult<()> {
-        let body = self.bodies.last().unwrap();
+        let body = self.bodies.last().ok_or("missing encoded template body")?;
         let guards = guards::TemplateGuards::new(self, body);
         let mut wire = Encode {
             graph,
@@ -381,8 +382,9 @@ impl ImportedBody {
             };
             return Self::read_model(typed, header, input);
         }
-        let Shape::Item(_, signature, ..) =
-            typed.types.get(typed.definitions[def.index()].unwrap())
+        let Shape::Item(_, signature, ..) = typed
+            .types
+            .get(typed.definitions[def.index()].ok_or("missing metadata definition type")?)
         else {
             return Err("metadata body owner is not callable");
         };
@@ -672,7 +674,7 @@ impl ImportedBody {
             if header.resumable && seen.insert(header.result) {
                 roots.push(header.result);
             }
-            links.1 = wire.typed.imported_links.len() as u32;
+            links.1 = wire_index(wire.typed.imported_links.len())?;
             wire.typed
                 .templates
                 .get_mut(&header.def)
@@ -747,7 +749,8 @@ impl ImportedBody {
         };
         for (index, owner) in std::mem::take(&mut self.aggregate_owners) {
             let aggregate = &mut self.model.aggregates[index];
-            let variant = resolve_variant(owner, aggregate.variant.unwrap())?;
+            let variant =
+                resolve_variant(owner, aggregate.variant.ok_or("missing metadata variant")?)?;
             aggregate.variant = Some(variant);
             let variant_fields = variant_fields(&typed.aggregates, variant);
             let fields = aggregate.fields.start as usize..aggregate.fields.end as usize;
@@ -764,7 +767,12 @@ impl ImportedBody {
                 *ordinal = resolve_variant(value.ty, *ordinal)?;
             }
             if let Rvalue::ImportedAssociatedConstant(id) = value.kind {
-                let use_ = typed.traits.constants.as_ref().unwrap().imported_use(id);
+                let use_ = typed
+                    .traits
+                    .constants
+                    .as_ref()
+                    .ok_or("missing associated constant table")?
+                    .imported_use(id);
                 if typed
                     .traits
                     .constant_owner(use_.declared.declaration)
@@ -800,7 +808,7 @@ impl ImportedBody {
                     .ok_or("metadata field requires a nonempty nominal")?
                     .fields
                     .start;
-                let high = variants.last().unwrap().fields.end;
+                let high = variants.last().ok_or("empty variant table")?.fields.end;
                 *field = low
                     .checked_add(*field)
                     .filter(|field| *field < high)

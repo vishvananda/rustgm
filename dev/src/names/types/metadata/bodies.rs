@@ -1,4 +1,5 @@
 use crate::fasthash::HashSet;
+use crate::names::metadata::wire_index;
 
 use super::{
     AggregateOp, DeclarationReader, DefId, Error, Exports, FileId, Graph, HashMap,
@@ -1285,7 +1286,7 @@ pub(super) fn read_links(
     typed: &mut TypedCrate,
     input: &mut DeclarationReader<'_, '_>,
 ) -> WireResult<ir::BodyDependencies> {
-    let start = typed.imported_links.len() as u32;
+    let start = wire_index(typed.imported_links.len())?;
     let mut bound_calls = Vec::new();
     let mut frames = Vec::new();
     let count = input.row.count(5)?;
@@ -1307,7 +1308,7 @@ pub(super) fn read_links(
                 let value = input.row.word()?;
                 let borrowed = input.row.boolean()?;
                 bound_calls.push((
-                    typed.imported_links.len() as u32,
+                    wire_index(typed.imported_links.len())?,
                     ir::MetadataCall { value, borrowed },
                 ));
                 NodeLink::BoundCallable(subject)
@@ -1333,7 +1334,7 @@ pub(super) fn read_links(
         typed.imported_links.push((input.source, link));
     }
     Ok(ir::BodyDependencies {
-        links: (start, typed.imported_links.len() as u32),
+        links: (start, wire_index(typed.imported_links.len())?),
         bound_calls,
         frames,
     })

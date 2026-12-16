@@ -136,7 +136,7 @@ impl Session<'_> {
             .expansion
             .inline_assembly
             .get_or_insert_with(Box::default);
-        let index = templates.len() as u32;
+        let index = u32::try_from(templates.len())?;
         templates.push(Arc::new(template));
 
         let arena = &mut self.graph.modules.files[task.site.file.index()].arena;
@@ -153,7 +153,7 @@ impl Session<'_> {
             return Ok(packet);
         }
         for (index, place) in outputs.iter_mut().enumerate() {
-            let word = arena.push(span, Syntax::AssemblyRegisterValue(index as u8));
+            let word = arena.push(span, Syntax::AssemblyRegisterValue(u8::try_from(index)?));
             *place = arena.push(span, Syntax::AssemblyAssignment(*place, word));
         }
         let assignments = arena.list(&outputs);
