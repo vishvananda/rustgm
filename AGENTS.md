@@ -74,7 +74,9 @@ path; its adopted direction is summarized below.
   edits prefer bounded-work/scaling invariants over repeated profiling builds.
   Once checks pass, rerun only those invalidated by further changes or failures.
 
-Clippy all/pedantic warnings are errors. Avoid unwrap, expect, panic, todo,
+Clippy all/pedantic warnings are errors except for `too_many_lines`.
+`scripts/rust_audit.py` enforces the function and closure limits of 240 code
+lines or 360 for dispatch. Avoid unwrap, expect, panic, todo,
 unimplemented and process exit in production. Narrow lint expectations require
 reasons; blanket allowances and mechanical file splitting are prohibited.
 The syntax-aware audit additionally checks file/function size, nesting, unsafe
