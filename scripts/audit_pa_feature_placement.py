@@ -33,6 +33,7 @@ TYPED = LOWIR | {"--emit-types", "--emit-body-ir", "--emit-layouts", "--emit-pat
                  "--emit-trait-semantics", "--emit-generic-semantics", "--emit-constants"}
 ASYNC = Rule("async lowering", 43, LOWIR)
 CALLABLE_TRAIT = Rule("callable trait bounds", 24, TYPED)
+INDEX_IMPL = Rule("overloaded indexing", 26, TYPED)
 CALLABLE_TRAIT_NAMES = {b"Fn", b"FnMut", b"FnOnce"}
 SOURCE_RULES = {
     "macro_definition": Rule("macro matching and expansion", 7,
@@ -245,6 +246,16 @@ def source_markers(data, *, edition=None):
         rule = SOURCE_RULES.get(node.type)
         if node.type == "function_modifiers" and any(child.type == "async" for child in node.children):
             rule = ASYNC
+        elif node.type == "impl_item":
+            # LowIR calls use opaque @rg.N identities. A pointer result cannot
+            # establish which trait was selected. Flag the impl for review,
+            # including providers and rejected cases, without inferring from [].
+            trait = node.child_by_field_name("trait")
+            if trait is not None and trait.type == "generic_type":
+                trait = trait.child_by_field_name("type")
+            if trait is not None and re.fullmatch(
+                    rb"(?:::)?(?:core|std)::ops::Index(?:Mut)?", b"".join(trait.text.split())):
+                rule = INDEX_IMPL
         elif node.type == "function_type":
             # A function pointer has no trait field, even with a for<'a> binder.
             trait = node.child_by_field_name("trait")

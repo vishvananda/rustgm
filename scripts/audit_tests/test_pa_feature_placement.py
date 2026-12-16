@@ -94,6 +94,43 @@ fn main(){let x:Option<u8>=Option::None; let _=S.len(); let _=read(2);}
         for name in ("negative", "ordinary", "syntax"):
             self.assertEqual(cases[name]["status"], "ok")
 
+    def test_overloaded_indexing_needs_review_only_for_typed_impls(self):
+        implementation = """struct W([u8; 2]);
+impl core::ops::Index<usize> for W {
+    type Output = u8;
+    fn index(&self, i: usize) -> &u8 { &self.0[i] }
+}
+fn read(w: W) -> u8 { w[1] }
+"""
+        self.suite(7, "--emit-expanded", {"syntax": {}})
+        self.write("pa7/tests/syntax.rs", implementation)
+        self.suite(20, "--emit-lowir", {
+            "selected": {}, "negative": {"exit_status": 1}, "array": {}, "local": {},
+            "tokens": {}, "consumer": {"input": "file", "auxiliary": ["tests/provider.rs"]},
+        })
+        self.write("pa20/tests/selected.rs", implementation)
+        self.write("pa20/tests/negative.rs", implementation.replace("w[1]", "w[true]"))
+        self.write("pa20/tests/array.rs", "fn read(a:[u8;2])->u8 {a[1]}")
+        self.write("pa20/tests/local.rs", """
+            trait Index {} impl Index for u8 {}
+            trait DomainIndex {} impl DomainIndex for u8 {}
+        """)
+        self.write("pa20/tests/tokens.rs", "macro_rules! unused { () => {" + implementation + "} }")
+        self.write("pa20/tests/consumer.rs", "mod provider;")
+        self.write("pa20/tests/provider.rs", implementation + """
+            impl ::std::ops::IndexMut<usize> for W {
+                fn index_mut(&mut self, i: usize) -> &mut u8 { &mut self.0[i] }
+            }
+        """)
+        cases = {Path(row["path"]).stem: row for row in self.report()["cases"]}
+        for name in ("selected", "negative", "consumer"):
+            self.assertEqual(cases[name]["status"], "review")
+            item, = cases[name]["early_evidence"]
+            self.assertEqual((item["owner"], item["feature"]), (26, "overloaded indexing"))
+        self.assertEqual(cases["consumer"]["early_evidence"][0]["path"], "pa20/tests/provider.rs")
+        for name in ("syntax", "array", "local", "tokens"):
+            self.assertEqual(cases[name]["status"], "ok")
+
     def test_c_evidence_requires_the_named_operation_in_successful_lowir(self):
         self.suite(16, "--emit-lowir", {
             "trace": {}, "unused": {}, "lookalike": {}, "negative": {"exit_status": 1},
