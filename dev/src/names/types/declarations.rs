@@ -1167,9 +1167,10 @@ impl Checker<'_> {
         {
             lower.opaque_result_frame = Some(lower.frames.len());
         }
+        // A type alias incurs its projection obligations when used, even
+        // when it has no parameters or supplies a closed default.
         if alias_result
-            && (lower.checker.parameterized(def)
-                || lower.checker.typed.contracts.arities.contains_key(&def))
+            || generic_default && lower.checker.graph.def(def).kind == super::super::Kind::Alias
         {
             lower.projection_alias = Some(def);
         }

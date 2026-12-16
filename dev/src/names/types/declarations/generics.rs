@@ -1613,13 +1613,25 @@ impl Annotation<'_, '_> {
         let value = self.checker.generic_default(def, parameter)?;
         self.inherit_type_lifetimes(parameter.default);
         Ok(Some(match value {
-            Argument::Type(term) => Argument::Type(self.substitute_generic_type(
-                site,
-                def,
-                term.resolved_type()?,
-                lifetimes,
-                arguments,
-            )?),
+            Argument::Type(term) => {
+                let ty = term.resolved_type()?;
+                // As with an alias body, instantiate projection parents in the
+                // caller's environment, retaining any inputs still under inference.
+                let applied = if self.checker.typed.types.contains_projection(ty) {
+                    self.apply_projected_type(
+                        site,
+                        def,
+                        ty,
+                        lifetimes,
+                        arguments,
+                        super::traits::projections::ProjectionSubstitution::Alias,
+                        None,
+                    )?
+                } else {
+                    self.substitute_generic_type(site, def, ty, lifetimes, arguments)?
+                };
+                Argument::Type(applied)
+            }
             Argument::Const(ConstArgument::Parameter(parameter)) => self
                 .checker
                 .generics

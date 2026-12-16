@@ -334,20 +334,33 @@ impl Solver {
         self.known.resize(nodes.len(), NONE);
         let mut work = WORK;
         let mut failure = None;
-        for (end, &node) in nodes.iter().enumerate() {
+        // An older inference variable cannot name a younger placeholder.
+        // If it must outlive one, require it to outlive 'static and check
+        // every upper bound on it. Visit the static endpoint last so all
+        // such demands can share one traversal.
+        let mut require_static = Vec::new();
+        for (index, &node) in nodes.iter().enumerate().rev() {
             let universe = match node {
                 Node::Variable(_) | Node::Local => continue,
                 Node::Static => 0,
                 Node::Universal(u) => u,
             };
-            let end = u32::try_from(end).map_err(|_| Failure::Budget)?;
-            let first = self.required.head[end as usize];
-            if first == NONE {
+            let end = u32::try_from(index).map_err(|_| Failure::Budget)?;
+            if self.required.head[index] == NONE && (end != 0 || require_static.is_empty()) {
                 continue;
             }
             self.paths.clear();
             self.paths.push(end);
-            self.seen[end as usize] = end;
+            self.seen[index] = end;
+            if end == 0 {
+                for (i, &forced) in require_static.iter().enumerate() {
+                    if forced {
+                        self.seen[i] = end;
+                        self.paths
+                            .push(u32::try_from(i).map_err(|_| Failure::Budget)?);
+                    }
+                }
+            }
             self.queue.clear();
             let mut next = 0;
             while let Some(&node) = self.paths.get(next) {
@@ -364,7 +377,10 @@ impl Solver {
                             }
                         }
                         Node::Variable(_) => {
-                            failure = Some(failure.map_or(index, |old| prefer(old, index)));
+                            if require_static.is_empty() {
+                                require_static.resize(nodes.len(), false);
+                            }
+                            require_static[longer as usize] = true;
                         }
                         _ if longer != end
                             && !self.assumption_reaches(end, longer, assumptions, &mut work)? =>

@@ -187,9 +187,9 @@ impl ProofWork {
         checker: &mut Checker<'_>,
         site: Site,
         goal: Application,
-        missing: &'static str,
+        required: bool,
         (member, memo): (Option<DefId>, Option<&mut TraitProof>),
-    ) -> Result<(Selection, Option<TypeId>)> {
+    ) -> Result<Option<(Selection, Option<TypeId>)>> {
         self.regions.start(0, 0, &[]);
         let witness = self.regions.declaration_witness_base();
         let Some(Evidence::Implemented {
@@ -205,10 +205,14 @@ impl ProofWork {
             &mut self.regions,
         )?
         else {
-            return Err(checker.error(site, missing));
+            return Ok(None);
         };
-        self.regions
-            .check_outlives(checker.graph, site, formation::ARGUMENT_LIFETIME)?;
+        if required {
+            self.regions
+                .check_outlives(checker.graph, site, formation::ARGUMENT_LIFETIME)?;
+        } else if !self.regions.outlives_satisfiable(checker.graph, site)? {
+            return Ok(None);
+        }
         // The selection cache supplies substitutions to later projections
         // and dispatches. Its captures must outlive this proof workspace.
         let mut result = None;
@@ -237,10 +241,10 @@ impl ProofWork {
         {
             memo.retain_closed_call(goal, implementation, arguments);
         }
-        Ok((
+        Ok(Some((
             Selection::new(implementation.owner, arguments, lifetimes),
             result,
-        ))
+        )))
     }
 
     fn validate_inputs(
@@ -807,8 +811,9 @@ impl Checker<'_> {
         missing: &'static str,
         memo: Option<&mut TraitProof>,
     ) -> Result<(Selection, TypeId)> {
-        let (selection, result) =
-            self.select_closed_parent(site, goal, missing, (Some(member), memo))?;
+        let (selection, result) = self
+            .select_closed_parent(site, goal, true, (Some(member), memo))?
+            .ok_or_else(|| self.error(site, missing))?;
         let result = if let Some(result) = result {
             result
         } else {
@@ -918,21 +923,22 @@ impl Checker<'_> {
         goal: Application,
         missing: &'static str,
     ) -> Result<Selection> {
-        self.select_closed_parent(site, goal, missing, (None, None))
+        self.select_closed_parent(site, goal, true, (None, None))?
             .map(|(selection, _)| selection)
+            .ok_or_else(|| self.error(site, missing))
     }
 
     fn select_closed_parent(
         &mut self,
         site: Site,
         goal: Application,
-        missing: &'static str,
+        required: bool,
         (member, memo): (Option<DefId>, Option<&mut TraitProof>),
-    ) -> Result<(Selection, Option<TypeId>)> {
+    ) -> Result<Option<(Selection, Option<TypeId>)>> {
         self.demand_impls_for_subject(site, goal.definition, goal.subject)?;
         let projections = &mut self.typed.traits.results_mut()?.projections;
         if let Some(&selection) = projections.selected.get(&goal) {
-            return Ok((selection, None));
+            return Ok(Some((selection, None)));
         }
         if !self.closed_trait(goal) {
             return Err(self.error(site, "associated type projection requires normalization"));
@@ -954,16 +960,18 @@ impl Checker<'_> {
                     && self.typed.traits.coherent
                     && !goal.has_regions(&self.typed.types)
             });
-            work.select(self, site, goal, missing, (member, memo))
+            work.select(self, site, goal, required, (member, memo))
         })();
         let projections = &mut self.typed.traits.results_mut()?.projections;
         projections.scratch = Some(work);
-        let (selection, result) = selection?;
+        let Some((selection, result)) = selection? else {
+            return Ok(None);
+        };
         projections.selected.insert(goal, selection);
         if !self.aggregate_properties_ready {
             projections.pending.push((site, goal));
         }
-        Ok((selection, result))
+        Ok(Some((selection, result)))
     }
 
     pub(in crate::names::types) fn validate_closed_projections(&mut self) -> Result<()> {
@@ -983,7 +991,8 @@ impl Checker<'_> {
             let expected = self.typed.traits.results()?.projections.selected[&goal];
             work.validate_inputs(self, site, goal.subject, goal.arguments)?;
             if work
-                .select(self, site, goal, MISSING_IMPLEMENTATION, (None, None))?
+                .select(self, site, goal, true, (None, None))?
+                .ok_or_else(|| self.error(site, MISSING_IMPLEMENTATION))?
                 .0
                 != expected
             {
@@ -1593,6 +1602,42 @@ impl Annotation<'_, '_> {
             .error(site, "associated type projection requires normalization"))
     }
 
+    fn ready_projection_parent(
+        &mut self,
+        site: Site,
+        declaration: DefId,
+        goal: Application,
+    ) -> Result<bool> {
+        let Some(alias) = self.projection_alias else {
+            return Ok(true);
+        };
+        if self.generic_default || self.checker.parameterized(alias) {
+            return Ok(false);
+        }
+        // Preserve the written projection before interning its selected type.
+        // A closed alias can expose a proven result immediately. A missing
+        // implementation is an error only when the alias is actually used.
+        let projection = self.checker.typed.types.intern(Shape::Projection(
+            declaration,
+            goal.subject,
+            goal.lifetimes,
+            goal.arguments,
+        ));
+        let Some((_, result)) =
+            self.checker
+                .select_closed_parent(site, goal, false, (Some(declaration), None))?
+        else {
+            return Ok(false);
+        };
+        if let Some(result) = result
+            && !self.checker.typed.types.contains_projection(result)
+        {
+            self.checker
+                .retain_closed_projection_result(projection, result);
+        }
+        Ok(true)
+    }
+
     fn apply_known_projection(
         &mut self,
         site: Site,
@@ -1621,7 +1666,12 @@ impl Annotation<'_, '_> {
             && self
                 .projection_assumptions
                 .is_some_and(|assumptions| assumptions.has_opaque_contract(application.subject));
-        if formal || !public_opaque && !scoped_header && self.checker.closed_trait(application) {
+        if formal
+            || !public_opaque
+                && !scoped_header
+                && self.checker.closed_trait(application)
+                && self.ready_projection_parent(site, declaration, application)?
+        {
             let result =
                 self.closed_or_formal_projection(site, declaration, application, usage, inputs)?;
             if !formal

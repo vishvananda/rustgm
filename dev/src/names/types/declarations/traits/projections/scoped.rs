@@ -416,7 +416,6 @@ impl Annotation<'_, '_> {
         } else {
             self.projection_requirement
         };
-        let typed = &mut self.checker.typed;
         if let Some(alias) = self.projection_alias {
             // The alias is a template. Its application must establish its
             // projection parents in the consumer's environment.
@@ -425,11 +424,11 @@ impl Annotation<'_, '_> {
                 self.retain_captured_alias_receiver(member, goal, nesting);
             }
         } else if let Some(owner) = self.projection_owner
-            && !(self.generic_default
-                && typed.traits.schemas.get(&owner).is_some_and(|schema| {
-                    typed.types.type_parameters(ty).contains(&schema.self_def)
-                }))
+            // The default is a template until its caller omits this argument.
+            // Closed nominal and trait defaults still need a declaration proof.
+            && (!self.generic_default || self.checker.closed_trait(goal))
         {
+            let typed = &mut self.checker.typed;
             let projections = &mut typed.traits.results.as_mut().unwrap().projections;
             projections.declarations.push(DeclarationProjection {
                 owner,
