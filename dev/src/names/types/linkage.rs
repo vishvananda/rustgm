@@ -123,7 +123,7 @@ impl Checker<'_> {
             .library
             .into_iter()
             .flat_map(|library| library.imports.keys());
-        self.typed.has_direct_source_call |=
+        self.typed.body_features.direct_source_call |=
             local.chain(self.typed.imported_symbols.keys()).any(|&def| {
                 self.native_import_symbol(def)
                     .is_some_and(|name| name.starts_with("llvm."))
@@ -258,11 +258,11 @@ impl Library {
             let foreign = blocks.get(&definition.scope).copied();
             let names = attributes.remove(&site).unwrap_or_default();
             let function = definition.kind == Kind::Function;
-            if names.extern_weak && (function || foreign.is_none()) {
+            if names.weak.external && (function || foreign.is_none()) {
                 return Err(graph
                     .type_diagnostic(site, "extern_weak requires a foreign static declaration"));
             }
-            if names.weak_definition {
+            if names.weak.definition {
                 if foreign.is_some()
                     || !matches!(
                         item_kind(graph, site),
@@ -300,7 +300,7 @@ impl Library {
                         result.imports.insert(
                             def,
                             NativeImport {
-                                unsafe_: !qualifiers.safe,
+                                unsafe_: !qualifiers.is_safe(),
                                 abi,
                             },
                         );
@@ -310,7 +310,7 @@ impl Library {
                             def,
                             StaticImport {
                                 unsafe_: !safe,
-                                weak: names.extern_weak,
+                                weak: names.weak.external,
                             },
                         );
                     }
@@ -323,7 +323,7 @@ impl Library {
                     result.static_exports.push(def);
                 }
             } else {
-                if names.weak_definition {
+                if names.weak.definition {
                     if function {
                         result.rust_exports.push(def);
                     } else {
@@ -736,7 +736,7 @@ impl Library {
         self.include_static_backing(graph, typed);
         let mut path = Vec::new();
         let prefix = identity.symbol_prefix();
-        let portable_statics = graph.bootstrap_library() && graph.source_options.portable_bodies;
+        let portable_statics = graph.bootstrap_library() && graph.source_options.bodies.portable;
         let builtin_macros = if portable_statics {
             builtin_macro_count(graph)
         } else {
@@ -829,7 +829,7 @@ impl Library {
         path: &mut Vec<super::super::NameId>,
     ) {
         let prefix = identity.symbol_prefix();
-        let portable = graph.source_options.portable_bodies;
+        let portable = graph.source_options.bodies.portable;
         if !portable && typed.traits.method_traits.is_empty() {
             return;
         }
@@ -936,12 +936,17 @@ struct ExactSymbol {
 }
 
 #[derive(Default)]
+struct WeakLinkage {
+    external: bool,
+    definition: bool,
+}
+
+#[derive(Default)]
 struct ExactAttributes {
     no_mangle: bool,
     std_internal_symbol: bool,
     panic_handler: bool,
-    extern_weak: bool,
-    weak_definition: bool,
+    weak: WeakLinkage,
     export_name: Option<Box<str>>,
     link_name: Option<Box<str>>,
 }
@@ -1030,8 +1035,10 @@ fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
             };
             if kind == SymbolLinkage {
                 match bytes.as_ref() {
-                    b"extern_weak" if graph.requests_feature("linkage") => entry.extern_weak = true,
-                    b"weak" if graph.requests_feature("linkage") => entry.weak_definition = true,
+                    b"extern_weak" if graph.requests_feature("linkage") => {
+                        entry.weak.external = true;
+                    }
+                    b"weak" if graph.requests_feature("linkage") => entry.weak.definition = true,
                     _ => {
                         return Err(fail(
                             "the linkage attribute requires extern_weak or weak and the linkage feature",
@@ -1193,8 +1200,8 @@ impl Checker<'_> {
             return Ok(());
         };
         if abi != Abi::Rust
-            || qualifiers.external
-                && callable_convention(self.graph, site, qualifiers.abi) != Some(Abi::Rust)
+            || qualifiers.external()
+                && callable_convention(self.graph, site, qualifiers.abi()) != Some(Abi::Rust)
         {
             return Err(self.graph.project_type_diagnostic(
                 site.file,
@@ -1248,8 +1255,8 @@ impl Checker<'_> {
                 "naked assembly requires a non-generic free runtime function",
             ));
         }
-        let convention = callable_convention(self.graph, source, qualifiers.abi);
-        if !qualifiers.external || !matches!(convention, Some(Abi::Custom | Abi::C)) {
+        let convention = callable_convention(self.graph, source, qualifiers.abi());
+        if !qualifiers.external() || !matches!(convention, Some(Abi::Custom | Abi::C)) {
             return Err(self.error(source, "naked assembly requires the C or custom ABI"));
         }
         if abi == Abi::Custom && (self.children(source, *parameters).len() != 0 || result.is_some())
@@ -1323,7 +1330,7 @@ impl Checker<'_> {
             _ => return Ok(()),
         };
         let site = spelling.map_or(source, |node| source.child(node));
-        if self.callable_abis & flag == 0
+        if self.features.callable_abis & flag == 0
             && !self
                 .graph
                 .expansion
@@ -1347,10 +1354,10 @@ impl Checker<'_> {
         let foreign = self
             .library
             .is_some_and(|lib| lib.imports.contains_key(&def));
-        if foreign && (qualifiers.constant || qualifiers.asynchronous || qualifiers.external) {
+        if foreign && (qualifiers.constant || qualifiers.asynchronous || qualifiers.external()) {
             return Err(self.error(source, "invalid foreign function definition or qualifier"));
         }
-        if !foreign && qualifiers.safe {
+        if !foreign && qualifiers.is_safe() {
             return Err(self.error(source, "safe qualifier requires a foreign declaration"));
         }
         let exported = self

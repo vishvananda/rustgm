@@ -67,14 +67,14 @@ impl Body<'_, '_> {
                     } else {
                         signature
                     };
-                    if self.checker.inspect_semantics
+                    if self.checker.listing.semantics
                         && self.checker.typed.traits.method_traits.contains_key(&def)
                     {
                         self.relate(signature, target, Relation::FunctionPointer, site)?;
                     } else {
                         self.pointer_cast(site, signature, target)?;
                     }
-                    if self.checker.for_regions {
+                    if self.checker.flow.regions {
                         let signature = self.finish_term(signature)?;
                         self.cast_item_regions(site, signature, target)?;
                     }
@@ -163,7 +163,7 @@ impl Body<'_, '_> {
                 site,
                 signature,
                 target,
-                if self.checker.for_regions {
+                if self.checker.flow.regions {
                     RegionCoercion::FunctionCast
                 } else {
                     RegionCoercion::FunctionPointer
@@ -181,7 +181,7 @@ impl Body<'_, '_> {
         target: Term,
     ) -> Result<Operation<TypeId>> {
         let (actual, expected) = (self.finish_term(source)?, self.finish_term(target)?);
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && matches!(kind, Cast::FunctionPointer)
             && let Shape::Item(def, signature, ..) = self.checker.typed.types.get(actual)
             && ((self.checker.typed.traits.method_traits.contains_key(&def)
@@ -261,7 +261,9 @@ impl Body<'_, '_> {
                 if self.checker.typed.aggregates.nominals[id as usize].is_enum
                     || self.checker.for_lowir && matches!(target, Shape::Primitive(Integer(_))) =>
             {
-                if !self.checker.typed.aggregates.nominals[id as usize].integer_cast
+                if !self.checker.typed.aggregates.nominals[id as usize]
+                    .variants_info
+                    .integer_cast
                     || !matches!(target, Shape::Primitive(Integer(_)))
                 {
                     return Err(self.checker.error(

@@ -448,7 +448,12 @@ struct TransferOptions<'a> {
 }
 
 impl Verifier {
-    fn layout(&mut self, model: &Model, body: &Body, paths: &mut Paths) -> usize {
+    fn layout(
+        &mut self,
+        model: &Model,
+        body: &Body,
+        paths: &mut Paths,
+    ) -> Result<usize, &'static str> {
         let locals = model.locals(body);
         // Parameters and initialized bindings are always initialized once
         // their lifetime begins. An immutable one can fail only if there
@@ -471,7 +476,7 @@ impl Verifier {
             .enumerate()
             .position(|(index, local)| needs_state(paths, index, local));
         if first.is_none() && !body.has(Body::MOVES) {
-            return 0;
+            return Ok(0);
         }
         let first = first.unwrap_or(locals.len());
         let mut count = 0u32;
@@ -500,9 +505,9 @@ impl Verifier {
         }
         if body.has(Body::MOVES) {
             paths.allocate_temporaries(&mut count);
-            paths.finish();
+            paths.finish()?;
         }
-        (count as usize).div_ceil(64)
+        Ok((count as usize).div_ceil(64))
     }
 
     fn row(&self, position: usize) -> Range<usize> {
@@ -542,7 +547,7 @@ impl Verifier {
         } = options;
         self.view_move = None;
         paths.gather(model, types, aggregates, body)?;
-        let words = self.layout(model, body, paths);
+        let words = self.layout(model, body, paths)?;
         if words == 0 && !body.has(Body::MOVES) {
             return Ok(None);
         }

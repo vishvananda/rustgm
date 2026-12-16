@@ -242,7 +242,7 @@ impl Checker<'_> {
                     .entry(source)
                     .or_insert((TargetFeatures::default(), offset));
                 enabled.add_mask(features.bits());
-                if !qualifiers.unsafe_ {
+                if !qualifiers.is_unsafe() {
                     enabled.add_mask(IMPLICIT_SAFETY);
                 }
             }
@@ -305,8 +305,8 @@ impl Checker<'_> {
                         self.error(source, "target_feature is forbidden on a naked function")
                     );
                 }
-                if self.type_table && self.graph.is_const_function(source) {
-                    self.for_const_calls = true;
+                if self.listing.types && self.graph.is_const_function(source) {
+                    self.constants.calls = true;
                 }
                 self.typed.set_target_features(def, features);
             }

@@ -27,6 +27,10 @@ pub(super) use fields::FieldDeclarations;
 pub(super) use interior::InteriorMutability;
 
 #[derive(Clone, Copy, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "record all written repr hints before checking for conflicting representations"
+)]
 pub(super) struct Repr {
     pub(super) c: bool,
     pub(super) rust: bool,
@@ -42,22 +46,34 @@ pub(super) struct Repr {
 const _: () = assert!(std::mem::size_of::<Repr>() == 16);
 pub(super) const MAX_SIMD_LANES: u16 = 32768;
 
+pub(super) struct VariantProperties {
+    pub(super) open_enum: bool,
+    pub(super) integer_cast: bool,
+    pub(super) fieldless: bool,
+}
+
+pub(super) struct Derives {
+    pub(super) copy: bool,
+    pub(super) clone: bool,
+    pub(super) equality: u8,
+}
+
+pub(super) struct Discriminants {
+    pub(super) explicit: bool,
+    pub(super) discr_start: Option<NonZeroU32>,
+}
+
 pub(super) struct Nominal {
     pub(super) source: Site,
     pub(super) ty: TypeId,
     pub(super) variants: Range<u32>,
     pub(super) repr: Repr,
     pub(super) is_enum: bool,
-    pub(super) open_enum: bool,
+    pub(super) variants_info: VariantProperties,
     pub(super) is_union: bool,
-    pub(super) integer_cast: bool,
-    pub(super) fieldless: bool,
     pub(super) projected_fields: bool,
-    pub(super) copy: bool,
-    pub(super) clone: bool,
-    pub(super) equality: u8,
-    pub(super) explicit: bool,
-    pub(super) discr_start: Option<NonZeroU32>,
+    pub(super) derives: Derives,
+    pub(super) discriminants: Discriminants,
     pub(super) constructor: Option<DefId>,
 }
 
@@ -210,7 +226,7 @@ impl Aggregates {
     pub(super) fn discriminant(&self, variant: u32) -> u128 {
         let nominal = &self.nominals[self.variants[variant as usize].owner as usize];
         let ordinal = variant - nominal.variants.start;
-        nominal.discr_start.map_or_else(
+        nominal.discriminants.discr_start.map_or_else(
             || u128::from(ordinal),
             |start| u128::from_le_bytes(self.discriminants[(start.get() - 1 + ordinal) as usize]),
         )
@@ -263,7 +279,7 @@ impl Aggregates {
         let Shape::Aggregate(_, id, _, arguments) = types.get(ty) else {
             return None;
         };
-        if !self.nominals[id as usize].copy {
+        if !self.nominals[id as usize].derives.copy {
             return None;
         }
         let check_arguments = self
@@ -445,7 +461,7 @@ impl AggregateDeclarations {
             )));
             return Ok(Vec::new());
         }
-        if checker.inspect_semantics
+        if checker.listing.semantics
             && checker.generics.has_parameter_defaults()
             && checker.has_trait_predicates()
         {
@@ -517,7 +533,7 @@ impl AggregateDeclarations {
                 ),
             );
         }
-        if checker.for_regions {
+        if checker.flow.regions {
             typed.contracts.constructors.push((def, signature));
             if binders != 0 {
                 // All nominal lifetimes occur in the result, but only
@@ -555,7 +571,7 @@ impl AggregateDeclarations {
                 );
             }
         }
-        if checker.inspect_semantics {
+        if checker.listing.semantics {
             checker.retain_captured_signature(def, signature);
         }
         let typed = &mut checker.typed;
@@ -643,16 +659,22 @@ impl AggregateDeclarations {
                 variants: 0..0,
                 repr: Repr::default(),
                 is_enum: def.kind == Kind::Enum,
-                open_enum: false,
+                variants_info: VariantProperties {
+                    open_enum: false,
+                    integer_cast: false,
+                    fieldless: false,
+                },
                 is_union: matches!(item.kind, ItemKind::Union(..)),
-                integer_cast: false,
-                fieldless: false,
                 projected_fields: false,
-                copy: false,
-                clone: false,
-                equality: 0,
-                explicit: false,
-                discr_start: None,
+                derives: Derives {
+                    copy: false,
+                    clone: false,
+                    equality: 0,
+                },
+                discriminants: Discriminants {
+                    explicit: false,
+                    discr_start: None,
+                },
                 constructor: None,
             });
             if checker
@@ -797,7 +819,7 @@ impl AggregateDeclarations {
                 }
                 NameAttribute::Derive { .. } => {}
                 NameAttribute::ScalarRange { start, group } => {
-                    if !checker.rustc_attrs {
+                    if !checker.features.rustc_attrs {
                         return Err(
                             checker.error(owner, "scalar-validity attributes require rustc_attrs")
                         );
@@ -819,7 +841,7 @@ impl AggregateDeclarations {
                     }
                 }
                 NameAttribute::NonNullGuarantee => {
-                    if !checker.rustc_attrs {
+                    if !checker.features.rustc_attrs {
                         return Err(
                             checker.error(owner, "scalar-validity attributes require rustc_attrs")
                         );
@@ -954,12 +976,12 @@ impl AggregateDeclarations {
         let nominal = &mut checker.typed.aggregates.nominals[index as usize];
         nominal.variants = first..end;
         nominal.repr = repr;
-        nominal.fieldless = is_enum && !fields_present;
-        nominal.integer_cast = nominal.fieldless && !explicit_nonunit;
-        nominal.explicit = explicit;
-        nominal.copy = copy;
-        nominal.clone = clone;
-        nominal.equality = equality;
+        nominal.variants_info.fieldless = is_enum && !fields_present;
+        nominal.variants_info.integer_cast = nominal.variants_info.fieldless && !explicit_nonunit;
+        nominal.discriminants.explicit = explicit;
+        nominal.derives.copy = copy;
+        nominal.derives.clone = clone;
+        nominal.derives.equality = equality;
         Ok(())
     }
 
@@ -981,7 +1003,7 @@ impl AggregateDeclarations {
             .arena
             .children(list)
             .filter_map(|node| checker.graph.unwrapped(source.child(node)));
-        let reverse = checker.inspect_semantics && deferred_fields.is_none();
+        let reverse = checker.listing.semantics && deferred_fields.is_none();
         while let Some(site) = if reverse {
             members.next_back()
         } else {
@@ -1071,7 +1093,7 @@ impl Repr {
         owner: Site,
         value: Option<TreeId>,
     ) -> Result<()> {
-        if !checker.rustc_attrs {
+        if !checker.features.rustc_attrs {
             return Err(checker.error(owner, "SIMD lane limits require rustc_attrs"));
         }
         if self.simd_limit != 0 {

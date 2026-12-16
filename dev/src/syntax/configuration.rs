@@ -671,7 +671,7 @@ pub(crate) fn configure_appended(
                     }
                 }
                 for attribute in attributes.records.drain(..) {
-                    if options.procedural_items
+                    if options.parsing.procedural_items
                         && attribute.parent.is_some()
                         && matches!(attribute.effect, Effect::Keep | Effect::Cfg(true))
                     {

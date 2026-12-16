@@ -927,7 +927,7 @@ impl InlineRegions {
                 BodyKind::Initializer(InitializerKind::Const),
                 None,
             )?;
-            builder.expand_inline_root = true;
+            builder.root.expand_inline = true;
             builder.finish()?;
             // An inline constant can return a closure only if the
             // environment survives the constant's local storage.

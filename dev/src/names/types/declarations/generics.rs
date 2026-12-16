@@ -371,7 +371,7 @@ impl Checker<'_> {
             self.check_initializer_nominal_traits()?;
         }
         let mut proof = regions::Proof::default();
-        let inspect = self.inspect_semantics && declared_traits;
+        let inspect = self.listing.semantics && declared_traits;
         let mut inspection = signature_regions::SignatureInspection::default();
         let mut applications = formation::NominalApplications::default();
         let mut trait_assumptions = super::traits::Assumptions::default();
@@ -773,7 +773,7 @@ impl Checker<'_> {
             let associated_owner = def.kind == Kind::SelfType
                 && matches!(item.kind, ItemKind::Impl { .. })
                 && (drop_impls.owns(def.scope) || associated.owns(def.scope))
-                || def.kind == Kind::Trait && (self.for_lowir || self.inspect_semantics);
+                || def.kind == Kind::Trait && (self.for_lowir || self.listing.semantics);
             let generic_impl = associated_owner && matches!(item.kind, ItemKind::Impl { .. });
             if !associated_owner
                 && !matches!(
@@ -852,7 +852,7 @@ impl Checker<'_> {
                         self.children(site, generic.bounds)
                             .chain(where_bounds.get(&parameter).into_iter().flatten().copied())
                     };
-                    let default = (self.for_lowir && self.graph.has_trait_objects)
+                    let default = (self.for_lowir && self.graph.syntax_features.trait_objects)
                         .then(|| self.object_parameter_default(&parameters, bounds()))
                         .flatten();
                     let (relaxed, flags) = self.parameter_capabilities(bounds(), true)?;
@@ -1015,7 +1015,7 @@ impl Checker<'_> {
             .parameter_origins
             .insert(parameter.def, (parameter.owner, ordinal));
         self.typed.definitions[parameter.def.index()] = Some(ty);
-        if self.type_table && matches!(self.syntax(parameter.site), Syntax::Generic(_)) {
+        if self.listing.types && matches!(self.syntax(parameter.site), Syntax::Generic(_)) {
             self.record(parameter.site, ty, Some(parameter.def));
         }
         Ok(())
@@ -1141,8 +1141,8 @@ impl Checker<'_> {
             let param = self.generics.parameters[index];
             if matches!(param.kind, GenericKind::Const) {
                 self.const_parameter_type(param.def)?;
-                if self.inspect_semantics
-                    || self.type_table && self.graph.requests_feature("repr_simd")
+                if self.listing.semantics
+                    || self.listing.types && self.graph.requests_feature("repr_simd")
                 {
                     let ordinal = u32::try_from(index - self.generics.range(owner).start)?;
                     self.typed
@@ -1187,7 +1187,7 @@ impl Checker<'_> {
     }
 
     pub(in crate::names::types) fn validate_closed_capabilities(&self) -> Result<()> {
-        if !self.inspect_semantics && self.typed.associated.owners.is_empty() {
+        if !self.listing.semantics && self.typed.associated.owners.is_empty() {
             return Ok(());
         }
         let contracts = &self.typed.contracts;
@@ -1336,10 +1336,10 @@ impl Annotation<'_, '_> {
             ConstArgument::Infer(self.terms.const_variable())
         } else {
             let ty = self.checker.const_parameter_type(parameter)?;
-            let value = self
-                .checker
-                .const_argument(site, ty, self.reject_const_captures)?;
-            if self.checker.type_table
+            let value =
+                self.checker
+                    .const_argument(site, ty, self.elision.reject_const_captures)?;
+            if self.checker.listing.types
                 && self.checker.graph.requests_feature("repr_simd")
                 && matches!(self.checker.syntax(site), Syntax::Literal(_))
                 && let ConstArgument::Scalar { bits, .. } = value
@@ -1666,8 +1666,8 @@ impl Annotation<'_, '_> {
         element: Term,
     ) -> Result<Shape<Term>> {
         let usize_ty = Primitive::Integer(IntType::Usize).ty();
-        if !self.checker.for_regions
-            || self.checker.type_table && matches!(self.checker.syntax(site), Syntax::Literal(_))
+        if !self.checker.flow.regions
+            || self.checker.listing.types && matches!(self.checker.syntax(site), Syntax::Literal(_))
         {
             let length = self.checker.array_length(site)?;
             return Ok(Shape::Array(element, length_words(length)));
@@ -1676,7 +1676,7 @@ impl Annotation<'_, '_> {
             site,
             source,
             usize_ty,
-            self.reject_const_captures,
+            self.elision.reject_const_captures,
         )?;
         Ok(match length {
             ConstArgument::Parameter(def) => Shape::DependentArray(element, def),
@@ -1829,13 +1829,13 @@ impl Checker<'_> {
             let ItemKind::TypeAlias(_, Some(value)) = item.kind else {
                 return Err(self.error(site, "type alias requires a definition"));
             };
-            if !self.for_regions && self.children(site, item.generics).len() != 0 {
+            if !self.flow.regions && self.children(site, item.generics).len() != 0 {
                 return Err(self.error(
                     site,
                     "generic type aliases are outside the type inspection profile",
                 ));
             }
-            if self.for_regions
+            if self.flow.regions
                 && self.family(alias).is_none()
                 && (self.parameterized(alias) || self.children(site, item.where_clause).len() != 0)
             {
@@ -1894,7 +1894,7 @@ impl Annotation<'_, '_> {
             unreachable!();
         };
         if !relaxed
-            && (self.checker.inspect_semantics
+            && (self.checker.listing.semantics
                 || !self.checker.typed.traits.schemas.is_empty()
                 || !matches!(types.get(ty), Shape::Parameter(..))
                 || !satisfied)

@@ -75,20 +75,35 @@ impl RangeForm {
 }
 
 #[derive(Clone, Default)]
+pub(crate) struct SourceInspection {
+    pub(crate) types: bool,
+    pub(crate) headers: bool,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct SourceBodies {
+    pub(crate) portable: bool,
+    pub(crate) generated: bool,
+    pub(crate) provided_methods: bool,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct SourceLayout {
+    pub(crate) pointer_abi: bool,
+    pub(crate) compact: bool,
+}
+
+#[derive(Clone, Default)]
 pub(crate) struct SourceOptions {
     pub(crate) sysroot: Sysroot,
     pub(crate) identity: Option<Box<CrateIdentity>>,
-    pub(crate) inspect_types: bool,
-    pub(crate) inspect_headers: bool,
+    pub(crate) inspection: SourceInspection,
     pub(crate) cap_lints: bool,
     pub(crate) lint_levels: Box<[(Box<str>, crate::syntax::configuration::Level)]>,
     pub(crate) overflow_checks: bool,
     pub(crate) unwind: bool,
-    pub(crate) portable_bodies: bool,
-    pub(crate) generated_bodies: bool,
-    pub(crate) source_pointer_abi: bool,
-    pub(crate) provided_method_bodies: bool,
-    pub(crate) compact_layout: bool,
+    pub(crate) bodies: SourceBodies,
+    pub(crate) layout: SourceLayout,
     pub(crate) contract_limits: SourceContractLimits,
 }
 
@@ -950,7 +965,7 @@ impl Graph {
     }
 
     pub(super) fn compact_layout(&self) -> bool {
-        self.source_options.compact_layout
+        self.source_options.layout.compact
     }
 
     pub(super) fn bootstrap_library(&self) -> bool {
@@ -1127,8 +1142,8 @@ impl Graph {
                 let arity = inherited + self.source_role_generics(site).count();
                 count != arity
                     && !(role == Role::OwnedBox
-                        && (self.source_options.inspect_headers
-                            || self.source_options.inspect_types)
+                        && (self.source_options.inspection.headers
+                            || self.source_options.inspection.types)
                         && arity == 1)
             }) {
                 return Err(self.error(

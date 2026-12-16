@@ -1790,7 +1790,7 @@ impl TraitProof {
         self.equalities.clear();
         self.next_witness = Some(witness);
         self.start_quantified_witnesses(depth);
-        self.witness_mode = if depth != 0 && checker.inspect_semantics {
+        self.witness_mode = if depth != 0 && checker.listing.semantics {
             WitnessMode::Fresh
         } else {
             WitnessMode::Matched

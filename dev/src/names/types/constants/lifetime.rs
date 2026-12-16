@@ -11,7 +11,7 @@ impl Evaluation<'_, '_> {
         ty: TypeId,
         value: Value,
     ) -> Result<()> {
-        if (!self.has_transient_borrows && self.checker.graph.atomic.is_none())
+        if (!self.lifetimes.has_transient_borrows && self.checker.graph.atomic.is_none())
             || matches!(value, Value::Scalar(_) | Value::Variant(_))
         {
             return Ok(());

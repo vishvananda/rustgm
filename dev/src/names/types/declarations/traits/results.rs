@@ -55,7 +55,7 @@ impl Checker<'_> {
         let Some(results) = &self.typed.traits.results else {
             return Ok(());
         };
-        if !self.inspect_generics || self.typed.contracts.quantifiers.is_none() {
+        if !self.inspect_generics || self.typed.contracts.quantifiers.get().is_none() {
             return Ok(());
         }
         let mut members: Vec<_> = results.bounded_members(&self.typed.types)
@@ -366,7 +366,7 @@ impl AssociatedResults {
         for (&owner, predicates) in &typed.associated.predicates {
             if let Some(&identity) = typed.traits.identities.get(&owner) {
                 results.index_where_contracts(
-                    (&typed.types, typed.contracts.quantifiers.as_deref()),
+                    (&typed.types, typed.contracts.quantifiers.get()),
                     identity,
                     predicates,
                     checker.erased_binder_sites.as_deref(),

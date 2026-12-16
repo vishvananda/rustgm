@@ -302,7 +302,7 @@ impl Checker<'_> {
             matches!(predicate, Predicate::ForAll(id)
                 if matches!(typed.quantified(id).predicate, Predicate::Type(..) | Predicate::Region(..)))
         };
-        if self.typed.contracts.quantifiers.is_none()
+        if self.typed.contracts.quantifiers.get().is_none()
             || !self
                 .require_family(member)?
                 .predicates
@@ -743,7 +743,7 @@ impl Checker<'_> {
             unreachable!();
         };
         let result = self.instantiate_closed_family(site, member, goal, inputs)?;
-        if self.aggregate_properties_ready {
+        if self.status.aggregate_properties_ready {
             self.check_closed_family(site, member, goal, inputs)?;
         } else {
             self.typed

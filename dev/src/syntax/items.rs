@@ -71,15 +71,41 @@ pub(crate) struct Generic {
     pub(crate) default: Option<NodeId>,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Safety {
+    #[default]
+    Implicit,
+    Safe,
+    Unsafe,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ExternQualifier {
+    pub(crate) abi: Option<NodeId>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct FunctionQualifiers {
     pub(crate) associated: bool,
     pub(crate) constant: bool,
     pub(crate) asynchronous: bool,
-    pub(crate) unsafe_: bool,
-    pub(crate) safe: bool,
-    pub(crate) external: bool,
-    pub(crate) abi: Option<NodeId>,
+    pub(crate) safety: Safety,
+    pub(crate) foreign: Option<ExternQualifier>,
+}
+
+impl FunctionQualifiers {
+    pub(crate) fn is_unsafe(&self) -> bool {
+        self.safety == Safety::Unsafe
+    }
+    pub(crate) fn is_safe(&self) -> bool {
+        self.safety == Safety::Safe
+    }
+    pub(crate) fn external(&self) -> bool {
+        self.foreign.is_some()
+    }
+    pub(crate) fn abi(&self) -> Option<NodeId> {
+        self.foreign?.abi
+    }
 }
 
 #[derive(Clone)]

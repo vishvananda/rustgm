@@ -437,7 +437,7 @@ fn source_scalar_tag(
     };
     // The portable source profile uses the minimal tag for an implicit
     // two-case enum. Both sides of the metadata boundary use its owner.
-    if portable_source && !record.explicit {
+    if portable_source && !record.discriminants.explicit {
         return Some(IntType::U8);
     }
     // A direct tag may fill the existing padding before a single scalar.
@@ -465,7 +465,7 @@ impl Checker<'_> {
             let required = if typed.types.has_parameters(nominal.ty) {
                 nominal.projected_fields
             } else {
-                self.type_table
+                self.listing.types
             };
             if !required {
                 continue;
@@ -571,7 +571,7 @@ impl Checker<'_> {
                 _ => {}
             }
         }
-        if unsized_nominal || copy_or_clone_nominal || drop_nominal || self.for_regions {
+        if unsized_nominal || copy_or_clone_nominal || drop_nominal || self.flow.regions {
             // All nonnominal canonical nodes follow their direct children.
             for index in 0..types.shapes.len() {
                 let ty = TypeId::new(index);
@@ -838,7 +838,7 @@ pub(super) fn complete_nominal_properties(
         simd::lanes(types, aggregates, graph, ty, id)?;
     }
     let ordinary = arguments == store::List::EMPTY;
-    let derives = nominal.copy || nominal.clone;
+    let derives = nominal.derives.copy || nominal.derives.clone;
     let mut sized = true;
     let (mut copy, mut clone) = (true, true);
     let mut needs_drop = aggregates.destructors.contains_key(&id);
@@ -896,19 +896,19 @@ pub(super) fn complete_nominal_properties(
                 && (ordinary || (ty == nominal.ty && !types.has_parameters(field)))
                 && !(defer_projected_derives && types.contains_projection(field))
             {
-                if nominal.copy && !types.is_copy(field) {
+                if nominal.derives.copy && !types.is_copy(field) {
                     return Err(graph.type_diagnostic(
                         nominal.source,
                         "derived Copy requires every field to implement Copy",
                     ));
                 }
-                if nominal.clone && !types.is_clone(field) {
+                if nominal.derives.clone && !types.is_clone(field) {
                     return Err(graph.type_diagnostic(
                         nominal.source,
                         "derived Clone requires every field to implement Clone",
                     ));
                 }
-                if nominal.clone && nominal.repr.packed != 0 && !types.is_copy(field) {
+                if nominal.derives.clone && nominal.repr.packed != 0 && !types.is_copy(field) {
                     return Err(graph.type_diagnostic(
                         nominal.source,
                         "derived Clone on a packed struct requires Copy fields",
@@ -936,8 +936,8 @@ pub(super) fn complete_nominal_properties(
     types.set_aggregate_properties(
         ty,
         (sized, foreign_tail),
-        nominal.copy && copy,
-        nominal.clone && clone,
+        nominal.derives.copy && copy,
+        nominal.derives.clone && clone,
         needs_drop,
     );
     Ok(())
@@ -1224,7 +1224,7 @@ impl LayoutWork {
         let layouts = &mut self.layouts;
         let mut incomplete = crate::fasthash::HashSet::default();
         let source_projections = graph.has_source_sysroot() && types.has_projection_members();
-        let deferred_frames = graph.source_options.generated_bodies && graph.source_provider();
+        let deferred_frames = graph.source_options.bodies.generated && graph.source_provider();
         for (index, &shape) in types.shapes[..count].iter().enumerate() {
             let Some(ty) = demand(TypeId::new(index), shape) else {
                 continue;
@@ -1384,10 +1384,7 @@ impl Layouts {
     }
 
     pub(super) fn tuple_offset(&self, ty: TypeId, index: u32) -> u64 {
-        let layout = self
-            .get(ty)
-            .or_else(|| self.unsized_prefixes.get(&ty).copied())
-            .unwrap();
+        let layout = self.get(ty).unwrap_or_else(|| self.unsized_prefixes[&ty]);
         self.tuple_offsets[(layout.tuple_start + index) as usize]
     }
 

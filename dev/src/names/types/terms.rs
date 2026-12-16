@@ -1,4 +1,5 @@
 use crate::fasthash::HashSet;
+use crate::on_demand::OnDemand;
 
 use crate::literal::number::{FloatType, IntType};
 
@@ -274,9 +275,9 @@ pub(super) struct Terms {
     compared: HashSet<Pair>,
     budget: usize,
     pub(super) never_fallback: TypeId,
-    journal: Option<Box<Journal>>,
+    journal: OnDemand<Journal>,
     observers: Option<Box<watch::Observers>>,
-    objects: Option<Box<objects::ObjectTable>>,
+    objects: OnDemand<objects::ObjectTable>,
 }
 
 impl Default for Terms {
@@ -300,9 +301,9 @@ impl Default for Terms {
             compared: HashSet::default(),
             budget: 8_000_000,
             never_fallback: NEVER,
-            journal: None,
+            journal: OnDemand::default(),
             observers: None,
-            objects: None,
+            objects: OnDemand::default(),
         }
     }
 }
@@ -314,7 +315,7 @@ impl Terms {
         self.pending.clear();
         self.lists.clear();
         self.arguments.clear();
-        if let Some(objects) = &mut self.objects {
+        if let Some(objects) = self.objects.get_mut() {
             objects.clear();
         }
         self.consts.clear();

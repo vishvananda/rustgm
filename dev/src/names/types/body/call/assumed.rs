@@ -434,7 +434,7 @@ impl Body<'_, '_> {
 
             if self.checker.for_lowir
                 && self.checker.graph.has_source_sysroot()
-                && (self.const_function
+                && (self.execution.const_function
                     || self.const_query
                     || self.inline_parent.is_some()
                     || self.initializer.is_some())
@@ -463,7 +463,7 @@ impl Body<'_, '_> {
         } else {
             types.intern(selected.signature)
         };
-        if borrow && (self.checker.for_loans || inspect) {
+        if borrow && (self.checker.flow.loans || inspect) {
             adjustment.borrow = Some(self.borrow_call_operand(
                 site,
                 subject.into(),

@@ -270,7 +270,7 @@ impl Checker<'_> {
         facts: &mut [(Site, Term)],
     ) -> Result<Option<TypeId>> {
         if !self.inspect_generics
-            || self.typed.contracts.quantifiers.is_none()
+            || self.typed.contracts.quantifiers.get().is_none()
             || self
                 .typed
                 .types

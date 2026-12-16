@@ -188,7 +188,7 @@ impl Control {
     }
 
     pub(super) fn bind(&mut self, def: DefId, value: Value) {
-        let id = self.slots.len() as u32;
+        let id = crate::arena_index::offset(self.slots.len());
         self.slots.push(value);
         self.roots.push(None);
         self.bindings.push((def, self.locals.insert(def, id)));
@@ -198,8 +198,9 @@ impl Control {
         if let Some(moves) = self.pattern_moves.get_mut() {
             moves.truncate(moves.partition_point(|&(binding, ..)| binding <= mark));
         }
-        while self.bindings.len() > mark {
-            let (def, previous) = self.bindings.pop().unwrap();
+        while self.bindings.len() > mark
+            && let Some((def, previous)) = self.bindings.pop()
+        {
             self.slots.pop();
             self.roots.pop();
             if let Some(previous) = previous {
@@ -266,7 +267,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn const_call(&self, source: Site, mut callee: Site) -> Option<Call> {
-        if !self.checker.for_const_calls {
+        if !self.checker.constants.calls {
             return None;
         }
         let method = self.checker.typed.associated.calls.get(&source).copied();
@@ -1171,10 +1172,7 @@ impl Evaluation<'_, '_> {
     fn commit_const_pattern_moves(&mut self, mark: usize) -> Result<()> {
         while let Some((_, source, place)) = self.control.as_mut().and_then(|control| {
             let moves = control.pattern_moves.get_mut()?;
-            moves
-                .last()
-                .is_some_and(|&(binding, ..)| binding > mark)
-                .then(|| moves.pop().unwrap())
+            moves.pop_if(|(binding, ..)| *binding > mark)
         }) {
             self.move_const_place(source, place)?;
         }

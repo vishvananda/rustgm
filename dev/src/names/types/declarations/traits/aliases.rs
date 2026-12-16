@@ -26,7 +26,7 @@ impl Checker<'_> {
         self_def: DefId,
     ) -> Result<()> {
         let source = self.graph.def(definition).source_site()?;
-        if !self.trait_alias
+        if !self.features.traits.trait_alias
             && !self
                 .graph
                 .expansion

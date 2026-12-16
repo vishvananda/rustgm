@@ -8,6 +8,12 @@ use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, split_address};
 use super::{BlockId, Budget, Check, Context, PathId, Place, Places, ProjectionKind, Root};
 
+#[derive(Default)]
+struct GuardEntry {
+    indirect_target: bool,
+    resolved: bool,
+}
+
 // The ownership walk identifies accesses between a guard's start and use.
 // Resolve its protected places at entry and each write at its own CFG point.
 #[derive(Default)]
@@ -22,8 +28,7 @@ pub(in crate::names::types::ir) struct BorrowedGuards {
     prefix_paths: Vec<PathId>,
     suffix: Vec<Step>,
     entry: Option<(BlockId, u32)>,
-    indirect_target: bool,
-    resolved_entry: bool,
+    entry_state: GuardEntry,
     projected: bool,
     indexed: bool,
     budget: Option<Budget>,
@@ -87,13 +92,13 @@ impl BorrowedGuards {
             self.entry = Some(entry);
             self.raw.clear();
             self.resolved.clear();
-            self.indirect_target = false;
-            self.resolved_entry = false;
+            self.entry_state.indirect_target = false;
+            self.entry_state.resolved = false;
             for (protected, metadata) in [(tests, true), (bindings, false)] {
                 for &target in protected {
                     budget.charge(1)?;
                     let target = self.places.intern(target);
-                    self.indirect_target |= self.places[target].dereference
+                    self.entry_state.indirect_target |= self.places[target].dereference
                         || self.places.has_guard_origins(cx, target);
                     self.raw.push((self.places[target].root, target, metadata));
                 }
@@ -107,7 +112,7 @@ impl BorrowedGuards {
         }
         let through_reference =
             self.places[path].dereference || self.places.has_guard_origins(cx, path);
-        if !through_reference && !self.indirect_target {
+        if !through_reference && !self.entry_state.indirect_target {
             return Ok(false);
         }
         if !self.indexed {
@@ -118,9 +123,9 @@ impl BorrowedGuards {
         if !self.points.reached[entry.0.index()] || !self.points.reached[at.0.index()] {
             return Ok(false);
         }
-        if !self.resolved_entry {
+        if !self.entry_state.resolved {
             self.resolve_protected(cx, guard_location(cx, &self.points, entry), budget)?;
-            self.resolved_entry = true;
+            self.entry_state.resolved = true;
         }
         if !through_reference {
             return overlaps_guard(&self.places, path, &self.resolved, false, budget);

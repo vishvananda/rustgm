@@ -70,7 +70,7 @@ impl TypedCrate {
         def: DefId,
         exports: &mut GeneratedBlockExports,
     ) -> FactResult<()> {
-        if !graph.source_options.generated_bodies || self.async_closures.is_none() {
+        if !graph.source_options.bodies.generated || self.async_closures.is_none() {
             return Ok(());
         }
         let closure = ClosureId::from_symbol(def, self.closure_count)
@@ -187,7 +187,7 @@ impl TypedCrate {
                     continue;
                 };
                 if Some(callee) == helper
-                    || !graph.source_options.generated_bodies
+                    || !graph.source_options.bodies.generated
                         && self.async_function(callee).is_some()
                 {
                     pending.push(body.def);
@@ -234,7 +234,7 @@ impl TypedCrate {
         graph: &Graph,
     ) -> FactResult<GeneratedBlockExports> {
         let mut exports = GeneratedBlockExports::default();
-        if !graph.source_options.generated_bodies {
+        if !graph.source_options.bodies.generated {
             return Ok(exports);
         }
         let owners: HashMap<_, _> = self

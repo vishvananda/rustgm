@@ -278,8 +278,10 @@ impl Resolver {
             | Syntax::PreciseCapture(list)) => {
                 self.external.demand.assignment |=
                     matches!(kind, Syntax::Type(TypeFlavor::Ref | TypeFlavor::RefMut, _));
-                self.graph.has_impl_traits |= matches!(kind, Syntax::TraitType(true, _));
-                self.graph.has_trait_objects |= matches!(kind, Syntax::TraitType(false, _));
+                self.graph.syntax_features.impl_traits |=
+                    matches!(kind, Syntax::TraitType(true, _));
+                self.graph.syntax_features.trait_objects |=
+                    matches!(kind, Syntax::TraitType(false, _));
                 self.nodes(file, list, scope, Type);
             }
             Syntax::Tuple(list) | Syntax::Array(list) => self.nodes(file, list, scope, Value),

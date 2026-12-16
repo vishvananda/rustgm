@@ -12,7 +12,7 @@ impl Body<'_, '_> {
         method: Site,
         nominal_type: TypeId,
     ) -> Result<Option<(Term, Vec<Region>)>> {
-        if !self.checker.inspect_semantics || self.direct_callee != Some(site) {
+        if !self.checker.listing.semantics || self.direct_callee != Some(site) {
             return Ok(None);
         }
         let types = &self.checker.typed.types;

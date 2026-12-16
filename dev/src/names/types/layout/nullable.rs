@@ -207,12 +207,15 @@ impl Layouts {
             || repr.integer.is_some()
             || repr.align != 0
             || repr.packed != 0
-            || nominal.explicit
+            || nominal.discriminants.explicit
         {
             return None;
         }
         let [first, second] = aggregates.variants(index) else {
-            return if graph.compact_layout() && !nominal.fieldless && nominal.variants.len() > 2 {
+            return if graph.compact_layout()
+                && !nominal.variants_info.fieldless
+                && nominal.variants.len() > 2
+            {
                 self.multi_niche(types, aggregates, graph, ty, nominal)
             } else {
                 None
@@ -461,7 +464,7 @@ impl Layouts {
         if !nominal.is_enum
             || repr.c
             || repr.transparent
-            || repr.integer.is_some() && !nominal.fieldless
+            || repr.integer.is_some() && !nominal.variants_info.fieldless
         {
             return None;
         }
@@ -480,7 +483,7 @@ impl Layouts {
             |bits| (bits & mask) ^ sign,
         )?;
         let niche = Niche::scalar(Primitive::Integer(tag).ty(), start ^ sign, end ^ sign);
-        if nominal.explicit {
+        if nominal.discriminants.explicit {
             self.carriers.insert(ty, niche);
         }
         Some(niche)

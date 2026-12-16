@@ -350,14 +350,14 @@ impl Invocation {
             .as_deref()
             .ok_or(Failure::Usage("expected source core name"))?;
         let mut options = self.source_options.clone();
-        options.portable_bodies = true;
+        options.bodies.portable = true;
         // The source sysroot uses the pointer ABI for transparent carriers,
         // including erased calls that pass a NonNull in place of a reference.
         // Publish that choice with core so guests use the same calling convention.
-        options.source_pointer_abi = true;
+        options.layout.pointer_abi = true;
         // All participants in this graph are compiled together, including
         // core. Keep the standalone LowIR provider ABI unchanged.
-        options.compact_layout = true;
+        options.layout.compact = true;
         let mut allocator = names::AllocatorSelection::default();
         let mut links = names::NativeLinks::default();
         let collect_links = self.metadata.native_links.is_some();

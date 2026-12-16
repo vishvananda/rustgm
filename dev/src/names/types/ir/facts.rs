@@ -136,7 +136,10 @@ impl Facts {
     }
 
     pub(super) fn operation(&self, typed: &TypedCrate, node: NodeId) -> Operation<TypeId> {
-        self.operation_at(typed, node).unwrap()
+        let Some(NodeFact::Operation(index)) = self.get(node).fact else {
+            unreachable!("expected a checked operator at {node:?}");
+        };
+        typed.operations[index as usize].1
     }
 
     pub(super) fn predicate_edges(&self, typed: &TypedCrate, node: NodeId) -> bool {

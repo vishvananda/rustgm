@@ -68,7 +68,7 @@ impl Checker<'_> {
         source: Site,
         item: &Item,
     ) -> Result<()> {
-        if self.for_regions && !self.typed.contracts.nominals.contains_key(&def) {
+        if self.flow.regions && !self.typed.contracts.nominals.contains_key(&def) {
             let arity = self.typed.contracts.arities.get(&def).copied();
             if arity.is_some()
                 || self.parameterized(def)
@@ -296,7 +296,7 @@ impl Checker<'_> {
             let mut fields = self.typed.aggregates.variants[variant as usize]
                 .fields
                 .clone();
-            while let Some(field) = if self.inspect_semantics {
+            while let Some(field) = if self.listing.semantics {
                 fields.next_back()
             } else {
                 fields.next()
@@ -409,7 +409,9 @@ impl Checker<'_> {
             .or(self.typed.definitions[def.index()]);
         if let Some(ty) = ty
             && let Shape::Aggregate(_, index, ..) = self.typed.types.get(ty)
-            && !self.typed.aggregates.nominals[index as usize].fieldless
+            && !self.typed.aggregates.nominals[index as usize]
+                .variants_info
+                .fieldless
         {
             self.require_nominal_fields(index, site)?;
             if let Some((_, variant)) = constructor {

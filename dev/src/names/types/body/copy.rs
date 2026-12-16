@@ -5,7 +5,10 @@ use declarations::traits::{Application, Goal, Outcome, UNSATISFIED};
 impl Body<'_, '_> {
     pub(super) fn retain_body_const_drops(&mut self) -> Result<()> {
         let typed = &self.checker.typed;
-        if !self.const_function || self.const_query || typed.aggregates.destructors.is_empty() {
+        if !self.execution.const_function
+            || self.const_query
+            || typed.aggregates.destructors.is_empty()
+        {
             return Ok(());
         }
         let Some(definition) = self

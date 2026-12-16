@@ -56,16 +56,22 @@ impl AggregateDeclarations {
                 ..Repr::default()
             },
             is_enum: true,
-            open_enum: false,
+            variants_info: super::VariantProperties {
+                open_enum: false,
+                integer_cast: true,
+                fieldless: true,
+            },
             is_union: false,
-            integer_cast: true,
-            fieldless: true,
             projected_fields: false,
-            copy: true,
-            clone: true,
-            equality: equality::PARTIAL_EQ | equality::EQ,
-            explicit: true,
-            discr_start: discriminants,
+            derives: super::Derives {
+                copy: true,
+                clone: true,
+                equality: equality::PARTIAL_EQ | equality::EQ,
+            },
+            discriminants: super::Discriminants {
+                explicit: true,
+                discr_start: discriminants,
+            },
             constructor: None,
         });
         typed

@@ -52,7 +52,7 @@ impl Body<'_, '_> {
             && matches!(self.checker.typed.types.get(ty), Shape::Projection(..))
         {
             let selected = self.normalize_required_type(site, ty)?;
-            if self.checker.for_bodies
+            if self.checker.requests.bodies
                 && matches!(self.checker.typed.types.get(selected), Shape::Primitive(_))
             {
                 // Ownership and lowering consume the same scalar that the

@@ -129,7 +129,7 @@ impl BodyCrate {
                     self.data
                         .as_ref()
                         .ok_or(Missing("static object data"))?
-                        .named(def)
+                        .named(def)?
                         .value
                         .ty
                 }

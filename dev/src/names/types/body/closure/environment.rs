@@ -140,17 +140,29 @@ impl AccessRoute {
     const PATTERN_SUBJECT: Self = Self(u32::MAX);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::names::types) enum CaptureAccess {
+    Ordinary,
+    Unique,
+    Transfer,
+}
+
 pub(in crate::names::types) struct Field<T = TypeId> {
     pub(in crate::names::types) root: DefId,
     pub(in crate::names::types) root_ty: T,
     path: std::ops::Range<u32>,
     pub(in crate::names::types) storage: T,
     pub(in crate::names::types) owned: bool,
-    pub(in crate::names::types) unique: bool,
+    access: CaptureAccess,
     pub(in crate::names::types) dereferenced: bool,
-    transferred: bool,
     proof_ty: T,
     proof_region: Option<Region>,
+}
+
+impl<T> Field<T> {
+    pub(in crate::names::types) fn unique(&self) -> bool {
+        self.access == CaptureAccess::Unique
+    }
 }
 
 struct PendingEnvironment {
@@ -180,9 +192,8 @@ impl<T> Field<T> {
             path: self.path,
             storage: ty(self.storage)?,
             owned: self.owned,
-            unique: self.unique,
+            access: self.access,
             dereferenced: self.dereferenced,
-            transferred: self.transferred,
             proof_ty: ty(self.proof_ty)?,
             proof_region: self.proof_region,
         })
@@ -700,7 +711,7 @@ impl Body<'_, '_> {
             if supplied.is_some() {
                 continue;
             }
-            let ty = if self.checker.for_regions {
+            let ty = if self.checker.flow.regions {
                 self.nominal_field(base, owner, field)?
             } else {
                 self.checker.typed.aggregates.fields[field as usize]
@@ -1809,9 +1820,14 @@ impl Body<'_, '_> {
                 path,
                 storage,
                 owned,
-                unique: !owned && mutable && access == Access::Unique,
+                access: if access == Access::Transfer {
+                    CaptureAccess::Transfer
+                } else if !owned && mutable && access == Access::Unique {
+                    CaptureAccess::Unique
+                } else {
+                    CaptureAccess::Ordinary
+                },
                 dereferenced: selected.dereferenced,
-                transferred: access == Access::Transfer,
                 proof_ty: ty,
                 proof_region: shared_region,
             });
@@ -1914,9 +1930,8 @@ impl Body<'_, '_> {
                 path,
                 storage,
                 owned: true,
-                unique: false,
+                access: CaptureAccess::Ordinary,
                 dereferenced: selected.dereferenced,
-                transferred: false,
                 proof_ty: storage,
                 proof_region: None,
             };
@@ -1931,7 +1946,7 @@ impl Body<'_, '_> {
             slots[index as usize] = Some(slot);
             fields.push(field);
         }
-        if self.checker.for_bodies && !self.checker.type_table {
+        if self.checker.requests.bodies && !self.checker.listing.types {
             let environment = self.route_capture_environment(
                 source,
                 uses,
@@ -2421,9 +2436,9 @@ impl Body<'_, '_> {
             } else {
                 Access::Consume
             }
-        } else if field.transferred {
+        } else if field.access == CaptureAccess::Transfer {
             Access::Transfer
-        } else if field.unique {
+        } else if field.unique() {
             Access::Unique
         } else if matches!(
             self.shape(field.storage).1,

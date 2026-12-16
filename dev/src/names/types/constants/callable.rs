@@ -461,7 +461,7 @@ impl Evaluation<'_, '_> {
         };
         if env == store::UNIT {
             self.values.push(
-                if !self.checker.inspect_constants && !typed.templates.contains_key(&id.symbol()) {
+                if !self.checker.constants.inspect && !typed.templates.contains_key(&id.symbol()) {
                     Value::Function(id.symbol())
                 } else {
                     Value::SpecializedFunction(ty)
@@ -518,7 +518,7 @@ impl Evaluation<'_, '_> {
                 .instance
                 .map_or(root_ty, |instance| instance.ty(root_ty));
             let ty = self.specialize_call_type(site, ty)?;
-            (self.local_place(slot, ty), full_path)
+            (self.local_place(slot, ty)?, full_path)
         };
         for step in full_path - suffix..full_path {
             let env = self

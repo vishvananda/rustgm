@@ -26,8 +26,8 @@ impl Session<'_> {
                 return Err(error("assembly may_unwind requires asm_unwind"));
             }
             if self.graph.source_provider()
-                && self.graph.source_options.portable_bodies
-                && !self.graph.source_options.source_pointer_abi
+                && self.graph.source_options.bodies.portable
+                && !self.graph.source_options.layout.pointer_abi
             {
                 return Err(error("unwinding assembly is outside this source profile"));
             }

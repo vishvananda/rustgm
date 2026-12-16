@@ -57,7 +57,7 @@ impl TypedCrate {
         order: &DefinitionOrder,
     ) -> io::Result<Counts> {
         let mut counts = Counts::default();
-        if let Some(arena) = &self.contracts.quantifiers {
+        if let Some(arena) = self.contracts.quantifiers.get() {
             for (id, clause) in arena.clauses.iter().enumerate() {
                 write!(out, "quantifier {id} regions={} ", clause.regions)?;
                 self.write_generic_clause(out, order, clause.predicate)?;
@@ -392,7 +392,7 @@ impl TypedCrate {
                 out,
                 counts,
                 (proof, block),
-                group.first,
+                group.first.get(),
                 0..group.universals,
             )?;
             if start.requirements != end.requirements {

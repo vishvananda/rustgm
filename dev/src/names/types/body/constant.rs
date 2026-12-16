@@ -92,7 +92,7 @@ impl Body<'_, '_> {
                 },
             );
         let outer = self.inline_parent.replace(site);
-        let dependency = (self.retain_dependencies && !self.checker.inspect_constants).then(|| {
+        let dependency = (self.retain_dependencies && !self.checker.constants.inspect).then(|| {
             let links = &mut self.checker.typed.links;
             let start = links.len();
             links.push((site, NodeLink::InlineConstant(0)));
@@ -961,12 +961,12 @@ impl Body<'_, '_> {
         if self.const_query
             && self.checker.for_lowir
             && self.initializer.is_none()
-            && !self.const_argument_needs_substitution
+            && !self.const_argument.needs_substitution
         {
             let typed = &self.checker.typed;
             // A selected callable result can require substitution even
             // when its final function pointer contains no regions.
-            self.const_argument_needs_substitution = application.has_regions(&typed.types)
+            self.const_argument.needs_substitution = application.has_regions(&typed.types)
                 || matches!(typed.types.get(ty), Shape::Function { .. })
                     && owner.is_some_and(|implementation| implementation.arguments != List::EMPTY)
                     && typed.definitions[declaration.index()]
@@ -1319,7 +1319,7 @@ impl Body<'_, '_> {
         }
         let storage = match self.checker.typed.types.get(template) {
             Shape::Aggregate(_, index, ..)
-                if !self.checker.aggregate_properties_ready
+                if !self.checker.status.aggregate_properties_ready
                     && !matches!(self.const_value_demand, Some(ValueDemand::Discarded { operand, .. }) if operand == site) =>
             {
                 Some(index)
@@ -1341,7 +1341,8 @@ impl Body<'_, '_> {
 
     fn inspects_closed_constant(&self) -> bool {
         self.checker.inspect_traits
-            && ((self.const_query && self.initializer.is_none()) || self.in_discriminant)
+            && ((self.const_query && self.initializer.is_none())
+                || self.const_argument.in_discriminant)
     }
 
     fn inherent_constant_value(
@@ -1425,7 +1426,7 @@ impl Body<'_, '_> {
             return Ok(());
         }
         if self.const_query
-            && !self.checker.aggregate_properties_ready
+            && !self.checker.status.aggregate_properties_ready
             && !matches!(
                 self.checker.typed.types.get(ty),
                 Shape::Primitive(_) | Shape::Never | Shape::Parameter(..)
@@ -1973,7 +1974,7 @@ impl Body<'_, '_> {
                 .has_regions(&self.checker.typed.types);
         let constants = self.checker.typed.traits.constants_mut()?;
         let first = constants.record_use(site, use_, dispatch, evaluation);
-        if self.checker.inspect_constants
+        if self.checker.constants.inspect
             && first
             && !associated_initializer
             && matches!(context, ConstantContext::Expression { .. })
@@ -2000,7 +2001,7 @@ impl Body<'_, '_> {
         }
         let def = dispatch.map_or(use_.declaration, |dispatch| dispatch.selected.declaration);
         self.checker.references.insert(site, def);
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             self.checker.typed.links.push((
                 site,
                 if context.reachable() && self.retain_dependencies && self.initializer.is_none() {

@@ -375,7 +375,7 @@ impl Body<'_, '_> {
             self.scratch.template_types.push(object);
         }
         let types = crate_data.types.lists.intern(&[concrete, object]);
-        crate_data.has_object_conversions = true;
+        crate_data.body_features.object_conversions = true;
         crate_data
             .links
             .push((source, NodeLink::ObjectConversion(types)));

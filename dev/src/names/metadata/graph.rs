@@ -683,11 +683,11 @@ impl Exports {
         let mut table = Self {
             definitions: Vec::new(),
             ordinals: HashMap::default(),
-            proofs: (graph.source_options.portable_bodies
-                && !graph.source_options.generated_bodies)
+            proofs: (graph.source_options.bodies.portable
+                && !graph.source_options.bodies.generated)
                 .then(super::proofs::Proofs::default),
-            spellings: (graph.source_options.portable_bodies
-                && !graph.source_options.generated_bodies)
+            spellings: (graph.source_options.bodies.portable
+                && !graph.source_options.bodies.generated)
                 .then(Spellings::default),
             bindings: Vec::new(),
             privacy: super::SourcePrivacy::default(),

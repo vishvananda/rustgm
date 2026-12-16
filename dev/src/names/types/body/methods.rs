@@ -533,7 +533,7 @@ impl Body<'_, '_> {
             }
             return Err(self.checker.error(site, message));
         };
-        let implicit = (self.checker.inspect_semantics && actual.is_none() && !annotation)
+        let implicit = (self.checker.listing.semantics && actual.is_none() && !annotation)
             .then(|| self.impl_with_unused_lifetimes(method))
             .flatten();
         let actual = if let Some(target) = implicit {
@@ -562,7 +562,7 @@ impl Body<'_, '_> {
         };
         self.checker.references.insert(site, method);
         self.record_path_binding(site, method);
-        if self.checker.inspect_semantics {
+        if self.checker.listing.semantics {
             self.checker.typed.associated.paths.push((
                 site,
                 method,
@@ -730,7 +730,7 @@ impl Body<'_, '_> {
                 .graph
                 .policy_flag(method, crate::names::api_policy::DEFAULT)
             && !self.checker.closed_trait(goal);
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             || self.has_trait_opaque_result(declaration)
             || method == declaration && goal.lifetimes != List::EMPTY
             || deferred_specialization
@@ -924,7 +924,7 @@ impl Body<'_, '_> {
             return Ok(None);
         };
         let value = self.lexical_item(site, chosen, Some(prefix), None, None)?;
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && matches!(self.checker.syntax(prefix), Syntax::Applied(..))
         {
             // A written nominal application can fix the method item's Self
@@ -1320,7 +1320,7 @@ impl Body<'_, '_> {
                             Region::Bound { depth: 0, index }, _) if index < arity))
             })
         });
-        let inspect_receiver = self.checker.inspect_semantics
+        let inspect_receiver = self.checker.listing.semantics
             && by_value
             && arity != 0
             && !capture.is_empty()
@@ -1626,7 +1626,7 @@ impl Body<'_, '_> {
         context: (Option<Term>, bool),
     ) -> Result<Value> {
         let previous = self.direct_receiver.take();
-        self.direct_receiver = self.checker.inspect_semantics.then(|| ReceiverContext {
+        self.direct_receiver = self.checker.listing.semantics.then(|| ReceiverContext {
             source: self.transparent(receiver_site),
             constructor: None,
             method: name,
@@ -1767,7 +1767,7 @@ impl Body<'_, '_> {
         } else {
             self.publish_call_argument_borrows(borrows)?;
         }
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && receiver.dereferences != 0
             && !receiver.borrows_reference_self()
         {
@@ -1813,7 +1813,7 @@ impl Body<'_, '_> {
                 (deref_steps, receiver.dereferences),
             )?;
         }
-        if self.checker.inspect_semantics && receiver.unsize && receiver.borrow_term.is_some() {
+        if self.checker.listing.semantics && receiver.unsize && receiver.borrow_term.is_some() {
             // Keep the wide Self and its witness ahead of the final array
             // lookup shape. The ordinary call keeps the actual borrow.
             self.prove_ready_dispatch(site)?;
@@ -1869,7 +1869,7 @@ impl Body<'_, '_> {
                     *subject = self.borrow_reference_self(site, receiver, *subject, mutable);
                     *autoref = None;
                 }
-                let result_hint = hint.filter(|_| self.checker.inspect_semantics);
+                let result_hint = hint.filter(|_| self.checker.listing.semantics);
                 let mut value = self.lexical_item(
                     site,
                     selection,
@@ -1882,7 +1882,7 @@ impl Body<'_, '_> {
                 value
             }
             MethodSelection::Bound(choice) => {
-                if self.checker.inspect_semantics
+                if self.checker.listing.semantics
                     && receiver.dereferences != 0
                     && receiver.borrow.is_some()
                 {
@@ -2104,7 +2104,7 @@ impl Body<'_, '_> {
                     site,
                     actual,
                     name,
-                    (self.checker.inspect_semantics, constructor),
+                    (self.checker.listing.semantics, constructor),
                     inherent_mismatch,
                 );
             }
@@ -2400,11 +2400,11 @@ impl Body<'_, '_> {
                             declaration, subject, ..
                         }) if subject == referents[dereferences]
                             && self.method_receiver_shape(declaration).is_some_and(|(_, depth)| depth == 0))
-                        || self.checker.inspect_semantics
+                        || self.checker.listing.semantics
                             && matches!(selected, MethodSelection::Bound(_))
                         || matches!(target_shape, Some(Shape::Object(..)))
                         || matches!(selected, MethodSelection::BuiltinInherent(..))
-                        || self.checker.type_table
+                        || self.checker.listing.types
                             && matches!(selected, MethodSelection::Inherent { method, .. }
                                 if self.checker.graph.atomic_op(method).is_some())
                         || self.wide_receiver_reborrow(&selected, referents[dereferences + 1]))
@@ -2841,7 +2841,7 @@ impl Body<'_, '_> {
                 dereferences: u32::from(dereferences),
             };
             self.checker.typed.associated.calls.insert(source, facts);
-            if self.checker.inspect_semantics
+            if self.checker.listing.semantics
                 && !borrowed
                 && let Shape::Item(method, ..) = self.checker.typed.types.get(facts.callable)
                 && self.checker.inherent.methods.contains_key(&method)
@@ -2852,7 +2852,7 @@ impl Body<'_, '_> {
             {
                 self.checker.retain_receiver_field_schema(source, actual)?;
             }
-            if self.checker.inspect_semantics
+            if self.checker.listing.semantics
                 && let Some(kind) = coercion
             {
                 let actual = match facts.borrow {
@@ -2867,7 +2867,9 @@ impl Body<'_, '_> {
                     kind,
                 });
             }
-            if self.checker.for_bodies && matches!(coercion, Some(RegionCoercion::ArrayToSlice)) {
+            if self.checker.requests.bodies
+                && matches!(coercion, Some(RegionCoercion::ArrayToSlice))
+            {
                 let types = &mut self.checker.typed.types;
                 let Shape::Reference(mutable, region, _) =
                     types.get(facts.borrow.ok_or(Missing("borrow information"))?)
@@ -2926,7 +2928,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn record_path_binding(&mut self, site: Site, def: DefId) {
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             self.checker
                 .typed
                 .links

@@ -24,7 +24,9 @@ impl Builder<'_> {
         source: NodeId,
         [matched, failed, entry, resume]: [BlockId; 4],
     ) -> BuildResult<()> {
-        let choices = self.typed.patterns.nodes[root.index()].has_alternatives;
+        let choices = self.typed.patterns.nodes[root.index()]
+            .bindings
+            .has_alternatives;
         if choices {
             self.allocate_retry_choices(root);
         }
@@ -59,7 +61,7 @@ impl Builder<'_> {
         self.scratch.guard_choices.push(root);
         while let Some(root) = self.scratch.guard_choices.pop() {
             let node = self.selected(root);
-            if !node.has_alternatives {
+            if !node.bindings.has_alternatives {
                 continue;
             }
             match node.kind {

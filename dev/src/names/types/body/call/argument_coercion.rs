@@ -1,11 +1,81 @@
 use super::{
-    ArgumentBorrows, ArgumentCoercion, Body, ClosureArgument, Missing, NonZeroU32, ReborrowTarget,
-    RegionCoercion, Result, Shape, Site, Term, Value, declarations,
+    ArgumentBorrows, ArgumentCoercion, Body, Children, ClosureArgument, Missing, NonZeroU32,
+    Primitive, ReborrowTarget, RegionCoercion, Result, Shape, Site, Term, Value, declarations,
+    store,
 };
 use crate::names::types::FactResult;
 use crate::source::output_index;
 
 impl Body<'_, '_> {
+    pub(super) fn check_call_arity(
+        &self,
+        site: Site,
+        signature: Term,
+        parameters: store::List,
+        arguments: Children,
+        receiver_count: usize,
+        variadic: bool,
+    ) -> Result<(usize, usize)> {
+        let file = self.checker.graph.modules.file(site.file);
+        let children = file.arena.children(arguments);
+        let actual = if file.configuration.has_inactive_nodes() {
+            children
+                .filter(|&node| file.configuration.is_active(node))
+                .count()
+        } else {
+            children.len()
+        };
+        let expected =
+            self.scratch
+                .terms
+                .list_len(&self.checker.typed.types, signature, parameters);
+        if actual + receiver_count < expected || !variadic && actual + receiver_count != expected {
+            return Err(self.checker.error(site, "call argument count mismatch"));
+        }
+        Ok((actual, expected))
+    }
+
+    pub(super) fn variadic_argument(&mut self, arg: Site, reachable: bool) -> Result<Value> {
+        let value = self.expression(arg, None, reachable)?;
+        if let Some(shape) = self.shape(value.term).1 {
+            self.check_variadic_argument(arg, shape)?;
+        } else {
+            self.scratch
+                .pending_variadic_arguments
+                .push((arg, value.term));
+        }
+        Ok(value)
+    }
+
+    pub(in crate::names::types::body) fn finish_variadic_arguments(&mut self) -> Result<()> {
+        for index in 0..self.scratch.pending_variadic_arguments.len() {
+            let (site, term) = self.scratch.pending_variadic_arguments[index];
+            let ty = self.finish_term(term)?;
+            self.check_variadic_argument(site, self.checker.typed.types.get(ty))?;
+        }
+        self.scratch.pending_variadic_arguments.clear();
+        Ok(())
+    }
+
+    fn check_variadic_argument<T: Copy>(&self, arg: Site, shape: Shape<T>) -> Result<()> {
+        use crate::literal::number::{FloatType, IntType};
+        match shape {
+            Shape::Primitive(
+                Primitive::Bool
+                | Primitive::Float(FloatType::F32)
+                | Primitive::Integer(IntType::I8 | IntType::U8 | IntType::I16 | IntType::U16),
+            ) => Err(self.checker.error(
+                arg,
+                "variadic argument requires an explicit C promotion cast",
+            )),
+            Shape::Item(..) => Err(self.checker.error(
+                arg,
+                "variadic function item requires an explicit function pointer cast",
+            )),
+            _ => Ok(()),
+        }
+    }
+
     pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {
         if !self.checker.graph.has_source_sysroot() || expected.concrete().is_some() {
             return Ok(());
@@ -31,7 +101,7 @@ impl Body<'_, '_> {
         actual: Term,
     ) -> Result<()> {
         if (self.initializer.is_some()
-            || self.const_function
+            || self.execution.const_function
             || self.const_query
             || self.inline_parent.is_some())
             && self.is_open_call_type_argument(expected)

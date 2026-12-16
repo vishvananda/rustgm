@@ -1341,7 +1341,7 @@ impl Body<'_, '_> {
         {
             self.scratch.generic_items.push((site, result));
         }
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && constructor
             && callable.is_some_and(|item| item.concrete().is_some())
         {
@@ -1406,7 +1406,7 @@ impl Body<'_, '_> {
             // Scoped constructors retain their opened types before the
             // operand adds region facts. Other inspection calls can leave
             // the instance to the body's ordinary finalization.
-            if self.checker.inspect_semantics
+            if self.checker.listing.semantics
                 && constructor
                 && (self.const_query
                     || !self.checker.inspect_traits
@@ -1433,7 +1433,7 @@ impl Body<'_, '_> {
         contextual_reference: bool,
     ) -> Result<()> {
         if reference_self
-            || self.checker.inspect_semantics
+            || self.checker.listing.semantics
                 && contextual_reference
                 && self.scratch.trait_work.has_universal_aliases()
         {

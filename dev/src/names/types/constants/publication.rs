@@ -126,7 +126,7 @@ impl Arguments {
     }
 
     pub(super) fn count(&self) -> u32 {
-        self.bundles.len() as u32
+        crate::arena_index::offset(self.bundles.len())
     }
 
     pub(super) fn lifetime_count(&self) -> u32 {

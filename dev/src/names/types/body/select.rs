@@ -8,8 +8,8 @@ use crate::syntax::items::Shape as Form;
 use super::super::declarations::generics::ConstArgument;
 use super::super::declarations::traits::{Application, Goal, Outcome};
 use super::super::patterns::{
-    Binding, Capture, DeferredRange, Edges, Field, Kind, LimitValue, Member, PatternId, Selected,
-    ranks,
+    Binding, Capture, DeferredRange, Edges, Field, Kind, LimitValue, Member, PatternBindings,
+    PatternId, Selected, ranks,
 };
 use super::super::store::{List, array_length};
 use super::{
@@ -217,7 +217,7 @@ impl<'g> Body<'_, 'g> {
         planned_borrow: bool,
     ) -> FactResult<()> {
         if planned_borrow
-            || self.checker.inspect_semantics
+            || self.checker.listing.semantics
                 && actual.concrete().is_none()
                 && matches!(self.shape(actual).1, Some(Shape::Reference(true, ..)))
         {
@@ -273,7 +273,7 @@ impl<'g> Body<'_, 'g> {
         (inferred, annotation_root): (bool, Option<usize>),
         (selected, wildcard, reachable): (bool, bool, bool),
     ) -> Result<Value> {
-        if !self.checker.for_bodies {
+        if !self.checker.requests.bodies {
             return self.expect(value, ty, value, reachable);
         }
         let planned_borrow = self
@@ -343,7 +343,7 @@ impl<'g> Body<'_, 'g> {
             self.unify(fresh, ty, value)?;
             return Ok(actual);
         }
-        if self.checker.for_loans
+        if self.checker.flow.loans
             && inferred
             && !selected
             && let (open, Some(Shape::Array(_, [0, 0]))) = self.shape(actual.term)
@@ -360,9 +360,9 @@ impl<'g> Body<'_, 'g> {
         }
         if inferred
             && (selected
-                || self.checker.for_patterns
+                || self.checker.flow.patterns
                 || self.inherited_header_initializer(value)
-                || self.checker.for_loans
+                || self.checker.flow.loans
                     && match self.shape(actual.term).1 {
                         Some(Shape::Tuple(_)) => true,
                         // A call's empty result can carry its input regions.
@@ -389,7 +389,7 @@ impl<'g> Body<'_, 'g> {
                 return self.infer_local_input(value, ty, actual, fresh, false);
             }
         }
-        if self.checker.for_regions
+        if self.checker.flow.regions
             && inferred
             && !wildcard
             && let Some(fresh) = self.fresh_nominal_local(value, actual.term)?
@@ -397,7 +397,7 @@ impl<'g> Body<'_, 'g> {
             return self.infer_local_input(value, ty, actual, fresh, false);
         }
         if inferred
-            && (!wildcard || self.checker.for_regions)
+            && (!wildcard || self.checker.flow.regions)
             && let (_, Some(Shape::Reference(mutable, _, referent))) = self.shape(actual.term)
         {
             let expected =
@@ -653,7 +653,7 @@ impl<'g> Body<'_, 'g> {
             return Ok(term);
         }
         let fresh = match shape {
-            Some(Shape::Opaque(id, flags, regions, arguments)) if self.checker.for_regions => {
+            Some(Shape::Opaque(id, flags, regions, arguments)) if self.checker.flow.regions => {
                 let defer = formation == InputFormation::ScopedOpaque
                     || self.defers_opaque_local_view(regions, arguments);
                 let fresh = self
@@ -863,7 +863,7 @@ impl<'g> Body<'_, 'g> {
     ) -> FactResult<()> {
         // All arms borrow the same scrutinee storage. Any mutable binding
         // requires writable storage and rules out a readonly promotion.
-        if !self.checker.for_regions || borrow != PatternBorrow::Shared {
+        if !self.checker.flow.regions || borrow != PatternBorrow::Shared {
             return Ok(());
         }
         let typed = &mut self.checker.typed;
@@ -909,8 +909,7 @@ impl<'g> Body<'_, 'g> {
                 kind: Kind::Wildcard,
                 unconditional: false,
                 specializes: false,
-                needs_capture: false,
-                has_alternatives: false,
+                bindings: PatternBindings::default(),
             },
         ));
         id
@@ -1243,8 +1242,7 @@ impl<'g> Body<'_, 'g> {
             kind,
             unconditional: false,
             specializes: false,
-            needs_capture: false,
-            has_alternatives: false,
+            bindings: PatternBindings::default(),
         };
         Ok(())
     }
@@ -1520,7 +1518,7 @@ impl<'g> Body<'_, 'g> {
         }
         let ty = if let Some((subject, _)) = selected {
             subject
-        } else if self.checker.for_regions {
+        } else if self.checker.flow.regions {
             let (owner, owner_shape) = self.shape(input);
             let types = &self.checker.typed.types;
             match owner_shape {
@@ -1581,7 +1579,7 @@ impl<'g> Body<'_, 'g> {
                             ))?;
                         let field = self.checker.typed.aggregates.fields[index as usize];
                         self.check_field_access(child, field.access)?;
-                        let field_type = if self.checker.for_regions {
+                        let field_type = if self.checker.flow.regions {
                             self.nominal_field(child, ty, index)?
                         } else {
                             field.ty.into()
@@ -1615,7 +1613,7 @@ impl<'g> Body<'_, 'g> {
                         }
                         let info = self.checker.typed.aggregates.fields[index as usize];
                         self.check_field_access(field, info.access)?;
-                        let field_type = if self.checker.for_regions {
+                        let field_type = if self.checker.flow.regions {
                             self.nominal_field(field, ty, index)?
                         } else {
                             info.ty.into()
@@ -1866,7 +1864,7 @@ impl<'g> Body<'_, 'g> {
                 }
             };
             let scalar = self.scalar_literal(literal, source, id, ty, negative)?;
-            if self.checker.type_table {
+            if self.checker.listing.types {
                 self.checker.typed.record(literal, ty);
                 self.checker.typed.scalars.push(scalar);
             }
@@ -1978,7 +1976,7 @@ impl<'g> Body<'_, 'g> {
                 },
                 Kind::Or(edges) => Kind::Or(edges),
             };
-            if self.checker.type_table && !matches!(kind, Kind::Deref { implicit: true, .. }) {
+            if self.checker.listing.types && !matches!(kind, Kind::Deref { implicit: true, .. }) {
                 self.checker.typed.record(source, input);
             }
             self.checker.typed.patterns.nodes[id.index()] = Selected {
@@ -1987,8 +1985,7 @@ impl<'g> Body<'_, 'g> {
                 kind,
                 unconditional: false,
                 specializes: false,
-                needs_capture: false,
-                has_alternatives: false,
+                bindings: PatternBindings::default(),
             };
         }
         self.scratch.selection.nodes.clear();

@@ -107,7 +107,7 @@ impl ExportPlan {
         entries: &[DefId],
         attributes: Option<&attributes::Attributes>,
     ) {
-        if !graph.source_options.portable_bodies || !graph.source_options.source_pointer_abi {
+        if !graph.source_options.bodies.portable || !graph.source_options.layout.pointer_abi {
             return;
         }
         for &def in entries {
@@ -186,7 +186,7 @@ impl ExportPlan {
 
 impl TypedCrate {
     fn portable_concrete_overrides(&self, graph: &Graph) -> HashSet<DefId> {
-        if !graph.source_options.provided_method_bodies {
+        if !graph.source_options.bodies.provided_methods {
             return HashSet::default();
         }
         self.traits
@@ -458,7 +458,7 @@ impl TypedCrate {
                 generic: async_fn
                     || self.templates.contains_key(&def)
                     || concrete_overrides.contains(&def)
-                    || graph.source_options.portable_bodies
+                    || graph.source_options.bodies.portable
                         && !self.traits.method_traits.contains_key(&def)
                         && graph.library_body_abi(function.source) == Some(super::store::Abi::Rust),
                 const_: self.can_eval_function(graph, def, function.source),
@@ -479,7 +479,7 @@ impl TypedCrate {
     ) -> Result<bool> {
         let def = function.def;
         if self.async_function(def).is_some() {
-            if graph.source_options.generated_bodies {
+            if graph.source_options.bodies.generated {
                 return Ok(false);
             }
             return Err(graph.type_diagnostic(
@@ -503,7 +503,7 @@ impl TypedCrate {
         }
         let first = self.body_facts[function.facts as usize].operations as usize;
         let last = self.body_facts[function.facts as usize + 1].operations as usize;
-        if graph.source_options.generated_bodies {
+        if graph.source_options.bodies.generated {
             return Ok(false);
         }
         let constructs = self.operations[first..last].iter().find(|(_, operation)| {
@@ -618,7 +618,7 @@ impl TypedCrate {
                 && let OwnerKind::Trait(owner) = owner.kind
             {
                 traits.members.entry(owner).or_default().push(member);
-            } else if (graph.source_provider() || graph.source_options.portable_bodies)
+            } else if (graph.source_provider() || graph.source_options.bodies.portable)
                 && graph.def(member.def).kind == Kind::Function
                 && graph.def(member.def).site.is_some()
                 && owner.kind == OwnerKind::Inherent
@@ -780,11 +780,11 @@ impl TypedCrate {
         bodies: &HashMap<DefId, BodyFlavor>,
         addresses: &[DefId],
     ) -> HashSet<DefId> {
-        if !graph.source_provider() || !graph.source_options.portable_bodies {
+        if !graph.source_provider() || !graph.source_options.bodies.portable {
             return HashSet::default();
         }
         let mut deferred = self.intrinsic_callers(library, bodies);
-        if graph.source_options.source_pointer_abi {
+        if graph.source_options.layout.pointer_abi {
             self.defer_portable_leaves(
                 graph,
                 library,
@@ -971,7 +971,8 @@ impl TypedCrate {
             }
         }
         for &(site, link) in self.export_body_links(facts) {
-            if (graph.source_options.portable_bodies || graph.source_options.provided_method_bodies)
+            if (graph.source_options.bodies.portable
+                || graph.source_options.bodies.provided_methods)
                 && matches!(link, NodeLink::Binding(_) | NodeLink::Data(_))
                 && let Some(ty) = self.facts[site.file.index()][site.node.index()]
                 && let Shape::Aggregate(def, ..) = self.types.get(ty)
@@ -988,8 +989,8 @@ impl TypedCrate {
                     def
                 }
                 NodeLink::Binding(def)
-                    if (graph.source_options.portable_bodies
-                        || graph.source_options.provided_method_bodies)
+                    if (graph.source_options.bodies.portable
+                        || graph.source_options.bodies.provided_methods)
                         && graph.def(def).kind == Kind::Function
                         && self.function_body(def).is_some() =>
                 {
@@ -1054,7 +1055,7 @@ impl TypedCrate {
             if let Shape::Item(def, ..) = self.types.get(callback) {
                 let reference = exports.reference(graph, def);
                 if reference.krate == 0
-                    && !graph.source_options.portable_bodies
+                    && !graph.source_options.bodies.portable
                     && !self.templates.contains_key(&def)
                 {
                     native.push(def);

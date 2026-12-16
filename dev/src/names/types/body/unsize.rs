@@ -266,7 +266,7 @@ impl Body<'_, '_> {
         // The caller still records each value adjustment and its borrow.
         let mut closed = from.concrete().zip(to.concrete()).filter(|&(from, to)| {
             self.checker.for_lowir
-                && self.checker.aggregate_properties_ready
+                && self.checker.status.aggregate_properties_ready
                 && matches!(types.get(from), Shape::Aggregate(..))
                 && [from, to]
                     .into_iter()

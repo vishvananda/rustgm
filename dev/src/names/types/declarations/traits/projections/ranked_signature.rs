@@ -34,7 +34,7 @@ impl Checker<'_> {
         if !self.inspect_generics
             || opened
             || inputs != ProjectionInputs::Infer
-            || self.typed.contracts.quantifiers.is_none()
+            || self.typed.contracts.quantifiers.get().is_none()
         {
             return None;
         }

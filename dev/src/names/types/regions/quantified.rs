@@ -19,20 +19,15 @@ pub(in crate::names::types) struct Arena {
 
 impl TypedCrate {
     pub(in crate::names::types) fn quantified(&self, id: Id) -> Clause {
-        self.contracts.quantifiers.as_ref().unwrap().clauses[id.0 as usize]
+        self.contracts.quantifiers.indexed().clauses[id.0 as usize]
     }
 
     pub(in crate::names::types) fn quantified_id(&self, clause: Clause) -> Option<Id> {
-        self.contracts
-            .quantifiers
-            .as_ref()?
-            .ids
-            .get(&clause)
-            .copied()
+        self.contracts.quantifiers.get()?.ids.get(&clause).copied()
     }
 
     pub(in crate::names::types) fn intern_quantified(&mut self, clause: Clause) -> Predicate {
-        let arena = self.contracts.quantifiers.get_or_insert_with(Box::default);
+        let arena = self.contracts.quantifiers.ensure();
         let id = *arena.ids.entry(clause).or_insert_with(|| {
             self.types.publication_revision += 1;
             let id = Id(crate::arena_index::offset(arena.clauses.len()));

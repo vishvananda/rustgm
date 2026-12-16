@@ -80,7 +80,7 @@ impl Evaluation<'_, '_> {
                 self.values.extend_from_slice(arguments);
                 let result = self
                     .const_source_intrinsic(item, source, operation, origin)
-                    .map(|()| self.values.pop().unwrap());
+                    .and_then(|()| super::pop_value(&mut self.values).map_err(Into::into));
                 self.values.truncate(mark);
                 return result;
             }
@@ -291,7 +291,7 @@ impl Evaluation<'_, '_> {
         }
         let retaining = self.retaining_promotion;
         self.retaining_promotion |= inline.promotion;
-        let previous_fault = std::mem::take(&mut self.runtime_fault);
+        let previous_fault = std::mem::take(&mut self.outcome.runtime_fault);
         let result = match &inline.payload {
             InlinePayload::Body(body) => body.execute_constant(self, source, &[], steps),
             InlinePayload::Value(graph) => graph
@@ -301,12 +301,12 @@ impl Evaluation<'_, '_> {
                 Ok(self.products.storage(false).pack(None, std::iter::empty()))
             }
         };
-        let fault = std::mem::replace(&mut self.runtime_fault, previous_fault);
+        let fault = std::mem::replace(&mut self.outcome.runtime_fault, previous_fault);
         self.retaining_promotion = retaining;
         if native_promotion && fault && result.is_err() {
             return Ok(Value::Unfilled);
         }
-        self.runtime_fault |= fault;
+        self.outcome.runtime_fault |= fault;
         result
     }
 
@@ -409,7 +409,7 @@ impl Evaluation<'_, '_> {
         ty: TypeId,
         value: Value,
     ) -> Value {
-        self.has_transient_borrows = true;
+        self.lifetimes.has_transient_borrows = true;
         self.products.storage(false).owned_reference(ty, value)
     }
 

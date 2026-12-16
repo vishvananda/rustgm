@@ -171,7 +171,10 @@ impl File {
     }
 
     pub(super) fn name(&self, node: NodeId) -> NameId {
-        self.names[node.index()].expect("parsed name")
+        let Some(name) = self.names[node.index()] else {
+            unreachable!("node {node:?} has no parsed name");
+        };
+        name
     }
 
     pub(super) fn span(&self, node: NodeId) -> Span {

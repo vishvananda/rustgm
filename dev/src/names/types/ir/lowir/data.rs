@@ -74,15 +74,18 @@ enum Task {
 impl Lower<'_> {
     pub(super) fn constant_points_to_imported_static(&self, def: DefId) -> LowerResult<bool> {
         let data = self.source.data.as_ref().ok_or(Missing("constant data"))?;
-        let referent = match data.named(def).value.value {
+        let referent = match data.named(def)?.value.value {
             Value::Pointer(pointer) => data.pointer(pointer).address.referent(),
             Value::Reference(referent) => Some(referent),
             _ => None,
         };
-        Ok(referent.is_some_and(|referent| {
-            matches!(data.reference(referent), Reference::Located(place, _)
-                if matches!(data.location(place).0, LocationRoot::ImportedStatic(_)))
-        }))
+        let Some(referent) = referent else {
+            return Ok(false);
+        };
+        Ok(
+            matches!(data.reference(referent)?, Reference::Located(place, _)
+                if matches!(data.location(place).0, LocationRoot::ImportedStatic(_))),
+        )
     }
 
     pub(super) fn static_address(&mut self, def: DefId) -> LowerResult<Address> {
@@ -95,7 +98,7 @@ impl Lower<'_> {
             .data
             .as_ref()
             .ok_or(Missing("constant data"))?
-            .named(def);
+            .named(def)?;
         let owner = match data.kind {
             InitializerKind::Static => Owner::Name(def),
             InitializerKind::StaticMut => Owner::MutableStatic(def),
@@ -241,7 +244,7 @@ impl Lower<'_> {
             .data
             .as_ref()
             .ok_or(Missing("constant data"))?
-            .named(def)
+            .named(def)?
             .value;
         self.lower_constant(Owner::Name(def), value, id, build)
     }
@@ -687,7 +690,7 @@ impl Lower<'_> {
                         .data
                         .as_ref()
                         .ok_or(Missing("constant storage"))?;
-                    let from = match data.reference(id) {
+                    let from = match data.reference(id)? {
                         Reference::Located(_, ty) | Reference::Owned { ty: Some(ty), .. } => ty,
                         Reference::Owned { .. } => {
                             return Err(Missing("concrete object referent").into());
@@ -751,7 +754,7 @@ impl Lower<'_> {
                                 .data
                                 .as_ref()
                                 .ok_or(Missing("constant storage"))?;
-                            let backing = match data.reference(referent) {
+                            let backing = match data.reference(referent)? {
                                 Reference::Located(_, ty)
                                 | Reference::Owned { ty: Some(ty), .. } => ty,
                                 Reference::Owned { .. } => {
@@ -976,7 +979,7 @@ impl Lower<'_> {
             .data
             .as_ref()
             .ok_or(Missing("constant storage"))?;
-        let (memory, offset, ty) = match data.reference(id) {
+        let (memory, offset, ty) = match data.reference(id)? {
             Reference::Located(path, ty) => {
                 let (root, offset) = self.location_offset(path)?;
                 match root {

@@ -580,7 +580,9 @@ impl Evaluation<'_, '_> {
         }
         let operation =
             assignment_parts(self.operations[&site]).ok_or(Missing("assignment operands"))?;
-        let previous = (operation.0 != BinaryOp::Assign).then(|| self.values.pop().unwrap());
+        let previous = (operation.0 != BinaryOp::Assign)
+            .then(|| pop_value(&mut self.values))
+            .transpose()?;
         let value = self.assigned_value(site, operation, previous)?;
         if operation.0 == BinaryOp::Assign
             && let Some(ty) = self.const_storage_type(site, operation.1)?
@@ -606,7 +608,9 @@ impl Evaluation<'_, '_> {
         slot: u32,
         operation: (BinaryOp, TypeId, TypeId),
     ) -> Result<()> {
-        let previous = (operation.0 != BinaryOp::Assign).then(|| self.metadata_slot(slot));
+        let previous = (operation.0 != BinaryOp::Assign)
+            .then(|| self.metadata_slot(slot))
+            .transpose()?;
         let value = self.assigned_value(site, operation, previous)?;
         if operation.0 == BinaryOp::Assign {
             self.drop_const_slot(site, slot, operation.1)?;

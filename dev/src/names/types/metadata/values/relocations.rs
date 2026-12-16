@@ -46,6 +46,7 @@ impl ValueGraph {
             .as_ref()
             .ok_or("missing constant data")?
             .reference(referent)
+            .map_err(|missing| missing.0)?
         {
             Reference::Located(path, ty) => (Some(path), Some(ty)),
             Reference::Owned { .. } if owned.is_some() => (None, None),

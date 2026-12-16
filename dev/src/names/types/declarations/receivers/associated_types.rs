@@ -30,7 +30,7 @@ impl Associated {
         let mut aliases = Box::<InherentTypes>::default();
         for &(_, def) in &self.inherent_types {
             let site = checker.graph.def(def).source_site()?;
-            if !checker.inherent_associated_types {
+            if !checker.features.traits.inherent_associated_types {
                 return Err(checker.error(
                     site,
                     "inherent associated types require their actual feature request",

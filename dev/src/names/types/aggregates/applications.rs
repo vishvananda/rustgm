@@ -220,13 +220,15 @@ impl ApplicationWork {
         let start = u32::try_from(aggregates.field_types.len())?;
         let defer_rigid_arrays = inspect_traits && types.has_parameters(ty);
         let declaration = &aggregates.nominals[nominal as usize];
-        let defer_ground_projection =
-            inspect_fields && inspect_traits && !declaration.copy && !declaration.clone;
+        let defer_ground_projection = inspect_fields
+            && inspect_traits
+            && !declaration.derives.copy
+            && !declaration.derives.clone;
         let defer_forwarded_storage = inspect_traits
             && !lifetimes.is_empty()
             && types.has_parameters(ty)
-            && !declaration.copy
-            && !declaration.clone;
+            && !declaration.derives.copy
+            && !declaration.derives.clone;
         terms.reset();
         let mut substitute = Substitute::new(types, terms, graph, site, |parameter| {
             generics.argument(def, &arguments, parameter)
@@ -425,13 +427,14 @@ impl Checker<'_> {
                     unreachable!();
                 };
                 let nominal = &self.typed.aggregates.nominals[nominal as usize];
-                let validate_derives = arguments == List::EMPTY && (nominal.copy || nominal.clone);
-                changed |= work.complete(self, ty, self.inspect_semantics)? || validate_derives;
+                let validate_derives =
+                    arguments == List::EMPTY && (nominal.derives.copy || nominal.derives.clone);
+                changed |= work.complete(self, ty, self.listing.semantics)? || validate_derives;
             }
             if !changed {
                 return Ok(());
             }
-            work.prepare(self, self.inspect_semantics)?;
+            work.prepare(self, self.listing.semantics)?;
             work.order.states.clear();
             self.complete_aggregate_properties(retain_layout_order, false)?;
             work.properties(self.graph, &mut self.typed, &self.generics, 0..work.next)
@@ -620,7 +623,7 @@ impl Checker<'_> {
 
     pub(in crate::names::types) fn prepare_storage_use(&mut self, ty: TypeId) -> Result<()> {
         if self.for_lowir
-            && self.aggregate_properties_ready
+            && self.status.aggregate_properties_ready
             && matches!(
                 self.typed.types.get(ty),
                 Shape::Aggregate(..)

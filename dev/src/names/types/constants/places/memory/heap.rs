@@ -49,7 +49,7 @@ impl Evaluation<'_, '_> {
         let Value::Reference(referent) = self.products.storage(temporary).reference(place) else {
             unreachable!()
         };
-        self.has_transient_borrows = true;
+        self.lifetimes.has_transient_borrows = true;
         Ok(self.constant_pointer(ConstantPointer {
             address: PointerAddress::Referent(referent),
             metadata: 0,

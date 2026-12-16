@@ -33,8 +33,12 @@ impl Evaluation<'_, '_> {
         result
     }
 
-    pub(in crate::names::types) fn metadata_slot(&self, slot: u32) -> Value {
-        self.control.as_ref().unwrap().slots[slot as usize]
+    pub(in crate::names::types) fn metadata_slot(&self, slot: u32) -> FactResult<Value> {
+        self.control
+            .as_ref()
+            .and_then(|control| control.slots.get(slot as usize))
+            .copied()
+            .ok_or(Missing("constant frame slot"))
     }
 
     pub(in crate::names::types) fn metadata_store_slot(
@@ -49,10 +53,18 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(in crate::names::types) fn metadata_start_slot(&mut self, slot: u32, value: Value) {
-        let control = self.control.as_mut().unwrap();
+    pub(in crate::names::types) fn metadata_start_slot(
+        &mut self,
+        slot: u32,
+        value: Value,
+    ) -> FactResult<()> {
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant control stack"))?;
         control.slots[slot as usize] = value;
         control.roots[slot as usize] = None;
+        Ok(())
     }
 
     pub(in crate::names::types) fn metadata_end_slots(
@@ -68,8 +80,8 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(in crate::names::types) fn metadata_end_slot(&mut self, slot: u32) {
-        self.metadata_start_slot(slot, Value::Unfilled);
+    pub(in crate::names::types) fn metadata_end_slot(&mut self, slot: u32) -> FactResult<()> {
+        self.metadata_start_slot(slot, Value::Unfilled)
     }
 
     pub(in crate::names::types) fn metadata_share(&mut self, value: Value) -> Value {
@@ -102,7 +114,7 @@ impl Evaluation<'_, '_> {
         &mut self,
         slot: u32,
         ty: TypeId,
-    ) -> ConstantPlace {
+    ) -> FactResult<ConstantPlace> {
         self.local_place(slot, ty)
     }
 

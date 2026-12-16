@@ -13,8 +13,8 @@ impl Execution<'_> {
             Place::Local(local) if let Some(address) = self.guard_address(local) => {
                 return eval.metadata_load_place(self.site, address);
             }
-            Place::Local(local) => eval.metadata_slot(self.local(local)),
-            Place::Temporary(value) => self.operand(eval, value),
+            Place::Local(local) => eval.metadata_slot(self.local(local))?,
+            Place::Temporary(value) => self.operand(eval, value)?,
             Place::Static(def) => eval.metadata_static(self.site, def)?,
             Place::Projection(_) => {
                 let address = self.address(eval, place)?;
@@ -71,7 +71,7 @@ impl Execution<'_> {
                         break address;
                     }
                     let ty = eval.metadata_type(self.site, self.model.locals[local.index()].ty)?;
-                    break eval.metadata_local_place(self.local(local), ty);
+                    break eval.metadata_local_place(self.local(local), ty)?;
                 }
                 Place::Temporary(value) => {
                     if let Some(&PromotedTemporary::Imported(id)) =
@@ -80,7 +80,7 @@ impl Execution<'_> {
                         break eval.metadata_promoted_place(self.site, id, self.steps)?;
                     }
                     let ty = eval.metadata_type(self.site, self.model.values[value.index()].ty)?;
-                    break eval.metadata_local_place(self.temporary(value), ty);
+                    break eval.metadata_local_place(self.temporary(value), ty)?;
                 }
                 Place::Static(def) => break eval.metadata_static_place(self.site, def)?,
                 Place::Projection(id) => {
@@ -131,7 +131,7 @@ impl Execution<'_> {
                 eval.metadata_field_place(site, base, ty, owner, selection)
             }
             ProjectionKind::Index { index, .. } => {
-                let index = u64::try_from(scalar(eval, site, self.operand(eval, index))?)?;
+                let index = u64::try_from(scalar(eval, site, self.operand(eval, index)?)?)?;
                 eval.metadata_index_place(site, base, index)
             }
             ProjectionKind::Elements { first, .. } => {
@@ -155,8 +155,8 @@ impl Execution<'_> {
                 eval.metadata_subslice_place(site, base, u64::from(first), u64::from(trailing))
             }
             ProjectionKind::Slice(SliceProjection::Range(start, end)) => {
-                let start = u64::try_from(scalar(eval, site, self.operand(eval, start))?)?;
-                let end = u64::try_from(scalar(eval, site, self.operand(eval, end))?)?;
+                let start = u64::try_from(scalar(eval, site, self.operand(eval, start)?)?)?;
+                let end = u64::try_from(scalar(eval, site, self.operand(eval, end)?)?)?;
                 let length = eval.metadata_length(site, base)?;
                 let tail = length
                     .checked_sub(end)

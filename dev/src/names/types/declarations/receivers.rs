@@ -505,7 +505,7 @@ impl Owner {
                 let mut lower = Annotation::new(checker, terms, facts, None, None);
                 lower.frames.push(binder);
                 lower.projection_owner = Some(def);
-                lower.impl_header = matches!(owner.kind, OwnerKind::TraitImpl(_));
+                lower.projections.impl_header = matches!(owner.kind, OwnerKind::TraitImpl(_));
                 let target_source = site.child(target);
                 let target = lower.lower(target_source, 0)?.resolved_type()?;
                 binder = lower.frames.pop().ok_or(Missing("active frame"))?;
@@ -521,7 +521,7 @@ impl Owner {
             _ => unreachable!(),
         };
         checker.typed.definitions[def.index()] = Some(target);
-        if checker.type_table {
+        if checker.listing.types {
             checker.typed.record(site, target);
         }
         for lifetime in binder.names.values_mut() {
@@ -632,7 +632,7 @@ impl Checker<'_> {
 impl Associated {
     pub(super) fn collect(checker: &Checker<'_>) -> FactResult<Self> {
         let mut result = Self::default();
-        if !checker.for_lowir && !checker.inspect_semantics {
+        if !checker.for_lowir && !checker.listing.semantics {
             return Ok(result);
         }
         for (index, def) in checker.graph.definitions.locals() {
@@ -681,7 +681,7 @@ impl Associated {
                     let Some(trait_def) = checker.resolved_type(site.child(path)) else {
                         continue;
                     };
-                    if Some(trait_def) == checker.graph.language_drop && !checker.inspect_semantics
+                    if Some(trait_def) == checker.graph.language_drop && !checker.listing.semantics
                     {
                         continue;
                     }
@@ -741,7 +741,7 @@ impl Associated {
                     unreachable!();
                 };
                 if auto {
-                    if !checker.auto_traits {
+                    if !checker.features.traits.auto_traits {
                         return Err(
                             checker.error(site, "auto traits require the auto_traits feature")
                         );
@@ -776,7 +776,7 @@ impl Associated {
         if checker.graph.has_source_sysroot() {
             checker.propagate_sized_self(&self.inventory.owners, &self.trait_aliases)?;
         }
-        let drop_signatures = if checker.inspect_semantics {
+        let drop_signatures = if checker.listing.semantics {
             // Reserve trait Self identities before forming their written
             // parameters, including arguments in forward trait bounds.
             for owner in &self.inventory.owners {
@@ -882,7 +882,7 @@ impl Associated {
         // Keep the canonical type ordering of the inspection modes.
         let mut headers = Vec::with_capacity(self.inventory.owners.len());
         headers.resize_with(self.inventory.owners.len(), || None);
-        for index in self.target_order(checker.inspect_semantics, false) {
+        for index in self.target_order(checker.listing.semantics, false) {
             headers[index] = self.inventory.owners[index].lower_target(checker, terms, facts)?;
         }
         self.headers = headers;
@@ -1232,7 +1232,7 @@ impl Checker<'_> {
 
     pub(in crate::names::types) fn check_self_constructor_captures(&self) -> Result<()> {
         use crate::names::ScopeFlags;
-        if (!self.for_lowir && !self.inspect_semantics)
+        if (!self.for_lowir && !self.listing.semantics)
             || self.typed.associated.owners.is_empty() && self.graph.language_drop.is_none()
         {
             return Ok(());
@@ -1613,8 +1613,8 @@ pub(in crate::names::types) fn possible_capabilities(
             }
             Some(Shape::Aggregate(_, nominal, _, arguments)) if required & (COPY | CLONE) != 0 => {
                 let nominal = &crate_data.aggregates.nominals[nominal as usize];
-                if (required & COPY != 0 && !nominal.copy)
-                    || (required & (CLONE | COPY) == CLONE && !nominal.clone)
+                if (required & COPY != 0 && !nominal.derives.copy)
+                    || (required & (CLONE | COPY) == CLONE && !nominal.derives.clone)
                 {
                     return false;
                 }

@@ -110,7 +110,7 @@ impl Lower<'_> {
                         .data
                         .as_ref()
                         .ok_or(Missing("static data"))?
-                        .named(def)
+                        .named(def)?
                         .value
                         .ty
                 }

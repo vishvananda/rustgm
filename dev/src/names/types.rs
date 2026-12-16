@@ -77,6 +77,15 @@ fn table_slot(index: u32) -> Result<NonZeroU32> {
 pub(super) const METADATA_PRIMITIVES: usize = store::Primitive::ALL.len();
 
 impl TypedCrate {
+    // Only visit expression nodes after the checker has recorded their types.
+    // The table is sparse because syntax also contains non-expression nodes.
+    fn expression_type(&self, site: Site) -> TypeId {
+        let Some(ty) = self.facts[site.file.index()][site.node.index()] else {
+            unreachable!("checked expression has no type at {site:?}");
+        };
+        ty
+    }
+
     fn definition_type(&self, def: DefId) -> std::result::Result<TypeId, Missing> {
         self.definitions
             .get(def.index())
@@ -584,12 +593,18 @@ impl RegionUnit {
     }
 }
 
+#[derive(Default)]
+struct BodyFeatures {
+    direct_source_call: bool,
+    requires_unwind: bool,
+    object_conversions: bool,
+}
+
 pub(crate) struct TypedCrate {
     move_diagnostics: Option<Box<attributes::MoveDiagnostics>>,
     inspected_receivers: Vec<(Site, Site, DefId, TypeId, bool)>,
     loan_profile: bool,
-    has_direct_source_call: bool,
-    requires_unwind: bool,
+    body_features: BodyFeatures,
     associated: declarations::receivers::Inventory,
     traits: declarations::traits::TraitTable,
     trait_aliases: Option<Box<declarations::traits::Aliases>>,
@@ -659,7 +674,6 @@ pub(crate) struct TypedCrate {
     constant_publication: Option<Box<constants::publication::Arguments>>,
     inline_constants: Option<Box<HashMap<Site, constants::InlineSource>>>,
     layout_offsets: Option<Box<HashMap<Site, Box<[layout::OffsetStep]>>>>,
-    has_object_conversions: bool,
     reflected_tables: OnDemand<std::collections::VecDeque<(Site, TypeId, TypeId)>>,
     metadata_promotions: OnDemand<Vec<constants::PromotionSource>>,
     source_constant_ids: Option<Box<[DefId]>>,
@@ -686,11 +700,62 @@ pub(crate) struct TypedCrate {
     patterns: patterns::Patterns,
 }
 
+struct TypeListing {
+    types: bool,
+    callable_bounds: bool,
+    semantics: bool,
+}
+
+struct FlowChecks {
+    patterns: bool,
+    regions: bool,
+    loans: bool,
+}
+
+#[derive(Default)]
+struct DeclarationStatus {
+    reserved_initializers: bool,
+    aggregate_properties_ready: bool,
+    private_nominal: bool,
+}
+
+struct CheckRequests {
+    bodies: bool,
+    metadata_self_check: bool,
+    type_names: bool,
+}
+
+struct ConstChecks {
+    calls: bool,
+    inspect: bool,
+}
+
+#[derive(Default)]
+struct TraitFeatures {
+    inherent_associated_types: bool,
+    auto_traits: bool,
+    trait_alias: bool,
+}
+
+#[derive(Default)]
+struct CrateFeatures {
+    wide_float: u8,
+    rustc_attrs: bool,
+    aggregate_const: bool,
+    callable_abis: u8,
+    traits: TraitFeatures,
+}
+
 struct Checker<'a> {
     graph: &'a Graph,
+    features: CrateFeatures,
+    listing: TypeListing,
+    flow: FlowChecks,
+    status: DeclarationStatus,
+    requests: CheckRequests,
+    constants: ConstChecks,
+
     root_node: NodeId,
-    for_type_names: bool,
-    metadata_self_check: bool,
     library: Option<&'a linkage::Library>,
     typed: TypedCrate,
     references: HashMap<Site, DefId>,
@@ -701,21 +766,13 @@ struct Checker<'a> {
     trait_probe: Option<Box<terms::Terms>>,
     header_readiness: Option<Box<declarations::receivers::readiness::Readiness>>,
     early_inherent: Option<Box<declarations::receivers::early_methods::EarlyMethods>>,
-    inspect_semantics: bool,
     inspect_traits: bool,
     inspect_generics: bool,
-    private_nominal: bool,
     equality: equality::Equality,
     accessible_types: crate::fasthash::HashSet<(super::ModuleId, TypeId)>,
     field_names: HashMap<u32, HashMap<Box<str>, u32>>,
     object_reflection: Option<Box<type_identity::table::Proofs>>,
     bindings: HashMap<Site, DefId>,
-    wide_float: u8,
-    callable_abis: u8,
-    rustc_attrs: bool,
-    inherent_associated_types: bool,
-    auto_traits: bool,
-    trait_alias: bool,
     associated_type_depth: u8,
     ungated_wide_type: Option<Site>,
     body_binders: HashMap<Site, declarations::Binder>,
@@ -735,19 +792,8 @@ struct Checker<'a> {
     source_copy_next: Option<usize>,
     caller_intrinsic: Option<DefId>,
     source_operator_methods: Option<Box<HashMap<DefId, DefId>>>,
-    reserved_initializers: bool,
-    aggregate_properties_ready: bool,
-    for_bodies: bool,
-    type_table: bool,
-    describe_callable_bounds: bool,
     for_lowir: bool,
-    for_const_calls: bool,
-    inspect_constants: bool,
-    aggregate_const: bool,
     constant_language: Option<Box<ConstantLanguage>>,
-    for_patterns: bool,
-    for_regions: bool,
-    for_loans: bool,
     attributes: Option<attributes::Attributes>,
 }
 
@@ -870,10 +916,10 @@ impl Graph {
         else {
             return None;
         };
-        if !qualifiers.external {
+        if !qualifiers.external() {
             return Some(store::Abi::Rust);
         }
-        linkage::callable_convention(self, site, qualifiers.abi)
+        linkage::callable_convention(self, site, qualifiers.abi())
     }
 
     fn can_eval_function(&self, def: DefId, source: Site) -> bool {
@@ -1330,20 +1376,13 @@ impl Graph {
         metadata_self_check: bool,
     ) -> Result<(TypedCrate, Option<attributes::Attributes>)> {
         let root_node = self.expanded_root_node()?;
-        let (
-            wide_float,
-            rustc_attrs,
-            inherent_associated_types,
-            auto_traits,
-            trait_alias,
-            aggregate_const,
-            callable_abis,
-        ) = self.crate_features(root_node);
+        let features = self.crate_features(root_node);
+        let aggregate_const = features.aggregate_const;
         let inspecting_source = matches!(mode, TypeMode::Constants { source_core: true });
         let type_table = mode == TypeMode::Types;
         let inspect_type_contracts = (type_table || mode == TypeMode::Loans)
             && (self.atomic_ordering.is_some()
-                || self.has_trait_objects
+                || self.syntax_features.trait_objects
                 || self.definitions.locals().any(|(_, def)| {
                     def.site.is_some()
                         && matches!(def.kind, super::Kind::Trait | super::Kind::SelfType)
@@ -1367,44 +1406,28 @@ impl Graph {
         );
         let mut checker = Checker {
             graph: self,
-            root_node,
-            metadata_self_check,
-            library,
-            private_nominal: false,
-            equality: equality::Equality::default(),
-            accessible_types: crate::fasthash::HashSet::default(),
-            field_names: HashMap::default(),
-            object_reflection: None,
-            for_bodies: attributes.is_some() || mode == TypeMode::Layouts,
-            type_table,
-            // Declaration-only listings expose the written Fn tuple,
-            // binder and Output equation. A crate with value definitions
-            // needs the same callable representation as body lowering.
-            describe_callable_bounds: type_table
-                && !self.source_provider()
-                && !self.definitions.locals().any(|(_, def)| {
-                    def.site.is_some()
-                        && matches!(
-                            def.kind,
-                            super::Kind::Function | super::Kind::Const | super::Kind::Static
-                        )
-                }),
-            for_lowir,
-            for_const_calls: for_lowir,
-            inspect_constants: matches!(mode, TypeMode::Constants { .. }),
-            aggregate_const,
-            constant_language: (self.has_source_sysroot()
-                || aggregate_const
-                || matches!(mode, TypeMode::Constants { source_core: true }))
-            .then(|| Box::new(self.constant_language())),
-            inspect_semantics: inspecting_source
-                || inspect_type_contracts
-                || matches!(mode, TypeMode::Semantics(_)),
-            inspect_traits,
-            inspect_generics: inspecting_source
-                || mode == TypeMode::Semantics(SemanticView::Generic),
-            for_patterns: mode == TypeMode::Patterns,
-            for_regions: type_table
+            features,
+            listing: TypeListing {
+                types: type_table,
+                // Declaration-only listings expose the written Fn tuple,
+                // binder and Output equation. A crate with value definitions
+                // needs the same callable representation as body lowering.
+                callable_bounds: type_table
+                    && !self.source_provider()
+                    && !self.definitions.locals().any(|(_, def)| {
+                        def.site.is_some()
+                            && matches!(
+                                def.kind,
+                                super::Kind::Function | super::Kind::Const | super::Kind::Static
+                            )
+                    }),
+                semantics: inspecting_source
+                    || inspect_type_contracts
+                    || matches!(mode, TypeMode::Semantics(_)),
+            },
+            flow: FlowChecks {
+                patterns: mode == TypeMode::Patterns,
+                regions: type_table
                 || matches!(
                     mode,
                     TypeMode::Regions
@@ -1426,20 +1449,38 @@ impl Graph {
                                 .iter()
                                 .any(|generic| !matches!(generic.kind, GenericKind::Lifetime))
                         }),
-            // Use the same reference operations and coercions in the type
-            // listing as in lowering. Loan verification still runs on IR.
-            for_loans: for_lowir || mode == TypeMode::Loans,
-            for_type_names: self
-                .source_intrinsics
-                .iter()
-                .any(|&(_, op)| op == super::source_bindings::SourceIntrinsic::TypeName),
+                // Use the same reference operations and coercions in the type
+                // listing as in lowering. Loan verification still runs on IR.
+                loans: for_lowir || mode == TypeMode::Loans,
+            },
+            status: DeclarationStatus::default(),
+            requests: CheckRequests {
+                bodies: attributes.is_some() || mode == TypeMode::Layouts,
+                metadata_self_check,
+                type_names: self
+                    .source_intrinsics
+                    .iter()
+                    .any(|&(_, op)| op == super::source_bindings::SourceIntrinsic::TypeName),
+            },
+            constants: ConstChecks {
+                calls: for_lowir,
+                inspect: matches!(mode, TypeMode::Constants { .. }),
+            },
+            root_node,
+            library,
+            equality: equality::Equality::default(),
+            accessible_types: crate::fasthash::HashSet::default(),
+            field_names: HashMap::default(),
+            object_reflection: None,
+            for_lowir,
+            constant_language: (self.has_source_sysroot()
+                || aggregate_const
+                || matches!(mode, TypeMode::Constants { source_core: true }))
+            .then(|| Box::new(self.constant_language())),
+            inspect_traits,
+            inspect_generics: inspecting_source
+                || mode == TypeMode::Semantics(SemanticView::Generic),
             attributes,
-            wide_float,
-            callable_abis,
-            rustc_attrs,
-            inherent_associated_types,
-            auto_traits,
-            trait_alias,
             associated_type_depth: 0,
             ungated_wide_type: None,
             body_binders: HashMap::default(),
@@ -1459,8 +1500,6 @@ impl Graph {
             source_copy_next: None,
             caller_intrinsic: self.caller_location_intrinsic(),
             source_operator_methods: None,
-            reserved_initializers: false,
-            aggregate_properties_ready: false,
             typed: self.new_typed_crate(mode, inspecting_source),
             references: self
                 .references
@@ -1602,8 +1641,7 @@ impl Graph {
             generated_bound_calls: None,
             opaque_call_adapters: None,
             templates: HashMap::default(),
-            has_direct_source_call: false,
-            requires_unwind: false,
+            body_features: BodyFeatures::default(),
             instances: None,
             captured_cfgs: None,
             template_type_count: 0,
@@ -1637,7 +1675,6 @@ impl Graph {
             constant_publication: None,
             inline_constants: None,
             layout_offsets: None,
-            has_object_conversions: false,
             reflected_tables: OnDemand::default(),
             metadata_promotions: OnDemand::default(),
             source_constant_ids: inspecting_source.then(|| {
@@ -1728,41 +1765,34 @@ impl Graph {
             .ok_or(Missing("expanded crate root"))
     }
 
-    fn crate_features(&self, root_node: NodeId) -> (u8, bool, bool, bool, bool, bool, u8) {
+    fn crate_features(&self, root_node: NodeId) -> CrateFeatures {
         let root = &self.modules.files[0];
-        root.configuration.name_attributes.iter().fold(
-            (0, false, false, false, false, false, 0),
-            |features @ (
-                wide_float,
-                rustc_attrs,
-                inherent_types,
-                auto,
-                alias,
-                aggregate,
-                callable_abis,
-            ),
-             &(owner, attr)| match attr {
-                crate::syntax::configuration::NameAttribute::CrateFeatures {
-                    wide_float: flags,
-                    rustc_attrs: enabled,
-                    inherent_associated_types,
-                    auto_traits,
-                    trait_alias,
-                    aggregate_const,
-                    callable_abis: abis,
-                    ..
-                } if owner == root_node && root.configuration.is_active(owner) => (
-                    wide_float | flags,
-                    rustc_attrs || enabled,
-                    inherent_types || inherent_associated_types,
-                    auto || auto_traits,
-                    alias || trait_alias,
-                    aggregate || aggregate_const,
-                    callable_abis | abis,
-                ),
-                _ => features,
-            },
-        )
+        let mut features = CrateFeatures::default();
+        if root.configuration.is_active(root_node) {
+            for &(owner, attr) in &root.configuration.name_attributes {
+                if owner == root_node
+                    && let crate::syntax::configuration::NameAttribute::CrateFeatures {
+                        wide_float,
+                        rustc_attrs,
+                        inherent_associated_types,
+                        auto_traits,
+                        trait_alias,
+                        aggregate_const,
+                        callable_abis,
+                        ..
+                    } = attr
+                {
+                    features.wide_float |= wide_float;
+                    features.rustc_attrs |= rustc_attrs;
+                    features.traits.inherent_associated_types |= inherent_associated_types;
+                    features.traits.auto_traits |= auto_traits;
+                    features.traits.trait_alias |= trait_alias;
+                    features.aggregate_const |= aggregate_const;
+                    features.callable_abis |= callable_abis;
+                }
+            }
+        }
+        features
     }
 }
 
@@ -1898,7 +1928,7 @@ impl Site {
 
 impl Checker<'_> {
     fn inspect_source_types(&self) -> bool {
-        self.type_table && self.graph.source_provider()
+        self.listing.types && self.graph.source_provider()
     }
 
     fn inspect_source_resumables(&self) -> bool {
@@ -1916,11 +1946,11 @@ impl Checker<'_> {
         let mut constructors = Vec::new();
         let drop_impls = self.declarations(&mut constructors)?;
         self.validate_legacy_frames()?;
-        if self.for_regions {
+        if self.flow.regions {
             self.complete_nominal_regions()?;
         }
         drop_impls.complete(self)?;
-        let applications = self.prepare_application_range(self.inspect_semantics)?;
+        let applications = self.prepare_application_range(self.listing.semantics)?;
         self.complete_aggregate_properties(
             matches!(
                 mode,
@@ -1931,7 +1961,7 @@ impl Checker<'_> {
         self.check_foreign_simd_signatures()?;
         self.applications
             .properties(self.graph, &mut self.typed, &self.generics, applications)?;
-        self.aggregate_properties_ready = true;
+        self.status.aggregate_properties_ready = true;
         // Trait contracts can consume the capabilities of lifetime-only
         // nominals whose storage becomes concrete after projection.
         self.prepare_projected_fields(matches!(
@@ -1969,7 +1999,7 @@ impl Checker<'_> {
             attributes.inherit_trait_marks(self.graph, &self.typed.traits);
         }
         self.validate_closed_traits()?;
-        if self.type_table || self.typed.traits.results.is_some() {
+        if self.listing.types || self.typed.traits.results.is_some() {
             self.check_transparent_declarations()?;
         }
         {
@@ -2009,7 +2039,7 @@ impl Checker<'_> {
             }
         }
         self.start_auto_trait_cache();
-        if self.inspect_constants && self.typed.traits.constants.is_some() {
+        if self.constants.inspect && self.typed.traits.constants.is_some() {
             self.typed.constant_publication = Some(Box::new(
                 constants::publication::Arguments::declarations(&self.typed, self.graph),
             ));
@@ -2035,7 +2065,7 @@ impl Checker<'_> {
         {
             plan.retain_result_records(&mut results);
         }
-        if self.inspect_semantics {
+        if self.listing.semantics {
             self.retain_semantic_parameters()?;
         }
         if let Some(site) = self.ungated_wide_type {

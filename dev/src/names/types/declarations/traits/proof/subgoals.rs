@@ -313,7 +313,7 @@ impl TraitProof {
             discharge_static_regions,
             selection_site: (!discharge_static_regions
                 && checker.for_lowir
-                && !checker.inspect_semantics
+                && !checker.listing.semantics
                 && checker.graph.has_source_sysroot())
             .then_some(source),
         });
@@ -521,8 +521,8 @@ impl TraitProof {
                 .map_or(0, |witnesses| witnesses.origins.len()),
             self.cycle_hits,
             self.alias_equalities,
-            self.rejected_negative,
-            self.opaque_assumption,
+            self.evidence.rejected_negative,
+            self.evidence.opaque_assumption,
             self.callable_lifetime_mismatch,
         )
     }

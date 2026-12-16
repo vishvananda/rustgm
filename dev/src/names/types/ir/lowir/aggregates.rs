@@ -102,7 +102,7 @@ impl Lower<'_> {
         let nominal = &self.source.aggregates.nominals[id as usize];
         // The default Rust layout can use a tag for storage without making
         // it the enum's calling convention.
-        if !nominal.fieldless || (nominal.repr.integer.is_none() && !nominal.repr.c) {
+        if !nominal.variants_info.fieldless || (nominal.repr.integer.is_none() && !nominal.repr.c) {
             return None;
         }
         let layout = self.layouts.get(ty)?;

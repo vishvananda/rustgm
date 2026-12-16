@@ -422,7 +422,7 @@ impl Conformance {
                 )
             },
         )?;
-        if checker.inspect_semantics {
+        if checker.listing.semantics {
             let types = &mut checker.typed.types;
             let shapes = [types.get(expected), types.get(actual)];
             let written = associated
@@ -557,7 +557,7 @@ impl Conformance {
         actual: TypeId,
         closed_projection: bool,
     ) -> bool {
-        checker.inspect_semantics
+        checker.listing.semantics
             && (closed_projection
                 || !checker.graph.has_source_sysroot()
                 || !checker.typed.types.contains_projection(expected))
@@ -1287,7 +1287,7 @@ impl Conformance {
                 else {
                     return Err(env.checker.error(source, STRONGER));
                 };
-                if env.checker.inspect_semantics
+                if env.checker.listing.semantics
                     && let Evidence::Assumed(promise) = evidence
                     && goal.lifetimes != promise.lifetimes
                 {

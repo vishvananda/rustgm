@@ -88,7 +88,7 @@ impl Checker<'_> {
     pub(in crate::names::types) fn reserve_library_result(
         &mut self,
     ) -> std::result::Result<(), Missing> {
-        if self.for_regions
+        if self.flow.regions
             && let Some(&(result, source)) = self.graph.external_result.as_deref()
             && self.typed.definitions[result.definition.index()].is_none()
         {
@@ -101,7 +101,7 @@ impl Checker<'_> {
     pub(in crate::names::types) fn reserve_memory_declarations(
         &mut self,
     ) -> std::result::Result<(), Missing> {
-        if (self.for_lowir || self.type_table)
+        if (self.for_lowir || self.listing.types)
             && let Some(ordering) = &self.graph.atomic_ordering
         {
             if self.typed.definitions[ordering.definition.index()].is_none() {
@@ -110,7 +110,7 @@ impl Checker<'_> {
                 }
                 self.reserve_atomics()?;
             }
-        } else if self.for_regions {
+        } else if self.flow.regions {
             self.reserve_memory_operations(|_| true)?;
         }
         Ok(())

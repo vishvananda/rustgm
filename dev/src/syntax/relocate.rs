@@ -419,13 +419,10 @@ impl CopySyntax<'_> {
                 body,
             } => Function {
                 qualifiers: FunctionQualifiers {
-                    associated: qualifiers.associated,
-                    abi: opt(qualifiers.abi),
-                    constant: qualifiers.constant,
-                    asynchronous: qualifiers.asynchronous,
-                    unsafe_: qualifiers.unsafe_,
-                    safe: qualifiers.safe,
-                    external: qualifiers.external,
+                    foreign: qualifiers
+                        .foreign
+                        .map(|q| crate::syntax::items::ExternQualifier { abi: opt(q.abi) }),
+                    ..qualifiers.clone()
                 },
                 parameters: self.list(*parameters)?,
                 result: opt(*result),

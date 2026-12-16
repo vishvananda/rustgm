@@ -75,16 +75,16 @@ impl TypedCrate {
         }
         for flag in [
             nominal.is_union,
-            nominal.integer_cast,
-            nominal.fieldless,
-            nominal.copy,
-            nominal.clone,
+            nominal.variants_info.integer_cast,
+            nominal.variants_info.fieldless,
+            nominal.derives.copy,
+            nominal.derives.clone,
             nominal.projected_fields,
-            nominal.explicit,
+            nominal.discriminants.explicit,
         ] {
             out.byte(flag.into());
         }
-        out.byte(nominal.equality);
+        out.byte(nominal.derives.equality);
         out.word(repr.packed);
         out.word(repr.align);
         out.byte(
@@ -101,7 +101,7 @@ impl TypedCrate {
                 Form::Tuple => 1,
                 Form::Record => 2,
             });
-            if nominal.explicit {
+            if nominal.discriminants.explicit {
                 out.bits(self.aggregates.discriminant(variant_id));
             }
             out.count(variant.fields.len())?;
@@ -366,16 +366,22 @@ impl Checker<'_> {
             variants,
             repr,
             is_enum,
-            open_enum: is_enum && self.graph.foreign_non_exhaustive(def),
+            variants_info: aggregates::VariantProperties {
+                open_enum: is_enum && self.graph.foreign_non_exhaustive(def),
+                integer_cast,
+                fieldless,
+            },
             is_union,
-            integer_cast,
-            fieldless,
             projected_fields,
-            copy,
-            clone,
-            equality,
-            explicit,
-            discr_start,
+            derives: aggregates::Derives {
+                copy,
+                clone,
+                equality,
+            },
+            discriminants: aggregates::Discriminants {
+                explicit,
+                discr_start,
+            },
             constructor: None,
         };
         if self
@@ -516,16 +522,22 @@ impl aggregates::Aggregates {
             variants: 0..0,
             repr: Repr::default(),
             is_enum: false,
-            open_enum: false,
+            variants_info: aggregates::VariantProperties {
+                open_enum: false,
+                integer_cast: false,
+                fieldless: false,
+            },
             is_union: false,
-            integer_cast: false,
-            fieldless: false,
             projected_fields: false,
-            copy: false,
-            clone: false,
-            equality: 0,
-            explicit: false,
-            discr_start: None,
+            derives: aggregates::Derives {
+                copy: false,
+                clone: false,
+                equality: 0,
+            },
+            discriminants: aggregates::Discriminants {
+                explicit: false,
+                discr_start: None,
+            },
             constructor: None,
         });
         Ok(index)

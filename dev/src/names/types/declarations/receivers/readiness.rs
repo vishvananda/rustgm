@@ -462,7 +462,7 @@ impl Associated {
             Vec::new()
         };
         if source_methods.is_empty() && !source_types {
-            for index in self.target_order(checker.inspect_semantics, checker.inspect_traits) {
+            for index in self.target_order(checker.listing.semantics, checker.inspect_traits) {
                 self.publish_header(checker, index, terms, facts, &mut result_inputs)?;
             }
         } else {
@@ -851,10 +851,7 @@ impl Checker<'_> {
         {
             let identity = self.typed.traits.identities[&trait_def];
             results.index_where_contracts(
-                (
-                    &self.typed.types,
-                    self.typed.contracts.quantifiers.as_deref(),
-                ),
+                (&self.typed.types, self.typed.contracts.quantifiers.get()),
                 identity,
                 &predicates,
                 self.erased_binder_sites.as_deref(),

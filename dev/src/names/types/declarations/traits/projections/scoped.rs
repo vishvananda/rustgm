@@ -241,7 +241,7 @@ impl Annotation<'_, '_> {
         }
         if !family
             && written
-            && self.projection_receiver
+            && self.projections.receiver
             && let Some(selected) =
                 self.normalize_signature_receiver(source, original, member, goal)?
         {
@@ -435,7 +435,7 @@ impl Annotation<'_, '_> {
         } else if let Some(owner) = self.projection_owner
             // The default is a template until its caller omits this argument.
             // Closed nominal and trait defaults still need a declaration proof.
-            && (!self.generic_default || self.checker.closed_trait(goal))
+            && (!self.projections.generic_default || self.checker.closed_trait(goal))
         {
             let typed = &mut self.checker.typed;
             let projections = &mut typed.traits.results_mut()?.projections;

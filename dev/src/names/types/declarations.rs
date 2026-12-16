@@ -150,6 +150,19 @@ impl Binder {
     }
 }
 
+#[derive(Default)]
+struct ProjectionContext {
+    receiver: bool,
+    impl_header: bool,
+    generic_default: bool,
+}
+
+#[derive(Default)]
+struct ElisionContext {
+    static_lifetime: bool,
+    reject_const_captures: bool,
+}
+
 pub(super) struct Annotation<'a, 'g> {
     checker: &'a mut Checker<'g>,
     terms: &'a mut Terms,
@@ -159,8 +172,7 @@ pub(super) struct Annotation<'a, 'g> {
     quantifier_frame: usize,
     local: bool,
     regions: Option<&'a mut RegionUnit>,
-    static_elision: bool,
-    reject_const_captures: bool,
+    elision: ElisionContext,
     predicates: Vec<(Site, Predicate)>,
     substitutions: regions::substitute::Substituter,
     erased_binders: u32,
@@ -174,17 +186,15 @@ pub(super) struct Annotation<'a, 'g> {
     opaque_result_frame: Option<usize>,
     concrete_capture_scope: Option<Box<traits::projections::ConcreteCaptureScope>>,
     scoped_self: Option<(DefId, TypeId)>,
-    projection_receiver: bool,
+    projections: ProjectionContext,
     signature_receivers: Option<Box<traits::projections::SignatureReceivers>>,
     projection_owner: Option<DefId>,
     projection_site: Option<Site>,
-    impl_header: bool,
     projection_parent: Option<DefId>,
     projection_equality: Option<(traits::Application, Option<Shape<TypeId>>)>,
     projection_requirement: ProjectionRequirement<Site>,
     projection_assumptions: Option<&'a traits::Assumptions>,
     shorthand: Option<Box<traits::projections::Shorthand>>,
-    generic_default: bool,
     self_projection_traits: Option<Box<crate::fasthash::HashSet<DefId>>>,
     local_projections: Option<&'a mut traits::projections::BodyProjections>,
     alias_regions: Option<regions::BodyAliases<'a>>,
@@ -225,14 +235,14 @@ impl Checker<'_> {
     ) -> Result<destruction::DropImpls> {
         let drop_impls = destruction::DropImpls::collect(self)?;
         let mut associated = receivers::Associated::collect(self)?;
-        self.for_regions |= !drop_impls.is_empty();
+        self.flow.regions |= !drop_impls.is_empty();
         if let Some(base) = self.graph.primitive_base {
             for (offset, primitive) in Primitive::ALL.into_iter().enumerate() {
                 self.typed.definitions[base.index() + offset] = Some(primitive.ty());
             }
         }
         self.reserve_foreign_types()?;
-        if self.for_regions {
+        if self.flow.regions {
             self.reserve_call_trait_types()?;
             self.reserve_generic_parameters(&drop_impls, &associated)?;
             self.reserve_lifetime_arities()?;
@@ -255,7 +265,7 @@ impl Checker<'_> {
         {
             self.reserve_comparison()?;
         }
-        if self.for_regions {
+        if self.flow.regions {
             AggregateDeclarations::declare_range(self)?;
             AggregateDeclarations::declare_manually_drop(self)?;
             AggregateDeclarations::declare_slice_cursors(self)?;
@@ -264,7 +274,7 @@ impl Checker<'_> {
                 self.reserve_clone_hook()?;
             }
         }
-        if associated.is_empty() && !self.inspect_semantics {
+        if associated.is_empty() && !self.listing.semantics {
             for slot in 0..self.generics.parameters.len() {
                 self.reserve_rigid_parameter(slot)?;
             }
@@ -273,7 +283,7 @@ impl Checker<'_> {
         let mut facts = Vec::new();
         let mut dependencies = Vec::new();
         let mut syntax = Vec::new();
-        let const_formation = self.for_regions
+        let const_formation = self.flow.regions
             && (self.generics.has_const_parameters() || self.graph.type_level_const_queries);
         let aggregates = if const_formation {
             let associated_constants = self.for_lowir || self.inspect_traits;
@@ -304,7 +314,7 @@ impl Checker<'_> {
             }
             let id = DefId::new(index);
             let destructor = drop_impls.owns(def.scope);
-            if destructor && !self.inspect_semantics {
+            if destructor && !self.listing.semantics {
                 continue;
             }
             let nominal = matches!(def.kind, Kind::Struct | Kind::Enum);
@@ -321,7 +331,7 @@ impl Checker<'_> {
             match item.kind {
                 ItemKind::TypeAlias(_, Some(_)) => dependencies.push(id),
                 ItemKind::Struct(..) | ItemKind::Enum(..) => {
-                    if !self.for_regions && self.children(source, item.generics).len() != 0 {
+                    if !self.flow.regions && self.children(source, item.generics).len() != 0 {
                         return Err(
                             self.error(source, "generic aggregates require a later assignment")
                         );
@@ -509,7 +519,7 @@ impl Checker<'_> {
                 self.alias_dependencies(param.child(ty), syntax, dependencies);
             }
         }
-        if self.for_regions {
+        if self.flow.regions {
             for predicate in self.children(source, item.where_clause) {
                 if let Syntax::Where(_, subject, _) = self.syntax(predicate)
                     && !is_lifetime(self, predicate.child(subject))
@@ -533,15 +543,17 @@ impl Checker<'_> {
         if let Some(import) = self.library.and_then(|library| library.imports.get(&id)) {
             return (import.abi, Some(import.unsafe_));
         }
-        let native = qualifiers.external
+        let native = qualifiers.external()
             && (self.for_lowir
                 || definition
                     && (self.library.is_some()
                         || self.inspect_traits
-                        || self.inspect_constants
+                        || self.constants.inspect
                         || self.graph.source_provider()));
-        let abi = match super::linkage::callable_convention(self.graph, source, qualifiers.abi) {
-            Some(abi @ (Abi::RustCall | Abi::Unadjusted | Abi::Custom)) if qualifiers.external => {
+        let abi = match super::linkage::callable_convention(self.graph, source, qualifiers.abi()) {
+            Some(abi @ (Abi::RustCall | Abi::Unadjusted | Abi::Custom))
+                if qualifiers.external() =>
+            {
                 abi
             }
             Some(abi) if abi.uses_sysv() && native => abi,
@@ -577,7 +589,7 @@ impl Checker<'_> {
             .as_mut()
             .and_then(|method| self.refine_method_self_size(source, item, method));
         let required_trait = body.is_none() && method.is_some();
-        let after_receiver = self.inspect_semantics
+        let after_receiver = self.listing.semantics
             && method
                 .as_ref()
                 .and_then(|method| method.input)
@@ -587,7 +599,7 @@ impl Checker<'_> {
         }
         let (abi, external_unsafe) =
             self.declaration_abi(id, source, qualifiers, method.is_none() && body.is_some());
-        self.check_callable_abi(source, qualifiers.abi, abi)?;
+        self.check_callable_abi(source, qualifiers.abi(), abi)?;
         self.check_naked_declaration(id, source, item, abi, method.is_some())?;
         self.check_caller_tracking(id, source, qualifiers, abi)?;
         let (async_signature, async_drop) =
@@ -602,13 +614,12 @@ impl Checker<'_> {
             generics: item.generics,
             parameters: input.iter().map(|&(_, _, ty)| ty).collect(),
             result: result.map(|node| source.child(node)),
-            unsafe_: external_unsafe.unwrap_or(qualifiers.unsafe_)
+            unsafe_: external_unsafe.unwrap_or(qualifiers.is_unsafe())
                 || self.typed.target_features(id).implicit_safety(),
             abi,
             variadic,
             asynchronous: async_signature,
-            pointer: false,
-            object_callable: false,
+            kind: SignatureKind::Item,
             receiver_parameters: after_receiver.then_some(id),
             declaration: Some(id),
         };
@@ -716,7 +727,8 @@ impl Checker<'_> {
                 operation,
                 (qualifiers.constant, body.is_some()),
             )?;
-            self.typed.has_direct_source_call |= operation.direct() && !operation.has_parameters();
+            self.typed.body_features.direct_source_call |=
+                operation.direct() && !operation.has_parameters();
         }
         if self.inspect_generics {
             self.retain_static_family_signature(id, signature)?;
@@ -760,7 +772,7 @@ impl Checker<'_> {
         let defer_storage = self.for_lowir
             && body.is_some()
             && !required_trait
-            && !self.aggregate_properties_ready
+            && !self.status.aggregate_properties_ready
             && self.typed.types.has_generic_aggregates();
         if (!well_formed || !sized) && !defer_storage {
             let contextual = (self.typed.types.contains_projection(signature)
@@ -785,38 +797,6 @@ impl Checker<'_> {
             facts,
             is_destructor,
         )
-    }
-
-    fn async_declaration_form(
-        &self,
-        id: DefId,
-        source: Site,
-        qualifiers: &FunctionQualifiers,
-        abi: Abi,
-        body: bool,
-    ) -> Result<(bool, bool)> {
-        let asynchronous = qualifiers.asynchronous
-            && self.for_lowir
-            && self.graph.has_source_sysroot()
-            && abi == Abi::Rust
-            && !qualifiers.external
-            && !qualifiers.constant;
-        let async_drop = self
-            .graph
-            .role(crate::names::source_bindings::Role::AsyncDropInPlace)
-            == Some(id);
-        if qualifiers.asynchronous && !asynchronous
-            || qualifiers.external && abi == Abi::Rust && !self.rust_abi(source, qualifiers)
-        {
-            return Err(self.error(
-                source,
-                "foreign and async functions are outside the type inspection profile",
-            ));
-        }
-        if async_drop && (!asynchronous || !body) {
-            return Err(self.error(source, "incorrect async drop language item declaration"));
-        }
-        Ok((asynchronous, async_drop))
     }
 
     pub(super) fn permits_unsized_parameters(&self, signature: TypeId) -> bool {
@@ -908,7 +888,7 @@ impl Checker<'_> {
         written: Shape<TypeId>,
         predicates: Vec<(Site, Predicate)>,
     ) -> Result<()> {
-        if self.for_regions
+        if self.flow.regions
             && (is_destructor
                 || captures != 0
                 || !binder.names.is_empty()
@@ -1170,7 +1150,7 @@ impl Checker<'_> {
         site: Site,
         generic_default: bool,
     ) -> Result<TypeId> {
-        if !self.for_regions {
+        if !self.flow.regions {
             return self.item_annotation(terms, facts, site);
         }
         let owner = self.graph.def(def).source_site()?;
@@ -1189,7 +1169,7 @@ impl Checker<'_> {
         let mut lower = Annotation::new(self, terms, facts, None, None);
         lower.frames.push(binder);
         lower.projection_owner = Some(def);
-        lower.generic_default = generic_default;
+        lower.projections.generic_default = generic_default;
         if alias_result
             && lower
                 .checker
@@ -1396,7 +1376,7 @@ impl Checker<'_> {
             FloatType::F128 => 2,
             _ => return Ok(true),
         };
-        Ok(self.wide_float & flag != 0
+        Ok(self.features.wide_float & flag != 0
             || (literal
                 && self
                     .graph
@@ -1504,6 +1484,13 @@ pub(super) enum ArrayCount {
     Parameter(DefId),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SignatureKind {
+    Item,
+    Pointer,
+    CallableObject,
+}
+
 struct Signature {
     source: Site,
     generics: Children,
@@ -1513,8 +1500,7 @@ struct Signature {
     abi: Abi,
     variadic: bool,
     asynchronous: bool,
-    pointer: bool,
-    object_callable: bool,
+    kind: SignatureKind,
     receiver_parameters: Option<DefId>,
     declaration: Option<DefId>,
 }
@@ -1571,8 +1557,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             quantifier_frame: 0,
             local: regions.is_some(),
             regions,
-            static_elision: false,
-            reject_const_captures: false,
+            elision: ElisionContext::default(),
             predicates: Vec::new(),
             substitutions: regions::substitute::Substituter::default(),
             erased_binders: 0,
@@ -1586,17 +1571,15 @@ impl<'a, 'g> Annotation<'a, 'g> {
             opaque_result_frame: None,
             concrete_capture_scope: None,
             scoped_self: None,
-            projection_receiver: false,
+            projections: ProjectionContext::default(),
             signature_receivers: None,
             projection_owner: None,
             projection_site: None,
-            impl_header: false,
             projection_parent: None,
             projection_equality: None,
             projection_requirement: ProjectionRequirement::Written,
             projection_assumptions: None,
             shorthand: None,
-            generic_default: false,
             self_projection_traits: None,
             local_projections: None,
             alias_regions: None,
@@ -1605,7 +1588,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
     }
 
     pub(super) fn with_const_capture_check(mut self, reject: bool) -> Self {
-        self.reject_const_captures = reject;
+        self.elision.reject_const_captures = reject;
         self
     }
 
@@ -1680,11 +1663,11 @@ impl<'a, 'g> Annotation<'a, 'g> {
             abi,
             variadic,
             asynchronous,
-            pointer,
-            object_callable,
+            kind,
             receiver_parameters,
             declaration,
         } = sig;
+        let pointer = kind != SignatureKind::Item;
         if !pointer {
             self.signature_source = Some(source);
             self.projection_owner = declaration;
@@ -1707,12 +1690,14 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 .arena
                 .items
                 .generics[id as usize];
-            if !matches!(syntax.kind, GenericKind::Lifetime) && self.checker.for_regions && !pointer
+            if !matches!(syntax.kind, GenericKind::Lifetime)
+                && self.checker.flow.regions
+                && !pointer
             {
                 continue;
             }
             if !matches!(syntax.kind, GenericKind::Lifetime)
-                || ((!self.checker.for_regions || pointer)
+                || ((!self.checker.flow.regions || pointer)
                     && self.checker.children(generic, syntax.bounds).len() != 0)
             {
                 return Err(self
@@ -1721,7 +1706,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             }
             if let Some(&def) = self.checker.bindings.get(&generic) {
                 let declared_bound = self.checker.for_lowir
-                    && self.checker.graph.has_trait_objects
+                    && self.checker.graph.syntax_features.trait_objects
                     && self.checker.children(generic, syntax.bounds).len() != 0;
                 binder.names.insert(
                     def,
@@ -1732,7 +1717,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 );
             }
         }
-        if self.checker.for_lowir && self.checker.graph.has_trait_objects {
+        if self.checker.for_lowir && self.checker.graph.syntax_features.trait_objects {
             for clause in self.checker.children(source, where_clause) {
                 if let Syntax::Where(_, subject, _) = self.checker.syntax(clause)
                     && let Some(def) = self.checker.resolved_type(clause.child(subject))
@@ -1806,7 +1791,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         }
         self.opaque_result_frame = saved_opaque_frame;
         self.callable_frame = enclosing_callable;
-        if self.checker.for_regions && !pointer && !self.signature_predicates_ready {
+        if self.checker.flow.regions && !pointer && !self.signature_predicates_ready {
             self.lower_signature_predicates(source, generics, where_clause)?;
         }
         let mut binder = self.frames.pop().ok_or(Missing("active frame"))?;
@@ -1827,7 +1812,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 .values()
                 .any(|lifetime| lifetime.output && !lifetime.input)
         {
-            let message = if object_callable {
+            let message = if kind == SignatureKind::CallableObject {
                 "call output lifetime is unconstrained by the trait inputs"
             } else {
                 "function pointer output lifetime is unconstrained by its inputs"
@@ -2148,7 +2133,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             let start = self.predicates.len();
             if let Some(binders) = binders {
                 if !self.advanced_bounds() {
-                    let message = if self.checker.inspect_semantics || self.checker.for_lowir {
+                    let message = if self.checker.listing.semantics || self.checker.for_lowir {
                         "higher-ranked trait bounds require advanced generic relationships"
                     } else {
                         "unsupported outlives bound"
@@ -2320,7 +2305,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 unreachable!()
             }
         };
-        let source = if self.checker.inspect_semantics && matches!(predicate, Predicate::Type(..)) {
+        let source = if self.checker.listing.semantics && matches!(predicate, Predicate::Type(..)) {
             bound
         } else {
             site
@@ -2398,7 +2383,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     let ty = self.lower_single_trait_object(site, object_default)?.into();
                     return self.push_type_fact(site, ty);
                 }
-                if self.reject_const_captures && kind == super::super::Kind::Generic {
+                if self.elision.reject_const_captures && kind == super::super::Kind::Generic {
                     return Err(self.checker.error(site, CONST_CAPTURE));
                 }
                 if kind == super::super::Kind::Alias {
@@ -2410,7 +2395,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     }
                     self.checker.check_impl_alias_readiness(site, def)?;
                 }
-                if self.checker.for_regions
+                if self.checker.flow.regions
                     && kind == super::super::Kind::Alias
                     && self.checker.typed.definitions[def.index()].is_none()
                 {
@@ -2432,7 +2417,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                         .error(site, "unsupported type in scalar profile")
                 })?;
                 if kind == super::super::Kind::SelfType || self.is_nominal_self(site, kind) {
-                    if self.reject_const_captures {
+                    if self.elision.reject_const_captures {
                         self.checker.check_const_self_capture(site, def)?;
                     }
                     if let Some((_, scoped)) = self.scoped_self.filter(|&(owner, _)| owner == def) {
@@ -2447,7 +2432,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                                 regions::substitute::shift(region, nesting)
                             } else { region });
                     }
-                } else if self.checker.for_regions {
+                } else if self.checker.flow.regions {
                     if kind == super::super::Kind::Alias
                         && matches!(self.checker.typed.types.get(ty), Shape::Projection(member, ..) if member == def && self.checker.typed.types.is_formal_projection(member, ty))
                     {
@@ -2530,7 +2515,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     super::linkage::callable_convention(self.checker.graph, site, signature.abi)
                         .filter(|abi| {
                             !abi.uses_sysv()
-                                || self.checker.for_bodies && *abi == Abi::C
+                                || self.checker.requests.bodies && *abi == Abi::C
                                 || self.checker.inspect_traits
                                 || self.checker.for_lowir
                                 || self.checker.library.is_some()
@@ -2577,8 +2562,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                         abi,
                         variadic,
                         asynchronous: false,
-                        pointer: true,
-                        object_callable: false,
+                        kind: SignatureKind::Pointer,
                         receiver_parameters: None,
                         declaration: None,
                     },
@@ -2896,7 +2880,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         self.written_lifetimes += 1;
         let named = name.filter(|&name| self.checker.name(name) != "_");
         if let Some(name) = named {
-            if self.checker.for_regions
+            if self.checker.flow.regions
                 && !is_lifetime(self.checker, name)
                 && !matches!(self.checker.syntax(name), Syntax::Receiver(..))
             {
@@ -2918,7 +2902,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     .enumerate()
                     .rev()
                     .find(|(index, frame)| {
-                        (!self.reject_const_captures || *index != 0)
+                        (!self.elision.reject_const_captures || *index != 0)
                             && (frame.names.contains_key(def)
                                 || frame
                                     .enclosing_closure_names
@@ -2926,7 +2910,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                                     .is_some_and(|names| names.contains_key(def)))
                     })
                     .ok_or_else(|| {
-                        let message = if self.reject_const_captures {
+                        let message = if self.elision.reject_const_captures {
                             CONST_CAPTURE
                         } else {
                             "unsupported lifetime"
@@ -2966,7 +2950,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             return Ok(region);
         }
         let Some(frame) = self.frames.last_mut() else {
-            return if self.static_elision {
+            return if self.elision.static_lifetime {
                 Ok(Region::Static)
             } else {
                 Err(self.checker.error(site, "missing lifetime specifier"))

@@ -666,7 +666,7 @@ pub(crate) fn expand(
         .filter(|hosts| hosts.has_item_macros())
         .map(|_| {
             let mut options = options.clone();
-            options.procedural_items = true;
+            options.parsing.procedural_items = true;
             options
         });
     let options = item_options.as_ref().unwrap_or(options);
@@ -685,9 +685,9 @@ pub(crate) fn expand(
     let internal_features = graph.requests_feature("allow_internal_unstable");
     let imported = imported::Imports::new(metadata.as_ref(), &graph)
         .map_err(|message| Error::new(FileId::new(0), 0, message))?;
-    let proc_items = options.procedural_items.then(Box::default);
+    let proc_items = options.parsing.procedural_items.then(Box::default);
     let mut opaque = forwarded_fragments::OpaqueStore::default();
-    opaque.procedural_items = options.procedural_items;
+    opaque.procedural_items = options.parsing.procedural_items;
     let mut session = Session {
         graph: &mut graph,
         expansion: &mut expansion,

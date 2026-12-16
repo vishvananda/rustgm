@@ -30,7 +30,7 @@ impl Body<'_, '_> {
         if matches!(
             self.checker.syntax(place),
             Syntax::Field(..) | Syntax::Index(..)
-        ) || (self.checker.for_loans || self.checker.inspect_semantics)
+        ) || (self.checker.flow.loans || self.checker.listing.semantics)
             && matches!(self.checker.syntax(place), Syntax::Unary(UnaryOp::Deref, _))
         {
             let lhs = if self.checker.for_lowir
@@ -107,7 +107,7 @@ impl Body<'_, '_> {
         } else {
             self.compound_operand(site, op, lhs, right, reachable)?
         };
-        if self.checker.for_regions && op == BinaryOp::Assign {
+        if self.checker.flow.regions && op == BinaryOp::Assign {
             self.retain_item_call_requirements(def, lhs.term, rhs.term)?;
         }
         let right = if op == BinaryOp::Assign {

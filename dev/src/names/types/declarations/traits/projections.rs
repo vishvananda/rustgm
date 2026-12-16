@@ -964,11 +964,11 @@ impl Checker<'_> {
             .take()
             .unwrap_or_default();
         let selection = (|| {
-            if self.aggregate_properties_ready {
+            if self.status.aggregate_properties_ready {
                 work.validate_inputs(self, site, goal.subject, goal.arguments)?;
             }
             let memo = memo.filter(|_| {
-                self.aggregate_properties_ready
+                self.status.aggregate_properties_ready
                     && self.typed.traits.coherent
                     && !goal.has_regions(&self.typed.types)
             });
@@ -980,7 +980,7 @@ impl Checker<'_> {
             return Ok(None);
         };
         projections.selected.insert(goal, selection);
-        if !self.aggregate_properties_ready {
+        if !self.status.aggregate_properties_ready {
             projections.pending.push((site, goal));
         }
         Ok(Some((selection, result)))
@@ -1043,7 +1043,7 @@ impl Annotation<'_, '_> {
         let Some(ty) = root.concrete() else {
             return Ok(root);
         };
-        if self.generic_default || !self.checker.typed.types.contains_projection(ty) {
+        if self.projections.generic_default || !self.checker.typed.types.contains_projection(ty) {
             return Ok(root);
         }
         let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
@@ -1329,9 +1329,9 @@ impl Annotation<'_, '_> {
                 .has_result_contract(declaration);
         let subject_site = site.child(subject);
         let previous =
-            std::mem::replace(&mut self.projection_receiver, self.checker.inspect_traits);
+            std::mem::replace(&mut self.projections.receiver, self.checker.inspect_traits);
         let subject = self.lower_type(subject_site, depth + 1, retain_contract);
-        self.projection_receiver = previous;
+        self.projections.receiver = previous;
         let subject = subject?;
         let (goal, originals) = self.projection_trait_goal(site, path, subject, trait_def)?;
         if retain_contract {
@@ -1625,7 +1625,7 @@ impl Annotation<'_, '_> {
         let Some(alias) = self.projection_alias else {
             return Ok(true);
         };
-        if self.generic_default || self.checker.parameterized(alias) {
+        if self.projections.generic_default || self.checker.parameterized(alias) {
             return Ok(false);
         }
         // Preserve the written projection before interning its selected type.
@@ -2392,7 +2392,7 @@ impl Annotation<'_, '_> {
                 .typed
                 .retain_normalized_node(site, original, result);
         }
-        if self.impl_header && result != original {
+        if self.projections.impl_header && result != original {
             self.checker.record_normalized_impl_header(
                 self.projection_owner.ok_or(Missing("projection owner"))?,
             );

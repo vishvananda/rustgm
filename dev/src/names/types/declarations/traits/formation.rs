@@ -322,7 +322,7 @@ impl DeclarationAliases {
     ) -> Result<()> {
         self.regions.clear();
         self.substitute.reset();
-        if !checker.inspect_semantics || binders == 0 {
+        if !checker.listing.semantics || binders == 0 {
             return Ok(());
         }
         let start = proof.declaration_witness_base();
@@ -569,7 +569,7 @@ impl Checker<'_> {
                 .as_mut()
                 .and_then(|annotations| annotations.remove(&owner));
             quantified_inputs.clear();
-            if self.for_lowir && self.typed.contracts.quantifiers.is_some() {
+            if self.for_lowir && self.typed.contracts.quantifiers.get().is_some() {
                 self.quantified_formation_inputs(owner, &written_bounds, &mut quantified_inputs);
             }
             if applications.is_empty()
@@ -613,7 +613,7 @@ impl Checker<'_> {
             });
             assumptions.clear();
             let retain =
-                self.inspect_semantics && !self.typed.traits.elaborated.contains_key(&owner);
+                self.listing.semantics && !self.typed.traits.elaborated.contains_key(&owner);
             assumptions.extend_owner(self, owner, source, retain.then_some(&mut trace))?;
             assumptions.check_equation_conflicts(self, source)?;
             let publishes = retain && !trace.derived.is_empty();
@@ -1044,7 +1044,7 @@ impl Checker<'_> {
             .filter_map(|&(site, predicate)| {
                 if results::result_contract_member(
                     types,
-                    self.typed.contracts.quantifiers.as_deref(),
+                    self.typed.contracts.quantifiers.get(),
                     identity,
                     predicate,
                 )

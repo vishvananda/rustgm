@@ -13,7 +13,7 @@ impl Body<'_, '_> {
     pub(super) fn comparison_places(&self, op: BinaryOp) -> bool {
         op.precedence() == COMPARISON
             && (self.checker.for_lowir
-                || self.checker.for_patterns && matches!(op, BinaryOp::Eq | BinaryOp::Ne))
+                || self.checker.flow.patterns && matches!(op, BinaryOp::Eq | BinaryOp::Ne))
             && (self.checker.graph.comparison.is_some()
                 || ComparisonMethod::from_binary(op)
                     .is_some_and(|method| self.source_comparison_trait(method).is_some()))
@@ -299,7 +299,9 @@ impl Body<'_, '_> {
             return Ok(());
         };
         if a != b
-            || self.checker.typed.aggregates.nominals[a as usize].equality
+            || self.checker.typed.aggregates.nominals[a as usize]
+                .derives
+                .equality
                 & super::super::equality::PARTIAL_EQ
                 == 0
         {

@@ -205,14 +205,14 @@ impl Options {
         };
         options.identity = identity;
         options.sysroot = sysroot;
-        options.inspect_types = matches!(mode, Mode::Types(_));
-        options.inspect_headers = source_core && matches!(mode, Mode::Constants(_));
+        options.inspection.types = matches!(mode, Mode::Types(_));
+        options.inspection.headers = source_core && matches!(mode, Mode::Constants(_));
         Self::configure_bodies(source_profile.as_deref(), options);
         Ok(library_identity)
     }
 
     fn configure_bodies(profile: Option<&str>, options: &mut names::SourceOptions) {
-        options.portable_bodies = matches!(
+        options.bodies.portable = matches!(
             profile,
             Some(
                 "module-bodies-v13"
@@ -221,12 +221,12 @@ impl Options {
                     | "module-generated-bodies-v16"
             )
         );
-        options.source_pointer_abi = matches!(
+        options.layout.pointer_abi = matches!(
             profile,
             Some("module-body-operations-v14" | "module-generated-bodies-v16")
         );
-        options.generated_bodies = profile == Some("module-generated-bodies-v16");
-        options.provided_method_bodies = profile == Some("provided-contracts-v1");
+        options.bodies.generated = profile == Some("module-generated-bodies-v16");
+        options.bodies.provided_methods = profile == Some("provided-contracts-v1");
     }
 
     /// The original unprofiled source-core transport only declares Rust 2024.

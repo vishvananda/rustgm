@@ -223,7 +223,7 @@ pub(super) struct Declarations {
     pub(super) uses: Vec<(Site, Site, Predicate)>,
     pub(super) dispatch_proofs: Vec<DispatchProof>,
     pub(super) scoped_proofs: Option<Box<scoped_proofs::ScopedProofs>>,
-    pub(super) quantifiers: Option<Box<quantified::Arena>>,
+    pub(super) quantifiers: OnDemand<quantified::Arena>,
     pub(super) annotations: Vec<(Site, Site, TypeId)>,
     pub(super) callable_annotations: OnDemand<Vec<usize>>,
     pub(super) local_annotation_facts: OnDemand<Vec<Range<u32>>>,
@@ -366,7 +366,12 @@ impl RegionFact {
         match binder {
             u32::MAX if value == 0 => Region::Static,
             u32::MAX => Region::Erased,
-            depth if depth == u32::MAX - 1 => Region::Pending(NonZeroU32::new(value).unwrap()),
+            depth if depth == u32::MAX - 1 => {
+                let Some(id) = NonZeroU32::new(value) else {
+                    unreachable!("pending region facts encode one-based slots");
+                };
+                Region::Pending(id)
+            }
             depth => Region::Bound {
                 depth,
                 index: value,
@@ -948,7 +953,7 @@ impl Proof {
             && !quantified
             && let Shape::Opaque(id, _, lifetimes, _) = shape
         {
-            let opaque = typed.opaque_returns.as_ref().unwrap().get(id);
+            let opaque = typed.opaque_by_id(id);
             // One public promise subsumes the structural obligation on all
             // captures. Multiple promises can provide alternative proofs.
             if let &[Region::Bound { depth: 0, index }] =
@@ -1332,9 +1337,10 @@ impl Proof {
                     }
                 }
             }
-            let item = typed.definitions[owner.index()].unwrap();
-            let Shape::Item(_, signature, ..) = typed.types.get(item) else {
-                unreachable!();
+            let Some(Shape::Item(_, signature, ..)) =
+                typed.definitions[owner.index()].map(|item| typed.types.get(item))
+            else {
+                unreachable!("implied signature predicates require a function item");
             };
             let Shape::Function {
                 parameters, result, ..

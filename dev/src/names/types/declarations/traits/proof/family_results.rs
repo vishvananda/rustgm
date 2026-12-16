@@ -85,11 +85,11 @@ impl TraitProof {
         let aliases = self.alias_equalities;
         let witnesses = self.next_witness;
         let receiver = self.constant_receiver;
-        let opaque = self.opaque_assumption;
+        let opaque = self.evidence.opaque_assumption;
         let condition_mark = self.checkpoint_conditions();
         let result = self.family_result_facts(checker, source, (terms, assumptions), projection);
         self.constant_receiver = receiver;
-        self.opaque_assumption = opaque;
+        self.evidence.opaque_assumption = opaque;
         let result = match result {
             Ok(Some(facts)) => apply(self, checker, terms, &facts),
             Ok(None) => Ok(None),
@@ -103,7 +103,7 @@ impl TraitProof {
             self.alias_equalities = aliases;
             self.restore_witnesses(witnesses);
             self.constant_receiver = receiver;
-            self.opaque_assumption = opaque;
+            self.evidence.opaque_assumption = opaque;
             if revision == checker.type_publication_revision() {
                 checker.typed.types.rewind(types);
             }

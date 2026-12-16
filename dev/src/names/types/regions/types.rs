@@ -34,18 +34,40 @@ struct SummaryWork {
     binder_scope: Option<Box<super::binder_scope::BinderScope>>,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum RegionUse {
+    #[default]
+    General,
+    Constraining,
+    Runtime,
+    Loan,
+    Signature,
+}
+
+impl RegionUse {
+    fn runtime(self) -> bool {
+        matches!(self, Self::Runtime | Self::Loan)
+    }
+
+    fn includes_signatures(self) -> bool {
+        self.runtime() || self == Self::Signature
+    }
+}
+
+#[derive(Default)]
+struct IncludedTypes {
+    applied_fields: bool,
+    opaque_results: bool,
+    projection_inputs: bool,
+}
+
 #[derive(Default)]
 pub(in crate::names::types) struct Walk {
     summaries: HashMap<TypeId, Summary>,
     summary_work: Option<Box<SummaryWork>>,
     pub(in crate::names::types) exhausted: bool,
-    runtime: bool,
-    empty_array_regions: bool,
-    callable_signatures: bool,
-    applied_fields: bool,
-    opaque_results: bool,
-    constraining: bool,
-    projection_inputs: bool,
+    usage: RegionUse,
+    include: IncludedTypes,
     prove_outlives: bool,
     outlives: Option<Box<OutlivesView>>,
 }
@@ -59,7 +81,7 @@ struct OutlivesView {
 impl Walk {
     pub(in crate::names::types) fn constraining() -> Self {
         Self {
-            constraining: true,
+            usage: RegionUse::Constraining,
             ..Self::default()
         }
     }
@@ -77,21 +99,20 @@ impl Walk {
     }
 
     pub(super) fn include_applied_fields(&mut self) {
-        self.applied_fields = true;
+        self.include.applied_fields = true;
     }
 
     pub(super) fn use_opaque_results(&mut self) {
-        self.opaque_results = true;
+        self.include.opaque_results = true;
     }
 
     pub(super) fn include_projection_inputs(&mut self) {
-        self.projection_inputs = true;
+        self.include.projection_inputs = true;
     }
 
     pub(in crate::names::types) fn runtime() -> Self {
         Self {
-            runtime: true,
-            callable_signatures: true,
+            usage: RegionUse::Runtime,
             ..Self::default()
         }
     }
@@ -100,14 +121,14 @@ impl Walk {
         // An empty result need not store a pointer to carry an input
         // lifetime through its type to a later use.
         Self {
-            empty_array_regions: true,
-            ..Self::runtime()
+            usage: RegionUse::Loan,
+            ..Self::default()
         }
     }
 
     pub(in crate::names::types) fn signature_export() -> Self {
         Self {
-            callable_signatures: true,
+            usage: RegionUse::Signature,
             ..Self::default()
         }
     }
@@ -168,9 +189,9 @@ impl Walk {
             .filter(|work| work.roots.contains(&ty))
         {
             let walk = &mut outlives.alternative;
-            walk.opaque_results = true;
+            walk.include.opaque_results = true;
             walk.prove_outlives = true;
-            walk.projection_inputs = self.projection_inputs;
+            walk.include.projection_inputs = self.include.projection_inputs;
             let summary = walk.summary(typed, ty);
             // The caller checks both budgets after consuming the summary.
             return summary;
@@ -196,7 +217,7 @@ impl Walk {
             let mut summary = Summary::default();
             let relevant = |ty| {
                 crate_data.types.has_regions(ty)
-                    || (!self.runtime && crate_data.types.has_parameters(ty))
+                    || (!self.usage.runtime() && crate_data.types.has_parameters(ty))
             };
             if !relevant(ty) {
                 return summary;
@@ -319,7 +340,7 @@ impl Walk {
                             }
                         }
                     }
-                    Shape::Array(_, [0, 0]) if self.runtime && !self.empty_array_regions => {}
+                    Shape::Array(_, [0, 0]) if self.usage == RegionUse::Runtime => {}
                     Shape::Generator(_, item, arguments) => {
                         stack.push((item, depth, parent));
                         push_argument_types(crate_data, stack, arguments, (depth, parent));
@@ -347,7 +368,7 @@ impl Walk {
                                 stack.push((ty.canonical_type(), depth, parent));
                             }
                         }
-                        if self.applied_fields
+                        if self.include.applied_fields
                             && crate_data.types.has_parameters(ty)
                             && crate_data.aggregates.has_applied_fields(ty)
                         {
@@ -447,11 +468,12 @@ impl Walk {
                             rigid.bounds.push((def, parent));
                         }
                     }
-                    Shape::Projection(..) | Shape::Opaque(..) if self.constraining => {}
+                    Shape::Projection(..) | Shape::Opaque(..)
+                        if self.usage == RegionUse::Constraining => {}
                     shape @ (Shape::Projection(_, _, lifetimes, arguments, ..)
                     | Shape::Opaque(_, _, lifetimes, arguments)
                     | Shape::Future(_, lifetimes, arguments)) => {
-                        if self.opaque_results && matches!(shape, Shape::Projection(..)) {
+                        if self.include.opaque_results && matches!(shape, Shape::Projection(..)) {
                             let rigid = summary.rigid.get_or_insert_with(Box::default);
                             let projections = rigid.projections.get_or_insert_with(Box::default);
                             let (types, bounds) = result_bounds_seen.get_or_insert_with(|| {
@@ -468,23 +490,23 @@ impl Walk {
                             {
                                 projections.bounds.push((ty, parent));
                             }
-                            if !self.projection_inputs {
+                            if !self.include.projection_inputs {
                                 continue;
                             }
                         }
-                        if (self.runtime || self.opaque_results)
+                        if (self.usage.runtime() || self.include.opaque_results)
                             && let Shape::Opaque(id, ..) = shape
                         {
-                            let opaque = crate_data.opaque_returns.as_ref().unwrap().get(id);
+                            let opaque = crate_data.opaque_by_id(id);
                             let guarantees = crate_data.types.region_lists.get(opaque.outlives);
                             if guarantees == [Region::Static] {
                                 continue;
                             }
                             let single = matches!(guarantees, [Region::Bound { depth: 0, .. }]);
-                            if self.opaque_results && !self.prove_outlives && single {
+                            if self.include.opaque_results && !self.prove_outlives && single {
                                 needs_outlives_view = true;
                             }
-                            if (self.runtime && !guarantees.is_empty())
+                            if (self.usage.runtime() && !guarantees.is_empty())
                                 || (self.prove_outlives && single)
                             {
                                 // A public guarantee bounds the value without
@@ -531,7 +553,7 @@ impl Walk {
                     }
                     Shape::Closure(_, signature, _, env) => {
                         stack.push((env, depth, parent));
-                        if self.callable_signatures {
+                        if self.usage.includes_signatures() {
                             // Signature export and value liveness both need
                             // the monomorphic slots, not each call's binders.
                             stack.push((signature, depth, parent));
@@ -907,8 +929,15 @@ impl Proof {
         let mut scratch = std::mem::take(&mut self.compare_scratch);
         scratch.frames.clear();
         scratch.stack.clear();
-        let first = discarded
-            .map(|slot| NonZeroU32::new(self.resolve(Region::Pending(slot)).unwrap()).unwrap());
+        let first = discarded.map(|slot| {
+            let Some(first) = self
+                .resolve(Region::Pending(slot))
+                .and_then(NonZeroU32::new)
+            else {
+                unreachable!("freed binder must have a local region node");
+            };
+            first
+        });
         scratch.frames.push(Frame {
             parent: 0,
             first: 2,

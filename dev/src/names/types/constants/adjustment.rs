@@ -24,9 +24,11 @@ impl Evaluation<'_, '_> {
         ) && self.mutable_reference_operand(site)
     }
 
-    pub(super) fn initial_reborrow(&self, site: Site) -> Option<(bool, Option<TypeId>)> {
-        let range = self.value_adjustment_range(site)?;
-        let (adjustment, target) = self.value_adjustment(range.start, range.early);
+    pub(super) fn initial_reborrow(&self, site: Site) -> Result<Option<(bool, Option<TypeId>)>> {
+        let Some(range) = self.value_adjustment_range(site) else {
+            return Ok(None);
+        };
+        let (adjustment, target) = self.value_adjustment(range.start, range.early)?;
         if let Adjustment::Reborrow(borrow, kind) = adjustment
             && self.reborrows_mutable_reference(site, adjustment)
         {
@@ -34,37 +36,44 @@ impl Evaluation<'_, '_> {
                 self.checker.typed.types.get(borrow),
                 Shape::Reference(true, ..)
             );
-            return Some((mutable, (kind == ReborrowKind::Unsize).then_some(target)));
+            return Ok(Some((
+                mutable,
+                (kind == ReborrowKind::Unsize).then_some(target),
+            )));
         }
-        None
+        Ok(None)
     }
 
     fn value_adjustment_range(&self, site: Site) -> Option<AdjustmentRange> {
         self.value_adjustments.as_deref()?.get(&site).copied()
     }
 
-    fn value_adjustment(&self, index: u32, early: bool) -> (Adjustment<TypeId>, TypeId) {
+    fn value_adjustment(
+        &self,
+        index: u32,
+        early: bool,
+    ) -> FactResult<(Adjustment<TypeId>, TypeId)> {
         let adjustments = if early {
             &self
                 .checker
                 .const_queries
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("early constant adjustments"))?
                 .facts
                 .adjustments
         } else {
             &self.checker.typed.adjustments
         };
         let (_, adjustment, target) = adjustments[index as usize];
-        (adjustment, target)
+        Ok((adjustment, target))
     }
 
-    pub(super) fn queue_value_adjustments(&mut self, site: Site) {
+    pub(super) fn queue_value_adjustments(&mut self, site: Site) -> FactResult<()> {
         let Some(range) = self.value_adjustment_range(site) else {
-            return;
+            return Ok(());
         };
         for index in (range.start..range.end).rev() {
-            let (adjustment, target) = self.value_adjustment(index, range.early);
+            let (adjustment, target) = self.value_adjustment(index, range.early)?;
             match adjustment {
                 Adjustment::Dereference => {
                     self.tasks.push(Task::Place(places::Task::Read(site)));
@@ -81,6 +90,7 @@ impl Evaluation<'_, '_> {
             self.tasks
                 .push(Task::Place(places::Task::DereferenceReference(site)));
         }
+        Ok(())
     }
 
     pub(super) fn validate_deref_coercion_calls(
@@ -95,7 +105,7 @@ impl Evaluation<'_, '_> {
             return Ok(());
         };
         for index in range.start..range.end {
-            if let (Adjustment::DerefCall(step), _) = self.value_adjustment(index, range.early) {
+            if let (Adjustment::DerefCall(step), _) = self.value_adjustment(index, range.early)? {
                 self.require_deref_call(site, root, key, step, promotion, context)?;
             }
         }

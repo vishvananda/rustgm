@@ -284,7 +284,7 @@ impl<'a> Builder<'a> {
                 let Shape::Reference(mutable, _, _) = self.typed.types.get(storage) else {
                     unreachable!()
                 };
-                let borrow = if field.unique {
+                let borrow = if field.unique() {
                     BorrowKind::UniqueCapture
                 } else if mutable && field.dereferenced {
                     BorrowKind::MutableCapture

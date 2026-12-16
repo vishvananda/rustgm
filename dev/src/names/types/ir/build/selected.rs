@@ -261,7 +261,7 @@ impl Builder<'_> {
     fn collect_choices(&mut self, root: PatternId, next: &mut u32) {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
-        if !node.needs_capture {
+        if !node.bindings.needs_capture {
             return;
         }
         match node.kind {
@@ -321,7 +321,7 @@ impl Builder<'_> {
                 mutable,
                 capture: Capture::Value,
                 subpattern: Some(child),
-            } if !patterns.nodes[child.index()].needs_capture && !self.total(child) => {
+            } if !patterns.nodes[child.index()].bindings.needs_capture && !self.total(child) => {
                 Some((def, local, mutable))
             }
             _ => None,
@@ -361,7 +361,7 @@ impl Builder<'_> {
     pub(super) fn declare_captures(&mut self, root: PatternId, guard: Option<u32>) {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
-        if !node.needs_capture {
+        if !node.bindings.needs_capture {
             return;
         }
         match node.kind {
@@ -644,7 +644,10 @@ impl Builder<'_> {
         place: Option<Place>,
         phase: CapturePhase,
     ) -> BuildResult<()> {
-        if self.typed.patterns.nodes[root.index()].needs_capture {
+        if self.typed.patterns.nodes[root.index()]
+            .bindings
+            .needs_capture
+        {
             if (place.is_some() || self.environment.is_some())
                 && self.typed.loan_profile
                 && self.typed.patterns.nodes[root.index()].specializes
@@ -689,7 +692,7 @@ impl Builder<'_> {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
         let place = place.or_else(|| self.captured_pattern_place(root));
-        if !node.needs_capture && place.is_none() {
+        if !node.bindings.needs_capture && place.is_none() {
             return Ok(());
         }
         let source = node.source.node;
@@ -758,7 +761,7 @@ impl Builder<'_> {
                 let child = patterns.nodes[pattern.index()];
                 let place = place.map(|base| self.project(source, base, node.input));
                 if matches!(phase, CapturePhase::Match)
-                    && !child.needs_capture
+                    && !child.bindings.needs_capture
                     && matches!(child.kind, Kind::Product { variant: Some(variant), .. }
                         if self.has_tag(variant))
                     && let Some(Place::Projection(id)) = place
@@ -796,14 +799,14 @@ impl Builder<'_> {
                         || self.typed.loan_profile
                             && (through_reference != CaptureReference::None
                                 || matches!(phase, CapturePhase::Match) && node.specializes)
-                            && !child.needs_capture
+                            && !child.bindings.needs_capture
                     {
                         continue;
                     }
                     let place = place.map(|base| {
                         let source = child.source.node;
                         let kind = self.member_kind(node, field.member);
-                        if child.has_alternatives || !child.needs_capture {
+                        if child.bindings.has_alternatives || !child.bindings.needs_capture {
                             // Form selected field addresses in capture order. An
                             // alternative can reuse its dominating parent address.
                             let place = Place::Projection(self.projection(base, child.input, kind));
@@ -817,7 +820,7 @@ impl Builder<'_> {
                 }
             }
             Kind::Or(edges) => {
-                if !node.needs_capture {
+                if !node.bindings.needs_capture {
                     return Ok(());
                 }
                 let first = patterns.alternatives[edges.start as usize];

@@ -204,6 +204,13 @@ pub(in crate::names::types) struct Substitute<'a, A> {
     walk: Walk<'a>,
 }
 
+#[derive(Default)]
+struct DeferredShapes {
+    nominals: bool,
+    opaques: bool,
+    tuples: bool,
+}
+
 // Preserve the caller's typed lookup without specializing the entire walk.
 struct Walk<'a> {
     types: &'a mut Types,
@@ -213,9 +220,7 @@ struct Walk<'a> {
     region_arguments: Option<RegionArguments<'a>>,
     defer_call_references: bool,
     defer_signature: bool,
-    defer_nominals: bool,
-    defer_opaques: bool,
-    defer_tuples: bool,
+    deferred: DeferredShapes,
     reverse_tuples: bool,
     projections: Option<&'a mut Vec<DeferredProjection>>,
     lexical_scopes: Option<&'a mut LexicalScopes>,
@@ -244,9 +249,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
                 region_arguments: None,
                 defer_call_references: false,
                 defer_signature: false,
-                defer_nominals: false,
-                defer_opaques: false,
-                defer_tuples: false,
+                deferred: DeferredShapes::default(),
                 reverse_tuples: false,
                 projections: None,
                 lexical_scopes: None,
@@ -460,17 +463,17 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
     }
 
     pub(in crate::names::types) fn defer_nominals(mut self) -> Self {
-        self.walk.defer_nominals = true;
+        self.walk.deferred.nominals = true;
         self
     }
 
     pub(in crate::names::types) fn defer_opaques(mut self) -> Self {
-        self.walk.defer_opaques = true;
+        self.walk.deferred.opaques = true;
         self
     }
 
     pub(in crate::names::types) fn defer_tuples(mut self) -> Self {
-        self.walk.defer_tuples = true;
+        self.walk.deferred.tuples = true;
         self
     }
 
@@ -907,7 +910,7 @@ impl Walk<'_> {
             Shape::Opaque(owner, flags, regions, arguments) => {
                 let arguments = self.select_arguments(lookup, arguments, depth)?;
                 let regions = self.select_regions(regions, depth);
-                if self.defer_opaques {
+                if self.deferred.opaques {
                     return Ok(self.terms.defer_opaque(owner, flags, regions, &arguments));
                 }
                 return Ok(self
@@ -929,7 +932,7 @@ impl Walk<'_> {
             Shape::Aggregate(def, index, regions, arguments) => {
                 let selected = self.select_arguments(lookup, arguments, depth)?;
                 let regions = self.select_regions(regions, depth);
-                if self.defer_nominals {
+                if self.deferred.nominals {
                     return Ok(self.terms.defer_nominal(def, index, regions, &selected));
                 }
                 return Ok(self
@@ -971,7 +974,7 @@ impl Walk<'_> {
         // opened parameter is still a term. Give the borrow its type first.
         let defer = match shape {
             Shape::Reference(..) => self.defer_call_references,
-            Shape::Tuple(..) => self.defer_tuples,
+            Shape::Tuple(..) => self.deferred.tuples,
             Shape::Function { .. } => self.defer_signature && depth == 0,
             _ => false,
         };

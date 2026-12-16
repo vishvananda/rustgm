@@ -231,12 +231,12 @@ impl Instance {
             .map(|(&value, &(signature, adapter))| (value, signature, adapter))
     }
 
-    pub(super) fn constant(&self, def: DefId) -> InstanceConstant {
+    pub(super) fn constant(&self, def: DefId) -> FactResult<InstanceConstant> {
         let constants = &self.substitution.get().constants;
         let index = constants
             .binary_search_by_key(&def, |&(def, _)| def)
-            .unwrap();
-        constants[index].1
+            .map_err(|_| crate::source::Missing("constant instance argument"))?;
+        Ok(constants[index].1)
     }
 }
 
@@ -426,7 +426,7 @@ impl Checker<'_> {
             && self.typed.traits.constants.is_none()
             && !self.typed.types.has_object_types()
             && self.graph.memory.is_none()
-            && !self.typed.has_direct_source_call
+            && !self.typed.body_features.direct_source_call
             && self.executable_start().is_none()
         {
             return Ok(Instances::default());

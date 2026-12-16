@@ -645,7 +645,7 @@ impl Output<'_> {
             && let Reference::Owned {
                 value: Value::Text(text),
                 ..
-            } = self.data.reference(id)
+            } = self.data.reference(id)?
         {
             let length = self.data.bytes(text).len();
             let allocation = self.allocation(Primitive::Integer(IntType::U8).ty(), key);
@@ -758,7 +758,7 @@ impl Output<'_> {
                 writeln!(writer, "origin=projection:a{id}:{member} contents=alias")
             }
             AllocationKey::Referent(id) => {
-                let Reference::Owned { value, .. } = self.data.reference(id) else {
+                let Reference::Owned { value, .. } = self.data.reference(id)? else {
                     unreachable!()
                 };
                 if let Value::Text(text) = value {

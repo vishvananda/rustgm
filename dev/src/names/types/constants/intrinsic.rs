@@ -178,7 +178,7 @@ impl Evaluation<'_, '_> {
                 ));
             }
             Op::Unreachable => {
-                self.runtime_fault = true;
+                self.outcome.runtime_fault = true;
                 return Err(self.checker.error(
                     source,
                     "entered unreachable intrinsic during constant evaluation",
@@ -202,7 +202,7 @@ impl Evaluation<'_, '_> {
                         .type_assertion()
                         .ok_or(Missing("type assertion"))?,
                 )? {
-                    self.runtime_fault = true;
+                    self.outcome.runtime_fault = true;
                     let name = super::super::attributes::describe_type(
                         self.checker.graph,
                         &typed.types,
@@ -230,7 +230,7 @@ impl Evaluation<'_, '_> {
             | Op::PtrGuaranteedCmp => {
                 let result = self.const_scalar_pointer(item, operation, source);
                 if result.is_err() {
-                    self.runtime_fault = true;
+                    self.outcome.runtime_fault = true;
                 }
                 result?
             }
@@ -407,11 +407,15 @@ impl Evaluation<'_, '_> {
         self.values.truncate(self.values.len() - 2);
         let data = pop_value(&mut self.values)?;
         for index in 0..arity {
-            self.values.push(self.products.field(
-                &self.checker.typed.aggregates,
-                data,
-                AggregateOp::TupleField(u32::try_from(index)?),
-            ));
+            self.values.push(
+                self.products
+                    .field(
+                        &self.checker.typed.aggregates,
+                        data,
+                        AggregateOp::TupleField(u32::try_from(index)?),
+                    )
+                    .ok_or(crate::source::Missing("constant tuple field"))?,
+            );
         }
         if self.checker.typed.imported_const_functions.contains(&def)
             || self
@@ -554,7 +558,7 @@ impl Evaluation<'_, '_> {
         let index = u64::try_from(pop_value(&mut self.values)?.bits())?;
         let vector = pop_value(&mut self.values)?;
         if index >= u64::from(plan.count) {
-            self.runtime_fault = true;
+            self.outcome.runtime_fault = true;
             return Err(self
                 .checker
                 .error(source, "SIMD lane index is out of bounds"));
@@ -679,7 +683,7 @@ impl Evaluation<'_, '_> {
         if let Some(bits) = operation.int_bits() {
             let rhs = rhs & mask(integer);
             if rhs == 0 && operation.bit_count_requires_nonzero() {
-                self.runtime_fault = true;
+                self.outcome.runtime_fault = true;
                 return Err(self.checker.error(
                     source,
                     "zero argument to nonzero bit count during constant evaluation",
@@ -737,7 +741,7 @@ impl Evaluation<'_, '_> {
                         }
                     })
                     .map_err(|message| {
-                        self.runtime_fault = true;
+                        self.outcome.runtime_fault = true;
                         let diagnostic = match operator {
                             BinaryOp::Add => {
                                 "unchecked addition overflows during constant evaluation"

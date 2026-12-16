@@ -430,7 +430,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn invalid_simd_lane(&mut self, source: Site, message: &'static str) -> ExpansionError {
-        self.runtime_fault = true;
+        self.outcome.runtime_fault = true;
         self.checker
             .error(self.memory_source.unwrap_or(source), message)
     }

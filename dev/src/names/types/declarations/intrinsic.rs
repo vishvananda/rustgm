@@ -18,7 +18,7 @@ impl Checker<'_> {
         // The standalone type view also admits the one-parameter Box
         // declaration. In an executable graph the second argument must be Global.
         let storage = match types.arguments.get(arguments) {
-            [generics::Argument::Type(storage)] if self.graph.source_options.inspect_types => storage,
+            [generics::Argument::Type(storage)] if self.graph.source_options.inspection.types => storage,
             [generics::Argument::Type(storage), generics::Argument::Type(allocator)]
                 if allocator.concrete().is_some_and(|allocator| matches!(types.get(allocator),
                     Shape::Aggregate(def, ..) if Some(def) == self.graph.role(Role::GlobalAllocatorType))) => storage,
@@ -47,7 +47,7 @@ impl Checker<'_> {
             return self.validate_transmute_declaration(def, source, signature, constant && !body);
         }
         if !(valid_form
-            || self.graph.source_options.inspect_headers
+            || self.graph.source_options.inspection.headers
                 && operation.direct()
                 && body
                 && constant == operation.declaration_const())
@@ -557,10 +557,10 @@ impl Checker<'_> {
         let aggregates = &self.typed.aggregates;
         let nominal = &aggregates.nominals[nominal as usize];
         if nominal.is_enum
-            && nominal.fieldless
+            && nominal.variants_info.fieldless
             && nominal.repr.integer == Some(IntType::I8)
             && nominal.variants.len() == 3
-            && nominal.discr_start.is_some()
+            && nominal.discriminants.discr_start.is_some()
             && nominal
                 .variants
                 .clone()
@@ -784,13 +784,13 @@ impl Graph {
             if !self.has_source_sysroot() && name != "transmute" {
                 continue;
             }
-            if self.source_options.inspect_headers && !headers.insert(definition.name) {
+            if self.source_options.inspection.headers && !headers.insert(definition.name) {
                 return Err(self.type_diagnostic(site, "duplicate source intrinsic binding"));
             }
             // Inspection of a declaration has no execution authority. Its
             // abstract signature can intentionally omit the implementation
             // details required by the real sysroot (e.g. AtomicOrdering).
-            if self.source_options.inspect_headers
+            if self.source_options.inspection.headers
                 && source_core
                 && no_core
                 && rustc_attrs

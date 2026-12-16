@@ -49,7 +49,7 @@ impl Checker<'_> {
         };
         let mut evaluation = Evaluation::with_access(query::Access::Query(self));
         evaluation.load_query_cache();
-        evaluation.deferred_const = defer;
+        evaluation.outcome.deferred = defer;
         let mut indices = Vec::new();
         let mut indexed = false;
         let mut promoted = Vec::new();
@@ -104,9 +104,9 @@ impl Checker<'_> {
             _ => return None,
         };
         let operand = site.child(operand);
-        let ty = evaluation_type(checker, operand);
+        let ty = checker.typed.expression_type(operand);
         (!mutable
-            || checker.for_loans && matches!(checker.typed.types.get(ty), Shape::Array(_, [0, 0])))
+            || checker.flow.loans && matches!(checker.typed.types.get(ty), Shape::Array(_, [0, 0])))
         .then_some(operand)
     }
 
@@ -184,7 +184,7 @@ impl Checker<'_> {
                 .map(|function| function.def)
                 .or_else(|| closures.get(&index).copied());
             let template = owner.filter(|def| self.typed.templates.contains_key(def));
-            evaluation.deferred_const = template.is_some()
+            evaluation.outcome.deferred = template.is_some()
                 || initializer
                     .is_some_and(|init| self.typed.traits.constant_owner(init.def).is_some());
             let context = match initializer.map(|init| init.kind) {
@@ -213,7 +213,7 @@ impl Checker<'_> {
                     .map(|(_, site)| site)
             });
             let completed_initializer = self.graph.has_source_sysroot()
-                && !self.inspect_constants
+                && !self.constants.inspect
                 && entry
                     .and_then(|(index, _)| evaluation.initializers.get(&index))
                     .is_some_and(|value| !matches!(value, Value::Unfilled));
@@ -237,12 +237,12 @@ impl Checker<'_> {
                         context
                     },
                 };
-                evaluation.symbolic = false;
+                evaluation.outcome.symbolic = false;
                 if let Some(base) =
                     evaluation.promotable_place(key, source, &mut indices, &mut indexed)
                 {
                     if let Some(def) = template
-                        && (evaluation.symbolic
+                        && (evaluation.outcome.symbolic
                             || self
                                 .typed
                                 .types
@@ -250,7 +250,7 @@ impl Checker<'_> {
                     {
                         deferred.push((def, source, base));
                     } else if self.for_lowir
-                        && (initializer.is_none() || self.inspect_constants)
+                        && (initializer.is_none() || self.constants.inspect)
                         && !data.promoted.contains_key(&source)
                     {
                         let Some(value) = evaluation.retain_promotion(key, base, &mut indexed)
@@ -522,7 +522,7 @@ impl Evaluation<'_, '_> {
         {
             return Some(base);
         }
-        if self.checker.for_loans
+        if self.checker.flow.loans
             && matches!(
                 key,
                 Key::Body {
@@ -537,7 +537,7 @@ impl Evaluation<'_, '_> {
         }
         // The promoted storage holds the base value. Forming the projected
         // place still evaluates its indices and checks bounds in the body.
-        let lazy = self.deferred_const
+        let lazy = self.outcome.deferred
             && matches!(
                 key,
                 Key::Body {
@@ -606,7 +606,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn symbolic_atom(&self, mut site: Site) -> bool {
-        if !self.deferred_const {
+        if !self.outcome.deferred {
             return false;
         }
         loop {
@@ -694,7 +694,7 @@ impl Evaluation<'_, '_> {
                         Shape::Array(_, length) => {
                             indices.push((source.child(index), array_length(length)));
                         }
-                        Shape::DependentArray(..) if self.deferred_const => {}
+                        Shape::DependentArray(..) if self.outcome.deferred => {}
                         _ => return None,
                     }
                     base
@@ -811,7 +811,7 @@ impl Evaluation<'_, '_> {
                 value: Value::Unfilled,
             });
         }
-        self.runtime_fault = false;
+        self.outcome.runtime_fault = false;
         self.retaining_promotion = true;
         let result = self.evaluate_promotion(key, source, indexed, |value| value);
         self.retaining_promotion = false;
@@ -819,7 +819,7 @@ impl Evaluation<'_, '_> {
         // forming the borrow. Its backing bytes are unobservable on abort.
         let value = match result {
             Ok(value) => value,
-            Err(_) if self.runtime_fault => Value::Unfilled,
+            Err(_) if self.outcome.runtime_fault => Value::Unfilled,
             Err(error) => return Err(error),
         };
         Ok(TypedValue { ty, value })
@@ -837,7 +837,7 @@ impl Evaluation<'_, '_> {
             // supply any bytes to the promoted array.
             return Some(TypedValue {
                 ty,
-                value: if self.checker.inspect_constants {
+                value: if self.checker.constants.inspect {
                     self.products.storage(false).pack(None, std::iter::empty())
                 } else {
                     Value::Unfilled
@@ -860,8 +860,4 @@ impl Evaluation<'_, '_> {
         self.retaining_promotion = false;
         value.ok().map(|value| TypedValue { ty, value })
     }
-}
-
-fn evaluation_type(checker: &Checker<'_>, site: Site) -> TypeId {
-    checker.typed.facts[site.file.index()][site.node.index()].unwrap()
 }

@@ -665,13 +665,13 @@ fn a_guest_environment_variable_belongs_to_that_guest_alone() -> Result {
     let run = |name: &str, app: &str, options: &[&str]| -> Result<Output> {
         let (folder, mut command) = prepare_graph(name, &[("first", OWN_VARIABLE), ("app", app)])?;
         // Only the selected source provider may declare a compiler builtin.
-        let builtin = r#"
+        let builtin = r"
 #[macro_export]
 #[rustc_builtin_macro]
 macro_rules! env {
     ($name:expr $(,)?) => {{}};
 }
-"#;
+";
         std::fs::write(folder.join("core.rs"), format!("{HOST}{builtin}"))?;
         Ok(command.args(options).arg(folder.join("core.rs")).output()?)
     };

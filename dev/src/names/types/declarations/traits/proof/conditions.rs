@@ -275,7 +275,7 @@ impl TraitProof {
                 }
                 let group = groups[scopes.get(enclosing).proof as usize - 1];
                 debug_assert!(index < group.universals);
-                Region::Pending(NonZeroU32::new(group.first + index).unwrap())
+                Region::Pending(crate::arena_index::advance(group.first, index))
             });
         let first = self.next_witness.ok_or(Missing("next witness index"))?;
         let equalities = self.equalities.len();
@@ -313,7 +313,7 @@ impl TraitProof {
                             let group = groups[local.proof as usize - 1];
                             if let Some(index) = id
                                 .get()
-                                .checked_sub(group.first)
+                                .checked_sub(group.first.get())
                                 .filter(|&index| index < group.universals)
                             {
                                 return Region::Bound {
@@ -668,7 +668,7 @@ impl TraitProof {
         let predicate = clause.open(
             &mut checker.typed.types,
             &mut work.substitute,
-            work.groups.lifetimes(work.active_scope)?,
+            work.groups.lifetimes(work.active_scope),
         );
         if self.body_condition_mode == Some(true)
             && matches!(predicate, Predicate::Trait(application) if application.contains_projection(&checker.typed.types))
@@ -679,7 +679,7 @@ impl TraitProof {
                 predicate,
                 &|region, _| match region {
                     Region::Pending(id)
-                        if (group.first..group.first + group.universals).contains(&id.get()) =>
+                        if id.get().wrapping_sub(group.first.get()) < group.universals =>
                     {
                         Region::Static
                     }
@@ -736,7 +736,7 @@ impl TraitProof {
         missing: impl Fn(&Types, TypeId) -> Option<regions::Capability>,
     ) -> Result<Conditions> {
         let concrete_storage = checker.for_lowir
-            && checker.aggregate_properties_ready
+            && checker.status.aggregate_properties_ready
             && !checker.typed.types.has_parameters(ty)
             && matches!(
                 checker.typed.types.get(ty),

@@ -619,7 +619,7 @@ impl OverlapProof {
                 Predicate::Region(left, right) => left == right || left == Region::Static,
                 _ => false,
             });
-        let refuted = proof.rejected_negative
+        let refuted = proof.evidence.rejected_negative
             && implied
             && proof.equalities.is_empty()
             && terms.preserves_bindings(&checkpoint);

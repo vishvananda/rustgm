@@ -75,7 +75,7 @@ impl Execution<'_> {
                 | Terminator::CheckBounds(_, next, _)
                 | Terminator::DropScope(next, _) => block = next,
                 Terminator::Branch(condition, yes, no) => {
-                    block = if scalar(eval, site, self.operand(eval, condition))? != 0 {
+                    block = if scalar(eval, site, self.operand(eval, condition)?)? != 0 {
                         yes
                     } else {
                         no
@@ -105,8 +105,8 @@ impl Execution<'_> {
         self.value_base + value.ordinal()
     }
 
-    fn operand(&self, eval: &Evaluation<'_, '_>, value: ValueId) -> Constant {
-        eval.metadata_slot(self.temporary(value))
+    fn operand(&self, eval: &Evaluation<'_, '_>, value: ValueId) -> Result<Constant> {
+        Ok(eval.metadata_slot(self.temporary(value))?)
     }
 
     fn step(
@@ -125,7 +125,7 @@ impl Execution<'_> {
                     }
                     _ => Constant::Unfilled,
                 };
-                eval.metadata_start_slot(self.local(local), value);
+                eval.metadata_start_slot(self.local(local), value)?;
             }
             Instruction::Dead(local) => self.end_local(eval, local)?,
             Instruction::EndStorage { first, last } if !eval.has_const_storage_cleanup() => {
@@ -172,17 +172,17 @@ impl Execution<'_> {
                     self.temporary(value),
                     self.model.values[value.index()].ty,
                 )?;
-                eval.metadata_end_slot(self.temporary(value));
+                eval.metadata_end_slot(self.temporary(value))?;
             }
             Instruction::EndBorrowedTemporary(value) => {
-                eval.metadata_end_slot(self.temporary(value));
+                eval.metadata_end_slot(self.temporary(value))?;
             }
             Instruction::Eval(value) => {
                 if let Some(borrows) = &mut self.owned_borrows {
                     borrows.remove(&value);
                 }
                 let result = self.evaluate_value(eval, value)?;
-                eval.metadata_start_slot(self.temporary(value), result);
+                eval.metadata_start_slot(self.temporary(value), result)?;
             }
             Instruction::BindView(local, place) => {
                 let LocalRole::GuardView(view) = self.model.locals[local.index()].role else {
@@ -210,7 +210,7 @@ impl Execution<'_> {
             | Instruction::RequireDestruction(_) => {}
             Instruction::TransferTemporary(local) => {
                 if eval.has_const_storage_cleanup() {
-                    eval.metadata_end_slot(self.local(local));
+                    eval.metadata_end_slot(self.local(local))?;
                 }
             }
             _ => {
@@ -229,7 +229,7 @@ impl Execution<'_> {
         if !matches!(local.role, LocalRole::GuardView(_)) {
             eval.drop_const_slot(self.site, slot, local.ty)?;
         }
-        eval.metadata_end_slot(slot);
+        eval.metadata_end_slot(slot)?;
         Ok(())
     }
 
@@ -237,7 +237,7 @@ impl Execution<'_> {
         let value = &self.model.values[id.index()];
         let site = self.site;
         let bits =
-            |eval: &Evaluation<'_, '_>, id: ValueId| scalar(eval, site, self.operand(eval, id));
+            |eval: &Evaluation<'_, '_>, id: ValueId| scalar(eval, site, self.operand(eval, id)?);
         match value.kind {
             Rvalue::Unit => Ok(eval.metadata_product(None, std::iter::empty())),
             Rvalue::Aggregate(index) => {

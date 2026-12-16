@@ -759,7 +759,7 @@ impl Body<'_, '_> {
     ) -> Result<(Term, Option<Shape<Term>>)> {
         let ty = self.normalize_required_type(source, original.resolved_type()?)?;
         let (actual, shape) = self.shape(ty.into());
-        if self.checker.for_bodies
+        if self.checker.requests.bodies
             && matches!(shape, Some(Shape::Reference(..)))
             && self.scratch.terms.root(operand) == original
         {
@@ -829,7 +829,7 @@ impl Body<'_, '_> {
         let requirements = std::mem::take(&mut work.proof.requirements);
         // Proofs with region obligations belong to the individual use site.
         if can_cache
-            && self.checker.aggregate_properties_ready
+            && self.checker.status.aggregate_properties_ready
             && self.regions.next == witness
             && equalities.is_empty()
             && requirements.is_empty()

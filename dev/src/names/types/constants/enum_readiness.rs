@@ -27,6 +27,7 @@ impl Evaluation<'_, '_> {
         let typed = &self.checker.typed;
         if let Some(&(_, variant)) = typed.aggregates.constructors.get(&def)
             && typed.aggregates.nominals[typed.aggregates.variants[variant as usize].owner as usize]
+                .discriminants
                 .explicit
         {
             self.enum_requirements

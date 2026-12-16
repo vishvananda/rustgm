@@ -61,6 +61,14 @@ pub(in crate::names::types) struct OpaqueReturn {
 }
 
 impl crate::names::types::TypedCrate {
+    // A sealed Shape::Opaque carries the index of its declaration.
+    pub(in crate::names::types) fn opaque_by_id(&self, id: OpaqueId) -> &OpaqueReturn {
+        let Some(table) = &self.opaque_returns else {
+            unreachable!("opaque shape without its declaration table");
+        };
+        table.get(id)
+    }
+
     pub(in crate::names::types) fn opaque_declaration(
         &self,
         id: OpaqueId,
@@ -403,7 +411,7 @@ impl Checker<'_> {
                 unreachable!()
             };
             let declaration_site = self.graph.def(id.owner).site;
-            if declaration_site.is_none() && !self.metadata_self_check {
+            if declaration_site.is_none() && !self.requests.metadata_self_check {
                 continue;
             }
             pending.push((hidden, false));
@@ -499,7 +507,7 @@ impl Graph {
         &mut self,
         scopes: &HashMap<(ModuleId, crate::syntax::NodeId), ScopeId>,
     ) {
-        if !self.has_impl_traits {
+        if !self.syntax_features.impl_traits {
             return;
         }
         let mut inputs = Vec::new();
@@ -1159,7 +1167,7 @@ impl Annotation<'_, '_> {
             region
         };
         let types = &mut self.checker.typed.types;
-        let quantifiers = self.checker.typed.contracts.quantifiers.as_deref();
+        let quantifiers = self.checker.typed.contracts.quantifiers.get();
         self.substitutions.reset();
         for &(_, clause) in clauses {
             match clause {

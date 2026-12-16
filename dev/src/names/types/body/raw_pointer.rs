@@ -182,7 +182,7 @@ impl Body<'_, '_> {
                 Some(Shape::Aggregate(_, nominal, ..)) => {
                     if self.checker.for_lowir
                         && self.checker.graph.has_source_sysroot()
-                        && self.checker.aggregate_properties_ready
+                        && self.checker.status.aggregate_properties_ready
                         && let Some(ty) = root.concrete()
                         && self.checker.typed.types.thin_pointee(ty)
                     {

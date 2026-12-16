@@ -123,7 +123,7 @@ impl Body<'_, '_> {
             projected = Some(expected);
         }
         let (expected, shape) = self.shape(expected);
-        if !self.checker.for_loans || shape.is_some() {
+        if !self.checker.flow.loans || shape.is_some() {
             if self.scratch.retain_template
                 && let Some(reference) = Reference::from_shape(shape)
                 && reference.mutable
@@ -195,7 +195,7 @@ impl Body<'_, '_> {
         let element = expected.unwrap_or_else(|| self.scratch.terms.variable(Class::Any));
         let mut infer_storage = expected.is_none()
             && (self.checker.for_lowir
-                || self.checker.for_regions && children.size_hint().1.is_some_and(|n| n > 1));
+                || self.checker.flow.regions && children.size_hint().1.is_some_and(|n| n > 1));
         let product_join = infer_storage
             && self.checker.graph.has_source_sysroot()
             && children.size_hint().1.is_some_and(|count| count > 1);
@@ -259,7 +259,7 @@ impl Body<'_, '_> {
 
     pub(super) fn joins_tuple_storage(&self, term: Term, shape: Option<Shape<Term>>) -> bool {
         self.checker.for_lowir
-            && self.checker.for_regions
+            && self.checker.flow.regions
             && matches!(shape, Some(Shape::Tuple(_)))
             && term
                 .concrete()
@@ -404,7 +404,7 @@ impl Body<'_, '_> {
     fn element_hint(&mut self, hint: Option<Term>) -> Option<Term> {
         match hint.and_then(|hint| self.shape(hint).1) {
             Some(Shape::Array(element, _) | Shape::DependentArray(element, _)) => Some(element),
-            Some(Shape::Slice(element)) if self.checker.for_loans => Some(element),
+            Some(Shape::Slice(element)) if self.checker.flow.loans => Some(element),
             _ => None,
         }
     }
@@ -475,7 +475,7 @@ impl Body<'_, '_> {
         };
         let inline = self.inline_repeat_operand(operand);
         let expected = self.element_hint(hint);
-        if self.checker.for_loans && count == ArrayCount::Known(0) {
+        if self.checker.flow.loans && count == ArrayCount::Known(0) {
             let result = self.empty_repeat(site, operand, expected, reachable)?;
             if let Some(inline) = inline {
                 self.record_inline_repeat(inline, site)?;
@@ -488,7 +488,7 @@ impl Body<'_, '_> {
             self.expression(operand, None, reachable)?
         };
         let element = if expected.is_none()
-            && self.checker.for_regions
+            && self.checker.flow.regions
             && count != ArrayCount::Known(0)
             && let Some(reference) = Reference::from_shape(self.shape(value.term).1)
         {
@@ -973,7 +973,7 @@ impl Body<'_, '_> {
             self.field_write = Some(self.transparent(base));
         }
         let value = if self.const_query
-            && !self.checker.aggregate_properties_ready
+            && !self.checker.status.aggregate_properties_ready
             && let tuple = self.transparent(base)
             && matches!(self.checker.syntax(tuple), Syntax::Tuple(_))
             && let Ok(index) = self
@@ -993,7 +993,7 @@ impl Body<'_, '_> {
             value?
         } else if self.const_query
             && self.checker.inspect_traits
-            && !self.checker.aggregate_properties_ready
+            && !self.checker.status.aggregate_properties_ready
         {
             let operand = self.transparent(base);
             let demand = self
@@ -1108,7 +1108,7 @@ impl Body<'_, '_> {
                         self.require_unsafe(site, "union field access requires an unsafe context")?;
                     }
                 }
-                if self.checker.for_regions {
+                if self.checker.flow.regions {
                     self.nominal_field(site, owner, index)?
                 } else {
                     field.ty.into()
@@ -1344,7 +1344,7 @@ impl Body<'_, '_> {
             // The qualifier fixed the enum application. The declaration
             // above supplies the field layout, not fresh generic inputs.
             owner
-        } else if self.checker.for_regions {
+        } else if self.checker.flow.regions {
             if let Some(def) =
                 def.filter(|&def| self.checker.graph.def(def).kind == crate::names::Kind::Alias)
             {
@@ -1484,14 +1484,14 @@ impl Body<'_, '_> {
         let field_ty = self.checker.typed.aggregates.fields[index as usize];
         self.check_field_access(field, field_ty.access)?;
         let first_adjustment = self.scratch.adjustments.len();
-        let (field_type, opened) = if self.checker.for_regions {
+        let (field_type, opened) = if self.checker.flow.regions {
             self.initialize_nominal_field(field, ty, index, enclosing)?
         } else {
             (field_ty.ty.into(), false)
         };
         let storage = opened.then(|| self.begin_record_field_storage());
-        let defer = self.defer_field_borrow;
-        self.defer_field_borrow |= opened;
+        let defer = self.deferred.field_borrow;
+        self.deferred.field_borrow |= opened;
         let previous_record = self.enclosing_record;
         if self.checker.inspect_traits
             && projected_fields
@@ -1502,7 +1502,7 @@ impl Body<'_, '_> {
         }
         let value = self.expect(operand, field_type, operand, reachable);
         self.enclosing_record = previous_record;
-        self.defer_field_borrow = defer;
+        self.deferred.field_borrow = defer;
         let value = value?;
         if constant_reference {
             // Keep this field's checked reborrow in the record's scope
@@ -1943,13 +1943,13 @@ impl Body<'_, '_> {
             let context = self.scratch.terms.root(owner).concrete();
             self.checker.require_const_constructor(def, site, context)?;
         }
-        if !self.checker.for_regions {
+        if !self.checker.flow.regions {
             return self.path(site, None, place, true);
         }
         self.check_constructor_value(site, def)?;
         self.record_unit_constructor(site, def);
         let term = self.selected_constructor(site, def, owner)?;
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             self.checker
                 .typed
                 .links
@@ -1962,7 +1962,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn record_unit_constructor(&mut self, site: Site, def: DefId) {
-        if self.checker.type_table
+        if self.checker.listing.types
             && matches!(
                 self.checker.graph.def(def).kind,
                 Kind::Constructor | Kind::Variant
@@ -1996,7 +1996,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn check_privacy(&mut self, site: Site, ty: TypeId) -> Result<()> {
-        if !self.checker.private_nominal {
+        if !self.checker.status.private_nominal {
             return Ok(());
         }
         let typed = &self.checker.typed;
@@ -2041,7 +2041,7 @@ impl Body<'_, '_> {
 
 impl Checker<'_> {
     pub(in crate::names::types) fn record_private_nominals(&mut self) {
-        self.private_nominal = self.typed.types.shapes.iter().any(|&shape| match shape {
+        self.status.private_nominal = self.typed.types.shapes.iter().any(|&shape| match shape {
             Shape::Aggregate(def, _, _, _) => self
                 .graph
                 .def(def)

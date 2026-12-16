@@ -7,7 +7,7 @@ pub(super) fn tag_range<T: Ord + Copy>(
 ) -> Option<(T, T)> {
     let mut variants = nominal.variants.clone();
     let initial = variants.next()?;
-    if nominal.discr_start.is_none() && !nominal.explicit {
+    if nominal.discriminants.discr_start.is_none() && !nominal.discriminants.explicit {
         return Some((
             rank(0),
             rank(u128::from(

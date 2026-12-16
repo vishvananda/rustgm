@@ -165,7 +165,7 @@ impl Body<'_, '_> {
             left,
             right,
             Relation::Coerce,
-            self.checker.for_regions,
+            self.checker.flow.regions,
         );
         terms.resolve_checkpoint(checkpoint, false);
         match related {

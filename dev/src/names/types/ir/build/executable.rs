@@ -733,7 +733,7 @@ impl TypedCrate {
                         None,
                     )
                     .map_err(|missing| missing.0)?;
-                    builder.expand_inline_root = !entry.is_promotion();
+                    builder.root.expand_inline = !entry.is_promotion();
                     builder.finish().map_err(|missing| missing.0)?;
                     let proof = if model.reference_operation.is_some() {
                         use std::collections::hash_map::Entry;

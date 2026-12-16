@@ -201,7 +201,7 @@ impl Body<'_, '_> {
             reborrow = ReborrowTarget::DeferredArgument;
         }
         let operand = actual;
-        let (actual, dereferences) = if self.checker.for_loans {
+        let (actual, dereferences) = if self.checker.flow.loans {
             self.deref_coercion(actual, expected, Some((source, diagnostic)))?
         } else {
             (actual, 0)
@@ -447,7 +447,7 @@ impl Body<'_, '_> {
                 }
             }
             (Some(Shape::Reference(false, ..)), Some(Shape::Reference(true, ..)))
-                if self.checker.for_loans =>
+                if self.checker.flow.loans =>
             {
                 return Err(self.checker.error(
                     diagnostic,
@@ -471,14 +471,14 @@ impl Body<'_, '_> {
                 )?;
                 if unsize {
                     self.adjusted(source, Adjustment::RawPointer, expected);
-                } else if mutable != want_mutable || !self.checker.type_table {
+                } else if mutable != want_mutable || !self.checker.listing.types {
                     // A raw pointer returned unchanged needs no adjustment
                     // in the type listing. Lowering retains the relation.
                     self.adjusted(source, Adjustment::Equality, expected);
                 }
             }
             (Some(Shape::Pointer(true, from)), Some(Shape::Pointer(false, to))) => {
-                if self.checker.for_regions {
+                if self.checker.flow.regions {
                     self.relate_raw_pointees((actual, from), (expected, to), source, diagnostic)?;
                 } else {
                     self.unify(from, to, diagnostic)?;
@@ -548,13 +548,13 @@ impl Body<'_, '_> {
         let trait_reference = reborrow == ReborrowTarget::TraitArgument
             && to.is_none()
             && matches!(from, Some(Shape::Reference(..)));
-        let trait_callable = self.checker.inspect_semantics
+        let trait_callable = self.checker.listing.semantics
             && reborrow == ReborrowTarget::TraitArgument
             && to.is_none()
             && matches!(from, Some(Shape::Function { .. }));
         let projected_receiver = reborrow == ReborrowTarget::ProjectedReceiver
             && matches!(from, Some(Shape::Aggregate(..)));
-        if self.checker.for_regions
+        if self.checker.flow.regions
             && expected.concrete().is_none()
             && (to.is_some()
                 || projected_receiver
@@ -702,7 +702,7 @@ impl Body<'_, '_> {
         self.scratch
             .region_coercions
             .push((source, actual, expected, RegionCoercion::SameShape));
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             self.adjusted(source, Adjustment::Equality, expected);
         }
     }
@@ -878,7 +878,7 @@ impl Body<'_, '_> {
         to: Reference,
         diagnostic: Site,
     ) -> Result<ReferenceRelation> {
-        let relation = if to.mutable && !self.checker.for_regions {
+        let relation = if to.mutable && !self.checker.flow.regions {
             Relation::Equal
         } else {
             Relation::Coerce
@@ -923,7 +923,7 @@ impl Body<'_, '_> {
             }
             (Some(Shape::Aggregate(_, nominal, _, args)), Some(Shape::Aggregate(_, want, ..)))
                 if args != store::List::EMPTY
-                    && self.checker.for_loans
+                    && self.checker.flow.loans
                     && nominal == want
                     && self.relate_storage_unsizing(a, b, diagnostic)? =>
             {
@@ -1043,7 +1043,7 @@ impl Body<'_, '_> {
         (target, original): (ReborrowTarget, (Term, u32)),
     ) -> FactResult<()> {
         let same_region = from.region == to.region
-            || self.defer_field_borrow
+            || self.deferred.field_borrow
                 && self.scratch.trait_work.universal_alias(from.region)
                     == self.scratch.trait_work.universal_alias(to.region);
         if same_region
@@ -1056,12 +1056,12 @@ impl Body<'_, '_> {
             && !(target == ReborrowTarget::Result
                 && to.mutable
                 && self.projected_reference_result(source, expected))
-            && !(self.checker.for_regions && to.referent.concrete().is_none() && !target.joins())
+            && !(self.checker.flow.regions && to.referent.concrete().is_none() && !target.joins())
         {
             return Ok(());
         }
         let arm = source;
-        let source = if self.checker.for_bodies && target != ReborrowTarget::OpaqueJoin {
+        let source = if self.checker.requests.bodies && target != ReborrowTarget::OpaqueJoin {
             self.reborrow_source(source)
         } else {
             source
@@ -1077,7 +1077,7 @@ impl Body<'_, '_> {
             self.record_shape_coercion(source, actual, expected);
             return Ok(());
         }
-        if self.checker.for_regions && !self.checker.for_loans && target.joins() {
+        if self.checker.flow.regions && !self.checker.flow.loans && target.joins() {
             self.scratch.region_coercions.push((
                 source,
                 actual,

@@ -16,6 +16,24 @@ impl<T> OnDemand<T> {
         self.0.as_deref_mut()
     }
 
+    // A live index into this table can only be issued after allocation.
+    // Unlike ensure(), never allocate during reads or while replaying an index.
+    #[track_caller]
+    pub(crate) fn indexed(&self) -> &T {
+        let Some(table) = self.get() else {
+            unreachable!("live index into unallocated {}", std::any::type_name::<T>());
+        };
+        table
+    }
+
+    #[track_caller]
+    pub(crate) fn indexed_mut(&mut self) -> &mut T {
+        let Some(table) = self.get_mut() else {
+            unreachable!("live index into unallocated {}", std::any::type_name::<T>());
+        };
+        table
+    }
+
     pub(crate) fn ensure(&mut self) -> &mut T
     where
         T: Default,

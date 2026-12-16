@@ -300,7 +300,7 @@ impl TraitProof {
             ..header
         };
         if self.witness_mode != WitnessMode::Fresh
-            || checker.aggregate_properties_ready
+            || checker.status.aggregate_properties_ready
             || implementation.universals == 0
             || goal.lifetimes == List::EMPTY
             || !goal.arguments.is_empty()

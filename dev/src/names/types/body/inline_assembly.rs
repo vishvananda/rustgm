@@ -75,7 +75,7 @@ impl Body<'_, '_> {
             .get(template as usize)
             .ok_or(Missing("inline assembly"))?
             .clone();
-        self.checker.typed.requires_unwind |= spec.may_unwind();
+        self.checker.typed.body_features.requires_unwind |= spec.may_unwind();
         let arena = &self.checker.graph.modules.file(site.file).arena;
         let mut expressions = arena.children(inputs);
         let mut types = if spec.outputs == 0 {

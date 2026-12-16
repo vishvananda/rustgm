@@ -490,7 +490,7 @@ impl Body<'_, '_> {
         let clauses = &typed
             .contracts
             .quantifiers
-            .as_ref()
+            .get()
             .ok_or(Missing("contract quantifiers"))?
             .clauses;
         for (index, &id) in quantifiers.iter().enumerate() {
@@ -612,7 +612,7 @@ impl Body<'_, '_> {
 
     pub(in crate::names::types::body) fn has_scoped_callable_capability(&self, def: DefId) -> bool {
         let typed = &self.checker.typed;
-        typed.contracts.quantifiers.is_some()
+        typed.contracts.quantifiers.get().is_some()
             && callable_quantifiers(typed, def, None)
                 .any(|id| scoped_callable_capability(typed, typed.quantified(id)))
     }
@@ -773,7 +773,7 @@ impl Body<'_, '_> {
     ) -> Result<bool> {
         let typed = &self.checker.typed;
         if !self.checker.inspect_generics
-            || typed.contracts.quantifiers.is_none()
+            || typed.contracts.quantifiers.get().is_none()
             || goals.is_empty()
             || !goals
                 .iter()
@@ -914,7 +914,7 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         let typed = &self.checker.typed;
         if !self.checker.inspect_generics
-            || typed.contracts.quantifiers.is_none()
+            || typed.contracts.quantifiers.get().is_none()
             || !matches!(
                 self.checker.syntax(source),
                 Syntax::Name | Syntax::Applied(..) | Syntax::Path(..)
@@ -997,7 +997,7 @@ impl Body<'_, '_> {
         site: Site,
     ) -> Option<Site> {
         let typed = &self.checker.typed;
-        typed.contracts.quantifiers.as_ref()?;
+        typed.contracts.quantifiers.get()?;
         let (callee, def) = self.quantified_callee(site)?;
         callable_quantifiers(
             typed,
@@ -1028,7 +1028,9 @@ impl Body<'_, '_> {
         &self,
         site: Site,
     ) -> Option<(Site, bool)> {
-        if !self.checker.inspect_generics || self.checker.typed.contracts.quantifiers.is_none() {
+        if !self.checker.inspect_generics
+            || self.checker.typed.contracts.quantifiers.get().is_none()
+        {
             return None;
         }
         let (callee, def) = self.quantified_callee(site)?;
@@ -1048,7 +1050,8 @@ impl Body<'_, '_> {
         site: Site,
         item: Term,
     ) -> Result<Option<Vec<Argument>>> {
-        if !self.checker.inspect_traits || self.checker.typed.contracts.quantifiers.is_none() {
+        if !self.checker.inspect_traits || self.checker.typed.contracts.quantifiers.get().is_none()
+        {
             return Ok(None);
         }
         let (item, Some(Shape::Item(def, signature, arguments, _))) = self.shape(item) else {
@@ -1159,7 +1162,7 @@ impl Body<'_, '_> {
     ) {
         if self.checker.for_lowir
             && arguments != 0
-            && self.checker.typed.contracts.quantifiers.is_some()
+            && self.checker.typed.contracts.quantifiers.get().is_some()
             && let Some(Shape::Item(def, ..)) = shape
             && self
                 .checker
@@ -1669,7 +1672,7 @@ impl Body<'_, '_> {
             self.prove_opened_quantified(
                 source,
                 clause,
-                groups.lifetimes(scope)?,
+                groups.lifetimes(scope),
                 (origin, defining_body),
             )?;
             if let Some(end) = self.dispatch_proof_position()? {

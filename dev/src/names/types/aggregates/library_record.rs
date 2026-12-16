@@ -164,16 +164,22 @@ impl AggregateDeclarations {
             variants: variant..output_index(aggregates.variants.len())?,
             repr,
             is_enum: false,
-            open_enum: false,
+            variants_info: super::VariantProperties {
+                open_enum: false,
+                integer_cast: false,
+                fieldless: false,
+            },
             is_union: false,
-            integer_cast: false,
-            fieldless: false,
             projected_fields: false,
-            copy,
-            clone,
-            equality: 0,
-            explicit: false,
-            discr_start: None,
+            derives: super::Derives {
+                copy,
+                clone,
+                equality: 0,
+            },
+            discriminants: super::Discriminants {
+                explicit: false,
+                discr_start: None,
+            },
             constructor: None,
         });
         Ok(())

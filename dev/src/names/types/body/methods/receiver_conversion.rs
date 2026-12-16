@@ -106,7 +106,7 @@ impl Body<'_, '_> {
         subject: Term,
     ) -> FactResult<bool> {
         let typed = &self.checker.typed;
-        if !self.checker.inspect_semantics
+        if !self.checker.listing.semantics
             || self
                 .method_receiver_shape(method)
                 .is_none_or(|(_, depth)| depth != 1)
@@ -306,7 +306,7 @@ impl Body<'_, '_> {
         } else {
             None
         };
-        if !self.checker.inspect_semantics
+        if !self.checker.listing.semantics
             && let Some(kind) = coercion
         {
             self.scratch
@@ -459,7 +459,7 @@ impl Body<'_, '_> {
                 unreachable!();
             };
             let array = Shape::Reference(mutable, region, receiver.base);
-            if self.checker.inspect_semantics {
+            if self.checker.listing.semantics {
                 self.scratch.terms.defer_structure(array, &[])
             } else {
                 self.scratch

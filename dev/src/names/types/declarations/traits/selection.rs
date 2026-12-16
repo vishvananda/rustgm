@@ -462,11 +462,15 @@ impl RigidPosition {
 
 impl TraitTable {
     fn candidate_group(&self, bucket: CandidateBucket, closed: bool) -> &[u32] {
-        match bucket.1 {
-            Some(head) => self.candidates_for((bucket.0, head), closed),
+        if let Some(head) = bucket.1 {
+            self.candidates_for((bucket.0, head), closed)
+        } else {
             // The headless index is used only after coherence, when this
             // complete list can no longer gain implementations.
-            None => self.results.as_ref().unwrap().projection_impls(bucket.0),
+            let Ok(results) = self.results() else {
+                unreachable!("headless candidate lookup before coherence");
+            };
+            results.projection_impls(bucket.0)
         }
     }
 
@@ -595,7 +599,7 @@ impl Head {
             Shape::Tuple(_) => Self::Tuple,
             Shape::Slice(_) => Self::Slice,
             Shape::Function { .. } | Shape::Item(..) | Shape::Closure(..) => Self::Callable,
-            _ => Self::Exact(ty.concrete().unwrap()),
+            _ => Self::Exact(ty.canonical_type()),
         }
     }
 
@@ -721,7 +725,7 @@ impl Checker<'_> {
             .candidates_for((definition, Head::Callable), false)
             .len();
         if all == 0
-            || !self.inspect_semantics
+            || !self.listing.semantics
                 && all
                     == traits
                         .candidates_for((definition, Head::OpenCallable), false)

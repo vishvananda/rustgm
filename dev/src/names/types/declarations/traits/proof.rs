@@ -305,15 +305,20 @@ impl Conditions {
 }
 
 #[derive(Default)]
-pub(in crate::names::types) struct TraitProof {
+pub(in crate::names::types) struct ProofEvidence {
     pub(in crate::names::types) rejected_negative: bool,
+    pub(in crate::names::types) opaque_assumption: bool,
+}
+
+#[derive(Default)]
+pub(in crate::names::types) struct TraitProof {
+    pub(in crate::names::types) evidence: ProofEvidence,
     active: HashMap<Application, (u16, u16)>,
     depth: u16,
     inductive_depth: u16,
     opaque_depth: u16,
     cycle_hits: u32,
     pub(in crate::names::types) alias_equalities: u32,
-    pub(in crate::names::types) opaque_assumption: bool,
     pub(in crate::names::types) callable_lifetime_mismatch: bool,
     pub(in crate::names::types) requirements: Vec<Predicate>,
     pub(in crate::names::types) equalities: Vec<(Region, Region)>,
@@ -654,7 +659,7 @@ impl Checker<'_> {
             let mut offset = field_witness_ends
                 .get(&owner)
                 .map_or(0, |end| end.get() - 1);
-            if env.checker.inspect_semantics {
+            if env.checker.listing.semantics {
                 offset += env
                     .checker
                     .typed
@@ -685,7 +690,7 @@ impl Checker<'_> {
                     ));
                 }
                 let end = regions.declaration_witness_base().get() - 1;
-                if env.checker.inspect_semantics && end != offset {
+                if env.checker.listing.semantics && end != offset {
                     retained_witnesses = true;
                     offset = end;
                 }
@@ -798,8 +803,8 @@ impl TraitProof {
     ) -> Result<Outcome> {
         self.requirements.clear();
         self.equalities.clear();
-        self.rejected_negative = false;
-        self.opaque_assumption = false;
+        self.evidence.rejected_negative = false;
+        self.evidence.opaque_assumption = false;
         self.callable_lifetime_mismatch = false;
         self.alias_equalities = 0;
         self.constant_request = constant_request;
@@ -818,7 +823,7 @@ impl TraitProof {
             goal.origin,
             Some(GoalOrigin::Quantified { .. })
         )));
-        self.witness_mode = if checker.inspect_semantics && witness_base.is_some() {
+        self.witness_mode = if checker.listing.semantics && witness_base.is_some() {
             WitnessMode::Fresh
         } else {
             WitnessMode::Matched
@@ -1382,7 +1387,7 @@ impl TraitProof {
                 .graph
                 .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
         {
-            self.rejected_negative |= self.depth == 1;
+            self.evidence.rejected_negative |= self.depth == 1;
             return Ok(Outcome::Missing);
         }
         if matches!(outcome, Outcome::Missing)
@@ -1998,7 +2003,7 @@ impl TraitProof {
             self.witness_mode = WitnessMode::Fresh;
         } else if !commit
             && !matches!(candidate, Candidate::Implementation(implementation)
-            if checker.typed.contracts.quantifiers.is_some()
+            if checker.typed.contracts.quantifiers.get().is_some()
                 && checker.owner_predicates(implementation.owner).iter()
                     .any(|&(_, predicate)| matches!(predicate, Predicate::ForAll(_))))
         {
@@ -2304,7 +2309,7 @@ impl TraitProof {
             Ok(_) => Outcome::Proven(Evidence::Assumed(application)),
             Err(failure) => {
                 if self.depth == 1 && failure == Failure::OpaqueProjection {
-                    self.opaque_assumption = true;
+                    self.evidence.opaque_assumption = true;
                 }
                 Self::header_outcome(failure)
             }

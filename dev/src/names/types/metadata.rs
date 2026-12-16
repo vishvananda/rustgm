@@ -253,7 +253,7 @@ impl<'a> MetadataWriter<'a> {
                     // Portable code can accompany an ordinary native body.
                     // A published value can refer to that body's address.
                     if self.plan.concrete_overrides.contains(&def)
-                        || graph.source_options.portable_bodies
+                        || graph.source_options.bodies.portable
                             && (graph.source_provider()
                                 || !typed.templates.contains_key(&def)
                                     && self.plan.native.binary_search(&def).is_ok())
@@ -315,11 +315,11 @@ impl<'a> MetadataWriter<'a> {
         }
         check_contract_bytes(graph, &self.bodies, &self.inline_rows, exports)?;
         let indexed =
-            graph.source_options.portable_bodies && !graph.source_options.generated_bodies;
+            graph.source_options.bodies.portable && !graph.source_options.bodies.generated;
         let mut output = MetadataOutput::new(
             self.identity.crate_identity(),
             graph.metadata.as_deref(),
-            graph.source_options.generated_bodies,
+            graph.source_options.bodies.generated,
             indexed,
         )?;
         output.tail.count(index)?;
@@ -349,7 +349,7 @@ impl<'a> MetadataWriter<'a> {
             .collect::<WireResult<_>>()?;
         slice_methods.sort_unstable();
         let source_ordinals = graph.has_source_sysroot()
-            || graph.source_options.portable_bodies
+            || graph.source_options.bodies.portable
             || self.plan.bodies.values().any(|body| body.generic);
         exports.write_source_roles(
             graph,
@@ -360,7 +360,7 @@ impl<'a> MetadataWriter<'a> {
         )?;
         output.write_edition(graph.edition());
         if graph.source_options.unwind {
-            output.write_unwind_profile(typed.requires_unwind);
+            output.write_unwind_profile(typed.body_features.requires_unwind);
         }
         debug_assert_eq!(index, exports.definitions.len());
         output.seal_directory()?;
@@ -490,7 +490,8 @@ impl TypedCrate {
                         .data
                         .as_ref()
                         .ok_or("export has no evaluated constant")?
-                        .named(def);
+                        .named(def)
+                        .map_err(|missing| missing.0)?;
                     let bits = match data.value.value {
                         constants::Value::Scalar(bits) => u128::from_ne_bytes(bits),
                         _ if ty == store::UNIT => 0,
@@ -518,7 +519,8 @@ impl TypedCrate {
                         .data
                         .as_ref()
                         .ok_or("export has no evaluated static")?
-                        .named(def);
+                        .named(def)
+                        .map_err(|missing| missing.0)?;
                     let constants::Value::Scalar(bits) = data.value.value else {
                         return Err("export has no evaluated scalar static");
                     };
@@ -577,7 +579,7 @@ impl<'g> Checker<'g> {
     }
 
     fn install_metadata(&mut self, inputs: &'g crate::names::MetadataInputs) -> WireResult<()> {
-        let mut work = ImportWork::new(inputs, self.metadata_self_check);
+        let mut work = ImportWork::new(inputs, self.requests.metadata_self_check);
         if inputs.uses_atomic_builtins() {
             self.reserve_memory_declarations()
                 .map_err(|missing| missing.0)?;
@@ -589,7 +591,7 @@ impl<'g> Checker<'g> {
             self.reserve_library_option().map_err(|missing| missing.0)?;
         }
         work.register_builtin_nominals(self.graph, &self.typed);
-        if self.metadata_self_check {
+        if self.requests.metadata_self_check {
             for artifact in inputs.artifacts() {
                 for ordinal in 0..artifact.definitions.len() {
                     work.demand(artifact.def(ordinal));
@@ -640,9 +642,13 @@ impl<'g> Checker<'g> {
             for role in [
                 (ranges & RangeForm::Inclusive.mask() != 0).then_some(Role::RangeInclusiveNew),
                 self.graph.source_slice_method_use.then_some(Role::SliceLen),
-                self.graph.has_async_signatures.then_some(Role::Future),
                 self.graph
-                    .has_async_signatures
+                    .syntax_features
+                    .async_signatures
+                    .then_some(Role::Future),
+                self.graph
+                    .syntax_features
+                    .async_signatures
                     .then_some(Role::FutureOutput),
             ]
             .into_iter()
@@ -875,10 +881,10 @@ impl<'g> Checker<'g> {
                 // Const queries can select imported members before local
                 // declarations are merged into the sorted inventory.
                 self.typed.associated.index_imported_members(first_member);
-                if self.aggregate_properties_ready {
+                if self.status.aggregate_properties_ready {
                     self.complete_caller_location()?;
                 }
-                if self.aggregate_properties_ready
+                if self.status.aggregate_properties_ready
                     && self.typed.aggregates.nominals.len() != first_nominal
                 {
                     if self.graph.has_source_sysroot() {
@@ -1264,7 +1270,8 @@ impl<'g> Checker<'g> {
             && let Some(operation) = self.graph.source_intrinsic(def)
         {
             self.check_intrinsic_signature(def, ty, operation)?;
-            self.typed.has_direct_source_call |= operation.direct() && !operation.has_parameters();
+            self.typed.body_features.direct_source_call |=
+                operation.direct() && !operation.has_parameters();
         }
         if matches!(kind, Kind::Function | Kind::Alias) && !input.row.finished() {
             self.read_opaque_frame(def, input)?;

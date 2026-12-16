@@ -3,6 +3,8 @@ use super::{
     LocationRoot, NonZeroU32, PointerAddress, Result, Site, StorageProjection, Task, TypeId, Value,
     places, products, regions, site_key,
 };
+use crate::names::types::FactResult;
+use crate::source::Missing;
 use products::{Products, Sequence};
 
 #[derive(Clone, Copy)]
@@ -75,15 +77,16 @@ impl Data {
         }
     }
 
-    pub(in crate::names::types) fn named(&self, def: DefId) -> NamedValue {
+    pub(in crate::names::types) fn named(&self, def: DefId) -> FactResult<NamedValue> {
         if let Some(&value) = self.imported.get(&def) {
-            return NamedValue {
+            return Ok(NamedValue {
                 def,
                 value,
                 kind: InitializerKind::Const,
-            };
+            });
         }
-        self.local_named(def).unwrap()
+        self.local_named(def)
+            .ok_or(Missing("evaluated named constant"))
     }
 
     pub(in crate::names::types) fn local_named(&self, def: DefId) -> Option<NamedValue> {
@@ -143,16 +146,16 @@ impl Data {
             .map(|value| (Some(body), value))
     }
 
-    pub(in crate::names::types) fn reference(&self, id: u32) -> Reference {
+    pub(in crate::names::types) fn reference(&self, id: u32) -> FactResult<Reference> {
         let place = self.products.referent(id);
-        if let Some(path) = place.origin {
-            Reference::Located(path, place.ty.unwrap())
+        Ok(if let Some(path) = place.origin {
+            Reference::Located(path, place.ty.ok_or(Missing("located referent type"))?)
         } else {
             Reference::Owned {
                 ty: place.ty,
                 value: place.value,
             }
-        }
+        })
     }
 
     pub(in crate::names::types) fn pointer(&self, id: u32) -> ConstantPointer {

@@ -1395,7 +1395,7 @@ impl Body<'_, '_> {
                 selected[0],
                 selected[1],
                 Relation::Coerce,
-                self.checker.for_regions,
+                self.checker.flow.regions,
             ) {
                 Ok(()) => Ok(true),
                 Err(terms::Failure::Mismatch | terms::Failure::OpaqueProjection) => Ok(false),
@@ -1587,7 +1587,7 @@ impl Body<'_, '_> {
     }
 
     fn adjust_recursive_result(&mut self, site: Site, expected: Term) {
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             self.adjusted(site, Adjustment::Equality, expected);
         }
     }
@@ -2161,7 +2161,7 @@ impl Body<'_, '_> {
                     .intern(Shape::Reference(mutable, shorter, referent)));
             }
         }
-        if self.checker.for_regions {
+        if self.checker.flow.regions {
             // Expose a choice for each excluded region and let ordinary
             // subtyping determine its upper and lower bounds. The body
             // region proof still checks every invariant occurrence.

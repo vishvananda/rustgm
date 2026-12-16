@@ -52,7 +52,7 @@ impl Body<'_, '_> {
         }
         let required = self.callable_target_features(callable);
         if !self.enabled_target_features().includes(required) {
-            let message = if self.checker.type_table {
+            let message = if self.checker.listing.types {
                 "incompatible callable convention or safety"
             } else {
                 "safe function pointer requires the callable's target features"

@@ -1017,7 +1017,11 @@ impl Lower<'_> {
     }
 
     fn ty(&self, ty: TypeId) -> ScalarType {
-        self.native[ty.index()].unwrap()
+        // validate_demands has already rejected reachable unsupported types.
+        let Some(scalar) = self.native[ty.index()] else {
+            unreachable!("unvalidated native type {ty:?}");
+        };
+        scalar
     }
 
     fn signature(&mut self, ty: TypeId) -> LowerResult<SignatureId> {

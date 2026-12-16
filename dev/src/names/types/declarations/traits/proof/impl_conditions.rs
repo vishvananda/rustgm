@@ -29,7 +29,7 @@ impl TraitProof {
             Conditions::Pending => false,
             rejected => return Ok(rejected),
         };
-        let inspect_conditions = checker.inspect_semantics
+        let inspect_conditions = checker.listing.semantics
             && self.next_witness.is_some()
             && !matches!(condition_site, ConditionSite::ProjectionPremises);
         let mut condition_types = regions::substitute::Substituter::default();

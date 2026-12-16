@@ -152,9 +152,9 @@ impl Body<'_, '_> {
 
     pub(super) fn check_assembly_runtime(&mut self, site: Site) -> Result<()> {
         if self.const_query
-            || self.const_function
+            || self.execution.const_function
             || self.initializer.is_some()
-            || self.in_discriminant
+            || self.const_argument.in_discriminant
         {
             return Err(self
                 .checker

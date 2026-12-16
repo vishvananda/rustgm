@@ -63,8 +63,12 @@ impl Inhabitation {
                 }
                 Shape::Aggregate(_, id, _, _)
                     if typed.aggregates.nominals[id as usize].is_union
-                        || typed.aggregates.nominals[id as usize].open_enum
-                        || typed.aggregates.nominals[id as usize].fieldless
+                        || typed.aggregates.nominals[id as usize]
+                            .variants_info
+                            .open_enum
+                        || typed.aggregates.nominals[id as usize]
+                            .variants_info
+                            .fieldless
                             && !typed.aggregates.variants(id).is_empty() =>
                 {
                     // Declared fieldless variants and future variants can be inhabited.

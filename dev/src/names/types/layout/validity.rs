@@ -338,7 +338,10 @@ fn enum_tag(
     let explicit = nominal.repr.c || nominal.repr.integer.is_some();
     if graph.compact_layout() {
         let bytes = u64::from(tag.width() / 8);
-        if nominal.fieldless && nominal.discr_start.is_none() && !nominal.explicit {
+        if nominal.variants_info.fieldless
+            && nominal.discriminants.discr_start.is_none()
+            && !nominal.discriminants.explicit
+        {
             return fills(|bits| bits < nominal.variants.len() as u128, bytes);
         }
         let mask = u128::MAX >> (128 - tag.width());

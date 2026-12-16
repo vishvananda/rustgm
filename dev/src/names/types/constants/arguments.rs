@@ -291,12 +291,12 @@ impl ArgumentValues {
 }
 
 impl Evaluation<'_, '_> {
-    pub(super) fn argument_value(&mut self, id: u32) -> Value {
-        self.checker.typed.argument_values.as_ref().unwrap().load(
+    pub(super) fn argument_value(&mut self, id: u32) -> Option<Value> {
+        Some(self.checker.typed.argument_values.as_ref()?.load(
             &mut self.products,
             &mut self.argument_cache,
             id,
-        )
+        ))
     }
 
     pub(super) fn intern_argument(

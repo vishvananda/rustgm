@@ -164,7 +164,7 @@ impl Body<'_, '_> {
         let retain_identity = retain_lifetimes
             || contextual
             || lifetime_contract
-            || (self.retain_dependencies || self.checker.inspect_semantics)
+            || (self.retain_dependencies || self.checker.listing.semantics)
                 && generic
                 && (!constructor || !sites.is_empty());
         let identity_len = if retain_identity { early.len() } else { 0 };
@@ -179,8 +179,8 @@ impl Body<'_, '_> {
         let mut shared = HashMap::default();
         let direct = self.direct_callee == Some(site);
         let projected_signature =
-            self.checker.inspect_semantics && self.checker.has_projected_signature(def);
-        let named_predicate = self.checker.inspect_semantics
+            self.checker.listing.semantics && self.checker.has_projected_signature(def);
+        let named_predicate = self.checker.listing.semantics
             && (direct || projected_signature)
             && !trait_method
             && !sites.is_empty()
@@ -201,7 +201,7 @@ impl Body<'_, '_> {
                         // Predicate-only arguments do not flow through a value
                         // coercion. The inspection proof can refer to the
                         // caller's existing alias directly.
-                        let predicate_only = self.checker.inspect_semantics
+                        let predicate_only = self.checker.listing.semantics
                             && generic
                             && !parameter.input
                             && !parameter.output;
@@ -260,7 +260,7 @@ impl Body<'_, '_> {
                             && !parameter.input
                         {
                             RegionOrigin::ResultArgument
-                        } else if self.checker.inspect_semantics
+                        } else if self.checker.listing.semantics
                             && (generic || contextual || lifetime_bound)
                         {
                             RegionOrigin::ItemArgument
@@ -591,7 +591,7 @@ impl Body<'_, '_> {
     fn contextual_constructor(&mut self, site: Site, def: DefId) -> Result<bool> {
         // A known nominal result constrains the constructor just as the
         // context of an inferred trait input does. Retain its lifetime slots.
-        if !self.checker.inspect_semantics || self.direct_callee != Some(site) {
+        if !self.checker.listing.semantics || self.direct_callee != Some(site) {
             return Ok(false);
         }
         let has_opaque_result = self.open_owned_opaque_constructor(site, def)?;
@@ -886,7 +886,7 @@ impl Body<'_, '_> {
         branch: bool,
     ) -> Option<ItemContext> {
         let previous = self.item_context;
-        if self.checker.for_regions
+        if self.checker.flow.regions
             && let Some(ty) = self.scratch.terms.root(expected).concrete()
             && matches!(self.checker.typed.types.get(ty), Shape::Item(..))
         {
@@ -922,7 +922,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn same_item_branch(&mut self, left: Term, right: Term) -> Option<Term> {
-        if !self.checker.for_regions || left == right {
+        if !self.checker.flow.regions || left == right {
             return None;
         }
         let (left_type, right_type) = (left.concrete()?, right.concrete()?);
@@ -1118,7 +1118,7 @@ impl Body<'_, '_> {
         planned_borrow: bool,
     ) -> FactResult<Term> {
         let region = self.region_var(source, RegionOrigin::LocalInput);
-        let deferred = self.checker.inspect_semantics
+        let deferred = self.checker.listing.semantics
             && mutable
             && matches!(
                 self.checker.syntax(self.transparent(source)),
@@ -1824,7 +1824,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn item_call_binding(&self, source: Site, term: Term) -> Option<DefId> {
-        if !self.checker.for_regions {
+        if !self.checker.flow.regions {
             return None;
         }
         let item = term.concrete()?;
@@ -2135,7 +2135,7 @@ impl Body<'_, '_> {
         for _ in 0..binders {
             let argument = self.region_var(
                 site,
-                if self.checker.inspect_semantics || self.scratch.closure_body {
+                if self.checker.listing.semantics || self.scratch.closure_body {
                     RegionOrigin::CallArgument
                 } else {
                     RegionOrigin::Inference
@@ -2196,7 +2196,7 @@ impl Body<'_, '_> {
         }
         let results = &mut self.scratch.call_result_captures;
         results.clear();
-        if self.checker.for_loans {
+        if self.checker.flow.loans {
             let summary = self
                 .scratch
                 .region_types
@@ -2599,7 +2599,7 @@ impl Body<'_, '_> {
             .summary(&self.checker.typed, ty)
             .free
             .as_slice();
-        let trait_callable = self.checker.inspect_semantics
+        let trait_callable = self.checker.listing.semantics
             && input == InputRegions::TraitArgument
             && matches!(self.checker.typed.types.get(ty), Shape::Function { .. });
         let origin = if input == InputRegions::TraitArgument {

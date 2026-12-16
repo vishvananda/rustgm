@@ -170,19 +170,22 @@ impl Evaluation<'_, '_> {
         Ok(true)
     }
 
-    pub(super) fn local_place(&mut self, slot: u32, ty: TypeId) -> Place {
-        let control = self.control.as_mut().unwrap();
+    pub(super) fn local_place(&mut self, slot: u32, ty: TypeId) -> FactResult<Place> {
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant control stack"))?;
         let root =
             control.roots[slot as usize].get_or_insert_with(|| self.products.local_root(slot));
-        Place {
+        Ok(Place {
             origin: Some(*root),
             ty: Some(ty),
             ..Place::owned(Value::Unfilled)
-        }
+        })
     }
 
     pub(super) fn owned_drop_base(&mut self, key: Key, site: Site) -> Result<Option<Site>> {
-        if !self.has_destructors {
+        if !self.lifetimes.has_destructors {
             return Ok(None);
         }
         let base = self.extending_place_base(site);
@@ -451,7 +454,7 @@ impl Evaluation<'_, '_> {
             let place_diagnostic = union || self.raw_deref_mutability(place).is_some();
             self.packed_borrows
                 .push((source, ty, packing, place_diagnostic));
-            if self.checker.for_loans
+            if self.checker.flow.loans
                 && !matches!(key, Key::Body { .. })
                 && !matches!(self.checker, query::Access::Query(_))
             {
@@ -482,7 +485,7 @@ impl Evaluation<'_, '_> {
         self.tasks.push(super::Task::LayoutComplete(ty));
         if let Shape::Aggregate(_, id, _, _) = typed.types.get(ty) {
             let nominal = &typed.aggregates.nominals[id as usize];
-            if nominal.explicit {
+            if nominal.discriminants.explicit {
                 for variant in nominal.variants.clone().rev() {
                     self.tasks.extend([
                         super::Task::Discard,
@@ -557,7 +560,7 @@ impl Evaluation<'_, '_> {
                     && self.const_local_definition(site).is_some() =>
             {
                 let ty = self.specialized_constant_type(site)?;
-                let place = self.local_place(slot, ty);
+                let place = self.local_place(slot, ty)?;
                 self.place_stack.push(place);
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
@@ -1291,7 +1294,7 @@ impl Evaluation<'_, '_> {
             .map(|id| self.products.location(id).root)
             .is_some_and(|root| matches!(root, LocationRoot::Local(_)));
         if local || writable && place.origin.is_none() {
-            self.has_transient_borrows = true;
+            self.lifetimes.has_transient_borrows = true;
         }
         place.writable = writable;
         if place.ty.is_none() {
@@ -1635,7 +1638,7 @@ impl Evaluation<'_, '_> {
                         .slice_view(place)
                         .is_some_and(|view| index >= view.length)
                     {
-                        self.runtime_fault = true;
+                        self.outcome.runtime_fault = true;
                         return Err(self
                             .checker
                             .error(diagnostic(self), "constant index is out of bounds"));
@@ -1680,7 +1683,7 @@ impl Evaluation<'_, '_> {
         diagnostic: impl Fn(&Self) -> Site,
     ) -> Result<Place> {
         let out_of_bounds = |this: &mut Self| {
-            this.runtime_fault = true;
+            this.outcome.runtime_fault = true;
             this.checker
                 .error(diagnostic(this), "constant index is out of bounds")
         };
@@ -1884,7 +1887,7 @@ impl Evaluation<'_, '_> {
                 }
             }
             StorageProjection::Field(_, selection) => {
-                Some(self.products.field(&typed.aggregates, value, selection))
+                self.products.field(&typed.aggregates, value, selection)
             }
             StorageProjection::Index(_, index) => self.products.element(value, index),
             StorageProjection::ByteOffset(..) => {

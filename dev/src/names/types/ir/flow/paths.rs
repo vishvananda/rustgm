@@ -575,9 +575,9 @@ impl Paths {
         self.stack.push((path, node.edges.start));
     }
 
-    pub(super) fn finish(&mut self) {
+    pub(super) fn finish(&mut self) -> Result<(), &'static str> {
         for selection in self.selections.iter().copied() {
-            let access = self.access(selection);
+            let access = self.access(selection)?;
             self.projections.push(access);
         }
         let bits = || {
@@ -591,6 +591,7 @@ impl Paths {
                 self.union_move_bits[bit / 64] |= 1 << (bit % 64);
             }
         }
+        Ok(())
     }
 
     pub(super) fn allocate_temporaries(&mut self, count: &mut u32) {
@@ -610,7 +611,7 @@ impl Paths {
         self.span(Root::Temporary(id))
     }
 
-    fn access(&self, selection: Selection) -> Access {
+    fn access(&self, selection: Selection) -> Result<Access, &'static str> {
         let union = match selection {
             Selection::Union(_, union) => union,
             _ => UnionAccess::None,
@@ -639,12 +640,14 @@ impl Paths {
                 } else {
                     let edges = &self.edges[node.edges.start as usize..node.edges.end as usize];
                     let boundary = |x| {
-                        let i = edges.binary_search_by_key(&x, |edge| edge.ordinal).unwrap();
-                        edges[i].position
+                        edges
+                            .binary_search_by_key(&x, |edge| edge.ordinal)
+                            .map(|i| edges[i].position)
+                            .map_err(|_| "missing array path boundary")
                     };
                     Bits {
-                        start: boundary(start),
-                        end: boundary(end),
+                        start: boundary(start)?,
+                        end: boundary(end)?,
                     }
                 };
                 (
@@ -656,13 +659,13 @@ impl Paths {
             }
             Selection::Indexed(path) => (self.nodes[path as usize].bits, None, false, true),
         };
-        Access {
+        Ok(Access {
             bits,
             parent,
             empty,
             indexed,
             union,
-        }
+        })
     }
 
     fn empty_position(&self, selection: Selection) -> u32 {

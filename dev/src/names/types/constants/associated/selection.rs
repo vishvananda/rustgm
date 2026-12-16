@@ -26,15 +26,9 @@ pub(super) struct ReplayScopes {
 }
 
 impl ReplayScopes {
-    fn new(typed: &TypedCrate) -> Self {
-        let requested: HashSet<_> = typed
-            .traits
-            .constants
-            .as_ref()
-            .unwrap()
-            .replay_bodies()
-            .collect();
-        Self {
+    fn new(typed: &TypedCrate) -> Result<Self> {
+        let requested: HashSet<_> = typed.traits.constants()?.replay_bodies().collect();
+        Ok(Self {
             bodies: typed
                 .functions
                 .iter()
@@ -43,7 +37,7 @@ impl ReplayScopes {
                 .map(|&function| (function.body, function))
                 .collect(),
             proof: regions::Proof::default(),
-        }
+        })
     }
 
     fn open(&mut self, typed: &TypedCrate, scope: ReplayScope) -> Option<&mut regions::Proof> {
@@ -209,7 +203,12 @@ impl Evaluation<'_, '_> {
             .and_then(|control| control.calls.last())
             .map(|&(_, frame)| frame);
         let context = frame
-            .map(|frame| frame.parts(&self.checker.typed.types).unwrap())
+            .map(|frame| {
+                frame
+                    .parts(&self.checker.typed.types)
+                    .ok_or(Missing("constant call frame"))
+            })
+            .transpose()?
             .or_else(|| {
                 self.instance
                     .map(|instance| (instance.def, instance.arguments, store::List::EMPTY))
@@ -417,15 +416,14 @@ impl Evaluation<'_, '_> {
                 dispatch
             } else {
                 let values = self.associated_values.get_or_insert_with(Box::default);
-                let scopes = scope.filter(|_| replay).map(|scope| {
-                    (
-                        scope,
-                        values
-                            .scopes
-                            .get_or_insert_with(|| Box::new(ReplayScopes::new(&checker.typed)))
-                            .as_mut(),
-                    )
-                });
+                let scopes = if let Some(scope) = scope.filter(|_| replay) {
+                    if values.scopes.is_none() {
+                        values.scopes = Some(Box::new(ReplayScopes::new(&checker.typed)?));
+                    }
+                    values.scopes.as_deref_mut().map(|scopes| (scope, scopes))
+                } else {
+                    None
+                };
                 checker.select_concrete_constant(site, &mut terms, declared, replay, scopes)?
             };
         let completed = self
@@ -520,7 +518,7 @@ impl Checker<'_> {
                 implementation: None,
             });
         }
-        if self.aggregate_properties_ready {
+        if self.status.aggregate_properties_ready {
             return self.with_demanded_storage(|checker| {
                 checker.prove_concrete_constant(site, terms, declared, application, proof, blame)
             });

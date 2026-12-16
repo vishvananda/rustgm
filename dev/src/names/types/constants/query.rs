@@ -325,7 +325,7 @@ impl Checker<'_> {
         ty: TypeId,
         before_projected_storage: Option<&mut dyn FnMut(&mut Types)>,
     ) -> Result<()> {
-        if self.aggregate_properties_ready
+        if self.status.aggregate_properties_ready
             || !self.typed.types.has_aggregate_storage()
             || self.const_queries().properties.completed(ty)
         {
@@ -692,7 +692,7 @@ impl Checker<'_> {
         let key = Key::Argument(site);
         self.start_const_query(site, site, QueryKind::Argument)?;
         let start = self.typed.fact_offsets()?;
-        let transient = self.aggregate_properties_ready;
+        let transient = self.status.aggregate_properties_ready;
         let deref_steps = self.typed.deref_steps.len();
         self.check_const_query(key, site, ty, module, legacy)?;
         let mut evaluation = Evaluation::with_access(Access::Query(self));
@@ -753,7 +753,7 @@ impl Checker<'_> {
         if let Some(&Value::Scalar(bits)) = self.const_queries().cache.initializers.get(&index) {
             return Ok(ConstArgument::Scalar { ty, bits });
         }
-        let early = !self.aggregate_properties_ready;
+        let early = !self.status.aggregate_properties_ready;
         let key = Key::Initializer(index);
         let mut evaluation = Evaluation::with_access(Access::Query(self));
         evaluation.load_query_cache();
@@ -848,7 +848,7 @@ impl Checker<'_> {
                 .capture(key, &mut self.typed, contracts);
         }
         match key {
-            Key::Argument(_) if self.aggregate_properties_ready => {
+            Key::Argument(_) if self.status.aggregate_properties_ready => {
                 queries
                     .transient
                     .push((key, ConstantRange::new(start, self.typed.fact_offsets()?)));

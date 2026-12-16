@@ -13,7 +13,7 @@ impl Body<'_, '_> {
                 unreachable!();
             };
             let input = types.lists.get(parameters)[0];
-            if (self.const_function || self.associated_initializer())
+            if (self.execution.const_function || self.associated_initializer())
                 && matches!(types.get(input), Shape::Pointer(..))
                 && matches!(types.get(result), Shape::Primitive(Primitive::Integer(_)))
                 && let Some(attributes) = &mut self.checker.attributes

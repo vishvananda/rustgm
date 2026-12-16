@@ -266,7 +266,12 @@ impl Checker<'_> {
         let Shape::Aggregate(_, nominal, ..) = self.typed.types.get(subject) else {
             return None;
         };
-        (self.typed.aggregates.nominals[nominal as usize].equality & flag != 0).then_some(nominal)
+        (self.typed.aggregates.nominals[nominal as usize]
+            .derives
+            .equality
+            & flag
+            != 0)
+            .then_some(nominal)
     }
 }
 

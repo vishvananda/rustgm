@@ -1,3 +1,4 @@
+use super::super::SignatureKind;
 use super::{
     Abi, Annotation, Application, Argument, Checker, Children, DefId, InputType, List, Missing,
     Predicate, ProjectionRequirement, Region, Result, Shape, Signature, Site, Syntax, Term, TypeId,
@@ -213,7 +214,7 @@ impl Checker<'_> {
         let Some(headers) = self.graph.call_traits.as_deref().filter(|_| {
             self.inspect_generics
                 || self.for_lowir
-                || self.type_table && self.graph.has_trait_objects
+                || self.listing.types && self.graph.syntax_features.trait_objects
         }) else {
             return Ok(());
         };
@@ -528,7 +529,7 @@ impl Annotation<'_, '_> {
         binder: Option<super::super::Binder>,
     ) -> Result<Application> {
         let mut syntax = self.call_trait_syntax(site)?;
-        syntax.object_callable = true;
+        syntax.kind = SignatureKind::CallableObject;
         self.lower_call_trait_application(syntax, subject, definition, binder)
     }
 
@@ -583,8 +584,7 @@ impl Annotation<'_, '_> {
             abi: Abi::Rust,
             variadic: false,
             asynchronous: false,
-            pointer: true,
-            object_callable: false,
+            kind: SignatureKind::Pointer,
             receiver_parameters: None,
             declaration: None,
         })

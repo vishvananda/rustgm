@@ -389,6 +389,13 @@ enum AnonymousTypeInputs {
 
 type FeatureNames = HashMap<DefId, Box<[Box<str>]>>;
 
+#[derive(Default)]
+struct SyntaxFeatures {
+    impl_traits: bool,
+    async_signatures: bool,
+    trait_objects: bool,
+}
+
 pub(crate) struct Graph {
     names: Names,
     modules: Modules,
@@ -457,9 +464,7 @@ pub(crate) struct Graph {
     method_scopes: HashMap<Site, ScopeId>,
     expression_modules: HashMap<Site, ModuleId>,
     type_level_const_queries: bool,
-    has_impl_traits: bool,
-    has_async_signatures: bool,
-    has_trait_objects: bool,
+    syntax_features: SyntaxFeatures,
     anonymous_inputs: AnonymousTypeInputs,
     expansions: Vec<Expansion>,
     imports: Vec<imports::Import>,
@@ -478,8 +483,8 @@ struct SourceInherentMembers {
 
 impl Graph {
     pub(crate) fn retain_source_async_drop_bodies(&mut self) {
-        if self.has_async_signatures && self.requests_feature("async_drop") {
-            self.source_options.generated_bodies = true;
+        if self.syntax_features.async_signatures && self.requests_feature("async_drop") {
+            self.source_options.bodies.generated = true;
         }
     }
 
@@ -577,9 +582,7 @@ impl Graph {
             method_scopes: HashMap::default(),
             expression_modules: HashMap::default(),
             type_level_const_queries: false,
-            has_impl_traits: false,
-            has_async_signatures: false,
-            has_trait_objects: false,
+            syntax_features: SyntaxFeatures::default(),
             anonymous_inputs: AnonymousTypeInputs::None,
             expansions: Vec::new(),
             imports: Vec::new(),

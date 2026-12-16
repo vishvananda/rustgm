@@ -19,9 +19,13 @@ pub(crate) struct Relocation {
 
 impl Relocation {
     pub(crate) fn offset(self, offset: Offset) -> Offset {
-        (i64::from(offset) - i64::from(self.from) + i64::from(self.to))
-            .try_into()
-            .expect("relocated source offset")
+        // A span may start before the relocation anchor. Apply the net
+        // displacement in a wider signed type before checking either bound.
+        let moved = i64::from(offset) + i64::from(self.to) - i64::from(self.from);
+        let Ok(moved) = Offset::try_from(moved) else {
+            unreachable!("relocated source offset {moved} is outside the file");
+        };
+        moved
     }
 
     pub(crate) fn span(self, span: Span) -> Span {

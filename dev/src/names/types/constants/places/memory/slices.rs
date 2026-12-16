@@ -98,7 +98,7 @@ impl Evaluation<'_, '_> {
             )
         })?;
         if index >= view.length {
-            self.runtime_fault = true;
+            self.outcome.runtime_fault = true;
             return Err(self
                 .checker
                 .error(source, "constant index is out of bounds"));

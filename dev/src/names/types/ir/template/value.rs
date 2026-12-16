@@ -706,14 +706,25 @@ impl Decode<'_, '_, '_> {
     }
 }
 
+impl From<InstanceConstant> for Rvalue {
+    fn from(value: InstanceConstant) -> Self {
+        match value {
+            InstanceConstant::Scalar(id) => Self::Scalar(id),
+            InstanceConstant::Variant(variant) => Self::Variant(variant),
+            InstanceConstant::Aggregate(id) => Self::AggregateArgument(id),
+        }
+    }
+}
+
 impl Rvalue {
-    pub(super) fn specialize(self, typed: &TypedCrate, instance: &Instance, ty: TypeId) -> Self {
-        match self {
-            Self::ConstParameter(def) => match instance.constant(def) {
-                InstanceConstant::Scalar(id) => Self::Scalar(id),
-                InstanceConstant::Variant(variant) => Self::Variant(variant),
-                InstanceConstant::Aggregate(id) => Self::AggregateArgument(id),
-            },
+    pub(super) fn specialize(
+        self,
+        typed: &TypedCrate,
+        instance: &Instance,
+        ty: TypeId,
+    ) -> crate::names::types::FactResult<Self> {
+        Ok(match self {
+            Self::ConstParameter(def) => instance.constant(def)?.into(),
             Self::Read(place, ReadKind::Move) if typed.types.is_copy(ty) => {
                 Self::Read(place, ReadKind::Copy)
             }
@@ -736,7 +747,7 @@ impl Rvalue {
                 index_result,
             },
             _ => self,
-        }
+        })
     }
 }
 

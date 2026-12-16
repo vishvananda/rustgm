@@ -252,12 +252,23 @@ pub(super) enum ImportedStaticValue {
     Scalar([u8; 16]),
 }
 
+#[derive(Default)]
+struct EvaluationOutcome {
+    deferred: bool,
+    symbolic: bool,
+    runtime_fault: bool,
+}
+
+#[derive(Default)]
+struct LifetimeChecks {
+    has_destructors: bool,
+    has_transient_borrows: bool,
+}
+
 pub(in crate::names::types) struct Evaluation<'a, 'g> {
     checker: query::Access<'a, 'g>,
     instance: Option<&'a instances::Instance>,
-    deferred_const: bool,
-    symbolic: bool,
-    runtime_fault: bool,
+    outcome: EvaluationOutcome,
     static_reads: bool,
     memory_source: Option<Site>,
     scalars: HashMap<Site, Scalar>,
@@ -300,9 +311,8 @@ pub(in crate::names::types) struct Evaluation<'a, 'g> {
     noncopy_fields: HashMap<(TypeId, u32), usize>,
     loan_promotion_checks: Vec<promotion::RuntimeCheck>,
     retaining_promotion: bool,
-    has_destructors: bool,
+    lifetimes: LifetimeChecks,
     const_drop_steps: u32,
-    has_transient_borrows: bool,
     extending_destructor_borrows: HashSet<Site>,
     extension_work: Vec<Site>,
     associated_values: Option<Box<associated::Values>>,
@@ -324,10 +334,11 @@ impl Checker<'_> {
                 || self.typed.argument_values.is_some()
                 || self.typed.inline_constants.is_some()
                 || !self.typed.imported_value_graphs.is_empty());
-        let check_initializers = self.type_table && !self.typed.initializers.is_empty();
+        let check_initializers = self.listing.types && !self.typed.initializers.is_empty();
         for nominal in &aggregates.nominals {
             let kind = nominal.repr.integer.unwrap_or(IntType::Isize);
-            if !nominal.explicit && nominal.variants.len() as u128 > int_max(kind).saturating_add(1)
+            if !nominal.discriminants.explicit
+                && nominal.variants.len() as u128 > int_max(kind).saturating_add(1)
             {
                 let overflow = nominal.variants.start + u32::try_from(int_max(kind) + 1)?;
                 return Err(self.error(
@@ -364,7 +375,7 @@ impl Checker<'_> {
         let mut starts = Vec::new();
         for id in 0..evaluation.checker.typed.aggregates.nominals.len() {
             let nominal = &evaluation.checker.typed.aggregates.nominals[id];
-            if !nominal.explicit || nominal.discr_start.is_some() {
+            if !nominal.discriminants.explicit || nominal.discriminants.discr_start.is_some() {
                 continue;
             }
             seen.clear();
@@ -398,7 +409,7 @@ impl Checker<'_> {
         }
         self.typed.patterns.deferred_ranges = Vec::new();
         for (id, start) in starts {
-            self.typed.aggregates.nominals[id].discr_start = Some(start);
+            self.typed.aggregates.nominals[id].discriminants.discr_start = Some(start);
         }
         self.typed.aggregates.discriminants = cache;
         self.complete_ordering_intrinsic()?;
@@ -487,9 +498,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         Self {
             checker,
             instance: None,
-            deferred_const: false,
-            symbolic: false,
-            runtime_fault: false,
+            outcome: EvaluationOutcome::default(),
             static_reads: false,
             memory_source: None,
             scalars: HashMap::default(),
@@ -530,9 +539,11 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             noncopy_fields: HashMap::default(),
             loan_promotion_checks: Vec::new(),
             retaining_promotion: false,
-            has_destructors,
+            lifetimes: LifetimeChecks {
+                has_destructors,
+                has_transient_borrows: false,
+            },
             const_drop_steps: 0,
-            has_transient_borrows: false,
             extending_destructor_borrows: HashSet::default(),
             extension_work: Vec::new(),
             associated_values: None,
@@ -684,8 +695,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                             ]);
                         }
                     }
-                    self.queue_value_adjustments(site);
-                    if let Some((mutable, target)) = self.initial_reborrow(site) {
+                    self.queue_value_adjustments(site)?;
+                    if let Some((mutable, target)) = self.initial_reborrow(site)? {
                         self.tasks
                             .push(Task::Place(places::Task::Reborrow(site, mutable, target)));
                         self.place_expression(site, false)?;
@@ -755,9 +766,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 let aggregates = &self.checker.typed.aggregates;
                 let nominal =
                     &aggregates.nominals[aggregates.variants[index as usize].owner as usize];
-                if nominal.discr_start.is_some() {
+                if nominal.discriminants.discr_start.is_some() {
                     Some(Value::scalar(aggregates.discriminant(index)))
-                } else if nominal.explicit {
+                } else if nominal.discriminants.explicit {
                     self.variants
                         .get(&index)
                         .map(|&bytes| Value::scalar(u128::from_le_bytes(bytes)))
@@ -997,7 +1008,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         Ok(!repeated)
     }
 
-    fn validation_syntax(&mut self, site: Site, usage: Use) -> (Syntax, Use) {
+    fn validation_syntax(&mut self, site: Site, usage: Use) -> Result<(Syntax, Use)> {
         let syntax = self.checker.syntax(site);
         // The worklist is depth first. An inline constant owns all
         // children pushed above its pending siblings, including any
@@ -1012,12 +1023,12 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         if matches!(syntax, Syntax::Block(BlockFlavor::Const, ..)) {
             self.inline_validation_base.get_or_insert(pending);
         }
-        let usage = if usage == Use::Value && self.initial_reborrow(site).is_some() {
+        let usage = if usage == Use::Value && self.initial_reborrow(site)?.is_some() {
             Use::Place
         } else {
             usage.at(syntax)
         };
-        (syntax, usage)
+        Ok((syntax, usage))
     }
 
     fn validate(&mut self, key: Key, root: Site) -> Result<()> {
@@ -1041,17 +1052,17 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 )
             );
             let runtime = context == Some(BodyEvaluation::RuntimePromotion);
-            let loan_runtime = runtime && self.checker.for_loans;
+            let loan_runtime = runtime && self.checker.flow.loans;
             let mut indexed_extensions = false;
             self.inline_validation_base = None;
             self.syntax.push((root, Use::Value));
             while let Some((site, usage)) = self.syntax.pop() {
                 let child = |node| (site.child(node), Use::Value);
                 let place = |node| (site.child(node), Use::Place);
-                let (syntax, usage) = self.validation_syntax(site, usage);
+                let (syntax, usage) = self.validation_syntax(site, usage)?;
                 self.validate_deref_coercion_calls(site, root, key, promotion, context)?;
                 if promotion
-                    && self.has_destructors
+                    && self.lifetimes.has_destructors
                     && self.promotion_may_drop(site, &mut promotion_no_drop)
                 {
                     return Err(self.destruction_error(site));
@@ -1068,7 +1079,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         if self.has_path_scalar(key, site)? => {}
                     Syntax::ConstClosure(inner) if !promotion => self.syntax.push(child(inner)),
                     Syntax::Closure { .. } if self.eligible_closure_formation(site, promotion) => {
-                        self.symbolic |= self.deferred_const
+                        self.outcome.symbolic |= self.outcome.deferred
                             && self
                                 .checker
                                 .typed
@@ -1383,10 +1394,10 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         match syntax {
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
                 if (loan_runtime || context == Some(BodyEvaluation::ExtendedInitializer))
-                    && self.deferred_const
+                    && self.outcome.deferred
                     && self.const_parameter_at(site).is_some() =>
             {
-                self.symbolic = true;
+                self.outcome.symbolic = true;
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
                 if self.function_item(site) || self.imported_constant(site).is_some() => {}
@@ -1620,12 +1631,12 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             return None;
         }
         let instance = self.instance?;
-        Some(match instance.constant(def) {
+        Some(match instance.constant(def).ok()? {
             instances::InstanceConstant::Scalar(id) => {
                 Value::Scalar(self.checker.typed.scalars[id as usize].bits)
             }
             instances::InstanceConstant::Variant(variant) => Value::Variant(variant),
-            instances::InstanceConstant::Aggregate(id) => self.argument_value(id),
+            instances::InstanceConstant::Aggregate(id) => self.argument_value(id)?,
         })
     }
 
@@ -1639,7 +1650,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             ConstArgument::Variant { ty, ordinal } => {
                 Value::Variant(self.checker.typed.const_unit_variant(ty, ordinal)?)
             }
-            ConstArgument::Aggregate { value, .. } => self.argument_value(value),
+            ConstArgument::Aggregate { value, .. } => self.argument_value(value)?,
             ConstArgument::Parameter(_) | ConstArgument::Infer(_) => unreachable!(),
         })
     }
@@ -2010,7 +2021,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     unreachable!()
                 };
                 integer_binary(op, kind, rhs, a, b, discriminant).map_err(|message| {
-                    self.runtime_fault = true;
+                    self.outcome.runtime_fault = true;
                     self.checker
                         .error(self.execution_diagnostic_site(site), message)
                 })?

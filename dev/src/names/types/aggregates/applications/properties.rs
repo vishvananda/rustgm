@@ -266,7 +266,7 @@ impl Checker<'_> {
             return None;
         };
         let declaration = &aggregates.nominals[nominal as usize];
-        if !(declaration.copy || declaration.clone) || arguments == List::EMPTY {
+        if !(declaration.derives.copy || declaration.derives.clone) || arguments == List::EMPTY {
             return None;
         }
         let variants = aggregates.variants(nominal);
@@ -302,7 +302,7 @@ impl Checker<'_> {
                 &mut self.typed,
                 owner,
                 (def, nominal, regions, arguments),
-                (self.inspect_semantics, self.inspect_traits),
+                (self.listing.semantics, self.inspect_traits),
             )?;
         }
         let aggregates = &self.typed.aggregates;

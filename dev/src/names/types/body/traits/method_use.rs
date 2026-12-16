@@ -45,7 +45,7 @@ impl Body<'_, '_> {
         {
             self.prepare_object_contract(subject);
         }
-        if self.checker.inspect_semantics {
+        if self.checker.listing.semantics {
             if self.direct_callee == Some(site)
                 && source.is_some_and(|(written, _)| written.is_some())
                 && self.scratch.trait_work.universal_count != 0
@@ -70,7 +70,7 @@ impl Body<'_, '_> {
         }
         if retain_binding {
             self.checker.references.insert(site, declaration);
-            if self.checker.for_bodies {
+            if self.checker.requests.bodies {
                 self.checker
                     .typed
                     .links
@@ -277,7 +277,7 @@ impl Body<'_, '_> {
         source: Option<(Option<Site>, bool)>,
         (callable, bound, retain_binding): (Term, bool, bool),
     ) {
-        if !self.checker.inspect_semantics {
+        if !self.checker.listing.semantics {
             return;
         }
         if bound {

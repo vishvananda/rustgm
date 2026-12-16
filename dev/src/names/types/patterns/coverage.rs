@@ -1422,7 +1422,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             Shape::Never => true,
             Shape::Aggregate(_, nominal, _, _) => {
                 let info = &self.checker.typed.aggregates.nominals[nominal as usize];
-                info.is_enum && info.variants.is_empty() && !info.open_enum
+                info.is_enum && info.variants.is_empty() && !info.variants_info.open_enum
             }
             _ => false,
         }
@@ -1648,6 +1648,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
     ) -> Query<CompiledDecision> {
         self.arm_variants = None;
         self.graph.arm_fields = patterns.nodes[root.index()]
+            .bindings
             .has_alternatives
             .then_some([None; 2]);
         self.graph.compile.push(Compile::Pattern(root, 0, domain));
@@ -2324,7 +2325,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         // Only the root registers a complete fieldless match domain.
         let ranks = if domain.invalid || self.variant_domain == VariantCoverage::Declared {
             VariantRanks::All
-        } else if info.fieldless {
+        } else if info.variants_info.fieldless {
             if path != 0 {
                 self.budget.charge()?;
                 VariantRanks::All
@@ -2369,18 +2370,18 @@ impl<'a, 'g> Coverage<'a, 'g> {
         };
         self.budget.charge()?;
         // An imported open enum has one extra coverage rank for any future variant.
-        if !info.fieldless {
+        if !info.variants_info.fieldless {
             return self
                 .constructor_tag(
                     path,
                     table_index(rank)?,
                     table_index(len)?
-                        .checked_add(u32::from(info.open_enum))
+                        .checked_add(u32::from(info.variants_info.open_enum))
                         .ok_or(QueryError::Limit)?,
                 )
                 .map(Some);
         }
-        let external = info.open_enum
+        let external = info.variants_info.open_enum
             || self
                 .checker
                 .graph
@@ -2645,7 +2646,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                             .checked_add(rank)
                             .ok_or(Missing("pattern variant ordinal"))
                     };
-                    let variant = if invalid || info.fieldless {
+                    let variant = if invalid || info.variants_info.fieldless {
                         ordinal()?
                     } else {
                         match self.facts.enums[&(Some(self.module), ty)] {

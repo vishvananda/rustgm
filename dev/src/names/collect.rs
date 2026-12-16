@@ -111,7 +111,7 @@ impl Resolver {
                 kind: Kind::Module,
             });
             self.graph.modules.records[ROOT.index()].definition = Some(root);
-            if !(self.graph.source_provider() && self.graph.source_options.inspect_types) {
+            if !(self.graph.source_provider() && self.graph.source_options.inspection.types) {
                 for builtin in super::expansion::BUILTINS {
                     let name = self
                         .graph
@@ -196,7 +196,7 @@ impl Resolver {
             self.walk()?;
         }
         if self.graph.expansion.is_some() {
-            if self.graph.source_options.inspect_types
+            if self.graph.source_options.inspection.types
                 && self.graph.expansion.as_ref().is_some_and(|expansion| {
                     expansion.test_attribute_used && expansion.test_definition.is_none()
                 })
@@ -722,9 +722,9 @@ impl Resolver {
                 body,
                 ref qualifiers,
             } => {
-                self.graph.has_async_signatures |= qualifiers.asynchronous;
+                self.graph.syntax_features.async_signatures |= qualifiers.asynchronous;
                 let opaque_result = !collecting
-                    && self.graph.has_impl_traits
+                    && self.graph.syntax_features.impl_traits
                     && result.is_some_and(|node| self.has_opaque_type(Site { file, node }));
                 self.optional(file, body, scope, Role::Value);
                 // Resolve published opaque bounds after allocating the input

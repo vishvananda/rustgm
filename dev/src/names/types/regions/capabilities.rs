@@ -106,7 +106,9 @@ impl Checker<'_> {
             .iter()
             .filter_map(|&(root, site, predicate)| match predicate {
                 Predicate::Capability(ty, capability, CapabilityCause::Argument)
-                    if self.type_table && root == body && !capability.holds(&typed.types, ty) =>
+                    if self.listing.types
+                        && root == body
+                        && !capability.holds(&typed.types, ty) =>
                 {
                     Some((site, predicate))
                 }

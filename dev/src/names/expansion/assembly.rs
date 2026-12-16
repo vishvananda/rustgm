@@ -141,7 +141,7 @@ impl Session<'_> {
         }
         // The portable source profiles retain the original typed streaming
         // opcode and its checked effects on the metadata wire.
-        let generic_stream = !self.graph.source_options.portable_bodies
+        let generic_stream = !self.graph.source_options.bodies.portable
             && file.arena.children(templates).len() == 1
             && file
                 .arena
@@ -244,7 +244,7 @@ impl Session<'_> {
                     (template_list, operand_list, options, abis),
                     (
                         action,
-                        self.graph.source_options.portable_bodies.then_some(message),
+                        self.graph.source_options.bodies.portable.then_some(message),
                     ),
                 );
             }

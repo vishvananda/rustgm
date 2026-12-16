@@ -249,7 +249,11 @@ impl Attributes {
         group: Option<TreeId>,
     ) -> Result<()> {
         if internal && self.rustc_attrs.is_none() {
-            self.rustc_attrs = Some(graph.crate_features(graph.expanded_root_node()?).1);
+            self.rustc_attrs = Some(
+                graph
+                    .crate_features(graph.expanded_root_node()?)
+                    .rustc_attrs,
+            );
         }
         if internal && self.rustc_attrs == Some(false) {
             return Err(Self::diagnostic(

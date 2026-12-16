@@ -55,6 +55,10 @@ pub(crate) struct Template {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the four independent assembly wire flags must survive decoding until invalid combinations are diagnosed"
+)]
 pub(crate) struct Constraint {
     pub(crate) class: OperandClass,
     pub(crate) input: bool,

@@ -215,7 +215,7 @@ impl Annotation<'_, '_> {
                     if (self.checker.inspect_traits
                         && self.projection_parent == Some(owner)
                         && self.signature_source.is_some()
-                        || (self.checker.inspect_traits || self.checker.inspect_constants)
+                        || (self.checker.inspect_traits || self.checker.constants.inspect)
                             && self.projection_owner.is_some_and(|def| {
                                 self.checker.typed.traits.constant_owner(def).is_some()
                             }))
@@ -263,7 +263,7 @@ impl Annotation<'_, '_> {
             if matches!(kind, Kind::Trait)
                 || matches!(self.checker.syntax(site), Syntax::Qualified(..))
                     && kind == Kind::Primitive
-                    && !self.checker.inherent_associated_types
+                    && !self.checker.features.traits.inherent_associated_types
             {
                 return Err(self.checker.error(
                     site,
@@ -281,7 +281,7 @@ impl Annotation<'_, '_> {
                     .error(member, "expected an associated type name"));
             }
         };
-        if self.reject_const_captures {
+        if self.elision.reject_const_captures {
             if kind == Kind::Generic {
                 return Err(self.checker.error(prefix, CONST_CAPTURE));
             }
@@ -411,7 +411,7 @@ impl Annotation<'_, '_> {
         let Some(owner) = self.projection_owner else {
             return self.apply_shorthand(site, member, None, nesting).map(Some);
         };
-        if self.generic_default {
+        if self.projections.generic_default {
             return Err(self.checker.error(
                 site,
                 "generic defaults require explicit trait qualification",

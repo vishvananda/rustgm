@@ -1043,7 +1043,7 @@ impl Body<'_, '_> {
         executes: bool,
     ) -> Result<Option<Term>> {
         if !(self.checker.for_lowir
-            || self.checker.type_table && self.checker.graph.has_source_sysroot())
+            || self.checker.listing.types && self.checker.graph.has_source_sysroot())
         {
             return Ok(None);
         }

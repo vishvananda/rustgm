@@ -134,7 +134,10 @@ impl Store {
                     Literal::Integer(Integer::new(integer.magnitude(), integer.suffix))
                 }
                 Extended::Decimal(payload, suffix) => {
-                    let text = std::str::from_utf8(self.bytes(source, payload)).unwrap();
+                    // Decimal payloads come from Decimal::spelling, including when pooled.
+                    let Ok(text) = std::str::from_utf8(self.bytes(source, payload)) else {
+                        unreachable!("invalid decimal storage at literal {id}");
+                    };
                     Literal::Float {
                         decimal: Decimal(Cow::Borrowed(text)),
                         suffix: *suffix,

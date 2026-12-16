@@ -121,7 +121,7 @@ pub(super) enum NominalRequirementContext {
 
 impl Body<'_, '_> {
     pub(super) fn scoped_constructor_context(&mut self, hint: Term) -> Option<TypeId> {
-        if !self.checker.inspect_semantics || !self.scratch.trait_work.has_universal_aliases() {
+        if !self.checker.listing.semantics || !self.scratch.trait_work.has_universal_aliases() {
             return None;
         }
         let (hint, shape) = self.shape(hint);
@@ -168,7 +168,7 @@ impl Body<'_, '_> {
         def: DefId,
         item: Term,
     ) -> Result<Option<Term>> {
-        if !self.checker.inspect_semantics || self.direct_callee != Some(site) {
+        if !self.checker.listing.semantics || self.direct_callee != Some(site) {
             return Ok(None);
         }
         let Some((call, expected)) = self.constructor_hint else {
@@ -345,7 +345,7 @@ impl Body<'_, '_> {
         }
         if !captures_caller
             && direct
-            && self.checker.inspect_semantics
+            && self.checker.listing.semantics
             && !written.is_empty()
             && self.has_written_callable_lifetimes(lifetimes)
         {
@@ -673,7 +673,7 @@ impl Body<'_, '_> {
             arguments.push(argument);
         }
         if self.checker.inspect_generics
-            && self.checker.typed.contracts.quantifiers.is_some()
+            && self.checker.typed.contracts.quantifiers.get().is_some()
             && !explicit.is_empty()
         {
             self.capture_quantified_type_arguments(site, explicit, &mut arguments);
@@ -1240,7 +1240,7 @@ impl Body<'_, '_> {
             .apply_reusing(field_ty, &mut self.scratch.call_substitution);
         }
         if arguments == List::EMPTY
-            || self.checker.inspect_semantics
+            || self.checker.listing.semantics
                 && owner.concrete().is_some()
                 && super::super::aggregates::has_independent_reference_region(
                     &self.checker.typed.types,
@@ -1357,7 +1357,7 @@ impl Body<'_, '_> {
         {
             self.retain_folded_signature(site, def, written, (Cow::Borrowed(arguments), false))?;
         }
-        let defer_signature = self.checker.inspect_semantics
+        let defer_signature = self.checker.listing.semantics
             && trait_method.is_some()
             && (self.direct_callee == Some(site)
                 || matches!(
@@ -1922,7 +1922,7 @@ impl Body<'_, '_> {
         // A monomorphic application can still have a different checked
         // signature, for example after instantiating an inherent lifetime.
         // Imported portable bodies must select the same item as their CFG.
-        let portable_application = self.checker.graph.source_options.portable_bodies
+        let portable_application = self.checker.graph.source_options.bodies.portable
             && (lifetimes != List::EMPTY
                 || !typed.definitions[def.index()].is_some_and(|declared| {
                     matches!(typed.types.get(declared), Shape::Item(_, written, ..)
@@ -2029,7 +2029,7 @@ impl Body<'_, '_> {
     ) {
         let (_, shape) = self.shape(ty);
         if self.checker.generics.has_nominal_trait_bounds(shape)
-            && (self.checker.inspect_semantics
+            && (self.checker.listing.semantics
                 || value.is_some_and(|value| {
                     self.scratch.terms.root(value.term) != self.scratch.terms.root(ty)
                 }))

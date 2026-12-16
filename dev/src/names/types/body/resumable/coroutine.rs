@@ -71,7 +71,7 @@ impl Body<'_, '_> {
             .scratch
             .terms
             .coroutine(&mut self.checker.typed.types, def, &arguments);
-        if self.checker.for_bodies && !self.checker.type_table {
+        if self.checker.requests.bodies && !self.checker.listing.types {
             self.scratch
                 .operations
                 .push((source, PendingOp::Known(Operation::Coroutine)));

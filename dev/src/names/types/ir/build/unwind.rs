@@ -219,7 +219,7 @@ impl Builder<'_> {
         };
         let shared = storage.filter(|_| {
             (!matches!(operation, OperationPoint::Drop(_)) || !self.explicit_unwind_boundaries())
-                && !self.split_storage
+                && !self.storage_plan.split
                 && !self.arena.has_super_let
         });
         let (cleanup, new_cleanup) = if let Some(&cleanup) =

@@ -67,10 +67,10 @@ impl Session<'_> {
         Ok(())
     }
 
-    pub(super) fn procedural_id(&mut self, name: NameId, key: EntryKey) -> MacroId {
+    pub(super) fn procedural_id(&mut self, name: NameId, key: EntryKey) -> Option<MacroId> {
+        let hosts = self.provider.proc_macros()?;
         let provenance = self.expansion.proc_macros.get_or_insert_with(Box::default);
-        *provenance.selected.entry(key).or_insert_with(|| {
-            let hosts = self.provider.proc_macros().unwrap();
+        Some(*provenance.selected.entry(key).or_insert_with(|| {
             let (path, span) = hosts.definition(key);
             provenance.definitions.insert(key, (path.to_owned(), span));
             let id = crate::arena_index::offset(self.expansion.records.len());
@@ -83,7 +83,7 @@ impl Session<'_> {
             });
             self.rules.push(None);
             id
-        })
+        }))
     }
 
     pub(super) fn expand_procedural(

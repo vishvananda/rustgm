@@ -39,7 +39,7 @@ impl TypedCrate {
         encoder: &mut TypeEncoder,
         out: &mut Writer,
     ) -> WireResult<()> {
-        if graph.source_options.portable_bodies && !graph.source_options.generated_bodies {
+        if graph.source_options.bodies.portable && !graph.source_options.bodies.generated {
             return self.write_impl_buckets(graph, traits, exports, encoder, out);
         }
         out.count(traits.implementations.len())?;

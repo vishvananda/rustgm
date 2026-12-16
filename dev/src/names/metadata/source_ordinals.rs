@@ -138,7 +138,7 @@ impl Ordinals {
         out.0.extend(TAG);
         out.word(width);
         out.byte(
-            (u8::from(graph.source_options.portable_bodies) * PORTABLE_BODIES)
+            (u8::from(graph.source_options.bodies.portable) * PORTABLE_BODIES)
                 | (u8::from(graph.local_source_pointer_abi()) * SOURCE_POINTER_ABI),
         );
         out.count(declarations.len())?;
@@ -218,8 +218,8 @@ impl Graph {
     fn local_source_pointer_abi(&self) -> bool {
         self.has_source_sysroot()
             && (!self.source_provider()
-                || !self.source_options.portable_bodies
-                || self.source_options.source_pointer_abi)
+                || !self.source_options.bodies.portable
+                || self.source_options.layout.pointer_abi)
     }
 
     pub(in crate::names) fn source_pointer_abi(&self, def: DefId) -> bool {
@@ -247,7 +247,7 @@ impl Graph {
                     .as_ref()
                     .is_some_and(|ordinals| ordinals.portable);
         }
-        self.source_provider() && self.source_options.portable_bodies
+        self.source_provider() && self.source_options.bodies.portable
     }
 
     pub(in crate::names) fn portable_declaration(&self, def: DefId) -> bool {
@@ -261,7 +261,7 @@ impl Graph {
                 .as_ref()
                 .is_some_and(|ordinals| ordinals.portable);
         }
-        self.source_options.portable_bodies
+        self.source_options.bodies.portable
     }
 
     pub(in crate::names) fn imported_ordinal_base(&self) -> Option<(usize, usize, usize)> {

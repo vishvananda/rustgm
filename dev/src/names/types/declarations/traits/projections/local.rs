@@ -397,6 +397,12 @@ struct DeferredCall {
     rest: Vec<u32>,
 }
 
+#[derive(Clone, Copy)]
+struct ProjectionLifetimes {
+    escapes_binder: bool,
+    operand_lifetime: bool,
+}
+
 struct Request {
     site: Site,
     uses: Option<NonZeroU32>,
@@ -405,8 +411,7 @@ struct Request {
     scope: ProjectionScope,
     caller_proves: bool,
     projected_source: Option<TypeId>,
-    escapes_binder: bool,
-    operand_lifetime: bool,
+    lifetimes: ProjectionLifetimes,
     declaration: DefId,
     goal: Goal,
     result: Term,
@@ -638,7 +643,7 @@ impl LocalProjections {
         operand_lifetime: bool,
     ) -> FactResult<()> {
         let index = self.requests.len() - 1;
-        self.requests[index].operand_lifetime = operand_lifetime;
+        self.requests[index].lifetimes.operand_lifetime = operand_lifetime;
         self.uses
             .get_or_insert_with(Box::default)
             .results
@@ -665,7 +670,7 @@ impl LocalProjections {
             return false;
         };
         let request = &self.requests[index as usize];
-        if request.operand_lifetime
+        if request.lifetimes.operand_lifetime
             && let Some(slot) = request.uses
         {
             let sites = &mut uses.sites[(slot.get() - 1) as usize];
@@ -832,8 +837,10 @@ impl LocalProjections {
             scope,
             caller_proves,
             projected_source,
-            escapes_binder,
-            operand_lifetime: false,
+            lifetimes: ProjectionLifetimes {
+                escapes_binder,
+                operand_lifetime: false,
+            },
             declaration,
             goal,
             result,
@@ -2535,7 +2542,7 @@ impl LocalProjections {
                 request.nesting,
                 request.declaration,
                 request.inputs,
-                &mut request.escapes_binder,
+                &mut request.lifetimes.escapes_binder,
             ),
             &request.goal,
             HeaderScope {
@@ -2707,7 +2714,7 @@ impl LocalProjections {
                     .resolve(&mut checker.typed.types, terms)
                     .map_err(|failure| checker.error(first.site, failure.message()))?
                     .is_some();
-                if first.escapes_binder {
+                if first.lifetimes.escapes_binder {
                     return Err(checker.error(first.site, Failure::EscapingTraitBinder.message()));
                 }
                 if checker.for_lowir && !ready {
@@ -2973,7 +2980,7 @@ impl LocalProjections {
     ) -> Result<bool> {
         let key = application
             .filter(|application| {
-                checker.aggregate_properties_ready
+                checker.status.aggregate_properties_ready
                     && selected.applied.lifetimes.is_empty()
                     && selected.equalities.is_empty()
                     && checker.closed_trait(*application)

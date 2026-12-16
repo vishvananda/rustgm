@@ -9,12 +9,15 @@ pub use handshake::*;
 
 pub use native::open;
 mod native {
-    use rustgm::backend::*;
+    use rustgm::backend::{
+        Alternative, ArgumentFact, Assembly, Backend, Bits, Body, Boundary, Data, Group,
+        Instruction, NO_ID, Operand, Parameter, Piece, Register, Slot, Value, count,
+    };
     use std::ffi::{CStr, CString, c_char, c_int, c_void};
     use std::io;
     use std::os::unix::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
-    use std::ptr::NonNull;
+    use std::ptr::{self, NonNull};
     use std::slice;
 
     // The Linux x86-64 library entry in backend.lock.json.
@@ -347,7 +350,14 @@ mod native {
             let mut buffers = Buffers::default();
             self.check(
                 // SAFETY: The module is live and the counts and writable output record outlive the call.
-                unsafe { (self.api.body_reserve)(self.module, symbol, &counts, &mut buffers) } != 0,
+                unsafe {
+                    (self.api.body_reserve)(
+                        self.module,
+                        symbol,
+                        ptr::from_ref(&counts),
+                        ptr::from_mut(&mut buffers),
+                    )
+                } != 0,
                 "body reserve",
             )?;
             // The library keeps these buffers live and writable until body_commit.
@@ -382,7 +392,9 @@ mod native {
             }
             self.check(
                 // SAFETY: Each reserved buffer has just been initialized to its corresponding count.
-                unsafe { (self.api.body_commit)(self.module, symbol, &counts, body.temps) } != 0,
+                unsafe {
+                    (self.api.body_commit)(self.module, symbol, ptr::from_ref(&counts), body.temps)
+                } != 0,
                 "body commit",
             )?;
             if !body.facts.is_empty() {
@@ -415,12 +427,15 @@ mod native {
             let len = unsafe { (self.api.object_size)(self.module) };
             // SAFETY: The module owns the object and no operation has invalidated it since the size query.
             let data = unsafe { (self.api.object_data)(self.module) };
-            if data.is_null() || len == 0 || len > isize::MAX as u64 {
+            let len = usize::try_from(len).map_err(|_| {
+                io::Error::other("CPPGM object size exceeds the host address space")
+            })?;
+            if data.is_null() || len == 0 || len > isize::MAX as usize {
                 return Err(io::Error::other("CPPGM returned an invalid object buffer"));
             }
             // The compiled bytes remain owned by the context until it is destroyed.
             // SAFETY: The checked range covers the compiled bytes. The exclusive borrow prevents mutation or destruction.
-            Ok(unsafe { slice::from_raw_parts(data, len as usize) })
+            Ok(unsafe { slice::from_raw_parts(data, len) })
         }
 
         fn assembly(&self, assembly: &Assembly<'_>) -> io::Result<u32> {
@@ -450,7 +465,7 @@ mod native {
                 clobber_count: count(assembly.clobbers.len())?,
             };
             // SAFETY: All slice pointers in the view are borrowed through this synchronous call.
-            let id = unsafe { (self.api.assembly)(self.module, &view) };
+            let id = unsafe { (self.api.assembly)(self.module, ptr::from_ref(&view)) };
             self.check(id != NO_ID, "assembly template")?;
             Ok(id)
         }

@@ -76,14 +76,19 @@ impl View<'_> {
 }
 
 #[derive(Clone, Default)]
+pub(crate) struct ParseOptions {
+    body_attributes: bool,
+    pub(crate) expansion_view: bool,
+    pub(crate) procedural_items: bool,
+}
+
+#[derive(Clone, Default)]
 pub(crate) struct Options {
     custom: HashMap<Box<str>, CustomOption>,
     test: bool,
-    body_attributes: bool,
+    pub(crate) parsing: ParseOptions,
     pub(crate) overflow_checks: bool,
     pub(crate) unwind: bool,
-    pub(crate) expansion_view: bool,
-    pub(crate) procedural_items: bool,
 }
 
 #[derive(Clone, Default)]
@@ -95,17 +100,20 @@ struct CustomOption {
 impl Options {
     pub(crate) fn expansion_view() -> Self {
         Self {
-            expansion_view: true,
+            parsing: ParseOptions {
+                expansion_view: true,
+                ..ParseOptions::default()
+            },
             ..Self::default()
         }
     }
 
     pub(crate) fn enable_body_attributes(&mut self) {
-        self.body_attributes = true;
+        self.parsing.body_attributes = true;
     }
 
     pub(crate) fn body_attributes(&self) -> bool {
-        self.body_attributes
+        self.parsing.body_attributes
     }
 
     pub(crate) fn test_enabled(&self) -> bool {

@@ -344,7 +344,7 @@ impl BodyCrate {
             _ => self.data.as_ref()?,
         };
         let value = match kind {
-            Rvalue::Constant(def) => value.named(def).value,
+            Rvalue::Constant(def) => value.named(def).ok()?.value,
             Rvalue::InlineConstant(source) => value.inline_value(body.def, source)?.1,
             Rvalue::ImportedInline(inline) => {
                 *value.imported_inline.as_ref()?.get(&(body.def, inline))?

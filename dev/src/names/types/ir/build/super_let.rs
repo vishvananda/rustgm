@@ -128,7 +128,7 @@ impl Builder<'_> {
             self.scratch
                 .super_cleanup
                 .begin(start, &self.scratch.storage);
-            self.split_storage |= self.scratch.super_cleanup.current.is_some();
+            self.storage_plan.split |= self.scratch.super_cleanup.current.is_some();
         }
         (self.scratch.storage.len(), previous)
     }
@@ -302,7 +302,7 @@ impl Builder<'_> {
             }
         }
         self.scratch.storage.drain(start..end);
-        self.split_storage = true;
+        self.storage_plan.split = true;
         if scope {
             self.end_drop_scope(self.scratch.storage.len(), source);
         }

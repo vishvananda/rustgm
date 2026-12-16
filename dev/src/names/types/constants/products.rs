@@ -50,7 +50,7 @@ pub(in crate::names::types) struct Storage {
     nodes: Vec<Product>,
     unit: Option<Value>,
     fields: Vec<Value>,
-    images: Option<Box<Images>>,
+    images: crate::on_demand::OnDemand<Images>,
     heap: Option<Box<HashMap<u32, HeapAllocation>>>,
     pub(super) reflection: Option<Box<ReflectionValues>>,
     referents: Vec<places::Place>,
@@ -160,7 +160,7 @@ impl Storage {
     }
 
     fn push_image(&mut self, image: super::image::Image) -> FactResult<Value> {
-        let images = self.images.get_or_insert_with(Box::default);
+        let images = self.images.ensure();
         let id = output_index(images.entries.len())? | self.tag;
         images.payload_bytes += image.storage_bytes();
         images.entries.push(image);
@@ -394,7 +394,7 @@ impl Products {
                         + work.descriptions.capacity() * size_of::<((TypeId, TypeId), Value)>()
                         + work.names.capacity() * size_of::<(TypeId, Value)>()
                 })
-                + storage.images.as_ref().map_or(0, |images| {
+                + storage.images.get().map_or(0, |images| {
                     images.entries.capacity() * size_of::<super::image::Image>()
                         + images.payload_bytes
                 })
@@ -409,7 +409,7 @@ impl Products {
         self.writable.retain(|id| id & TEMPORARY == 0);
         self.local_fields.clear();
         self.promotion.nodes.clear();
-        self.promotion.images = None;
+        self.promotion.images = crate::on_demand::OnDemand::default();
         self.promotion.heap = None;
         if let Some(reflection) = &mut self.promotion.reflection {
             reflection.types.clear();
@@ -526,8 +526,7 @@ impl Products {
         } else if let Value::Image(id) = value {
             self.storage(id & TEMPORARY != 0)
                 .images
-                .as_mut()
-                .unwrap()
+                .indexed_mut()
                 .entries[(id & !TEMPORARY) as usize]
                 .shared = true;
         }
@@ -539,7 +538,7 @@ impl Products {
         } else {
             &self.constant
         };
-        &storage.images.as_ref().unwrap().entries[(id & !TEMPORARY) as usize]
+        &storage.images.indexed().entries[(id & !TEMPORARY) as usize]
     }
 
     pub(super) fn take_image(&mut self, id: u32) -> FactResult<(Option<u32>, super::image::Image)> {
@@ -557,7 +556,7 @@ impl Products {
         let images = self
             .storage(id & TEMPORARY != 0)
             .images
-            .as_mut()
+            .get_mut()
             .ok_or(Missing("constant image storage"))?;
         let image = std::mem::take(&mut images.entries[(id & !TEMPORARY) as usize]);
         images.payload_bytes -= image.storage_bytes();
@@ -574,7 +573,7 @@ impl Products {
             let images = self
                 .storage(id & TEMPORARY != 0)
                 .images
-                .as_mut()
+                .get_mut()
                 .ok_or(Missing("constant image storage"))?;
             images.payload_bytes += image.storage_bytes();
             images.entries[(id & !TEMPORARY) as usize] = image;
@@ -818,7 +817,12 @@ impl Products {
         }
     }
 
-    pub(super) fn field(&self, aggregates: &Aggregates, value: Value, sel: AggregateOp) -> Value {
+    pub(super) fn field(
+        &self,
+        aggregates: &Aggregates,
+        value: Value,
+        sel: AggregateOp,
+    ) -> Option<Value> {
         let index = match sel {
             AggregateOp::TupleField(index) => index,
             AggregateOp::Field(field) => {
@@ -828,7 +832,7 @@ impl Products {
             }
             AggregateOp::Constructor(_) => unreachable!(),
         };
-        self.element(value, u64::from(index)).unwrap()
+        self.element(value, u64::from(index))
     }
 
     pub(super) fn referent(&self, id: u32) -> places::Place {
@@ -1292,7 +1296,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn constant_type(&self, site: Site) -> TypeId {
-        let ty = self.checker.typed.facts[site.file.index()][site.node.index()].unwrap();
+        let ty = self.checker.typed.expression_type(site);
         self.instance.map_or(ty, |instance| instance.ty(ty))
     }
 

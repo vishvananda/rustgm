@@ -182,7 +182,7 @@ impl Body<'_, '_> {
             UNIT.into(),
         )?;
         self.checker.require_generator_contract(site)?;
-        if self.checker.for_bodies && !self.checker.type_table {
+        if self.checker.requests.bodies && !self.checker.listing.types {
             self.scratch
                 .operations
                 .push((site, PendingOp::Known(Operation::Generator)));
@@ -229,7 +229,7 @@ impl Body<'_, '_> {
             store::List::EMPTY,
             arguments,
         );
-        if self.checker.for_bodies && !self.checker.type_table {
+        if self.checker.requests.bodies && !self.checker.listing.types {
             self.scratch
                 .operations
                 .push((site, PendingOp::Known(Operation::AsyncBlock)));
@@ -400,7 +400,7 @@ impl Checker<'_> {
             .ok_or(Missing("opaque return table"))?
             .get_mut(id)
             .hidden = Some(ty);
-        if !self.type_table {
+        if !self.listing.types {
             self.typed
                 .async_functions
                 .get_or_insert_with(Box::default)

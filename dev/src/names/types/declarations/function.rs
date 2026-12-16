@@ -1,9 +1,41 @@
 use super::{
-    Binder, Checker, DefId, Function, InputType, List, NodeId, Parameter, Result, Shape, Site,
-    Syntax, Term, TypeId, store,
+    Abi, Binder, Checker, DefId, Function, FunctionQualifiers, InputType, List, NodeId, Parameter,
+    Result, Shape, Site, Syntax, Term, TypeId, store,
 };
 
 impl Checker<'_> {
+    pub(super) fn async_declaration_form(
+        &self,
+        id: DefId,
+        source: Site,
+        qualifiers: &FunctionQualifiers,
+        abi: Abi,
+        body: bool,
+    ) -> Result<(bool, bool)> {
+        let asynchronous = qualifiers.asynchronous
+            && self.for_lowir
+            && self.graph.has_source_sysroot()
+            && abi == Abi::Rust
+            && !qualifiers.external()
+            && !qualifiers.constant;
+        let async_drop = self
+            .graph
+            .role(crate::names::source_bindings::Role::AsyncDropInPlace)
+            == Some(id);
+        if qualifiers.asynchronous && !asynchronous
+            || qualifiers.external() && abi == Abi::Rust && !self.rust_abi(source, qualifiers)
+        {
+            return Err(self.error(
+                source,
+                "foreign and async functions are outside the type inspection profile",
+            ));
+        }
+        if async_drop && (!asynchronous || !body) {
+            return Err(self.error(source, "incorrect async drop language item declaration"));
+        }
+        Ok((asynchronous, async_drop))
+    }
+
     pub(super) fn publish_function_declaration(
         &mut self,
         (id, source, signature, original): (DefId, Site, TypeId, Option<TypeId>),
@@ -13,14 +45,14 @@ impl Checker<'_> {
         is_destructor: bool,
     ) -> Result<()> {
         let first_parameter = u32::try_from(self.typed.parameters.len())?;
-        let foreign_simd_types = self.type_table
+        let foreign_simd_types = self.listing.types
             && self.graph.requests_feature("repr_simd")
             && self
                 .library
                 .is_some_and(|library| library.imports.contains_key(&id));
         for (index, (param, pattern, input)) in input.into_iter().enumerate() {
             let ty = self.typed.types.lists.get(parameters)[index];
-            if self.type_table
+            if self.listing.types
                 && !matches!(input, InputType::Annotation(_))
                 && let Some(&def) = self.bindings.get(&pattern)
             {
@@ -41,7 +73,7 @@ impl Checker<'_> {
                 continue;
             }
             let (pattern, def) = self.declare_pattern(pattern, ty)?;
-            if body.is_some() && (self.for_bodies || !self.direct_pattern(pattern)) {
+            if body.is_some() && (self.requests.bodies || !self.direct_pattern(pattern)) {
                 self.typed.parameters.push(Parameter {
                     source: pattern.node,
                     def,
@@ -52,7 +84,7 @@ impl Checker<'_> {
             self.record(param, ty, None);
         }
         self.publish_type_facts(facts)?;
-        if self.inspect_semantics && !is_destructor {
+        if self.listing.semantics && !is_destructor {
             self.retain_captured_signature(id, signature);
         }
         let ty = self.typed.types.intern(Shape::Item(
@@ -79,7 +111,7 @@ impl Checker<'_> {
         if !binder.names.is_empty() {
             self.body_binders.insert(body, binder);
         }
-        if self.for_const_calls && self.typed.can_eval_function(self.graph, id, source) {
+        if self.constants.calls && self.typed.can_eval_function(self.graph, id, source) {
             self.const_facts
                 .functions
                 .insert(id, self.typed.functions.len());

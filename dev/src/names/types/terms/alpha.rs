@@ -5,13 +5,20 @@ use super::{
 use crate::fasthash::HashMap;
 use crate::names::types::store::ObjectBound;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum OuterBinder {
+    #[default]
+    Closed,
+    Open,
+    InstantiateInputs,
+}
+
 #[derive(Default)]
 pub(super) struct Alpha {
     // The root has no binder. Each frame records its nesting and parent.
     frames: Vec<(u32, u32)>,
     names: HashMap<(u32, bool, u32), u32>,
-    open_outer: bool,
-    instantiate_outer: bool,
+    outer: OuterBinder,
     report_callable_lifetimes: bool,
     callable_lifetime_mismatch: bool,
 }
@@ -46,12 +53,13 @@ impl Alpha {
     }
 
     pub(super) fn allow_outer_opening(&mut self) {
-        self.open_outer = true;
+        if self.outer == OuterBinder::Closed {
+            self.outer = OuterBinder::Open;
+        }
     }
 
     pub(super) fn instantiate_outer_inputs(&mut self) {
-        self.instantiate_outer = true;
-        self.allow_outer_opening();
+        self.outer = OuterBinder::InstantiateInputs;
     }
 
     pub(super) fn enter(&mut self, parent: u32) -> u32 {
@@ -94,7 +102,7 @@ impl Alpha {
                 for (side, from, to) in [(false, left, right), (true, right, left)] {
                     // Two independent closure inputs may take the same
                     // lifetime in a call. Each input still maps consistently.
-                    if side && frame == 1 && self.instantiate_outer {
+                    if side && frame == 1 && self.outer == OuterBinder::InstantiateInputs {
                         continue;
                     }
                     if *self.names.entry((frame, side, from)).or_insert(to) != to {
@@ -104,7 +112,7 @@ impl Alpha {
                 Ok(None)
             }
             (Region::Bound { depth, .. }, _)
-                if self.open_outer
+                if self.outer != OuterBinder::Closed
                     && depth + 1 == nesting
                     && !captures_inner_region(right, nesting) =>
             {

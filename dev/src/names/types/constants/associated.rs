@@ -589,7 +589,7 @@ impl Evaluation<'_, '_> {
             .by_selection
             .entry((dispatch.selected, owner))
             .or_insert_with(|| {
-                let id = values.instances.len() as u32;
+                let id = crate::arena_index::offset(values.instances.len());
                 values.instances.push(SelectedValue {
                     dispatch,
                     value: None,
@@ -655,14 +655,14 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn finish_associated(&mut self, id: u32) -> Result<()> {
-        let inspect = self.checker.inspect_constants
+        let inspect = self.checker.constants.inspect
             && self.checker.typed.source_constant_ids.is_none()
             && self.control.as_ref().is_some_and(|control| {
                 matches!(control.calls.last(), Some((_, ConstantFrame::Callable(_))))
             });
         let value = *self.values.last().ok_or(Missing("operand"))?;
         let mut inspection_type = None;
-        if (self.checker.inspect_constants || self.has_transient_borrows)
+        if (self.checker.constants.inspect || self.lifetimes.has_transient_borrows)
             && let Some(root) = self.executed_associated_initializer()
         {
             let ty = self.specialized_constant_type(root)?;
@@ -803,7 +803,7 @@ impl Evaluation<'_, '_> {
             self.resolve_associated_use(site, declared, dispatch, self.active_dispatch(), scope)?;
         let dispatch = self.specialize_call_dispatch(site, dispatch)?;
         if independently_selected
-            && self.checker.inspect_constants
+            && self.checker.constants.inspect
             && let Some(scope) = scope
             && dispatch.selected.has_regions(&self.checker.typed.types)
             && let Some(values) = &mut self.associated_values

@@ -598,7 +598,7 @@ impl Checker<'_> {
                             "nominal type argument must implement its declared trait",
                         ));
                     };
-                    if self.inspect_semantics
+                    if self.listing.semantics
                         && let Evidence::Implemented {
                             implementation,
                             lifetimes,
@@ -740,7 +740,7 @@ impl Checker<'_> {
                     "trait argument lifetime requirement is not satisfied: required lifetime does not outlive its target",
                 ))?;
                 let end = proof.declaration_witness_base();
-                if self.inspect_semantics
+                if self.listing.semantics
                     && end.get() > 1
                     && self.generics.parameters[self.generics.range(owner)]
                         .iter()

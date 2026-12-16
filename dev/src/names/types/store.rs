@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::on_demand::OnDemand;
 use crate::source::{Missing, output_index};
 
 use std::hash::{BuildHasher, Hasher};
@@ -89,7 +90,13 @@ impl Primitive {
     }
 
     pub(super) fn ordinal(self) -> u32 {
-        Self::ALL.iter().position(|&kind| kind == self).unwrap() as u32
+        // ALL is also the primitive prefix of the type and definition tables.
+        for (ordinal, &kind) in (0..).zip(&Self::ALL) {
+            if kind == self {
+                return ordinal;
+            }
+        }
+        unreachable!("missing primitive {self:?} in the type prefix")
     }
 
     pub(super) fn ty(self) -> TypeId {
@@ -471,7 +478,7 @@ impl<T: Copy + Eq + std::hash::Hash> Lists<T> {
 #[derive(Default)]
 pub(super) struct TypeArguments {
     ordinary: Lists<Argument>,
-    families: Option<Box<Lists<[List; 3]>>>,
+    families: OnDemand<Lists<[List; 3]>>,
 }
 
 impl TypeArguments {
@@ -516,10 +523,7 @@ impl TypeArguments {
     }
 
     fn family_bundle(&self, id: List) -> [List; 3] {
-        self.families
-            .as_ref()
-            .unwrap()
-            .get(List(id.0 & !Self::FAMILY))[0]
+        self.families.indexed().get(List(id.0 & !Self::FAMILY))[0]
     }
 
     pub(super) fn with_family(
@@ -530,14 +534,20 @@ impl TypeArguments {
         if regions == List::EMPTY && arguments == List::EMPTY {
             return trait_arguments;
         }
-        let id = self.families.get_or_insert_with(Box::default).intern(&[[
-            trait_arguments,
-            regions,
-            arguments,
-        ]]);
+        let id = self
+            .families
+            .ensure()
+            .intern(&[[trait_arguments, regions, arguments]]);
         assert!(id.0 < Self::FAMILY, "family argument arena exhausted");
         List(id.0 | Self::FAMILY)
     }
+}
+
+#[derive(Default)]
+struct TypeFamilies {
+    projection_storage: bool,
+    aggregates: bool,
+    generic_aggregates: bool,
 }
 
 pub(super) struct Types {
@@ -550,13 +560,13 @@ pub(super) struct Types {
     pub(super) region_lists: Lists<Region>,
     pub(super) type_patterns: Option<Box<super::type_patterns::TypePatterns>>,
     pub(super) type_digests: std::cell::RefCell<Option<Box<TypeDigests>>>,
-    object_bounds: Option<Box<Lists<ObjectBound>>>,
+    object_bounds: OnDemand<Lists<ObjectBound>>,
     runtime_object_bounds: Option<Box<HashMap<List, List>>>,
     runtime_object_concretes: Option<Box<HashMap<TypeId, TypeId>>>,
     pub(super) portable_objects: bool,
     pub(super) parameter_origins: HashMap<super::DefId, (super::DefId, u32)>,
-    projections: Option<Box<Projections>>,
-    has_projection_storage: bool,
+    projections: OnDemand<Projections>,
+    present: TypeFamilies,
     pub(super) opaque_storage: Option<Box<HashMap<TypeId, TypeId>>>,
     pub(super) frame_storage: Option<Box<HashMap<TypeId, TypeId>>>,
     pub(super) async_drop_bodies: Option<Box<HashMap<TypeId, super::instances::AsyncDropBody>>>,
@@ -564,8 +574,6 @@ pub(super) struct Types {
         Option<Box<HashMap<TypeId, super::instances::AsyncDropComponents>>>,
     properties: Vec<u8>,
     nominal_properties: HashMap<u32, u8>,
-    has_aggregates: bool,
-    has_generic_aggregates: bool,
     pub(super) defer_storage_validation: bool,
     pub(super) scoped_storage_requirements: bool,
     table: ArenaIndex<TypeId>,
@@ -643,21 +651,19 @@ impl Default for Types {
             region_lists: Lists::default(),
             type_patterns: None,
             type_digests: std::cell::RefCell::default(),
-            object_bounds: None,
+            object_bounds: OnDemand::default(),
             runtime_object_bounds: None,
             runtime_object_concretes: None,
             portable_objects: false,
             parameter_origins: HashMap::default(),
-            projections: None,
-            has_projection_storage: false,
+            projections: OnDemand::default(),
+            present: TypeFamilies::default(),
             opaque_storage: None,
             frame_storage: None,
             async_drop_bodies: None,
             async_drop_components: None,
             properties: Vec::new(),
             nominal_properties: HashMap::default(),
-            has_aggregates: false,
-            has_generic_aggregates: false,
             defer_storage_validation: false,
             scoped_storage_requirements: false,
             table: ArenaIndex::new(),
@@ -681,11 +687,11 @@ fn erase_free_object_region(region: Region, depth: u32) -> Region {
 
 impl Types {
     pub(super) fn has_object_types(&self) -> bool {
-        self.object_bounds.is_some()
+        self.object_bounds.get().is_some()
     }
 
     pub(super) fn object_bound_list(&self, bounds: List) -> &[ObjectBound] {
-        self.object_bounds.as_ref().unwrap().get(bounds)
+        self.object_bounds.indexed().get(bounds)
     }
 
     pub(super) fn object_principal(&self, bounds: List) -> Option<super::DefId> {
@@ -745,7 +751,7 @@ impl Types {
     }
 
     pub(super) fn finish_object_runtime_keys(&mut self) -> Result<(), Missing> {
-        let Some(bounds) = &self.object_bounds else {
+        let Some(bounds) = self.object_bounds.get() else {
             return Ok(());
         };
         let count = bounds.checkpoint();
@@ -804,17 +810,15 @@ impl Types {
     }
 
     pub(super) fn intern_object_bounds(&mut self, bounds: &[ObjectBound]) -> List {
-        self.object_bounds
-            .get_or_insert_with(Box::default)
-            .intern(bounds)
+        self.object_bounds.ensure().intern(bounds)
     }
 
     pub(super) fn has_aggregate_storage(&self) -> bool {
-        self.has_aggregates
+        self.present.aggregates
     }
 
     pub(super) fn has_generic_aggregates(&self) -> bool {
-        self.has_generic_aggregates
+        self.present.generic_aggregates
     }
 
     pub(super) fn byte_array_length(&self, ty: TypeId) -> Option<u64> {
@@ -850,7 +854,7 @@ impl Types {
     }
 
     pub(super) fn reveal_projection_storage(&mut self, projection: TypeId, storage: TypeId) {
-        self.has_projection_storage = true;
+        self.present.projection_storage = true;
         self.opaque_storage
             .get_or_insert_with(Box::default)
             .insert(projection, storage);
@@ -993,7 +997,7 @@ impl Types {
         if !self.has_parameters(ty) {
             return false;
         }
-        if !self.has_projection_storage || !self.contains_projection(ty) {
+        if !self.present.projection_storage || !self.contains_projection(ty) {
             return true;
         }
         // Source types retain their projection and lifetime identities. Only
@@ -1095,7 +1099,7 @@ impl Types {
         sized: bool,
         (copy, clone): (bool, bool),
     ) {
-        let members = self.projections.get_or_insert_with(Box::default);
+        let members = self.projections.ensure();
         members.members.insert(
             member,
             ProjectionMember {
@@ -1128,14 +1132,14 @@ impl Types {
     }
 
     pub(super) fn declaring_trait(&self, member: super::DefId) -> super::DefId {
-        self.projections.as_ref().unwrap().members[&member].trait_def
+        self.projections.indexed().members[&member].trait_def
     }
 
     pub(super) fn projection_header(
         &self,
         member: super::DefId,
     ) -> Option<(super::DefId, [bool; 3])> {
-        let member = self.projections.as_ref()?.members.get(&member)?;
+        let member = self.projections.get()?.members.get(&member)?;
         Some((
             member.trait_def,
             [SIZED, COPY, CLONE].map(|flag| member.properties & flag != 0),
@@ -1147,7 +1151,7 @@ impl Types {
         member: super::DefId,
     ) -> Result<&mut ProjectionMember, Missing> {
         self.projections
-            .as_mut()
+            .get_mut()
             .and_then(|projections| projections.members.get_mut(&member))
             .ok_or(Missing("projection member"))
     }
@@ -1162,7 +1166,7 @@ impl Types {
     }
 
     pub(super) fn has_projection_members(&self) -> bool {
-        self.projections.is_some()
+        self.projections.get().is_some()
     }
 
     pub(super) fn record_projection_outlives(
@@ -1177,14 +1181,14 @@ impl Types {
 
     pub(super) fn projection_has_written_outlives(&self, member: super::DefId) -> bool {
         self.projections
-            .as_ref()
+            .get()
             .and_then(|table| table.members.get(&member))
             .is_some_and(|entry| entry.written_outlives)
     }
 
     pub(super) fn is_formal_projection(&self, member: super::DefId, ty: TypeId) -> bool {
         self.projections
-            .as_ref()
+            .get()
             .and_then(|table| table.members.get(&member))
             .and_then(|entry| entry.formal)
             == Some(ty)
@@ -1198,7 +1202,7 @@ impl Types {
     ) -> Result<bool, Missing> {
         let Some(formal) = self
             .projections
-            .as_ref()
+            .get()
             .and_then(|projections| projections.members.get(&member))
             .ok_or(Missing("projection member"))?
             .formal
@@ -1294,9 +1298,9 @@ impl Types {
         let id = TypeId::new(self.shapes.len());
         let properties = self.shape_properties(shape);
         if properties & HAS_PARAMETERS != 0
-            && self.projections.is_some()
+            && self.projections.get().is_some()
             && self.shape_contains_projection(shape)
-            && let Some(table) = &mut self.projections
+            && let Some(table) = self.projections.get_mut()
         {
             let bits = &mut table.containing_types;
             let word = id.index() / 64;
@@ -1305,9 +1309,9 @@ impl Types {
             }
             bits[word] |= 1 << (id.index() % 64);
         }
-        self.has_generic_aggregates |=
+        self.present.generic_aggregates |=
             matches!(shape, Shape::Aggregate(_, _, _, args) if args != List::EMPTY);
-        self.has_aggregates |= id != UNIT
+        self.present.aggregates |= id != UNIT
             && matches!(
                 shape,
                 Shape::Aggregate(..)
@@ -1336,17 +1340,10 @@ impl Types {
                 .as_ref()
                 .map_or(0, |patterns| patterns.checkpoint()),
             arguments: self.arguments.ordinary.checkpoint(),
-            families: self
-                .arguments
-                .families
-                .as_ref()
-                .map_or(1, |families| families.checkpoint()),
-            objects: self
-                .object_bounds
-                .as_ref()
-                .map_or(1, |bounds| bounds.checkpoint()),
-            has_aggregates: self.has_aggregates,
-            has_generic_aggregates: self.has_generic_aggregates,
+            families: self.arguments.families.get().map_or(1, Lists::checkpoint),
+            objects: self.object_bounds.get().map_or(1, Lists::checkpoint),
+            has_aggregates: self.present.aggregates,
+            has_generic_aggregates: self.present.generic_aggregates,
         }
     }
 
@@ -1369,7 +1366,7 @@ impl Types {
         }
         self.shapes.truncate(checkpoint.shapes);
         self.properties.truncate(checkpoint.shapes);
-        if let Some(projections) = &mut self.projections {
+        if let Some(projections) = self.projections.get_mut() {
             let bits = &mut projections.containing_types;
             bits.truncate(checkpoint.shapes.div_ceil(64));
             let remainder = checkpoint.shapes % 64;
@@ -1384,15 +1381,15 @@ impl Types {
         if let Some(patterns) = &mut self.type_patterns {
             patterns.rewind(checkpoint.patterns);
         }
-        if let Some(bounds) = &mut self.object_bounds {
+        if let Some(bounds) = self.object_bounds.get_mut() {
             bounds.rewind(checkpoint.objects);
         }
-        if let Some(families) = &mut self.arguments.families {
+        if let Some(families) = self.arguments.families.get_mut() {
             families.rewind(checkpoint.families);
         }
         self.arguments.ordinary.rewind(checkpoint.arguments);
-        self.has_aggregates = checkpoint.has_aggregates;
-        self.has_generic_aggregates = checkpoint.has_generic_aggregates;
+        self.present.aggregates = checkpoint.has_aggregates;
+        self.present.generic_aggregates = checkpoint.has_generic_aggregates;
     }
     pub(super) fn set_aggregate_properties(
         &mut self,
@@ -1505,7 +1502,7 @@ impl Types {
 
     pub(super) fn contains_projection(&self, ty: TypeId) -> bool {
         self.projections
-            .as_ref()
+            .get()
             .and_then(|projections| projections.containing_types.get(ty.index() / 64))
             .is_some_and(|word| word & (1 << (ty.index() % 64)) != 0)
     }
@@ -1624,7 +1621,7 @@ impl Types {
                 let (family_regions, family_arguments) = self.arguments.family_arguments(arguments);
                 return WELL_FORMED
                     | HAS_PARAMETERS
-                    | self.projections.as_ref().unwrap().members[&member].properties
+                    | self.projections.indexed().members[&member].properties
                     | (self.properties[subject.index()] & HAS_REGIONS)
                     | (self.argument_properties(arguments) & HAS_REGIONS)
                     | (self.argument_properties(family_arguments) & HAS_REGIONS)

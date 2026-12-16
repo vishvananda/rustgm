@@ -56,9 +56,9 @@ pub(super) fn write_item(
                 "function {} {} {} {} {} {} {} {}",
                 qualifiers.constant,
                 qualifiers.asynchronous,
-                qualifiers.unsafe_,
-                qualifiers.safe,
-                Optional(qualifiers.abi),
+                qualifiers.is_unsafe(),
+                qualifiers.is_safe(),
+                Optional(qualifiers.abi()),
                 list(*parameters),
                 Optional(*result),
                 Optional(*body)

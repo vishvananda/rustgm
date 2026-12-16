@@ -49,6 +49,12 @@ impl Edges {
     }
 }
 
+#[derive(Default, Clone, Copy)]
+pub(super) struct PatternBindings {
+    pub(super) needs_capture: bool,
+    pub(super) has_alternatives: bool,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Selected<T> {
     pub(super) source: Site,
@@ -56,8 +62,7 @@ pub(super) struct Selected<T> {
     pub(super) kind: Kind<T>,
     pub(super) unconditional: bool,
     pub(super) specializes: bool,
-    pub(super) needs_capture: bool,
-    pub(super) has_alternatives: bool,
+    pub(super) bindings: PatternBindings,
 }
 
 #[derive(Clone, Copy)]
@@ -296,8 +301,7 @@ impl Patterns {
             kind: Kind::Wildcard,
             unconditional: false,
             specializes: false,
-            needs_capture: false,
-            has_alternatives: false,
+            bindings: PatternBindings::default(),
         });
         id
     }
@@ -671,7 +675,7 @@ impl Patterns {
     }
 
     pub(super) fn unconditional_repeat(&self, node: Selected<TypeId>, fields: Edges) -> bool {
-        node.unconditional && !node.needs_capture && self.repeat_child(fields).is_some()
+        node.unconditional && !node.bindings.needs_capture && self.repeat_child(fields).is_some()
     }
 
     fn repeat_child(&self, fields: Edges) -> Option<PatternId> {
@@ -770,7 +774,7 @@ impl Patterns {
         self.nodes[index].specializes = specializes;
         // Dereferences retain their pending reference operations even
         // when the adjusted pattern has no binding.
-        self.nodes[index].needs_capture = match node.kind {
+        self.nodes[index].bindings.needs_capture = match node.kind {
             Kind::Bind { .. } => true,
             Kind::Deref {
                 pattern,
@@ -783,23 +787,25 @@ impl Patterns {
             Kind::Product { fields, .. } | Kind::Slice { fields, .. } => self.fields
                 [fields.indices()]
             .iter()
-            .any(|field| self.nodes[field.pattern.index()].needs_capture),
+            .any(|field| self.nodes[field.pattern.index()].bindings.needs_capture),
             Kind::Or(edges) => self.alternatives[edges.indices()]
                 .iter()
-                .any(|child| self.nodes[child.index()].needs_capture),
+                .any(|child| self.nodes[child.index()].bindings.needs_capture),
             Kind::Wildcard | Kind::Range(_) | Kind::Text(_) => false,
         };
-        self.nodes[index].has_alternatives = match node.kind {
+        self.nodes[index].bindings.has_alternatives = match node.kind {
             Kind::Or(_) => true,
             Kind::Bind {
                 subpattern: Some(child),
                 ..
             }
-            | Kind::Deref { pattern: child, .. } => self.nodes[child.index()].has_alternatives,
+            | Kind::Deref { pattern: child, .. } => {
+                self.nodes[child.index()].bindings.has_alternatives
+            }
             Kind::Product { fields, .. } | Kind::Slice { fields, .. } => self.fields
                 [fields.indices()]
             .iter()
-            .any(|field| self.nodes[field.pattern.index()].has_alternatives),
+            .any(|field| self.nodes[field.pattern.index()].bindings.has_alternatives),
             _ => false,
         };
         self.nodes[index].unconditional = match node.kind {
@@ -824,7 +830,9 @@ impl Patterns {
                 (variant.is_none()
                     || match types.get(node.input) {
                         store::Shape::Aggregate(_, nominal, _, _) => {
-                            !aggregates.nominals[nominal as usize].open_enum
+                            !aggregates.nominals[nominal as usize]
+                                .variants_info
+                                .open_enum
                                 && aggregates.variants(nominal).len() == 1
                         }
                         _ => false,

@@ -369,7 +369,7 @@ impl Evaluation<'_, '_> {
 
     pub(super) fn validate_inline_storage(&mut self, source: Site) -> Result<()> {
         let value = *self.values.last().ok_or(Missing("operand"))?;
-        if (self.has_transient_borrows || self.checker.graph.atomic.is_some())
+        if (self.lifetimes.has_transient_borrows || self.checker.graph.atomic.is_some())
             && !matches!(value, Value::Scalar(_) | Value::Variant(_))
         {
             let ty = self.specialized_constant_type(source)?;
@@ -443,7 +443,7 @@ impl Evaluation<'_, '_> {
                 // The type view needs a closure's signature and capture
                 // checks, but does not demand the environment's bytes.
                 // Named initializers and value consumers still evaluate it.
-                let defer_environment = self.checker.type_table
+                let defer_environment = self.checker.listing.types
                     && matches!(
                         self.checker.typed.types.get(self.constant_type(source)),
                         Shape::Closure(..)

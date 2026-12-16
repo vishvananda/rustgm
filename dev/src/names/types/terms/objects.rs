@@ -42,7 +42,7 @@ impl ObjectRows<'_> {
 impl ObjectTerm {
     pub(super) fn bounds<'a>(&self, terms: &'a Terms, types: &'a Types) -> ObjectRows<'a> {
         if self.open {
-            ObjectRows::Open(terms.objects.as_ref().unwrap().bounds.get(self.bounds))
+            ObjectRows::Open(terms.objects.indexed().bounds.get(self.bounds))
         } else {
             ObjectRows::Known(types.object_bound_list(self.bounds))
         }
@@ -103,12 +103,12 @@ impl Terms {
 
     pub(in crate::names::types) fn object_equalities(&self) -> &[(Region, Region)] {
         self.objects
-            .as_ref()
+            .get()
             .map_or(&[], |objects| &objects.equalities)
     }
 
     pub(super) fn clear_object_equalities(&mut self) {
-        if let Some(objects) = &mut self.objects {
+        if let Some(objects) = self.objects.get_mut() {
             objects.equalities.clear();
         }
     }
@@ -116,10 +116,7 @@ impl Terms {
     pub(super) fn retain_object_equalities(&mut self, first: usize) {
         let pairs = &self.region_pairs[first..];
         if !pairs.is_empty() {
-            self.objects
-                .get_or_insert_with(Box::default)
-                .equalities
-                .extend_from_slice(pairs);
+            self.objects.ensure().equalities.extend_from_slice(pairs);
         }
     }
 
@@ -153,7 +150,7 @@ impl Terms {
         let Entry::Object(index) = self.entries[term.0 as usize] else {
             return None;
         };
-        let (region, bounds) = self.objects.as_ref()?.objects[index as usize];
+        let (region, bounds) = self.objects.get()?.objects[index as usize];
         Some(ObjectTerm {
             region,
             bounds,
@@ -303,7 +300,7 @@ impl Terms {
         region: Region,
         bounds: &[ObjectBound<Term>],
     ) -> crate::names::types::FactResult<Term> {
-        let objects = self.objects.get_or_insert_with(Box::default);
+        let objects = self.objects.ensure();
         let index = crate::source::output_index(objects.objects.len())?;
         let bounds = objects.bounds.intern(bounds);
         objects.objects.push((region, bounds));
@@ -324,12 +321,12 @@ impl Terms {
 
     pub(in crate::names::types) fn has_deferred_objects(&self) -> bool {
         self.objects
-            .as_ref()
+            .get()
             .is_some_and(|objects| !objects.objects.is_empty())
     }
 
     pub(super) fn push_object_children(&mut self, index: u32) {
-        for &bound in self.objects.as_ref().unwrap().bounds(index) {
+        for &bound in self.objects.indexed().bounds(index) {
             self.walk.extend(bound.result());
             if let Some(inputs) = bound.inputs() {
                 self.walk
@@ -352,9 +349,9 @@ impl Terms {
         dependencies: &mut Vec<watch::Dependency>,
     ) {
         self.push_object_children(index);
-        let count = self.objects.as_ref().unwrap().bounds(index).len();
+        let count = self.objects.indexed().bounds(index).len();
         for bound in 0..count {
-            let Some(inputs) = self.objects.as_ref().unwrap().bounds(index)[bound].inputs() else {
+            let Some(inputs) = self.objects.indexed().bounds(index)[bound].inputs() else {
                 continue;
             };
             for i in 0..self.arguments.get(inputs.arguments).len() {
@@ -371,16 +368,12 @@ impl Terms {
         index: u32,
         resolve: impl Fn(&mut Self, Term) -> Term,
     ) -> Result<TypeId, Failure> {
-        let objects = self.objects.as_mut().ok_or(Failure::Unresolved)?;
+        let objects = self.objects.get_mut().ok_or(Failure::Unresolved)?;
         objects.canonical.clear();
         let count = objects.bounds(index).len();
         let region = objects.objects[index as usize].0;
         for bound in 0..count {
-            let bound = self
-                .objects
-                .as_ref()
-                .ok_or(Failure::Unresolved)?
-                .bounds(index)[bound];
+            let bound = self.objects.get().ok_or(Failure::Unresolved)?.bounds(index)[bound];
             let arguments = match bound.inputs() {
                 Some(inputs) => self.finish_arguments(types, inputs.arguments, &resolve)?,
                 None => List::EMPTY,
@@ -393,13 +386,13 @@ impl Terms {
                 |result| resolve(self, result).concrete().ok_or(Failure::Unresolved),
             )?;
             self.objects
-                .as_mut()
+                .get_mut()
                 .ok_or(Failure::Unresolved)?
                 .canonical
                 .push(mapped);
         }
-        let canonical = types
-            .intern_object_bounds(&self.objects.as_ref().ok_or(Failure::Unresolved)?.canonical);
+        let canonical =
+            types.intern_object_bounds(&self.objects.get().ok_or(Failure::Unresolved)?.canonical);
         Ok(types.intern(Shape::Object(region, canonical)))
     }
 }

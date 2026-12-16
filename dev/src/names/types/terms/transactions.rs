@@ -25,7 +25,7 @@ pub(in crate::names::types) struct Checkpoint {
 
 impl Terms {
     pub(in crate::names::types) fn checkpoint(&mut self) -> Checkpoint {
-        let journal = self.journal.get_or_insert_with(Box::default);
+        let journal = self.journal.ensure();
         if journal.depth == 0 {
             journal.entries = self.entries.len();
             journal.consts = self.consts.len();
@@ -39,8 +39,8 @@ impl Terms {
             arguments: self.arguments.checkpoint(),
             objects: self
                 .objects
-                .as_ref()
-                .map_or((0, 0), |objects| objects.checkpoint()),
+                .get()
+                .map_or((0, 0), super::objects::ObjectTable::checkpoint),
             changes: journal.changes.len(),
         }
     }
@@ -54,7 +54,7 @@ impl Terms {
         checkpoint: Checkpoint,
         commit: bool,
     ) {
-        let journal = self.journal.as_mut().unwrap();
+        let journal = self.journal.indexed_mut();
         if !commit {
             for change in journal.changes.drain(checkpoint.changes..).rev() {
                 match change {
@@ -67,7 +67,7 @@ impl Terms {
             self.consts.truncate(checkpoint.consts);
             self.lists.rewind(checkpoint.lists);
             self.arguments.rewind(checkpoint.arguments);
-            if let Some(objects) = &mut self.objects {
+            if let Some(objects) = self.objects.get_mut() {
                 objects.rewind(checkpoint.objects);
             }
         }
@@ -93,7 +93,7 @@ impl Terms {
     }
 
     pub(in crate::names::types) fn preserves_bindings(&self, checkpoint: &Checkpoint) -> bool {
-        self.journal.as_ref().unwrap().changes[checkpoint.changes..]
+        self.journal.indexed().changes[checkpoint.changes..]
             .iter()
             .all(|change| match *change {
                 Undo::Type(term, previous) if (term.0 as usize) < checkpoint.entries => {
@@ -115,7 +115,7 @@ impl Terms {
         right: u32,
         constants: bool,
     ) -> Option<bool> {
-        let journal = self.journal.as_ref().filter(|journal| journal.depth != 0)?;
+        let journal = self.journal.get().filter(|journal| journal.depth != 0)?;
         let start = if constants {
             journal.consts
         } else {
@@ -128,7 +128,7 @@ impl Terms {
 
     pub(super) fn set_entry(&mut self, term: Term, value: Entry) {
         let entry = &mut self.entries[term.0 as usize];
-        if let Some(journal) = &mut self.journal
+        if let Some(journal) = self.journal.get_mut()
             && journal.depth != 0
         {
             journal.changes.push(Undo::Type(term, *entry));
@@ -140,7 +140,7 @@ impl Terms {
 
     pub(super) fn set_const(&mut self, index: u32, value: ConstArgument) {
         let entry = &mut self.consts[index as usize];
-        if let Some(journal) = &mut self.journal
+        if let Some(journal) = self.journal.get_mut()
             && journal.depth != 0
         {
             journal.changes.push(Undo::Const(index, *entry));

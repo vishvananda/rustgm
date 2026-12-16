@@ -282,6 +282,19 @@ struct Scratch {
     let_else_scope: Option<(NodeId, usize)>,
 }
 
+#[derive(Default)]
+struct StoragePlan {
+    explicit_transfers: bool,
+    unwind_exit: bool,
+    split: bool,
+}
+
+#[derive(Default)]
+struct RootContext {
+    expand_inline: bool,
+    generator: bool,
+}
+
 struct Builder<'a> {
     graph: &'a Graph,
     typed: &'a TypedCrate,
@@ -293,15 +306,12 @@ struct Builder<'a> {
     guard_body: GuardBody,
     environment: Option<&'a super::super::body::closure::Environment>,
     capture_projection_end: usize,
-    has_explicit_transfers: bool,
+    storage_plan: StoragePlan,
     unwind_exit: Option<BlockId>,
-    has_unwind_storage_exit: bool,
     reserving_super_binding: bool,
     block_tail: bool,
     legacy_tail_scope: Option<LocalId>,
-    split_storage: bool,
-    expand_inline_root: bool,
-    generator_root: bool,
+    root: RootContext,
     poll_context: Option<LocalId>,
     current: Option<BlockId>,
     value: Option<ValueId>,
@@ -771,7 +781,7 @@ impl<'a> Builder<'a> {
             kind,
             flags: 0,
             deferred_locals: false,
-            portable_reborrows: graph.source_provider() && graph.source_options.portable_bodies,
+            portable_reborrows: graph.source_provider() && graph.source_options.bodies.portable,
             guard_index: None,
             locals: ArenaRange::start(model.locals.len())?,
             projections: ArenaRange::start(model.projections.len())?,
@@ -797,15 +807,16 @@ impl<'a> Builder<'a> {
             guard_body,
             environment: None,
             capture_projection_end: 0,
-            has_explicit_transfers,
+            storage_plan: StoragePlan {
+                explicit_transfers: has_explicit_transfers,
+                unwind_exit: false,
+                split: false,
+            },
             unwind_exit: None,
-            has_unwind_storage_exit: false,
             reserving_super_binding: false,
             block_tail: false,
             legacy_tail_scope: None,
-            split_storage: false,
-            expand_inline_root: false,
-            generator_root: false,
+            root: RootContext::default(),
             poll_context: None,
             current: None,
             value: None,
@@ -908,7 +919,7 @@ impl<'a> Builder<'a> {
     }
 
     fn template_ty(&self, node: NodeId) -> TypeId {
-        self.typed.facts[self.body.source.file.index()][node.index()].unwrap()
+        self.typed.expression_type(self.body.source.child(node))
     }
 
     fn specialize(&self, ty: TypeId) -> TypeId {
@@ -1436,6 +1447,9 @@ impl<'a> Builder<'a> {
     }
 
     fn terminate(&mut self, source: NodeId, kind: Terminator) {
+        let Some(current) = self.current.take() else {
+            unreachable!("cannot terminate a closed basic block at {source:?}");
+        };
         self.body
             .record(Body::IMAGINARY, matches!(kind, Terminator::FalseEdge(..)));
         match kind {
@@ -1450,7 +1464,6 @@ impl<'a> Builder<'a> {
             }
             _ => {}
         }
-        let current = self.current.take().unwrap();
         let block = &mut self.model.blocks[self.body.blocks.first() + current.index()];
         block.statements.end = crate::arena_index::offset(self.model.statements.len());
         block.terminator = kind;
@@ -1462,7 +1475,7 @@ impl<'a> Builder<'a> {
         let storage = &self.scratch.storage;
         let last = storage[end - 1];
         let mut start = scope;
-        if self.split_storage {
+        if self.storage_plan.split {
             let locals = &self.model.locals[self.body.locals.first()..];
             start = end - 1;
             while start > scope
@@ -1496,7 +1509,7 @@ impl<'a> Builder<'a> {
 
     fn return_value(&mut self, source: NodeId, value: ValueId) {
         self.end_storage(0, source);
-        if self.has_unwind_storage_exit
+        if self.storage_plan.unwind_exit
             && self.can_unwind_drops()
             && self.explicit_unwind_boundaries()
         {
@@ -1627,19 +1640,10 @@ impl<'a> Builder<'a> {
                 Rvalue::AssociatedConstant(def, self.body.source.child(source))
             }
             Kind::Const => Rvalue::Constant(def),
-            Kind::Generic => self
-                .instance
-                .map_or(Rvalue::ConstParameter(def), |instance| {
-                    match instance.constant(def) {
-                        super::super::instances::InstanceConstant::Scalar(id) => Rvalue::Scalar(id),
-                        super::super::instances::InstanceConstant::Variant(variant) => {
-                            Rvalue::Variant(variant)
-                        }
-                        super::super::instances::InstanceConstant::Aggregate(id) => {
-                            Rvalue::AggregateArgument(id)
-                        }
-                    }
-                }),
+            Kind::Generic => match self.instance {
+                Some(instance) => instance.constant(def)?.into(),
+                None => Rvalue::ConstParameter(def),
+            },
             _ => {
                 let place = match self.captured_place(source) {
                     Some(captured) => captured,
@@ -1799,7 +1803,7 @@ impl<'a> Builder<'a> {
             | Syntax::NakedAssembly(..)) => self.begin_assembly(source, syntax)?,
             Syntax::LayoutOffset(owner, _) => self.layout_offset(source, owner)?,
             Syntax::Block(crate::syntax::BlockFlavor::Const, ..)
-                if !(self.expand_inline_root && source == self.body.source.node)
+                if !(self.root.expand_inline && source == self.body.source.node)
                     && self
                         .typed
                         .inline_constants
@@ -2223,7 +2227,7 @@ impl<'a> Builder<'a> {
             .filter(|&node| self.is_chain(node))
             .map(|_| self.block(source));
         let exit = self.block(source);
-        if self.generator_root {
+        if self.root.generator {
             self.scratch.generator_loop_exits.push((exit, header));
         }
         let target = Target {

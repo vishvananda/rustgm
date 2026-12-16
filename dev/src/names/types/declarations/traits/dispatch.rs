@@ -363,7 +363,7 @@ impl ScopedParents {
         };
         self.proof
             .publish_witnesses(site, regions, &mut checker.typed.regions);
-        let stable = checker.aggregate_properties_ready
+        let stable = checker.status.aggregate_properties_ready
             && checker.typed.traits.coherent
             && checker.header_readiness.is_none();
         let closed = !parent.has_regions(&checker.typed.types) || checker.closed_trait(parent);

@@ -471,7 +471,7 @@ impl Checker<'_> {
             }
             return;
         }
-        if !self.inspect_semantics {
+        if !self.listing.semantics {
             return;
         }
         let types = &mut self.typed.types;
@@ -785,7 +785,7 @@ impl Checker<'_> {
         else {
             unreachable!()
         };
-        if !matches!(item.visibility, Visibility::Private) || qualifiers.safe {
+        if !matches!(item.visibility, Visibility::Private) || qualifiers.is_safe() {
             return Err(self.error(
                 source,
                 "trait methods require inherited visibility and cannot be explicitly safe",
@@ -842,11 +842,15 @@ impl Checker<'_> {
         };
         if !matches!(item.visibility, Visibility::Private)
             || body.is_none()
-            || qualifiers.safe
+            || qualifiers.is_safe()
             || qualifiers.constant
             || !self.rust_abi(source, qualifiers)
                 && !matches!(
-                    super::super::linkage::callable_convention(self.graph, source, qualifiers.abi),
+                    super::super::linkage::callable_convention(
+                        self.graph,
+                        source,
+                        qualifiers.abi()
+                    ),
                     Some(Abi::RustCall | Abi::Unadjusted)
                 )
         {
@@ -984,7 +988,7 @@ impl Checker<'_> {
         binder.mode = LifetimeMode::ImplHeader;
         lower.frames.push(std::mem::take(binder));
         lower.projection_owner = Some(owner);
-        lower.impl_header = true;
+        lower.projections.impl_header = true;
         let (goal, constraints) =
             lower.trait_application_and_constraints(site.child(path), target, trait_def)?;
         if let Some(&constraint) = constraints.first() {
@@ -1674,7 +1678,7 @@ impl Checker<'_> {
                     if matches!(typed.types.get(left), Shape::Projection(_, subject, ..) if subject == identity.subject)))
         };
         let retain_quantified_equations = work.checker.inspect_generics
-            && work.checker.typed.contracts.quantifiers.is_some()
+            && work.checker.typed.contracts.quantifiers.get().is_some()
             && requirements
                 .iter()
                 .any(|&(_, predicate)| quantified_eq(&work.checker.typed, predicate));
@@ -1682,7 +1686,7 @@ impl Checker<'_> {
         for (_, predicate) in requirements {
             if results::result_contract_member(
                 &work.checker.typed.types,
-                work.checker.typed.contracts.quantifiers.as_deref(),
+                work.checker.typed.contracts.quantifiers.get(),
                 identity,
                 predicate,
             )
@@ -1882,7 +1886,7 @@ impl Checker<'_> {
                             .rev()
                             .map(|&(_, goal)| (goal.definition, false)),
                     );
-                    if self.typed.contracts.quantifiers.is_some() {
+                    if self.typed.contracts.quantifiers.get().is_some() {
                         for &(_, predicate) in self.owner_predicates(def).iter().rev() {
                             if let Predicate::ForAll(id) = predicate
                                 && let Predicate::Trait(goal) = self.typed.quantified(id).predicate

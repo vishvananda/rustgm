@@ -143,7 +143,7 @@ impl Inspection {
                     &mut ownership.array_members,
                     projection,
                     selection,
-                );
+                )?;
             }
         }
         let blocks = model.blocks(body);
@@ -155,7 +155,7 @@ impl Inspection {
             paths.allocate(fact.root, &mut bits);
         }
         for (fact, &selection) in facts[path_start..].iter_mut().zip(&records.selections) {
-            let access = paths.access(selection);
+            let access = paths.access(selection)?;
             fact.bits = if access.empty {
                 let bit = paths.empty_position(selection);
                 Bits {
@@ -210,7 +210,7 @@ impl Records {
         array_members: &mut Vec<[u64; 2]>,
         projection: &Projection,
         selection: Selection,
-    ) {
+    ) -> Result<(), &'static str> {
         let kind = match (projection.kind, selection) {
             (
                 ProjectionKind::Field {
@@ -227,7 +227,11 @@ impl Records {
                 _,
             ) => ProjectionFact::NominalField(field),
             (ProjectionKind::Elements { first, .. }, Selection::Path(_)) => {
-                let (_, offset) = Paths::array_base(paths.selection(projection.base).unwrap());
+                let (_, offset) = Paths::array_base(
+                    paths
+                        .selection(projection.base)
+                        .ok_or("missing array path base")?,
+                );
                 ProjectionFact::Index(offset + array_length(first))
             }
             (
@@ -239,9 +243,9 @@ impl Records {
                     ..
                 },
             ) => ProjectionFact::Subarray(start, end),
-            _ => return,
+            _ => return Ok(()),
         };
-        self.member(paths, facts, array_members, selection, kind, projection.ty);
+        self.member(paths, facts, array_members, selection, kind, projection.ty)
     }
 
     fn record_node(&mut self, node: u32, fact: usize) -> bool {
@@ -264,13 +268,17 @@ impl Records {
         selection: Selection,
         member: ProjectionFact,
         ty: TypeId,
-    ) {
+    ) -> Result<(), &'static str> {
         let parent = match selection {
             Selection::Path(node) => {
                 if !self.record_node(node, facts.len()) {
-                    return;
+                    return Ok(());
                 }
-                paths.nodes[node as usize].parent.unwrap().get() - 1
+                paths.nodes[node as usize]
+                    .parent
+                    .ok_or("projected path has no parent")?
+                    .get()
+                    - 1
             }
             Selection::Elements {
                 array,
@@ -279,13 +287,13 @@ impl Records {
                 indexed: false,
             } => {
                 if !self.subarrays.insert((array, start, end)) {
-                    return;
+                    return Ok(());
                 }
                 array
             }
-            _ => return,
+            _ => return Ok(()),
         };
-        let parent = self.nodes[parent as usize].unwrap();
+        let parent = self.nodes[parent as usize].ok_or("missing parent path fact")?;
         let root = facts[(parent.get() - 1) as usize].root;
         let member = match member {
             ProjectionFact::TupleField(field) => PathMember::TupleField(field),
@@ -309,6 +317,7 @@ impl Records {
             member,
             bits: Bits::default(),
         });
+        Ok(())
     }
 }
 

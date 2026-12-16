@@ -85,26 +85,38 @@ impl CalleeDemand {
     }
 }
 
-struct ArgumentContext {
-    trait_inputs: TraitCallInputs,
+struct ArgumentOrigin {
     projected_signature: bool,
     constructor_operand: bool,
+    captured_inherent: bool,
+}
+
+struct DeferredBorrows {
+    reborrow: bool,
+    arguments: bool,
+    operand: bool,
+}
+
+struct ArgumentScope {
+    open_const_context: bool,
+    counted_memory: bool,
+    parent_borrows: bool,
+}
+
+struct ArgumentContext {
+    trait_inputs: TraitCallInputs,
+    origin: ArgumentOrigin,
     opaque_argument: Option<ReborrowTarget>,
     bound_receiver: bool,
-    defer_reborrow: bool,
-    defer_argument_borrows: bool,
-    defer_operand_borrow: bool,
+    defer: DeferredBorrows,
     later_borrows: LaterBorrows,
-    open_const_context: bool,
+    scope: ArgumentScope,
     contextual_reference: bool,
     closure_input: Option<ClosureArgument>,
     captured_receiver: Option<(Term, Site)>,
     inferred_receiver: Option<(Site, Term)>,
-    captured_inherent: bool,
-    counted_memory: bool,
     template: Option<CallTemplate>,
     retained_borrows: Option<ArgumentBorrows>,
-    parent_borrows: bool,
     object_arguments: usize,
     unsizing_result: Option<(Term, Term)>,
     indirect_signature: Option<Term>,
@@ -154,6 +166,34 @@ enum LaterBorrows {
     Deferred,
 }
 
+#[derive(Clone, Copy)]
+struct ConstructorInputs {
+    constructor: bool,
+    constructor_operand: bool,
+    defer_constructor_borrows: bool,
+}
+
+#[derive(Clone, Copy)]
+struct OpaqueInputs {
+    scoped_opaque: bool,
+    opaque_argument: Option<ReborrowTarget>,
+    has_opaque_borrow: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ReceiverBinding {
+    bound_call: bool,
+    reborrow_bound_receiver: bool,
+    captured_inherent: bool,
+}
+
+#[derive(Clone, Copy)]
+struct CallContext {
+    has_trait_context: bool,
+    relates_operand_lifetimes: bool,
+    unsize_result: bool,
+}
+
 struct CallInputPlan {
     receiver: Option<methods::SelectedReceiver>,
     signature: Term,
@@ -166,23 +206,15 @@ struct CallInputPlan {
     fixed_count: usize,
     offset: usize,
     hint: Option<Term>,
-    constructor: bool,
-    constructor_operand: bool,
-    scoped_opaque: bool,
-    opaque_argument: Option<ReborrowTarget>,
-    has_opaque_borrow: bool,
-    has_trait_context: bool,
-    bound_call: bool,
-    reborrow_bound_receiver: bool,
+    construction: ConstructorInputs,
+    opaque: OpaqueInputs,
+    context: CallContext,
+    binding: ReceiverBinding,
     reference_self: ReferenceSelf,
     settle_after_self: Option<Term>,
-    relates_operand_lifetimes: bool,
     borrowed_result_inputs: usize,
-    defer_constructor_borrows: bool,
-    captured_inherent: bool,
     call_template: Option<CallTemplate>,
     closure_input: Option<ClosureArgument>,
-    unsize_result: bool,
     indirect: bool,
 }
 
@@ -240,7 +272,7 @@ impl Body<'_, '_> {
                 .role(crate::names::source_bindings::Role::Deref)
                 .is_some();
         let place_scope = place_scope.then(|| self.begin_place_demand(callee, false));
-        let previous_hint = if self.checker.inspect_semantics || self.checker.for_lowir {
+        let previous_hint = if self.checker.listing.semantics || self.checker.for_lowir {
             std::mem::replace(&mut self.constructor_hint, hint.map(|ty| (site, ty)))
         } else {
             None
@@ -307,6 +339,25 @@ impl Body<'_, '_> {
         })
     }
 
+    fn constructor_inputs(
+        &self,
+        site: Site,
+        callee_source: Site,
+        shape: Option<Shape<Term>>,
+    ) -> ConstructorInputs {
+        let constructor = self.call_has_constructor_context(callee_source);
+        let constructor_operand =
+            constructor && self.call_operand == Some(CallOperand::ContextualInput(site));
+        let defer_constructor_borrows = constructor_operand
+            && matches!(shape, Some(Shape::Item(_, _, store::List::EMPTY, regions))
+                if regions != store::List::EMPTY);
+        ConstructorInputs {
+            constructor,
+            constructor_operand,
+            defer_constructor_borrows,
+        }
+    }
+
     pub(super) fn call_value(
         &mut self,
         site: Site,
@@ -331,7 +382,8 @@ impl Body<'_, '_> {
         let reference_self_path = matches!(reference_self, ReferenceSelf::Opened);
         let template = self
             .checker
-            .for_regions
+            .flow
+            .regions
             .then(|| self.scratch.template_signatures.get(&signature).copied())
             .flatten();
         let original_operand = signature;
@@ -345,13 +397,8 @@ impl Body<'_, '_> {
         let captured_inherent = self.inspects_captured_inherent_call(shape);
         let relates_operand_lifetimes =
             receiver.is_none() && self.call_relates_operand_lifetimes(shape);
-        let constructor = self.call_has_constructor_context(callee_source);
+        let mut construction = self.constructor_inputs(site, callee_source, shape);
         let has_trait_context = self.call_has_trait_context(shape);
-        let constructor_operand =
-            constructor && self.call_operand == Some(CallOperand::ContextualInput(site));
-        let defer_constructor_borrows = constructor_operand
-            && matches!(shape, Some(Shape::Item(_, _, store::List::EMPTY, regions))
-                if regions != store::List::EMPTY);
         let call_template = self.call_template(callable, shape, template, has_trait_context);
         let scoped_opaque = matches!(shape, Some(Shape::Item(def, ..)) if self.inspects_callable_opaque_return(def));
         let (operand, adjustment) = self.select_call_operand(
@@ -384,7 +431,7 @@ impl Body<'_, '_> {
             hint,
             closure_input.is_some(),
             argument_count,
-            constructor,
+            construction.constructor,
         )?;
         if let Some(capture) = inferred_capture.zip(callable) {
             self.retain_call_capture(site, arguments, capture)?;
@@ -392,12 +439,13 @@ impl Body<'_, '_> {
         let indirect_start = (callable.is_none() && self.checker.generics.has_nominal_traits())
             .then(|| self.start_indirect_call(site, result))
             .transpose()?;
-        let opaque_argument = self.opaque_call_argument(constructor, hint, result);
+        let opaque_argument = self.opaque_call_argument(construction.constructor, hint, result);
         let opaque_borrow = receiver
             .filter(|r| r.inspection == ReceiverInspection::OpaqueCapture)
             .map(|r| (r, self.scratch.method_calls.len()));
         let constructor =
-            constructor && self.record_constructor_call(site, callee_source, callable);
+            construction.constructor && self.record_constructor_call(site, callee_source, callable);
+        construction.constructor = constructor;
         let returned_field = self.begin_returned_field(callable, operand.1);
         let call_coercions = self.scratch.call_coercions.len();
         if let Some(receiver) = receiver {
@@ -434,23 +482,27 @@ impl Body<'_, '_> {
                 fixed_count,
                 offset,
                 hint,
-                constructor,
-                constructor_operand,
-                scoped_opaque,
-                opaque_argument,
-                has_opaque_borrow: opaque_borrow.is_some(),
-                has_trait_context,
-                bound_call,
-                reborrow_bound_receiver,
+                construction,
+                opaque: OpaqueInputs {
+                    scoped_opaque,
+                    opaque_argument,
+                    has_opaque_borrow: opaque_borrow.is_some(),
+                },
+                context: CallContext {
+                    has_trait_context,
+                    relates_operand_lifetimes,
+                    unsize_result: hints.unsize,
+                },
+                binding: ReceiverBinding {
+                    bound_call,
+                    reborrow_bound_receiver,
+                    captured_inherent,
+                },
                 reference_self,
                 settle_after_self,
-                relates_operand_lifetimes,
                 borrowed_result_inputs,
-                defer_constructor_borrows,
-                captured_inherent,
                 call_template,
                 closure_input,
-                unsize_result: hints.unsize,
                 indirect: indirect_start.is_some(),
             },
         )?;
@@ -512,7 +564,7 @@ impl Body<'_, '_> {
             signature,
             reference_self_path,
             argument_context.contextual_reference
-                && !constructor_operand
+                && !construction.constructor_operand
                 && !matches!(reference_self, ReferenceSelf::Inferred),
         )?;
         if receiver.is_some_and(|r| r.inspection == ReceiverInspection::OpaqueBodyCall) {
@@ -577,7 +629,7 @@ impl Body<'_, '_> {
             // Even in the abort profile a foreign exception can leave
             // this expression before the enclosing frame terminates it.
             self.scratch.transfer_seen = true;
-            if self.propagates_unwind {
+            if self.execution.propagates_unwind {
                 self.check_ffi_unwind_call(site, callable)?;
             }
         }
@@ -628,23 +680,35 @@ impl Body<'_, '_> {
             fixed_count,
             offset,
             hint,
-            constructor,
-            constructor_operand,
-            scoped_opaque,
-            opaque_argument,
-            has_opaque_borrow,
-            has_trait_context,
-            bound_call,
-            reborrow_bound_receiver,
+            construction:
+                ConstructorInputs {
+                    constructor,
+                    constructor_operand,
+                    defer_constructor_borrows,
+                },
+            opaque:
+                OpaqueInputs {
+                    scoped_opaque,
+                    opaque_argument,
+                    has_opaque_borrow,
+                },
+            context:
+                CallContext {
+                    has_trait_context,
+                    relates_operand_lifetimes,
+                    unsize_result,
+                },
+            binding:
+                ReceiverBinding {
+                    bound_call,
+                    reborrow_bound_receiver,
+                    captured_inherent,
+                },
             reference_self,
             settle_after_self,
-            relates_operand_lifetimes,
             borrowed_result_inputs,
-            defer_constructor_borrows,
-            captured_inherent,
             call_template,
             closure_input,
-            unsize_result,
             indirect,
         } = *plan;
         let borrowed_inferred_self = matches!(reference_self, ReferenceSelf::BorrowedInferred);
@@ -679,36 +743,46 @@ impl Body<'_, '_> {
                 .is_some_and(|calls| calls.sites.contains_key(&callee_source));
         let mut argument_context = ArgumentContext {
             trait_inputs: self.trait_call_inputs(has_trait_context, operand.1),
-            projected_signature: self.checker.inspect_traits
-                && matches!(operand.1,
+            origin: ArgumentOrigin {
+                projected_signature: self.checker.inspect_traits
+                    && matches!(operand.1,
                 Some(Shape::Item(def, _, _, regions)) if regions != store::List::EMPTY
                     && self.checker.has_projected_signature(def)),
-            constructor_operand,
+                constructor_operand,
+                captured_inherent,
+            },
             opaque_argument,
             bound_receiver: reborrow_bound_receiver,
-            defer_reborrow: receiver.is_none()
-                && self.defer_call_reborrows(
-                    bound_call || reference_self_path,
-                    has_trait_context,
-                    callable,
-                ),
-            defer_argument_borrows: retain_borrows
-                || parent_arguments.is_some()
-                || receiver.is_none()
-                    && (relates_operand_lifetimes
-                        && self.call_retains_normalized_family_result(operand.1)
-                        || self.defer_result_operand_borrows(
-                            (hint, result),
-                            callee_source,
-                            operand,
-                        )),
-            defer_operand_borrow: borrowed_inferred_self
-                || deferred_pointer
-                || relates_operand_lifetimes
-                || self.checker.inspect_traits && borrowed_result_inputs != 0
-                || defer_constructor_borrows,
+            defer: DeferredBorrows {
+                reborrow: receiver.is_none()
+                    && self.defer_call_reborrows(
+                        bound_call || reference_self_path,
+                        has_trait_context,
+                        callable,
+                    ),
+                arguments: retain_borrows
+                    || parent_arguments.is_some()
+                    || receiver.is_none()
+                        && (relates_operand_lifetimes
+                            && self.call_retains_normalized_family_result(operand.1)
+                            || self.defer_result_operand_borrows(
+                                (hint, result),
+                                callee_source,
+                                operand,
+                            )),
+                operand: borrowed_inferred_self
+                    || deferred_pointer
+                    || relates_operand_lifetimes
+                    || self.checker.inspect_traits && borrowed_result_inputs != 0
+                    || defer_constructor_borrows,
+            },
             later_borrows: LaterBorrows::Unchecked,
-            open_const_context: has_trait_context && self.has_competing_const_bound(callee_source),
+            scope: ArgumentScope {
+                open_const_context: has_trait_context
+                    && self.has_competing_const_bound(callee_source),
+                counted_memory: counted_memory.is_some(),
+                parent_borrows: parent_arguments.is_some(),
+            },
             contextual_reference: false,
             closure_input,
             captured_receiver: receiver
@@ -716,11 +790,8 @@ impl Body<'_, '_> {
             inferred_receiver: callable
                 .filter(|_| borrowed_inferred_self)
                 .map(|item| (site, item)),
-            captured_inherent,
-            counted_memory: counted_memory.is_some(),
             template: call_template,
             retained_borrows: retain_borrows.then(ArgumentBorrows::default),
-            parent_borrows: parent_arguments.is_some(),
             object_arguments: self
                 .scratch
                 .object_arguments
@@ -993,7 +1064,7 @@ impl Body<'_, '_> {
                 .terms
                 .finish_known(&mut self.checker.typed.types, argument.expected)
                 .map_err(|failure| self.checker.error(argument.site, failure.message()))?;
-            if !arguments.parent_borrows
+            if !arguments.scope.parent_borrows
                 && arguments.retained_borrows.is_none()
                 && (ready.is_none() || self.object_argument_source_pending(argument)?)
             {
@@ -1011,7 +1082,7 @@ impl Body<'_, '_> {
                     argument,
                     (
                         arguments.retained_borrows.as_mut(),
-                        arguments.parent_borrows,
+                        arguments.scope.parent_borrows,
                     ),
                     None,
                 )?;
@@ -1227,75 +1298,6 @@ impl Body<'_, '_> {
                 .is_some_and(|context| context.source == site)
     }
 
-    fn check_call_arity(
-        &self,
-        site: Site,
-        signature: Term,
-        parameters: store::List,
-        arguments: Children,
-        receiver_count: usize,
-        variadic: bool,
-    ) -> Result<(usize, usize)> {
-        let file = self.checker.graph.modules.file(site.file);
-        let children = file.arena.children(arguments);
-        let actual = if file.configuration.has_inactive_nodes() {
-            children
-                .filter(|&node| file.configuration.is_active(node))
-                .count()
-        } else {
-            children.len()
-        };
-        let expected =
-            self.scratch
-                .terms
-                .list_len(&self.checker.typed.types, signature, parameters);
-        if actual + receiver_count < expected || !variadic && actual + receiver_count != expected {
-            return Err(self.checker.error(site, "call argument count mismatch"));
-        }
-        Ok((actual, expected))
-    }
-
-    fn variadic_argument(&mut self, arg: Site, reachable: bool) -> Result<Value> {
-        let value = self.expression(arg, None, reachable)?;
-        if let Some(shape) = self.shape(value.term).1 {
-            self.check_variadic_argument(arg, shape)?;
-        } else {
-            self.scratch
-                .pending_variadic_arguments
-                .push((arg, value.term));
-        }
-        Ok(value)
-    }
-
-    pub(super) fn finish_variadic_arguments(&mut self) -> Result<()> {
-        for index in 0..self.scratch.pending_variadic_arguments.len() {
-            let (site, term) = self.scratch.pending_variadic_arguments[index];
-            let ty = self.finish_term(term)?;
-            self.check_variadic_argument(site, self.checker.typed.types.get(ty))?;
-        }
-        self.scratch.pending_variadic_arguments.clear();
-        Ok(())
-    }
-
-    fn check_variadic_argument<T: Copy>(&self, arg: Site, shape: Shape<T>) -> Result<()> {
-        use crate::literal::number::{FloatType, IntType};
-        match shape {
-            Shape::Primitive(
-                Primitive::Bool
-                | Primitive::Float(FloatType::F32)
-                | Primitive::Integer(IntType::I8 | IntType::U8 | IntType::I16 | IntType::U16),
-            ) => Err(self.checker.error(
-                arg,
-                "variadic argument requires an explicit C promotion cast",
-            )),
-            Shape::Item(..) => Err(self.checker.error(
-                arg,
-                "variadic function item requires an explicit function pointer cast",
-            )),
-            _ => Ok(()),
-        }
-    }
-
     fn first_call_argument(
         &mut self,
         (callee, arg): (Site, Site),
@@ -1346,7 +1348,7 @@ impl Body<'_, '_> {
             && hint.is_some()
             && matches!(self.shape(result), (term, Some(Shape::Tuple(_)))
                 if term.concrete().is_none_or(|ty| self.checker.typed.types.has_regions(ty))))
-            || self.deferred_const_dispatch
+            || self.deferred.const_dispatch
             || self.is_scoped_projected_call(source, operand)
     }
 
@@ -1578,25 +1580,25 @@ impl Body<'_, '_> {
         context: &mut ArgumentContext,
     ) -> Result<Value> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
-        let trait_input = (trait_call || context.constructor_operand)
+        let trait_input = (trait_call || context.origin.constructor_operand)
             && self.is_open_call_type_argument(parameter);
         let borrowed_trait_input = trait_call
-            && self.checker.inspect_semantics
+            && self.checker.listing.semantics
             && matches!(self.checker.syntax(self.transparent(source)),
                 Syntax::Unary(op, _) if matches!(op, UnaryOp::Borrow | UnaryOp::BorrowMut))
             && matches!(self.shape(parameter).1, Some(Shape::Reference(_, _, referent))
                 if self.is_open_call_type_argument(referent));
-        let captured_nominal = context.captured_inherent
+        let captured_nominal = context.origin.captured_inherent
             && matches!(self.shape(parameter).1, Some(Shape::Aggregate(_, _, regions, _))
                 if regions != store::List::EMPTY);
-        let projected_nominal = context.projected_signature
+        let projected_nominal = context.origin.projected_signature
             && matches!(self.shape(parameter).1, Some(Shape::Aggregate(_, _, regions, _))
                 if regions != store::List::EMPTY);
         let inferred_bound_input = context.bound_receiver
             && matches!(self.shape(parameter).1, Some(Shape::Reference(_, _, referent))
                 if self.shape(referent).1.is_none());
         let defer_later_borrows = context.later_borrows == LaterBorrows::Deferred;
-        let defer_scoped_borrow = context.defer_argument_borrows
+        let defer_scoped_borrow = context.defer.arguments
             && matches!(self.shape(parameter).1, Some(Shape::Reference(..)));
         // These scalar borrows stay inside an operand call. The counted
         // transfer sees only its resulting pointer or integer value.
@@ -1611,14 +1613,14 @@ impl Body<'_, '_> {
         let reborrow = opaque_argument.unwrap_or_else(|| {
             Self::call_argument_coercion(
                 trait_input,
-                context.defer_reborrow
+                context.defer.reborrow
                     || defer_later_borrows
                     || defer_scoped_borrow
                     || defer_memory_borrow,
-                context.defer_operand_borrow,
+                context.defer.operand,
             )
         });
-        let start_counted_input = context.counted_memory && self.call_operand.is_none();
+        let start_counted_input = context.scope.counted_memory && self.call_operand.is_none();
         if start_counted_input {
             self.call_operand = Some(CallOperand::CountedMemoryInput);
         }
@@ -1650,11 +1652,13 @@ impl Body<'_, '_> {
         if let Some(ClosureArgument::Local(closure)) = context.closure_input {
             self.retain_late_closure_argument(closure, source, value.term)?;
         }
-        if context.open_const_context && matches!(self.shape(parameter).1, Some(Shape::Array(..))) {
+        if context.scope.open_const_context
+            && matches!(self.shape(parameter).1, Some(Shape::Array(..)))
+        {
             // The array operand supplies the value use of the explicit
             // constant application in this caller's binder.
             self.retain_universal_aliases(source);
-            context.open_const_context = false;
+            context.scope.open_const_context = false;
         }
         if inferred_bound_input {
             // Retain the input that determined the method's own parameter
@@ -1664,14 +1668,14 @@ impl Body<'_, '_> {
                 .finish_known(&mut self.checker.typed.types, parameter)
                 .map_err(|failure| self.checker.error(source, failure.message()))?;
         }
-        context.contextual_reference |= self.checker.inspect_semantics
+        context.contextual_reference |= self.checker.listing.semantics
             && reborrow == ReborrowTarget::TraitArgument
             && matches!(self.shape(value.term).1, Some(Shape::Reference(..)));
         Ok(value)
     }
 
     fn inspects_captured_inherent_call(&self, shape: Option<Shape<Term>>) -> bool {
-        self.checker.inspect_semantics
+        self.checker.listing.semantics
             && matches!(shape, Some(Shape::Item(def, _, store::List::EMPTY, regions))
                 if regions != store::List::EMPTY && self.checker.inherent.methods.contains_key(&def))
     }
@@ -1748,7 +1752,7 @@ impl Body<'_, '_> {
     }
 
     fn borrowed_pointer_result_inputs(&self, signature: Term, shape: Option<Shape<Term>>) -> usize {
-        if !self.checker.inspect_semantics || signature.concrete().is_none() {
+        if !self.checker.listing.semantics || signature.concrete().is_none() {
             return 0;
         }
         let Some(Shape::Function {
@@ -1832,7 +1836,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn call_has_constructor_context(&self, source: Site) -> bool {
-        (self.checker.generics.has_nominal_traits() || self.checker.inspect_semantics)
+        (self.checker.generics.has_nominal_traits() || self.checker.listing.semantics)
             && self
                 .checker
                 .references
@@ -2112,7 +2116,7 @@ impl Body<'_, '_> {
             if reflection
                 && self.inline_parent.is_none()
                 && self.initializer.is_none()
-                && (!self.const_query || self.const_function)
+                && (!self.const_query || self.execution.const_function)
                 && (self.scratch.closure_body
                     || self.scratch.closure_contract_owner.is_none_or(|owner| {
                         !graph.policy_flag(owner, crate::names::api_policy::COMPTIME)
@@ -2126,7 +2130,7 @@ impl Body<'_, '_> {
             if !reflection
                 && graph.policy_flag(def, crate::names::api_policy::COMPTIME)
                 && self.inline_parent.is_none()
-                && !self.const_function
+                && !self.execution.const_function
                 && !self.const_query
                 && self.initializer.is_none()
             {
@@ -2190,7 +2194,7 @@ impl Body<'_, '_> {
                             .typed
                             .links
                             .push((site, NodeLink::BoundCallable(subject)));
-                        if self.checker.graph.source_options.generated_bodies
+                        if self.checker.graph.source_options.bodies.generated
                             && let Some((frame, _)) = self.suspension.block_capture()
                         {
                             self.checker
@@ -2482,7 +2486,7 @@ impl Body<'_, '_> {
             .filter(|_| projected.is_some())
             .and_then(|item| self.scratch.template_signatures.get(&item).copied())
             .or(template);
-        let opened = if self.checker.for_regions {
+        let opened = if self.checker.flow.regions {
             if let Some(base) = template {
                 let defer_receiver = defer_receiver
                     || receiver.is_some_and(|receiver| {
@@ -2588,7 +2592,7 @@ impl Body<'_, '_> {
         let Some(Shape::Item(def, signature, ..)) = shape else {
             return Ok((item, shape));
         };
-        if !self.checker.inspect_semantics
+        if !self.checker.listing.semantics
             || item.concrete().is_some()
             || self.has_trait_opaque_result(def)
         {
@@ -2628,7 +2632,7 @@ impl Body<'_, '_> {
         callable: Option<Term>,
         reference_self_path: bool,
     ) -> Result<Option<Term>> {
-        let Some(item) = callable.filter(|_| self.checker.inspect_semantics) else {
+        let Some(item) = callable.filter(|_| self.checker.listing.semantics) else {
             return Ok(None);
         };
         self.retain_header_receiver_item(source);
@@ -2663,7 +2667,7 @@ impl Body<'_, '_> {
                     // The const target's selection stays with the body's
                     // pending dispatch. Later borrow adjustments can settle
                     // after the callable has retained that selection.
-                    self.deferred_const_dispatch = true;
+                    self.deferred.const_dispatch = true;
                     return Ok(None);
                 }
                 // A written Self can settle the callable before its operands.
@@ -2687,7 +2691,7 @@ impl Body<'_, '_> {
             self.stage_nominal_type_contracts(site, result)?;
             // The inspector records formation of the result value as well
             // as the function pointer's signature contract.
-            if self.checker.inspect_semantics
+            if self.checker.listing.semantics
                 && self
                     .checker
                     .generics
@@ -2706,7 +2710,7 @@ impl Body<'_, '_> {
         hint: Option<Term>,
         bound_call: bool,
     ) -> (ReferenceSelf, Option<Reference>) {
-        if !self.checker.inspect_semantics || !path_call {
+        if !self.checker.listing.semantics || !path_call {
             return (ReferenceSelf::Other, None);
         }
         let reference_self = self.call_reference_self(item, shape);
@@ -2752,7 +2756,7 @@ impl Body<'_, '_> {
         signature: Term,
         item: Option<Term>,
     ) -> Result<()> {
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && signature.concrete().is_none()
             && let Some(item) = item
             && let Some(Shape::Reference(_, _, referent)) = self.shape(parameter).1
@@ -2796,7 +2800,7 @@ impl Body<'_, '_> {
         if bound_inputs {
             return true;
         }
-        if !self.checker.inspect_semantics || !has_trait_context {
+        if !self.checker.listing.semantics || !has_trait_context {
             return false;
         }
         let Some(item) = item else { return false };
@@ -2863,7 +2867,7 @@ impl Body<'_, '_> {
                 return Ok(());
             }
         }
-        self.checker.typed.requires_unwind = true;
+        self.checker.typed.body_features.requires_unwind = true;
         if let Some(attributes) = &mut self.checker.attributes {
             attributes.ffi_unwind_call(self.checker.graph, site, callable.is_some())?;
         }
@@ -2878,7 +2882,7 @@ impl Body<'_, '_> {
         has_trait_context: bool,
     ) -> Option<CallTemplate> {
         let quantified = (self.checker.for_lowir || self.checker.inspect_generics)
-            && self.checker.typed.contracts.quantifiers.is_some();
+            && self.checker.typed.contracts.quantifiers.get().is_some();
         if !(quantified || self.checker.for_lowir && has_trait_context) {
             return None;
         }
@@ -2953,7 +2957,7 @@ impl Body<'_, '_> {
                 ReborrowTarget::InferredReceiverArgument | ReborrowTarget::OpaqueResultArgument
             ) {
             Some(CallOperand::DeferredBorrow(self.transparent(site)))
-        } else if self.checker.inspect_semantics && trait_input {
+        } else if self.checker.listing.semantics && trait_input {
             Some(CallOperand::ContextualInput(self.transparent(site)))
         } else {
             self.call_operand
@@ -3031,7 +3035,7 @@ impl Body<'_, '_> {
             self.infer_comparison_call_input(callee, template, value.term, expected)?;
         }
         if let Some(template) =
-            template.filter(|_| self.checker.typed.contracts.quantifiers.is_some())
+            template.filter(|_| self.checker.typed.contracts.quantifiers.get().is_some())
             && let Some(parameter) = self.call_type_parameter(template, index)
             && matches!(self.shape(value.term).1, Some(Shape::Item(..)))
             && self.is_open_call_type_argument(expected)
@@ -3092,7 +3096,10 @@ impl Body<'_, '_> {
         } else {
             self.finish_argument_coercion(
                 coercion,
-                (inputs.retained_borrows.as_mut(), inputs.parent_borrows),
+                (
+                    inputs.retained_borrows.as_mut(),
+                    inputs.scope.parent_borrows,
+                ),
                 inputs.closure_input,
             )?;
         }

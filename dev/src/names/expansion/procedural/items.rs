@@ -439,7 +439,7 @@ impl Session<'_> {
     fn check_procedural_derive(&self, task: Task, span: Span) -> ExpandResult<()> {
         let site = task.site;
         let file = self.graph.modules.file(site.file);
-        let message = if !self.graph.has_source_sysroot() && !self.options.expansion_view {
+        let message = if !self.graph.has_source_sysroot() && !self.options.parsing.expansion_view {
             "a course crate derives only Copy, Clone, PartialEq and Eq"
         } else if !matches!(file.arena.node(site.node).kind, Syntax::Item(id, _)
             if matches!(file.arena.items.records[id.0 as usize].kind,

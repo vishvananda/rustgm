@@ -356,7 +356,7 @@ impl Evaluation<'_, '_> {
                     self.checker
                         .error(source, "constant byte array contains uninitialized bytes")
                 })?;
-                self.has_transient_borrows = true;
+                self.lifetimes.has_transient_borrows = true;
                 let temporary = self.active.is_empty() && !self.retaining_promotion;
                 Ok(self.products.save_image(None, snapshot, temporary)?)
             }
@@ -675,7 +675,7 @@ impl Evaluation<'_, '_> {
 
     fn image_variant(&mut self, owner: u32, bits: u128, width: u32, source: Site) -> Result<u32> {
         let nominal = &self.checker.typed.aggregates.nominals[owner as usize];
-        let selected = if nominal.explicit {
+        let selected = if nominal.discriminants.explicit {
             if self
                 .enum_image_tags
                 .as_ref()

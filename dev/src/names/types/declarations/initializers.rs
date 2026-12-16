@@ -8,7 +8,7 @@ impl Checker<'_> {
         &mut self,
         impl_member: impl Fn(crate::names::ScopeId) -> bool,
     ) {
-        self.reserved_initializers = true;
+        self.status.reserved_initializers = true;
         for (index, &def) in self.graph.definitions.locals() {
             use crate::names::Kind;
             if !matches!(def.kind, Kind::Const | Kind::Static) || impl_member(def.scope) {
@@ -58,7 +58,7 @@ impl Checker<'_> {
         def: DefId,
         site: Site,
     ) -> Result<()> {
-        if self.typed.definitions[def.index()].is_some() || !self.reserved_initializers {
+        if self.typed.definitions[def.index()].is_some() || !self.status.reserved_initializers {
             return Ok(());
         }
         if let Ok(index) = self
@@ -149,7 +149,7 @@ impl Checker<'_> {
         if value.is_none() && foreign.is_none() {
             return Err(self.error(source, "item requires a definition"));
         }
-        let reserved_index = if self.reserved_initializers && value.is_some() {
+        let reserved_index = if self.status.reserved_initializers && value.is_some() {
             let index = self
                 .typed
                 .initializers
@@ -160,11 +160,11 @@ impl Checker<'_> {
             None
         };
         let mut annotation = Annotation::new(self, terms, facts, None, None);
-        annotation.static_elision = true;
+        annotation.elision.static_lifetime = true;
         let ty = annotation.lower(source.child(ty), 0)?.resolved_type()?;
         self.publish_type_facts(facts)?;
         let defer_storage = self.for_lowir
-            && !self.aggregate_properties_ready
+            && !self.status.aggregate_properties_ready
             && self.typed.types.has_generic_aggregates();
         if (!self.typed.types.well_formed(ty) || !self.typed.types.sized(ty)) && !defer_storage {
             return Err(self.error(

@@ -260,7 +260,7 @@ impl Builder<'_> {
         // Await can interrupt any operand of the enclosing expression.
         // Give evaluated owned operands the same lexical cleanup records
         // as operands interrupted by an early return or unwind.
-        self.has_explicit_transfers |= self.model.plan_destruction;
+        self.storage_plan.explicit_transfers |= self.model.plan_destruction;
         self.poll_context = Some(self.local(
             self.body.source.node,
             cx,

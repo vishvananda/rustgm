@@ -163,7 +163,7 @@ impl DropImpls {
         for &self_def in &self.definitions {
             let owner = checker.graph.def(self_def);
             let site = owner.site.ok_or(Missing("local definition site"))?;
-            let method = if checker.inspect_semantics {
+            let method = if checker.listing.semantics {
                 self.members[&owner.scope][0]
             } else {
                 let (method, signature) = self.header(checker, self_def, &mut terms, &mut facts)?;
@@ -188,12 +188,15 @@ impl DropImpls {
                     "conflicting Drop implementations for the same nominal type",
                 ));
             }
-            if checker.typed.aggregates.nominals[nominal as usize].copy {
+            if checker.typed.aggregates.nominals[nominal as usize]
+                .derives
+                .copy
+            {
                 return Err(checker.error(site, "a type cannot implement both Copy and Drop"));
             }
             let arguments = checker.drop_arguments(site, self_def, target)?;
             checker.record_drop_may_dangle(site, target, &arguments)?;
-            if checker.inspect_semantics {
+            if checker.listing.semantics {
                 checker.retain_drop_member(self_def, method)?;
             }
             checker.typed.aggregates.destructors.insert(nominal, method);
@@ -212,7 +215,9 @@ impl DropImpls {
                     ),
                 );
             }
-            checker.typed.aggregates.nominals[nominal as usize].integer_cast = false;
+            checker.typed.aggregates.nominals[nominal as usize]
+                .variants_info
+                .integer_cast = false;
             methods.insert(method);
             let predicates = checker.typed.contracts.signatures[&method]
                 .predicates
@@ -227,7 +232,7 @@ impl DropImpls {
             )?;
             bounds.check(checker, site, target, &predicates)?;
         }
-        if checker.inspect_semantics {
+        if checker.listing.semantics {
             checker
                 .typed
                 .associated
@@ -383,7 +388,7 @@ impl DropTraitCoverage {
                     };
                     return Err(checker.error(site, message));
                 }
-                if formation && checker.inspect_semantics {
+                if formation && checker.listing.semantics {
                     self.equalities.extend_from_slice(&self.traits.equalities);
                 }
             }
@@ -783,7 +788,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn rust_abi(&self, source: Site, qualifiers: &FunctionQualifiers) -> bool {
-        !qualifiers.external || self.explicit_rust_abi(source, qualifiers.abi)
+        !qualifiers.external() || self.explicit_rust_abi(source, qualifiers.abi())
     }
 
     pub(super) fn explicit_rust_abi(&self, source: Site, abi: Option<NodeId>) -> bool {
@@ -816,7 +821,7 @@ impl Checker<'_> {
             unreachable!()
         };
         if qualifiers.asynchronous
-            || qualifiers.unsafe_
+            || qualifiers.is_unsafe()
             || qualifiers.constant
             || !self.rust_abi(site, qualifiers)
             || !matches!(item.visibility, Visibility::Private)

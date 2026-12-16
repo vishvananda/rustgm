@@ -340,6 +340,25 @@ struct PendingLiteral {
     negative: bool,
 }
 
+#[derive(Default)]
+struct ConstArgumentContext {
+    legacy: bool,
+    needs_substitution: bool,
+    in_discriminant: bool,
+}
+
+#[derive(Default)]
+struct DeferredChecks {
+    field_borrow: bool,
+    const_dispatch: bool,
+}
+
+#[derive(Default)]
+struct ExecutionContext {
+    propagates_unwind: bool,
+    const_function: bool,
+}
+
 struct Body<'a, 'g> {
     checker: &'a mut Checker<'g>,
     scratch: &'a mut BodyScratch,
@@ -358,8 +377,7 @@ struct Body<'a, 'g> {
     local_initializer: Option<LocalInitializer>,
     negated_operand: Option<Site>,
     aggregate_callable_context: Option<(Site, call::CallTemplate)>,
-    defer_field_borrow: bool,
-    deferred_const_dispatch: bool,
+    deferred: DeferredChecks,
     enclosing_record: Option<(Site, Term)>,
     deferred_pointer_result: Option<Site>,
     opened_capture: Option<(TypeId, TypeId)>,
@@ -378,17 +396,14 @@ struct Body<'a, 'g> {
     depth: usize,
     local_writes: usize,
     unsafe_context: UnsafeContext,
-    propagates_unwind: bool,
+    execution: ExecutionContext,
     raw_address_direct: Option<Site>,
     field_write: Option<Site>,
     union_write: Option<Site>,
     const_query: bool,
-    legacy_const_argument: bool,
-    const_function: bool,
+    const_argument: ConstArgumentContext,
     const_value_demand: Option<aggregate_expr::ValueDemand>,
     // A folded const argument can still contribute a checked body to LowIR numbering.
-    const_argument_needs_substitution: bool,
-    in_discriminant: bool,
     initializer: Option<DefId>,
     inline_parent: Option<Site>,
     inferred_inline_output: Option<Site>,
@@ -534,7 +549,7 @@ impl<'a, 'g> Body<'a, 'g> {
         binder: Option<Binder>,
     ) -> Self {
         let retain_dependencies = checker.for_lowir
-            && (checker.graph.source_options.portable_bodies
+            && (checker.graph.source_options.bodies.portable
                 || !checker.typed.templates.is_empty()
                 // A call in this body may load the first portable method.
                 || checker.has_pending_methods()
@@ -542,10 +557,10 @@ impl<'a, 'g> Body<'a, 'g> {
                 || checker.graph.slice_length.is_some()
                 || checker.graph.pointer_add.is_some()
                 || !checker.graph.assignments.is_empty()
-                || checker.typed.has_direct_source_call
+                || checker.typed.body_features.direct_source_call
                 || checker.typed.traits.constants.is_some()
                 || checker.graph.imports_primitive_members()
-                || checker.graph.has_trait_objects && checker.graph.call_traits.is_some()
+                || checker.graph.syntax_features.trait_objects && checker.graph.call_traits.is_some()
                 || checker.typed.types.has_object_types()
                     && !checker.typed.aggregates.destructors.is_empty());
         Self {
@@ -566,8 +581,7 @@ impl<'a, 'g> Body<'a, 'g> {
             local_initializer: None,
             negated_operand: None,
             aggregate_callable_context: None,
-            defer_field_borrow: false,
-            deferred_const_dispatch: false,
+            deferred: DeferredChecks::default(),
             enclosing_record: None,
             deferred_pointer_result: None,
             opened_capture: None,
@@ -586,16 +600,13 @@ impl<'a, 'g> Body<'a, 'g> {
             depth: 0,
             local_writes: 0,
             unsafe_context: UnsafeContext::Safe,
-            propagates_unwind: false,
+            execution: ExecutionContext::default(),
             raw_address_direct: None,
             field_write: None,
             union_write: None,
             const_query: false,
-            legacy_const_argument: false,
-            const_function: false,
+            const_argument: ConstArgumentContext::default(),
             const_value_demand: None,
-            const_argument_needs_substitution: false,
-            in_discriminant: false,
             initializer: None,
             inline_parent: None,
             inferred_inline_output: None,
@@ -635,9 +646,9 @@ impl<'a, 'g> Body<'a, 'g> {
             self.checker.require_const_type_properties(ty)?;
             if self.checker.for_lowir
                 && self.initializer.is_none()
-                && !self.const_argument_needs_substitution
+                && !self.const_argument.needs_substitution
             {
-                self.const_argument_needs_substitution = self.checker.typed.types.has_regions(ty);
+                self.const_argument.needs_substitution = self.checker.typed.types.has_regions(ty);
             }
         }
         Ok(ty)
@@ -658,7 +669,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_deferred_object_arguments()?;
         self.finish_unsizing_values()?;
         self.finish_inherent_path_equalities();
-        if self.checker.inspect_semantics {
+        if self.checker.listing.semantics {
             self.finish_local_input_borrows()?;
             self.retain_exclusive_receiver_lookups()?;
         }
@@ -1055,7 +1066,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 },
             };
             // Pattern output needs the canonical types and region records.
-            if !self.checker.for_patterns {
+            if !self.checker.flow.patterns {
                 self.checker
                     .typed
                     .adjustments
@@ -1099,7 +1110,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 left,
                 right,
                 comparison,
-                self.checker.for_regions,
+                self.checker.flow.regions,
             )
             .map_err(|failure| {
                 let types = &self.checker.typed.types;
@@ -1304,7 +1315,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 self.qualified_value(site, child(ty), child(path), place, reachable)?
             }
             Syntax::Qualified(ty, Some(trait_path), method)
-                if self.checker.for_lowir || self.checker.inspect_semantics =>
+                if self.checker.for_lowir || self.checker.listing.semantics =>
             {
                 if let Some(value) = self.projected_qualified_value(
                     site,
@@ -1382,13 +1393,13 @@ impl<'a, 'g> Body<'a, 'g> {
                 return result;
             }
             Syntax::Block(BlockFlavor::Const, statements, tail)
-                if self.checker.inspect_constants || self.checker.for_lowir =>
+                if self.checker.constants.inspect || self.checker.for_lowir =>
             {
                 return self.inline_constant(site, statements, tail, hint, reachable);
             }
             Syntax::Block(BlockFlavor::Unsafe, statements, tail)
                 if self.checker.for_lowir
-                    || self.checker.type_table
+                    || self.checker.listing.types
                     || self.checker.library.is_some()
                     || self.const_query
                     || !self.checker.typed.traits.identities.is_empty()
@@ -1450,7 +1461,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     | crate::syntax::items::ItemKind::Static { .. } => {
                         Ok(self.simple(site, Value::new(UNIT)))
                     }
-                    _ if self.checker.type_table => Ok(self.simple(site, Value::new(UNIT))),
+                    _ if self.checker.listing.types => Ok(self.simple(site, Value::new(UNIT))),
                     _ => Ok(Value::new(UNIT)),
                 };
             }
@@ -1556,7 +1567,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 result,
                 body,
                 ..
-            } if self.checker.for_loans
+            } if self.checker.flow.loans
                 && (!asynchronous || self.checker.graph.has_source_sysroot())
                 || self.checker.graph.source_options.unwind
                 || self.scratch.target_feature_owner.is_some() =>
@@ -1576,13 +1587,13 @@ impl<'a, 'g> Body<'a, 'g> {
             }
             Syntax::Call(callee, args) => self.call(site, child(callee), args, hint, reachable)?,
             Syntax::MethodCall(receiver, name, arguments)
-                if self.checker.for_lowir || self.checker.inspect_semantics =>
+                if self.checker.for_lowir || self.checker.listing.semantics =>
             {
                 let name = self.dot_method_name(site.file, name);
                 self.dot_call(site, child(receiver), name, arguments, (hint, reachable))?
             }
             Syntax::GenericMethodCall(receiver, method, arguments)
-                if self.checker.for_lowir || self.checker.inspect_semantics =>
+                if self.checker.for_lowir || self.checker.listing.semantics =>
             {
                 let name = self.method_name(child(method));
                 self.dot_call(site, child(receiver), name, arguments, (hint, reachable))?
@@ -1623,7 +1634,7 @@ impl<'a, 'g> Body<'a, 'g> {
             return self.optional_environment_value(site, place);
         }
         self.check_const_query_capture(site)?;
-        if (self.const_query || self.in_discriminant)
+        if (self.const_query || self.const_argument.in_discriminant)
             && let Some(&def) = self.checker.references.get(&site)
         {
             let info = self.checker.graph.def(def);
@@ -1669,7 +1680,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 "explicit destructor calls or function values are forbidden",
             ));
         }
-        if self.checker.for_regions
+        if self.checker.flow.regions
             && let Some(&owner) = self.checker.associated_values.get(&site)
         {
             if let Some((ty, bits)) = self.primitive_path_constant(site)? {
@@ -1694,7 +1705,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     .unresolved_value(site, "missing value resolution"));
             }
         }
-        if self.checker.for_lowir || self.checker.inspect_semantics {
+        if self.checker.for_lowir || self.checker.listing.semantics {
             if let Some(def) = self.checker.references.get(&site).copied()
                 && self.checker.graph.def(def).kind == Kind::Function
             {
@@ -1772,7 +1783,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.capture_resumable_place(site, def, term)?;
         self.check_constructor_value(site, def)?;
         self.record_unit_constructor(site, def);
-        if (self.checker.for_lowir || self.checker.type_table)
+        if (self.checker.for_lowir || self.checker.listing.types)
             && self.raw_address_direct != Some(site)
             && self.checker.graph.def(def).kind == Kind::Static
         {
@@ -1788,7 +1799,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 self.require_unsafe(site, "foreign static access requires an unsafe context")?;
             }
         }
-        if self.checker.for_regions {
+        if self.checker.flow.regions {
             if let Some(item) = self.contextual_generic_constructor(site, def, term)? {
                 term = item;
             } else {
@@ -1804,7 +1815,7 @@ impl<'a, 'g> Body<'a, 'g> {
         // Inline constants build a body for region checking even during a
         // type listing. Preserve their nonlocal references as well. The
         // listing itself prints bindings only at their declaration sites.
-        if self.checker.for_bodies {
+        if self.checker.requests.bodies {
             let link = if self.retain_dependencies
                 && reachable
                 && matches!(self.checker.graph.def(def).kind, Kind::Const | Kind::Static)
@@ -1911,7 +1922,8 @@ impl<'a, 'g> Body<'a, 'g> {
             && !self.is_never(term)
         {
             // Keep item identity through a same-item join until the result coercion.
-            if !self.checker.for_bodies || !matches!(self.shape(term).1, Some(Shape::Item(..))) {
+            if !self.checker.requests.bodies || !matches!(self.shape(term).1, Some(Shape::Item(..)))
+            {
                 self.coerce(term, hint, tail, site)?;
                 term = hint;
             }
@@ -1960,7 +1972,7 @@ impl<'a, 'g> Body<'a, 'g> {
             annotation.and_then(|_| self.scratch.annotation_roots.len().checked_sub(1));
         let annotation_known = ty.concrete().is_some();
         let selected = otherwise.is_some() || !self.direct_pattern(pattern);
-        let wildcard = self.checker.for_bodies
+        let wildcard = self.checker.requests.bodies
             && matches!(
                 self.checker.syntax(self.transparent(pattern)),
                 Syntax::Wildcard
@@ -2000,7 +2012,7 @@ impl<'a, 'g> Body<'a, 'g> {
         }
         if self.checker.for_lowir
             && !diverges
-            && (self.checker.typed.contracts.quantifiers.is_some()
+            && (self.checker.typed.contracts.quantifiers.get().is_some()
                 || self.checker.opaque_readiness.is_some())
             && value.is_some()
         {
@@ -2091,7 +2103,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 _ => return Err(self.checker.error(pattern, "unsupported local pattern")),
             }
         };
-        if self.checker.private_nominal {
+        if self.checker.status.private_nominal {
             self.scratch.privacy_patterns.push((pattern, ty));
         }
         self.record(pattern, ty, binding, None);
@@ -2144,7 +2156,7 @@ impl<'a, 'g> Body<'a, 'g> {
             ),
         )?;
         self.elaborate_local_result_contracts()?;
-        if self.checker.for_regions {
+        if self.checker.flow.regions {
             self.scratch.annotation_roots.push(AnnotationRoot {
                 index: u32::try_from(self.scratch.annotations.len() - 1)?,
                 capability: CapabilityCause::NominalArgument,
@@ -2155,7 +2167,8 @@ impl<'a, 'g> Body<'a, 'g> {
     }
 
     fn rejects_const_captures(&self) -> bool {
-        (self.in_discriminant || self.const_query && self.scratch.closure_contract_owner.is_none())
+        (self.const_argument.in_discriminant
+            || self.const_query && self.scratch.closure_contract_owner.is_none())
             && !self.associated_initializer()
     }
 
@@ -2202,7 +2215,7 @@ impl<'a, 'g> Body<'a, 'g> {
             self.coerce(left, left, then, site)?;
             self.coerce(right, right, otherwise, site)?;
             left
-        } else if self.checker.for_bodies
+        } else if self.checker.requests.bodies
             && left == right
             && matches!(lshape, Some(Shape::Item(..)))
         {
@@ -2213,7 +2226,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 Some(Shape::Function { .. } | Shape::Reference(..) | Shape::Pointer(..))
             )
         }) {
-            if (self.return_type.is_none() || self.checker.for_loans)
+            if (self.return_type.is_none() || self.checker.flow.loans)
                 && let (Some(lhs), Some(rhs), Some(target)) = (
                     Reference::from_shape(lshape),
                     Reference::from_shape(rshape),
@@ -2266,12 +2279,12 @@ impl<'a, 'g> Body<'a, 'g> {
             } else {
                 self.fresh_reference_join(site, reference)
             };
-            if self.checker.for_regions {
+            if self.checker.flow.regions {
                 let target = Reference::from_shape(self.shape(common).1)
                     .ok_or(Missing("reference shape"))?;
                 for (source, term, reference) in [(then, left, lhs), (otherwise, right, rhs)] {
                     let relation = self.relate_referents(reference, target, site)?;
-                    let adjustment = if self.checker.for_loans
+                    let adjustment = if self.checker.flow.loans
                         && (reference.mutable != target.mutable || relation.unsize)
                     {
                         ReborrowTarget::Result
@@ -2330,7 +2343,7 @@ impl<'a, 'g> Body<'a, 'g> {
     ) -> Result<()> {
         let mut left_operand = (left, 0);
         let mut right_operand = (right, 0);
-        if self.checker.for_loans {
+        if self.checker.flow.loans {
             (left, left_operand.1) = self.deref_coercion(left, expected, Some((then, then)))?;
             (right, right_operand.1) =
                 self.deref_coercion(right, expected, Some((otherwise, otherwise)))?;
@@ -2445,7 +2458,7 @@ impl<'a, 'g> Body<'a, 'g> {
         label: Option<DefId>,
     ) -> usize {
         let index = self.scratch.controls.len();
-        let contextual_reference = self.checker.for_loans
+        let contextual_reference = self.checker.flow.loans
             && expected.is_some_and(|hint| {
                 matches!(self.shape(hint).1, Some(Shape::Reference(..)))
                     && (kind == ControlKind::Loop
@@ -2765,7 +2778,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 }
                 // Evaluating the operand may itself contribute a break to this target.
                 let previous = self.scratch.controls[index].ty;
-                let reference_break = self.checker.for_loans
+                let reference_break = self.checker.flow.loans
                     && (contextual_reference
                         || context.is_none_or(|hint| self.shape(hint).1.is_none()))
                     && matches!(self.shape(current.term).1, Some(Shape::Reference(..)))
@@ -3013,7 +3026,7 @@ impl Body<'_, '_> {
             self.coerce(actual.term, expected, right, source)?;
             return Ok(actual);
         }
-        if self.checker.for_loans && self.shape(expected).1.is_none() {
+        if self.checker.flow.loans && self.shape(expected).1.is_none() {
             let actual = self.expression(right, Some(expected), reachable)?;
             if let (_, Some(Shape::Reference(mutable, _, referent))) = self.shape(actual.term) {
                 let region = self.region_var(right, RegionOrigin::LocalInput);

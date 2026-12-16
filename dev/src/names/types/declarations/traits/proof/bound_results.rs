@@ -77,7 +77,7 @@ impl TraitProof {
         let aliases = self.alias_equalities;
         let constant = self.constant_request.take();
         let receiver = self.constant_receiver;
-        let opaque = self.opaque_assumption;
+        let opaque = self.evidence.opaque_assumption;
         let selection = self
             .select(checker, source, &mut terms, &assumptions, &goal)
             .and_then(|outcome| {
@@ -105,7 +105,7 @@ impl TraitProof {
         self.alias_equalities = aliases;
         self.constant_request = constant;
         self.constant_receiver = receiver;
-        self.opaque_assumption = opaque;
+        self.evidence.opaque_assumption = opaque;
         let Some(Outcome::Proven(Evidence::Implemented {
             implementation,
             arguments,

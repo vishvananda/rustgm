@@ -704,7 +704,7 @@ impl Body<'_, '_> {
     }
 
     fn record_closure_owner(&mut self, id: ClosureId) {
-        if self.checker.for_type_names
+        if self.checker.requests.type_names
             && let Some(owner) = self
                 .closure_lexical
                 .as_ref()
@@ -775,7 +775,7 @@ impl Body<'_, '_> {
         result: Option<Site>,
         hint: Option<Term>,
     ) -> Result<Value> {
-        if (self.in_discriminant || self.const_query) && !constant {
+        if (self.const_argument.in_discriminant || self.const_query) && !constant {
             return Err(self
                 .checker
                 .error(source, "closure requires a supported body owner"));
@@ -872,8 +872,8 @@ impl Body<'_, '_> {
                 .set_target_features(id.symbol(), features.inherited());
         }
         let mut child = Body::new(self.checker, &mut scratch, root, module, None, None);
-        child.propagates_unwind = child.checker.graph.source_options.unwind;
-        child.const_function = constant;
+        child.execution.propagates_unwind = child.checker.graph.source_options.unwind;
+        child.execution.const_function = constant;
         if asynchronous {
             child.suspension = super::resumable::Suspension::AsyncFunction;
         }
@@ -1540,7 +1540,7 @@ impl Body<'_, '_> {
         capture_regions.start(binders);
         self.universal_slots = binders;
         self.return_type = Some(output);
-        if self.checker.inspect_constants
+        if self.checker.constants.inspect
             && result.is_none()
             && context.is_none()
             && inputs.is_empty()
@@ -1594,7 +1594,7 @@ impl Body<'_, '_> {
                 .ok_or(Missing("closure lexical scope"))?;
             if !self.checker.for_lowir
                 || self.checker.inspect_traits
-                || self.const_function
+                || self.execution.const_function
                 || !self
                     .scratch
                     .capture_uses
@@ -1942,7 +1942,7 @@ impl Checker<'_> {
         };
         let mut body =
             Body::with_regions(self, &mut scratch, regions, module, Some(output), binder);
-        body.const_function = body.checker.typed.is_const_closure(id.symbol());
+        body.execution.const_function = body.checker.typed.is_const_closure(id.symbol());
         body.trait_owner = trait_owner;
         body.universal_slots = universal_slots;
         body.scoped_self = scoped_self;

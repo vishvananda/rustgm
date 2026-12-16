@@ -91,7 +91,7 @@ impl Equality {
                     true
                 }
                 Shape::Aggregate(_, nominal, _, arguments) => {
-                    let flags = aggregates.nominals[nominal as usize].equality;
+                    let flags = aggregates.nominals[nominal as usize].derives.equality;
                     let valid = flags & if eq { EQ } else { PARTIAL_EQ } != 0;
                     if valid {
                         for &argument in types.arguments.get(arguments) {
@@ -271,7 +271,7 @@ impl Checker<'_> {
             let typed = &self.typed;
             let aggregates = &typed.aggregates;
             let nominal = &aggregates.nominals[index];
-            let flags = nominal.equality;
+            let flags = nominal.derives.equality;
             if flags == 0 {
                 continue;
             }

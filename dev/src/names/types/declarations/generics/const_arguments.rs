@@ -13,7 +13,7 @@ impl Checker<'_> {
         reject_capture: bool,
     ) -> Result<super::super::ArrayCount> {
         use super::super::ArrayCount;
-        if !self.for_regions {
+        if !self.flow.regions {
             return self.array_length(site).map(ArrayCount::Known);
         }
         let ty = Primitive::Integer(IntType::Usize).ty();
@@ -59,7 +59,7 @@ impl Checker<'_> {
         match self.typed.types.get(ty) {
             Shape::Primitive(Primitive::Integer(_) | Primitive::Bool | Primitive::Char) => {}
             Shape::Aggregate(..) | Shape::Array(..) | Shape::Tuple(_) if self.for_lowir => {
-                if !self.aggregate_const {
+                if !self.features.aggregate_const {
                     return Err(self.error(site, "aggregate const parameter types require min_adt_const_params or adt_const_params"));
                 }
             }
@@ -79,7 +79,7 @@ impl Checker<'_> {
             .as_ref()
             .and_then(|language| language.parameter)
         else {
-            if self.aggregate_const
+            if self.features.aggregate_const
                 && let Some((site, _)) = self.generics.parameters.iter().find_map(|parameter| {
                     let ty = self.generics.const_parameter(parameter.def)?;
                     matches!(

@@ -724,7 +724,7 @@ impl Checker<'_> {
         owner: DefId,
         scopes: Option<(List, NonZeroU32)>,
     ) -> Result<()> {
-        if self.aggregate_properties_ready
+        if self.status.aggregate_properties_ready
             || declaration == selected
             || self.graph.def(selected).site.is_none()
             || self
@@ -877,7 +877,7 @@ impl Checker<'_> {
             .unwrap_or_default();
         let mut lower = Annotation::new(self, terms, facts, None, None);
         lower.frames.push(binder);
-        lower.static_elision = true;
+        lower.elision.static_lifetime = true;
         lower.projection_owner = Some(def);
         lower.projection_parent = Some(match owner.kind {
             OwnerKind::Trait(definition) => definition,
@@ -901,7 +901,7 @@ impl Checker<'_> {
             if binder.next != 0 {
                 self.body_binders.insert(value, binder);
             }
-            let reserved = if self.reserved_initializers {
+            let reserved = if self.status.reserved_initializers {
                 Some(
                     self.typed
                         .initializers

@@ -71,7 +71,7 @@ impl Body<'_, '_> {
             invalid,
             checked: false,
         });
-        let provisional = if self.checker.for_regions
+        let provisional = if self.checker.flow.regions
             && start != end
             && let Some((expected, reference)) = hint.and_then(|term| {
                 let (term, shape) = self.shape(term);
@@ -122,7 +122,7 @@ impl Body<'_, '_> {
             let joining = infer_result && self.scratch.join_operands.len() != join_mark;
             let arm_hint = if joining { hint } else { result.or(hint) };
             let value = self.expression(arm.value, arm_hint, reachable)?;
-            if self.checker.type_table {
+            if self.checker.listing.types {
                 self.record(arm.source, value.term, None, None);
             }
             if let Some(common) = provisional {
@@ -244,7 +244,7 @@ impl Body<'_, '_> {
     }
 
     fn match_join_obligations(&mut self, source: Site, actual: Term, common: Term) -> Result<()> {
-        let actual = if self.checker.for_loans {
+        let actual = if self.checker.flow.loans {
             self.deref_coercion(actual, common, None)?.0
         } else {
             actual
@@ -290,7 +290,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn write_place_definition(&self, mut site: Site) -> Option<DefId> {
-        if self.checker.for_loans {
+        if self.checker.flow.loans {
             loop {
                 site = self.transparent(site);
                 match self.checker.syntax(site) {

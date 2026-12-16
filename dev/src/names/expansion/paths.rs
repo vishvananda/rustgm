@@ -720,7 +720,7 @@ impl Session<'_> {
                 .proc_macros()
                 .and_then(|hosts| hosts.entry(spelling, self.graph.names.get(name), ProcKind::Bang))
         {
-            return Some(self.procedural_id(name, entry));
+            return self.procedural_id(name, entry);
         }
         if !matches!(spelling, "core" | "std")
             || !modules.is_empty()
@@ -800,7 +800,7 @@ impl Session<'_> {
                 .and_then(|binding| binding.target),
             ModulePath::Pending(..) => {
                 let entry = self.external_host(module, lexical, prefixes, name, absolute, kind)?;
-                Some(self.procedural_id(name, entry))
+                self.procedural_id(name, entry)
             }
             _ => None,
         }
@@ -1192,8 +1192,8 @@ impl Session<'_> {
                             name,
                             import.absolute,
                             kind,
-                        ) {
-                            let selected = self.procedural_id(name, entry);
+                        ) && let Some(selected) = self.procedural_id(name, entry)
+                        {
                             self.paths.bind_host(
                                 import.scope,
                                 alias,
@@ -1504,7 +1504,9 @@ impl Session<'_> {
                     .map(|(name, kind, entry)| (self.graph.names.intern(name), kind, entry))
                     .collect();
                 for (name, kind, entry) in entries {
-                    let selected = self.procedural_id(name, entry);
+                    let Some(selected) = self.procedural_id(name, entry) else {
+                        return false;
+                    };
                     if kind == ProcKind::Bang {
                         self.bind_glob_macro(import.scope, name, Some(selected), import.access);
                     } else {

@@ -369,7 +369,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Future(id, regions, arguments)
-                if graph.source_options.generated_bodies
+                if graph.source_options.bodies.generated
                     && crate_data.async_closure_owner(ty).is_some() =>
             {
                 out.byte(24);
@@ -381,7 +381,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Future(id, List::EMPTY, arguments)
-                if graph.source_options.generated_bodies
+                if graph.source_options.bodies.generated
                     && id.index == 0
                     && graph.def(id.owner).kind == Kind::AsyncBlock =>
             {
@@ -390,7 +390,7 @@ impl TypeEncoder {
                 write_arguments(out, graph, types, exports, arguments)?;
             }
             Shape::Generator(def, _, arguments) | Shape::Coroutine(def, arguments)
-                if graph.source_options.generated_bodies =>
+                if graph.source_options.bodies.generated =>
             {
                 out.byte(if matches!(shape, Shape::Generator(..)) {
                     22

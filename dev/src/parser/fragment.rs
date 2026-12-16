@@ -265,7 +265,7 @@ pub(crate) fn parse_include(
 ) -> Result<(Arena, NodeId, configuration::Configuration, Vec<MacroEvent>)> {
     let mut parser = Parser::<true>::new(source);
     parser.macro_events = Some(Vec::new());
-    parser.procedural_items = options.procedural_items;
+    parser.procedural_items = options.parsing.procedural_items;
     let root = if let MacroSite::Items(owner) = site {
         let children = parser.item_list(owner.into(), "")?;
         parser.push(0, Syntax::Expansion(children, None))
@@ -321,7 +321,7 @@ pub(crate) fn parse_expansion(
     parser.arena = std::mem::take(arena);
     parser.scratch = std::mem::take(&mut scratch.scratch);
     parser.macro_events = Some(Vec::new());
-    parser.procedural_items = options.procedural_items;
+    parser.procedural_items = options.parsing.procedural_items;
     parser.opaque = Some(opaque);
     let first_node = parser.arena.len();
     let result = (|| {

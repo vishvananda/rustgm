@@ -90,7 +90,7 @@ impl Checker<'_> {
     pub(super) fn start_opaque_readiness(&mut self) {
         if self.for_lowir
             && self.typed.opaque_returns.is_some()
-            && (self.graph.auto_markers.is_some() || self.auto_traits)
+            && (self.graph.auto_markers.is_some() || self.features.traits.auto_traits)
         {
             self.opaque_readiness = Some(Box::default());
         }

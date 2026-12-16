@@ -98,10 +98,10 @@ impl Evaluation<'_, '_> {
         slot: u32,
         ty: TypeId,
     ) -> Result<()> {
-        if !matches!(self.metadata_slot(slot), Value::Unfilled)
+        if !matches!(self.metadata_slot(slot)?, Value::Unfilled)
             && let Some(ty) = self.const_storage_type(source, ty)?
         {
-            let place = self.local_place(slot, ty);
+            let place = self.local_place(slot, ty)?;
             self.const_drop_place(source, place, ty)?;
         }
         Ok(())
@@ -116,8 +116,8 @@ impl Evaluation<'_, '_> {
         if let Some(ty) = self.const_storage_type(source, ty)? {
             self.control.get_or_insert_with(Box::default);
             self.metadata_frame(1, |eval, slot| {
-                eval.metadata_start_slot(slot, value);
-                let place = eval.local_place(slot, ty);
+                eval.metadata_start_slot(slot, value)?;
+                let place = eval.local_place(slot, ty)?;
                 eval.const_drop_place(source, place, ty)
             })?;
         }

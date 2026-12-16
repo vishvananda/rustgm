@@ -363,7 +363,7 @@ impl TypedCrate {
             builder.finish_coroutine(input)?;
             return Ok(());
         }
-        builder.generator_root = true;
+        builder.root.generator = true;
         if output.is_some() {
             builder.bind_poll_context()?;
         }
@@ -1182,7 +1182,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn enter_generator_root(&mut self, source: NodeId, discarded: bool) -> bool {
-        if !self.generator_root || source != self.body.source.node {
+        if !self.root.generator || source != self.body.source.node {
             return false;
         }
         let Syntax::Block(_, children, tail) = self.syntax(source) else {

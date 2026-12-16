@@ -54,10 +54,8 @@ pub fn analyze(source: &str) -> Result<Analysis, String> {
         source: Source::from_bytes(source.as_bytes().to_vec())
             .map_err(|error| error.to_string())?,
     };
-    let options = SourceOptions {
-        inspect_types: true,
-        ..SourceOptions::default()
-    };
+    let mut options = SourceOptions::default();
+    options.inspection.types = true;
     let mut graph = expand(input, &mut Isolated, &config, None, None, options)
         .map_err(|error| error.to_string())?;
     let mut warnings = Vec::new();

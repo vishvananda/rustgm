@@ -188,6 +188,22 @@ impl Resolver {
         }) {
             return;
         }
+        // Synthetic operator declarations use the first root item for
+        // diagnostics. An empty crate has no operator demand to register.
+        let root = self.graph.modules.get(ROOT);
+        let Some(node) = self
+            .graph
+            .modules
+            .file(root.file)
+            .arena
+            .child_at(root.items, 0)
+        else {
+            return;
+        };
+        let source = Site {
+            file: root.file,
+            node,
+        };
         if operator == Operator::Index(true) {
             self.operator_header(Operator::Index(false));
         }
@@ -199,17 +215,6 @@ impl Resolver {
         let output = has_output
             .then(|| self.synthetic(members, Namespace::Type, Kind::Alias, "Output", None));
         let method = self.synthetic(members, Namespace::Value, Kind::Function, method, None);
-        let root = self.graph.modules.get(ROOT);
-        let source = Site {
-            file: root.file,
-            node: self
-                .graph
-                .modules
-                .file(root.file)
-                .arena
-                .child_at(root.items, 0)
-                .unwrap(),
-        };
         let header = OperatorHeader {
             operator,
             definition: header.definition,

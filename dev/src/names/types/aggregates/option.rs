@@ -11,7 +11,7 @@ impl Checker<'_> {
     pub(in crate::names::types) fn reserve_library_option(
         &mut self,
     ) -> std::result::Result<(), Missing> {
-        if self.for_regions
+        if self.flow.regions
             && let Some(&(option, source)) = self.graph.external_option.as_deref()
             && self.typed.definitions[option.definition.index()].is_none()
         {
@@ -112,16 +112,22 @@ impl AggregateDeclarations {
             variants: first..output_index(aggregates.variants.len())?,
             repr: Repr::default(),
             is_enum: true,
-            open_enum: false,
+            variants_info: super::VariantProperties {
+                open_enum: false,
+                integer_cast: false,
+                fieldless: false,
+            },
             is_union: false,
-            integer_cast: false,
-            fieldless: false,
             projected_fields: false,
-            copy: true,
-            clone: true,
-            equality: 0,
-            explicit: false,
-            discr_start: None,
+            derives: super::Derives {
+                copy: true,
+                clone: true,
+                equality: 0,
+            },
+            discriminants: super::Discriminants {
+                explicit: false,
+                discr_start: None,
+            },
             constructor: None,
         });
         let mut inputs = ConstructorWork::default();

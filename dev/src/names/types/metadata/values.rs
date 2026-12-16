@@ -129,7 +129,8 @@ impl TypedCrate {
             .data
             .as_ref()
             .ok_or("export has no evaluated constant")?
-            .named(def);
+            .named(def)
+            .map_err(|missing| missing.0)?;
         let first = wire_index(values.bytes.0.len())?;
         match self.write_value_graph(
             data.value,
@@ -186,7 +187,9 @@ impl TypedCrate {
                     if allocations.contains_key(&id) {
                         continue;
                     }
-                    let Reference::Owned { ty, value } = data.reference(id) else {
+                    let Reference::Owned { ty, value } =
+                        data.reference(id).map_err(|missing| missing.0)?
+                    else {
                         return Err("metadata relocation requires typed backing");
                     };
                     let ty = ty
@@ -227,16 +230,17 @@ impl TypedCrate {
                 continue;
             }
             let backing = match value.value {
-                Value::Reference(id) => match data.reference(id) {
+                Value::Reference(id) => match data.reference(id).map_err(|missing| missing.0)? {
                     Reference::Located(path, _) => located_backing(data, path),
                     Reference::Owned { .. } => Some(id).filter(|id| allocations.contains_key(id)),
                 },
-                Value::Pointer(id) => data.pointer(id).address.referent().and_then(|id| match data
-                    .reference(id)
-                {
-                    Reference::Located(path, _) => located_backing(data, path),
-                    Reference::Owned { .. } => Some(id),
-                }),
+                Value::Pointer(id) => match data.pointer(id).address.referent() {
+                    Some(id) => match data.reference(id).map_err(|missing| missing.0)? {
+                        Reference::Located(path, _) => located_backing(data, path),
+                        Reference::Owned { .. } => Some(id),
+                    },
+                    None => None,
+                },
                 _ => None,
             };
             if let Some(id) = backing
@@ -252,7 +256,7 @@ impl TypedCrate {
                 && let Reference::Owned {
                     ty: Some(ty),
                     value: child,
-                } = data.reference(id)
+                } = data.reference(id).map_err(|missing| missing.0)?
                 && (ty != Primitive::Str.ty() || !matches!(child, Value::Text(_)))
             {
                 work.push((pending, true));
@@ -333,7 +337,7 @@ impl TypedCrate {
             Value::Variant(id) => Variant(self.variant_ordinal(id)),
             Value::Reference(id) => {
                 let data = self.data.as_ref().ok_or("missing constant data")?;
-                match data.reference(id) {
+                match data.reference(id).map_err(|missing| missing.0)? {
                     constants::Reference::Located(path, backing)
                         if (native.is_some() || owned.is_some())
                             && (portable_reference(self, value.ty, backing)

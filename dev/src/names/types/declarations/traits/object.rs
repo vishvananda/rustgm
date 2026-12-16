@@ -210,7 +210,7 @@ impl Annotation<'_, '_> {
                 continue;
             }
             let builtin_callable = graph.call_trait(definition).is_some();
-            if builtin_callable && !self.checker.describe_callable_bounds {
+            if builtin_callable && !self.checker.listing.callable_bounds {
                 let frame = quantifier
                     .map(|parameters| self.checker.nominal_binder(bound, parameters))
                     .transpose()?;
@@ -955,7 +955,7 @@ impl Checker<'_> {
 
     fn object_interface(&mut self, definition: DefId) -> Result<Interface> {
         let mut interface = Interface::default();
-        if self.graph.call_trait(definition).is_some() && (self.for_lowir || self.type_table) {
+        if self.graph.call_trait(definition).is_some() && (self.for_lowir || self.listing.types) {
             interface.methods.push(definition);
             return Ok(interface);
         }

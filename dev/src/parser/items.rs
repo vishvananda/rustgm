@@ -5,8 +5,8 @@ use crate::lexer::Kind;
 use crate::source::{Diagnostic, Offset, Source, Span};
 use crate::syntax::configuration::{Configuration, configure};
 use crate::syntax::items::{
-    FunctionQualifiers, Item, ItemId, ItemKind, Modifier, ModifierId, Shape, UseTree, Variant,
-    Visibility,
+    ExternQualifier, FunctionQualifiers, Item, ItemId, ItemKind, Modifier, ModifierId, Safety,
+    Shape, UseTree, Variant, Visibility,
 };
 use crate::syntax::{Arena, Children, NodeId, Syntax};
 use crate::token_tree::Style;
@@ -91,7 +91,7 @@ fn parse_configured(
 ) -> Result<(Arena, NodeId, Configuration)> {
     let mut parser = Parser::<true>::new(source);
     parser.macro_events = events.as_ref().map(|_| Vec::new());
-    parser.procedural_items = options.procedural_items;
+    parser.procedural_items = options.parsing.procedural_items;
     parser.arena.at_bindings = retain_name_attributes.then(Vec::new);
     let owner = parser.owner_start();
     let attrs = parser.attributes(Style::Inner)?;
@@ -338,7 +338,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     body,
                 }
             }
-            "crate" if qualifiers.external => {
+            "crate" if qualifiers.external() => {
                 self.take()?;
                 name = Some(if self.text()? == "self" {
                     self.take()?
@@ -349,10 +349,10 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 self.expect(";")?;
                 ItemKind::ExternCrate(alias)
             }
-            "{" if qualifiers.external => {
+            "{" if qualifiers.external() => {
                 let (items, attrs) = self.item_body(Owner::External)?;
                 inner = Some(attrs);
-                ItemKind::ExternBlock(qualifiers.unsafe_, qualifiers.abi, items)
+                ItemKind::ExternBlock(qualifiers.is_unsafe(), qualifiers.abi(), items)
             }
             "struct" => {
                 self.take()?;
@@ -394,7 +394,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 name = Some(self.identifier()?);
                 generics = self.generic_parameters()?;
                 if self.eat("=")? {
-                    if auto || qualifiers.unsafe_ {
+                    if auto || qualifiers.is_unsafe() {
                         return Err(Diagnostic {
                             offset: start,
                             message: "trait aliases cannot be unsafe or auto",
@@ -415,7 +415,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     inner = Some(attrs);
                     ItemKind::Trait {
                         constant: qualifiers.constant,
-                        unsafe_: qualifiers.unsafe_,
+                        unsafe_: qualifiers.is_unsafe(),
                         auto,
                         bounds,
                         items,
@@ -444,7 +444,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 inner = Some(attrs);
                 ItemKind::Impl {
                     constant: qualifiers.constant,
-                    unsafe_: qualifiers.unsafe_,
+                    unsafe_: qualifiers.is_unsafe(),
                     negative,
                     trait_path,
                     target,
@@ -472,8 +472,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 if is_static {
                     ItemKind::Static {
                         mutable,
-                        unsafe_: qualifiers.unsafe_,
-                        safe: qualifiers.safe,
+                        unsafe_: qualifiers.is_unsafe(),
+                        safe: qualifiers.is_safe(),
                         ty,
                         value,
                     }
@@ -513,7 +513,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 self.take()?;
                 name = Some(self.identifier()?);
                 if self.eat(";")? {
-                    ItemKind::Module(qualifiers.unsafe_, None)
+                    ItemKind::Module(qualifiers.is_unsafe(), None)
                 } else {
                     let entry = self.macro_events.as_ref().map(Vec::len);
                     let (items, attrs) = self.item_body(Owner::Free)?;
@@ -529,7 +529,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                         module_event = Some((entry, exit));
                     }
                     inner = Some(attrs);
-                    ItemKind::Module(qualifiers.unsafe_, Some(items))
+                    ItemKind::Module(qualifiers.is_unsafe(), Some(items))
                 }
             }
             "use" => {
@@ -691,43 +691,41 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             qualifiers.constant = true;
         }
         qualifiers.asynchronous = self.eat("async")?;
-        qualifiers.unsafe_ = self.eat("unsafe")?;
-        if !qualifiers.unsafe_
-            && self.text()? == "safe"
-            && matches!(self.next_text()?, "fn" | "extern" | "static")
+        if self.eat("unsafe")? {
+            qualifiers.safety = Safety::Unsafe;
+        } else if self.text()? == "safe" && matches!(self.next_text()?, "fn" | "extern" | "static")
         {
             self.take()?;
-            qualifiers.safe = true;
+            qualifiers.safety = Safety::Safe;
         }
-        qualifiers.external = self.eat("extern")?;
-        if qualifiers.external {
-            qualifiers.abi = self.abi()?;
+        if self.eat("extern")? {
+            qualifiers.foreign = Some(ExternQualifier { abi: self.abi()? });
         }
 
         let keyword = self.text()?;
         let qualifiers_fit = match keyword {
             "fn" => true,
             "trait" | "impl" if qualifiers.constant => {
-                !qualifiers.asynchronous && !qualifiers.external
+                !qualifiers.asynchronous && !qualifiers.external()
             }
-            "{" if qualifiers.external => {
-                !qualifiers.constant && !qualifiers.asynchronous && !qualifiers.safe
+            "{" if qualifiers.external() => {
+                !qualifiers.constant && !qualifiers.asynchronous && !qualifiers.is_safe()
             }
-            "crate" if qualifiers.external => {
-                qualifiers.abi.is_none()
+            "crate" if qualifiers.external() => {
+                qualifiers.abi().is_none()
                     && !qualifiers.constant
                     && !qualifiers.asynchronous
-                    && !qualifiers.unsafe_
-                    && !qualifiers.safe
+                    && !qualifiers.is_unsafe()
+                    && !qualifiers.is_safe()
             }
             _ => {
                 !qualifiers.constant
                     && !qualifiers.asynchronous
-                    && !qualifiers.external
-                    && (!qualifiers.unsafe_
+                    && !qualifiers.external()
+                    && (!qualifiers.is_unsafe()
                         || matches!(keyword, "mod" | "trait" | "impl" | "static")
                         || keyword == "auto" && self.next_text()? == "trait")
-                    && (!qualifiers.safe || keyword == "static")
+                    && (!qualifiers.is_safe() || keyword == "static")
             }
         };
         if !qualifiers_fit {

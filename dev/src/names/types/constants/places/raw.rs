@@ -140,7 +140,7 @@ impl Evaluation<'_, '_> {
         if let Some(ty) = self.raw_place_extent_type(place) {
             self.check_raw_reference_extent(place, ty, mutable, diagnostic)?;
             if place.byte_addressed && self.checker.typed.types.byte_array_length(ty).is_some() {
-                self.has_transient_borrows = true;
+                self.lifetimes.has_transient_borrows = true;
             }
         }
         self.borrow_const_place(operand, place, mutable)

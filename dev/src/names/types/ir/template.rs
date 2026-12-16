@@ -934,7 +934,7 @@ impl ImportedBody {
         target.values.reserve(model.values.len());
         for value in &model.values {
             let ty = instance.ty(value.ty);
-            let mut kind = value.kind.specialize(typed, instance, ty);
+            let mut kind = value.kind.specialize(typed, instance, ty)?;
             if let Rvalue::LayoutOffset(_, start, _) = &mut kind {
                 *start += offset_steps;
             }

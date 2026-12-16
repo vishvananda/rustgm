@@ -91,7 +91,7 @@ pub(in crate::names::types) struct ConditionLayout {
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct ConditionGroup {
-    pub(in crate::names::types) first: u32,
+    pub(in crate::names::types) first: NonZeroU32,
     pub(in crate::names::types) universals: u32,
     pub(in crate::names::types) parent: u32,
     pub(in crate::names::types) depth: u32,
@@ -147,6 +147,10 @@ impl BinderGroups {
                 .checked_add(1)
                 .ok_or(Missing("binder nesting depth"))?
         };
+        let first = NonZeroU32::new(first).ok_or(Missing("first binder region"))?;
+        first
+            .checked_add(universals)
+            .ok_or(Missing("binder region range"))?;
         self.groups.push(ConditionGroup {
             first,
             universals,
@@ -157,17 +161,15 @@ impl BinderGroups {
         output_index(self.groups.len())
     }
 
-    pub(in crate::names::types) fn lifetimes(&mut self, scope: u32) -> FactResult<&[Region]> {
+    pub(in crate::names::types) fn lifetimes(&mut self, scope: u32) -> &[Region] {
         let group = self.groups[scope as usize - 1];
         self.lifetimes.clear();
         if group.universals != 0 {
-            let first = NonZeroU32::new(group.first).ok_or(Missing("first binder region"))?;
-            let end = first
-                .checked_add(group.universals)
-                .ok_or(Missing("binder region range"))?;
+            let first = group.first;
+            let end = crate::arena_index::advance(first, group.universals);
             self.lifetimes.extend(Region::pending_between(first, end));
         }
-        Ok(&self.lifetimes)
+        &self.lifetimes
     }
 }
 

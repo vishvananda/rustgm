@@ -731,7 +731,7 @@ impl Body<'_, '_> {
         let has_environment = self.checker.has_trait_predicates()
             || self.checker.has_inherent_methods()
             || self.checker.typed.traits.constants.is_some();
-        if self.checker.inspect_traits || self.checker.inspect_semantics && has_environment {
+        if self.checker.inspect_traits || self.checker.listing.semantics && has_environment {
             self.scratch.trait_work.universal_count = binders;
         }
         if self.checker.inspect_traits
@@ -747,7 +747,7 @@ impl Body<'_, '_> {
         }
         if has_environment {
             let root = self.regions.root;
-            if self.checker.inspect_semantics && binders != 0 {
+            if self.checker.listing.semantics && binders != 0 {
                 if self.checker.inspect_traits {
                     self.prepare_inherited_projection_arguments(owner)?;
                 }
@@ -841,7 +841,7 @@ impl Body<'_, '_> {
         owner: DefId,
         actual: Term,
     ) -> Result<InherentMatch> {
-        if self.checker.typed.contracts.quantifiers.is_some()
+        if self.checker.typed.contracts.quantifiers.get().is_some()
             && self
                 .checker
                 .owner_predicates(owner)
@@ -1241,7 +1241,7 @@ impl Body<'_, '_> {
 
     pub(super) fn has_competing_const_bound(&self, source: Site) -> bool {
         let work = &self.scratch.trait_work;
-        if !self.checker.inspect_semantics
+        if !self.checker.listing.semantics
             || work.universal_count == 0
             || work.has_universal_aliases()
             || !matches!(
@@ -1790,7 +1790,7 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         let start = contracts.requirements.len();
         let mut cache_input = contracts.inputs.len() < NominalTypeContracts::INPUT_LIMIT;
-        let early = self.const_query && !self.checker.aggregate_properties_ready;
+        let early = self.const_query && !self.checker.status.aggregate_properties_ready;
         contracts.walk.start([input]);
         while let Some((ty, depth)) = contracts.walk.next(&self.checker.typed.types) {
             let shape = self.checker.typed.types.get(ty);
@@ -2164,9 +2164,9 @@ impl Body<'_, '_> {
                         if self.scratch.trait_work.deferred.is_empty() {
                             first_deferred = matches!(outcome, Outcome::Deferred);
                             first_negative = matches!(outcome, Outcome::Missing)
-                                && self.scratch.trait_work.proof.rejected_negative;
+                                && self.scratch.trait_work.proof.evidence.rejected_negative;
                             first_opaque = matches!(outcome, Outcome::Missing)
-                                && self.scratch.trait_work.proof.opaque_assumption;
+                                && self.scratch.trait_work.proof.evidence.opaque_assumption;
                             first_lifetime_mismatch = matches!(outcome, Outcome::Missing)
                                 && self.scratch.trait_work.proof.callable_lifetime_mismatch;
                         }
@@ -2425,7 +2425,7 @@ impl Body<'_, '_> {
                 ),
             )
         };
-        let outcome = if self.const_query && self.checker.aggregate_properties_ready {
+        let outcome = if self.const_query && self.checker.status.aggregate_properties_ready {
             self.checker.with_demanded_storage(prove)?
         } else {
             prove(self.checker)?
@@ -2565,7 +2565,7 @@ impl Body<'_, '_> {
                 .retain(|predicate| matches!(predicate, Predicate::Capability(..)));
             work.proof.equalities.clear();
         }
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && matches!(outcome, Outcome::Proven(Evidence::Assumed(_)))
             && goal.subject.concrete().is_none()
         {
@@ -2619,7 +2619,7 @@ impl Body<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .push_explicit_binder(proof, 0)?;
         }
-        if self.checker.inspect_semantics
+        if self.checker.listing.semantics
             && body_environment
             && !matches!(
                 goal.origin,

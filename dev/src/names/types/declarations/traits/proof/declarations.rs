@@ -102,7 +102,7 @@ impl TraitProof {
         terms.reset();
         self.requirements.clear();
         self.equalities.clear();
-        self.witness_mode = if open && checker.inspect_semantics {
+        self.witness_mode = if open && checker.listing.semantics {
             WitnessMode::Fresh
         } else {
             WitnessMode::Matched

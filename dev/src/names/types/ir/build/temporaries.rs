@@ -18,7 +18,7 @@ impl Builder<'_> {
         let split = self.can_unwind_drops() && self.scope_has_owned_storage(scope..end);
         self.emit_ordered_storage_ends(scope, end, source);
         if split {
-            self.has_unwind_storage_exit = true;
+            self.storage_plan.unwind_exit = true;
             self.end_drop_scope(scope, source);
         }
     }
@@ -155,13 +155,13 @@ impl Builder<'_> {
         }
         self.emit_storage_ends(scope, tail, source);
         self.scratch.storage.truncate(scope);
-        self.split_storage |= !temporaries.is_empty();
+        self.storage_plan.split |= !temporaries.is_empty();
         self.scratch.storage.extend(temporaries.drain(..).rev());
         self.scratch.tail_storage = temporaries;
         if split {
             // These tail temporaries survive the local drops on the normal
             // edge. Include them with the outer locals on the unwind edge.
-            self.has_unwind_storage_exit = true;
+            self.storage_plan.unwind_exit = true;
             self.end_drop_scope(self.scratch.storage.len(), source);
         }
     }
@@ -241,7 +241,7 @@ impl Builder<'_> {
     }
 
     fn borrowed_join_storage(&mut self, value: ValueId, ty: TypeId) -> Option<LocalId> {
-        if !self.graph.source_options.portable_bodies || self.typed.types.has_regions(ty) {
+        if !self.graph.source_options.bodies.portable || self.typed.types.has_regions(ty) {
             return None;
         }
         let Rvalue::Read(Place::Local(local), ReadKind::Move) =
@@ -281,7 +281,7 @@ impl Builder<'_> {
     pub(super) fn hold_value(&mut self, source: NodeId, value: ValueId) -> Option<LocalId> {
         // A later operand can exit through explicit control flow or unwind.
         // The operand belongs to its expression, inside the temporary scope.
-        (self.has_explicit_transfers
+        (self.storage_plan.explicit_transfers
             && self
                 .typed
                 .types
@@ -326,7 +326,8 @@ impl Builder<'_> {
             if self.current.is_some()
                 && self.scratch.super_cleanup.group(local).is_none()
                 && (self.scratch.storage.get(index) == Some(&local)
-                    || self.split_storage && self.scratch.storage.binary_search(&local).is_ok())
+                    || self.storage_plan.split
+                        && self.scratch.storage.binary_search(&local).is_ok())
             {
                 self.emit(source, Instruction::Dead(local));
             }

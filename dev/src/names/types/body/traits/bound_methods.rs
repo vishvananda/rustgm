@@ -453,7 +453,7 @@ impl Body<'_, '_> {
             let region = if let Some(&name) = lifetimes.get(index) {
                 self.written_lifetime(site, name)?
             } else {
-                let origin = if self.checker.inspect_semantics {
+                let origin = if self.checker.listing.semantics {
                     RegionOrigin::ItemArgument
                 } else {
                     RegionOrigin::Inference

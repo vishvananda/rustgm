@@ -35,7 +35,7 @@ impl Body<'_, '_> {
         }
         if matches!(op, UnaryOp::Borrow | UnaryOp::BorrowMut | UnaryOp::Deref) {
             let dereference = matches!(op, UnaryOp::Deref);
-            let hint = if self.checker.for_loans && !dereference {
+            let hint = if self.checker.flow.loans && !dereference {
                 let referent = expected
                     .and_then(|term| Reference::from_shape(self.shape(term).1))
                     .map(|reference| reference.referent);
@@ -61,7 +61,7 @@ impl Body<'_, '_> {
                     operand,
                     hint,
                     reachable,
-                    !dereference || self.checker.for_loans,
+                    !dereference || self.checker.flow.loans,
                 )
             };
             self.call_operand = previous;
@@ -163,12 +163,12 @@ impl Body<'_, '_> {
                 self.record_capture_borrow(operand_site, region);
             }
             let shape = Shape::Reference(mutable, region, operand.term);
-            let deferred = self.checker.type_table && static_mutable
+            let deferred = self.checker.listing.types && static_mutable
                 || self.defers_inline_reference()
-                || self.defer_field_borrow
+                || self.deferred.field_borrow
                 || self.inspects_opaque_result_context(expected)
                 || self.call_operand == Some(CallOperand::DeferredBorrow(site))
-                || self.checker.inspect_semantics
+                || self.checker.listing.semantics
                     && expected.is_some_and(|expected| {
                         let (expected, shape) = self.shape(expected);
                         if shape.is_none()
@@ -242,7 +242,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn is_mutable_static_place(&self, mut place: Site) -> bool {
-        if !(self.checker.for_lowir || self.checker.type_table) {
+        if !(self.checker.for_lowir || self.checker.listing.types) {
             return false;
         }
         loop {

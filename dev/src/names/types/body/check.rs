@@ -14,7 +14,7 @@ impl Body<'_, '_> {
                 ) && !self.scratch.locals.contains_key(def)
             })
         {
-            let message = if self.legacy_const_argument {
+            let message = if self.const_argument.legacy {
                 "legacy const argument cannot use a runtime value"
             } else {
                 "unsupported value declaration"
@@ -37,8 +37,10 @@ impl Checker<'_> {
             self.prepare_callable_annotations()?;
         }
         self.start_opaque_readiness();
-        let functions_first = self.inspect_semantics
-            || self.for_lowir && self.graph.has_source_memory() && !self.reserved_initializers;
+        let functions_first = self.listing.semantics
+            || self.for_lowir
+                && self.graph.has_source_memory()
+                && !self.status.reserved_initializers;
         let (mut function, mut initializer) = (0, 0);
         loop {
             let next_fn = self.typed.functions.get(function).copied();
@@ -66,7 +68,7 @@ impl Checker<'_> {
                         }
                         self.leave_opaque_body(function);
                     }
-                    if self.inspect_traits || self.type_table {
+                    if self.inspect_traits || self.listing.types {
                         self.check_inspected_capabilities(
                             f.body,
                             f.def,
@@ -104,7 +106,7 @@ impl Checker<'_> {
                         body.finish()?;
                     }
                     self.prepare_applications()?;
-                    if self.inspect_traits || self.type_table {
+                    if self.inspect_traits || self.listing.types {
                         self.check_inspected_capabilities(
                             init.value,
                             init.def,
@@ -120,7 +122,7 @@ impl Checker<'_> {
                 }
                 _ => unreachable!(),
             }
-            if self.for_bodies {
+            if self.requests.bodies {
                 if scratch.transfer_seen
                     && (!self.typed.aggregates.destructors.is_empty()
                         || !self.typed.templates.is_empty())
@@ -131,7 +133,7 @@ impl Checker<'_> {
             }
             self.finish_closures(&mut scratch)?;
         }
-        if self.for_bodies {
+        if self.requests.bodies {
             self.typed.body_facts.push(self.typed.fact_offsets()?);
         }
         self.finish_closure_collection();
@@ -147,7 +149,7 @@ impl Checker<'_> {
             self.complete_text_patterns()?;
         }
         self.complete_constants()?;
-        if self.for_regions {
+        if self.flow.regions {
             self.complete_promotions()?;
         }
         self.complete_text_patterns()?;
@@ -159,31 +161,35 @@ impl Checker<'_> {
         // Selecting storage for hidden lifetimes requires a proof of the
         // enclosing body. Type inspection stops before this region check,
         // including when the function returns a closure.
-        if self.for_regions && !self.inspect_semantics && !self.for_patterns && !self.type_table {
+        if self.flow.regions
+            && !self.listing.semantics
+            && !self.flow.patterns
+            && !self.listing.types
+        {
             self.typed.close_opaque_captures(self.graph)?;
         }
         // Instance discovery can build ordinary bodies to select cleanup
         // recipes. The CFG builder uses indexed pattern sites in that path.
         // Pattern inspection writes match records in selection order.
-        self.typed.patterns.sort_sites(!self.for_patterns);
+        self.typed.patterns.sort_sites(!self.flow.patterns);
         let mut opaque_storage = super::super::instances::OpaqueStorage::default();
-        if self.for_bodies && !self.type_table {
+        if self.requests.bodies && !self.listing.types {
             if self.for_lowir && self.typed.await_variants.is_some() {
                 opaque_storage.prepare_projected_futures(self)?;
             }
             self.typed
                 .prepare_generator_frames(self.graph, self.for_lowir)?;
         }
-        if self.type_table
+        if self.listing.types
             && (!self.typed.initializers.is_empty()
                 || !self.typed.aggregates.destructors.is_empty()
-                || self.typed.has_object_conversions)
+                || self.typed.body_features.object_conversions)
         {
             self.typed.check_constant_types(self.graph)?;
         }
         if self.for_lowir && self.typed.inline_constants.is_some() {
             self.typed
-                .check_inline_regions(self.graph, self.inspect_constants)?;
+                .check_inline_regions(self.graph, self.constants.inspect)?;
         }
         if let Some(library) = self.library.filter(|library| library.publish_metadata) {
             self.typed
@@ -191,12 +197,12 @@ impl Checker<'_> {
             self.prepare_metadata_object_interfaces()?;
         }
         if self.for_lowir
-            && !self.inspect_constants
-            && !self.type_table
+            && !self.constants.inspect
+            && !self.listing.types
             && (!self.typed.templates.is_empty()
                 || self.typed.traits.constants.is_some()
-                || self.typed.has_direct_source_call
-                || self.typed.has_object_conversions
+                || self.typed.body_features.direct_source_call
+                || self.typed.body_features.object_conversions
                 || self.executable_start().is_some()
                 || self.typed.types.has_object_types()
                     && (self.typed.types.portable_objects
@@ -224,7 +230,7 @@ impl Checker<'_> {
             self.typed.instances = Some(instances);
         }
         self.typed.traits.release_candidate_arguments();
-        if self.for_bodies && !self.type_table {
+        if self.requests.bodies && !self.listing.types {
             return Ok(());
         }
         self.typed
@@ -270,9 +276,10 @@ impl Checker<'_> {
         let module = Body::owner_module(self, f.def);
         scratch.retain_template = self.typed.templates.contains_key(&f.def);
         let mut body = Body::new(self, scratch, f.body, module, Some(result.into()), binder);
-        body.propagates_unwind = abi.permits_unwind() && body.checker.graph.source_options.unwind;
+        body.execution.propagates_unwind =
+            abi.permits_unwind() && body.checker.graph.source_options.unwind;
         body.const_query = const_query;
-        body.const_function = (body.checker.graph.has_source_sysroot()
+        body.execution.const_function = (body.checker.graph.has_source_sysroot()
             || !body.checker.graph.source_intrinsics.is_empty())
             && body
                 .checker
@@ -292,7 +299,7 @@ impl Checker<'_> {
             .copied()
             .unwrap_or(binders);
         if unsafe_ && !body.checker.typed.target_features(f.def).implicit_safety() {
-            if body.checker.for_lowir || body.checker.type_table {
+            if body.checker.for_lowir || body.checker.listing.types {
                 body.unsafe_context = UnsafeContext::Function;
             } else if body.rust_associated_callable(f.def) {
                 body.unsafe_context = UnsafeContext::Block;
@@ -301,7 +308,7 @@ impl Checker<'_> {
         if body.checker.inspect_generics {
             body.retain_family_result_regions(f, result, binders, use_start);
         }
-        if body.checker.inspect_semantics {
+        if body.checker.listing.semantics {
             body.inherent_owner = body.checker.inherent.methods.get(&f.def).copied();
         }
         body.start_function_assumptions(f, binders)?;
@@ -312,7 +319,7 @@ impl Checker<'_> {
             let pattern = f.body.child(parameter.source);
             if !body.direct_pattern(pattern) {
                 body.select_binding(pattern, parameter.ty.into(), false, None)?;
-            } else if body.checker.for_loans
+            } else if body.checker.flow.loans
                 && let Some(def) = parameter.def
             {
                 body.scratch.locals.insert(def, parameter.ty.into());
@@ -322,12 +329,12 @@ impl Checker<'_> {
         let (expected, native_result) = if let Some(output) = generated {
             body.suspension = resumable::Suspension::AsyncFunction;
             body.return_type = Some(output.into());
-            (output.into(), body.checker.type_table.then_some(output))
+            (output.into(), body.checker.listing.types.then_some(output))
         } else {
             body.check_body_result(f, result)?
         };
         let value = body.expect(f.body, expected, f.body, true)?;
-        if generated.is_some() && !body.checker.type_table {
+        if generated.is_some() && !body.checker.listing.types {
             body.checker.require_poll_contract(f.source)?;
         }
         body.retain_mutable_family_return(f.def, value.term, expected);
@@ -395,7 +402,7 @@ impl Checker<'_> {
                 let offsets = self.typed.fact_offsets()?;
                 if !self.replay_discriminant(index) {
                     let mut body = Body::new(self, scratch, expression, module, None, None);
-                    body.in_discriminant = true;
+                    body.const_argument.in_discriminant = true;
                     body.expect(expression, ty.into(), expression, true)?;
                     body.finish()?;
                 }
@@ -422,14 +429,14 @@ impl Checker<'_> {
         let binder = self.body_binders.get(&source).cloned();
         let mut body = Body::new(self, scratch, source, module, None, binder);
         body.const_query = true;
-        body.legacy_const_argument = legacy_argument;
+        body.const_argument.legacy = legacy_argument;
         body.initializer = initializer;
         if let Some(owner) = owner {
             body.start_trait_assumptions(owner, arity)?;
         }
         body.expect(source, ty.into(), source, true)?;
         body.finish()?;
-        let checked_body = body.const_argument_needs_substitution;
+        let checked_body = body.const_argument.needs_substitution;
         self.prepare_applications()?;
         Ok(checked_body)
     }
