@@ -4,6 +4,7 @@ use super::{
     Syntax, Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, UNSATISFIED, store,
 };
 use crate::names::api_policy::{CONST_IMPL, CONST_TRAIT, NON_CONST_TRAIT_METHOD};
+use crate::names::types::FactResult;
 use crate::names::types::declarations::receivers::Owner;
 use crate::syntax::BoundConst;
 
@@ -401,18 +402,23 @@ impl Checker<'_> {
     fn opaque_const_bounds(
         &self,
         opaque: TypeId,
-    ) -> impl Iterator<Item = (usize, BoundConst)> + '_ {
+    ) -> FactResult<impl Iterator<Item = (usize, BoundConst)> + '_> {
         let Shape::Opaque(id, ..) = self.typed.types.get(opaque) else {
             unreachable!()
         };
-        let declaration = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let bounds = self
             .typed
             .traits
             .const_qualifications
             .as_ref()
             .and_then(|qualifications| qualifications.bounds.get(&id.owner));
-        declaration
+        Ok(declaration
             .bounds
             .iter()
             .enumerate()
@@ -423,7 +429,7 @@ impl Checker<'_> {
                 bounds?.iter().find_map(|&(bound, qualifier)| {
                     (bound == application).then_some((index, qualifier))
                 })
-            })
+            }))
     }
 
     fn has_opaque_const_premise(
@@ -433,7 +439,7 @@ impl Checker<'_> {
         qualifier: BoundConst,
     ) -> Result<bool> {
         let indices: Vec<_> = self
-            .opaque_const_bounds(goal.subject)
+            .opaque_const_bounds(goal.subject)?
             .filter_map(|(index, written)| {
                 (written == BoundConst::Always || written == qualifier).then_some(index)
             })
@@ -461,7 +467,7 @@ impl Checker<'_> {
         work: (&mut TraitProof, &mut Terms),
     ) -> Result<()> {
         let pending = self
-            .opaque_const_bounds(opaque)
+            .opaque_const_bounds(opaque)?
             .filter_map(|(index, qualifier)| {
                 let Predicate::Trait(application) = predicates[index].1 else {
                     return None;
@@ -712,7 +718,7 @@ impl Checker<'_> {
             if self.family(member).is_some() {
                 return Ok(false);
             }
-            let result_bounds = self.qualified_result_bounds(member);
+            let result_bounds = self.qualified_result_bounds(member)?;
             if result_bounds.is_empty() {
                 return Ok(false);
             }
@@ -740,26 +746,25 @@ impl Checker<'_> {
         }
     }
 
-    fn qualified_result_bounds(&self, member: DefId) -> Vec<(Application, BoundConst)> {
+    fn qualified_result_bounds(&self, member: DefId) -> FactResult<Vec<(Application, BoundConst)>> {
         let Some(qualifications) = &self.typed.traits.const_qualifications else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         if self.graph.def(member).site.is_none() {
-            return qualifications
+            return Ok(qualifications
                 .bounds
                 .get(&member)
                 .cloned()
-                .unwrap_or_default();
+                .unwrap_or_default());
         }
         let definition = self.typed.types.declaring_trait(member);
         if !qualifications.bounds.contains_key(&definition) {
-            return Vec::new();
+            return Ok(Vec::new());
         }
-        self.typed
+        Ok(self
+            .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .written_contract(member)
             .iter()
             .filter_map(|&(site, predicate)| {
@@ -769,7 +774,7 @@ impl Checker<'_> {
                 let written = source_const_bound(self.graph, site);
                 (written != BoundConst::None).then_some((application, written))
             })
-            .collect()
+            .collect())
     }
 
     fn apply_result_const_bounds(
@@ -808,7 +813,7 @@ impl Checker<'_> {
         ty: TypeId,
         work: (&mut TraitProof, &mut Terms),
     ) -> Result<()> {
-        let mut bounds = self.qualified_result_bounds(member);
+        let mut bounds = self.qualified_result_bounds(member)?;
         if !self.graph.policy_flag(implementation.owner, CONST_IMPL) {
             bounds.retain(|&(_, qualifier)| qualifier == BoundConst::Always);
         }

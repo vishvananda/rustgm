@@ -261,7 +261,7 @@ impl TraitProof {
             return Ok(true);
         }
         proof.start_candidate_scope(base, aliases);
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         for &(left, right) in &self.equalities {
             proof.predicate(
                 &checker.typed,
@@ -314,7 +314,7 @@ impl TraitProof {
         // This check can reject a contradiction inside the opened equation.
         // The selected candidate still checks the full caller environment.
         proof.start_candidate_scope(base, &[]);
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         for (left, right) in pairs {
             proof.predicate(
                 &checker.typed,

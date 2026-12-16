@@ -1,7 +1,7 @@
 use super::super::super::proof::AnnotationPremise;
 use super::{
     Assumptions, Checker, DefId, DispatchEquation, EquationMatchWork, LocalProjections, Missing,
-    NonZeroU32, Predicate, Region, RegionUnit, Result, Site, TypeId,
+    Predicate, Region, RegionUnit, Result, Site, TypeId,
 };
 use crate::names::types::regions::substitute::Substituter;
 
@@ -121,12 +121,11 @@ impl Comparisons {
         if rewind {
             checker.typed.types.rewind(mark);
         }
-        let first = unit.next.get();
+        let first = unit.next;
         premise.open(unit, &mut checker.typed.regions, source);
         self.witnesses.clear();
-        self.witnesses.extend(
-            (first..unit.next.get()).map(|slot| Region::Pending(NonZeroU32::new(slot).unwrap())),
-        );
+        self.witnesses
+            .extend(Region::pending_between(first, unit.next));
         let Predicate::Trait(application) = premise.clause.ok_or(Missing("clause"))?.open(
             &mut checker.typed.types,
             &mut self.substitute,
@@ -147,7 +146,9 @@ impl Comparisons {
             assumptions.normalize_equations(checker, source, &mut [opened], 0)?;
         }
         if rewind && from_template {
-            return Ok(equations.original.rebuild_result(&mut checker.typed.types));
+            return Ok(equations
+                .original
+                .rebuild_result(&mut checker.typed.types)?);
         }
         if rewind && recursive {
             result = original;

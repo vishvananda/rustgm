@@ -308,7 +308,7 @@ impl Checker<'_> {
         else {
             return Err(Missing("expected library iterator method type"));
         };
-        self.record_projected_signature(method, signature);
+        self.record_projected_signature(method, signature)?;
         let traits = &mut self.typed.traits;
         traits
             .method_names

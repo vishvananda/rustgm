@@ -324,7 +324,7 @@ pub(super) fn prepare_captured_family_result(
     }
     if forwarded.is_some()
         && let Shape::Projection(_, _, _, inputs) = types.get(actual_result)
-        && checker.has_regional_family_arguments(types.arguments.family_arguments(inputs).1)
+        && checker.has_regional_family_arguments(types.arguments.family_arguments(inputs).1)?
         && let Some(definition) = checker
             .typed
             .traits
@@ -338,7 +338,7 @@ pub(super) fn prepare_captured_family_result(
         let binders = family.regions;
         environment
             .checker
-            .retain_scoped_family_body_type(template, binders);
+            .retain_scoped_family_body_type(template, binders)?;
     }
     let written = environment
         .type_substitution()

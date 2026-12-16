@@ -2,6 +2,9 @@ use super::{
     BodyProjections, Checker, HashMap, LocalProjections, NonZeroU32, Predicate, ProjectionProof,
     Region, Result, Site, Term, Terms, TypeId, regions,
 };
+use crate::names::types::FactResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::{cell::RefCell, ops::Range};
 
 #[derive(Default)]
@@ -16,7 +19,7 @@ pub(super) struct Scope {
 const _: () = assert!(std::mem::size_of::<Scope>() == 20);
 
 impl BodyProjections {
-    pub(in crate::names::types) fn begin_family_scope(&mut self, nesting: u32) {
+    pub(in crate::names::types) fn begin_family_scope(&mut self, nesting: u32) -> FactResult<()> {
         let parent = self.family_scope;
         let scopes = &mut self
             .pending()
@@ -28,21 +31,32 @@ impl BodyProjections {
             nesting,
             ..Scope::default()
         });
-        self.family_scope = NonZeroU32::new(scopes.len() as u32);
+        self.family_scope = NonZeroU32::new(output_index(scopes.len())?);
+        Ok(())
     }
 
     pub(in crate::names::types) fn end_family_scope(
         &mut self,
         inputs: impl IntoIterator<Item = Term>,
-    ) {
-        let id = self.family_scope.unwrap().get() as usize - 1;
-        let work = self.pending.as_mut().unwrap().families.as_mut().unwrap();
+    ) -> FactResult<()> {
+        let id = self
+            .family_scope
+            .ok_or(Missing("active family scope"))?
+            .get() as usize
+            - 1;
+        let work = self
+            .pending
+            .as_mut()
+            .ok_or(Missing("pending projections"))?
+            .families
+            .as_mut()
+            .ok_or(Missing("pending family projections"))?;
         let scope = &mut work.scopes[id];
         self.family_scope = scope.parent;
         if scope.used {
-            let first = work.inputs.len() as u32;
+            let first = output_index(work.inputs.len())?;
             work.inputs.extend(inputs);
-            scope.inputs = first..work.inputs.len() as u32;
+            scope.inputs = first..output_index(work.inputs.len())?;
             if let Some(parent) = scope.parent {
                 work.scopes[parent.get() as usize - 1].used = true;
             }
@@ -50,6 +64,7 @@ impl BodyProjections {
             debug_assert_eq!(id + 1, work.scopes.len());
             work.scopes.pop();
         }
+        Ok(())
     }
 
     pub(in crate::names::types::declarations::traits) fn demand_family_scope(

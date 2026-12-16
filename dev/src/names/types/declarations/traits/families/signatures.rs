@@ -1,4 +1,5 @@
 use super::{Application, Argument, Checker, DefId, Region, Shape, TypeId, TypedCrate, regions};
+use crate::names::types::FactResult;
 use regions::substitute::{SignatureOrder, Substituter};
 
 #[derive(Default)]
@@ -16,16 +17,16 @@ impl Checker<'_> {
         &mut self,
         method: DefId,
         signature: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let types = &self.typed.types;
         if !types.has_regions(signature)
             || !types.contains_projection(signature)
             || self.static_family_signature(signature).is_some()
         {
-            return;
+            return Ok(());
         }
         let Some(&(owner, _)) = self.typed.traits.method_traits.get(&method) else {
-            return;
+            return Ok(());
         };
         let early = self
             .typed
@@ -33,14 +34,7 @@ impl Checker<'_> {
             .signatures
             .get(&method)
             .map_or(&[][..], |contract| &contract.early);
-        let families = self
-            .typed
-            .traits
-            .results
-            .as_ref()
-            .unwrap()
-            .families
-            .as_ref();
+        let families = self.typed.traits.results()?.families.as_ref();
         if families
             .and_then(|families| families.signature_slots.as_ref())
             .is_some_and(|work| {
@@ -52,7 +46,7 @@ impl Checker<'_> {
                         .eq(early.iter().map(|slot| slot.index))
             })
         {
-            return;
+            return Ok(());
         }
         let identity = self.typed.traits.identities[&owner];
         let shape = types.get(signature);
@@ -62,7 +56,7 @@ impl Checker<'_> {
             ..
         } = shape
         else {
-            return;
+            return Ok(());
         };
         let is_direct_family = |ty| {
             matches!(types.get(ty), Shape::Projection(member, subject, ..)
@@ -76,17 +70,12 @@ impl Checker<'_> {
             .copied()
             .any(is_direct_family)
         {
-            return;
+            return Ok(());
         }
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap()
+            .families_mut()?
             .signature_slots
             .take()
             .unwrap_or_default();
@@ -102,15 +91,8 @@ impl Checker<'_> {
         );
         work.retain(self, identity, shape);
         self.note_header_type_publication();
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap()
-            .signature_slots = Some(work);
+        self.typed.traits.families_mut()?.signature_slots = Some(work);
+        Ok(())
     }
 }
 

@@ -5,6 +5,7 @@ use super::{
     TypeEnvironment, TypeId, TypedCrate, Types, UNIT, cap_holds, projection_arguments_on_result,
     regions, selection,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::quantified::{Clause, Instantiation};
 
 #[derive(Default)]
@@ -304,16 +305,21 @@ impl DispatchEquation {
     pub(in crate::names::types::declarations::traits) fn rebuild_result(
         &mut self,
         types: &mut Types,
-    ) -> TypeId {
-        let Predicate::ProjectionEq(_, result) = self.selected.unwrap().predicate else {
+    ) -> FactResult<TypeId> {
+        let Predicate::ProjectionEq(_, result) = self
+            .selected
+            .ok_or(Missing("selected dispatch equation"))?
+            .predicate
+        else {
             unreachable!()
         };
         self.work.substitute.reset();
-        self.work
+        Ok(self
+            .work
             .substitute
             .rewrite(types, result, 0, &|region, inner| {
                 self.bindings.result_region(region, (inner, 0))
-            })
+            }))
     }
 }
 
@@ -379,13 +385,16 @@ impl SignatureEquationProof {
         &mut self,
         start: usize,
         matched: bool,
-    ) -> std::ops::Range<usize> {
-        let saved = self.saved.as_mut().unwrap();
+    ) -> FactResult<std::ops::Range<usize>> {
+        let saved = self
+            .saved
+            .as_mut()
+            .ok_or(Missing("saved signature comparison"))?;
         if !matched && let Some((_, bindings)) = saved.clauses.get(start) {
             saved.bindings.truncate(bindings.start);
             saved.clauses.truncate(start);
         }
-        start..saved.clauses.len()
+        Ok(start..saved.clauses.len())
     }
 
     pub(super) fn replay_comparison(
@@ -1277,8 +1286,12 @@ impl TraitProof {
         }
     }
 
-    pub(super) fn register_region_witnesses(&self, proof: &mut regions::Proof, source: Site) {
-        let end = self.next_witness.unwrap();
+    pub(super) fn register_region_witnesses(
+        &self,
+        proof: &mut regions::Proof,
+        source: Site,
+    ) -> FactResult<()> {
+        let end = self.next_witness.ok_or(Missing("next region witness"))?;
         if let Some(witnesses) = &self.quantified_witnesses {
             let start = proof.declaration_witness_base();
             let first = witnesses.origins.partition_point(|&(id, _)| id < start);
@@ -1299,6 +1312,7 @@ impl TraitProof {
             }
         }
         proof.register_declaration_witnesses(end, source);
+        Ok(())
     }
 
     pub(super) fn check_quantified_condition(
@@ -1393,15 +1407,11 @@ impl TraitProof {
         if count == 0 {
             return Ok(Vec::new());
         }
-        self.nested_condition_binder();
-        let first = self
-            .next_witness
-            .ok_or(Missing("next witness index"))?
-            .get();
+        self.nested_condition_binder()?;
+        let first = self.next_witness.ok_or(Missing("next witness index"))?;
         self.enter_quantified_witnesses(checker, source, count)?;
-        Ok((first..first + count)
-            .map(|slot| Region::Pending(NonZeroU32::new(slot).unwrap()))
-            .collect())
+        let end = self.next_witness.ok_or(Missing("next witness index"))?;
+        Ok(Region::pending_between(first, end).collect())
     }
 
     pub(super) fn enter_quantified_witnesses(

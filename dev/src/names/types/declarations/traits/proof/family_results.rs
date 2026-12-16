@@ -105,7 +105,7 @@ impl TraitProof {
                 checker.typed.types.rewind(types);
             }
         }
-        self.finish_condition_candidate(condition_mark, retain);
+        self.finish_condition_candidate(condition_mark, retain)?;
         result
     }
 

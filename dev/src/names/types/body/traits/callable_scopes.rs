@@ -2,6 +2,7 @@ use super::{
     Application, Body, NominalApplications, Predicate, Reference, Region, RegionFact, Term, TypeId,
 };
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::declarations::generics::rebase_callable_goal;
 use crate::names::types::regions::universal_alias_index;
@@ -200,7 +201,7 @@ impl Body<'_, '_> {
             }
             self.checker.retain_formal_result_scope(member, applied);
             self.checker
-                .retain_member_reference_template(member, applied, substitute);
+                .retain_member_reference_template(member, applied, substitute)?;
         }
         if !explicit.projections.is_empty() {
             scopes.explicit = Some(explicit);
@@ -269,7 +270,7 @@ impl Body<'_, '_> {
             .is_some_and(|explicit| explicit.calls.contains(&site))
     }
 
-    pub(super) fn retain_inherited_projection_templates(&mut self) {
+    pub(super) fn retain_inherited_projection_templates(&mut self) -> FactResult<()> {
         let Some(explicit) = self
             .scratch
             .trait_work
@@ -277,7 +278,7 @@ impl Body<'_, '_> {
             .as_ref()
             .and_then(|scopes| scopes.explicit.as_ref())
         else {
-            return;
+            return Ok(());
         };
         for &ty in &explicit.inherited {
             let (member, goal) = self.checker.projection_goal(ty);
@@ -295,8 +296,9 @@ impl Body<'_, '_> {
                 member,
                 goal,
                 &mut self.scratch.substitutions,
-            );
+            )?;
         }
+        Ok(())
     }
 
     pub(super) fn retain_inherited_projection_captures(&mut self) {

@@ -2,7 +2,10 @@ use super::{
     Application, Checker, DefId, HashMap, HashSet, List, NonZeroU32, Predicate, Region, Shape,
     Term, TypeId, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::Capability;
+use crate::source::Missing;
+use crate::source::output_index;
 
 #[derive(Default)]
 pub(super) struct HeaderReceivers {
@@ -20,23 +23,23 @@ impl Checker<'_> {
         binders: u32,
         inputs: &[Term],
         fields: &[Term],
-    ) {
+    ) -> FactResult<()> {
         let Some(&(definition, _)) = self.typed.traits.method_traits.get(&method) else {
-            return;
+            return Ok(());
         };
         let Some(ty) = fields.first().and_then(|field| field.concrete()) else {
-            return;
+            return Ok(());
         };
         let types = &self.typed.types;
         let Shape::Projection(_, subject, lifetimes, List::EMPTY) = types.get(ty) else {
-            return;
+            return Ok(());
         };
         let mut matching_inputs = inputs
             .iter()
             .enumerate()
             .filter(|&(_, input)| *input == ty.into());
         let Some((index, _)) = matching_inputs.next() else {
-            return;
+            return Ok(());
         };
         if binders == 0
             || !fields.iter().all(|field| field.concrete() == Some(ty))
@@ -50,7 +53,7 @@ impl Checker<'_> {
                 matches!(row, Predicate::Capability(result, Capability::Copy, _) if result == ty)
             })
         {
-            return;
+            return Ok(());
         }
         let (_, parent) = self.projection_goal(ty);
         let slots = types.region_lists.get(lifetimes);
@@ -63,26 +66,27 @@ impl Checker<'_> {
                 .get(&definition)
                 .is_some_and(|parents| parents.iter().any(|&(_, goal)| goal == parent))
         {
-            return;
+            return Ok(());
         }
         // The body's aliases, parameter and returned aggregate each open the
         // full application inherited by the receiver.
         let mut base = NonZeroU32::MIN;
         for _ in 0..3 {
-            self.open_header_receiver(ty, base);
-            base = base.checked_add(binders).unwrap();
+            self.open_header_receiver(ty, base)?;
+            base = base
+                .checked_add(binders)
+                .ok_or(Missing("representable lifetime slot"))?;
         }
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .header_receivers
             .get_or_insert_with(Box::default)
             .inherited
             .get_or_insert_with(Box::default)
-            .insert(method, (ty, index as u32));
+            .insert(method, (ty, output_index(index)?));
+        Ok(())
     }
 
     pub(in crate::names::types) fn inherited_header_input(
@@ -168,7 +172,7 @@ impl Checker<'_> {
         &mut self,
         owner: DefId,
         signature: Shape<TypeId>,
-    ) {
+    ) -> FactResult<()> {
         let Shape::Function {
             binders,
             parameters,
@@ -176,11 +180,11 @@ impl Checker<'_> {
             ..
         } = signature
         else {
-            return;
+            return Ok(());
         };
         let types = &self.typed.types;
         if binders == 0 || types.contains_projection(result) {
-            return;
+            return Ok(());
         }
         let mut inputs = types
             .lists
@@ -193,36 +197,37 @@ impl Checker<'_> {
                     .map(|(member, _)| (index, ty, member))
             });
         let Some((index, ty, member)) = inputs.next() else {
-            return;
+            return Ok(());
         };
         if inputs.next().is_some() {
-            return;
+            return Ok(());
         }
         let (_, receiver) = self.projection_goal(ty);
         let lifetimes = types.region_lists.get(receiver.lifetimes);
         if lifetimes.len() != binders as usize || !regions::substitute::is_identity(lifetimes) {
             // Each retained scope opens the complete binder of the input.
             // A receiver that captures only part uses ordinary formation.
-            return;
+            return Ok(());
         }
-        self.open_header_receiver(ty, NonZeroU32::MIN);
-        let formal = self.typed.definitions[member.index()].unwrap();
+        self.open_header_receiver(ty, NonZeroU32::MIN)?;
+        let formal = self.typed.definition_type(member)?;
         let work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .header_receivers
             .get_or_insert_with(Box::default);
-        work.signatures.insert(owner, (ty, index as u32));
+        work.signatures.insert(owner, (ty, output_index(index)?));
         if work.members.insert(member) && formal != ty {
             work.formal.push(formal);
         }
+        Ok(())
     }
 
-    pub(in crate::names::types::declarations) fn retain_formal_header_receivers(&mut self) {
+    pub(in crate::names::types::declarations) fn retain_formal_header_receivers(
+        &mut self,
+    ) -> FactResult<()> {
         let Some(work) = self
             .typed
             .traits
@@ -230,18 +235,19 @@ impl Checker<'_> {
             .as_mut()
             .and_then(|results| results.projections.header_receivers.as_deref_mut())
         else {
-            return;
+            return Ok(());
         };
         for formal in std::mem::take(&mut work.formal) {
-            self.open_header_receiver(formal, NonZeroU32::MIN);
+            self.open_header_receiver(formal, NonZeroU32::MIN)?;
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn open_header_receiver(
         &mut self,
         ty: TypeId,
         base: NonZeroU32,
-    ) -> TypeId {
+    ) -> FactResult<TypeId> {
         let types = &mut self.typed.types;
         let Shape::Projection(member, subject, lifetimes, args) = types.get(ty) else {
             unreachable!();
@@ -257,14 +263,15 @@ impl Checker<'_> {
         };
         for (slot, &region) in regions.iter_mut().zip(written) {
             *slot = match region {
-                Region::Bound { depth: 0, index } => {
-                    Region::Pending(base.checked_add(index).unwrap())
-                }
+                Region::Bound { depth: 0, index } => Region::Pending(
+                    base.checked_add(index)
+                        .ok_or(Missing("representable lifetime slot"))?,
+                ),
                 other => other,
             };
         }
         let lifetimes = types.region_lists.intern(regions);
-        types.intern(Shape::Projection(member, subject, lifetimes, args))
+        Ok(types.intern(Shape::Projection(member, subject, lifetimes, args)))
     }
 
     pub(in crate::names::types) fn retain_closed_header_receiver(&mut self, ty: TypeId) {
@@ -294,29 +301,33 @@ impl Checker<'_> {
         definition: DefId,
         from: NonZeroU32,
         to: NonZeroU32,
-    ) {
+    ) -> FactResult<()> {
         let typed = &self.typed;
-        let results = typed.traits.results.as_ref().unwrap();
+        let results = typed.traits.results()?;
         let &[index] = results.projection_impls(definition) else {
-            return;
+            return Ok(());
         };
         let implementation = typed.traits.implementations[index as usize];
         let Some(selected) = results.find_definition(implementation.owner, member) else {
-            return;
+            return Ok(());
         };
         let Some(result) = typed.definitions[selected.index()] else {
-            return;
+            return Ok(());
         };
         let Shape::Reference(mutable, Region::Bound { depth: 0, index }, referent) =
             typed.types.get(result)
         else {
-            return;
+            return Ok(());
         };
         for base in [from, to] {
-            let region = Region::Pending(base.checked_add(index).unwrap());
+            let region = Region::Pending(
+                base.checked_add(index)
+                    .ok_or(Missing("representable lifetime slot"))?,
+            );
             self.typed
                 .types
                 .intern(Shape::Reference(mutable, region, referent));
         }
+        Ok(())
     }
 }

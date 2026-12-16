@@ -12,6 +12,7 @@ use super::{
     Region, RegionCoercion, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Span, Syntax,
     Term, TypeId, Value, call, declarations, regions, store,
 };
+use crate::names::types::FactResult;
 
 mod callable;
 mod deferred_calls;
@@ -721,7 +722,7 @@ impl Body<'_, '_> {
             arguments: impl_arguments,
         } = selection;
         let traits = &self.checker.typed.traits;
-        let method = traits.dispatched_method(implementation, declaration);
+        let method = traits.dispatched_method(implementation, declaration)?;
         self.check_method_access(site, declaration)?;
         let deferred_specialization = self.checker.for_lowir
             && self
@@ -2384,7 +2385,7 @@ impl Body<'_, '_> {
                     borrow,
                     dereferenced,
                     (retain_lookup_types, defer_lookups, constructor.is_some()),
-                );
+                )?;
                 let mut place_depth = dereferences;
                 // Keep a place reborrow when receiver lookup selected an
                 // inferred reference-valued Self. Other shared thin
@@ -2524,7 +2525,7 @@ impl Body<'_, '_> {
         borrow: Option<bool>,
         dereferenced: Option<Term>,
         (retain, defer, constructor): (bool, bool, bool),
-    ) -> (ReceiverLifetimes, ReceiverInspection) {
+    ) -> FactResult<(ReceiverLifetimes, ReceiverInspection)> {
         let inspection = match (selected, borrow) {
             (MethodSelection::Bound(choice), None) if self.inspects_opaque_body_call(choice) => {
                 ReceiverInspection::OpaqueBodyCall
@@ -2608,7 +2609,7 @@ impl Body<'_, '_> {
                         .checker
                         .typed
                         .traits
-                        .dispatched_method(choice.implementation, choice.declaration)
+                        .dispatched_method(choice.implementation, choice.declaration)?
                         == choice.declaration =>
             {
                 self.default_opaque_receiver_result(choice.goal, choice.declaration)
@@ -2671,7 +2672,7 @@ impl Body<'_, '_> {
         {
             self.retain_receiver_shape(base, mutable);
         }
-        (lifetimes, inspection)
+        Ok((lifetimes, inspection))
     }
 
     pub(super) fn retain_receiver_shape(&mut self, base: Term, mutable: bool) {

@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::names::types::FactResult;
 use std::sync::Arc;
 
 use crate::literal::{
@@ -671,7 +672,7 @@ impl Checker<'_> {
             );
         }
         if inspect_traits {
-            self.record_callable_result_input(id, written);
+            self.record_callable_result_input(id, written)?;
         }
         self.register_signature_contract(
             id,
@@ -691,10 +692,10 @@ impl Checker<'_> {
             self.normalize_signature_equations(id, source, written, facts, &scoped_facts)?;
         let normalized = self.inspect_conditional_signature(id, source, normalized, facts)?;
         if inspect_traits {
-            self.retain_header_receiver_signature(id, normalized);
+            self.retain_header_receiver_signature(id, normalized)?;
         }
         if self.inspect_generics && body.is_some() {
-            self.retain_family_body_result(normalized, original);
+            self.retain_family_body_result(normalized, original)?;
         }
         let signature = self.typed.types.intern(normalized);
         if async_drop {
@@ -715,8 +716,8 @@ impl Checker<'_> {
             self.typed.has_direct_source_call |= operation.direct() && !operation.has_parameters();
         }
         if self.inspect_generics {
-            self.retain_static_family_signature(id, signature);
-            self.retain_unconstrained_family_inputs(id, signature);
+            self.retain_static_family_signature(id, signature)?;
+            self.retain_unconstrained_family_inputs(id, signature)?;
         }
         let original =
             original.or_else(|| (self.inspect_traits && written != normalized).then_some(written));
@@ -724,11 +725,11 @@ impl Checker<'_> {
         if written != normalized
             && let Some(original) = original
         {
-            self.record_folded_signature(id, original);
+            self.record_folded_signature(id, original)?;
         }
-        self.register_projected_body(id, signature, body.is_some());
+        self.register_projected_body(id, signature, body.is_some())?;
         if let Some(receivers) = receiver_inputs {
-            self.record_conditional_receiver_inputs(id, receivers.projections());
+            self.record_conditional_receiver_inputs(id, receivers.projections())?;
         }
         let Shape::Function {
             parameters,
@@ -867,13 +868,18 @@ impl Checker<'_> {
         span.start == span.end && matches!(self.syntax(pattern), Syntax::Wildcard)
     }
 
-    fn register_projected_body(&mut self, id: DefId, signature: TypeId, has_body: bool) {
+    fn register_projected_body(
+        &mut self,
+        id: DefId,
+        signature: TypeId,
+        has_body: bool,
+    ) -> FactResult<()> {
         if !self.typed.types.contains_projection(signature) {
-            return;
+            return Ok(());
         }
-        self.record_projected_signature(id, signature);
+        self.record_projected_signature(id, signature)?;
         if !self.for_lowir || !has_body {
-            return;
+            return Ok(());
         }
         // A lifetime-only where clause can select a result just as a
         // type argument can. Check the generic body now and specialize
@@ -888,6 +894,7 @@ impl Checker<'_> {
             self.typed.templates.entry(id)
                 .or_insert_with(|| instances::Template::new(std::iter::empty()));
         }
+        Ok(())
     }
 
     fn register_signature_contract(
@@ -1742,7 +1749,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             self.local_projections
                 .as_mut()
                 .ok_or(Missing("local projections"))?
-                .begin_family_scope(u32::try_from(self.frames.len().saturating_sub(1))?);
+                .begin_family_scope(u32::try_from(self.frames.len().saturating_sub(1))?)?;
         }
         let (inputs, result_lifetime) =
             self.lower_signature_inputs(&parameters, depth, pointer, receiver_parameters)?;
@@ -1790,7 +1797,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             self.local_projections
                 .as_mut()
                 .ok_or(Missing("local projections"))?
-                .end_family_scope(inputs.iter().copied());
+                .end_family_scope(inputs.iter().copied())?;
         }
         self.opaque_result_frame = saved_opaque_frame;
         self.callable_frame = enclosing_callable;
@@ -2797,7 +2804,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         if let Some((owner, method, inputs)) = signature {
             let binders = self.frames.last().ok_or(Missing("active frame"))?.next;
             self.checker
-                .retain_inherited_header_input(owner, method, binders, inputs, &elements);
+                .retain_inherited_header_input(owner, method, binders, inputs, &elements)?;
         }
         let ty = self.structure(Shape::Tuple(List::EMPTY), &elements);
         self.retain_original_tuple(site, ty, &nodes);

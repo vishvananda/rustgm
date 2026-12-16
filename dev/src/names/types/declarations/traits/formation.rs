@@ -6,6 +6,7 @@ use super::{
     selection,
 };
 use crate::names::Kind;
+use crate::names::types::FactResult;
 
 impl Checker<'_> {
     /// Supertrait equalities must be well formed at the trait declaration.
@@ -330,9 +331,7 @@ impl DeclarationAliases {
             .filter(|end| end.get() as usize <= regions::LIMIT)
             .ok_or_else(|| checker.error(source, "region contract work budget exhausted"))?;
         proof.register_declaration_witnesses(end, source);
-        self.regions.extend(
-            (start.get()..end.get()).map(|id| Region::Pending(NonZeroU32::new(id).unwrap())),
-        );
+        self.regions.extend(Region::pending_between(start, end));
         for (index, &alias) in self.regions.iter().enumerate() {
             let bound = Region::Bound {
                 depth: 0,
@@ -373,7 +372,7 @@ impl DeclarationAliases {
         &mut self,
         checker: &mut Checker<'_>,
         goal: Application,
-    ) {
+    ) -> FactResult<()> {
         use crate::names::source_bindings::Role;
 
         let pointer = (checker.inspect_legacy_receivers()
@@ -389,21 +388,31 @@ impl DeclarationAliases {
                     subject: opened,
                     ..goal
                 },
-            );
+            )?;
         }
         let opened = self.application(types, goal);
-        self.retain_static_inputs(types, opened);
+        self.retain_static_inputs(types, opened)?;
+        Ok(())
     }
 
-    pub(super) fn retain_static_inputs(&mut self, types: &mut Types, opened: Application) {
+    pub(super) fn retain_static_inputs(
+        &mut self,
+        types: &mut Types,
+        opened: Application,
+    ) -> FactResult<()> {
         let scratch = self.static_shape.get_or_insert_with(Box::default);
         scratch.reset();
         retain_condition_shape(types, scratch, opened.subject);
         for index in 0..types.arguments.get(opened.arguments).len() {
             if let Argument::Type(ty) = types.arguments.get(opened.arguments)[index] {
-                retain_condition_shape(types, scratch, ty.concrete().unwrap());
+                retain_condition_shape(
+                    types,
+                    scratch,
+                    ty.concrete().ok_or(Missing("concrete trait argument"))?,
+                );
             }
         }
+        Ok(())
     }
 }
 

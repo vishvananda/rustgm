@@ -162,13 +162,13 @@ impl Body<'_, '_> {
         }
         let root = self.regions.root;
         self.checker
-            .retain_unique_projection_header(member, goal.definition);
+            .retain_unique_projection_header(member, goal.definition)?;
         self.checker.retain_header_receiver_result_types(
             member,
             goal.definition,
             first,
             self.regions.next,
-        );
+        )?;
         self.allocate_universal_aliases(root);
         let parameter = {
             let crate::syntax::items::ItemKind::Function { parameters, .. } =
@@ -182,7 +182,7 @@ impl Body<'_, '_> {
                 .nth(position as usize)
         };
         let parameter_facts = self.checker.typed.regions.len();
-        self.retain_projected_signature_regions(function, count);
+        self.retain_projected_signature_regions(function, count)?;
         let base = self
             .scratch
             .trait_work
@@ -193,7 +193,7 @@ impl Body<'_, '_> {
                 _ => None,
             })
             .ok_or(Missing("universal aliases entry"))?;
-        let applied = self.checker.open_header_receiver(ty, base);
+        let applied = self.checker.open_header_receiver(ty, base)?;
         if let Some(parameter) = parameter
             && let Some(parameter_base) = self.checker.typed.regions[parameter_facts..]
                 .iter()
@@ -207,9 +207,9 @@ impl Body<'_, '_> {
                     _ => None,
                 })
         {
-            self.checker.open_header_receiver(ty, parameter_base);
+            self.checker.open_header_receiver(ty, parameter_base)?;
         }
-        self.checker.open_header_receiver(ty, self.regions.next);
+        self.checker.open_header_receiver(ty, self.regions.next)?;
         self.prepare_trait_assumptions()?;
         self.retain_header_receiver_parent(subject, applied);
         let (_, parent) = self.checker.projection_goal(applied);

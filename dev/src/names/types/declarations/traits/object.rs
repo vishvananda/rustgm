@@ -503,7 +503,7 @@ impl Annotation<'_, '_> {
                 "trait objects require associated type equalities",
             ));
         };
-        let (_, name) = self.constraint_name(constraint.child(name));
+        let (_, name) = self.constraint_name(constraint.child(name))?;
         let mut found = contract
             .required
             .iter()

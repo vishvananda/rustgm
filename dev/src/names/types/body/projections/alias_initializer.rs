@@ -138,7 +138,7 @@ impl Body<'_, '_> {
             .pending
             .as_mut()
             .ok_or(Missing("pending work"))?
-            .consume_callable_alias_input(subject);
+            .consume_callable_alias_input(subject)?;
         let RegionFact::Variable { source: origin, .. } = &mut self.checker.typed.regions[index]
         else {
             unreachable!();

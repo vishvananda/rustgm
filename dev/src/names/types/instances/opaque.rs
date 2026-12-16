@@ -421,7 +421,7 @@ impl Storage {
         if checker
             .typed
             .traits
-            .dispatched_method(implementation, id.owner)
+            .dispatched_method(implementation, id.owner)?
             == id.owner
         {
             return Self::defining_type(checker, site, id, (regions, arguments), (terms, storage))

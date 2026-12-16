@@ -12,7 +12,9 @@ use super::{
     RegionFact, RegionOrigin, RegionUnit, Result, Selection, Shape, Site, Syntax, Term, Terms,
     TraitProof, TypeId, TypedCrate, Types, regions, table_slot,
 };
+use crate::names::types::FactResult;
 use crate::names::types::terms::{Failure, Relation};
+use crate::source::output_index;
 
 mod aliases;
 mod annotation;
@@ -612,13 +614,18 @@ impl LocalProjections {
         (request.written && request.nesting == 0).then_some((request.declaration, application, ty))
     }
 
-    pub(super) fn retain_result_source(&mut self, result: Term, operand_lifetime: bool) {
+    pub(super) fn retain_result_source(
+        &mut self,
+        result: Term,
+        operand_lifetime: bool,
+    ) -> FactResult<()> {
         let index = self.requests.len() - 1;
         self.requests[index].operand_lifetime = operand_lifetime;
         self.uses
             .get_or_insert_with(Box::default)
             .results
-            .insert(result, index as u32);
+            .insert(result, output_index(index)?);
+        Ok(())
     }
 
     pub(in crate::names::types) fn record_initializer(&mut self, first: usize, site: Site) {
@@ -2194,12 +2201,7 @@ impl LocalProjections {
     }
 
     fn original(checker: &mut Checker<'_>, member: DefId, application: Application) -> TypeId {
-        checker.typed.types.intern(Shape::Projection(
-            member,
-            application.subject,
-            application.lifetimes,
-            application.arguments,
-        ))
+        checker.typed.types.intern(application.projection(member))
     }
 
     fn instantiate_result(

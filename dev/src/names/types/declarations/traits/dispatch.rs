@@ -3,6 +3,7 @@ use super::{
     Outcome, Predicate, Region, RegionFact, RegionOrigin, RegionUnit, Result, Site, Terms,
     TraitProof, TypeEnvironment, TypedCrate, Types, projections, proof, selection,
 };
+use crate::names::types::FactResult;
 use projections::{CallableParents, MISSING_IMPLEMENTATION, Selection};
 use proof::PredicateTypeGraph;
 
@@ -198,7 +199,7 @@ impl Checker<'_> {
             }
         }
         if reusable {
-            let memo = &mut self.dispatch_parents().concrete;
+            let memo = &mut self.dispatch_parents()?.concrete;
             if memo.len() < 65_536 {
                 memo.insert(goal, selections.into_boxed_slice());
             }
@@ -212,9 +213,9 @@ impl Checker<'_> {
         parent: Application,
         regions: &mut RegionUnit,
     ) -> Result<Selection> {
-        let mut scoped = self.dispatch_parents().scoped.take().unwrap_or_default();
+        let mut scoped = self.dispatch_parents()?.scoped.take().unwrap_or_default();
         let result = scoped.open(self, site, parent, regions);
-        self.dispatch_parents().scoped = Some(scoped);
+        self.dispatch_parents()?.scoped = Some(scoped);
         result
     }
 
@@ -224,7 +225,7 @@ impl Checker<'_> {
         parent: Application,
         regions: &mut RegionUnit,
     ) -> Result<()> {
-        let mut scoped = self.dispatch_parents().scoped.take().unwrap_or_default();
+        let mut scoped = self.dispatch_parents()?.scoped.take().unwrap_or_default();
         let result = match scoped.templates.get(&parent) {
             Some(template) => {
                 // Alias uses need the proof facts. They do not carry a
@@ -234,7 +235,7 @@ impl Checker<'_> {
             }
             None => scoped.prove(self, site, parent, regions).map(|_| ()),
         };
-        self.dispatch_parents().scoped = Some(scoped);
+        self.dispatch_parents()?.scoped = Some(scoped);
         result
     }
 
@@ -243,7 +244,7 @@ impl Checker<'_> {
         site: Site,
         parent: Application,
     ) -> Result<Application> {
-        let mut graph = self.dispatch_parents().inputs.take().unwrap_or_default();
+        let mut graph = self.dispatch_parents()?.inputs.take().unwrap_or_default();
         let result = parent.normalize_type_inputs(self, |checker, inputs| {
             checker.normalize_closed_result_graph_with(
                 site,
@@ -253,18 +254,17 @@ impl Checker<'_> {
                 &mut graph,
             )
         });
-        self.dispatch_parents().inputs = Some(graph);
+        self.dispatch_parents()?.inputs = Some(graph);
         result
     }
 
-    fn dispatch_parents(&mut self) -> &mut Parents {
-        self.typed
+    fn dispatch_parents(&mut self) -> FactResult<&mut Parents> {
+        Ok(self
+            .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .dispatch_parents
-            .get_or_insert_with(Box::default)
+            .get_or_insert_with(Box::default))
     }
 
     pub(super) fn is_transitive_dispatch_parent(

@@ -3,8 +3,10 @@ use super::{
     Missing, NonZeroU32, Predicate, Region, Result, STRONGER, Shape, Site, Substitute, Terms,
     TraitProof, TypeEnvironment, TypeId, Types, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::opaque::OpaqueOverride;
 use crate::names::types::store::OpaqueId;
+use crate::source::output_index;
 
 impl Conformance {
     pub(super) fn check_opaque_method(
@@ -23,8 +25,8 @@ impl Conformance {
             .intern(&self.opened_regions);
         let parent_regions =
             checker.typed.traits.schemas[&implementation.application.definition].lifetimes;
-        let scope = universals + late_count(&self.expected_regions);
-        if scope != universals + late_count(&self.actual_regions) {
+        let scope = universals + late_count(&self.expected_regions)?;
+        if scope != universals + late_count(&self.actual_regions)? {
             return Err(checker.error(source, LIFETIME));
         }
         terms.reset();
@@ -419,11 +421,13 @@ pub(super) fn open_method_regions(regions: &[Region], universals: u32, opened: &
     }));
 }
 
-fn late_count(regions: &[Region]) -> u32 {
-    regions
-        .iter()
-        .filter(|&&region| region == Region::Erased)
-        .count() as u32
+fn late_count(regions: &[Region]) -> FactResult<u32> {
+    output_index(
+        regions
+            .iter()
+            .filter(|&&region| region == Region::Erased)
+            .count(),
+    )
 }
 
 fn opaque_pairs(

@@ -1,4 +1,5 @@
 use crate::literal::{Literal, number::IntType};
+use crate::names::types::FactResult;
 use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::{FieldName, ItemKind, Shape as Form};
 use crate::token_tree::{Delimiter, TreeId, TreeKind};
@@ -399,14 +400,14 @@ impl AggregateDeclarations {
             }
             self.complete(checker, def, ty, item.kind, terms, facts)?;
         }
-        Ok(self.finish(checker))
+        self.finish(checker)
     }
 
     pub(super) fn defer_fields(&mut self) {
         self.deferred_fields = Some(Vec::new());
     }
 
-    fn finish(self, checker: &mut Checker<'_>) -> Vec<(DefId, TypeId, u32)> {
+    fn finish(self, checker: &mut Checker<'_>) -> Result<Vec<(DefId, TypeId, u32)>> {
         if let Some(annotations) = self.deferred_fields {
             checker.pending_fields = Some(Box::new(FieldDeclarations::new(
                 annotations,
@@ -414,7 +415,7 @@ impl AggregateDeclarations {
                 &checker.typed.aggregates,
                 self.source_nominals,
             )));
-            return Vec::new();
+            return Ok(Vec::new());
         }
         if checker.inspect_semantics
             && checker.generics.has_parameter_defaults()
@@ -422,21 +423,22 @@ impl AggregateDeclarations {
         {
             // The semantic table records default proofs before synthesized
             // constructor signatures. Type-level queries take the path above.
-            return self.pending_constructors;
+            return Ok(self.pending_constructors);
         }
-        Self::finish_constructors(checker, self.pending_constructors);
-        Vec::new()
+        Self::finish_constructors(checker, self.pending_constructors)?;
+        Ok(Vec::new())
     }
 
     pub(super) fn finish_constructors(
         checker: &mut Checker<'_>,
         constructors: Vec<(DefId, TypeId, u32)>,
-    ) {
+    ) -> FactResult<()> {
         let mut work = ConstructorWork::default();
         for (def, result, variant) in constructors {
             Self::finish_constructor(checker, def, result, variant, &mut work);
         }
-        checker.finish_scoped_constant_types();
+        checker.finish_scoped_constant_types()?;
+        Ok(())
     }
 
     fn finish_constructor(

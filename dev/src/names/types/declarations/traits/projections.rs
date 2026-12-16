@@ -1168,7 +1168,7 @@ impl Annotation<'_, '_> {
         if self.local_projections.is_some() {
             let (_, goal) = self.checker.projection_goal(ty);
             if let Some(assumed) = self.assumed_projection(goal, depth) {
-                self.queue_result_contract(site, def, assumed);
+                self.queue_result_contract(site, def, assumed)?;
                 return self
                     .normalize_assumed_projection(site, ty, depth, true)
                     .map(|ty| Some(ty.into()));
@@ -1595,7 +1595,7 @@ impl Annotation<'_, '_> {
                         false,
                     )
                     .map_err(|failure| self.checker.error(site, failure.message()))?;
-                work.retain_result_source(pending_result, false);
+                work.retain_result_source(pending_result, false)?;
                 return Ok(pending_result);
             }
             if preceding
@@ -1630,12 +1630,11 @@ impl Annotation<'_, '_> {
         // Preserve the written projection before interning its selected type.
         // A closed alias can expose a proven result immediately. A missing
         // implementation is an error only when the alias is actually used.
-        let projection = self.checker.typed.types.intern(Shape::Projection(
-            declaration,
-            goal.subject,
-            goal.lifetimes,
-            goal.arguments,
-        ));
+        let projection = self
+            .checker
+            .typed
+            .types
+            .intern(goal.projection(declaration));
         let Some((_, result)) =
             self.checker
                 .select_closed_parent(site, goal, false, (Some(declaration), None))?
@@ -1752,7 +1751,7 @@ impl Annotation<'_, '_> {
                 }
             }
             if formal && let Some(assumed) = self.assumed_projection(application, nesting) {
-                self.queue_result_contract(site, declaration, assumed);
+                self.queue_result_contract(site, declaration, assumed)?;
                 return self
                     .normalize_assumed_projection(site, result.resolved_type()?, nesting, written)
                     .map(|ty| Some(ty.into()));
@@ -1760,9 +1759,9 @@ impl Annotation<'_, '_> {
             return Ok(Some(result));
         }
         if let Some(assumed) = self.assumed_projection(application, nesting) {
-            self.queue_result_contract(site, declaration, assumed);
+            self.queue_result_contract(site, declaration, assumed)?;
             let original =
-                self.retain_scoped_projection(site, declaration, application, nesting, written);
+                self.retain_scoped_projection(site, declaration, application, nesting, written)?;
             return self
                 .normalize_assumed_projection(site, original, nesting, written)
                 .map(|ty| Some(ty.into()));
@@ -1782,16 +1781,16 @@ impl Annotation<'_, '_> {
             && !facts.has_quantified_trait(application.definition)
             && !facts.has_equations()
         {
-            self.queue_result_contract(site, declaration, application);
+            self.queue_result_contract(site, declaration, application)?;
             let original =
-                self.retain_scoped_projection(site, declaration, application, nesting, written);
+                self.retain_scoped_projection(site, declaration, application, nesting, written)?;
             return self
                 .normalize_assumed_projection(site, original, nesting, written)
                 .map(|ty| Some(ty.into()));
         }
         if self.projection_alias.is_some() || self.projection_owner.is_some() {
             let original =
-                self.retain_scoped_projection(site, declaration, application, nesting, written);
+                self.retain_scoped_projection(site, declaration, application, nesting, written)?;
             if let ProjectionUse::Substituted {
                 provenance: Some(source),
                 ..
@@ -1988,7 +1987,7 @@ impl Annotation<'_, '_> {
             self.local_projections
                 .as_mut()
                 .ok_or(Missing("local projections"))?
-                .begin_family_scope(nesting + 1);
+                .begin_family_scope(nesting + 1)?;
             Some(parameters)
         } else {
             None
@@ -2088,7 +2087,7 @@ impl Annotation<'_, '_> {
             {
                 let count = work.request_count();
                 if count != requests {
-                    work.retain_result_source(result, true);
+                    work.retain_result_source(result, true)?;
                     requests = count;
                 }
             }
@@ -2115,7 +2114,7 @@ impl Annotation<'_, '_> {
                 .ok_or(Missing("local projections"))?
                 .end_family_scope(
                     (0..count).map(|index| self.terms.list_child(types, root, parameters, index)),
-                );
+                )?;
         }
         if let (Some(mut provenance), Some(work)) = (provenance, &mut self.local_projections) {
             provenance.clear();
@@ -2329,12 +2328,10 @@ impl Annotation<'_, '_> {
                 .where_contract(declaration)
                 .is_empty())
         .then(|| {
-            self.checker.typed.types.intern(Shape::Projection(
-                declaration,
-                goal.subject,
-                goal.lifetimes,
-                goal.arguments,
-            ))
+            self.checker
+                .typed
+                .types
+                .intern(goal.projection(declaration))
         });
         let original = self.checker.typed.types.intern(Shape::Projection(
             declaration,
@@ -2378,12 +2375,10 @@ impl Annotation<'_, '_> {
             let key = if self.local && changed_inputs {
                 // The original may mention a result supplied by this body.
                 // Cache only the closed application proved independently.
-                self.checker.typed.types.intern(Shape::Projection(
-                    declaration,
-                    goal.subject,
-                    goal.lifetimes,
-                    goal.arguments,
-                ))
+                self.checker
+                    .typed
+                    .types
+                    .intern(goal.projection(declaration))
             } else {
                 original
             };

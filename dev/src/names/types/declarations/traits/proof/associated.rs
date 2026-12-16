@@ -440,7 +440,7 @@ impl TraitProof {
         let conditions = self.checkpoint_conditions();
         let mode = self.witness_mode;
         if conditions.is_some() {
-            self.suspend_condition_capture();
+            self.suspend_condition_capture()?;
         }
         let result = self.select_constraint_result(
             checker,
@@ -451,7 +451,7 @@ impl TraitProof {
         );
         self.requirements.truncate(requirements);
         self.equalities.truncate(equalities);
-        self.finish_condition_candidate(conditions, false);
+        self.finish_condition_candidate(conditions, false)?;
         self.restore_witnesses(None);
         self.witness_mode = mode;
         result
@@ -996,12 +996,10 @@ impl TraitProof {
                 }
             } else {
                 applied_family.unwrap_or_else(|| {
-                    checker.typed.types.intern(Shape::Projection(
-                        request.member,
-                        application.subject,
-                        application.lifetimes,
-                        application.arguments,
-                    ))
+                    checker
+                        .typed
+                        .types
+                        .intern(application.projection(request.member))
                 })
             };
             match terms.relate(

@@ -5,6 +5,8 @@ use super::{
     Region, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeId,
     TypedCrate, Types, Visibility, generics, receivers, regions,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 impl TypedCrate {
     pub(in crate::names::types) fn note_result_equation(&mut self) {
@@ -158,7 +160,7 @@ impl Checker<'_> {
         &mut self,
         method: DefId,
         shape: Shape<TypeId>,
-    ) {
+    ) -> FactResult<()> {
         let Some(member) = self
             .typed
             .traits
@@ -166,21 +168,24 @@ impl Checker<'_> {
             .as_ref()
             .and_then(|results| results.method(method))
         else {
-            return;
+            return Ok(());
         };
         let Shape::Function {
             parameters, result, ..
         } = shape
         else {
-            return;
+            return Ok(());
         };
         let types = &self.typed.types;
         if !matches!(types.get(result), Shape::Projection(found, ..) if found == member) {
-            return;
+            return Ok(());
         }
         if types.lists.get(parameters).contains(&result) {
-            let methods = &mut self.typed.traits.results.as_mut().unwrap().methods;
-            methods.get_mut(&method).unwrap().direct_input = true;
+            let methods = &mut self.typed.traits.results_mut()?.methods;
+            methods
+                .get_mut(&method)
+                .ok_or(Missing("projected method"))?
+                .direct_input = true;
         }
         let (_, target) = self.projection_goal(result);
         let mut walk = NominalApplications::default();
@@ -210,9 +215,13 @@ impl Checker<'_> {
         }
         self.typed.types.rewind(checkpoint);
         if captures {
-            let methods = &mut self.typed.traits.results.as_mut().unwrap().methods;
-            methods.get_mut(&method).unwrap().callable_input = true;
+            let methods = &mut self.typed.traits.results_mut()?.methods;
+            methods
+                .get_mut(&method)
+                .ok_or(Missing("projected method"))?
+                .callable_input = true;
         }
+        Ok(())
     }
 }
 
@@ -361,7 +370,7 @@ impl AssociatedResults {
                     identity,
                     predicates,
                     checker.erased_binder_sites.as_deref(),
-                );
+                )?;
             }
         }
         Self::complete(checker, members)
@@ -588,7 +597,7 @@ impl AssociatedResults {
             let item = lower.checker.item(site).clone();
             lower.lower_signature_predicates(site, item.generics, item.where_clause)?;
             let predicates = std::mem::take(&mut lower.predicates);
-            lower.checker.publish_family_contract(def, predicates);
+            lower.checker.publish_family_contract(def, predicates)?;
         } else {
             lower.frames.push(binder);
         }
@@ -796,7 +805,7 @@ impl AssociatedResults {
         identity: Application,
         predicates: &[(Site, Predicate)],
         erased_binders: Option<&HashSet<Site>>,
-    ) {
+    ) -> FactResult<()> {
         const WIDE_CONTRACT: usize = 8;
         let mut wide_members = HashSet::default();
         let mut outlives = HashSet::default();
@@ -839,7 +848,7 @@ impl AssociatedResults {
                     continue;
                 }
                 if seen.insert(predicate) {
-                    slots.push(slot as u32);
+                    slots.push(output_index(slot)?);
                 }
             }
             if slots.len() != rows.len() {
@@ -850,6 +859,7 @@ impl AssociatedResults {
                     .insert(member, slots.as_slice().into());
             }
         }
+        Ok(())
     }
 
     pub(super) fn has_explicit_contracts(&self) -> bool {
@@ -1225,12 +1235,10 @@ impl ResultFormation {
             {
                 // Keep the impl's result application before checking the
                 // enclosing trait's contract against its selected definition.
-                checker.typed.types.intern(Shape::Projection(
-                    declaration,
-                    application.subject,
-                    application.lifetimes,
-                    application.arguments,
-                ));
+                checker
+                    .typed
+                    .types
+                    .intern(application.projection(declaration));
             }
             if !checker.typed.types.well_formed(ty) {
                 return Err(checker.error(site, "associated type definition must be well-formed"));

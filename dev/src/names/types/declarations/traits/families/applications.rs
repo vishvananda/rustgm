@@ -5,6 +5,7 @@ use super::{
     Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, Types, closed_type,
     nominal_requirement, open_family_slot, open_family_slot_after, projections, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::{DeferredFamily, Scratch};
 use projections::FamilyDemand;
 use regions::quantified::Id as QuantifierId;
@@ -169,7 +170,7 @@ impl Annotation<'_, '_> {
                     family.1,
                     self.frames[0].next,
                     close,
-                );
+                )?;
             }
             if declared_method
                 && matches!(
@@ -179,14 +180,14 @@ impl Annotation<'_, '_> {
                 && self.checker.borrowed_family_projection(projection)
             {
                 self.checker
-                    .retain_scoped_family_body_type(projection, self.frames[0].next);
+                    .retain_scoped_family_body_type(projection, self.frames[0].next)?;
             }
         }
         let result = if self.checker.closed_family_application(goal, family) {
             self.checker
                 .normalize_closed_family(site, projection, (def, goal))?
         } else if self.projection_owner.is_some() || self.projection_alias.is_some() {
-            self.retain_projection_application(site, projection, nesting, written);
+            self.retain_projection_application(site, projection, nesting, written)?;
             let owner = self.projection_parent.or(self.projection_owner);
             if let Some(owner) = owner
                 && self.checker.matches_family_owner(owner, goal, nesting)
@@ -253,20 +254,17 @@ pub(super) struct ClosedWork {
 }
 
 impl Checker<'_> {
-    fn retain_signature_family_arguments(&mut self, arguments: List, binders: u32, close: bool) {
-        if !self.has_regional_family_arguments(arguments) {
-            return;
+    fn retain_signature_family_arguments(
+        &mut self,
+        arguments: List,
+        binders: u32,
+        close: bool,
+    ) -> FactResult<()> {
+        if !self.has_regional_family_arguments(arguments)? {
+            return Ok(());
         }
         let typed = &mut self.typed;
-        let views = &mut typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap()
-            .signature_views;
+        let views = &mut typed.traits.families_mut()?.signature_views;
         let rebase = &mut views.get_or_insert_with(Box::default).rebase;
         let argument = |types: &Types, index| match types.arguments.get(arguments)[index] {
             Argument::Type(ty) => ty.concrete().filter(|&ty| types.has_regions(ty)),
@@ -291,6 +289,7 @@ impl Checker<'_> {
                 rebase.retain_static_callable_shape(&mut typed.types, ty, binders);
             }
         }
+        Ok(())
     }
 
     fn retain_family_signature_quantifiers(
@@ -305,8 +304,7 @@ impl Checker<'_> {
         };
         if self.typed.contracts.quantifiers.is_none()
             || !self
-                .family(member)
-                .ok_or(Missing("associated type family"))?
+                .require_family(member)?
                 .predicates
                 .iter()
                 .any(|&(_, predicate)| quantified_outlives(&self.typed, predicate))
@@ -318,11 +316,11 @@ impl Checker<'_> {
         self.with_family_application(
             site,
             projection,
-            |_, _, _| true,
+            |_, _, _| Ok(true),
             |env, member, _| {
-                let count = env.checker.family(member).unwrap().predicates.len();
+                let count = env.checker.require_family(member)?.predicates.len();
                 for index in 0..count {
-                    let predicate = env.checker.family(member).unwrap().predicates[index].1;
+                    let predicate = env.checker.require_family(member)?.predicates[index].1;
                     if let Predicate::ForAll(id) = predicate
                         && quantified_outlives(&env.checker.typed, predicate)
                         && env
@@ -337,12 +335,7 @@ impl Checker<'_> {
                         env.checker
                             .typed
                             .traits
-                            .results
-                            .as_mut()
-                            .unwrap()
-                            .families
-                            .as_mut()
-                            .unwrap()
+                            .families_mut()?
                             .signature_quantifiers
                             .get_or_insert_with(Box::default)
                             .insert((projection, id), applied);
@@ -433,8 +426,7 @@ impl Checker<'_> {
             .traits
             .results
             .as_ref()
-            .unwrap()
-            .impl_application(owner)
+            .and_then(|results| results.impl_application(owner))
         else {
             return false;
         };
@@ -464,7 +456,7 @@ impl Checker<'_> {
         let result = self.complete_selected_type(site, definition)?;
         let captures = self.family(definition).map_or(0, |family| family.captures);
         if let Some(binders) = signature_binders
-            && self.has_regional_family_arguments(arguments)
+            && self.has_regional_family_arguments(arguments)?
             && let Some(selected) = self.forwarded_signature_application(
                 owner,
                 (member, definition, result),
@@ -494,11 +486,16 @@ impl Checker<'_> {
     pub(in crate::names::types::declarations::traits) fn has_regional_family_arguments(
         &self,
         arguments: List,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let types = &self.typed.types;
-        types.arguments.get(arguments).iter().any(|&argument| {
-            matches!(argument, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
-        })
+        for &argument in types.arguments.get(arguments) {
+            if let Argument::Type(ty) = argument
+                && types.has_regions(ty.concrete().ok_or(Missing("concrete family argument"))?)
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn forwarded_signature_application(
@@ -558,11 +555,9 @@ impl Checker<'_> {
         let views = &mut crate_data
             .traits
             .results
-            .as_mut()
-            .unwrap()
+            .as_mut()?
             .families
-            .as_mut()
-            .unwrap()
+            .as_mut()?
             .signature_views;
         let rebase = &mut views.get_or_insert_with(Box::default).rebase;
         let types = &mut crate_data.types;
@@ -620,14 +615,14 @@ impl Checker<'_> {
             site,
             projection,
             |checker, member, arguments| {
-                !checker.family(member).unwrap().predicates.is_empty()
+                Ok(!checker.require_family(member)?.predicates.is_empty()
                     || arguments
                         .iter()
-                        .any(|argument| matches!(argument, Argument::Type(_)))
+                        .any(|argument| matches!(argument, Argument::Type(_))))
             },
             |env, member, family_arguments| {
-                for index in 0..env.checker.family(member).unwrap().predicates.len() {
-                    let predicate = env.checker.family(member).unwrap().predicates[index].1;
+                for index in 0..env.checker.require_family(member)?.predicates.len() {
+                    let predicate = env.checker.require_family(member)?.predicates[index].1;
                     let applied = if let Predicate::ForAll(id) = predicate
                         && let Some(applied) =
                             env.checker.signature_family_quantifier(projection, id)
@@ -644,7 +639,7 @@ impl Checker<'_> {
                 }
                 for (slot, argument) in env.checker.generics.range(member).zip(family_arguments) {
                     if let Argument::Type(ty) = *argument {
-                        let ty = ty.concrete().unwrap();
+                        let ty = ty.concrete().ok_or(Missing("concrete family argument"))?;
                         predicates.push(Predicate::WellFormed(ty));
                         if env.checker.generics.parameters[slot].sized
                             && !env.checker.typed.types.sized(ty)
@@ -672,35 +667,24 @@ impl Checker<'_> {
             site,
             projection,
             |checker, member, _| {
-                !checker
+                Ok(!checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .written_contract(member)
-                    .is_empty()
+                    .is_empty())
             },
             |env, member, _| {
                 let count = env
                     .checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .written_contract(member)
                     .len();
                 for index in 0..count {
-                    let predicate = env
-                        .checker
-                        .typed
-                        .traits
-                        .results
-                        .as_ref()
-                        .unwrap()
-                        .written_contract(member)[index]
-                        .1;
+                    let predicate =
+                        env.checker.typed.traits.results()?.written_contract(member)[index].1;
                     predicates.push((site, env.predicate(predicate)?));
                 }
                 Ok(())
@@ -712,7 +696,7 @@ impl Checker<'_> {
         &mut self,
         site: Site,
         projection: TypeId,
-        needs_environment: impl FnOnce(&Self, DefId, &[Argument]) -> bool,
+        needs_environment: impl FnOnce(&Self, DefId, &[Argument]) -> FactResult<bool>,
         apply: impl FnOnce(&mut TypeEnvironment<'_, '_, '_>, DefId, &[Argument]) -> Result<()>,
     ) -> Result<()> {
         let (member, goal) = self.projection_goal(projection);
@@ -723,7 +707,7 @@ impl Checker<'_> {
         let types = &self.typed.types;
         let (family_regions, family_arguments) = types.arguments.family_arguments(inputs);
         let family_arguments = types.arguments.get(family_arguments);
-        if !needs_environment(self, member, family_arguments) {
+        if !needs_environment(self, member, family_arguments)? {
             return Ok(());
         }
         let family_arguments = family_arguments.to_vec();
@@ -924,30 +908,23 @@ impl Checker<'_> {
         &mut self,
         ty: TypeId,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.typed;
-        let views = &mut typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap()
-            .signature_views;
+        let views = &mut typed.traits.families_mut()?.signature_views;
         let work = views.get_or_insert_with(Box::default);
         work.rebase.reset();
         work.rebase
             .rewrite(&mut typed.types, ty, 0, &|region, depth| {
                 open_family_slot(region, depth, binders)
             });
+        Ok(())
     }
 
     pub(in crate::names::types::declarations::traits) fn retain_forwarded_family_parent(
         &mut self,
         parent: TypeId,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         let types = &mut self.typed.types;
         let Shape::Reference(mutable, Region::Bound { depth: 0, index }, referent) =
             types.get(parent)
@@ -956,13 +933,20 @@ impl Checker<'_> {
         };
         // The written reference parent, lookup, and selected witness each
         // use their own view of the receiver before the result is formed.
+        let slot = NonZeroU32::MIN
+            .checked_add(index)
+            .ok_or(Missing("representable lifetime slot"))?;
         for region in [
-            Region::Pending(NonZeroU32::new(index + 1).unwrap()),
+            Region::Pending(slot),
             Region::Static,
-            Region::Pending(NonZeroU32::new(binders + index + 1).unwrap()),
+            Region::Pending(
+                slot.checked_add(binders)
+                    .ok_or(Missing("representable lifetime slot"))?,
+            ),
         ] {
             types.intern(Shape::Reference(mutable, region, referent));
         }
+        Ok(())
     }
 }
 
@@ -1072,19 +1056,8 @@ impl ClosedWork {
             &trait_arguments,
         );
         env.inherited = Some((member, &family_arguments));
-        for index in 0..env
-            .checker
-            .family(member)
-            .ok_or(Missing("associated type family"))?
-            .predicates
-            .len()
-        {
-            let predicate = env
-                .checker
-                .family(member)
-                .ok_or(Missing("associated type family"))?
-                .predicates[index]
-                .1;
+        for index in 0..env.checker.require_family(member)?.predicates.len() {
+            let predicate = env.checker.require_family(member)?.predicates[index].1;
             let predicate = env.predicate(predicate)?;
             Formation::require(
                 env.checker,

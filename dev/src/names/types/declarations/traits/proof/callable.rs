@@ -394,7 +394,7 @@ impl TraitProof {
         }
         self.equalities.truncate(first);
         self.restore_witnesses(witness);
-        self.finish_condition_candidate(mark, false);
+        self.finish_condition_candidate(mark, false)?;
         if revision == checker.type_publication_revision() {
             checker.typed.types.rewind(checkpoint);
         }

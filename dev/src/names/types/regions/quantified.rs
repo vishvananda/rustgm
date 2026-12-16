@@ -1,7 +1,5 @@
 use super::substitute::{Substituter, shift};
-use super::{
-    DefId, Graph, HashMap, NonZeroU32, Predicate, Region, Result, Site, TypedCrate, Types,
-};
+use super::{DefId, Graph, HashMap, Predicate, Region, Result, Site, TypedCrate, Types};
 use crate::names::types::declarations::generics::{Argument, substitute::Substitute};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -130,9 +128,7 @@ impl Clause {
         // The declaration's canonical and static views are local to the
         // written binder. The conformance proof opens its own rigid slots.
         lifetimes.clear();
-        lifetimes.extend(
-            (1..=self.regions).map(|index| Region::Pending(NonZeroU32::new(index).unwrap())),
-        );
+        lifetimes.extend(Region::first_pending(self.regions));
         self.open(types, scratch, lifetimes);
         self.static_instance(types, scratch, &[]);
     }

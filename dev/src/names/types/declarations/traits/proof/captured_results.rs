@@ -286,8 +286,8 @@ impl Checker<'_> {
         };
         let receiver = self.projection_goal(output).1.subject;
         let normalized = capture.normalize(self, source, binders)?;
-        self.record_quantified_signature_captures(owner, false);
-        self.record_captured_result_proof(owner, output);
+        self.record_quantified_signature_captures(owner, false)?;
+        self.record_captured_result_proof(owner, output)?;
         for (site, term) in facts {
             if term.concrete() == Some(receiver) {
                 self.typed.retain_normalized_node(*site, receiver, receiver);

@@ -94,7 +94,7 @@ impl TraitProof {
         })();
         let proven = matches!(result, Ok(Outcome::Proven(_)));
         terms.resolve_checkpoint(checkpoint, proven);
-        self.finish_condition_candidate(condition_mark, proven);
+        self.finish_condition_candidate(condition_mark, proven)?;
         if !proven {
             self.requirements.truncate(requirements);
             self.equalities.truncate(equalities);
@@ -102,7 +102,7 @@ impl TraitProof {
             self.witness_mode = witness.1;
         }
         if owns_scope {
-            self.end_subgoals(checker);
+            self.end_subgoals(checker)?;
         }
         result
     }

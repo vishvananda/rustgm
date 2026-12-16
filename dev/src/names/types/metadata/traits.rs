@@ -501,7 +501,8 @@ impl<'g> Checker<'g> {
         }
         self.record_trait_identity(def, subject, lifetimes);
         let parents = self.read_supertraits(def, subject, input)?;
-        self.record_supertraits(def, subject, parents);
+        self.record_supertraits(def, subject, parents)
+            .map_err(|missing| missing.0)?;
         let predicates = read_predicates_for(input, &mut self.typed, Some(def))?;
         self.typed.associated.predicates.insert(def, predicates);
         let first_method = self.typed.associated.members.len();

@@ -10,6 +10,7 @@ use super::{
     Site, Substitute, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, Types,
     closed_type, generics, projections, regions,
 };
+use crate::names::types::FactResult;
 use crate::syntax::items::GenericKind;
 use applications::ClosedWork;
 pub(super) use applications::ScopedFamilySubstitution;
@@ -228,7 +229,7 @@ impl Checker<'_> {
         &mut self,
         method: DefId,
         signature: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let types = &self.typed.types;
         if !types.contains_projection(signature)
             || self
@@ -241,7 +242,7 @@ impl Checker<'_> {
             || !self.typed.traits.method_traits.contains_key(&method)
             || self.static_family_signature(signature).is_some()
         {
-            return;
+            return Ok(());
         }
         let shape = types.get(signature);
         let Shape::Function {
@@ -254,7 +255,7 @@ impl Checker<'_> {
             unreachable!()
         };
         if binders == 0 {
-            return;
+            return Ok(());
         }
         let mut walk = NominalApplications::default();
         walk.start(types.lists.get(parameters).iter().copied().chain([result]));
@@ -308,8 +309,9 @@ impl Checker<'_> {
                 },
                 regions::substitute::SignatureOrder::Inputs,
             );
-            self.record_static_family_signature(signature, restricted);
+            self.record_static_family_signature(signature, restricted)?;
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn family(&self, def: DefId) -> Option<&Family> {
@@ -321,6 +323,10 @@ impl Checker<'_> {
             .as_ref()?
             .members
             .get(&def)
+    }
+
+    fn require_family(&self, def: DefId) -> FactResult<&Family> {
+        self.family(def).ok_or(Missing("associated type family"))
     }
 
     pub(super) fn retain_declared_family_premises(&mut self) -> Result<()> {
@@ -359,18 +365,13 @@ impl Checker<'_> {
         for (member, inputs, outputs) in members {
             if inputs {
                 written.clear();
-                written.extend_from_slice(
-                    &self
-                        .family(member)
-                        .ok_or(Missing("associated type family"))?
-                        .predicates,
-                );
+                written.extend_from_slice(&self.require_family(member)?.predicates);
                 assumptions.clear();
                 let source = self.graph.def(member).source_site()?;
                 assumptions.extend_member(self, member, source, &written, &mut trace)?;
             }
             if outputs {
-                self.retain_declared_family_result(member, &mut substitute);
+                self.retain_declared_family_result(member, &mut substitute)?;
             }
         }
         Ok(())
@@ -380,16 +381,11 @@ impl Checker<'_> {
         &mut self,
         member: DefId,
         substitute: &mut regions::substitute::Substituter,
-    ) {
-        let binders = self.family(member).unwrap().regions;
+    ) -> FactResult<()> {
+        let binders = self.require_family(member)?.regions;
         let typed = &mut self.typed;
-        let contract = typed
-            .traits
-            .results
-            .as_ref()
-            .unwrap()
-            .written_contract(member);
-        let projection = typed.definitions[member.index()].unwrap();
+        let contract = typed.traits.results()?.written_contract(member);
+        let projection = typed.definition_type(member)?;
         let open = |region, depth| open_family_slot(region, depth, binders);
         substitute.reset();
         // The declaration's result contract is checked in its own lifetime
@@ -407,10 +403,11 @@ impl Checker<'_> {
                 _ => {}
             }
         }
+        Ok(())
     }
 
     fn family_layout(&self, def: DefId) -> Result<(Binder, Binder)> {
-        let parent = self.family(def).ok_or(Missing("family"))?.parent;
+        let parent = self.require_family(def)?.parent;
         let site = self.graph.def(parent).source_site()?;
         let mut binder = self.nominal_binder(site, self.item(site).generics)?;
         if let Some(&count) = self.typed.contracts.arities.get(&parent) {
@@ -423,7 +420,7 @@ impl Checker<'_> {
 
     fn family_own_regions(&self, def: DefId) -> Result<u32> {
         if self.graph.def(def).site.is_none() {
-            let family = self.family(def).ok_or(Missing("family"))?;
+            let family = self.require_family(def)?;
             return Ok(family.regions - family.captures);
         }
         self.family_layout(def).map(|(_, own)| own.next)
@@ -473,17 +470,9 @@ impl Checker<'_> {
         &mut self,
         member: DefId,
         predicates: Vec<(Site, Predicate)>,
-    ) {
+    ) -> FactResult<()> {
         self.note_header_type_publication();
-        let families = self
-            .typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap();
+        let families = self.typed.traits.families_mut()?;
         families.static_requirements |= self.inspect_generics
             && predicates.iter().any(|&(_, predicate)| {
                 matches!(
@@ -491,7 +480,12 @@ impl Checker<'_> {
                     Predicate::Region(Region::Bound { depth: 0, .. }, Region::Static)
                 )
             });
-        families.members.get_mut(&member).unwrap().predicates = predicates;
+        families
+            .members
+            .get_mut(&member)
+            .ok_or(Missing("associated type family"))?
+            .predicates = predicates;
+        Ok(())
     }
 
     pub(in crate::names::types::declarations) fn lower_family_definition(
@@ -563,7 +557,7 @@ impl Checker<'_> {
         let mut terms = Terms::default();
         let mut facts = Vec::new();
         for def in pending {
-            let parent = self.family(def).ok_or(Missing("family"))?.parent;
+            let parent = self.require_family(def)?.parent;
             let (binder, _) = self.family_layout(def)?;
             let binder = self.family_binder(def, binder)?;
             let site = self.graph.def(def).source_site()?;
@@ -589,7 +583,7 @@ impl Annotation<'_, '_> {
         self.frames[0].mode = super::super::LifetimeMode::Predicate;
         self.lower_predicates(site, item.generics, item.where_clause)?;
         self.checker
-            .publish_family_contract(def, std::mem::take(&mut self.predicates));
+            .publish_family_contract(def, std::mem::take(&mut self.predicates))?;
         Ok(())
     }
 }
@@ -728,11 +722,7 @@ impl Formation {
             .family(declaration)
             .map_or(0, |family| family.predicates.len());
         for index in 0..count {
-            let (source, predicate) = env
-                .checker
-                .family(declaration)
-                .ok_or(Missing("family"))?
-                .predicates[index];
+            let (source, predicate) = env.checker.require_family(declaration)?.predicates[index];
             self.declared_inputs
                 .push((source, env.predicate(predicate)?));
         }

@@ -3,6 +3,7 @@ use super::{
     NonZeroU32, Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId, Types,
     WitnessMode, formation, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::store::TypeCheckpoint;
 
 #[derive(Default)]
@@ -320,11 +321,15 @@ impl TraitProof {
         true
     }
 
-    pub(super) fn end_subgoals(&mut self, checker: &Checker<'_>) {
-        let memo = self.closed_subgoals.as_mut().unwrap();
+    pub(super) fn end_subgoals(&mut self, checker: &Checker<'_>) -> FactResult<()> {
+        let memo = self
+            .closed_subgoals
+            .as_mut()
+            .ok_or(Missing("closed subgoal stack"))?;
         memo.scope = None;
         memo.reset_proofs(checker.type_publication_revision());
         memo.static_types.clear();
+        Ok(())
     }
 
     pub(super) fn retain_inherent_premise(
@@ -387,7 +392,7 @@ impl TraitProof {
             open,
         );
         if owns_scope {
-            self.end_subgoals(checker);
+            self.end_subgoals(checker)?;
         }
         result
     }

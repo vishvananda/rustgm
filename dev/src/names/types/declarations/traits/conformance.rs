@@ -426,14 +426,7 @@ impl Conformance {
             let shapes = [types.get(expected), types.get(actual)];
             let written = associated
                 .filter(|_| rigid != self.declared_arguments.len())
-                .map(|member| {
-                    types.intern(Shape::Projection(
-                        member,
-                        goal.subject,
-                        goal.lifetimes,
-                        goal.arguments,
-                    ))
-                });
+                .map(|member| types.intern(goal.projection(member)));
             retain_comparison_types_with_projection(
                 &mut self.substitutions,
                 &mut self.opened_regions,
@@ -522,7 +515,7 @@ impl Conformance {
                 };
                 checker
                     .typed
-                    .predicate_type_roots(premise, |ty| self.result_roots.push((ty, depth)));
+                    .predicate_type_roots(premise, |ty| self.result_roots.push((ty, depth)))?;
             }
         }
         self.declared_arguments
@@ -1087,7 +1080,7 @@ impl Conformance {
             .open_call(expected, opened, (false, false), scratch)?;
         if universals == 0 && binders != 0 {
             opened.clear();
-            opened.extend((1..=binders).map(|id| Region::Pending(NonZeroU32::new(id).unwrap())));
+            opened.extend(Region::first_pending(binders));
             environment
                 .type_substitution()
                 .open_call(expected, opened, (false, false), scratch)?;

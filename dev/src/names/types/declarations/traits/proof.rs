@@ -1977,7 +1977,7 @@ impl TraitProof {
         if !commit {
             self.body_condition_mode = None;
             if condition_mark.is_some() {
-                self.suspend_condition_capture();
+                self.suspend_condition_capture()?;
             }
         }
         let open_inferred_input = witness_base.is_some() && checker.for_lowir && checker.graph.has_source_sysroot()
@@ -2016,7 +2016,7 @@ impl TraitProof {
             (candidate, commit, &checkpoint),
         );
         if owns_subgoals {
-            self.end_subgoals(checker);
+            self.end_subgoals(checker)?;
         }
         self.body_condition_mode = body_condition_mode;
         let retain = commit && matches!(result, Ok(Outcome::Proven(_) | Outcome::Partial));
@@ -2047,7 +2047,7 @@ impl TraitProof {
                 work.clear();
             }
         }
-        self.finish_condition_candidate(condition_mark, retain_effects);
+        self.finish_condition_candidate(condition_mark, retain_effects)?;
         result
     }
 
@@ -2376,7 +2376,7 @@ impl TraitProof {
                 for _ in 0..universals {
                     lifetimes.push(self.witness_region(checker, source)?);
                 }
-                self.record_condition_allocation(first);
+                self.record_condition_allocation(first)?;
             } else {
                 mappings.resize(universals as usize, None);
             }
@@ -2434,7 +2434,7 @@ impl TraitProof {
                 None => Region::Static,
             });
         }
-        self.record_condition_allocation(first);
+        self.record_condition_allocation(first)?;
         if mapped_projections {
             // The ordinary header equations establish the impl's lifetime
             // arguments. Apply them to the written projections before

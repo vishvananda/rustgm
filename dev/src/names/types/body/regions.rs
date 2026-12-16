@@ -525,7 +525,7 @@ impl Body<'_, '_> {
                 signature,
                 environment,
                 &mut self.scratch.substitutions,
-            );
+            )?;
             let types = &self.checker.typed.types;
             let defer = self.direct_callee == Some(site)
                 && types.has_regions(signature)

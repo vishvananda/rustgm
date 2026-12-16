@@ -4,7 +4,9 @@ use super::{
     ProjectionHeader, ProjectionScope, Region, RegionOrigin, RegionUnit, Relation, Result,
     Selected, Shape, Site, Term, Terms, TypeId, Types, quantify_lifetimes, regions, replace_region,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::substitute::{Substituter, Substitution};
+use crate::source::output_index;
 
 mod input_rebasing;
 mod named;
@@ -182,7 +184,7 @@ impl LocalProjections {
                     template,
                     original,
                     &applied.lifetimes,
-                );
+                )?;
                 Ok(())
             }
             _ => Ok(()),
@@ -197,7 +199,7 @@ impl LocalProjections {
         template: TypeId,
         original: Option<TypeId>,
         applied: &[Region],
-    ) {
+    ) -> FactResult<()> {
         let types = &checker.typed.types;
         if !applied
             .iter()
@@ -206,7 +208,7 @@ impl LocalProjections {
             || types.has_parameters(template)
             || types.contains_projection(template)
         {
-            return;
+            return Ok(());
         }
         let work = self.quantified_aliases.get_or_insert_with(Box::default);
         if !work
@@ -219,9 +221,9 @@ impl LocalProjections {
                 if matches!(applied.get(index as usize), Some(Region::Pending(_))))
             })
         {
-            return;
+            return Ok(());
         }
-        let universals = applied.len() as u32;
+        let universals = output_index(applied.len())?;
         if let Some(original) = original {
             work.callable_positions
                 .push((original, universals, template));
@@ -229,6 +231,7 @@ impl LocalProjections {
         quantify_lifetimes(checker, source, unit, universals, &mut work.lifetimes);
         self.proof
             .rebase_projection_subject(&mut checker.typed.types, template, &work.lifetimes);
+        Ok(())
     }
 
     pub(in crate::names::types::declarations) fn finish_applied_callable_alias(
@@ -627,7 +630,7 @@ impl LocalProjections {
                 }
                 region
             },
-        );
+        )?;
         quantify_lifetimes(
             checker,
             source,
@@ -648,7 +651,7 @@ impl LocalProjections {
                 types,
                 implementation.application,
                 &|region, depth| env.region(region, depth),
-            );
+            )?;
             work.substitute.apply(types, alias.template, 0, &env);
         } else {
             self.proof.instantiate(
@@ -675,15 +678,21 @@ fn retain_input_shapes(
     types: &mut Types,
     application: Application,
     open: &impl Fn(Region, u32) -> Region,
-) {
+) -> FactResult<()> {
     // Only the input types are consumed. Keep the proof's scoped lifetime
     // slots in scratch instead of interning an unused application.
     substitute.rewrite(types, application.subject, 0, open);
     for index in 0..types.arguments.get(application.arguments).len() {
         if let Argument::Type(ty) = types.arguments.get(application.arguments)[index] {
-            substitute.rewrite(types, ty.concrete().unwrap(), 0, open);
+            substitute.rewrite(
+                types,
+                ty.concrete().ok_or(Missing("concrete trait argument"))?,
+                0,
+                open,
+            );
         }
     }
+    Ok(())
 }
 
 fn binder_position(region: Region) -> Option<(u32, u32)> {

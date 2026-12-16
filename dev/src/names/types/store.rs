@@ -105,6 +105,22 @@ pub(super) enum Region {
     Pending(NonZeroU32),
 }
 
+impl Region {
+    // Inference slots start at one. Both ranges exclude zero by construction.
+    pub(super) fn first_pending(count: u32) -> impl Iterator<Item = Self> {
+        (1..=count).filter_map(NonZeroU32::new).map(Self::Pending)
+    }
+
+    pub(super) fn pending_between(
+        first: NonZeroU32,
+        end: NonZeroU32,
+    ) -> impl Iterator<Item = Self> {
+        (first.get()..end.get())
+            .filter_map(NonZeroU32::new)
+            .map(Self::Pending)
+    }
+}
+
 impl std::fmt::Display for Region {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

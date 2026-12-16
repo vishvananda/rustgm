@@ -5,6 +5,7 @@ use super::{
     Missing, NonZeroU32, Predicate, PredicateTypeGraph, Region, Result, Shape, Site, Substitute,
     Terms, TraitProof, TypeId, TypedCrate, Types, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::{
     DispatchProof,
     quantified::{Clause, Id, rewrite},
@@ -13,6 +14,7 @@ use crate::names::types::regions::{
     },
     substitute::WitnessRebase,
 };
+use crate::source::output_index;
 
 #[derive(Default)]
 pub(super) struct ImplementationConditions {
@@ -409,22 +411,30 @@ impl TraitProof {
             .map(|work| work.mark())
     }
 
-    pub(super) fn suspend_condition_capture(&mut self) {
-        self.implementation_conditions.as_mut().unwrap().suspended = true;
+    pub(super) fn suspend_condition_capture(&mut self) -> FactResult<()> {
+        self.implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation condition state"))?
+            .suspended = true;
+        Ok(())
     }
 
     pub(super) fn finish_condition_candidate(
         &mut self,
         mark: Option<ConditionCheckpoint>,
         retain: bool,
-    ) {
+    ) -> FactResult<()> {
         if let Some(mark) = mark {
-            let work = self.implementation_conditions.as_mut().unwrap();
+            let work = self
+                .implementation_conditions
+                .as_mut()
+                .ok_or(Missing("implementation condition state"))?;
             work.suspended = false;
             if !retain {
                 work.restore(mark);
             }
         }
+        Ok(())
     }
 
     pub(super) fn mark_condition_order(&mut self) -> Option<u32> {
@@ -441,38 +451,58 @@ impl TraitProof {
         )
     }
 
-    pub(super) fn move_condition_inputs_after_comparison(&mut self, start: u32, inputs: u32) {
+    pub(super) fn move_condition_inputs_after_comparison(
+        &mut self,
+        start: u32,
+        inputs: u32,
+    ) -> FactResult<()> {
         let end = self.condition_position();
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation condition state"))?;
         work.flush(end);
         if start == inputs {
-            return;
+            return Ok(());
         }
-        let check = &mut work.checks[work.active_check.unwrap().get() as usize - 1];
+        let check = &mut work.checks[work
+            .active_check
+            .ok_or(Missing("active condition check"))?
+            .get() as usize
+            - 1];
         let last_input = (inputs - 1) as usize;
         let Some(first_comparison) = work.effects[last_input].next.take() else {
-            return;
+            return Ok(());
         };
         let first = NonZeroU32::new(start).map_or(&mut check.first, |id| {
             &mut work.effects[id.get() as usize - 1].next
         });
         let first_input = first.replace(first_comparison);
-        work.effects[check.last.unwrap().get() as usize - 1].next = first_input;
+        work.effects[check.last.ok_or(Missing("condition group tail"))?.get() as usize - 1].next =
+            first_input;
         check.last = NonZeroU32::new(inputs);
+        Ok(())
     }
 
-    pub(super) fn record_condition_allocation(&mut self, first: Option<NonZeroU32>) {
+    pub(super) fn record_condition_allocation(
+        &mut self,
+        first: Option<NonZeroU32>,
+    ) -> FactResult<()> {
         if let (Some(first), Some(end)) = (first, self.next_witness)
             && first < end
             && self.retains_implementation_condition()
         {
-            let work = self.implementation_conditions.as_mut().unwrap();
+            let work = self
+                .implementation_conditions
+                .as_mut()
+                .ok_or(Missing("implementation condition state"))?;
             work.allocations.push(Allocation {
                 scope: work.active_scope,
                 first: first.get(),
                 end: end.get(),
             });
         }
+        Ok(())
     }
 
     pub(super) fn check_grouped_condition(
@@ -614,7 +644,7 @@ impl TraitProof {
         if opening {
             let first = self.next_witness;
             self.enter_quantified_witnesses(checker, source, clause.regions)?;
-            self.record_condition_allocation(first);
+            self.record_condition_allocation(first)?;
         } else {
             self.quantified_witnesses
                 .as_mut()
@@ -750,8 +780,11 @@ impl TraitProof {
         typed: &mut TypedCrate,
         (body, source): (Site, Site),
         (start, end): (Position, Position),
-    ) {
-        let work = self.implementation_conditions.as_mut().unwrap();
+    ) -> FactResult<()> {
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation condition state"))?;
         work.finish_groups();
         for &clause in &work.specialized {
             typed.intern_quantified(clause);
@@ -769,8 +802,8 @@ impl TraitProof {
             .scoped_proofs
             .get_or_insert_with(Box::default);
         let groups = scoped.add_groups(&work.groups);
-        let allocations = scoped.allocations.len() as u32;
-        let effects = scoped.condition_effects.len() as u32;
+        let allocations = output_index(scoped.allocations.len())?;
+        let effects = output_index(scoped.condition_effects.len())?;
         scoped.allocations.extend_from_slice(&work.allocations);
         for mut effect in work.effects.drain(..) {
             for position in [&mut effect.start, &mut effect.end] {
@@ -783,18 +816,20 @@ impl TraitProof {
             proof,
             ConditionLayout {
                 groups,
-                allocations: allocations..scoped.allocations.len() as u32,
-                effects: effects..scoped.condition_effects.len() as u32,
+                allocations: allocations..output_index(scoped.allocations.len())?,
+                effects: effects..output_index(scoped.condition_effects.len())?,
             },
         );
+        Ok(())
     }
 
-    pub(super) fn nested_condition_binder(&mut self) {
+    pub(super) fn nested_condition_binder(&mut self) -> FactResult<()> {
         if self.retains_implementation_condition() {
             self.implementation_conditions
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("implementation condition state"))?
                 .untracked_binder = true;
         }
+        Ok(())
     }
 }

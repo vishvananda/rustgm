@@ -8,6 +8,8 @@ use super::{
     TypeEnvironment, TypeId, regions,
 };
 use crate::names::Kind;
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::cell::RefCell;
 
 pub(super) struct DeclarationProjection {
@@ -351,16 +353,22 @@ impl Annotation<'_, '_> {
         Ok(roots[0])
     }
 
-    pub(super) fn queue_result_contract(&mut self, site: Site, member: DefId, goal: Application) {
+    pub(super) fn queue_result_contract(
+        &mut self,
+        site: Site,
+        member: DefId,
+        goal: Application,
+    ) -> FactResult<()> {
         let Some(work) = &mut self.local_projections else {
-            return;
+            return Ok(());
         };
-        let results = self.checker.typed.traits.results.as_ref().unwrap();
+        let results = self.checker.typed.traits.results()?;
         if !results.written_contract(member).is_empty()
             || !results.where_contract(member).is_empty()
         {
             work.assumed_contracts.push((site, member, goal));
         }
+        Ok(())
     }
 
     pub(super) fn assumed_projection(
@@ -385,16 +393,11 @@ impl Annotation<'_, '_> {
         goal: Application,
         nesting: u32,
         written: bool,
-    ) -> TypeId {
+    ) -> FactResult<TypeId> {
         let typed = &mut self.checker.typed;
-        let ty = typed.types.intern(Shape::Projection(
-            member,
-            goal.subject,
-            goal.lifetimes,
-            goal.arguments,
-        ));
-        self.retain_projection_application(source, ty, nesting, written);
-        ty
+        let ty = typed.types.intern(goal.projection(member));
+        self.retain_projection_application(source, ty, nesting, written)?;
+        Ok(ty)
     }
 
     pub(in crate::names::types::declarations::traits) fn retain_projection_application(
@@ -403,7 +406,7 @@ impl Annotation<'_, '_> {
         ty: TypeId,
         nesting: u32,
         written: bool,
-    ) {
+    ) -> FactResult<()> {
         let (member, goal) = self.checker.projection_goal(ty);
         let family = self.checker.family(member).is_some();
         let requirement = if family
@@ -412,7 +415,11 @@ impl Annotation<'_, '_> {
             && matches!(self.projection_requirement, ProjectionRequirement::Written)
             && let Some(frame) = self.callable_frame
         {
-            ProjectionRequirement::Callable(self.frames.len() as u32 + 1 - frame.get())
+            ProjectionRequirement::Callable(
+                output_index(self.frames.len())?
+                    .checked_sub(frame.get() - 1)
+                    .ok_or(Missing("projection frame"))?,
+            )
         } else {
             self.projection_requirement
         };
@@ -429,7 +436,7 @@ impl Annotation<'_, '_> {
             && (!self.generic_default || self.checker.closed_trait(goal))
         {
             let typed = &mut self.checker.typed;
-            let projections = &mut typed.traits.results.as_mut().unwrap().projections;
+            let projections = &mut typed.traits.results_mut()?.projections;
             projections.declarations.push(DeclarationProjection {
                 owner,
                 source,
@@ -441,6 +448,7 @@ impl Annotation<'_, '_> {
         if written && self.checker.inspect_traits {
             self.checker.typed.retain_normalized_node(source, ty, ty);
         }
+        Ok(())
     }
 }
 
@@ -449,18 +457,17 @@ impl Checker<'_> {
         &mut self,
         written: TypeId,
         restricted: TypeId,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default)
             .static_families
             .get_or_insert_with(Box::default)
             .insert(written, restricted);
+        Ok(())
     }
 
     pub(in crate::names::types::declarations::traits) fn static_family_signature(
@@ -484,27 +491,28 @@ impl Checker<'_> {
         &mut self,
         normalized: Shape<TypeId>,
         original: Option<Shape<TypeId>>,
-    ) {
+    ) -> FactResult<()> {
         let Some(Shape::Function {
             binders,
             result: written,
             ..
         }) = original
         else {
-            return;
+            return Ok(());
         };
         let Shape::Function { result, .. } = normalized else {
-            return;
+            return Ok(());
         };
         if binders == 0 || !self.borrowed_family_projection(written) {
-            return;
+            return Ok(());
         }
         if let Some(parent) = self.reference_forwarded_family(written, result) {
-            self.retain_forwarded_family_parent(parent, binders);
+            self.retain_forwarded_family_parent(parent, binders)?;
         }
         // Retain the body's initial output view before forming either of
         // the public callable shapes. The view uses the body's slot numbers.
-        self.retain_scoped_family_body_type(result, binders);
+        self.retain_scoped_family_body_type(result, binders)?;
+        Ok(())
     }
 
     pub(in crate::names::types) fn borrowed_family_projection(&self, ty: TypeId) -> bool {
@@ -569,12 +577,10 @@ impl Checker<'_> {
         &mut self,
         owner: DefId,
         empty_capture: bool,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default)
@@ -582,6 +588,7 @@ impl Checker<'_> {
             .entry(owner)
             .and_modify(|empty| *empty |= empty_capture)
             .or_insert(empty_capture);
+        Ok(())
     }
 
     pub(in crate::names::types) fn quantified_signature_captures(
@@ -613,18 +620,17 @@ impl Checker<'_> {
         &mut self,
         owner: DefId,
         projection: TypeId,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default)
             .captured_result_proofs
             .get_or_insert_with(Box::default)
             .insert(owner, projection);
+        Ok(())
     }
 
     pub(in crate::names::types) fn captured_result_proof(&self, owner: DefId) -> Option<TypeId> {
@@ -716,7 +722,7 @@ impl Checker<'_> {
         owner: DefId,
         binders: u32,
         mut equations: Vec<(TypeId, TypeId)>,
-    ) {
+    ) -> FactResult<()> {
         equations.retain(|&(projection, result)| {
             let (_, goal) = self.projection_goal(projection);
             projection != result
@@ -732,7 +738,7 @@ impl Checker<'_> {
                     })
         });
         if equations.is_empty() {
-            return;
+            return Ok(());
         }
         let mut regions = regions::Proof::default();
         regions.start_default_scope(binders);
@@ -751,24 +757,14 @@ impl Checker<'_> {
             let (parent_member, parent) = self.projection_goal(goal.subject);
             let types = &mut self.typed.types;
             let parent_opened = parent.substitute_regions(types, &mut substitute, &opened);
-            let subject = types.intern(Shape::Projection(
-                parent_member,
-                parent_opened.subject,
-                parent_opened.lifetimes,
-                parent_opened.arguments,
-            ));
+            let subject = types.intern(parent_opened.projection(parent_member));
             // The universal premise also supplies the parent with static inputs.
             let static_parent =
                 static_scope.application(types, parent, &|region, nesting| match region {
                     Region::Bound { depth, .. } if depth == nesting => Region::Static,
                     _ => region,
                 });
-            types.intern(Shape::Projection(
-                parent_member,
-                static_parent.subject,
-                static_parent.lifetimes,
-                static_parent.arguments,
-            ));
+            types.intern(static_parent.projection(parent_member));
             types.intern(Shape::Projection(
                 member,
                 subject,
@@ -780,9 +776,7 @@ impl Checker<'_> {
         let folded = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default);
@@ -790,6 +784,7 @@ impl Checker<'_> {
             .bound_equations
             .get_or_insert_with(Box::default)
             .insert(owner, equations.into_boxed_slice());
+        Ok(())
     }
 
     pub(in crate::names::types) fn bound_signature_equations(
@@ -817,7 +812,7 @@ impl Checker<'_> {
         owner: DefId,
         binders: u32,
         mut equations: Vec<(TypeId, TypeId)>,
-    ) {
+    ) -> FactResult<()> {
         let types = &self.typed.types;
         let mut walk = regions::types::Walk::default();
         equations.retain(|&(projection, result)| {
@@ -832,7 +827,7 @@ impl Checker<'_> {
                             .any(|region| matches!(region, Region::Bound { depth: 0, .. })))
         });
         if equations.is_empty() {
-            return;
+            return Ok(());
         }
         // The written premise and its terminal comparison open independently
         // in the declaration before the signature drops the projection.
@@ -860,7 +855,8 @@ impl Checker<'_> {
                 scope.apply(&mut self.typed.types, result, 0, &env);
             }
         }
-        self.record_caller_signature_equations(owner, equations, false);
+        self.record_caller_signature_equations(owner, equations, false)?;
+        Ok(())
     }
 
     pub(super) fn record_caller_signature_equations(
@@ -868,13 +864,11 @@ impl Checker<'_> {
         owner: DefId,
         mut pairs: Vec<(TypeId, TypeId)>,
         captured_subjects: bool,
-    ) {
+    ) -> FactResult<()> {
         let folded = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default);
@@ -889,6 +883,7 @@ impl Checker<'_> {
         record.pairs = pairs.into_boxed_slice();
         record.captured_subjects |= captured_subjects;
         record.nested_subjects |= !captured_subjects;
+        Ok(())
     }
 
     fn caller_equations(&self, owner: DefId) -> Option<&CallerEquations> {
@@ -947,23 +942,13 @@ impl Checker<'_> {
                 ..parent
             };
             let parent = parent.substitute_regions(&mut typed.types, substitute, env);
-            let subject = typed.types.intern(Shape::Projection(
-                parent_member,
-                parent.subject,
-                parent.lifetimes,
-                parent.arguments,
-            ));
+            let subject = typed.types.intern(parent.projection(parent_member));
             let goal = Application {
                 definition: goal.definition,
                 subject,
                 ..parent
             };
-            typed.types.intern(Shape::Projection(
-                member,
-                goal.subject,
-                goal.lifetimes,
-                goal.arguments,
-            ));
+            typed.types.intern(goal.projection(member));
             substitute.apply(&mut typed.types, result, 0, env);
             self.retain_formal_result_scope(member, goal);
         }
@@ -1012,29 +997,29 @@ impl Checker<'_> {
         member: DefId,
         application: Application,
         substitute: &mut regions::substitute::Substituter,
-    ) {
+    ) -> FactResult<()> {
         let crate_data = &mut self.typed;
-        let results = crate_data.traits.results.as_ref().unwrap();
+        let results = crate_data.traits.results()?;
         // The checked implementation template supplies the reference shape
         // for inspection. The caller's projection keeps its symbolic Self.
         let &[index] = results.projection_impls(application.definition) else {
-            return;
+            return Ok(());
         };
         let implementation = crate_data.traits.implementations[index as usize];
         let Some(result) = results
             .find_definition(implementation.owner, member)
             .and_then(|result| crate_data.definitions[result.index()])
         else {
-            return;
+            return Ok(());
         };
         let types = &mut crate_data.types;
         let Shape::Reference(_, Region::Bound { depth: 0, index }, _) = types.get(result) else {
-            return;
+            return Ok(());
         };
         let slot = Region::Bound { depth: 0, index };
         let parameters = types.region_lists.get(implementation.application.lifetimes);
         let Some(position) = parameters.iter().position(|&region| region == slot) else {
-            return;
+            return Ok(());
         };
         let region = types.region_lists.get(application.lifetimes)[position];
         substitute.reset();
@@ -1045,6 +1030,7 @@ impl Checker<'_> {
                 found
             }
         });
+        Ok(())
     }
 
     pub(in crate::names::types) fn retain_formal_result_scope(
@@ -1065,39 +1051,30 @@ impl Checker<'_> {
         &mut self,
         member: DefId,
         application: Application,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.typed;
-        let results = typed.traits.results.as_ref().unwrap();
+        let results = typed.traits.results()?;
         if results.header_outlives(member).is_empty() {
-            return;
+            return Ok(());
         }
-        typed.types.intern(Shape::Projection(
-            member,
-            application.subject,
-            application.lifetimes,
-            application.arguments,
-        ));
-        self.retain_unique_projection_header(member, application.definition);
+        typed.types.intern(application.projection(member));
+        self.retain_unique_projection_header(member, application.definition)
     }
 
     pub(in crate::names::types) fn retain_unique_projection_header(
         &mut self,
         member: DefId,
         definition: DefId,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.typed;
-        let results = typed.traits.results.as_ref().unwrap();
+        let results = typed.traits.results()?;
         // A single registered header supplies the checked template for the
         // contract, independently of the body's symbolic Self.
         if let &[index] = results.projection_impls(definition) {
             let goal = typed.traits.implementations[index as usize].application;
-            typed.types.intern(Shape::Projection(
-                member,
-                goal.subject,
-                goal.lifetimes,
-                goal.arguments,
-            ));
+            typed.types.intern(goal.projection(member));
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn retain_nested_signature_result(
@@ -1107,17 +1084,19 @@ impl Checker<'_> {
         substitute: &mut regions::substitute::Substituter,
         written: impl Fn(&Self, Application) -> bool,
         parents: &mut Vec<(DefId, Application, bool)>,
-    ) -> Option<Application> {
+    ) -> FactResult<Option<Application>> {
         parents.clear();
         parents.push((member, goal, false));
         let mut parent = goal;
         while !written(self, parent) {
-            let dependency = self.forwarded_result_parent(parent)?;
+            let Some(dependency) = self.forwarded_result_parent(parent) else {
+                return Ok(None);
+            };
             parents.push(dependency);
             parent = dependency.1;
         }
         if parents.len() == 1 {
-            return None;
+            return Ok(None);
         }
         let typed = &mut self.typed;
         let mut header_subject = None;
@@ -1137,30 +1116,22 @@ impl Checker<'_> {
                     scope.arguments,
                 ));
             }
-            let projection = typed.types.intern(Shape::Projection(
-                member,
-                scope.subject,
-                scope.lifetimes,
-                scope.arguments,
-            ));
+            let projection = typed.types.intern(scope.projection(member));
             header_subject = from_header.then_some(projection);
         }
         let applied = goal.substitute_regions(&mut typed.types, substitute, env);
-        typed.types.intern(Shape::Projection(
-            member,
-            applied.subject,
-            applied.lifetimes,
-            applied.arguments,
-        ));
-        let results = typed.traits.results.as_ref()?;
+        typed.types.intern(applied.projection(member));
+        let Some(results) = typed.traits.results.as_ref() else {
+            return Ok(None);
+        };
         if !results.header_outlives(member).is_empty()
             && parents.iter().any(|&(_, _, header)| header)
         {
             for &(member, parent, _) in parents.iter().rev() {
-                self.retain_unique_projection_header(member, parent.definition);
+                self.retain_unique_projection_header(member, parent.definition)?;
             }
         }
-        Some(applied)
+        Ok(Some(applied))
     }
 
     fn retain_nested_alias_parents(
@@ -1308,7 +1279,7 @@ impl Checker<'_> {
         let Some((selected, implementation)) = chosen? else {
             return Ok(signature);
         };
-        self.record_conditional_result(owner, result, implementation);
+        self.record_conditional_result(owner, result, implementation)?;
         let crate::syntax::items::ItemKind::Function {
             result: Some(output),
             ..
@@ -1339,7 +1310,7 @@ impl Checker<'_> {
         owner: DefId,
         equations: Vec<(TypeId, EquationOrigin)>,
         recursive: Vec<TypeId>,
-    ) {
+    ) -> FactResult<()> {
         let types = &self.typed.types;
         let mut retained = HashSet::default();
         let mut roots = [Vec::new(), Vec::new()];
@@ -1391,9 +1362,7 @@ impl Checker<'_> {
         if !inputs.is_empty() {
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .folded_signatures
                 .get_or_insert_with(Box::default)
@@ -1401,6 +1370,7 @@ impl Checker<'_> {
                 .get_or_insert_with(Box::default)
                 .insert(owner, inputs);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn folded_inputs(
@@ -1454,12 +1424,9 @@ impl Checker<'_> {
                 Some(FoldedInput::Normalize | FoldedInput::RetainAndNormalize)
             ) && self.closed_trait(application);
             let original = (!normalize || policy != Some(FoldedInput::Normalize)).then(|| {
-                self.typed.types.intern(Shape::Projection(
-                    request.member,
-                    application.subject,
-                    application.lifetimes,
-                    application.arguments,
-                ))
+                self.typed
+                    .types
+                    .intern(application.projection(request.member))
             });
             let ty = if policy == Some(FoldedInput::RecursiveEquation) {
                 self.retain_applied_recursive_equation(
@@ -1584,12 +1551,10 @@ impl Checker<'_> {
         source: Site,
         projection: TypeId,
         nesting: u32,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .declarations
             .push(DeclarationProjection {
@@ -1599,13 +1564,14 @@ impl Checker<'_> {
                 nesting,
                 requirement: ProjectionRequirement::Bound(source.node),
             });
+        Ok(())
     }
 
     pub(in crate::names::types) fn record_projected_signature(
         &mut self,
         owner: DefId,
         signature: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let late_inputs = (self.inspect_traits || self.for_lowir && self.has_associated_families())
             && self.projection_uses_late_input(owner, signature);
         if let Some(results) = &mut self.typed.traits.results {
@@ -1615,17 +1581,18 @@ impl Checker<'_> {
                 .insert(owner, late_inputs);
         }
         if self.inspect_traits {
-            self.record_result_parent_inputs(owner, signature);
+            self.record_result_parent_inputs(owner, signature)?;
         }
+        Ok(())
     }
 
-    fn record_result_parent_inputs(&mut self, owner: DefId, signature: TypeId) {
+    fn record_result_parent_inputs(&mut self, owner: DefId, signature: TypeId) -> FactResult<()> {
         let types = &self.typed.types;
         let Shape::Function { result, .. } = types.get(signature) else {
             unreachable!()
         };
         if !types.has_regions(result) || !types.contains_projection(result) {
-            return;
+            return Ok(());
         }
         let mut dependencies = Vec::new();
         let mut walk = NominalApplications::default();
@@ -1639,7 +1606,7 @@ impl Checker<'_> {
             }
         }
         if dependencies.is_empty() {
-            return;
+            return Ok(());
         }
         // Interned prerequisites precede their users. Only a chain grounded
         // in a caller premise can expose its associated contract as evidence.
@@ -1666,15 +1633,14 @@ impl Checker<'_> {
             parents.retain(|&parent| seen.insert(parent));
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .folded_signatures
                 .get_or_insert_with(Box::default)
                 .result_parents
                 .insert(owner, parents.into_boxed_slice());
         }
+        Ok(())
     }
 
     pub(super) fn forwarded_result_parent(
@@ -1853,17 +1819,16 @@ impl Checker<'_> {
         &mut self,
         owner: DefId,
         written: TypeId,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default)
             .written
             .insert(owner, written);
+        Ok(())
     }
 
     pub(in crate::names::types) fn folded_signature(&self, owner: DefId) -> Option<TypeId> {
@@ -1879,12 +1844,15 @@ impl Checker<'_> {
             .copied()
     }
 
-    fn record_conditional_result(&mut self, owner: DefId, written: TypeId, implementation: DefId) {
+    fn record_conditional_result(
+        &mut self,
+        owner: DefId,
+        written: TypeId,
+        implementation: DefId,
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default)
@@ -1897,6 +1865,7 @@ impl Checker<'_> {
                     implementation,
                 },
             );
+        Ok(())
     }
 
     pub(in crate::names::types) fn has_conditional_result(&self, owner: DefId) -> bool {
@@ -1922,9 +1891,9 @@ impl Checker<'_> {
         &mut self,
         owner: DefId,
         projections: Vec<TypeId>,
-    ) {
+    ) -> FactResult<()> {
         if projections.is_empty() {
-            return;
+            return Ok(());
         }
         let mut receivers: Vec<_> = projections
             .into_iter()
@@ -1937,9 +1906,7 @@ impl Checker<'_> {
         let folded = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .folded_signatures
             .get_or_insert_with(Box::default);
@@ -1957,6 +1924,7 @@ impl Checker<'_> {
         folded
             .result_parents
             .insert(owner, receivers.into_boxed_slice());
+        Ok(())
     }
 
     fn conditional_result(&self, owner: DefId) -> Option<&ConditionalResult> {
@@ -1978,7 +1946,7 @@ impl Checker<'_> {
         signature: TypeId,
         env: &regions::substitute::Substitution<'_>,
         substitute: &mut regions::substitute::Substituter,
-    ) {
+    ) -> FactResult<()> {
         self.retain_bound_equation_scopes(owner, env, substitute);
         let count = self
             .caller_equations(owner)
@@ -2013,12 +1981,7 @@ impl Checker<'_> {
             substitute.reset();
             for &(member, goal) in parents {
                 let opened = goal.substitute_regions(&mut typed.types, substitute, env);
-                typed.types.intern(Shape::Projection(
-                    member,
-                    opened.subject,
-                    opened.lifetimes,
-                    opened.arguments,
-                ));
+                typed.types.intern(opened.projection(member));
             }
         }
         self.retain_conditional_receiver_scope(owner, signature, substitute);
@@ -2029,21 +1992,21 @@ impl Checker<'_> {
                 unreachable!();
             };
             let Shape::Projection(member, ..) = self.typed.types.get(result) else {
-                return;
+                return Ok(());
             };
-            let results = self.typed.traits.results.as_ref().unwrap();
+            let results = self.typed.traits.results()?;
             if !results
                 .written_contract(member)
                 .iter()
                 .any(|&(_, predicate)| matches!(predicate, Predicate::Type(_, _)))
             {
-                return;
+                return Ok(());
             }
             (result, None)
         };
         let (member, written) = self.projection_goal(written);
         if !written.has_regions(&self.typed.types) {
-            return;
+            return Ok(());
         }
         // The formal result contract keeps this callable's lifetime inputs
         // even when its selected result erases them.
@@ -2057,18 +2020,16 @@ impl Checker<'_> {
         let goal = goal.substitute_regions(&mut typed.types, substitute, env);
         self.retain_formal_result_scope(member, goal);
         let typed = &mut self.typed;
-        let results = typed.traits.results.as_ref().unwrap();
+        let results = typed.traits.results()?;
         if let Some(implementation) = implementation
             && !results.header_outlives(member).is_empty()
         {
-            let implementation = results.impl_application(implementation).unwrap();
-            typed.types.intern(Shape::Projection(
-                member,
-                implementation.subject,
-                implementation.lifetimes,
-                implementation.arguments,
-            ));
+            let implementation = results
+                .impl_application(implementation)
+                .ok_or(Missing("associated type implementation"))?;
+            typed.types.intern(implementation.projection(member));
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn inherited_callable_result(
@@ -2319,7 +2280,13 @@ impl Checker<'_> {
                 .get(&owner)
                 .copied()
                 .flatten()
-                .map(|def| self.graph.def(def).site.unwrap());
+                .map(|def| {
+                    self.graph
+                        .def(def)
+                        .site
+                        .ok_or(Missing("projection method site"))
+                })
+                .transpose()?;
             let forwarded = if self.inspect_traits {
                 work.open_forwarded_family_definition(self, owner, group)
             } else {

@@ -80,25 +80,26 @@ impl TraitProof {
                     &mut checker.typed.types,
                     nominal,
                     base,
-                );
+                )?;
             }
             let rebase = |region| match region {
-                Region::Pending(slot) if start <= slot && slot < end => {
-                    Region::Pending(base.checked_add(slot.get() - start.get()).unwrap())
-                }
-                other => other,
+                Region::Pending(slot) if start <= slot && slot < end => base
+                    .checked_add(slot.get() - start.get())
+                    .map(Region::Pending)
+                    .ok_or(Missing("rebased constant lifetime")),
+                other => Ok(other),
             };
             let first = self.equalities.len();
             self.equalities.extend_from_within(..equations);
             for (left, right) in &mut self.equalities[first..] {
-                (*left, *right) = (rebase(*left), rebase(*right));
+                (*left, *right) = (rebase(*left)?, rebase(*right)?);
             }
         }
         if quantified {
             self.equalities.drain(..equations);
         }
         if let Some(nominal) = nominal {
-            checker.queue_scoped_constant_nominal(nominal, unit.next);
+            checker.queue_scoped_constant_nominal(nominal, unit.next)?;
         }
         Ok(())
     }
@@ -253,9 +254,10 @@ impl TraitProof {
         let direct = formals.len() == trait_regions.len()
             && formals.len() == implementation.universals as usize
             && regions::substitute::is_identity(formals)
-            && trait_regions.iter().enumerate().all(|(index, &r)| {
-                matches!(r, Region::Pending(id) if first.checked_add(index as u32) == Some(id))
-            });
+            && trait_regions
+                .iter()
+                .copied()
+                .eq(Region::pending_between(first, next).take(trait_regions.len()));
         let captured = if direct {
             None
         } else {
@@ -276,7 +278,7 @@ impl TraitProof {
         if let Some(lifetimes) = captured {
             self.rebase_projection_subject(types, receiver, &lifetimes);
         } else {
-            super::constants::open_constant_nominal_receiver(types, receiver, first);
+            super::constants::open_constant_nominal_receiver(types, receiver, first)?;
         }
         self.constant_receiver = Some(ConstantReceiverScope::ClosedNominal(receiver));
         Ok(true)
@@ -399,7 +401,7 @@ impl TraitProof {
                 .map(|&formal| replace_region(formal, lifetimes))
                 .collect();
             let regions = types.region_lists.intern(&opened);
-            checker.queue_scoped_constant_projection(output, formal, regions);
+            checker.queue_scoped_constant_projection(output, formal, regions)?;
         }
         let template = checker.complete_selected_type(site, definition)?;
         let scratch = self.projection_regions.get_or_insert_with(Box::default);

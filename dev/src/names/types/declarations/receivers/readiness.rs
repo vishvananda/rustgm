@@ -736,7 +736,7 @@ impl Checker<'_> {
             (demands, owner.kind, lowered.as_ref())
             && demands != self.scoped_constant_receiver_demands()
         {
-            self.retain_scoped_constant_target(definition, header.target);
+            self.retain_scoped_constant_target(definition, header.target)?;
         }
         let readiness = self
             .header_readiness
@@ -848,7 +848,7 @@ impl Checker<'_> {
                 identity,
                 &predicates,
                 self.erased_binder_sites.as_deref(),
-            );
+            )?;
         }
         if !predicates.is_empty() {
             self.typed
@@ -891,7 +891,7 @@ impl Checker<'_> {
             }
             super::super::traits::constants::AssociatedConstants::complete_inherent(
                 self, def, &members,
-            );
+            )?;
         }
         Ok(())
     }

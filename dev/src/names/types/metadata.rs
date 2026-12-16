@@ -808,7 +808,8 @@ impl<'g> Checker<'g> {
         }
         for (def, signature) in projected {
             self.typed.traits.results.get_or_insert_with(Box::default);
-            self.record_projected_signature(def, signature);
+            self.record_projected_signature(def, signature)
+                .map_err(|missing| missing.0)?;
         }
         self.finish_generated_contracts(source, work)?;
         Ok(())

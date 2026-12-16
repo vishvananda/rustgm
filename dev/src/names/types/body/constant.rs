@@ -14,6 +14,7 @@ use super::{
     RegionFact, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, Types, Value,
     constants, resumable,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::substitute::Substitution;
 use std::ops::Range;
 
@@ -287,7 +288,7 @@ impl Body<'_, '_> {
             .is_some_and(|def| self.checker.typed.traits.constant_owner(def).is_some())
     }
 
-    pub(super) fn publish_pattern_selections(&mut self) {
+    pub(super) fn publish_pattern_selections(&mut self) -> FactResult<()> {
         if let Some(sites) = &mut self.scratch.pattern_selections
             && !sites.is_empty()
         {
@@ -302,8 +303,9 @@ impl Body<'_, '_> {
                     self.scratch.trait_work.universal_count,
                     std::mem::take(&mut self.scratch.trait_work.assumptions),
                     sites.drain(..),
-                );
+                )?;
         }
+        Ok(())
     }
 
     pub(super) fn pattern_constant(
@@ -1011,7 +1013,7 @@ impl Body<'_, '_> {
             }
             if let Some(referent) = opened.referent {
                 self.checker
-                    .mark_scoped_constant_initializer(selected.declaration);
+                    .mark_scoped_constant_initializer(selected.declaration)?;
                 self.checker.publish_const_referent_constructors(referent);
             }
             if opened.follows_initializer {
@@ -1438,7 +1440,7 @@ impl Body<'_, '_> {
             && let Some(selected) = selected
         {
             self.checker
-                .record_early_constant_result_formation(selected, ty);
+                .record_early_constant_result_formation(selected, ty)?;
         }
         Ok(())
     }

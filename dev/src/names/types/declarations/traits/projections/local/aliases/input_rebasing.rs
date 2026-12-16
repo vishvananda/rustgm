@@ -1,6 +1,7 @@
 use super::{
     Checker, Goal, LocalProjections, Missing, Region, Result, Selected, Shape, Site, Term, Terms,
 };
+use crate::names::types::FactResult;
 
 impl LocalProjections {
     pub(in crate::names::types) fn rebase_callable_alias_inputs(&mut self, old: usize, new: usize) {
@@ -95,13 +96,17 @@ impl LocalProjections {
             .copied()
     }
 
-    pub(in crate::names::types) fn consume_callable_alias_input(&mut self, subject: Term) {
+    pub(in crate::names::types) fn consume_callable_alias_input(
+        &mut self,
+        subject: Term,
+    ) -> FactResult<()> {
         self.uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("projection uses"))?
             .captured_inputs
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("captured alias inputs"))?
             .remove(&subject);
+        Ok(())
     }
 }

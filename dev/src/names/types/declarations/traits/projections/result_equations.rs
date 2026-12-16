@@ -3,6 +3,7 @@ use super::{
     InputType, LifetimeMode, List, Predicate, ProofWork, Region, Result, Shape, Site, Syntax,
     TypeFlavor, TypeId, regions,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::{SignatureParts, is_lifetime, path_argument_sites};
 
 #[derive(Default)]
@@ -239,7 +240,7 @@ impl Annotation<'_, '_> {
             self.substitutions.rewrite(types, left, 0, &enter);
         }
         self.checker
-            .record_captured_subject_equations(owner, binders, equations);
+            .record_captured_subject_equations(owner, binders, equations)?;
         for (parameter, source) in pointer.inputs.iter_mut().zip(&pointer.sources) {
             *parameter = lowered.into();
             if let InputType::Annotation(source) = *source {
@@ -461,7 +462,7 @@ impl Checker<'_> {
         owner: DefId,
         binders: u32,
         mut equations: Vec<(TypeId, TypeId)>,
-    ) {
+    ) -> FactResult<()> {
         let previous = self.caller_signature_equations(owner);
         equations.retain(|&(left, right)| {
             previous
@@ -471,7 +472,7 @@ impl Checker<'_> {
                 .is_err()
         });
         if equations.is_empty() {
-            return;
+            return Ok(());
         }
         let mut proof = regions::Proof::default();
         proof.start_default_scope(0);
@@ -491,7 +492,8 @@ impl Checker<'_> {
                 substitute.apply(&mut self.typed.types, result, 0, &env);
             }
         }
-        self.record_caller_signature_equations(owner, equations, true);
+        self.record_caller_signature_equations(owner, equations, true)?;
+        Ok(())
     }
 }
 

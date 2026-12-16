@@ -126,7 +126,7 @@ impl TraitProof {
         // Impl lifetimes absent from the matching inputs are existential.
         // Keep them in this declaration proof even if earlier predicates
         // have already allocated rigid parameter or placeholder nodes.
-        self.register_region_witnesses(regions, source);
+        self.register_region_witnesses(regions, source)?;
         self.require_regions(&checker.typed, source, regions);
         Ok(Some(evidence))
     }

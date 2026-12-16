@@ -7,6 +7,7 @@ use super::{
     Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId, TypedCrate, Types,
     WitnessMode, projections, regions, retain_condition_shape,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::{LexicalScopes, Scratch, Substitute};
 use crate::names::types::{store::TypeCheckpoint, terms::Checkpoint};
 use std::cell::Cell;
@@ -58,10 +59,10 @@ impl SignatureEquations {
             })
             .transpose()?
             .flatten();
-        let comparison = proof.finish_comparison(start, selected.is_some());
+        let comparison = proof.finish_comparison(start, selected.is_some())?;
         let result = selected.unwrap_or(projection);
         if proof.uses_captures {
-            checker.record_quantified_signature_captures(owner, proof.empty_capture);
+            checker.record_quantified_signature_captures(owner, proof.empty_capture)?;
         }
         self.results.insert(projection, (result, comparison));
         Ok(result)
@@ -364,12 +365,7 @@ impl Assumptions {
             ) else {
                 return Ok(None);
             };
-            types.intern(Shape::Projection(
-                member,
-                goal.subject,
-                goal.lifetimes,
-                goal.arguments,
-            ))
+            types.intern(goal.projection(member))
         } else {
             projection
         };
@@ -608,7 +604,7 @@ impl Checker<'_> {
                         .map(Some)
                 } else {
                     if let Some(owner) = owner {
-                        checker.retain_default_projection(owner, source, projection, nesting);
+                        checker.retain_default_projection(owner, source, projection, nesting)?;
                     }
                     Ok(None)
                 }
@@ -793,7 +789,7 @@ impl Checker<'_> {
                 &roots,
                 &assumptions,
                 result_equations,
-            );
+            )?;
         }
         if assumptions.has_equations() {
             self.normalize_signature_types(
@@ -859,7 +855,7 @@ impl Checker<'_> {
             &mut |_, _, _, _| Ok(None),
         )?;
         if let Some(proof) = proof.filter(|proof| proof.uses_captures) {
-            self.record_quantified_signature_captures(owner, proof.empty_capture);
+            self.record_quantified_signature_captures(owner, proof.empty_capture)?;
         }
         let result_for = |key| positions.get(&key).map(|&index| roots[index].0);
         for ty in signature {
@@ -893,7 +889,7 @@ impl Checker<'_> {
         roots: &[TypeId],
         assumptions: &Assumptions,
         result_equations: ResultEquations,
-    ) {
+    ) -> FactResult<()> {
         let mut written = HashMap::<TypeId, EquationOrigin>::default();
         for (equation, origin) in result_equations.equations {
             let Predicate::ProjectionEq(left, right) = equation else {
@@ -918,7 +914,7 @@ impl Checker<'_> {
                     if nesting == 0 && binders != 0 {
                         let result = assumptions
                             .equation_result(&self.typed.types, projection)
-                            .unwrap();
+                            .ok_or(Missing("associated type equation result"))?;
                         if origin == EquationOrigin::Caller {
                             caller_equations.push((projection, result));
                         } else {
@@ -942,14 +938,15 @@ impl Checker<'_> {
         }
         if result_equations.direct_only {
             if !scoped.is_empty() {
-                self.retain_bound_signature_equations(owner, binders, scoped);
+                self.retain_bound_signature_equations(owner, binders, scoped)?;
             }
             if !caller_equations.is_empty() {
-                self.retain_caller_signature_equations(owner, binders, caller_equations);
+                self.retain_caller_signature_equations(owner, binders, caller_equations)?;
             }
         } else {
-            self.retain_folded_inputs(owner, used, recursive);
+            self.retain_folded_inputs(owner, used, recursive)?;
         }
+        Ok(())
     }
 }
 
@@ -1262,7 +1259,7 @@ impl ConstraintTypes {
                 ));
             }
             if let Some(owner) = header {
-                checker.retain_default_projection(owner, source, ty, nesting);
+                checker.retain_default_projection(owner, source, ty, nesting)?;
             }
             let equation = match (exact, equations) {
                 (None, Some(equations)) if ty != original => equations.equation_in_scope(
@@ -1356,12 +1353,10 @@ impl ConstraintTypes {
                 })?;
             return Ok(checker.family_projection(request.member, application, family));
         }
-        Ok(checker.typed.types.intern(Shape::Projection(
-            request.member,
-            application.subject,
-            application.lifetimes,
-            application.arguments,
-        )))
+        Ok(checker
+            .typed
+            .types
+            .intern(application.projection(request.member)))
     }
 
     fn bind(
@@ -1709,7 +1704,7 @@ impl TraitProof {
             ty,
             (proof.declaration_witness_base(), None, 0),
         )?;
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         self.require_regions(&checker.typed, source, proof);
         Ok(ty)
     }
@@ -1741,7 +1736,7 @@ impl TraitProof {
                 &mut graph.0,
             ),
         )?;
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         self.require_regions(&checker.typed, source, proof);
         Ok(())
     }
@@ -1877,7 +1872,7 @@ impl TraitProof {
                 if let Some((first, last)) = input_start.zip(input_end)
                     && matches!(outcome, Outcome::Proven(_))
                 {
-                    self.move_condition_inputs_after_comparison(first, last);
+                    self.move_condition_inputs_after_comparison(first, last)?;
                 } else if checker.inspect_traits
                     && self.depth == 1
                     && first_input_equation < end_input_equations
@@ -2370,7 +2365,7 @@ impl TraitProof {
         )? {
             return Ok(false);
         }
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         self.require_regions(&checker.typed, source, proof);
         Ok(true)
     }
@@ -2429,7 +2424,7 @@ impl TraitProof {
         if !equivalent {
             return Ok(false);
         }
-        self.register_region_witnesses(proof, source);
+        self.register_region_witnesses(proof, source)?;
         self.require_regions(&checker.typed, source, proof);
         Ok(true)
     }
@@ -2773,12 +2768,7 @@ impl TraitProof {
         {
             // Matching may have normalized the premise's argument tuple.
             // Its output equation is still keyed by the written premise.
-            let original = checker.typed.types.intern(Shape::Projection(
-                member,
-                matched.subject,
-                matched.lifetimes,
-                matched.arguments,
-            ));
+            let original = checker.typed.types.intern(matched.projection(member));
             if let Some(result) = assumptions.equation_result(&checker.typed.types, original) {
                 return Ok(Some(result));
             }
@@ -2868,7 +2858,7 @@ impl TraitProof {
             self.equalities.truncate(equalities);
             self.restore_witnesses(witness.0);
             self.witness_mode = witness.1;
-            self.finish_condition_candidate(condition_mark, false);
+            self.finish_condition_candidate(condition_mark, false)?;
         }
         Ok(None)
     }

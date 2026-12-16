@@ -890,9 +890,8 @@ impl Assumptions {
                             let identity = env.checker.typed.traits.identities[&goal.definition];
                             (identity.subject, identity.lifetimes, identity.arguments)
                         }
-                        && let Some(applied) = env.checker.typed.types.find_shape(
-                            Shape::Projection(member, goal.subject, goal.lifetimes, goal.arguments),
-                        ) =>
+                        && let Some(applied) =
+                            env.checker.typed.types.find_shape(goal.projection(member)) =>
                 {
                     required.subject = applied;
                     Predicate::Trait(required)

@@ -72,7 +72,10 @@ impl Checker<'_> {
         implementation: Implementation,
         (captures, impl_lifetimes): (List, List),
     ) -> Result<(DefId, List, List)> {
-        let selected = self.typed.traits.dispatched_method(implementation, method);
+        let selected = self
+            .typed
+            .traits
+            .dispatched_method(implementation, method)?;
         if selected == method {
             return Ok((method, arguments, lifetimes));
         }

@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 mod bound_methods;
 mod callable_scopes;
 mod dispatch_diagnostic;
@@ -345,8 +346,7 @@ impl TraitWork {
     }
 
     pub(super) fn adopt_signature_aliases(&mut self, count: u32) {
-        self.universal_aliases
-            .extend((1..=count).map(|index| Region::Pending(NonZeroU32::new(index).unwrap())));
+        self.universal_aliases.extend(Region::first_pending(count));
     }
 
     pub(super) fn clear(&mut self) {
@@ -539,7 +539,11 @@ impl Body<'_, '_> {
         self.begin_trait_assumptions(function.def, binders, Some(function))
     }
 
-    fn retain_projected_signature_regions(&mut self, function: Function, binders: u32) -> bool {
+    fn retain_projected_signature_regions(
+        &mut self,
+        function: Function,
+        binders: u32,
+    ) -> FactResult<bool> {
         let Shape::Function {
             parameters: parameters_list,
             result,
@@ -628,17 +632,17 @@ impl Body<'_, '_> {
             self.retain_captured_projection_use(root, result.into());
         }
         if !result_premises.is_empty() {
-            self.retain_signature_result_premises(function.def, result_premises);
+            self.retain_signature_result_premises(function.def, result_premises)?;
         }
         self.retain_inherited_projection_captures();
-        scoped || self.has_explicit_projection_arguments()
+        Ok(scoped || self.has_explicit_projection_arguments())
     }
 
     fn retain_signature_result_premises(
         &mut self,
         owner: DefId,
         result_premises: Vec<(DefId, Application)>,
-    ) {
+    ) -> FactResult<()> {
         let predicates = self.checker.owner_predicates(owner);
         let indexed = (result_premises.len() > 1 && predicates.len() > 8).then(|| {
             predicates
@@ -682,7 +686,8 @@ impl Body<'_, '_> {
                 );
                 if applied != goal {
                     self.checker.retain_formal_result_scope(member, applied);
-                    self.checker.retain_signature_header_result(member, applied);
+                    self.checker
+                        .retain_signature_header_result(member, applied)?;
                 }
                 applied
             } else if let Some(applied) = self.checker.retain_nested_signature_result(
@@ -691,7 +696,7 @@ impl Body<'_, '_> {
                 &mut self.scratch.substitutions,
                 written,
                 &mut parents,
-            ) {
+            )? {
                 applied
             } else {
                 continue;
@@ -706,6 +711,7 @@ impl Body<'_, '_> {
                 .premises
                 .insert((member, applied), false);
         }
+        Ok(())
     }
 
     pub(super) fn start_trait_assumptions(&mut self, owner: DefId, binders: u32) -> Result<()> {
@@ -746,11 +752,11 @@ impl Body<'_, '_> {
                     && self.trait_assumptions_use_universals(owner)
                     && self.allocate_universal_aliases(root)
                 {
-                    self.retain_inherited_projection_templates();
+                    self.retain_inherited_projection_templates()?;
                     if self.checker.inspect_traits
                         && self.checker.has_projected_signature(owner)
                         && let Some(function) = function
-                        && self.retain_projected_signature_regions(function, binders)
+                        && self.retain_projected_signature_regions(function, binders)?
                     {
                         self.scratch.trait_work.dispatch_alias_source = Some(root);
                     } else {
@@ -784,8 +790,8 @@ impl Body<'_, '_> {
             if self.trait_assumptions_use_universals(function.def)
                 && self.allocate_universal_aliases(root)
             {
-                self.retain_inherited_projection_templates();
-                if self.retain_projected_signature_regions(function, binders) {
+                self.retain_inherited_projection_templates()?;
+                if self.retain_projected_signature_regions(function, binders)? {
                     self.scratch.trait_work.dispatch_alias_source = Some(root);
                 } else {
                     self.bind_universal_aliases(root);
@@ -2580,7 +2586,7 @@ impl Body<'_, '_> {
                 typed,
                 (self.regions.root, site),
                 (start, end),
-            );
+            )?;
         } else if let Some((binders, start)) = method_scope {
             let caller_capture = matches!(outcome, Outcome::Proven(Evidence::Assumed(application))
                 if binders != 0 && self.retain_opaque_dispatch_captures(site, application.subject));

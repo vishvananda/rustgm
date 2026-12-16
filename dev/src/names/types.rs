@@ -45,6 +45,7 @@ use super::{
 use store::{Region, TypeId, Types};
 
 type Result<T> = std::result::Result<T, ExpansionError>;
+type FactResult<T> = std::result::Result<T, Missing>;
 
 /// Encode a zero-based table position in an optional nonzero handle.
 fn table_slot(index: u32) -> Result<NonZeroU32> {
@@ -1892,7 +1893,7 @@ impl Checker<'_> {
             aggregates::AggregateDeclarations::finish_constructors(
                 self,
                 std::mem::take(&mut constructors),
-            );
+            )?;
             self.check_source_resumable_receivers()?;
         }
         let mut quantified_supertraits = Vec::new();
@@ -1923,7 +1924,7 @@ impl Checker<'_> {
         for clause in quantified_supertraits {
             self.typed.intern_quantified(clause);
         }
-        aggregates::AggregateDeclarations::finish_constructors(self, constructors);
+        aggregates::AggregateDeclarations::finish_constructors(self, constructors)?;
         self.validate_call_result_bounds(false)?;
         self.validate_callable_receiver_methods(callable_receiver_methods)?;
         self.trait_visibility = declarations::trait_visibility::TraitVisibility::collect(self);

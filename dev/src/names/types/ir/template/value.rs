@@ -571,7 +571,8 @@ impl Decode<'_, '_, '_> {
                     .traits
                     .constants
                     .get_or_insert_with(Box::default)
-                    .import_use(ty, operand);
+                    .import_use(ty, operand)
+                    .map_err(|missing| missing.0)?;
                 Rvalue::ImportedAssociatedConstant(id)
             }
             25 if ty == super::super::super::store::UNIT => Rvalue::StreamingStore(

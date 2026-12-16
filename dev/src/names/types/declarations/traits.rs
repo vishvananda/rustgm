@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 mod aliases;
 mod call_traits;
 mod coherence;
@@ -68,6 +69,10 @@ pub(in crate::names::types) struct Application {
 }
 
 impl Application {
+    fn projection(self, member: DefId) -> Shape<TypeId> {
+        Shape::Projection(member, self.subject, self.lifetimes, self.arguments)
+    }
+
     fn has_concrete_inputs(self, types: &Types) -> bool {
         !types.has_parameters(self.subject)
             && types
@@ -224,6 +229,13 @@ impl Traits {
             .ok_or(Missing("associated type table"))
     }
 
+    fn families_mut(&mut self) -> FactResult<&mut families::Families> {
+        self.results_mut()?
+            .families
+            .as_deref_mut()
+            .ok_or(Missing("associated type families"))
+    }
+
     pub(in crate::names::types) fn constants(
         &self,
     ) -> std::result::Result<&constants::AssociatedConstants, Missing> {
@@ -272,8 +284,9 @@ impl Traits {
         &self,
         implementation: Implementation,
         declaration: DefId,
-    ) -> DefId {
-        self.written_dispatch(implementation, declaration).unwrap()
+    ) -> FactResult<DefId> {
+        self.written_dispatch(implementation, declaration)
+            .ok_or(Missing("selected method"))
     }
 
     fn written_dispatch(
@@ -522,10 +535,10 @@ impl Checker<'_> {
         &mut self,
         owners: &[receivers::Owner],
         aliases: &[(DefId, DefId)],
-    ) {
+    ) -> FactResult<()> {
         use crate::names::source_bindings::Role;
         let Some(sized) = self.graph.role(Role::Sized) else {
-            return;
+            return Ok(());
         };
         let traits = owners.iter().filter_map(|owner| match owner.kind {
             receivers::OwnerKind::Trait(def) => Some((def, owner.self_def)),
@@ -537,7 +550,11 @@ impl Checker<'_> {
         let mut proven = HashSet::from_iter([sized]);
         let mut work = Vec::from([sized]);
         for (def, self_def) in traits.chain(aliases.iter().copied()) {
-            let source = self.graph.def(def).site.unwrap();
+            let source = self
+                .graph
+                .def(def)
+                .site
+                .ok_or(Missing("trait declaration site"))?;
             for bound in self.trait_self_bounds(self_def, source, self.item(source)) {
                 let Syntax::Bound(false, _, path, _) = self.syntax(bound) else {
                     continue;
@@ -566,6 +583,7 @@ impl Checker<'_> {
                 work.extend(children.into_iter().filter(|&child| proven.insert(child)));
             }
         }
+        Ok(())
     }
 
     pub(super) fn trait_self_type(
@@ -703,7 +721,7 @@ impl Checker<'_> {
         if self.inspect_source_types() {
             self.publish_type_facts(&mut facts);
         }
-        self.record_supertraits(owner, self_type, traits);
+        self.record_supertraits(owner, self_type, traits)?;
         Ok(builtins)
     }
 
@@ -712,9 +730,9 @@ impl Checker<'_> {
         owner: DefId,
         self_type: TypeId,
         traits: Vec<(Site, Application)>,
-    ) {
+    ) -> FactResult<()> {
         if traits.is_empty() {
-            return;
+            return Ok(());
         }
         if self.inspect_generics {
             let types = &self.typed.types;
@@ -722,7 +740,7 @@ impl Checker<'_> {
                 for &argument in types.arguments.get(parent.arguments) {
                     if let Argument::Type(ty) = argument
                         && let Shape::Projection(member, subject, List::EMPTY, List::EMPTY) =
-                            types.get(ty.concrete().unwrap())
+                            types.get(ty.concrete().ok_or(Missing("concrete trait argument"))?)
                         && subject == self_type
                         && types.declaring_trait(member) == owner
                     {
@@ -736,6 +754,7 @@ impl Checker<'_> {
             }
         }
         self.typed.traits.supertraits.insert(owner, traits);
+        Ok(())
     }
 
     pub(super) fn check_trait_member(
@@ -1327,7 +1346,7 @@ impl Checker<'_> {
         }
         if self.inspect_traits {
             self.prepare_header_result_outlives()?;
-            self.retain_formal_header_receivers();
+            self.retain_formal_header_receivers()?;
         }
         let mut proof = regions::Proof::default();
         let mut checker = HeaderChecks::default();
@@ -1607,7 +1626,7 @@ impl Checker<'_> {
         if self.typed.traits.results.is_some() {
             for &(_, predicate) in &requirements {
                 self.typed
-                    .predicate_type_roots(predicate, |ty| roots.push((ty, 0)));
+                    .predicate_type_roots(predicate, |ty| roots.push((ty, 0)))?;
             }
         }
         let selected = self.selected_result_types(source, roots, implementation.owner, None)?;
@@ -1760,7 +1779,7 @@ impl Checker<'_> {
         if inspect_opened || !supers.is_empty() {
             aliases.open(work.checker, proof, binders, source)?;
             if inspect_opened {
-                aliases.retain_source_impl_inputs(work.checker, goal);
+                aliases.retain_source_impl_inputs(work.checker, goal)?;
             }
             if !supers.is_empty() && !aliases.regions.is_empty() {
                 assumptions.alias_capabilities(
@@ -1871,7 +1890,11 @@ impl Checker<'_> {
 }
 
 impl TypedCrate {
-    fn predicate_type_roots(&self, predicate: Predicate, mut push: impl FnMut(TypeId)) {
+    fn predicate_type_roots(
+        &self,
+        predicate: Predicate,
+        mut push: impl FnMut(TypeId),
+    ) -> FactResult<()> {
         match predicate {
             Predicate::Capability(ty, ..) | Predicate::Type(ty, _) | Predicate::WellFormed(ty) => {
                 push(ty);
@@ -1880,7 +1903,7 @@ impl TypedCrate {
                 push(goal.subject);
                 for &argument in self.types.arguments.get(goal.arguments) {
                     if let Argument::Type(ty) = argument {
-                        push(ty.concrete().unwrap());
+                        push(ty.concrete().ok_or(Missing("concrete trait argument"))?);
                     }
                 }
             }
@@ -1890,6 +1913,7 @@ impl TypedCrate {
             }
             Predicate::Region(..) | Predicate::ForAll(_) => {}
         }
+        Ok(())
     }
 }
 

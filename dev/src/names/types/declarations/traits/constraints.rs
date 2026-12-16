@@ -3,6 +3,7 @@ use super::{
     ProjectionRequirement, Region, RegionOrigin, Result, Shape, Site, Syntax, TypeEnvironment,
     TypeId, UNSATISFIED,
 };
+use crate::names::types::FactResult;
 
 impl Annotation<'_, '_> {
     pub(super) fn trait_path_arguments(
@@ -51,7 +52,7 @@ impl Annotation<'_, '_> {
             let Syntax::Constraint(name, equality, bounds) = self.checker.syntax(site) else {
                 unreachable!()
             };
-            let (name, name_id) = self.constraint_name(site.child(name));
+            let (name, name_id) = self.constraint_name(site.child(name))?;
             let mut found = None;
             for &application in applications {
                 if let Some(candidate) = self.constraint_member(site, application, name_id)?
@@ -83,11 +84,11 @@ impl Annotation<'_, '_> {
                 // when the defining body proves the hidden result.
                 if !defining_result {
                     let written = equality.is_some() && self.signature_source.is_some();
-                    self.retain_projection_application(site, projection, nesting, written);
+                    self.retain_projection_application(site, projection, nesting, written)?;
                 }
                 self.checker.typed.types.get(projection)
             } else {
-                Shape::Projection(member, parent.subject, parent.lifetimes, parent.arguments)
+                parent.projection(member)
             };
             if let Some(equality) = equality {
                 let result_site = site.child(equality);
@@ -130,22 +131,26 @@ impl Annotation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn constraint_name(&self, mut name: Site) -> (Site, NameId) {
+    pub(super) fn constraint_name(&self, mut name: Site) -> FactResult<(Site, NameId)> {
         if let Syntax::Path(false, parts) = self.checker.syntax(name) {
-            name = self.checker.children(name, parts).next().unwrap();
+            name = self
+                .checker
+                .children(name, parts)
+                .next()
+                .ok_or(Missing("constraint name"))?;
         }
         let name_site = match self.checker.syntax(name) {
             Syntax::Applied(base, ..) => name.child(base),
             _ => name,
         };
-        (
+        Ok((
             name,
             self.checker
                 .graph
                 .modules
                 .file(name_site.file)
                 .name(name_site.node),
-        )
+        ))
     }
 
     fn lower_constraint_value(
@@ -210,7 +215,7 @@ impl Annotation<'_, '_> {
             let Syntax::Constraint(name, Some(value), _) = self.checker.syntax(site) else {
                 return Ok(false);
             };
-            let (name, ident) = self.constraint_name(site.child(name));
+            let (name, ident) = self.constraint_name(site.child(name))?;
             let Some(member) = self
                 .checker
                 .typed
@@ -273,12 +278,7 @@ impl Annotation<'_, '_> {
         self.retain_trait_predicate_template(template);
         for (site, value, member, result) in equations {
             let result = result.ok_or(Missing("result type"))?;
-            let projection = Shape::Projection(
-                member,
-                application.subject,
-                application.lifetimes,
-                application.arguments,
-            );
+            let projection = application.projection(member);
             if self.checker.typed.types.get(result) == projection {
                 return Err(self
                     .checker

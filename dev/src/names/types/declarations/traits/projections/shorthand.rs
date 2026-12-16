@@ -238,12 +238,7 @@ impl Annotation<'_, '_> {
                         );
                         let (_, goal) = application.ok_or(Missing("application"))?;
                         let types = &mut self.checker.typed.types;
-                        let original = types.intern(Shape::Projection(
-                            member,
-                            goal.subject,
-                            goal.lifetimes,
-                            goal.arguments,
-                        ));
+                        let original = types.intern(goal.projection(member));
                         self.checker
                             .typed
                             .retain_normalized_node(site, original, result);

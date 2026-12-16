@@ -772,7 +772,7 @@ impl Associated {
             }
         }
         if checker.graph.has_source_sysroot() {
-            checker.propagate_sized_self(&self.inventory.owners, &self.trait_aliases);
+            checker.propagate_sized_self(&self.inventory.owners, &self.trait_aliases)?;
         }
         let drop_signatures = if checker.inspect_semantics {
             // Reserve trait Self identities before forming their written
@@ -809,7 +809,7 @@ impl Associated {
                 checker,
                 &self.constant_members,
                 &self.inventory.owners,
-            );
+            )?;
         }
         if needs_readiness {
             self.prepare_demanded_headers(checker, terms, facts)?;

@@ -1,3 +1,5 @@
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::num::NonZeroU32;
 
 use super::generics::NominalApplications;
@@ -251,9 +253,9 @@ impl AssociatedConstants {
         universals: u32,
         assumptions: Assumptions,
         sites: impl Iterator<Item = (Site, Option<TypeId>)>,
-    ) {
+    ) -> FactResult<()> {
         let selections = self.pattern_selections.get_or_insert_with(Box::default);
-        let body = selections.bodies.len() as u32;
+        let body = output_index(selections.bodies.len())?;
         selections.bodies.push(PatternBody {
             root: unit.root,
             next: unit.next,
@@ -264,6 +266,7 @@ impl AssociatedConstants {
         selections
             .sites
             .extend(sites.map(|(site, ty)| (site, (body, ty))));
+        Ok(())
     }
 
     pub(in crate::names::types) fn record_use(
@@ -317,16 +320,20 @@ impl AssociatedConstants {
         checker: &mut Checker<'_>,
         members: &[(Owner, DefId)],
         owners: &[Owner],
-    ) {
+    ) -> FactResult<()> {
         if members.is_empty() && (owners.is_empty() || checker.typed.traits.constants.is_none()) {
-            return;
+            return Ok(());
         }
         let mut constants = checker.typed.traits.constants.take().unwrap_or_default();
         for &(owner, def) in members {
             let name = checker.graph.def(def).name;
             constants.record_owner(def, name, owner);
             if let OwnerKind::Trait(trait_def) = owner.kind {
-                let source = checker.graph.def(def).site.unwrap();
+                let source = checker
+                    .graph
+                    .def(def)
+                    .site
+                    .ok_or(Missing("associated constant declaration"))?;
                 let default = matches!(checker.item(source).kind, ItemKind::Const(_, Some(_)));
                 constants
                     .trait_members
@@ -337,22 +344,23 @@ impl AssociatedConstants {
         }
         constants.register_implementations(checker, members, owners);
         checker.typed.traits.constants = Some(constants);
+        Ok(())
     }
 
     pub(in crate::names::types) fn complete_inherent(
         checker: &mut Checker<'_>,
         owner: DefId,
         members: &[(NameId, DefId)],
-    ) {
-        let target = checker.typed.definitions[owner.index()].unwrap();
+    ) -> FactResult<()> {
+        let target = checker.typed.definition_type(owner)?;
         let nominal = receivers::inherent_head(
             checker.graph,
             &checker.typed.types,
             checker.typed.types.get(target),
         )
-        .unwrap();
+        .ok_or(Missing("inherent receiver head"))?;
         let closed = receivers::closed_shape(&checker.typed.types, target);
-        let constants = checker.typed.traits.constants.as_mut().unwrap();
+        let constants = checker.typed.traits.constants_mut()?;
         for &(name, def) in members {
             constants
                 .inherent
@@ -360,6 +368,7 @@ impl AssociatedConstants {
                 .or_default()
                 .insert(def, closed);
         }
+        Ok(())
     }
 
     fn register_implementations(
@@ -483,14 +492,14 @@ impl AssociatedConstants {
         &mut self,
         ty: TypeId,
         (declared, selected): (ConstantUse, Option<ConstantDispatch>),
-    ) -> u32 {
-        let index = self.imported_uses.len() as u32;
+    ) -> FactResult<u32> {
+        let index = output_index(self.imported_uses.len())?;
         self.imported_uses.push(ImportedConstantUse {
             ty,
             declared,
             selected,
         });
-        index
+        Ok(index)
     }
 
     pub(in crate::names::types) fn imported_use(&self, index: u32) -> ImportedConstantUse {
@@ -554,12 +563,18 @@ impl Checker<'_> {
         member: DefId,
         formal: TypeId,
         lifetimes: List,
-    ) {
-        self.queue_scoped_constant_type(ScopedConstantType::Projection(member, formal, lifetimes));
+    ) -> FactResult<()> {
+        self.queue_scoped_constant_type(ScopedConstantType::Projection(member, formal, lifetimes))?;
+        Ok(())
     }
 
-    pub(super) fn queue_scoped_constant_nominal(&mut self, nominal: TypeId, base: NonZeroU32) {
-        self.queue_scoped_constant_type(ScopedConstantType::Receiver(nominal, base));
+    pub(super) fn queue_scoped_constant_nominal(
+        &mut self,
+        nominal: TypeId,
+        base: NonZeroU32,
+    ) -> FactResult<()> {
+        self.queue_scoped_constant_type(ScopedConstantType::Receiver(nominal, base))?;
+        Ok(())
     }
 
     pub(in crate::names::types::declarations) fn scoped_constant_receiver_demands(&self) -> usize {
@@ -575,15 +590,14 @@ impl Checker<'_> {
         &mut self,
         definition: DefId,
         target: TypeId,
-    ) {
+    ) -> FactResult<()> {
         self.typed
             .traits
-            .constants
-            .as_mut()
-            .unwrap()
+            .constants_mut()?
             .scoped_targets
             .get_or_insert_with(Box::default)
             .insert((definition, target));
+        Ok(())
     }
 
     pub(in crate::names::types) fn has_scoped_constant_target(
@@ -604,22 +618,21 @@ impl Checker<'_> {
             })
     }
 
-    fn queue_scoped_constant_type(&mut self, ty: ScopedConstantType) {
+    fn queue_scoped_constant_type(&mut self, ty: ScopedConstantType) -> FactResult<()> {
         let queued = self
             .typed
             .traits
-            .constants
-            .as_mut()
-            .unwrap()
+            .constants_mut()?
             .scoped_types
             .get_or_insert_with(Box::default);
         queued.receiver_demands += usize::from(matches!(ty, ScopedConstantType::Receiver(..)));
         if queued.seen.insert(ty) {
             queued.ordered.push(ty);
         }
+        Ok(())
     }
 
-    pub(in crate::names::types) fn finish_scoped_constant_types(&mut self) {
+    pub(in crate::names::types) fn finish_scoped_constant_types(&mut self) -> FactResult<()> {
         let Some(queued) = self
             .typed
             .traits
@@ -627,7 +640,7 @@ impl Checker<'_> {
             .as_mut()
             .and_then(|constants| constants.scoped_types.take())
         else {
-            return;
+            return Ok(());
         };
         let types = &mut self.typed.types;
         for ty in queued.ordered {
@@ -636,10 +649,11 @@ impl Checker<'_> {
                     types.intern(Shape::Projection(member, formal, lifetimes, List::EMPTY));
                 }
                 ScopedConstantType::Receiver(receiver, base) => {
-                    open_constant_nominal_receiver(types, receiver, base);
+                    open_constant_nominal_receiver(types, receiver, base)?;
                 }
             }
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn retain_scoped_constant_initializer(
@@ -659,7 +673,7 @@ impl Checker<'_> {
         {
             return Ok(());
         }
-        if self.mark_scoped_constant_initializer(selected) {
+        if self.mark_scoped_constant_initializer(selected)? {
             self.instantiate_selected_type(source, owner, ty, List::EMPTY, (lifetimes, false))?;
         }
         Ok(())
@@ -668,19 +682,19 @@ impl Checker<'_> {
     pub(in crate::names::types) fn mark_scoped_constant_initializer(
         &mut self,
         selected: DefId,
-    ) -> bool {
-        let constants = self.typed.traits.constants.as_mut().unwrap();
-        constants
+    ) -> FactResult<bool> {
+        let constants = self.typed.traits.constants_mut()?;
+        Ok(constants
             .scoped_initializers
             .get_or_insert_with(Box::default)
-            .insert(selected)
+            .insert(selected))
     }
 
     pub(in crate::names::types) fn record_early_constant_result_formation(
         &mut self,
         def: DefId,
         applied: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.typed;
         if typed.definitions[def.index()] == Some(applied)
             && !typed.types.has_regions(applied)
@@ -688,13 +702,12 @@ impl Checker<'_> {
         {
             typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .early_result_formation
                 .get_or_insert_with(Box::default)
                 .insert(def);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn check_early_constant_override(
@@ -746,7 +759,7 @@ impl Checker<'_> {
             let annotation = source.child(annotation);
             if self.inspect_traits {
                 if let Some(scopes) = scopes {
-                    formation.retain_override_projection_inputs(self, written, scopes);
+                    formation.retain_override_projection_inputs(self, written, scopes)?;
                 }
                 let original = self
                     .typed
@@ -804,9 +817,7 @@ impl Checker<'_> {
         // template is independent of the arguments that supplied this proof.
         // Each caller still discharges the original selection's obligations.
         scratch.lifetimes.clear();
-        scratch.lifetimes.extend(
-            (base.get()..end.get()).map(|id| Region::Pending(NonZeroU32::new(id).unwrap())),
-        );
+        scratch.lifetimes.extend(Region::pending_between(base, end));
         scratch.substitute.reset();
         implementation.application.substitute_regions(
             &mut typed.types,
@@ -1077,7 +1088,7 @@ pub(super) fn open_constant_nominal_receiver(
     types: &mut Types,
     receiver: TypeId,
     base: NonZeroU32,
-) {
+) -> FactResult<()> {
     let Shape::Aggregate(def, nominal, regions, List::EMPTY) = types.get(receiver) else {
         unreachable!();
     };
@@ -1092,11 +1103,15 @@ pub(super) fn open_constant_nominal_receiver(
     };
     for (slot, &region) in regions.iter_mut().zip(written) {
         *slot = match region {
-            Region::Bound { depth: 0, index } => Region::Pending(base.checked_add(index).unwrap()),
+            Region::Bound { depth: 0, index } => Region::Pending(
+                base.checked_add(index)
+                    .ok_or(Missing("representable lifetime slot"))?,
+            ),
             other => other,
         };
     }
     types.aggregate(def, nominal, regions);
+    Ok(())
 }
 
 #[derive(Default)]
@@ -1115,20 +1130,25 @@ impl ConstantFormation {
         checker: &mut Checker<'_>,
         written: TypeId,
         (selection, value_base): (List, NonZeroU32),
-    ) {
+    ) -> FactResult<()> {
         if !checker.typed.types.has_regions(written) {
-            return;
+            return Ok(());
         }
         // The scalar normal form erases the selected projection inputs.
         // Keep their shapes in the selection and value scopes after checking
         // the written override under its declaration's own premises.
         let types = &mut checker.typed.types;
         let mut lifetimes = types.region_lists.get(selection).to_vec();
-        self.retain_projection_inputs(types, written, &lifetimes);
+        self.retain_projection_inputs(types, written, &lifetimes)?;
         for (index, lifetime) in lifetimes.iter_mut().enumerate() {
-            *lifetime = Region::Pending(value_base.checked_add(index as u32).unwrap());
+            *lifetime = Region::Pending(
+                value_base
+                    .checked_add(output_index(index)?)
+                    .ok_or(Missing("representable lifetime slot"))?,
+            );
         }
-        self.retain_projection_inputs(types, written, &lifetimes);
+        self.retain_projection_inputs(types, written, &lifetimes)?;
+        Ok(())
     }
 
     fn retain_projection_inputs(
@@ -1136,7 +1156,7 @@ impl ConstantFormation {
         types: &mut Types,
         written: TypeId,
         lifetimes: &[Region],
-    ) {
+    ) -> FactResult<()> {
         let env = regions::substitute::Substitution {
             arguments: lifetimes,
             captures: &[],
@@ -1151,11 +1171,16 @@ impl ConstantFormation {
             self.substitute.apply(types, subject, depth, &env);
             for index in 0..types.arguments.get(arguments).len() {
                 if let Argument::Type(ty) = types.arguments.get(arguments)[index] {
-                    self.substitute
-                        .apply(types, ty.concrete().unwrap(), depth, &env);
+                    self.substitute.apply(
+                        types,
+                        ty.concrete().ok_or(Missing("concrete trait argument"))?,
+                        depth,
+                        &env,
+                    );
                 }
             }
         }
+        Ok(())
     }
 
     fn normalize_override(

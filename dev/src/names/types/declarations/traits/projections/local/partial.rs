@@ -333,12 +333,7 @@ impl LocalProjections {
         else {
             return Ok(None);
         };
-        let shape = Shape::Projection(
-            member,
-            application.subject,
-            application.lifetimes,
-            application.arguments,
-        );
+        let shape = application.projection(member);
         let lookup = |assumptions: &Assumptions, types: &Types| {
             types
                 .find_shape(shape)

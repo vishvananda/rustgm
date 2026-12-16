@@ -977,7 +977,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_region_coercions()?;
         self.finish_selection()?;
         self.finish_storage_outlives()?;
-        self.publish_pattern_selections();
+        self.publish_pattern_selections()?;
         self.scratch.completed_body_regions = self
             .scratch
             .completed_body_regions
