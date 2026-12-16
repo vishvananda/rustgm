@@ -520,7 +520,9 @@ impl Body<'_, '_> {
                 .operations
                 .push((site, PendingOp::Known(Operation::ConstantRepeat)));
         }
-        if !matches!(count, ArrayCount::Known(0 | 1)) && !value.diverges {
+        // A diverging expression can still be coerced to the expected
+        // element type. Repetition requires Copy on that type as usual.
+        if !matches!(count, ArrayCount::Known(0 | 1)) {
             self.scratch.repeat_operands.push((site, operand, element));
         }
         match count {

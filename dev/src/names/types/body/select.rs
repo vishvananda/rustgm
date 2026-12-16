@@ -4,6 +4,7 @@ use crate::syntax::PatternFlavor;
 use crate::syntax::items::Shape as Form;
 
 use super::super::declarations::generics::ConstArgument;
+use super::super::declarations::traits::{Application, Goal, Outcome};
 use super::super::patterns::{
     Binding, Capture, DeferredRange, Edges, Field, Kind, LimitValue, Member, PatternId, Selected,
     ranks,
@@ -14,6 +15,7 @@ use super::{
     IntType, Literal, LocalInitializer, Missing, Namespace, Primitive, Region, RegionCoercion,
     RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp, Value, store,
 };
+use crate::names::source_bindings::Role;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
@@ -1791,6 +1793,33 @@ impl<'g> Body<'_, 'g> {
         Endpoint::Immediate(source, self.primitive_scalar(source, ty, bits))
     }
 
+    fn require_pattern_negation(&mut self, site: Site, subject: TypeId) -> Result<()> {
+        let definition = self.checker.graph.role(Role::Neg).ok_or_else(|| {
+            self.checker.error(
+                site,
+                "source - requires its actual Neg language declaration",
+            )
+        })?;
+        self.checker.require_trait_environment(definition)?;
+        let goal = Goal::from_application(
+            &self.checker.typed.types,
+            Application {
+                definition,
+                subject,
+                lifetimes: List::EMPTY,
+                arguments: List::EMPTY,
+            },
+        );
+        if matches!(self.prove_body_trait(site, &goal)?, Outcome::Proven(_)) {
+            Ok(())
+        } else {
+            Err(self.checker.error(
+                site,
+                "user trait obligation requires a matching assumption or implementation",
+            ))
+        }
+    }
+
     fn complete_range(&mut self, pending: PendingRange, ty: TypeId) -> Result<()> {
         let Shape::Primitive(primitive) = self.checker.typed.types.get(ty) else {
             return Err(self
@@ -1827,6 +1856,9 @@ impl<'g> Body<'_, 'g> {
             }
             let mut bits = u128::from_ne_bytes(scalar.bits);
             if negative {
+                if self.checker.graph.has_source_sysroot() {
+                    self.require_pattern_negation(source, ty)?;
+                }
                 bits = match primitive {
                     Primitive::Integer(kind) => {
                         bits.wrapping_neg() & (u128::MAX >> (128 - kind.width()))

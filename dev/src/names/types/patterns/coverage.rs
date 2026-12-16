@@ -102,7 +102,7 @@ impl Checker<'_> {
                     std::iter::once((binding.pattern, false)),
                     None,
                 )
-                .map_err(|_| self.error(binding.source, "pattern coverage work limit exceeded"))?;
+                .map_err(|_| self.error(binding.source, "pattern coverage work budget exceeded"))?;
             if let Some(witness) = result.missing {
                 let mut source = binding.source;
                 if let Shape::Aggregate(def, ..) = self.typed.types.get(pattern.input)
@@ -137,7 +137,7 @@ impl Checker<'_> {
                 .map(|arm| (arm.pattern, arm.guard.is_some()));
             let result = query
                 .check(input, m.invalid, arms, Some(&mut useful))
-                .map_err(|_| self.error(m.source, "pattern coverage work limit exceeded"))?;
+                .map_err(|_| self.error(m.source, "pattern coverage work budget exceeded"))?;
             if let Some(witness) = result.missing {
                 return Err(
                     self.error(m.source, format!("non-exhaustive match; missing {witness}"))
