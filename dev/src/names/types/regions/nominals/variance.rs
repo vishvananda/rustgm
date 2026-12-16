@@ -131,16 +131,11 @@ impl GenericVariance {
             }
             if let Shape::Aggregate(def, _, _, fields) = types.get(ty) {
                 dependencies.insert(def);
-                self.stack.extend(
-                    types
-                        .arguments
-                        .get(fields)
-                        .iter()
-                        .filter_map(|arg| match arg {
-                            Argument::Type(ty) => Some((ty.concrete().unwrap(), depth, variance)),
-                            Argument::Const(_) => None,
-                        }),
-                );
+                for argument in types.arguments.get(fields) {
+                    if let Argument::Type(ty) = argument {
+                        self.stack.push((ty.concrete()?, depth, variance));
+                    }
+                }
             } else {
                 self.children(types, ty, depth, variance);
             }
@@ -230,11 +225,8 @@ impl GenericVariance {
                             .zip(&facts.argument_variance)
                         {
                             if let Argument::Type(ty) = arg {
-                                self.stack.push((
-                                    ty.concrete().unwrap(),
-                                    depth,
-                                    compose(variance, inner),
-                                ));
+                                self.stack
+                                    .push((ty.concrete()?, depth, compose(variance, inner)));
                             }
                         }
                     }
@@ -243,7 +235,7 @@ impl GenericVariance {
             }
             self.children(types, ty, depth, variance);
         }
-        let nominal = crate_data.contracts.nominals.get_mut(&owner).unwrap();
+        let nominal = crate_data.contracts.nominals.get_mut(&owner)?;
         let mut changed = false;
         for (output, computed) in nominal
             .variance

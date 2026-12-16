@@ -598,7 +598,7 @@ fn deferred_field_bound(
     // The aggregate supplies the reference region. Keep the field's
     // referent-outlives requirement without constructing the reference type.
     Some((
-        referent.concrete().unwrap(),
+        referent.concrete()?,
         outside(lifetimes[index as usize], depth)?,
     ))
 }

@@ -153,7 +153,7 @@ impl Terms {
         let Entry::Object(index) = self.entries[term.0 as usize] else {
             return None;
         };
-        let (region, bounds) = self.objects.as_ref().unwrap().objects[index as usize];
+        let (region, bounds) = self.objects.as_ref()?.objects[index as usize];
         Some(ObjectTerm {
             region,
             bounds,
@@ -199,12 +199,9 @@ impl Terms {
         let infer_object = relation == Relation::ObjectInference;
         let retain_object_regions = relation == Relation::CoerceObjectRegions;
         let depth = scope & !INVARIANT_INPUT;
+        let alpha = alpha.get_or_insert_with(Alpha::default);
         if rigid {
-            if let Some((left, right)) =
-                alpha
-                    .as_mut()
-                    .unwrap()
-                    .align(depth, left.region, right.region, false)?
+            if let Some((left, right)) = alpha.align(depth, left.region, right.region, false)?
                 && left != right
             {
                 if scope & OBJECT_INPUT != 0 && !(infer_object || retain_object_regions) {
@@ -227,7 +224,6 @@ impl Terms {
             return Err(Failure::Mismatch);
         }
         let frame = if rigid { depth } else { 0 };
-        let alpha = alpha.get_or_insert_with(Alpha::default);
         let compare_regions = contracts && (infer_object || !left.open && !right.open);
         for index in 0..count {
             self.spend()?;
@@ -375,26 +371,35 @@ impl Terms {
         index: u32,
         resolve: impl Fn(&mut Self, Term) -> Term,
     ) -> Result<TypeId, Failure> {
-        let objects = self.objects.as_mut().unwrap();
+        let objects = self.objects.as_mut().ok_or(Failure::Unresolved)?;
         objects.canonical.clear();
         let count = objects.bounds(index).len();
         let region = objects.objects[index as usize].0;
         for bound in 0..count {
-            let bound = self.objects.as_ref().unwrap().bounds(index)[bound];
+            let bound = self
+                .objects
+                .as_ref()
+                .ok_or(Failure::Unresolved)?
+                .bounds(index)[bound];
             let arguments = match bound.inputs() {
                 Some(inputs) => self.finish_arguments(types, inputs.arguments, &resolve)?,
                 None => List::EMPTY,
             };
-            let mapped = bound.map(
+            let mapped = bound.try_map(
                 |inputs| ObjectInputs {
                     arguments,
                     ..inputs
                 },
-                |result| resolve(self, result).concrete().unwrap(),
-            );
-            self.objects.as_mut().unwrap().canonical.push(mapped);
+                |result| resolve(self, result).concrete().ok_or(Failure::Unresolved),
+            )?;
+            self.objects
+                .as_mut()
+                .ok_or(Failure::Unresolved)?
+                .canonical
+                .push(mapped);
         }
-        let canonical = types.intern_object_bounds(&self.objects.as_ref().unwrap().canonical);
+        let canonical = types
+            .intern_object_bounds(&self.objects.as_ref().ok_or(Failure::Unresolved)?.canonical);
         Ok(types.intern(Shape::Object(region, canonical)))
     }
 }

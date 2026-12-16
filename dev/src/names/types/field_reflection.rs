@@ -179,15 +179,15 @@ impl Checker<'_> {
                 } else {
                     let index = self.field_names.entry(variant).or_insert_with(|| {
                         fields
-                            .map(|index| {
-                                let field = aggregates.fields[index as usize].name.unwrap();
-                                (
+                            .filter_map(|index| {
+                                let field = aggregates.fields[index as usize].name?;
+                                Some((
                                     Box::from(crate::interner::normalize(
                                         file.source.spelling(field.span()),
                                         &mut normalized_field,
                                     )),
                                     index,
-                                )
+                                ))
                             })
                             .collect()
                     });

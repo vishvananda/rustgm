@@ -183,22 +183,21 @@ impl ObjectWork {
         // Erasure preserves the order of the principal and supertraits.
         // Read the inputs of repeated methods from this call's semantic view.
         let bounds = typed.types.object_bound_list(bounds);
-        let inputs = |slot: &Slot| bounds[slot.parent as usize].inputs().unwrap();
-        let mut compatible = slots.iter().filter(|slot| {
-            let required = typed.types.arguments.get(inputs(slot).arguments);
-            args.starts_with(required)
+        let mut compatible = slots.iter().filter_map(|slot| {
+            let inputs = bounds[slot.parent as usize].inputs()?;
+            let required = typed.types.arguments.get(inputs.arguments);
+            args.starts_with(required).then_some((slot.index, inputs))
         });
         let first = compatible.next()?;
         let Some(second) = compatible.next() else {
-            return Some(first.index);
+            return Some(first.0);
         };
         [first, second]
             .into_iter()
             .chain(compatible)
-            .find_map(|slot| {
-                let inputs = inputs(slot);
+            .find_map(|(index, inputs)| {
                 let required = typed.types.region_lists.get(inputs.lifetimes);
-                (inputs.binders == 0 && captures.starts_with(required)).then_some(slot.index)
+                (inputs.binders == 0 && captures.starts_with(required)).then_some(index)
             })
     }
 
@@ -210,9 +209,9 @@ impl ObjectWork {
         method: DefId,
     ) -> Option<&MethodSlots> {
         use std::collections::hash_map::Entry;
-        self.slots
-            .entry(runtime_key)
-            .or_insert_with(|| {
+        let slots = match self.slots.entry(runtime_key) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
                 let mut slots = HashMap::default();
                 for (index, (method, _, _, parent)) in typed
                     .traits
@@ -220,8 +219,8 @@ impl ObjectWork {
                     .enumerate()
                 {
                     let slot = Slot {
-                        index: index as u32,
-                        parent: parent as u32,
+                        index: u32::try_from(index).ok()?,
+                        parent: u32::try_from(parent).ok()?,
                     };
                     match slots.entry(method) {
                         Entry::Vacant(entry) => {
@@ -230,9 +229,10 @@ impl ObjectWork {
                         Entry::Occupied(mut entry) => entry.get_mut().add(slot),
                     }
                 }
-                slots
-            })
-            .get(&method)
+                entry.insert(slots)
+            }
+        };
+        slots.get(&method)
     }
 }
 
@@ -249,7 +249,7 @@ impl Selection {
         let Some(&Argument::Type(subject)) = typed.types.arguments.get(arguments).first() else {
             return None;
         };
-        let Shape::Object(_, bounds) = typed.types.get(subject.concrete().unwrap()) else {
+        let Shape::Object(_, bounds) = typed.types.get(subject.concrete()?) else {
             return None;
         };
         let work = self.object_work.get_or_insert_with(Box::default);

@@ -38,9 +38,10 @@ impl MethodResultNames {
         let Some(owner) = checker.graph.def(owner).site else {
             return;
         };
-        let items = match checker.item(owner).kind {
-            ItemKind::Trait { items, .. } | ItemKind::Impl { items, .. } => items,
-            _ => unreachable!(),
+        let (ItemKind::Trait { items, .. } | ItemKind::Impl { items, .. }) =
+            checker.item(owner).kind
+        else {
+            unreachable!()
         };
         self.items.extend(checker.children(owner, items));
         while let Some(method) = self.items.pop() {

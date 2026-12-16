@@ -1515,8 +1515,7 @@ impl Body<'_, '_> {
             .checker
             .typed
             .opaque_returns
-            .as_ref()
-            .unwrap()
+            .as_ref()?
             .get(id)
             .application;
         let Shape::Opaque(_, _, written_regions, written_args) = types.get(defining) else {
@@ -2086,7 +2085,7 @@ impl Body<'_, '_> {
             self.scratch
                 .opaque_result_borrows
                 .get_or_insert_with(Box::default)
-                .push(self.scratch.region_coercions.len() as u32);
+                .push(u32::try_from(self.scratch.region_coercions.len()).ok()?);
         }
         Some(self.scratch.terms.defer_structure(shape, &[]))
     }

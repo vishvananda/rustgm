@@ -1892,7 +1892,7 @@ impl Record {
         let align = self.align.max(minimum);
         Some(Layout {
             size: align_up(self.size, align)?,
-            align_log2: align.trailing_zeros() as u8,
+            align_log2: u8::try_from(align.trailing_zeros()).ok()?,
             flags: self.flags,
             tag: None,
             tuple_start: 0,

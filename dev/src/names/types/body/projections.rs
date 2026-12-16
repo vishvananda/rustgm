@@ -237,15 +237,20 @@ impl Body<'_, '_> {
             .record_field_storage
             .as_mut()
             .ok_or(Missing("record field storage"))?;
-        let forwarded = (start.field.path != store::List::EMPTY).then(|| {
+        let forwarded = if start.field.path == store::List::EMPTY {
+            None
+        } else {
             let records = work.forwarded.get_or_insert_with(Box::default);
             records.push(ForwardedRecord {
                 path: start.field.path,
                 destination: None,
                 inner: None,
             });
-            NonZeroU32::new(records.len() as u32).unwrap()
-        });
+            Some(
+                NonZeroU32::new(output_index(records.len())?)
+                    .ok_or(Missing("forwarded record slot"))?,
+            )
+        };
         work.returned.push(ReturnedRecord {
             site,
             owner,

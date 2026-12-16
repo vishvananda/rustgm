@@ -159,9 +159,9 @@ impl ElaborationScope {
 pub(super) fn projection_arguments_on_result(types: &Types, goal: Application) -> bool {
     goal.arguments != List::EMPTY
         && types.contains_projection(goal.subject)
-        && types.arguments.get(goal.arguments).iter().any(|argument| {
-            matches!(argument, Argument::Type(ty) if types.contains_projection(ty.concrete().unwrap()))
-        })
+        && types.arguments.get(goal.arguments).iter().any(
+            |argument| matches!(argument, Argument::Type(ty) if ty.may_contain_projection(types)),
+        )
 }
 
 pub(super) fn forwards_projected_inputs(
@@ -176,9 +176,8 @@ pub(super) fn forwards_projected_inputs(
             .iter()
             .all(|&argument| match argument {
                 Argument::Type(ty) => {
-                    let ty = ty.concrete().unwrap();
-                    ty == premise.subject
-                        || !types.contains_projection(ty)
+                    ty.concrete()
+                        .is_some_and(|ty| ty == premise.subject || !types.contains_projection(ty))
                         || types.arguments.get(premise.arguments).contains(&argument)
                 }
                 Argument::Const(_) => true,

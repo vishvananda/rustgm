@@ -268,7 +268,7 @@ impl Body<'_, '_> {
                     .iter()
                     .any(|&argument| {
                         matches!(argument, Argument::Type(ty)
-                        if self.checker.typed.types.contains_projection(ty.concrete().unwrap()))
+                        if ty.may_contain_projection(&self.checker.typed.types))
                     }))
         {
             // These premises supply the trait inputs before checking the

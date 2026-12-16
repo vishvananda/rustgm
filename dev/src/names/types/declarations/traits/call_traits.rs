@@ -301,7 +301,15 @@ impl Annotation<'_, '_> {
     ) -> Result<()> {
         let signature = self.call_trait_syntax(source)?;
         let explicit = self.quantifier_frame != 0 && self.quantifier_frame == self.frames.len();
-        let binder = explicit.then(|| self.frames.pop().unwrap());
+        let binder = if explicit {
+            Some(
+                self.frames
+                    .pop()
+                    .ok_or(Missing("explicit call trait binder"))?,
+            )
+        } else {
+            None
+        };
         let previous = std::mem::replace(
             &mut self.projection_requirement,
             ProjectionRequirement::Bound(source),
@@ -383,8 +391,8 @@ impl Annotation<'_, '_> {
         let inputs: Vec<_> = parts
             .inputs
             .into_iter()
-            .map(|ty| ty.concrete().unwrap())
-            .collect();
+            .map(Term::resolved_type)
+            .collect::<FactResult<_>>()?;
         let result = result.resolved_type()?;
         if !explicit {
             self.substitutions.reset();
@@ -398,7 +406,9 @@ impl Annotation<'_, '_> {
                     });
         }
         let headers = self.checker.graph.call_traits.as_deref();
-        let output = source_output.unwrap_or_else(|| headers.unwrap().output);
+        let output = source_output
+            .or_else(|| headers.map(|header| header.output))
+            .ok_or(Missing("call trait output"))?;
         let mut projection_subject = subject;
         if object && let Some(kind) = self.checker.graph.call_trait(definition) {
             let (self_def, args_def) = headers.ok_or(Missing("headers"))?.parameters[kind as usize];
@@ -545,7 +555,9 @@ impl Annotation<'_, '_> {
 
     fn call_trait_segment(&self, site: Site) -> Site {
         match self.checker.syntax(site) {
-            Syntax::Path(_, segments) => self.checker.children(site, segments).last().unwrap(),
+            Syntax::Path(_, segments) => {
+                self.checker.children(site, segments).last().unwrap_or(site)
+            }
             _ => site,
         }
     }

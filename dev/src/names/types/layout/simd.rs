@@ -545,7 +545,10 @@ fn lane_shape(
             if !(1..=u64::from(aggregates::MAX_SIMD_LANES)).contains(&count) {
                 return Err("SIMD lane count must be between 1 and 32768");
             }
-            (element, Some(count as u32))
+            (
+                element,
+                Some(u32::try_from(count).map_err(|_| "SIMD lane count exceeds representation")?),
+            )
         }
         Shape::DependentArray(element, _) => (element, None),
         _ => return Err("SIMD representation requires an array field"),

@@ -114,7 +114,7 @@ impl Body<'_, '_> {
         // The closure's return proof uses a caller-independent lifetime.
         // Its alias remains local to the closure, like the borrow at the
         // initializer boundary.
-        self.universal_slots = regions.len() as u32;
+        self.universal_slots = u32::try_from(regions.len()).ok()?;
         let bound = self.inline_region_view(boundary, &regions, |_, index| Region::Bound {
             depth: 0,
             index,

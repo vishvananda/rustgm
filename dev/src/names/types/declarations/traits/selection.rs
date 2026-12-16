@@ -245,9 +245,10 @@ pub(in crate::names::types::declarations) fn closed_arguments(
         .get(arguments)
         .iter()
         .all(|argument| match *argument {
-            Argument::Type(ty) => {
-                super::receivers::closed_shape(types, ty.concrete().unwrap()).is_some()
-            }
+            Argument::Type(ty) => ty
+                .concrete()
+                .and_then(|ty| super::receivers::closed_shape(types, ty))
+                .is_some(),
             Argument::Const(value) if value.is_closed() => true,
             Argument::Const(_) => false,
         })

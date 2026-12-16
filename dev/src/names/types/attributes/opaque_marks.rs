@@ -18,7 +18,7 @@ impl Attributes {
             .opaque_marks
             .get_or_insert_with(|| Box::new(Marks::new(graph, typed, &self.type_marks)));
         *marks.declarations.entry(id).or_insert_with(|| {
-            let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+            let declaration = typed.opaque_returns.as_ref()?.get(id);
             declaration
                 .bounds
                 .iter()

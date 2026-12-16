@@ -2785,16 +2785,16 @@ impl Body<'_, '_> {
                         };
                         body.require_capability(source, ty, capability, cause)?;
                     }
-                    Predicate::Trait(_) if scoped_traits => continue,
+                    Predicate::Trait(_) if scoped_traits => {}
                     Predicate::Trait(goal)
                         if body.checker.is_auto_trait(goal.definition)
                             && matches!(
                                 body.checker.typed.types.get(goal.subject),
                                 Shape::Opaque(..)
                             )
-                            && nominal_binding.is_some() =>
+                            && let Some(binding) = nominal_binding =>
                     {
-                        body.queue_annotation_trait(nominal_binding.unwrap(), goal);
+                        body.queue_annotation_trait(binding, goal);
                     }
                     Predicate::Trait(goal) if lifetime_binding => {
                         body.queue_lifetime_record_trait(site, goal);

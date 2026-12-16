@@ -1524,7 +1524,7 @@ impl Body<'_, '_> {
         if count == 0 || self.checker.parameterized(owner) {
             return None;
         }
-        let target = typed.definitions[owner.index()].unwrap();
+        let target = typed.definitions[owner.index()]?;
         if !matches!(typed.types.get(target), Shape::Aggregate(_, _, regions, List::EMPTY)
             if regions != List::EMPTY)
         {

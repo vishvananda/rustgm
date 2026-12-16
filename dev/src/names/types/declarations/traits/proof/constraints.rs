@@ -395,9 +395,10 @@ impl Application {
     ) -> Result<Self> {
         let types = &checker.typed.types;
         let arguments = types.arguments.get(self.arguments);
-        if !arguments.iter().any(|arg| {
-            matches!(*arg, Argument::Type(ty) if types.contains_projection(ty.concrete().unwrap()))
-        }) {
+        if !arguments
+            .iter()
+            .any(|arg| matches!(*arg, Argument::Type(ty) if ty.may_contain_projection(types)))
+        {
             let mut subject = [self.subject];
             normalize(checker, &mut subject)?;
             return Ok(Self {
@@ -1541,7 +1542,7 @@ impl TraitProof {
                 }
                 Err(
                     Failure::OpaqueProjection | Failure::Unresolved | Failure::EscapingTraitBinder,
-                ) if mode == AppliedProjection::Overlap => continue,
+                ) if mode == AppliedProjection::Overlap => {}
                 Err(failure) => return Ok(Err(failure)),
             }
         }

@@ -280,7 +280,7 @@ impl Body<'_, '_> {
         let arguments: Vec<_> = self
             .checker
             .children(site, arguments)
-            .filter_map(|arg| self.checker.active(arg).then_some(arg))
+            .filter(|&arg| self.checker.active(arg))
             .collect();
         let arity_matches = |types: &Types, candidate: BoundCallable| {
             let Shape::Function { parameters, .. } = candidate.signature else {

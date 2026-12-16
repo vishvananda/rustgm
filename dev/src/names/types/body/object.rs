@@ -18,11 +18,10 @@ impl Body<'_, '_> {
         };
         let mut signature = None;
         for (bound, arguments) in bounds {
-            let (def, inputs) = match bound {
-                ObjectBound::Principal(def, inputs) | ObjectBound::Supertrait(def, inputs) => {
-                    (def, inputs)
-                }
-                _ => continue,
+            let (ObjectBound::Principal(def, inputs) | ObjectBound::Supertrait(def, inputs)) =
+                bound
+            else {
+                continue;
             };
             if self.checker.graph.call_trait(def).is_none() || inputs.binders != 0 {
                 continue;
@@ -115,7 +114,7 @@ impl Body<'_, '_> {
             }
             return self.normalize_callable_context(site, signature).map(Some);
         }
-        let shape = shape.map(|term| term.concrete().unwrap(), |list| list);
+        let shape = shape.try_map(Term::resolved_type, Ok)?;
         let types = &mut self.checker.typed.types;
         let Shape::Function {
             binders,
@@ -313,9 +312,9 @@ impl Body<'_, '_> {
             .object_bound_list(bounds)
             .iter()
             .find_map(|bound| {
-                let def = match *bound {
-                    ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _) => def,
-                    _ => return None,
+                let (ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _)) = *bound
+                else {
+                    return None;
                 };
                 self.checker.graph.call_trait(def).map(|kind| (kind, def))
             });

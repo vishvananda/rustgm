@@ -459,19 +459,16 @@ fn opaque_pairs(
                 );
             }
             (Shape::Aggregate(_, _, _, expected), Shape::Aggregate(_, _, _, actual)) => {
-                pending.extend(
-                    types
-                        .arguments
-                        .get(expected)
-                        .iter()
-                        .zip(types.arguments.get(actual))
-                        .filter_map(|pair| {
-                            let (Argument::Type(expected), Argument::Type(actual)) = pair else {
-                                return None;
-                            };
-                            Some((expected.concrete().unwrap(), actual.concrete().unwrap()))
-                        }),
-                );
+                for (expected, actual) in types
+                    .arguments
+                    .get(expected)
+                    .iter()
+                    .zip(types.arguments.get(actual))
+                {
+                    if let (Argument::Type(expected), Argument::Type(actual)) = (expected, actual) {
+                        pending.push((expected.resolved_type()?, actual.resolved_type()?));
+                    }
+                }
             }
             (Shape::Reference(_, _, expected), Shape::Reference(_, _, actual))
             | (Shape::Pointer(_, expected), Shape::Pointer(_, actual))

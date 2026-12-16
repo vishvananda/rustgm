@@ -294,7 +294,7 @@ impl Body<'_, '_> {
         let types = &mut self.checker.typed.types;
         let reusable = count <= 256
             && arguments.iter().all(|argument| match *argument {
-                Argument::Type(ty) => !types.has_regions(ty.concrete().unwrap()),
+                Argument::Type(ty) => !ty.may_have_regions(types),
                 Argument::Const(_) => true,
             });
         let key = reusable.then(|| (owner, types.arguments.intern(arguments)));

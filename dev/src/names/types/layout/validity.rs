@@ -196,8 +196,9 @@ fn record_fields(
             }
             if let Some(niche) = layouts.nullable.get(&ty) {
                 let bytes = niche.carrier.bytes(types);
+                let width = u32::try_from(bytes * 8).ok()?;
                 let fields = |bits| {
-                    let variant = niche.decoded(nominal.variants.clone(), bits, (bytes * 8) as u32);
+                    let variant = niche.decoded(nominal.variants.clone(), bits, width);
                     aggregates.variants[variant as usize].fields.clone()
                 };
                 return Some(Fields::Niche {

@@ -295,7 +295,7 @@ impl Readiness {
     }
 
     fn next_candidate(&self, buckets: &[Option<Bucket>], after: Option<DefId>) -> Option<DefId> {
-        let index = self.pending.as_ref().unwrap();
+        let index = self.pending.as_ref()?;
         buckets
             .iter()
             .flatten()
@@ -1326,9 +1326,10 @@ fn disjoint_applications(types: &Types, left: Application, right: Application) -
             .iter()
             .zip(types.arguments.get(right.arguments))
             .any(|(&left, &right)| match (left, right) {
-                (Argument::Type(left), Argument::Type(right)) => {
-                    disjoint_types(types, left.concrete().unwrap(), right.concrete().unwrap())
-                }
+                (Argument::Type(left), Argument::Type(right)) => left
+                    .concrete()
+                    .zip(right.concrete())
+                    .is_some_and(|(left, right)| disjoint_types(types, left, right)),
                 (Argument::Const(left), Argument::Const(right)) => {
                     left.is_closed() && right.is_closed() && left != right
                 }

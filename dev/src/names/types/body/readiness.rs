@@ -97,12 +97,7 @@ impl Checker<'_> {
 
     pub(super) fn opaque_body_start(&self, owner: DefId) -> Option<Starts> {
         (self.opaque_readiness.is_some()
-            && self
-                .typed
-                .opaque_returns
-                .as_ref()
-                .unwrap()
-                .contains_owner(owner))
+            && self.typed.opaque_returns.as_ref()?.contains_owner(owner))
         .then(|| Starts::new(&self.typed))
     }
 

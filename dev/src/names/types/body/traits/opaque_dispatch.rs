@@ -303,7 +303,7 @@ impl Body<'_, '_> {
             )
             && self.closed_opaque_qualification(method, (item, signature, arguments));
         Some(OpaqueDispatch {
-            obligation: (pending.len() - 1) as u32,
+            obligation: u32::try_from(pending.len() - 1).ok()?,
             qualification,
         })
     }

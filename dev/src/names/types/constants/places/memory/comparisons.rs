@@ -34,9 +34,10 @@ impl Evaluation<'_, '_> {
         let Shape::Function { parameters, .. } = types.get(signature) else {
             unreachable!()
         };
-        let ty = match types.get(types.lists.get(parameters)[0]) {
-            Shape::Reference(false, _, ty) | Shape::Pointer(false, ty) => ty,
-            _ => unreachable!(),
+        let (Shape::Reference(false, _, ty) | Shape::Pointer(false, ty)) =
+            types.get(types.lists.get(parameters)[0])
+        else {
+            unreachable!()
         };
         let size = if equality {
             self.transfer_layout(ty)?.size

@@ -84,7 +84,8 @@ impl Checker<'_> {
         for slot in 0..self.generics.parameters.len() {
             let parameter = self.generics.parameters[slot];
             self.reserve_rigid_parameter(slot)?;
-            let ordinal = (slot - self.generics.range(parameter.owner).start) as u32;
+            let ordinal =
+                crate::source::output_index(slot - self.generics.range(parameter.owner).start)?;
             let origin = self
                 .typed
                 .types
@@ -99,7 +100,9 @@ impl Checker<'_> {
         let inventory = &mut self.typed.associated;
         for param in &self.generics.parameters {
             let argument = match param.kind {
-                GenericKind::Type => self.typed.definitions[param.def.index()].unwrap().into(),
+                GenericKind::Type => self.typed.definitions[param.def.index()]
+                    .ok_or(crate::source::Missing("semantic type parameter"))?
+                    .into(),
                 GenericKind::Const => Argument::Const(ConstArgument::Parameter(param.def)),
                 GenericKind::Lifetime => unreachable!(),
             };
@@ -110,21 +113,16 @@ impl Checker<'_> {
                 self.generics.defaults.get(&param.def).copied(),
             ));
         }
-        inventory.parameters.extend(
-            inventory
-                .owners
-                .iter()
-                .filter(|&owner| matches!(owner.kind, OwnerKind::Trait(_)))
-                .map(|owner| {
-                    let def = owner.self_def;
-                    (
-                        def,
-                        def,
-                        self.typed.definitions[def.index()].unwrap().into(),
-                        None,
-                    )
-                }),
-        );
+        for owner in inventory
+            .owners
+            .iter()
+            .filter(|owner| matches!(owner.kind, OwnerKind::Trait(_)))
+        {
+            let def = owner.self_def;
+            let ty = self.typed.definitions[def.index()]
+                .ok_or(crate::source::Missing("semantic trait self type"))?;
+            inventory.parameters.push((def, def, ty.into(), None));
+        }
         if let Some(headers) = &self.graph.call_traits {
             for (&owner, &(subject, arguments)) in
                 headers.definitions.iter().zip(&headers.parameters)

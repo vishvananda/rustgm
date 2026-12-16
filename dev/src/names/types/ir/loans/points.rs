@@ -43,11 +43,11 @@ impl Points {
             self.straight_line
                 .extend((0..blocks.len()).map(|index| (BlockId::new(index), 0)));
             for &id in &self.order {
-                let normal = match blocks[id.index()].terminator {
-                    Terminator::Invoke(_, normal, _)
-                    | Terminator::CheckBounds(_, normal, _)
-                    | Terminator::DropScope(normal, _) => normal,
-                    _ => continue,
+                let (Terminator::Invoke(_, normal, _)
+                | Terminator::CheckBounds(_, normal, _)
+                | Terminator::DropScope(normal, _)) = blocks[id.index()].terminator
+                else {
+                    continue;
                 };
                 // The normal continuation of a fallible operation preserves
                 // straight-line provenance when there is no alternate entry.

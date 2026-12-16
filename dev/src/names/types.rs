@@ -142,12 +142,14 @@ impl ClosureId {
     }
 
     fn imported(def: DefId) -> Option<Self> {
-        (def.index() < Self::FIRST_SYMBOL).then(|| Self(Self::IMPORTED | def.index() as u32))
+        let index = u32::try_from(def.index()).ok()?;
+        (def.index() < Self::FIRST_SYMBOL).then_some(Self(Self::IMPORTED | index))
     }
 
     fn from_symbol(def: DefId, count: u32) -> Option<Self> {
         let index = def.index().checked_sub(Self::FIRST_SYMBOL)?;
-        (index < count as usize).then_some(Self(index as u32))
+        let index = u32::try_from(index).ok()?;
+        (index < count).then_some(Self(index))
     }
 }
 

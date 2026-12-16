@@ -194,7 +194,7 @@ impl Values {
             id,
             TypedValue {
                 ty,
-                value: value.value.unwrap(),
+                value: value.value?,
             },
         ))
     }
@@ -470,13 +470,10 @@ impl Evaluation<'_, '_> {
                 continue;
             }
             let mut value = init.value;
-            loop {
-                match self.checker.syntax(value) {
-                    Syntax::Group(inner) | Syntax::Attributed(_, _, inner) => {
-                        value = value.child(inner);
-                    }
-                    _ => break,
-                }
+            while let Syntax::Group(inner) | Syntax::Attributed(_, _, inner) =
+                self.checker.syntax(value)
+            {
+                value = value.child(inner);
             }
             if let Some((_, Some(dispatch))) = facts.use_at(value)
                 && dispatch.selected.arguments == store::List::EMPTY

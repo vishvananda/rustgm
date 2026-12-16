@@ -476,7 +476,7 @@ pub(super) fn parameterized_arguments(types: &Types, arguments: store::List) -> 
         .get(arguments)
         .iter()
         .any(|&argument| match argument {
-            Argument::Type(ty) => types.has_parameters(ty.concrete().unwrap()),
+            Argument::Type(ty) => ty.may_have_parameters(types),
             Argument::Const(value) => matches!(value, ConstArgument::Parameter(_)),
         })
 }
@@ -534,9 +534,12 @@ impl Checker<'_> {
         mut value: ConstantUse,
     ) -> Result<ConstantUse> {
         let types = &self.typed.types;
-        if !types.arguments.get(value.arguments).iter().any(|input| {
-            matches!(input, Argument::Type(ty) if types.contains_projection(ty.concrete().unwrap()))
-        }) {
+        if !types
+            .arguments
+            .get(value.arguments)
+            .iter()
+            .any(|input| matches!(input, Argument::Type(ty) if ty.may_contain_projection(types)))
+        {
             return Ok(value);
         }
         let mut inputs = types.arguments.get(value.arguments).to_vec();

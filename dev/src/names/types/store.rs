@@ -277,14 +277,25 @@ impl<T> ObjectBound<T> {
         input: impl FnOnce(ObjectInputs) -> ObjectInputs,
         result: impl FnOnce(T) -> U,
     ) -> ObjectBound<U> {
-        match self {
+        match self.try_map(input, |ty| Ok::<U, std::convert::Infallible>(result(ty))) {
+            Ok(bound) => bound,
+            Err(never) => match never {},
+        }
+    }
+
+    pub(super) fn try_map<U, E>(
+        self,
+        input: impl FnOnce(ObjectInputs) -> ObjectInputs,
+        result: impl FnOnce(T) -> Result<U, E>,
+    ) -> Result<ObjectBound<U>, E> {
+        Ok(match self {
             Self::Principal(def, args) => ObjectBound::Principal(def, input(args)),
             Self::Supertrait(def, args) => ObjectBound::Supertrait(def, input(args)),
             Self::Marker(def) => ObjectBound::Marker(def),
             Self::InheritedMarker(def) => ObjectBound::InheritedMarker(def),
-            Self::Equality(def, args, ty) => ObjectBound::Equality(def, input(args), result(ty)),
+            Self::Equality(def, args, ty) => ObjectBound::Equality(def, input(args), result(ty)?),
             Self::SelfOutlives(region) => ObjectBound::SelfOutlives(region),
-        }
+        })
     }
 }
 
@@ -690,7 +701,7 @@ impl Types {
         rows.iter()
             .filter(|row| matches!(row, ObjectBound::Supertrait(..)))
             .position(|&row| row == ObjectBound::Supertrait(def, inputs))
-            .map(|index| index as u32)
+            .and_then(|index| u32::try_from(index).ok())
     }
 
     pub(super) fn finish_object_runtime_keys(&mut self) -> Result<(), Missing> {
@@ -1125,11 +1136,18 @@ impl Types {
     }
 
     pub(super) fn projection_has_written_outlives(&self, member: super::DefId) -> bool {
-        self.projections.as_ref().unwrap().members[&member].written_outlives
+        self.projections
+            .as_ref()
+            .and_then(|table| table.members.get(&member))
+            .is_some_and(|entry| entry.written_outlives)
     }
 
     pub(super) fn is_formal_projection(&self, member: super::DefId, ty: TypeId) -> bool {
-        self.projections.as_ref().unwrap().members[&member].formal == Some(ty)
+        self.projections
+            .as_ref()
+            .and_then(|table| table.members.get(&member))
+            .and_then(|entry| entry.formal)
+            == Some(ty)
     }
 
     pub(super) fn is_formal_projection_at(
@@ -1238,8 +1256,9 @@ impl Types {
         if properties & HAS_PARAMETERS != 0
             && self.projections.is_some()
             && self.shape_contains_projection(shape)
+            && let Some(table) = &mut self.projections
         {
-            let bits = &mut self.projections.as_mut().unwrap().containing_types;
+            let bits = &mut table.containing_types;
             let word = id.index() / 64;
             if word >= bits.len() {
                 bits.resize(word + 1, 0);
@@ -1457,7 +1476,7 @@ impl Types {
         };
         let arguments = |list| {
             self.arguments.get(list).iter().any(|argument| {
-                matches!(*argument, Argument::Type(ty) if self.contains_projection(ty.concrete().unwrap()))
+                matches!(*argument, Argument::Type(ty) if ty.may_contain_projection(self))
             })
         };
         match shape {
@@ -1499,8 +1518,9 @@ impl Types {
             flags
                 | match *arg {
                     Argument::Type(ty) => {
-                        self.properties[ty.concrete().unwrap().index()]
-                            & (HAS_PARAMETERS | HAS_REGIONS)
+                        let inherited = HAS_PARAMETERS | HAS_REGIONS;
+                        ty.concrete()
+                            .map_or(inherited, |ty| self.properties[ty.index()] & inherited)
                     }
                     Argument::Const(ConstArgument::Parameter(_)) => HAS_PARAMETERS,
                     Argument::Const(_) => 0,

@@ -3080,9 +3080,11 @@ impl BoundChoice {
         let slots = self.quantified_slots?.get();
         let types = &checker.typed.types;
         if self.application.lifetimes != store::List::EMPTY
-            || !types.arguments.get(self.application.arguments).iter().any(|&arg| {
-                matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
-            })
+            || !types
+                .arguments
+                .get(self.application.arguments)
+                .iter()
+                .any(|&arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
         {
             return None;
         }

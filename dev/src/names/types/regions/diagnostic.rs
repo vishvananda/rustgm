@@ -977,13 +977,13 @@ impl Proof {
 
 pub(in crate::names::types) fn tail(graph: &Graph, mut site: Site) -> Site {
     loop {
-        let next = match graph.syntax(site) {
-            Syntax::Group(inner)
-            | Syntax::Attributed(_, _, inner)
-            | Syntax::Return(Some(inner))
-            | Syntax::Block(BlockFlavor::Plain, _, Some(inner))
-            | Syntax::Expansion(_, Some(inner)) => inner,
-            _ => return site,
+        let (Syntax::Group(next)
+        | Syntax::Attributed(_, _, next)
+        | Syntax::Return(Some(next))
+        | Syntax::Block(BlockFlavor::Plain, _, Some(next))
+        | Syntax::Expansion(_, Some(next))) = graph.syntax(site)
+        else {
+            return site;
         };
         site = site.child(next);
     }
@@ -995,11 +995,11 @@ pub(in crate::names::types) fn tail_call_operand(
     operand: Site,
 ) -> Option<Site> {
     let invocation = tail(graph, body);
-    let arguments = match graph.syntax(invocation) {
-        Syntax::Call(_, arguments)
-        | Syntax::MethodCall(_, _, arguments)
-        | Syntax::GenericMethodCall(_, _, arguments) => arguments,
-        _ => return None,
+    let (Syntax::Call(_, arguments)
+    | Syntax::MethodCall(_, _, arguments)
+    | Syntax::GenericMethodCall(_, _, arguments)) = graph.syntax(invocation)
+    else {
+        return None;
     };
     let file = graph.modules.file(invocation.file);
     file.arena

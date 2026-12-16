@@ -92,10 +92,14 @@ impl LocalProjections {
         site: Site,
     ) -> Option<ProjectionProof> {
         let completed = &mut self.families.as_mut()?.completed;
-        completed
+        if completed
             .last()
             .is_some_and(|proof| proof.site == site && proof.nesting == 0)
-            .then(|| completed.pop().unwrap())
+        {
+            completed.pop()
+        } else {
+            None
+        }
     }
 
     pub(in crate::names::types) fn preopen_family_call(&mut self, site: Site) {
@@ -809,7 +813,7 @@ impl BorrowedResults {
             || [selection.1, family.1].into_iter().any(|args| {
                 types.arguments.get(args).iter().any(|&argument| {
                     matches!(argument,
-                Argument::Type(ty) if types.contains_projection(ty.concrete().unwrap()))
+                Argument::Type(ty) if ty.may_contain_projection(types))
                 })
             })
         {

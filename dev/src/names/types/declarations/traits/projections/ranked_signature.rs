@@ -74,9 +74,13 @@ impl Checker<'_> {
                     && types.region_lists.get(captures).contains(&Region::Static));
         let comparison = if !captured_regions && closed && !types.has_regions(subject) {
             Comparison::Closed
-        } else if captured_regions && !types.has_regions(application.subject)
-            && !types.arguments.get(application.arguments).iter()
-                .any(|arg| matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap())))
+        } else if captured_regions
+            && !types.has_regions(application.subject)
+            && !types
+                .arguments
+                .get(application.arguments)
+                .iter()
+                .any(|arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
         {
             Comparison::Captured
         } else {

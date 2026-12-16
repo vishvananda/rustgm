@@ -1435,7 +1435,7 @@ impl LocalProjections {
                             return Ok(None);
                         }
                         Err(Failure::Unresolved) => return Ok(None),
-                        Err(_) => continue,
+                        Err(_) => {}
                         Ok(_) => {
                             // Try the competing predicates when headers alone
                             // cannot distinguish an open receiver's results.

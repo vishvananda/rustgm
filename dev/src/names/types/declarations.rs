@@ -624,7 +624,7 @@ impl Checker<'_> {
             .filter(|method| !method.destructor)
             .map_or(0, |method| method.binder.next);
         let (signature, binder) = lower.signature_parts(sig, 0, item.where_clause, impl_binder)?;
-        let (written, original) = lower.declaration_signature(signature);
+        let (written, original) = lower.declaration_signature(signature)?;
         let mut predicates = std::mem::take(&mut lower.predicates);
         let receiver_inputs = lower.signature_receivers.take();
         drop(lower);
@@ -1654,13 +1654,13 @@ impl<'a, 'g> Annotation<'a, 'g> {
     fn declaration_signature(
         &mut self,
         parts: SignatureParts,
-    ) -> (Shape<TypeId>, Option<Shape<TypeId>>) {
-        let inputs = self
-            .terms
-            .concrete_list(&mut self.checker.typed.types, &parts.inputs);
-        let shape = parts.shape.map(|term| term.concrete().unwrap(), |_| inputs);
+    ) -> Result<(Shape<TypeId>, Option<Shape<TypeId>>)> {
+        let shape = parts.shape.try_map(Term::resolved_type, |_| {
+            self.terms
+                .concrete_list(&mut self.checker.typed.types, &parts.inputs)
+        })?;
         let original = self.original_signature(shape, &parts.sources, parts.output);
-        (shape, original)
+        Ok((shape, original))
     }
 
     fn signature_parts(

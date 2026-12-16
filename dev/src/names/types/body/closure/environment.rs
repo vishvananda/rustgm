@@ -326,7 +326,7 @@ impl Uses {
         let mut child = path;
         let mut origin = None;
         while child != capture {
-            let (parent, projection) = self.paths[child as usize].parent.unwrap();
+            let (parent, projection) = self.paths[child as usize].parent?;
             if projection == Projection::Dereference {
                 let reference = self.paths[parent as usize].ty;
                 if let Some(Shape::Reference(mutable, region, _)) =
@@ -1360,7 +1360,7 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         let mut replacements = HashMap::default();
         for region in regions {
-            if !replacements.contains_key(&region) {
+            if let std::collections::hash_map::Entry::Vacant(entry) = replacements.entry(region) {
                 let (shared, local) = self.open_capture_storage(owner, site)?;
                 // A write must keep the stored loan valid. A read instead
                 // needs the stored reference to outlive the consumer.
@@ -1369,7 +1369,7 @@ impl Body<'_, '_> {
                     StorageDirection::Write => (region, local),
                 };
                 self.require_predicate(site, Predicate::Region(long, short));
-                replacements.insert(region, shared);
+                entry.insert(shared);
             }
         }
         if !replacements.is_empty() {
@@ -2215,9 +2215,7 @@ impl Body<'_, '_> {
         formation: &mut FormationTypes,
     ) -> Result<Term> {
         let term = self.scratch.terms.root(term);
-        let ty = if let Some(ty) = term.concrete() {
-            ty
-        } else {
+        let Some(ty) = term.concrete() else {
             if let Some(&mapped) = formation.mapped.get(&term) {
                 return Ok(mapped);
             }

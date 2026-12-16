@@ -501,7 +501,7 @@ impl OverlapProof {
                     .get(key.arguments)
                     .iter()
                     .all(|&arg| match arg {
-                        Argument::Type(ty) => !types.has_parameters(ty.concrete().unwrap()),
+                        Argument::Type(ty) => !ty.may_have_parameters(types),
                         Argument::Const(value) => value.is_closed(),
                     })
         });

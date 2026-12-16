@@ -1536,7 +1536,8 @@ impl Body<'_, '_> {
             };
             if first == Some(input) {
                 continue;
-            } else if first.is_none() {
+            }
+            if first.is_none() {
                 first = Some(input);
             } else if !additional
                 .get_or_insert_with(crate::fasthash::HashSet::default)

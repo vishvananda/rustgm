@@ -40,7 +40,8 @@ pub(super) enum Immediate {
 impl Immediate {
     pub(super) fn checked(self, bits: u128) -> Option<u8> {
         if matches!(self, Self::I8Byte) {
-            return Some(bits as u8);
+            // The signed byte may be sign-extended by constant evaluation.
+            return Some(bits.to_le_bytes()[0]);
         }
         let value = u8::try_from(bits).ok()?;
         let valid = match self {

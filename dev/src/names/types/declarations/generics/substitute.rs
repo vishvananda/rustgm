@@ -533,12 +533,16 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
             }
             // Only the root is deferred. The last substitution built its
             // represented parameter list from canonical child types.
-            let shape = walk.walk.terms.shape(walk.walk.types, root).unwrap();
-            let children = walk
+            let shape = walk
                 .walk
                 .terms
-                .concrete_list(walk.walk.types, &walk.walk.scratch.children);
-            Ok(shape.map(|term| term.concrete().unwrap(), |_| children))
+                .shape(walk.walk.types, root)
+                .ok_or(Missing("substituted signature shape"))?;
+            Ok(shape.try_map(Term::resolved_type, |_| {
+                walk.walk
+                    .terms
+                    .concrete_list(walk.walk.types, &walk.walk.scratch.children)
+            })?)
         })
     }
 

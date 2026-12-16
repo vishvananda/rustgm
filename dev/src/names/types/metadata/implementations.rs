@@ -11,10 +11,12 @@ pub(super) fn impl_head<T>(shape: Shape<T>) -> Option<ImplHead> {
         Shape::Parameter(..) => ImplHead::Blanket,
         Shape::Aggregate(def, ..) => ImplHead::Nominal(def),
         Shape::Primitive(primitive) => ImplHead::Primitive(
-            Primitive::ALL
-                .iter()
-                .position(|&found| primitive == found)
-                .unwrap() as u8,
+            u8::try_from(
+                Primitive::ALL
+                    .iter()
+                    .position(|&found| primitive == found)?,
+            )
+            .ok()?,
         ),
         Shape::Never => ImplHead::Never,
         Shape::Reference(mutable, ..) => ImplHead::Reference(mutable),

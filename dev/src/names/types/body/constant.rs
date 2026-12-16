@@ -1844,11 +1844,7 @@ impl Body<'_, '_> {
             .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);
         let root = self.regions.root;
         let rigid = arguments.iter().any(|&argument| match argument {
-            Argument::Type(ty) => self
-                .checker
-                .typed
-                .types
-                .has_parameters(ty.concrete().unwrap()),
+            Argument::Type(ty) => ty.may_have_parameters(&self.checker.typed.types),
             Argument::Const(value) => matches!(value, ConstArgument::Parameter(_)),
         });
         let region_source = context.region_source(site, root, self.checker.inspect_traits || rigid);

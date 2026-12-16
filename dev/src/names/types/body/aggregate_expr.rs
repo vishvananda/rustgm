@@ -874,11 +874,11 @@ impl Body<'_, '_> {
                         &[Argument::Type(usize_ty.into())],
                     );
                     self.coerce(value.term, expected, index, index)?;
-                    let element = match shape.ok_or(Missing("aggregate shape"))? {
-                        Shape::Array(element, _)
-                        | Shape::DependentArray(element, _)
-                        | Shape::Slice(element) => element,
-                        _ => unreachable!(),
+                    let (Shape::Array(element, _)
+                    | Shape::DependentArray(element, _)
+                    | Shape::Slice(element)) = shape.ok_or(Missing("aggregate shape"))?
+                    else {
+                        unreachable!()
                     };
                     let slice = self.scratch.terms.structure(
                         &mut self.checker.typed.types,
@@ -928,17 +928,13 @@ impl Body<'_, '_> {
             Some(shape) => shape,
             None => self.projected_shape(site, base.term)?.1,
         };
-        let element = match shape {
-            Some(
-                Shape::Array(element, _)
-                | Shape::DependentArray(element, _)
-                | Shape::Slice(element),
-            ) => element,
-            _ => {
-                return Err(self
-                    .checker
-                    .error(site, "indexing requires a known array type"));
-            }
+        let Some(
+            Shape::Array(element, _) | Shape::DependentArray(element, _) | Shape::Slice(element),
+        ) = shape
+        else {
+            return Err(self
+                .checker
+                .error(site, "indexing requires a known array type"));
         };
         let dynamic = matches!(shape, Some(Shape::Slice(_)));
         if let Some((first, count)) = builtin_derefs {

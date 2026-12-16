@@ -83,7 +83,7 @@ impl Application {
                 .get(self.arguments)
                 .iter()
                 .all(|argument| match *argument {
-                    Argument::Type(ty) => !types.has_parameters(ty.concrete().unwrap()),
+                    Argument::Type(ty) => !ty.may_have_parameters(types),
                     Argument::Const(value) => value.is_closed(),
                 })
     }
@@ -115,24 +115,35 @@ impl Application {
 
     pub(in crate::names::types) fn contains_projection(self, types: &Types) -> bool {
         types.contains_projection(self.subject)
-            || types.arguments.get(self.arguments).iter().any(|&arg| {
-                matches!(arg, Argument::Type(ty) if types.contains_projection(ty.concrete().unwrap()))
-            })
+            || types
+                .arguments
+                .get(self.arguments)
+                .iter()
+                .any(|&arg| matches!(arg, Argument::Type(ty) if ty.may_contain_projection(types)))
     }
 
     pub(in crate::names::types) fn has_regions(self, types: &Types) -> bool {
         self.lifetimes != List::EMPTY
             || types.has_regions(self.subject)
-            || types.arguments.get(self.arguments).iter().any(|&arg| {
-                matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
-            })
+            || types
+                .arguments
+                .get(self.arguments)
+                .iter()
+                .any(|&arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
     }
 
     pub(in crate::names::types) fn has_closed_regions(self, types: &Types) -> bool {
         !types.has_regions(self.subject)
-            && types.region_lists.get(self.lifetimes).iter().all(|&region| region == Region::Static)
-            && !types.arguments.get(self.arguments).iter()
-                .any(|arg| matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap())))
+            && types
+                .region_lists
+                .get(self.lifetimes)
+                .iter()
+                .all(|&region| region == Region::Static)
+            && !types
+                .arguments
+                .get(self.arguments)
+                .iter()
+                .any(|arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
     }
 
     pub(in crate::names::types) fn uses_outer_lifetimes(
@@ -519,9 +530,8 @@ impl Checker<'_> {
     }
 
     fn trait_self_bounds(&self, def: DefId, source: Site, item: &Item) -> Vec<Site> {
-        let bounds = match item.kind {
-            ItemKind::Trait { bounds, .. } | ItemKind::TraitAlias(bounds) => bounds,
-            _ => unreachable!(),
+        let (ItemKind::Trait { bounds, .. } | ItemKind::TraitAlias(bounds)) = item.kind else {
+            unreachable!()
         };
         let mut selected: Vec<_> = self.children(source, bounds).collect();
         for clause in self.children(source, item.where_clause) {

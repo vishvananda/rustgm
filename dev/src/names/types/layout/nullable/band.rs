@@ -40,7 +40,7 @@ impl Layouts {
             return None;
         }
         let fields = aggregates.variants[primary as usize].fields.clone();
-        let count = (nominal.variants.len() - 1) as u32;
+        let count = u32::try_from(nominal.variants.len() - 1).ok()?;
         let mut candidate = None;
         for field in fields.clone() {
             let field_ty = aggregates.field_type(ty, field);
@@ -87,7 +87,7 @@ impl Layouts {
                 ty,
                 fields,
                 None,
-                (prefix as u32, all.start),
+                (u32::try_from(prefix).ok()?, all.start),
                 offsets,
             )?;
             if alternative.size > result.size || alternative.align() > result.align() {

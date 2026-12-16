@@ -20,12 +20,9 @@ impl Body<'_, '_> {
             )
             && self.checker.attributes.is_some()
             && self.is_written_zero(initializer)
+            && let Some(attributes) = &mut self.checker.attributes
         {
-            self.checker
-                .attributes
-                .as_mut()
-                .unwrap()
-                .record_zero_binding(binding);
+            attributes.record_zero_binding(binding);
         }
     }
 

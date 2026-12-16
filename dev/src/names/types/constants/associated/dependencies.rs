@@ -191,7 +191,7 @@ impl Evaluation<'_, '_> {
                 .get(dependency.selected.arguments)
                 .iter()
                 .any(|arg| match *arg {
-                    Argument::Type(ty) => types.has_parameters(ty.concrete().unwrap()),
+                    Argument::Type(ty) => ty.may_have_parameters(types),
                     Argument::Const(value) => matches!(value, ConstArgument::Parameter(_)),
                 })
         {

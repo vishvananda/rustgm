@@ -564,15 +564,16 @@ impl Results {
                 },
                 SignatureOrder::Inputs,
             );
-            let replay_parent = |work: &mut regions::substitute::Substituter, types: &mut Types, first| {
-                work.reset();
-                work.application(types, parent, &|region, nesting| match region {
-                    Region::Bound { depth, index } if depth == nesting && index < captures => {
-                        pending(first + index)
-                    }
-                    _ => region,
-                });
-            };
+            let replay_parent =
+                |work: &mut regions::substitute::Substituter, types: &mut Types, first| {
+                    work.reset();
+                    work.application(types, parent, &|region, nesting| match region {
+                        Region::Bound { depth, index } if depth == nesting && index < captures => {
+                            pending(first + index)
+                        }
+                        _ => region,
+                    });
+                };
             let apply_result = |region, nesting| match region {
                 Region::Bound { depth, index } if depth == nesting => {
                     if index < captures {
@@ -583,22 +584,27 @@ impl Results {
                 }
                 _ => region,
             };
-            let regional_arguments = match types.get(result) {
-                Shape::Projection(_, _, _, inputs) if written.is_some() => {
-                    let (_, arguments) = types.arguments.family_arguments(inputs);
-                    types.arguments.get(arguments).iter().any(|&arg| {
-                        matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
+            let regional_arguments =
+                match types.get(result) {
+                    Shape::Projection(_, _, _, inputs) if written.is_some() => {
+                        let (_, arguments) = types.arguments.family_arguments(inputs);
+                        types.arguments.get(arguments).iter().any(|&arg| {
+                        matches!(arg, Argument::Type(ty) if ty.may_have_regions(types))
                     }).then_some(arguments)
-                }
-                _ => None,
-            };
+                    }
+                    _ => None,
+                };
             // Parent lookup and result formation open separate captures.
             replay_parent(substitute, types, late);
             if let Some(arguments) = regional_arguments {
                 substitute.reset();
                 substitute.arguments(types, arguments, 0, &apply_result);
                 // The result arguments still belong to the active substitution.
-                replay_parent(&mut regions::substitute::Substituter::default(), types, late + captures + late);
+                replay_parent(
+                    &mut regions::substitute::Substituter::default(),
+                    types,
+                    late + captures + late,
+                );
             } else {
                 replay_parent(substitute, types, late + captures + late);
                 substitute.reset();
@@ -607,7 +613,12 @@ impl Results {
             if let Some(arguments) = regional_arguments {
                 substitute.reset();
                 substitute.arguments(types, arguments, 0, &|region, depth| {
-                    super::super::families::open_family_slot_after(region, depth, captures + late, captures + 2 * late)
+                    super::super::families::open_family_slot_after(
+                        region,
+                        depth,
+                        captures + late,
+                        captures + 2 * late,
+                    )
                 });
             }
         });

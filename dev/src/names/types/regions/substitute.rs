@@ -146,9 +146,10 @@ impl WitnessRebase {
             lifetimes = types.region_lists.intern(&self.lifetimes);
         }
         let inputs = types.arguments.get(arguments);
-        if inputs.iter().any(|&argument| {
-            matches!(argument, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
-        }) {
+        if inputs
+            .iter()
+            .any(|&argument| matches!(argument, Argument::Type(ty) if ty.may_have_regions(types)))
+        {
             self.arguments.clear();
             self.arguments.extend_from_slice(inputs);
             for argument in &mut self.arguments {
@@ -157,7 +158,9 @@ impl WitnessRebase {
                     *argument = self
                         .substitute
                         .rewrite(types, ty.concrete().unwrap(), 0, &|region, nesting| {
-                            sources.get(&region).map_or(region, |&caller| shift(caller, nesting))
+                            sources
+                                .get(&region)
+                                .map_or(region, |&caller| shift(caller, nesting))
                         })
                         .into();
                 }
@@ -611,9 +614,9 @@ impl Substituter {
         map: &impl Fn(Region, u32) -> Region,
     ) -> Option<TypeId> {
         self.reset();
-        self.occurrence_budget = NonZeroU32::new(super::LIMIT as u32 + 1);
+        self.occurrence_budget = NonZeroU32::new(u32::try_from(super::LIMIT).ok()? + 1);
         let result = self.rewrite(types, ty, depth, map);
-        (self.occurrence_budget.take().unwrap() != NonZeroU32::MIN).then_some(result)
+        (self.occurrence_budget.take()? != NonZeroU32::MIN).then_some(result)
     }
 
     pub(in crate::names::types) fn regions(

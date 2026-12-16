@@ -1650,10 +1650,7 @@ impl Body<'_, '_> {
                     return None;
                 }
             } else {
-                open |= match terms.variable_class(ty)? {
-                    Class::Any => true,
-                    _ => false,
-                };
+                open |= matches!(terms.variable_class(ty)?, Class::Any);
             }
         }
         if !open {

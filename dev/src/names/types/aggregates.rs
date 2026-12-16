@@ -522,9 +522,9 @@ impl AggregateDeclarations {
                     }
                 }
                 if regions.exhausted {
-                    early
-                        .iter_mut()
-                        .for_each(|parameter| parameter.input = true);
+                    for parameter in &mut early {
+                        parameter.input = true;
+                    }
                     regions.clear();
                 }
                 typed.contracts.signatures.insert(

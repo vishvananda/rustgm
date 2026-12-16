@@ -138,10 +138,16 @@ impl ConstantImpl {
 
 impl ConstantUse {
     pub(in crate::names::types) fn has_regions(self, types: &Types) -> bool {
-        types.region_lists.get(self.lifetimes).iter().any(|&region| region != Region::Static)
-            || types.arguments.get(self.arguments).iter().any(|arg| {
-                matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
-            })
+        types
+            .region_lists
+            .get(self.lifetimes)
+            .iter()
+            .any(|&region| region != Region::Static)
+            || types
+                .arguments
+                .get(self.arguments)
+                .iter()
+                .any(|arg| matches!(arg, Argument::Type(ty) if ty.may_have_regions(types)))
     }
 
     pub(in crate::names::types) fn from_application(
@@ -173,7 +179,8 @@ impl ConstantUse {
             return None;
         };
         let subject = subject.concrete()?;
-        let arguments = typed.types.arguments.intern(&rest.to_vec());
+        let arguments = rest.to_vec();
+        let arguments = typed.types.arguments.intern(&arguments);
         Some(Application {
             definition,
             subject,

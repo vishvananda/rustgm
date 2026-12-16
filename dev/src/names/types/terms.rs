@@ -39,6 +39,21 @@ impl Term {
             .ok_or(super::Missing("concrete type after inference"))
     }
 
+    // A term that has not settled cannot establish that an application is
+    // closed, or that checking projections and lifetimes can be skipped.
+    pub(super) fn may_have_regions(self, types: &Types) -> bool {
+        self.concrete().is_none_or(|ty| types.has_regions(ty))
+    }
+
+    pub(super) fn may_have_parameters(self, types: &Types) -> bool {
+        self.concrete().is_none_or(|ty| types.has_parameters(ty))
+    }
+
+    pub(super) fn may_contain_projection(self, types: &Types) -> bool {
+        self.concrete()
+            .is_none_or(|ty| types.contains_projection(ty))
+    }
+
     pub(super) fn in_local_run(self, first: Self, count: usize) -> bool {
         self.concrete().is_none() && (self.0.wrapping_sub(first.0) as usize) < count
     }
@@ -50,29 +65,43 @@ impl<T: Copy> Shape<T> {
         mut child: impl FnMut(T) -> U,
         mut list: impl FnMut(List) -> List,
     ) -> Shape<U> {
-        match self {
+        match self.try_map(
+            |value| Ok::<U, std::convert::Infallible>(child(value)),
+            |values| Ok(list(values)),
+        ) {
+            Ok(shape) => shape,
+            Err(never) => match never {},
+        }
+    }
+
+    pub(super) fn try_map<U, E>(
+        self,
+        mut child: impl FnMut(T) -> Result<U, E>,
+        mut list: impl FnMut(List) -> Result<List, E>,
+    ) -> Result<Shape<U>, E> {
+        Ok(match self {
             Self::Never => Shape::Never,
             Self::Foreign(def) => Shape::Foreign(def),
             Self::Primitive(kind) => Shape::Primitive(kind),
-            Self::Tuple(fields) => Shape::Tuple(list(fields)),
-            Self::Array(element, length) => Shape::Array(child(element), length),
-            Self::DependentArray(element, param) => Shape::DependentArray(child(element), param),
-            Self::Pattern(base, domain) => Shape::Pattern(child(base), domain),
+            Self::Tuple(fields) => Shape::Tuple(list(fields)?),
+            Self::Array(element, length) => Shape::Array(child(element)?, length),
+            Self::DependentArray(element, param) => Shape::DependentArray(child(element)?, param),
+            Self::Pattern(base, domain) => Shape::Pattern(child(base)?, domain),
             Self::Parameter(def, flags) => Shape::Parameter(def, flags),
             Self::Projection(def, subject, regions, arguments) => {
-                Shape::Projection(def, child(subject), regions, arguments)
+                Shape::Projection(def, child(subject)?, regions, arguments)
             }
             Self::Opaque(def, flags, regions, arguments) => {
                 Shape::Opaque(def, flags, regions, arguments)
             }
             Self::Future(def, regions, arguments) => Shape::Future(def, regions, arguments),
-            Self::Generator(def, item, arguments) => Shape::Generator(def, child(item), arguments),
+            Self::Generator(def, item, arguments) => Shape::Generator(def, child(item)?, arguments),
             Self::Coroutine(def, arguments) => Shape::Coroutine(def, arguments),
             Self::Object(region, bounds) => Shape::Object(region, bounds),
-            Self::Slice(element) => Shape::Slice(child(element)),
-            Self::Pointer(mutable, pointee) => Shape::Pointer(mutable, child(pointee)),
+            Self::Slice(element) => Shape::Slice(child(element)?),
+            Self::Pointer(mutable, pointee) => Shape::Pointer(mutable, child(pointee)?),
             Self::Reference(mutable, region, referent) => {
-                Shape::Reference(mutable, region, child(referent))
+                Shape::Reference(mutable, region, child(referent)?)
             }
             Self::Function {
                 binders,
@@ -83,22 +112,22 @@ impl<T: Copy> Shape<T> {
                 variadic,
             } => Shape::Function {
                 binders,
-                parameters: list(parameters),
-                result: child(result),
+                parameters: list(parameters)?,
+                result: child(result)?,
                 unsafe_,
                 abi,
                 variadic,
             },
             Self::Item(def, signature, arguments, lifetimes) => {
-                Shape::Item(def, child(signature), arguments, lifetimes)
+                Shape::Item(def, child(signature)?, arguments, lifetimes)
             }
             Self::Closure(id, signature, arguments, env) => {
-                Shape::Closure(id, child(signature), arguments, child(env))
+                Shape::Closure(id, child(signature)?, arguments, child(env)?)
             }
             Self::Aggregate(def, index, regions, arguments) => {
                 Shape::Aggregate(def, index, regions, arguments)
             }
-        }
+        })
     }
 }
 
@@ -639,41 +668,34 @@ impl Terms {
         shape: Shape<Term>,
         children: &[Term],
     ) -> Term {
-        let direct = match shape {
-            Shape::Item(_, signature, ..)
-            | Shape::Generator(_, signature, _)
-            | Shape::Array(signature, _)
-            | Shape::DependentArray(signature, _)
-            | Shape::Pattern(signature, _)
-            | Shape::Slice(signature)
-            | Shape::Pointer(_, signature)
-            | Shape::Reference(_, _, signature)
-            | Shape::Function {
-                result: signature, ..
-            } => signature.concrete().is_some(),
-            _ => true,
-        };
         let inference_length = matches!(
             shape, Shape::DependentArray(_, parameter)
                 if matches!(ConstArgument::from_array_parameter(parameter), ConstArgument::Infer(_))
         );
-        if direct && !inference_length && children.iter().all(|child| child.concrete().is_some()) {
-            let list = self.concrete_list(types, children);
-            return types
-                .intern(shape.map(|child| child.concrete().unwrap(), |_| list))
-                .into();
+        // Keep the list local until the result can be interned with it.
+        if !inference_length
+            && !matches!(shape, Shape::Function { result, .. } if result.concrete().is_none())
+            && let Ok(concrete) =
+                shape.try_map(Term::resolved_type, |_| self.concrete_list(types, children))
+        {
+            return types.intern(concrete).into();
         }
         self.defer_structure(shape, children)
     }
 
-    pub(super) fn concrete_list(&mut self, types: &mut Types, children: &[Term]) -> List {
+    pub(super) fn concrete_list(
+        &mut self,
+        types: &mut Types,
+        children: &[Term],
+    ) -> Result<List, super::Missing> {
         if children.is_empty() {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         }
         self.canonical_children.clear();
-        self.canonical_children
-            .extend(children.iter().map(|child| child.concrete().unwrap()));
-        types.lists.intern(&self.canonical_children)
+        for child in children {
+            self.canonical_children.push(child.resolved_type()?);
+        }
+        Ok(types.lists.intern(&self.canonical_children))
     }
 
     pub(super) fn defer_structure(&mut self, shape: Shape<Term>, children: &[Term]) -> Term {
@@ -704,10 +726,10 @@ impl Terms {
             variadic,
             unsafe_: false,
         };
-        if signature.concrete().is_some() {
-            return types
-                .intern(shape.map(|term| term.concrete().unwrap(), |list| list))
-                .into();
+        if signature.concrete().is_some()
+            && let Ok(concrete) = shape.try_map(Term::resolved_type, Ok)
+        {
+            return types.intern(concrete).into();
         }
         let index = self.shapes.len() as u32;
         self.shapes.push(shape);
@@ -933,7 +955,9 @@ impl Terms {
                 (Shape::Tuple(a), Shape::Tuple(b)) => Some((a, b, scope)),
                 (Shape::Object(a, ab), Shape::Object(b, bb)) if ab == bb => {
                     if rigid {
-                        if let Some(pair) = alpha.as_mut().unwrap().align(depth, a, b, invariant)?
+                        if let Some(pair) = alpha
+                            .get_or_insert_with(Alpha::default)
+                            .align(depth, a, b, invariant)?
                             && (track_regions || pair.0 != pair.1)
                         {
                             self.region_pairs.push(pair);
@@ -987,7 +1011,7 @@ impl Terms {
                             && depth == 0)) =>
                 {
                     let child_scope = if rigid {
-                        let alpha = alpha.as_mut().unwrap();
+                        let alpha = alpha.get_or_insert_with(Alpha::default);
                         if matches!(relation, Relation::CallableInference { .. })
                             && original == (left, right)
                             && a > b
@@ -1036,7 +1060,7 @@ impl Terms {
                             invariant && relation == Relation::MethodSignature,
                         ),
                         track_regions,
-                        rigid.then(|| alpha.as_mut().unwrap()),
+                        rigid.then(|| alpha.get_or_insert_with(Alpha::default)),
                     )?;
                     None
                 }
@@ -1075,7 +1099,7 @@ impl Terms {
                         .chain(left_family.iter().zip(right_family))
                     {
                         if rigid {
-                            let alpha = alpha.as_mut().unwrap();
+                            let alpha = alpha.get_or_insert_with(Alpha::default);
                             if let Some(pair) = alpha.align(
                                 depth,
                                 left,
@@ -1156,7 +1180,7 @@ impl Terms {
                 }
                 (Shape::Reference(am, ar, a), Shape::Reference(bm, br, b)) if am == bm => {
                     if rigid {
-                        let alpha = alpha.as_mut().unwrap();
+                        let alpha = alpha.get_or_insert_with(Alpha::default);
                         if let Some(pair) = alpha.align(
                             depth,
                             ar,
@@ -1269,7 +1293,7 @@ impl Terms {
                     && self.captures_trait_binder(
                         types,
                         value,
-                        alpha.unwrap().depth(depth) + header_binders,
+                        alpha.ok_or(Failure::EscapingTraitBinder)?.depth(depth) + header_binders,
                     )?
                 {
                     // A caller hole cannot capture the header binder. A
@@ -1406,7 +1430,7 @@ impl Terms {
             Shape::DependentArray(element, parameter) => {
                 match self.const_root(ConstArgument::from_array_parameter(parameter)) {
                     value @ ConstArgument::Scalar { .. } => {
-                        Shape::Array(element, value.array().unwrap())
+                        Shape::Array(element, value.array().ok_or(Failure::Unresolved)?)
                     }
                     ConstArgument::Parameter(def) => Shape::DependentArray(element, def),
                     ConstArgument::Infer(_)
@@ -1424,14 +1448,17 @@ impl Terms {
             } => {
                 for index in 0..self.list_len(types, term, list) {
                     let child = self.list_child(types, term, list, index);
-                    let ty = resolve(self, child).concrete().unwrap();
+                    let ty = resolve(self, child).concrete().ok_or(Failure::Unresolved)?;
                     self.canonical_children.push(ty);
                 }
                 types.lists.intern(&self.canonical_children)
             }
             _ => List::EMPTY,
         };
-        let mut shape = shape.map(|child| resolve(self, child).concrete().unwrap(), |_| list);
+        let mut shape = shape.try_map(
+            |child| resolve(self, child).concrete().ok_or(Failure::Unresolved),
+            |_| Ok(list),
+        )?;
         if let Entry::ClosureWithCallerResult(_) = self.entries[term.0 as usize]
             && let Shape::Function { result, .. } = &mut shape
         {
@@ -1539,6 +1566,6 @@ impl Terms {
             };
             self.set_entry(term, Entry::Link(ty.into()));
         }
-        Ok(self.root(term).concrete().unwrap())
+        self.root(term).concrete().ok_or(Failure::Unresolved)
     }
 }

@@ -277,10 +277,15 @@ impl ScopedProofs {
     ) -> FactResult<()> {
         // The dispatch proves the use of captures that also belong to the
         // enclosing caller. Both retained views refer to the same facts.
-        let layout = *self.caller_capture_binder.get_or_insert_with(|| {
+        let layout = if let Some(layout) = self.caller_capture_binder {
+            layout
+        } else {
             self.layouts.push(Layout::CallerCaptureBinder);
-            NonZeroU32::new(self.layouts.len() as u32).unwrap()
-        });
+            let layout = NonZeroU32::new(output_index(self.layouts.len())?)
+                .ok_or(crate::source::Missing("caller capture layout"))?;
+            self.caller_capture_binder = Some(layout);
+            layout
+        };
         self.scopes.push(Scope {
             proof: output_index(proof)?,
             universals: binders,

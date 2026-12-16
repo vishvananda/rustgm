@@ -153,7 +153,7 @@ impl ArgumentValues {
         if self.fields > 1_048_576 || self.nodes.len() == 1_048_576 {
             return None;
         }
-        let id = self.nodes.len() as u32;
+        let id = u32::try_from(self.nodes.len()).ok()?;
         self.nodes.push(node);
         self.ids
             .insert_unique(hash, id, |&id| self.hash.hash_one(&self.nodes[id as usize]));
@@ -196,7 +196,7 @@ impl ArgumentValues {
                 let shape = typed.types.get(ty);
                 let node = match sequence {
                     Sequence::Union(field, value) => Node::Union {
-                        variant: variant.unwrap(),
+                        variant: variant?,
                         field,
                         value: recurse(self, typed.aggregates.field_type(ty, field), value, seen)?,
                     },

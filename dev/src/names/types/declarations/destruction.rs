@@ -750,7 +750,11 @@ impl Checker<'_> {
             .collect();
         for (index, argument) in arguments.iter().enumerate() {
             let def = match *argument {
-                Argument::Type(ty) => match self.typed.types.get(ty.concrete().unwrap()) {
+                Argument::Type(ty) => match self
+                    .typed
+                    .types
+                    .get(ty.concrete().ok_or(SchemaMismatch::Specialized)?)
+                {
                     Shape::Parameter(def, _) => Some(def),
                     _ => None,
                 },
@@ -760,7 +764,7 @@ impl Checker<'_> {
             if let Some(slot) = def.and_then(|def| slots.get(&def))
                 && inverse[*slot] == u32::MAX
             {
-                inverse[*slot] = index as u32;
+                inverse[*slot] = u32::try_from(index).map_err(|_| SchemaMismatch::Specialized)?;
             } else {
                 return Err(SchemaMismatch::Specialized);
             }

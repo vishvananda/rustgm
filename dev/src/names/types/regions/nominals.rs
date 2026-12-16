@@ -445,19 +445,16 @@ fn variance_terms(
                     }
                 }
                 pending.push((subject, depth, INVARIANT));
-                pending.extend(
-                    types
-                        .arguments
-                        .get(arguments)
-                        .iter()
-                        .chain(types.arguments.get(family_args))
-                        .filter_map(|arg| match *arg {
-                            declarations::generics::Argument::Type(ty) => {
-                                Some((ty.concrete().unwrap(), depth, INVARIANT))
-                            }
-                            declarations::generics::Argument::Const(_) => None,
-                        }),
-                );
+                for argument in types
+                    .arguments
+                    .get(arguments)
+                    .iter()
+                    .chain(types.arguments.get(family_args))
+                {
+                    if let declarations::generics::Argument::Type(ty) = argument {
+                        pending.push((ty.concrete()?, depth, INVARIANT));
+                    }
+                }
             }
             _ => {}
         }
