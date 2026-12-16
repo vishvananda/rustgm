@@ -6,6 +6,7 @@ use super::{
 use crate::names::source_bindings::Role;
 use crate::names::types::store::Primitive;
 
+#[derive(Clone, Copy)]
 enum OperationPoint {
     Value(ValueId),
     Bounds(ProjectionId),

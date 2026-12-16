@@ -2,6 +2,8 @@ use super::super::selected::BOOL;
 use super::{
     AggregateOp, BlockId, Builder, NodeId, Place, ProjectionKind, Rvalue, Shape, Terminator, TypeId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 impl Builder<'_> {
     pub(super) fn return_derived_equality(
@@ -9,7 +11,7 @@ impl Builder<'_> {
         source: NodeId,
         inputs: [(Place, TypeId); 2],
         items: &[TypeId],
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Reference(_, _, owner) = self.typed.types.get(inputs[0].1) else {
             unreachable!()
         };
@@ -32,7 +34,7 @@ impl Builder<'_> {
             }
             let value = self.eval(source, BOOL, Rvalue::Immediate(1));
             self.return_value(source, value);
-            return;
+            return Ok(());
         }
         let places = inputs.map(|(place, reference)| self.project(source, place, reference));
         let first = self.model.blocks.len() - self.body.blocks.first();
@@ -63,7 +65,7 @@ impl Builder<'_> {
                     places,
                     &mut calls,
                     failure,
-                );
+                )?;
                 if next != failure {
                     self.enter(next);
                 }
@@ -76,11 +78,12 @@ impl Builder<'_> {
                 places,
                 &mut calls,
                 failure,
-            );
+            )?;
         }
         self.enter(failure);
         let value = self.eval(source, BOOL, Rvalue::Immediate(0));
         self.return_value(source, value);
+        Ok(())
     }
 
     fn compare_equality_fields(
@@ -90,7 +93,7 @@ impl Builder<'_> {
         places: [Place; 2],
         calls: &mut impl Iterator<Item = (TypeId, BlockId)>,
         failure: BlockId,
-    ) {
+    ) -> BuildResult<()> {
         let (fields, tuple) = if let Some(variant) = variant {
             (
                 self.typed.aggregates.variants[variant as usize]
@@ -103,7 +106,7 @@ impl Builder<'_> {
                 unreachable!()
             };
             let fields = self.typed.types.lists.get(fields);
-            (0..fields.len() as u32, Some(fields))
+            (0..output_index(fields.len())?, Some(fields))
         };
         for field in fields {
             let (selection, ty) = if let Some(tuple) = tuple {
@@ -129,13 +132,14 @@ impl Builder<'_> {
                     place
                 }
             });
-            let (item, next) = calls.next().unwrap();
-            let equal = self.compare_owned_places(source, item, inputs);
-            self.end_short_drops(source, short_drops);
+            let (item, next) = calls.next().ok_or(Missing("derived comparison call"))?;
+            let equal = self.compare_owned_places(source, item, inputs)?;
+            self.end_short_drops(source, short_drops)?;
             self.terminate(source, Terminator::Branch(equal, next, failure));
             self.enter(next);
         }
         let value = self.eval(source, BOOL, Rvalue::Immediate(1));
         self.return_value(source, value);
+        Ok(())
     }
 }

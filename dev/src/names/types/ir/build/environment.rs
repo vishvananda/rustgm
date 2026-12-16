@@ -4,10 +4,12 @@ use super::{
 };
 use crate::names::types::ClosureId;
 use crate::names::types::body::closure::{AdjustmentPath, CaptureProjection, Environment};
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 impl<'a> Builder<'a> {
-    pub(super) fn borrow_place(&mut self, source: NodeId, kind: BorrowKind) {
-        let place = self.place.unwrap();
+    pub(super) fn borrow_place(&mut self, source: NodeId, kind: BorrowKind) -> BuildResult<()> {
+        let place = self.place.ok_or(Missing("lowered place"))?;
         let kind = match kind {
             BorrowKind::Shared if self.borrowed_capture_place(place) => {
                 BorrowKind::SharedCapturedPlace
@@ -18,6 +20,7 @@ impl<'a> Builder<'a> {
             _ => kind,
         };
         self.eval(source, self.ty(source), Rvalue::Borrow(place, kind));
+        Ok(())
     }
 
     fn borrowed_capture_place(&self, mut place: Place) -> bool {
@@ -43,16 +46,20 @@ impl<'a> Builder<'a> {
         false
     }
 
-    pub(super) fn capture_receiver(&mut self, signature: TypeId) -> u32 {
+    pub(super) fn capture_receiver(&mut self, signature: TypeId) -> BuildResult<u32> {
         self.capture_frame_receiver(signature, false)
     }
 
-    pub(super) fn capture_frame_receiver(&mut self, signature: TypeId, consuming: bool) -> u32 {
+    pub(super) fn capture_frame_receiver(
+        &mut self,
+        signature: TypeId,
+        consuming: bool,
+    ) -> BuildResult<u32> {
         let Some(id) = ClosureId::from_symbol(self.body.def, self.typed.closure_count) else {
-            return 0;
+            return Ok(0);
         };
         let Some(env) = self.typed.environment(id) else {
-            return 0;
+            return Ok(0);
         };
         self.environment = Some(env);
         self.body.record(Body::CAPTURE_RECEIVER, true);
@@ -84,7 +91,7 @@ impl<'a> Builder<'a> {
             .zip(&env.fields)
             .enumerate()
         {
-            let selection = AggregateOp::TupleField(slot as u32);
+            let selection = AggregateOp::TupleField(output_index(slot)?);
             let place = self.new_projection(
                 source,
                 base,
@@ -107,7 +114,7 @@ impl<'a> Builder<'a> {
         // These projections read only the hidden receiver and its stored
         // pointers. Their addresses dominate every source use.
         self.capture_projection_end = self.model.projections.len() - self.body.projections.first();
-        1
+        Ok(1)
     }
 
     pub(super) fn captured_place(&self, source: NodeId) -> Option<Place> {
@@ -173,13 +180,19 @@ impl<'a> Builder<'a> {
         Some((place, ty, count))
     }
 
-    pub(super) fn captured_mentions(&mut self, source: NodeId) {
-        let Some(env) = self.environment else { return };
+    pub(super) fn captured_mentions(&mut self, source: NodeId) -> BuildResult<()> {
+        let Some(env) = self.environment else {
+            return Ok(());
+        };
         let site = self.body.source.child(source);
         let Some(mentions) = env.mentions.get(&site) else {
-            return;
+            return Ok(());
         };
-        let storage = self.typed.closure_mentions.as_ref().unwrap();
+        let storage = self
+            .typed
+            .closure_mentions
+            .as_ref()
+            .ok_or(Missing("closure mentions"))?;
         for (slot, fields) in mentions {
             let (mut place, mut ty) = self.scratch.capture_places[*slot as usize];
             for &selection in storage.stored_fields(fields.clone()) {
@@ -203,6 +216,7 @@ impl<'a> Builder<'a> {
             }
             self.emit(source, Instruction::CaptureInput(place));
         }
+        Ok(())
     }
 
     fn capture_formation(&mut self, source: NodeId, slot: u32) -> Option<(Place, TypeId, usize)> {
@@ -219,18 +233,18 @@ impl<'a> Builder<'a> {
         source: NodeId,
         environment: &Environment,
         index: usize,
-    ) -> (Place, TypeId) {
+    ) -> BuildResult<(Place, TypeId)> {
         let field = &environment.fields[index];
         let path = environment.path(field);
-        let (mut place, mut owner, suffix) = self
-            .capture_formation(source, index as u32)
-            .unwrap_or_else(|| {
-                (
-                    self.place(source, field.root),
+        let (mut place, mut owner, suffix) =
+            match self.capture_formation(source, output_index(index)?) {
+                Some(captured) => captured,
+                None => (
+                    self.place(source, field.root)?,
                     self.specialize(field.root_ty),
                     path.len(),
-                )
-            });
+                ),
+            };
         for &(selection, ty) in &path[path.len() - suffix..] {
             let ty = self.specialize(ty);
             place = match selection {
@@ -247,23 +261,23 @@ impl<'a> Builder<'a> {
             };
             owner = ty;
         }
-        (place, self.specialize(field.storage))
+        Ok((place, self.specialize(field.storage)))
     }
 
-    pub(super) fn form_closure(&mut self, source: NodeId) {
-        self.closure_mentions(source);
-        self.captured_mentions(source);
+    pub(super) fn form_closure(&mut self, source: NodeId) -> BuildResult<()> {
+        self.closure_mentions(source)?;
+        self.captured_mentions(source)?;
         let ty = self.ty(source);
         let Shape::Closure(id, _, _, _) = self.typed.types.get(ty) else {
             unreachable!()
         };
         let Some(env) = self.typed.environment(id) else {
             self.eval(source, ty, Rvalue::Unit);
-            return;
+            return Ok(());
         };
         let first = self.scratch.fields.len();
         for (index, field) in env.fields.iter().enumerate() {
-            let (place, storage) = self.capture_input(source, env, index);
+            let (place, storage) = self.capture_input(source, env, index)?;
             let capture = if field.owned {
                 self.read(source, storage, place)
             } else {
@@ -279,9 +293,10 @@ impl<'a> Builder<'a> {
                 };
                 self.eval(source, storage, Rvalue::Borrow(place, borrow))
             };
-            self.scratch.fields.push((index as u32, capture));
+            self.scratch.fields.push((output_index(index)?, capture));
         }
-        self.make_aggregate(source, ty, None, first);
+        self.make_aggregate(source, ty, None, first)?;
         self.scratch.fields.truncate(first);
+        Ok(())
     }
 }

@@ -6,6 +6,8 @@ use super::{
 use crate::names::source_bindings::Role;
 use crate::names::types::Function;
 use crate::names::types::instances::Instance;
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 // The context is supplied on every poll. Its storage never enters the frame.
 pub(in crate::names::types::ir) const RESUME_PARAMETER: u32 = u32::MAX;
@@ -144,10 +146,11 @@ impl TypedCrate {
         Some(frame)
     }
 
-    pub(super) fn poll_variants(&self) -> [u32; 2] {
-        self.await_variants
-            .unwrap()
-            .map(|def| self.aggregates.constructors[&def].1)
+    pub(super) fn poll_variants(&self) -> BuildResult<[u32; 2]> {
+        Ok(self
+            .await_variants
+            .ok_or(Missing("await variants"))?
+            .map(|def| self.aggregates.constructors[&def].1))
     }
 
     pub(in crate::names::types::ir::build) fn build_future_cfg(
@@ -157,7 +160,7 @@ impl TypedCrate {
         function: &Function,
         (signature, instance): (TypeId, Option<&Instance>),
         frame: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let closure = crate::names::types::ClosureId::from_symbol(function.def, self.closure_count)
             .is_some_and(|id| self.is_async_closure(id));
         let output = if closure {
@@ -166,7 +169,9 @@ impl TypedCrate {
             };
             result
         } else {
-            self.async_function(function.def).unwrap().1
+            self.async_function(function.def)
+                .ok_or(Missing("async function"))?
+                .1
         };
         let output = instance.map_or(output, |instance| instance.ty(output));
         scratch.generator_loop_exits.clear();
@@ -187,21 +192,22 @@ impl TypedCrate {
             let Shape::Future(id, ..) = self.types.get(frame) else {
                 unreachable!()
             };
-            builder.capture_frame_receiver(function.signature, id.index == 1)
+            builder.capture_frame_receiver(function.signature, id.index == 1)?
         } else {
             0
         };
         builder.future_parameters(function, offset);
-        builder.bind_poll_context();
+        builder.bind_poll_context()?;
         let parameters =
             &self.parameters[function.parameters.0 as usize..function.parameters.1 as usize];
         for (index, parameter) in parameters.iter().enumerate() {
             if let Some(pattern) = self.patterns.root(function.body.child(parameter.source)) {
                 let local = LocalId::new(index + offset as usize);
-                builder.bind_selected(pattern, Some(Place::Local(local)), true);
+                builder.bind_selected(pattern, Some(Place::Local(local)), true)?;
             }
         }
-        builder.finish();
+        builder.finish()?;
+        Ok(())
     }
 
     pub(in crate::names::types::ir::build) fn build_imported_future_constructor(
@@ -210,14 +216,17 @@ impl TypedCrate {
         (model, scratch): (&mut Model, &mut Scratch),
         instance: &Instance,
         source: Site,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(instance.signature)
         else {
             unreachable!();
         };
-        let frame = self.types.revealed(result).unwrap();
+        let frame = self
+            .types
+            .revealed(result)
+            .ok_or(Missing("revealed return type"))?;
         let mut builder = Builder::new(
             graph,
             self,
@@ -230,15 +239,24 @@ impl TypedCrate {
             None,
         );
         for (index, &ty) in self.types.lists.get(parameters).iter().enumerate() {
-            builder.local(source.node, ty, None, LocalRole::Parameter(index as u32));
+            builder.local(
+                source.node,
+                ty,
+                None,
+                LocalRole::Parameter(output_index(index)?),
+            );
         }
-        builder.finish_frame_constructor(frame);
+        builder.finish_frame_constructor(frame)?;
+        Ok(())
     }
 }
 
 impl Builder<'_> {
-    pub(in crate::names::types::ir::build) fn bind_poll_context(&mut self) {
-        let cx = self.typed.poll_context_type(self.graph).unwrap();
+    pub(in crate::names::types::ir::build) fn bind_poll_context(&mut self) -> BuildResult<()> {
+        let cx = self
+            .typed
+            .poll_context_type(self.graph)
+            .ok_or(Missing("future context type"))?;
         // Await can interrupt any operand of the enclosing expression.
         // Give evaluated owned operands the same lexical cleanup records
         // as operands interrupted by an early return or unwind.
@@ -249,6 +267,7 @@ impl Builder<'_> {
             None,
             LocalRole::Parameter(RESUME_PARAMETER),
         ));
+        Ok(())
     }
 
     fn future_parameters(&mut self, function: &Function, offset: u32) {
@@ -268,38 +287,43 @@ impl Builder<'_> {
         mut self,
         function: &Function,
         hidden: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         self.future_parameters(function, 0);
-        self.finish_frame_constructor(hidden);
+        self.finish_frame_constructor(hidden)?;
+        Ok(())
     }
 
-    fn finish_frame_constructor(mut self, hidden: TypeId) {
+    fn finish_frame_constructor(mut self, hidden: TypeId) -> BuildResult<()> {
         let source = self.body.source.node;
         let first = self.body.locals.first();
         let end = self.model.locals.len();
         for index in first..end {
             let ty = self.model.locals[index].ty;
             let local = LocalId::new(index - first);
-            self.capture_frame_field(source, ty, Place::Local(local), 0);
+            self.capture_frame_field(source, ty, Place::Local(local), 0)?;
         }
-        self.make_aggregate(source, hidden, None, 0);
+        self.make_aggregate(source, hidden, None, 0)?;
         self.scratch.fields.clear();
-        let frame = self.value.unwrap();
+        let frame = self.value.ok_or(Missing("lowered expression value"))?;
         let result = self.eval(source, self.body.result, Rvalue::Constrain(frame));
         self.return_value(source, result);
-        self.commit();
+        self.commit()?;
+        Ok(())
     }
 
-    pub(in crate::names::types::ir::build) fn lower_await(&mut self, source: NodeId) {
+    pub(in crate::names::types::ir::build) fn lower_await(
+        &mut self,
+        source: NodeId,
+    ) -> BuildResult<()> {
         let Some(operand) = self.value else {
-            return;
+            return Ok(());
         };
         let Operation::Await(plan) = self.operation(source) else {
             unreachable!()
         };
         let plan = self.typed.await_plans[plan as usize];
         let depth = self.scratch.storage.len();
-        let future = self.resumable_call(source, plan.conversion, &[operand]);
+        let future = self.resumable_call(source, plan.conversion, &[operand])?;
         let future_type = self.model.value(&self.body, future).ty;
         let child = self.local(source, future_type, None, LocalRole::Merge);
         let child_place = Place::Local(child);
@@ -307,11 +331,11 @@ impl Builder<'_> {
         let poll = self.block(source);
         self.terminate(source, Terminator::Jump(poll));
         self.enter(poll);
-        let status = self.poll_child(source, child_place, plan.poll);
+        let status = self.poll_child(source, child_place, plan.poll)?;
         let state = self.model.value(&self.body, status).ty;
         let slot = Place::Local(self.local(source, state, None, LocalRole::Merge));
         self.emit(source, Instruction::Store(slot, status));
-        let [ready, _] = self.typed.poll_variants();
+        let [ready, _] = self.typed.poll_variants()?;
         let test = self.eval(source, selected::BOOL, Rvalue::VariantTest(slot, ready));
         let proceed = self.block(source);
         let pending = self.block(source);
@@ -324,7 +348,10 @@ impl Builder<'_> {
             child,
             poll: status,
         });
-        self.terminate(source, Terminator::Yield(self.value.unwrap(), poll));
+        self.terminate(
+            source,
+            Terminator::Yield(self.value.ok_or(Missing("lowered expression value"))?, poll),
+        );
         self.enter(proceed);
         let field = self.typed.aggregates.variants[ready as usize].fields.start;
         let projection = ProjectionKind::Field {
@@ -332,16 +359,17 @@ impl Builder<'_> {
             selection: AggregateOp::Field(field),
         };
         self.use_projected(source, slot, projection, true);
-        self.end_await_scope(source, depth);
+        self.end_await_scope(source, depth)?;
+        Ok(())
     }
 
-    fn end_await_scope(&mut self, source: NodeId, depth: usize) {
+    fn end_await_scope(&mut self, source: NodeId, depth: usize) -> BuildResult<()> {
         let end = self.scratch.storage.len();
         if !self.can_unwind_drops() || !self.scope_has_owned_storage(depth..end) {
             self.end_scope(depth, source);
-            return;
+            return Ok(());
         }
-        let output = self.value.unwrap();
+        let output = self.value.ok_or(Missing("lowered expression value"))?;
         let ty = self.model.value(&self.body, output).ty;
         let result = self.typed.types.storage_needs_drop(ty).then(|| {
             let result = self.temporary_local(source, output);
@@ -355,9 +383,15 @@ impl Builder<'_> {
         }
         self.scratch.storage.truncate(depth);
         self.value = Some(output);
+        Ok(())
     }
 
-    fn poll_child(&mut self, source: NodeId, child: Place, call: (TypeId, TypeId)) -> ValueId {
+    fn poll_child(
+        &mut self,
+        source: NodeId,
+        child: Place,
+        call: (TypeId, TypeId),
+    ) -> BuildResult<ValueId> {
         let types = &self.typed.types;
         let signature = self.specialize(call.1);
         let Shape::Function { parameters, .. } = types.get(signature) else {
@@ -372,7 +406,9 @@ impl Builder<'_> {
         let [Argument::Type(reference)] = types.arguments.get(arguments) else {
             unreachable!()
         };
-        let reference = reference.concrete().unwrap();
+        let reference = reference
+            .concrete()
+            .ok_or(Missing("concrete reference type"))?;
         let pointer = self.eval(
             source,
             reference,
@@ -386,10 +422,10 @@ impl Builder<'_> {
             .start;
         let first = self.scratch.fields.len();
         self.scratch.fields.push((field, pointer));
-        self.make_aggregate(source, pin, Some(variant), first);
+        self.make_aggregate(source, pin, Some(variant), first)?;
         self.scratch.fields.truncate(first);
-        let pinned = self.value.unwrap();
-        let context = Place::Local(self.poll_context.unwrap());
+        let pinned = self.value.ok_or(Missing("lowered expression value"))?;
+        let context = Place::Local(self.poll_context.ok_or(Missing("coroutine context"))?);
         let context = self.eval(source, cx, Rvalue::Read(context, ReadKind::Copy));
         self.resumable_call(source, call, &[pinned, context])
     }
@@ -399,7 +435,7 @@ impl Builder<'_> {
         source: NodeId,
         (item, signature): (TypeId, TypeId),
         arguments: &[ValueId],
-    ) -> ValueId {
+    ) -> BuildResult<ValueId> {
         let item = self.specialize(item);
         let signature = self.specialize(signature);
         let Shape::Item(def, ..) = self.typed.types.get(item) else {
@@ -413,8 +449,8 @@ impl Builder<'_> {
         self.model.arguments.extend_from_slice(arguments);
         let args = CallOperands::new(
             &mut self.model.large_calls,
-            first as u32,
-            arguments.len() as u32,
+            output_index(first)?,
+            output_index(arguments.len())?,
         );
         if self.model.native_calls && self.can_unwind_call(signature) {
             self.transfer_call_inputs(source, callee, first);
@@ -435,8 +471,8 @@ impl Builder<'_> {
             self.transfer_call_inputs(source, callee, first);
         }
         if self.typed.loan_profile {
-            self.argument_temporaries(callee, first as u32);
+            self.argument_temporaries(callee, output_index(first)?);
         }
-        value
+        Ok(value)
     }
 }

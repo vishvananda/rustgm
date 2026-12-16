@@ -1,13 +1,14 @@
 use super::{AggregateOp, Builder, Instruction, NodeId, Place, ProjectionKind, Shape};
+use crate::names::types::ir::build::BuildResult;
 
 impl Builder<'_> {
-    pub(super) fn closure_mentions(&mut self, source: NodeId) {
+    pub(super) fn closure_mentions(&mut self, source: NodeId) -> BuildResult<()> {
         let site = self.body.source.child(source);
         let Some(mentions) = &self.typed.closure_mentions else {
-            return;
+            return Ok(());
         };
         for (root, fields) in mentions.places(site) {
-            let mut place = self.place(source, root);
+            let mut place = self.place(source, root)?;
             let Place::Local(local) = place else {
                 unreachable!()
             };
@@ -33,5 +34,6 @@ impl Builder<'_> {
             }
             self.emit(source, Instruction::CaptureInput(place));
         }
+        Ok(())
     }
 }

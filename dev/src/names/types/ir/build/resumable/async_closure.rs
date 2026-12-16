@@ -100,7 +100,7 @@ impl FramePlanner {
             &function,
             (function.signature, None),
             frame,
-        );
+        )?;
         let captures = (function.parameters.1 - function.parameters.0) as usize
             + usize::from(typed.environment(closure).is_some());
         self.seal(

@@ -1,6 +1,8 @@
 use super::{
     Arm, BlockId, Body, Builder, Join, NodeId, PatternId, Place, Syntax, Task, Terminator,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 pub(super) struct ConditionTarget {
@@ -38,7 +40,7 @@ impl Builder<'_> {
         blocks: [BlockId; 2],
         pattern: PatternId,
         arms: [Arm; 2],
-    ) {
+    ) -> BuildResult<()> {
         let place = self.place.take();
         let [yes, no] = blocks;
         let matched = self.block(join.source);
@@ -51,7 +53,7 @@ impl Builder<'_> {
             [matched, failed],
             choices,
             true,
-        );
+        )?;
         self.enter(failed);
         if self.current.is_some() {
             self.terminate(join.source, Terminator::Jump(no));
@@ -59,10 +61,11 @@ impl Builder<'_> {
         join.scope = self.scratch.storage.len();
         self.enter(matched);
         if self.current.is_some() {
-            self.capture_pattern(pattern, place);
+            self.capture_pattern(pattern, place)?;
             self.terminate(join.source, Terminator::Jump(yes));
         }
         self.branch_arms(join, blocks, arms);
+        Ok(())
     }
 
     pub(super) fn is_chain(&self, source: NodeId) -> bool {
@@ -148,9 +151,9 @@ impl Builder<'_> {
         source: NodeId,
         pattern: PatternId,
         target: ConditionTarget,
-    ) {
+    ) -> BuildResult<()> {
         if self.current.is_none() {
-            return;
+            return Ok(());
         }
         let place = self.place.take();
         let matched = self.block(source);
@@ -163,11 +166,12 @@ impl Builder<'_> {
             [matched, failed],
             proof_choices,
             target.imaginary,
-        );
+        )?;
         self.finish_failure(source, target, failed);
         self.enter(matched);
-        self.capture_pattern(pattern, place);
+        self.capture_pattern(pattern, place)?;
         self.terminate(source, Terminator::Jump(target.yes));
+        Ok(())
     }
 
     pub(super) fn let_else(
@@ -176,9 +180,9 @@ impl Builder<'_> {
         pattern: PatternId,
         otherwise: NodeId,
         input_scope: usize,
-    ) {
+    ) -> BuildResult<()> {
         if self.current.is_none() {
-            return;
+            return Ok(());
         }
         let place = self.place.take();
         let scope = if self.model.plan_destruction {
@@ -191,7 +195,7 @@ impl Builder<'_> {
         let failure_body = self.block(otherwise);
         let resumed = self.block(source);
         let proof_choices = self.prepare_choices(pattern, false);
-        let entry = self.current.unwrap();
+        let entry = self.current.ok_or(Missing("current basic block"))?;
         let matched = if self.total(pattern) && !proof_choices {
             self.condition_pattern(
                 pattern,
@@ -200,9 +204,9 @@ impl Builder<'_> {
                 [matched, rejected],
                 proof_choices,
                 true,
-            )
+            )?
         } else {
-            self.test_pattern(pattern, place, matched, rejected);
+            self.test_pattern(pattern, place, matched, rejected)?;
             if !self.scratch.incoming[rejected.index()] {
                 self.imaginary_failure(source, entry, rejected);
             }
@@ -210,7 +214,7 @@ impl Builder<'_> {
         };
         let decision_scope = self.scratch.storage.len();
         self.enter(matched);
-        self.capture_pattern(pattern, place);
+        self.capture_pattern(pattern, place)?;
         self.terminate(source, Terminator::Jump(resumed));
         let saved = self.scratch.saved_storage.len();
         self.scratch
@@ -224,6 +228,7 @@ impl Builder<'_> {
         self.enter(failure_body);
         self.push(Task::LetElseResume(source, resumed, saved));
         self.eval_scoped_value(otherwise, false);
+        Ok(())
     }
 
     fn condition_pattern(
@@ -234,20 +239,20 @@ impl Builder<'_> {
         [matched, failed]: [BlockId; 2],
         proof_choices: bool,
         imaginary: bool,
-    ) -> BlockId {
+    ) -> BuildResult<BlockId> {
         let node = self.selected(pattern);
         let reference = self.typed.loan_profile
             && matches!(node.kind, super::super::super::patterns::Kind::Deref { .. });
         let total = self.total(pattern) && !proof_choices;
         if total && imaginary && !reference {
             self.terminate(source, Terminator::FalseEdge(matched, failed));
-            return matched;
+            return Ok(matched);
         }
         let first = self.model.blocks.len();
-        let entry = self.current.unwrap();
-        self.test_pattern(pattern, place, matched, failed);
+        let entry = self.current.ok_or(Missing("current basic block"))?;
+        self.test_pattern(pattern, place, matched, failed)?;
         if !imaginary || self.scratch.incoming[failed.index()] {
-            return matched;
+            return Ok(matched);
         }
         if total && reference {
             let parent = self.body.blocks.first() + entry.index();
@@ -258,12 +263,12 @@ impl Builder<'_> {
                 self.model.blocks[endpoint].terminator = Terminator::FalseEdge(matched, failed);
                 self.body.flags |= Body::IMAGINARY;
                 self.activate(failed);
-                return matched;
+                return Ok(matched);
             }
         }
         self.enter(matched);
         let next = self.block(source);
         self.terminate(source, Terminator::FalseEdge(next, failed));
-        next
+        Ok(next)
     }
 }

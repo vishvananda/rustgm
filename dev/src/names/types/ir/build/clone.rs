@@ -2,6 +2,8 @@ use super::{
     AggregateOp, BodyKind, BorrowKind, Builder, DefId, Graph, LocalRole, Model, Place,
     ProjectionKind, Rvalue, Scratch, Shape, Site, TypeId, TypedCrate,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 impl TypedCrate {
     pub(super) fn build_tuple_clone(
@@ -12,7 +14,7 @@ impl TypedCrate {
         def: DefId,
         signature: TypeId,
         calls: &[TypeId],
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -23,10 +25,12 @@ impl TypedCrate {
         let (storage, fields) = self
             .types
             .tuple_storage(self.types.callable_storage(result))
-            .unwrap();
+            .ok_or(Missing("tuple storage"))?;
         let fields = self.types.lists.get(fields);
         debug_assert_eq!(fields.len(), calls.len());
-        let site = graph.def(def).site.unwrap_or_else(|| {
+        let site = if let Some(site) = graph.def(def).site {
+            site
+        } else {
             let root = graph.modules.get(crate::names::ROOT);
             Site {
                 file: root.file,
@@ -35,10 +39,10 @@ impl TypedCrate {
                     .file(root.file)
                     .expansion
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("root module item"))?
                     .root,
             }
-        });
+        };
         let source = site.node;
         let mut builder = Builder::new(
             graph,
@@ -55,7 +59,7 @@ impl TypedCrate {
         let tuple = builder.project(source, Place::Local(receiver_local), receiver);
         let start = builder.scratch.fields.len();
         for (index, (&field, &item)) in fields.iter().zip(calls).enumerate() {
-            let index = index as u32;
+            let index = output_index(index)?;
             let place = builder.new_projection(
                 source,
                 tuple,
@@ -77,12 +81,16 @@ impl TypedCrate {
                 argument,
                 Rvalue::Borrow(place, BorrowKind::SharedReceiver),
             );
-            let cloned = builder.call_generated_item(source, item, &[borrowed]);
+            let cloned = builder.call_generated_item(source, item, &[borrowed])?;
             builder.scratch.fields.push((index, cloned));
         }
-        builder.make_aggregate(source, result, None, start);
+        builder.make_aggregate(source, result, None, start)?;
         builder.scratch.fields.truncate(start);
-        builder.return_value(source, builder.value.unwrap());
-        builder.commit();
+        builder.return_value(
+            source,
+            builder.value.ok_or(Missing("lowered expression value"))?,
+        );
+        builder.commit()?;
+        Ok(())
     }
 }

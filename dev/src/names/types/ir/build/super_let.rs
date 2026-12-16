@@ -157,7 +157,6 @@ impl Builder<'_> {
                         builder.reserve_super_binding(pattern);
                     });
                 }
-                Syntax::Let { value, .. } => value.into_iter().for_each(push),
                 Syntax::Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, inner) if initializer => {
                     self.reserve_temporary_backing(inner);
                     push(inner);
@@ -190,7 +189,9 @@ impl Builder<'_> {
                 }
                 Syntax::Match(subject, _) => push(subject),
                 Syntax::Range(_, first, last) => last.into_iter().chain(first).for_each(push),
-                Syntax::Return(value) | Syntax::Break(_, value) => value.into_iter().for_each(push),
+                Syntax::Let { value, .. } | Syntax::Return(value) | Syntax::Break(_, value) => {
+                    value.into_iter().for_each(push);
+                }
                 _ => {}
             }
         }

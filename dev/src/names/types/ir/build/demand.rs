@@ -108,16 +108,21 @@ impl CleanupDemand {
         let before = model.retained_storage() + prepared.order.storage();
         let replayed = imported.is_some();
         if let Some((frame, instance)) = generator {
-            crate_data.build_generator_resume(graph, (model, &mut self.scratch), frame, instance);
+            crate_data.build_generator_resume(
+                graph,
+                (model, &mut self.scratch),
+                frame,
+                instance,
+            )?;
         } else if let Some((imported, instance)) = imported {
             crate_data.replay_imported_function(
                 graph,
                 (model, &mut self.scratch),
                 instance,
                 imported,
-            );
+            )?;
         } else if let Some(function) = &function {
-            crate_data.build_function_with(graph, model, &mut self.scratch, function, instance);
+            crate_data.build_function_with(graph, model, &mut self.scratch, function, instance)?;
         }
         let body = model.current_body()?;
         for local in model.locals(body) {
@@ -228,7 +233,7 @@ impl CleanupDemand {
                 &mut prepared.recipes,
                 checks.move_paths(),
             )?;
-            Self::selected_roots(model, &mut self.roots);
+            Self::selected_roots(model, &mut self.roots)?;
         }
         if !replayed && generator.is_none() {
             self.loans
@@ -310,9 +315,13 @@ impl CleanupDemand {
         Ok(())
     }
 
-    fn selected_roots(model: &Model, roots: &mut Vec<RecipeId>) {
+    fn selected_roots(model: &Model, roots: &mut Vec<RecipeId>) -> Result<()> {
         let plans = &model.destruction;
-        for block in model.blocks(model.bodies.last().unwrap()) {
+        let body = model
+            .bodies
+            .last()
+            .ok_or(crate::source::Missing("selected body"))?;
+        for block in model.blocks(body) {
             for statement in model.statements(block) {
                 match statement.kind {
                     Instruction::Destroy(id) => roots.push(plans.operations[id as usize].recipe),
@@ -328,5 +337,6 @@ impl CleanupDemand {
                 }
             }
         }
+        Ok(())
     }
 }

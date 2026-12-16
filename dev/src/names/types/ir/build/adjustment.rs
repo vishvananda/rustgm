@@ -3,6 +3,8 @@ use super::{
     Instruction, NodeId, NonZeroU32, Place, ProjectionKind, ReadKind, ReborrowKind, Rvalue, Shape,
     TypeId, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::Missing;
 
 impl Builder<'_> {
     pub(super) fn adjust_from(
@@ -10,7 +12,7 @@ impl Builder<'_> {
         source: NodeId,
         first: NonZeroU32,
         mut place: Option<Place>,
-    ) {
+    ) -> BuildResult<()> {
         let mut captured =
             place.and_then(|_| self.captured_adjustment(source, AdjustmentPath::Reborrow));
         let mut from = if place.is_some() {
@@ -18,7 +20,7 @@ impl Builder<'_> {
         } else if let Some(input) = self.value {
             self.model.value(&self.body, input).ty
         } else {
-            return;
+            return Ok(());
         };
         let mut cursor = Some(first);
         while cursor.is_some() {
@@ -39,9 +41,7 @@ impl Builder<'_> {
                 Adjustment::Reborrow(borrow, kind)
                     if place.is_some() || from != ty || kind == ReborrowKind::ReturnedCast =>
                 {
-                    let base = place
-                        .take()
-                        .unwrap_or_else(|| Place::Temporary(self.value.unwrap()));
+                    let base = self.operand_place(place.take())?;
                     let types = &self.typed.types;
                     let mutable_object_tail = matches!(types.get(from), Shape::Reference(true, ..))
                         && matches!(types.get(ty), Shape::Reference(true, _, tail)
@@ -75,7 +75,7 @@ impl Builder<'_> {
                     continue;
                 }
                 Adjustment::DerefCall(index) => {
-                    self.adjust_deref_call(source, from, index, place.take(), captured.take());
+                    self.adjust_deref_call(source, from, index, place.take(), captured.take())?;
                     from = ty;
                     continue;
                 }
@@ -83,10 +83,15 @@ impl Builder<'_> {
                     let input = if let Some(place) = place.take() {
                         self.read(source, from, place)
                     } else {
-                        self.value.unwrap()
+                        self.value.ok_or(Missing("lowered expression value"))?
                     };
-                    let fields = self.typed.unsize_paths.as_deref().unwrap().get(path);
-                    self.unsize_value(source, input, (from, ty), fields);
+                    let fields = self
+                        .typed
+                        .unsize_paths
+                        .as_deref()
+                        .ok_or(Missing("unsizing projection path"))?
+                        .get(path);
+                    self.unsize_value(source, input, (from, ty), fields)?;
                     from = ty;
                     continue;
                 }
@@ -98,7 +103,7 @@ impl Builder<'_> {
                         from = ty;
                         continue;
                     }
-                    let base = place.unwrap_or_else(|| Place::Temporary(self.value.unwrap()));
+                    let base = self.operand_place(place)?;
                     place = Some(self.project(source, base, from));
                     from = ty;
                     continue;
@@ -107,7 +112,7 @@ impl Builder<'_> {
                     let input = if let Some(place) = place.take() {
                         self.read(source, from, place)
                     } else {
-                        self.value.unwrap()
+                        self.value.ok_or(Missing("lowered expression value"))?
                     };
                     if matches!(adjustment, Adjustment::RawPointer) {
                         Rvalue::Cast(Cast::RawPointer, input)
@@ -129,6 +134,7 @@ impl Builder<'_> {
         if let Some(place) = place {
             self.read(source, from, place);
         }
+        Ok(())
     }
 
     fn reborrow(&mut self, source: NodeId, place: Place, borrow: TypeId, target: TypeId) {
@@ -152,7 +158,7 @@ impl Builder<'_> {
         value: ValueId,
         (from, to): (TypeId, TypeId),
         path: &[u32],
-    ) -> ValueId {
+    ) -> BuildResult<ValueId> {
         let Some((&selected, rest)) = path.split_first() else {
             let (value, target) = match (self.typed.types.get(from), self.typed.types.get(to)) {
                 (Shape::Pattern(base, _), Shape::Pattern(target, _)) => {
@@ -166,11 +172,11 @@ impl Builder<'_> {
                 Cast::RawPointer
             };
             let value = self.eval(source, target, Rvalue::Cast(cast, value));
-            return if target == to {
+            return Ok(if target == to {
                 value
             } else {
                 self.eval(source, to, Rvalue::Constrain(value))
-            };
+            });
         };
         let typed = self.typed;
         let Shape::Aggregate(_, nominal, ..) = typed.types.get(from) else {
@@ -205,7 +211,7 @@ impl Builder<'_> {
                 self.read(source, from_ty, place)
             };
             let input = if field == selected {
-                self.unsize_value(source, input, (from_ty, to_ty), rest)
+                self.unsize_value(source, input, (from_ty, to_ty), rest)?
             } else if from_ty != to_ty {
                 self.eval(source, to_ty, Rvalue::Constrain(input))
             } else {
@@ -213,13 +219,13 @@ impl Builder<'_> {
             };
             self.scratch.fields.push((field, input));
         }
-        self.make_aggregate(source, to, Some(variant), first);
+        self.make_aggregate(source, to, Some(variant), first)?;
         self.scratch.fields.truncate(first);
         if let Some(local) = storage {
             // The result owns all fields. Its former representation must
             // not invoke the destructor of the source instantiation.
             self.emit(source, Instruction::TransferTemporary(local));
         }
-        self.value.unwrap()
+        self.value.ok_or(Missing("lowered expression value"))
     }
 }

@@ -4,6 +4,8 @@ use super::{
     Instruction, LocalId, LocalRole, MatchArms, NodeId, PatternId, Place, ProjectionKind, Rvalue,
     Shape, SliceProjection, Task, Terminator, TypeId, ValueId, guards,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CaptureReference {
@@ -30,34 +32,37 @@ pub(super) enum CapturePhase {
 }
 
 impl Builder<'_> {
-    pub(super) fn match_start(&mut self, source: NodeId, discarded: bool) {
+    pub(super) fn match_start(&mut self, source: NodeId, discarded: bool) -> BuildResult<()> {
         if self.current.is_none() {
-            return;
+            return Ok(());
         }
         let info = self
             .typed
             .patterns
             .match_at(self.body.source.child(source))
-            .unwrap();
+            .ok_or(Missing("match pattern"))?;
         let place = self.place;
         if info.arms.start == info.arms.end {
             // Keep the match continuation in the CFG. Its empty arm list
             // leaves no predecessor, even when the scrutinee was a place.
             self.block(source);
-            self.emit(source, Instruction::Validate(place.unwrap()));
+            self.emit(
+                source,
+                Instruction::Validate(place.ok_or(Missing("lowered place"))?),
+            );
             self.terminate(source, Terminator::Unreachable);
-            return;
+            return Ok(());
         }
         let merge = self.merge(source);
         let end = self.block(source);
         let join = self.join(source, end, merge, discarded);
-        let guard_tests = self.guard_tests(info.arms, place);
+        let guard_tests = self.guard_tests(info.arms, place)?;
         let input = self.typed.types.get(self.ty(info.input.node));
         let composite_edges = matches!(
             input,
             Shape::Aggregate(..) | Shape::Array(..) | Shape::Tuple(_) | Shape::Slice(_)
         ) || self.typed.loan_profile && matches!(input, Shape::Reference(..));
-        let id = self.scratch.matches.len() as u32;
+        let id = output_index(self.scratch.matches.len())?;
         self.scratch.matches.push(MatchArms {
             join,
             place,
@@ -67,7 +72,8 @@ impl Builder<'_> {
             composite_edges,
         });
         self.push(Task::FinishJoin(join));
-        self.match_arm(id);
+        self.match_arm(id)?;
+        Ok(())
     }
 
     pub(super) fn match_next(
@@ -75,7 +81,7 @@ impl Builder<'_> {
         id: u32,
         fail: BlockId,
         continuation: Option<guards::Fallback>,
-    ) {
+    ) -> BuildResult<()> {
         let state = self.scratch.matches[id as usize];
         self.enter(fail);
         if let Some(fallback) = continuation {
@@ -92,15 +98,16 @@ impl Builder<'_> {
             self.scratch.guard_storage_ends.truncate(fallback.extra);
         }
         if self.current.is_some() {
-            self.match_arm(id);
+            self.match_arm(id)?;
         }
+        Ok(())
     }
 
-    pub(super) fn match_arm(&mut self, id: u32) {
+    pub(super) fn match_arm(&mut self, id: u32) -> BuildResult<()> {
         let mut state = self.scratch.matches[id as usize];
         if state.next == state.arms.end {
             self.terminate(state.join.source, Terminator::Unreachable);
-            return;
+            return Ok(());
         }
         let arm = self.typed.patterns.arms[state.next as usize];
         let destination = self.branch_destination(&mut state.join, arm.value.node);
@@ -112,8 +119,8 @@ impl Builder<'_> {
         let target = self.block(source);
         let failed = self.block(source);
         if arm.guard.is_some() {
-            self.guarded_arm(id, state, arm, [target, failed]);
-            return;
+            self.guarded_arm(id, state, arm, [target, failed])?;
+            return Ok(());
         }
         let proof_choices = self.prepare_choices(arm.pattern, state.composite_edges);
         if self.total(arm.pattern)
@@ -123,8 +130,8 @@ impl Builder<'_> {
         {
             self.terminate(source, Terminator::FalseEdge(target, failed));
         } else {
-            let entry = self.current.unwrap();
-            self.test_pattern(arm.pattern, state.place, target, failed);
+            let entry = self.current.ok_or(Missing("current basic block"))?;
+            self.test_pattern(arm.pattern, state.place, target, failed)?;
             if state.next + 1 < state.arms.end && !self.scratch.incoming[failed.index()] {
                 self.imaginary_failure(source, entry, failed);
             }
@@ -137,10 +144,11 @@ impl Builder<'_> {
             extra: self.scratch.guard_storage_ends.len(),
         });
         self.enter(target);
-        self.capture_in(arm.pattern, state.place, CapturePhase::Match);
+        self.capture_in(arm.pattern, state.place, CapturePhase::Match)?;
         self.push(Task::MatchNext(id, failed, fallback));
         self.push(Task::FinishArm(state.join));
         self.eval_scoped_value(arm.value.node, state.join.discarded);
+        Ok(())
     }
 
     pub(super) fn total(&self, root: PatternId) -> bool {
@@ -153,19 +161,38 @@ impl Builder<'_> {
         nominal.is_enum && nominal.variants.len() > 1
     }
 
+    pub(super) fn bind_local(&mut self, source: NodeId, pattern: NodeId) {
+        if let Some(def) = self.scratch.facts.definition(pattern) {
+            let local = self.local(
+                pattern,
+                self.ty(pattern),
+                Some(def),
+                LocalRole::Binding {
+                    initialized: self.value.is_some(),
+                },
+            );
+            if let Some(value) = self.value {
+                self.emit(source, Instruction::Store(Place::Local(local), value));
+            }
+        } else if let Some(value) = self.value {
+            self.end_temporary(source, value);
+        }
+        self.unit(source);
+    }
+
     pub(super) fn bind_selected(
         &mut self,
         root: PatternId,
         place: Option<Place>,
         initialized: bool,
-    ) {
+    ) -> BuildResult<()> {
         if !initialized {
             // Without an initializer there is no decision or saved
             // alternative. Every alternative declares the same bindings.
             self.scratch.choices.clear();
             self.scratch.capture_locals.clear();
-            self.capture_pattern(root, None);
-            return;
+            self.capture_pattern(root, None)?;
+            return Ok(());
         }
         let proof_choices = self.prepare_choices(root, false);
         let node = self.selected(root);
@@ -177,14 +204,15 @@ impl Builder<'_> {
             let source = node.source.node;
             let matched = self.block(source);
             let failed = self.block(source);
-            self.test_pattern(root, place, matched, failed);
+            self.test_pattern(root, place, matched, failed)?;
             self.enter(failed);
             if self.current.is_some() {
                 self.terminate(source, Terminator::Unreachable);
             }
             self.enter(matched);
         }
-        self.capture_pattern(root, place);
+        self.capture_pattern(root, place)?;
+        Ok(())
     }
 
     pub(super) fn imaginary_failure(&mut self, source: NodeId, entry: BlockId, failed: BlockId) {
@@ -386,7 +414,7 @@ impl Builder<'_> {
         place: Option<Place>,
         yes: BlockId,
         no: BlockId,
-    ) {
+    ) -> BuildResult<()> {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
         let source = node.source.node;
@@ -399,7 +427,7 @@ impl Builder<'_> {
             Kind::Bind {
                 subpattern: Some(child),
                 ..
-            } => self.test_pattern(child, place, yes, no),
+            } => self.test_pattern(child, place, yes, no)?,
             Kind::Deref { pattern, .. } => {
                 let place = place.map(|place| self.project(source, place, node.input));
                 if self.typed.loan_profile
@@ -409,23 +437,30 @@ impl Builder<'_> {
                 {
                     self.emit(source, Instruction::Probe(place));
                 }
-                self.test_pattern(pattern, place, yes, no);
+                self.test_pattern(pattern, place, yes, no)?;
             }
             Kind::Text(source_text) => {
-                let test = self.eval(source, BOOL, Rvalue::TextTest(place.unwrap(), source_text));
+                let test = self.eval(
+                    source,
+                    BOOL,
+                    Rvalue::TextTest(place.ok_or(Missing("lowered place"))?, source_text),
+                );
                 self.terminate(source, Terminator::Branch(test, yes, no));
             }
             Kind::Range(range) => {
                 if self.total(root) {
                     self.terminate(source, Terminator::Jump(yes));
                 } else {
-                    let place = place.unwrap();
+                    let place = place.ok_or(Missing("lowered place"))?;
                     let test = if self.typed.loan_profile && node.input == BOOL {
                         let value = self.read(source, BOOL, place);
                         let expected = self.eval(
                             source,
                             BOOL,
-                            Rvalue::Immediate(patterns.ranges[range as usize].low as u32),
+                            Rvalue::Immediate(
+                                u32::try_from(patterns.ranges[range as usize].low)
+                                    .map_err(|_| Missing("boolean pattern value"))?,
+                            ),
                         );
                         self.eval(source, BOOL, Rvalue::Binary(BinaryOp::Eq, value, expected))
                     } else {
@@ -443,12 +478,15 @@ impl Builder<'_> {
             Kind::Product { variant, fields } => {
                 if let Some(variant) = variant.filter(|&variant| self.has_tag(variant)) {
                     let matched = self.block(source);
-                    let test =
-                        self.eval(source, BOOL, Rvalue::VariantTest(place.unwrap(), variant));
+                    let test = self.eval(
+                        source,
+                        BOOL,
+                        Rvalue::VariantTest(place.ok_or(Missing("lowered place"))?, variant),
+                    );
                     self.terminate(source, Terminator::Branch(test, matched, no));
                     self.enter(matched);
                 }
-                self.test_fields(fields, source, node, place, yes, no);
+                self.test_fields(fields, source, node, place, yes, no)?;
             }
             Kind::Slice {
                 minimum,
@@ -463,7 +501,7 @@ impl Builder<'_> {
                 } else {
                     debug_assert!(minimum == 0 && !exact);
                 }
-                self.test_fields(fields, source, node, place, yes, no);
+                self.test_fields(fields, source, node, place, yes, no)?;
             }
             Kind::Or(edges) => {
                 let choice = match self.scratch.choices.get(&root) {
@@ -488,14 +526,14 @@ impl Builder<'_> {
                     } else {
                         yes
                     };
-                    self.test_pattern(child, place, matched, next);
+                    self.test_pattern(child, place, matched, next)?;
                     if matched != yes {
                         self.enter(matched);
                         if let Some((choice, first)) = choice {
                             let value = self.eval(
                                 source,
                                 CHOICE,
-                                Rvalue::Immediate(first + (index as u32 - edges.start)),
+                                Rvalue::Immediate(first + (output_index(index)? - edges.start)),
                             );
                             self.emit(source, Instruction::Store(Place::Local(choice), value));
                         }
@@ -513,6 +551,7 @@ impl Builder<'_> {
                 }
             }
         }
+        Ok(())
     }
 
     fn test_fields(
@@ -523,7 +562,7 @@ impl Builder<'_> {
         base: Option<Place>,
         yes: BlockId,
         no: BlockId,
-    ) {
+    ) -> BuildResult<()> {
         let patterns = &self.typed.patterns;
         let slice = self.typed.loan_profile && matches!(owner.kind, Kind::Slice { .. });
         let slice_element = self.typed.loan_profile
@@ -532,7 +571,7 @@ impl Builder<'_> {
         let mut tests = fields.indices().peekable();
         if tests.peek().is_none() {
             self.terminate(source, Terminator::Jump(yes));
-            return;
+            return Ok(());
         }
         while let Some(index) = tests.next() {
             let field = patterns.fields[index];
@@ -560,13 +599,14 @@ impl Builder<'_> {
                 {
                     self.emit(node.source.node, Instruction::ProbeValue(place));
                 }
-                self.test_pattern(field.pattern, place, next, no);
+                self.test_pattern(field.pattern, place, next, no)?;
             }
             if next == yes {
                 break;
             }
             self.enter(next);
         }
+        Ok(())
     }
 
     pub(super) fn slice_length_test(
@@ -587,8 +627,13 @@ impl Builder<'_> {
         self.eval(source, BOOL, Rvalue::Binary(comparison, length, bound))
     }
 
-    pub(super) fn capture_pattern(&mut self, root: PatternId, place: Option<Place>) {
-        self.capture_in(root, place, CapturePhase::Ordinary);
+    pub(super) fn capture_pattern(
+        &mut self,
+        root: PatternId,
+        place: Option<Place>,
+    ) -> BuildResult<()> {
+        self.capture_in(root, place, CapturePhase::Ordinary)?;
+        Ok(())
     }
 
     pub(super) fn capture_in(
@@ -596,7 +641,7 @@ impl Builder<'_> {
         root: PatternId,
         place: Option<Place>,
         phase: CapturePhase,
-    ) {
+    ) -> BuildResult<()> {
         if self.typed.patterns.nodes[root.index()].needs_capture {
             if (place.is_some() || self.environment.is_some())
                 && self.typed.loan_profile
@@ -617,7 +662,7 @@ impl Builder<'_> {
             }
             self.scratch.capture_variant_addresses.clear();
             self.scratch.captured_binding = false;
-            self.capture_selected(root, place, phase, through_reference);
+            self.capture_selected(root, place, phase, through_reference)?;
             if self.scratch.captured_binding {
                 for &id in &self.scratch.capture_variant_addresses {
                     let projection =
@@ -629,6 +674,7 @@ impl Builder<'_> {
                 }
             }
         }
+        Ok(())
     }
 
     fn capture_selected(
@@ -637,12 +683,12 @@ impl Builder<'_> {
         place: Option<Place>,
         phase: CapturePhase,
         through_reference: CaptureReference,
-    ) {
+    ) -> BuildResult<()> {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
         let place = place.or_else(|| self.captured_pattern_place(root));
         if !node.needs_capture && place.is_none() {
-            return;
+            return Ok(());
         }
         let source = node.source.node;
         match node.kind {
@@ -656,12 +702,12 @@ impl Builder<'_> {
             } => {
                 let in_arm = matches!(phase, CapturePhase::Match);
                 if !in_arm && let Some(child) = subpattern {
-                    self.capture_selected(child, place, phase, through_reference);
+                    self.capture_selected(child, place, phase, through_reference)?;
                 }
                 if matches!(phase, CapturePhase::GuardView) {
                     let binding = self.scratch.capture_locals[&def];
-                    self.bind_view(source, binding, place.unwrap());
-                    return;
+                    self.bind_view(source, binding, place.ok_or(Missing("lowered place"))?)?;
+                    return Ok(());
                 }
                 let binding = self
                     .scratch
@@ -691,7 +737,7 @@ impl Builder<'_> {
                     && !outer_copies
                     && let Some(child) = subpattern
                 {
-                    self.capture_selected(child, place, phase, through_reference);
+                    self.capture_selected(child, place, phase, through_reference)?;
                 }
                 if let Some(place) = place {
                     self.scratch.captured_binding = true;
@@ -703,7 +749,7 @@ impl Builder<'_> {
                     self.emit(source, Instruction::Store(Place::Local(binding), value));
                 }
                 if outer_copies && let Some(child) = subpattern {
-                    self.capture_selected(child, place, phase, through_reference);
+                    self.capture_selected(child, place, phase, through_reference)?;
                 }
             }
             Kind::Deref { pattern, .. } => {
@@ -735,11 +781,11 @@ impl Builder<'_> {
                     // carries metadata on the successful capture path.
                     self.emit(source, Instruction::Probe(place));
                 }
-                self.capture_selected(pattern, place, phase, CaptureReference::Nested);
+                self.capture_selected(pattern, place, phase, CaptureReference::Nested)?;
             }
             Kind::Product { fields, .. } | Kind::Slice { fields, .. } => {
                 if patterns.unconditional_repeat(node, fields) {
-                    return;
+                    return Ok(());
                 }
                 for index in fields.indices() {
                     let field = patterns.fields[index];
@@ -765,17 +811,17 @@ impl Builder<'_> {
                             self.new_projection(source, base, child.input, kind)
                         }
                     });
-                    self.capture_selected(field.pattern, place, phase, through_reference);
+                    self.capture_selected(field.pattern, place, phase, through_reference)?;
                 }
             }
             Kind::Or(edges) => {
                 if !node.needs_capture {
-                    return;
+                    return Ok(());
                 }
                 let first = patterns.alternatives[edges.start as usize];
                 let Some(choice) = self.scratch.choices.get(&root).copied() else {
-                    self.capture_selected(first, place, phase, through_reference);
-                    return;
+                    self.capture_selected(first, place, phase, through_reference)?;
+                    return Ok(());
                 };
                 let done = self.block(source);
                 let retain = self.retain_owned_alternatives(node.input);
@@ -787,7 +833,7 @@ impl Builder<'_> {
                     if alternatives.peek().is_none()
                         || (total && !retain && !matches!(phase, CapturePhase::Match))
                     {
-                        self.capture_selected(child, place, phase, through_reference);
+                        self.capture_selected(child, place, phase, through_reference)?;
                         self.terminate(source, Terminator::Jump(done));
                         break;
                     }
@@ -798,11 +844,16 @@ impl Builder<'_> {
                     } else {
                         let equal = match choice {
                             Choice::RetestVariant => {
-                                let variant = self.selected_variant(child).unwrap();
+                                let variant = self
+                                    .selected_variant(child)
+                                    .ok_or(Missing("pattern variant"))?;
                                 self.eval(
                                     source,
                                     BOOL,
-                                    Rvalue::VariantTest(place.unwrap(), variant),
+                                    Rvalue::VariantTest(
+                                        place.ok_or(Missing("lowered place"))?,
+                                        variant,
+                                    ),
                                 )
                             }
                             Choice::Saved(local, first) => {
@@ -810,7 +861,7 @@ impl Builder<'_> {
                                 let required = self.eval(
                                     source,
                                     CHOICE,
-                                    Rvalue::Immediate(first + (index as u32 - edges.start)),
+                                    Rvalue::Immediate(first + (output_index(index)? - edges.start)),
                                 );
                                 self.eval(
                                     source,
@@ -823,13 +874,14 @@ impl Builder<'_> {
                     };
                     self.terminate(source, dispatch);
                     self.enter(matched);
-                    self.capture_selected(child, place, phase, through_reference);
+                    self.capture_selected(child, place, phase, through_reference)?;
                     self.terminate(source, Terminator::Jump(done));
                     self.enter(next);
                 }
                 self.enter(done);
             }
         }
+        Ok(())
     }
 
     pub(super) fn member_kind(

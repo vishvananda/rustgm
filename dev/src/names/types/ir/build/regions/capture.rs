@@ -138,9 +138,16 @@ impl Work<'_> {
                         pairs.push((x, y));
                         continue;
                     }
-                    (Shape::Aggregate(d, _, a, x), Shape::Aggregate(e, _, b, y)) if d == e => {
-                        (d, a, b, x, y)
-                    }
+                    (
+                        Shape::Aggregate(definition, _, left_regions, left_args),
+                        Shape::Aggregate(other, _, right_regions, right_args),
+                    ) if definition == other => (
+                        definition,
+                        left_regions,
+                        right_regions,
+                        left_args,
+                        right_args,
+                    ),
                     _ => continue,
                 };
                 let Some(nominal) = self.typed.contracts.nominals.get(&def) else {
@@ -213,7 +220,7 @@ impl Equations {
         let mut parent = self.0.get(&current)?.0;
         while parent != current {
             let next = self.0[&parent].0;
-            self.0.get_mut(&current).unwrap().0 = next;
+            self.0.get_mut(&current)?.0 = next;
             current = next;
             parent = self.0[&current].0;
         }

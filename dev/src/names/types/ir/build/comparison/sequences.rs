@@ -3,6 +3,8 @@ use super::{
     Instruction, IntType, LocalRole, NodeId, Place, Primitive, ProjectionKind, Rvalue, Shape,
     Terminator, TypeId, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::Missing;
 
 impl Builder<'_> {
     pub(super) fn return_sequence_comparison(
@@ -13,7 +15,7 @@ impl Builder<'_> {
         item: TypeId,
         inputs: [(Place, TypeId); 2],
         result: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let index_ty = Primitive::Integer(IntType::Usize).ty();
         let boolean = Primitive::Bool.ty();
         let counter = Place::Local(self.local(source, index_ty, None, LocalRole::Merge));
@@ -40,7 +42,7 @@ impl Builder<'_> {
             );
             self.enter(compare);
             let elements = self.borrow_sequence_elements(source, item, sequences, index);
-            let different = self.call_generated_item(source, item, &elements);
+            let different = self.call_generated_item(source, item, &elements)?;
             self.terminate(source, Terminator::Branch(different, failure, advance));
             self.enter(advance);
             self.advance_sequence(source, counter, index, loop_head);
@@ -50,7 +52,7 @@ impl Builder<'_> {
             self.enter(failure);
             let value = self.eval(source, boolean, Rvalue::Immediate(0));
             self.return_value(source, value);
-            return;
+            return Ok(());
         }
         self.terminate(source, Terminator::Jump(loop_head));
         self.enter(loop_head);
@@ -70,18 +72,24 @@ impl Builder<'_> {
         self.terminate(source, Terminator::Branch(both, compare, compare_lengths));
         self.enter(compare);
         let elements = self.borrow_sequence_elements(source, item, sequences, index);
-        let order = self.call_generated_item(source, item, &elements);
+        let order = self.call_generated_item(source, item, &elements)?;
         let order_place = Place::Local(self.local(source, result, None, LocalRole::Merge));
         self.emit(source, Instruction::Store(order_place, order));
         let tag = if partial {
-            let some = self.typed.aggregates.constructors[&header.option.unwrap().some.value].1;
+            let some = self.typed.aggregates.constructors[&header
+                .option
+                .ok_or(Missing("comparison option type"))?
+                .some
+                .value]
+                .1;
             let present = self.eval(source, boolean, Rvalue::VariantTest(order_place, some));
             self.terminate(
                 source,
                 Terminator::Branch(present, inspect_payload, return_result),
             );
             self.enter(inspect_payload);
-            let ordering = self.typed.definitions[header.ordering().0.index()].unwrap();
+            let ordering = self.typed.definitions[header.ordering().0.index()]
+                .ok_or(Missing("Ordering definition"))?;
             let field = self.typed.aggregates.variants[some as usize].fields.start;
             self.new_projection(
                 source,
@@ -106,7 +114,8 @@ impl Builder<'_> {
         self.enter(advance);
         self.advance_sequence(source, counter, index, loop_head);
         self.enter(compare_lengths);
-        self.return_scalar_order(source, header, result, lengths[0], lengths[1]);
+        self.return_scalar_order(source, header, result, lengths[0], lengths[1])?;
+        Ok(())
     }
 
     fn comparison_sequence(

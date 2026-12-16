@@ -1,4 +1,6 @@
 use crate::names::external::{ComparisonHeader, ComparisonMethod};
+use crate::names::types::ir::build::BuildResult;
+use crate::source::Missing;
 
 use super::{
     AggregateOp, BinaryOp, BlockId, BodyKind, BorrowKind, Builder, CallArgs, Cast, Children, Graph,
@@ -96,31 +98,47 @@ impl Builder<'_> {
         header: &ComparisonHeader,
         result: TypeId,
         ordinal: Option<usize>,
-    ) {
-        let ordering = self.typed.definitions[header.ordering().0.index()].unwrap();
+    ) -> BuildResult<()> {
+        let ordering = self.typed.definitions[header.ordering().0.index()]
+            .ok_or(Missing("Ordering definition"))?;
         let first = self.scratch.fields.len();
         if let Some(ordinal) = ordinal {
             let (_, variant) =
                 self.typed.aggregates.constructors[&header.ordering().1[ordinal].value];
-            self.make_aggregate(source, ordering, Some(variant), first);
+            self.make_aggregate(source, ordering, Some(variant), first)?;
         }
         if result != ordering {
             let def = if ordinal.is_some() {
-                header.option.unwrap().some.value
+                header
+                    .option
+                    .ok_or(Missing("comparison option type"))?
+                    .some
+                    .value
             } else {
-                header.option.unwrap().none.value
+                header
+                    .option
+                    .ok_or(Missing("comparison option type"))?
+                    .none
+                    .value
             };
             let (_, variant) = self.typed.aggregates.constructors[&def];
             if ordinal.is_some() {
                 let field = self.typed.aggregates.variants[variant as usize]
                     .fields
                     .start;
-                self.scratch.fields.push((field, self.value.unwrap()));
+                self.scratch.fields.push((
+                    field,
+                    self.value.ok_or(Missing("lowered expression value"))?,
+                ));
             }
-            self.make_aggregate(source, result, Some(variant), first);
+            self.make_aggregate(source, result, Some(variant), first)?;
             self.scratch.fields.truncate(first);
         }
-        self.return_value(source, self.value.unwrap());
+        self.return_value(
+            source,
+            self.value.ok_or(Missing("lowered expression value"))?,
+        );
+        Ok(())
     }
 
     fn return_scalar_order(
@@ -130,8 +148,10 @@ impl Builder<'_> {
         result: TypeId,
         left: ValueId,
         right: ValueId,
-    ) {
-        let optional = result != self.typed.definitions[header.ordering().0.index()].unwrap();
+    ) -> BuildResult<()> {
+        let optional = result
+            != self.typed.definitions[header.ordering().0.index()]
+                .ok_or(Missing("Ordering definition"))?;
         let less = self.block(source);
         let remaining = self.block(source);
         self.comparison_branch(source, BinaryOp::Lt, [left, right], [less, remaining]);
@@ -145,14 +165,15 @@ impl Builder<'_> {
             let unordered = self.block(source);
             self.comparison_branch(source, BinaryOp::Gt, [left, right], [greater, unordered]);
             self.enter(unordered);
-            self.return_ordering(source, header, result, None);
+            self.return_ordering(source, header, result, None)?;
             self.enter(greater);
         }
-        self.return_ordering(source, header, result, Some(2));
+        self.return_ordering(source, header, result, Some(2))?;
         self.enter(equal);
-        self.return_ordering(source, header, result, Some(1));
+        self.return_ordering(source, header, result, Some(1))?;
         self.enter(less);
-        self.return_ordering(source, header, result, Some(0));
+        self.return_ordering(source, header, result, Some(0))?;
+        Ok(())
     }
 
     fn comparison_branch(
@@ -176,14 +197,19 @@ impl Builder<'_> {
         header: &ComparisonHeader,
         kind: ComparisonMethod,
         result: ValueId,
-    ) {
+    ) -> BuildResult<()> {
         let boolean = Primitive::Bool.ty();
         if kind == ComparisonMethod::NotEqual {
             let value = self.eval(source, boolean, Rvalue::Unary(UnaryOp::Not, result, false));
             self.return_value(source, value);
-            return;
+            return Ok(());
         }
-        let some = self.typed.aggregates.constructors[&header.option.unwrap().some.value].1;
+        let some = self.typed.aggregates.constructors[&header
+            .option
+            .ok_or(Missing("comparison option type"))?
+            .some
+            .value]
+            .1;
         let owner = self.model.value(&self.body, result).ty;
         let place = Place::Local(self.local(source, owner, None, LocalRole::Merge));
         self.emit(source, Instruction::Store(place, result));
@@ -201,7 +227,8 @@ impl Builder<'_> {
         let test = self.eval(source, boolean, Rvalue::VariantTest(place, some));
         self.terminate(source, Terminator::Branch(test, present, failure));
         self.enter(present);
-        let ordering = self.typed.definitions[header.ordering().0.index()].unwrap();
+        let ordering = self.typed.definitions[header.ordering().0.index()]
+            .ok_or(Missing("Ordering definition"))?;
         let field = self.typed.aggregates.variants[some as usize].fields.start;
         let place = self.new_projection(
             source,
@@ -234,6 +261,7 @@ impl Builder<'_> {
         self.enter(success);
         let value = self.eval(source, boolean, Rvalue::Immediate(1));
         self.return_value(source, value);
+        Ok(())
     }
 
     fn compare_owned_places(
@@ -241,7 +269,7 @@ impl Builder<'_> {
         source: NodeId,
         item: TypeId,
         inputs: [Place; 2],
-    ) -> ValueId {
+    ) -> BuildResult<ValueId> {
         let Shape::Item(_, signature, ..) = self.typed.types.get(item) else {
             unreachable!()
         };
@@ -267,21 +295,29 @@ impl Builder<'_> {
         dependencies: [Option<TypeId>; 3],
         ty: TypeId,
         inputs: (Place, Place),
-    ) {
+    ) -> BuildResult<()> {
         let (left, right) = inputs;
         let [first, second, third] = dependencies;
-        let first = first.unwrap();
+        let first = first.ok_or(Missing("first instruction operand"))?;
         if kind == ComparisonMethod::Clamp {
             let high = Place::Local(self.local(source, ty, None, LocalRole::Parameter(2)));
             let [valid, low_result, check_high, high_result, middle, invalid] =
                 std::array::from_fn(|_| self.block(source));
-            let bounds = self.compare_owned_places(source, first, [right, high]);
+            let bounds = self.compare_owned_places(source, first, [right, high])?;
             self.terminate(source, Terminator::Branch(bounds, valid, invalid));
             self.enter(valid);
-            let below = self.compare_owned_places(source, second.unwrap(), [left, right]);
+            let below = self.compare_owned_places(
+                source,
+                second.ok_or(Missing("second instruction operand"))?,
+                [left, right],
+            )?;
             self.terminate(source, Terminator::Branch(below, low_result, check_high));
             self.enter(check_high);
-            let above = self.compare_owned_places(source, third.unwrap(), [left, high]);
+            let above = self.compare_owned_places(
+                source,
+                third.ok_or(Missing("third instruction operand"))?,
+                [left, high],
+            )?;
             self.terminate(source, Terminator::Branch(above, high_result, middle));
             for (block, place) in [(middle, left), (high_result, high), (low_result, right)] {
                 self.enter(block);
@@ -291,8 +327,9 @@ impl Builder<'_> {
             self.enter(invalid);
             self.terminate(source, Terminator::Abort);
         } else {
-            let ordering = self.typed.definitions[header.ordering().0.index()].unwrap();
-            let value = self.compare_owned_places(source, first, [left, right]);
+            let ordering = self.typed.definitions[header.ordering().0.index()]
+                .ok_or(Missing("Ordering definition"))?;
+            let value = self.compare_owned_places(source, first, [left, right])?;
             let place = Place::Local(self.local(source, ordering, None, LocalRole::Merge));
             self.emit(source, Instruction::Store(place, value));
             let greater = self.typed.aggregates.constructors[&header.ordering().1[2].value].1;
@@ -315,6 +352,7 @@ impl Builder<'_> {
                 self.return_value(source, value);
             }
         }
+        Ok(())
     }
 
     fn comparison_referent(&mut self, source: NodeId, place: Place, ty: TypeId) -> Place {
@@ -335,7 +373,7 @@ impl TypedCrate {
         header: &ComparisonHeader,
         (kind, dependency): (ComparisonMethod, Option<ComparisonCalls>),
         signature: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -356,17 +394,17 @@ impl TypedCrate {
             None,
         );
         let parameters = self.types.lists.get(parameters);
-        let [left, right] = [0, 1].map(|index| {
+        let [left, right] = [0_u32, 1].map(|index| {
             Place::Local(builder.local(
                 source,
-                parameters[index],
+                parameters[index as usize],
                 None,
-                LocalRole::Parameter(index as u32),
+                LocalRole::Parameter(index),
             ))
         });
         match dependency {
             Some(ComparisonCalls::Default(items)) if kind.owned() => {
-                builder.return_ord_helper(source, header, kind, items, result, (left, right));
+                builder.return_ord_helper(source, header, kind, items, result, (left, right))?;
             }
             Some(ComparisonCalls::Forward(ComparisonForward::Sequence, item)) => {
                 builder.return_sequence_comparison(
@@ -376,7 +414,7 @@ impl TypedCrate {
                     item,
                     [(left, parameters[0]), (right, parameters[1])],
                     result,
-                );
+                )?;
             }
             Some(ComparisonCalls::Forward(ComparisonForward::Reference, item)) => {
                 let Shape::Item(_, signature, ..) = self.types.get(item) else {
@@ -402,20 +440,24 @@ impl TypedCrate {
                     borrowed[1],
                     Rvalue::Borrow(right, BorrowKind::SharedReceiver),
                 );
-                let value = builder.call_generated_item(source, item, &[left, right]);
+                let value = builder.call_generated_item(source, item, &[left, right])?;
                 builder.return_value(source, value);
             }
             Some(ComparisonCalls::Default(items)) => {
                 let left = builder.read(source, parameters[0], left);
                 let right = builder.read(source, parameters[1], right);
-                let value = builder.call_generated_item(source, items[0].unwrap(), &[left, right]);
-                builder.return_default_comparison(source, header, kind, value);
+                let value = builder.call_generated_item(
+                    source,
+                    items[0].ok_or(Missing("first sequence element"))?,
+                    &[left, right],
+                )?;
+                builder.return_default_comparison(source, header, kind, value)?;
             }
             Some(ComparisonCalls::Derived(items)) => builder.return_derived_equality(
                 source,
                 [(left, parameters[0]), (right, parameters[1])],
                 self.types.lists.get(items),
-            ),
+            )?,
             None => {
                 let left = builder.scalar_comparison_input(source, left, parameters[0]);
                 let right = builder.scalar_comparison_input(source, right, parameters[1]);
@@ -425,10 +467,11 @@ impl TypedCrate {
                     let value = builder.eval(source, result, Rvalue::Binary(op, left, right));
                     builder.return_value(source, value);
                 } else {
-                    builder.return_scalar_order(source, header, result, left, right);
+                    builder.return_scalar_order(source, header, result, left, right)?;
                 }
             }
         }
-        builder.commit();
+        builder.commit()?;
+        Ok(())
     }
 }

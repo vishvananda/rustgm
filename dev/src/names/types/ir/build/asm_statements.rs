@@ -2,9 +2,11 @@ use super::{
     AggregateOp, Builder, Cast, Children, Kind, NEVER, NodeId, Operation, Place, ProjectionKind,
     Rvalue, Shape, Syntax, Task, Terminator, UNIT, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 impl Builder<'_> {
-    pub(super) fn begin_assembly(&mut self, source: NodeId, syntax: Syntax) {
+    pub(super) fn begin_assembly(&mut self, source: NodeId, syntax: Syntax) -> BuildResult<()> {
         match syntax {
             Syntax::StreamingStore(_, [first, second], _)
             | Syntax::CpuId([first, second], _)
@@ -25,11 +27,15 @@ impl Builder<'_> {
                 self.push(Task::Eval(packet));
             }
             Syntax::InlineAssembly(..) | Syntax::GlobalAssembly(..) | Syntax::NakedAssembly(..) => {
-                self.inline_assembly_operands(source, 0, self.scratch.arguments.len());
+                self.inline_assembly_operands(source, 0, self.scratch.arguments.len())?;
             }
             Syntax::MemoryAssembly(_, inputs, _) => {
                 self.push(Task::MemoryAssemblyOperand(source, [None; 5], 0));
-                self.push(Task::Eval(self.arena.child_at(inputs, 0).unwrap()));
+                self.push(Task::Eval(
+                    self.arena
+                        .child_at(inputs, 0)
+                        .ok_or(Missing("syntax operand"))?,
+                ));
             }
             Syntax::MaskedAssembly(_, [Some(first), ..], _)
             | Syntax::DivideWide([first, ..], _)
@@ -50,19 +56,25 @@ impl Builder<'_> {
             }
             _ => unreachable!(),
         }
+        Ok(())
     }
 
-    fn inline_assembly_operands(&mut self, source: NodeId, next: usize, base: usize) {
-        let (template, inputs) = match self.syntax(source) {
-            Syntax::InlineAssembly(template, inputs)
-            | Syntax::GlobalAssembly(template, inputs)
-            | Syntax::NakedAssembly(template, inputs) => (template, inputs),
-            _ => unreachable!(),
+    fn inline_assembly_operands(
+        &mut self,
+        source: NodeId,
+        next: usize,
+        base: usize,
+    ) -> BuildResult<()> {
+        let (Syntax::InlineAssembly(template, inputs)
+        | Syntax::GlobalAssembly(template, inputs)
+        | Syntax::NakedAssembly(template, inputs)) = self.syntax(source)
+        else {
+            return Err(Missing("assembly template and inputs"));
         };
         if next != 0 {
             let Some(value) = self.value else {
                 self.scratch.arguments.truncate(base);
-                return;
+                return Ok(());
             };
             self.scratch.arguments.push(value);
         }
@@ -77,13 +89,13 @@ impl Builder<'_> {
                 };
                 self.eval(input, ty, Rvalue::AssemblySymbol(def));
                 self.push(Task::InlineAssemblyOperands(source, next + 1, base));
-                return;
+                return Ok(());
             }
             self.push(Task::InlineAssemblyOperands(source, next + 1, base));
             self.push(Task::Eval(input));
-            return;
+            return Ok(());
         }
-        let first = self.model.arguments.len() as u32;
+        let first = output_index(self.model.arguments.len())?;
         self.model
             .arguments
             .extend_from_slice(&self.scratch.arguments[base..]);
@@ -93,16 +105,19 @@ impl Builder<'_> {
         if ty == NEVER {
             self.terminate(source, Terminator::Unreachable);
         }
+        Ok(())
     }
 
-    fn assembly_outputs(&mut self, source: NodeId, assignments: Children) {
-        let Some(packet) = self.value else { return };
+    fn assembly_outputs(&mut self, source: NodeId, assignments: Children) -> BuildResult<()> {
+        let Some(packet) = self.value else {
+            return Ok(());
+        };
         if matches!(
             self.model.value(&self.body, packet).kind,
             Rvalue::InlineAssembly(..)
         ) {
-            self.inline_assembly_write(source, assignments, packet, 0);
-            return;
+            self.inline_assembly_write(source, assignments, packet, 0)?;
+            return Ok(());
         }
         let packet_ty = self.model.value(&self.body, packet).ty;
         let Shape::Tuple(words) = self.typed.types.get(packet_ty) else {
@@ -135,13 +150,17 @@ impl Builder<'_> {
                 value = self.eval(
                     result,
                     expected,
-                    Rvalue::Cast(cast.expect("typed assembly register changed type"), value),
+                    Rvalue::Cast(
+                        cast.ok_or(Missing("typed assembly register conversion"))?,
+                        value,
+                    ),
                 );
             }
-            self.finish_named_assignment(assignment, value);
+            self.finish_named_assignment(assignment, value)?;
             index += 1;
         }
         self.unit(source);
+        Ok(())
     }
 
     fn inline_assembly_write(
@@ -150,9 +169,9 @@ impl Builder<'_> {
         assignments: Children,
         packet: ValueId,
         index: u8,
-    ) {
+    ) -> BuildResult<()> {
         if self.value.is_none() {
-            return;
+            return Ok(());
         }
         let Some(assignment) = self.arena.child_at(assignments, usize::from(index)) else {
             let ty = self.ty(source);
@@ -161,7 +180,7 @@ impl Builder<'_> {
             } else {
                 self.eval(source, ty, Rvalue::InlineOutput(packet, index));
             }
-            return;
+            return Ok(());
         };
         let Syntax::AssemblyAssignment(place, result) = self.syntax(assignment) else {
             unreachable!()
@@ -174,10 +193,11 @@ impl Builder<'_> {
             index + 1,
         ));
         if let Operation::AssignProject(..) = self.operation(assignment) {
-            self.start_projected_assignment(assignment, place);
+            self.start_projected_assignment(assignment, place)?;
         } else {
-            self.finish_named_assignment(assignment, value);
+            self.finish_named_assignment(assignment, value)?;
         }
+        Ok(())
     }
 
     fn assembly_operand(&mut self, source: NodeId, mut values: [Option<ValueId>; 3], index: u8) {
@@ -210,7 +230,7 @@ impl Builder<'_> {
         source: NodeId,
         mut values: [Option<ValueId>; 5],
         index: u8,
-    ) {
+    ) -> BuildResult<()> {
         let Syntax::MemoryAssembly(op, inputs, order) = self.syntax(source) else {
             unreachable!()
         };
@@ -221,23 +241,27 @@ impl Builder<'_> {
             self.push(Task::MemoryAssemblyOperand(source, values, next));
             self.push(Task::Eval(input));
         } else {
-            let first = self.model.arguments.len() as u32;
-            self.model.arguments.extend(
-                values[..op.operands().len()]
-                    .iter()
-                    .map(|input| input.unwrap()),
-            );
+            let first = output_index(self.model.arguments.len())?;
+            for input in &values[..op.operands().len()] {
+                self.model
+                    .arguments
+                    .push(input.ok_or(Missing("memory assembly operand"))?);
+            }
             self.eval(source, self.ty(source), Rvalue::MemoryAssembly(op, first));
         }
+        Ok(())
     }
 
-    pub(super) fn assembly_step(&mut self, task: Task) {
-        match task {
+    pub(super) fn assembly_step(&mut self, task: &Task) -> BuildResult<()> {
+        match *task {
             Task::StreamingLoad(source, op) => {
                 self.eval(
                     source,
                     self.ty(source),
-                    Rvalue::StreamingLoad(op, self.value.unwrap()),
+                    Rvalue::StreamingLoad(
+                        op,
+                        self.value.ok_or(Missing("lowered expression value"))?,
+                    ),
                 );
             }
             Task::UnaryScalarAssembly(source, op) => {
@@ -245,21 +269,22 @@ impl Builder<'_> {
                 self.eval(source, self.ty(source), Rvalue::ScalarAssembly(op, inputs));
             }
             Task::AssemblyOutputs(source, assignments) => {
-                self.assembly_outputs(source, assignments);
+                self.assembly_outputs(source, assignments)?;
             }
             Task::InlineAssemblyWrites(source, assignments, packet, index) => {
-                self.inline_assembly_write(source, assignments, packet, index);
+                self.inline_assembly_write(source, assignments, packet, index)?;
             }
             Task::AssemblyOperand(source, values, index) => {
                 self.assembly_operand(source, values, index);
             }
             Task::InlineAssemblyOperands(source, next, base) => {
-                self.inline_assembly_operands(source, next, base);
+                self.inline_assembly_operands(source, next, base)?;
             }
             Task::MemoryAssemblyOperand(source, values, index) => {
-                self.memory_assembly_operand(source, values, index);
+                self.memory_assembly_operand(source, values, index)?;
             }
             _ => unreachable!(),
         }
+        Ok(())
     }
 }

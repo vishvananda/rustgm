@@ -273,7 +273,7 @@ impl TypedCrate {
         let scratch = work
             .scratch
             .get_or_insert_with(|| Scratch::new(self.definitions.len()));
-        self.build_function(graph, model, scratch, function);
+        self.build_function(graph, model, scratch, function)?;
         if model.reference_operation.is_some() {
             self.place_contracts(graph, model, proof, Some(&mut work.alignments))?;
         }
@@ -368,7 +368,7 @@ impl TypedCrate {
                 continue;
             };
             let facts = inputs.function(self, &mut proof, function);
-            self.build_function(graph, &mut model, &mut scratch, function);
+            self.build_function(graph, &mut model, &mut scratch, function)?;
             if model.reference_operation.is_some() {
                 self.place_contracts(graph, &model, &mut proof, None)?;
             }
@@ -386,7 +386,7 @@ impl TypedCrate {
                             .closure_body(id.symbol())
                             .ok_or(crate::names::Missing("checked closure body"))?;
                         model.clear();
-                        self.build_function(graph, &mut model, &mut scratch, closure);
+                        self.build_function(graph, &mut model, &mut scratch, closure)?;
                         self.prove_function_regions(
                             graph,
                             &mut model,
@@ -613,7 +613,7 @@ impl TypedCrate {
             }
             let facts = inputs.function(self, &mut proof, function);
             if inspect_loans || has_borrow_places(facts) {
-                self.build_function(graph, &mut model, &mut scratch, function);
+                self.build_function(graph, &mut model, &mut scratch, function)?;
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
             finish_body(&mut model, &mut proof, body, &mut output)?;
@@ -623,7 +623,7 @@ impl TypedCrate {
             model.plan_destruction = check_constants && self.check_initializer_destruction(init);
             let facts = inputs.initializer(self, &mut proof, init);
             if inspect_loans || has_borrow_places(facts) {
-                self.build_initializer(graph, &mut model, &mut scratch, init);
+                self.build_initializer(graph, &mut model, &mut scratch, init)?;
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
             finish_body(&mut model, &mut proof, body, &mut output)?;
@@ -634,7 +634,7 @@ impl TypedCrate {
         if let ContractOutput::Ownership(inspector) = output {
             for &shape in &self.types.shapes {
                 if let Shape::Item(def, signature, ..) = shape
-                    && self.build_constructor(graph, &mut model, &mut scratch, def, signature)
+                    && self.build_constructor(graph, &mut model, &mut scratch, def, signature)?
                 {
                     ownership.body(&model, model.current_body()?, &mut orders)?;
                     inspector.record(&mut ownership, &model, &mut orders)?;
@@ -928,7 +928,7 @@ impl InlineRegions {
                 None,
             );
             builder.expand_inline_root = true;
-            builder.finish();
+            builder.finish()?;
             // An inline constant can return a closure only if the
             // environment survives the constant's local storage.
             if let Shape::Closure(_, _, _, environment) = typed.types.get(ty) {

@@ -17,6 +17,7 @@ use super::{
     Shape, TypeId, TypedCrate, destruction,
 };
 use crate::names::metadata::MetadataOutput;
+use crate::names::types::ir::build::BuildResult;
 
 impl TypedCrate {
     pub(in crate::names::types) fn executable_bodies(
@@ -190,7 +191,7 @@ impl TypedCrate {
         for &shape in &self.types.shapes {
             if let Shape::Item(def, signature, List::EMPTY, ..) = shape
                 && retained.contains(&def)
-                && self.build_constructor(graph, &mut model, &mut scratch, def, signature)
+                && self.build_constructor(graph, &mut model, &mut scratch, def, signature)?
             {
                 checks.keep_body(&model, &mut order)?;
             }
@@ -276,7 +277,7 @@ impl TypedCrate {
         model.native_calls = false;
         for init in &self.initializers {
             model.plan_destruction = self.check_initializer_destruction(init);
-            self.build_initializer(graph, model, scratch, init);
+            self.build_initializer(graph, model, scratch, init)?;
             inputs.initializer(self, proof, init);
             if model.reference_operation.is_some() {
                 self.place_contracts(graph, model, proof, Some(alignments))?;
@@ -410,7 +411,9 @@ impl TypedCrate {
             {
                 graph
                     .slice_cursor_method(instance.def)
-                    .map_or_else(|| graph.slice_length.unwrap().source, |(_, source)| source)
+                    .map(|(_, source)| source)
+                    .or_else(|| graph.slice_length.as_ref().map(|binding| binding.source))
+                    .ok_or(crate::source::Missing("slice cursor method source"))?
             } else {
                 let index = if let Some(index) = indices.get(ordinal).copied().flatten() {
                     index.get() as usize - 1
@@ -538,7 +541,7 @@ impl TypedCrate {
             }
             return Ok(Some(order));
         }
-        self.build_function(graph, target, scratch, function);
+        self.build_function(graph, target, scratch, function)?;
         self.prove_function_regions(graph, target, function, inputs, proof, alignments)?;
         Ok(None)
     }
@@ -553,7 +556,7 @@ impl TypedCrate {
     ) -> Result<()> {
         model.native_calls = true;
         let start = model.template_start();
-        self.build_function(graph, model, scratch, function);
+        self.build_function(graph, model, scratch, function)?;
         self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
         self.capture_metadata(graph, function.def, model, (start, proof), metadata);
         model.clear();
@@ -581,7 +584,7 @@ impl TypedCrate {
             self.async_function(function.def)
                 .ok_or(crate::names::Missing("async function"))?
                 .0,
-        );
+        )?;
         self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
         checks.body(model, model.current_body()?, order)?;
         loans.body(graph, self, model, proof, None)?;
@@ -690,7 +693,7 @@ impl TypedCrate {
                     BodyKind::Initializer(InitializerKind::Const),
                     None,
                 )
-                .finish();
+                .finish()?;
                 if model.reference_operation.is_some() {
                     inputs.initializer(self, proof, &entry);
                     self.place_contracts(graph, &model, proof, None)?;
@@ -719,20 +722,22 @@ impl TypedCrate {
                         None,
                     );
                     builder.expand_inline_root = !entry.is_promotion();
-                    builder.finish();
-                    let proof = model.reference_operation.map(|_| {
+                    builder.finish().map_err(|missing| missing.0)?;
+                    let proof = if model.reference_operation.is_some() {
                         use std::collections::hash_map::Entry;
-                        match inline_proofs.entry(entry.owner) {
+                        Some(match inline_proofs.entry(entry.owner) {
                             Entry::Occupied(prior) => TemplateProof::Inline(*prior.get()),
                             Entry::Vacant(first) => {
-                                first.insert(index as u32);
+                                first.insert(u32::try_from(index).map_err(
+                                    |_| "inline proof index exceeds the metadata limit",
+                                )?);
                                 if let Some(function) = self.function_body(entry.owner) {
                                     inputs.function(self, proof, function);
                                 } else {
                                     let initializer = self
                                         .initializers
                                         .binary_search_by_key(&entry.owner, |init| init.def)
-                                        .unwrap();
+                                        .map_err(|_| "missing inline initializer")?;
                                     inputs.initializer(
                                         self,
                                         proof,
@@ -741,8 +746,10 @@ impl TypedCrate {
                                 }
                                 TemplateProof::Direct(proof)
                             }
-                        }
-                    });
+                        })
+                    } else {
+                        None
+                    };
                     let result = model.write_template(
                         graph,
                         self,
@@ -926,7 +933,7 @@ impl TypedCrate {
         ),
     ) -> Result<usize> {
         let index = model.bodies.len();
-        self.build_instance_body(graph, model, scratch, instance, dependencies);
+        self.build_instance_body(graph, model, scratch, instance, dependencies)?;
         model.bodies[index].def = instance.symbol;
         if self.imported_bodies.contains_key(&instance.def) && !model.plan_destruction {
             checks.real_order(model, &model.bodies[index], proof_order);
@@ -949,26 +956,27 @@ impl TypedCrate {
         scratch: &mut Scratch,
         instance: &super::super::super::instances::Instance,
         dependencies: GeneratedDependencies<'_>,
-    ) {
+    ) -> BuildResult<()> {
         if let Some(frame) = self
             .generator_next_receiver(graph, instance.def, instance.signature)
             .or_else(|| self.future_poll_receiver(graph, instance.def, instance.signature))
             .or_else(|| self.coroutine_resume_receiver(graph, instance.def, instance.signature))
         {
-            self.build_generator_resume(graph, (model, scratch), frame, instance);
+            self.build_generator_resume(graph, (model, scratch), frame, instance)?;
         } else if let Some(imported) = self.imported_bodies.get(&instance.def) {
-            self.replay_imported_function(graph, (model, scratch), instance, imported);
+            self.replay_imported_function(graph, (model, scratch), instance, imported)?;
         } else if let Some(function) = self.function_body(instance.def) {
-            self.build_function_with(graph, model, scratch, function, Some(instance));
-        } else {
-            assert!(self.build_generated_callable(
-                graph,
-                model,
-                scratch,
-                instance.def,
-                dependencies,
-                instance.signature,
-            ));
+            self.build_function_with(graph, model, scratch, function, Some(instance))?;
+        } else if !self.build_generated_callable(
+            graph,
+            model,
+            scratch,
+            instance.def,
+            dependencies,
+            instance.signature,
+        )? {
+            return Err(crate::source::Missing("generated callable"));
         }
+        Ok(())
     }
 }

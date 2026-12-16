@@ -4,6 +4,8 @@ use super::{
     Site, Syntax, Task, Terminator, TypeId, TypedCrate, UnaryOp, ValueId,
 };
 use crate::names::types::DerefStep;
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 impl Builder<'_> {
     pub(super) fn raw_address(&mut self, source: NodeId, operand: NodeId) {
@@ -32,7 +34,7 @@ impl Builder<'_> {
         source: NodeId,
         item: TypeId,
         inputs: &[ValueId],
-    ) -> ValueId {
+    ) -> BuildResult<ValueId> {
         let Shape::Item(method, signature, ..) = self.typed.types.get(item) else {
             unreachable!()
         };
@@ -40,14 +42,14 @@ impl Builder<'_> {
             unreachable!()
         };
         let callee = self.eval(source, item, Rvalue::Function(method));
-        let args = self.model.arguments.len() as u32;
+        let args = output_index(self.model.arguments.len())?;
         self.model.arguments.extend_from_slice(inputs);
         let args = crate::names::types::ir::CallOperands::new(
             &mut self.model.large_calls,
             args,
-            inputs.len() as u32,
+            output_index(inputs.len())?,
         );
-        self.eval(
+        Ok(self.eval(
             source,
             result,
             Rvalue::Call {
@@ -58,7 +60,7 @@ impl Builder<'_> {
                 forward_call_arguments: false,
                 index_result: false,
             },
-        )
+        ))
     }
 
     pub(super) fn begin_operator_call(
@@ -127,7 +129,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         (operator, method, site): (crate::names::external::Operator, DefId, Site),
         signature: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         use crate::names::external::Operator;
         let Shape::Function {
             parameters, result, ..
@@ -165,14 +167,15 @@ impl TypedCrate {
                     );
                     builder.emit(source, Instruction::Store(left_place, value));
                     builder.unit(source);
-                    builder.value.unwrap()
+                    builder.value.ok_or(Missing("lowered expression value"))?
                 } else {
                     builder.eval(source, result, Rvalue::Binary(op, left, right))
                 }
             }
         };
         builder.return_value(source, value);
-        builder.commit();
+        builder.commit()?;
+        Ok(())
     }
 }
 
@@ -240,7 +243,7 @@ impl Builder<'_> {
         base: NodeId,
         borrow: TypeId,
         steps: std::ops::Range<u32>,
-    ) {
+    ) -> BuildResult<()> {
         let count = self
             .typed
             .autoderefs
@@ -249,9 +252,9 @@ impl Builder<'_> {
             .unwrap_or(0);
         let ty = self.ty(base);
         let (place, _) = if steps.is_empty() {
-            self.receiver_place(source, ty, count)
+            self.receiver_place(source, ty, count)?
         } else {
-            self.overloaded_deref_place(source, ty, steps.start, steps.end - steps.start)
+            self.overloaded_deref_place(source, ty, steps.start, steps.end - steps.start)?
         };
         self.place = None;
         // Indexing borrows the receiver immediately. Only method-call
@@ -262,17 +265,23 @@ impl Builder<'_> {
             borrow,
             Rvalue::Borrow(place, BorrowKind::receiver(mutable)),
         );
+        Ok(())
     }
 
-    pub(super) fn field_projection(&mut self, source: NodeId, owner: TypeId, read: bool) {
+    pub(super) fn field_projection(
+        &mut self,
+        source: NodeId,
+        owner: TypeId,
+        read: bool,
+    ) -> BuildResult<()> {
         let (selection, (base, owner)) = match self.operation(source) {
-            Operation::Aggregate(selection) => (selection, self.autoderef_place(source, owner)),
+            Operation::Aggregate(selection) => (selection, self.autoderef_place(source, owner)?),
             Operation::FieldDeref(selection, first, count) => (
                 selection,
-                self.overloaded_deref_place(source, owner, first, count),
+                self.overloaded_deref_place(source, owner, first, count)?,
             ),
             Operation::DerefCall(step) => {
-                let (base, ty) = self.overloaded_deref_place(source, owner, step, 1);
+                let (base, ty) = self.overloaded_deref_place(source, owner, step, 1)?;
                 if read {
                     self.read(source, ty, base);
                     if ty == NEVER {
@@ -281,7 +290,7 @@ impl Builder<'_> {
                 } else {
                     self.place = Some(base);
                 }
-                return;
+                return Ok(());
             }
             _ => unreachable!(),
         };
@@ -291,6 +300,7 @@ impl Builder<'_> {
             ProjectionKind::Field { owner, selection },
             read,
         );
+        Ok(())
     }
 
     fn overloaded_deref_place(
@@ -299,8 +309,8 @@ impl Builder<'_> {
         owner: TypeId,
         first: u32,
         count: u32,
-    ) -> (Place, TypeId) {
-        let owner = self.overloaded_deref_chain(source, owner, first..first + count);
+    ) -> BuildResult<(Place, TypeId)> {
+        let owner = self.overloaded_deref_chain(source, owner, first..first + count)?;
         self.autoderef_place(source, owner)
     }
 
@@ -309,20 +319,21 @@ impl Builder<'_> {
         source: NodeId,
         mut owner: TypeId,
         steps: std::ops::Range<u32>,
-    ) -> TypeId {
+    ) -> BuildResult<TypeId> {
         let first = steps.start;
         for index in steps {
             let step = self.typed.deref_steps[index as usize];
             let place = if index == first {
-                self.receiver_place(source, owner, step.references()).0
+                self.receiver_place(source, owner, step.references())?.0
             } else {
-                self.dereference_place(source, owner, step.references()).0
+                self.dereference_place(source, owner, step.references())?.0
             };
             let (place, target) = match step {
                 DerefStep::Trait {
                     item, signature, ..
                 } => {
-                    let (reference, result) = self.emit_deref_call(source, place, item, signature);
+                    let (reference, result) =
+                        self.emit_deref_call(source, place, item, signature)?;
                     let Shape::Reference(_, _, target) = self.typed.types.get(result) else {
                         unreachable!()
                     };
@@ -337,7 +348,7 @@ impl Builder<'_> {
                         .typed
                         .aggregates
                         .box_storage(&self.typed.types, owner)
-                        .unwrap();
+                        .ok_or(Missing("box storage"))?;
                     (
                         self.new_projection(
                             source,
@@ -353,7 +364,7 @@ impl Builder<'_> {
             self.value = None;
             owner = target;
         }
-        owner
+        Ok(owner)
     }
 
     pub(super) fn emit_deref_call(
@@ -362,7 +373,7 @@ impl Builder<'_> {
         place: Place,
         item: TypeId,
         signature: TypeId,
-    ) -> (ValueId, TypeId) {
+    ) -> BuildResult<(ValueId, TypeId)> {
         let signature = self.specialize(signature);
         let Shape::Function {
             parameters, result, ..
@@ -377,8 +388,9 @@ impl Builder<'_> {
             borrow,
             Rvalue::Borrow(place, BorrowKind::receiver(mutable)),
         );
-        let reference = self.call_with_values(source, item, signature, result, &[receiver], false);
-        (reference, result)
+        let reference =
+            self.call_with_values(source, item, signature, result, &[receiver], false)?;
+        Ok((reference, result))
     }
 
     pub(super) fn adjust_deref_call(
@@ -388,7 +400,7 @@ impl Builder<'_> {
         step: u32,
         place: Option<Place>,
         captured: Option<(Place, TypeId, u32)>,
-    ) {
+    ) -> BuildResult<()> {
         let DerefStep::Trait {
             item,
             signature,
@@ -397,17 +409,15 @@ impl Builder<'_> {
         else {
             unreachable!();
         };
-        let (base, owner, references) = captured.unwrap_or_else(|| {
-            (
-                place.unwrap_or_else(|| Place::Temporary(self.value.unwrap())),
-                from,
-                references,
-            )
-        });
+        let (base, owner, references) = match captured {
+            Some(captured) => captured,
+            None => (self.operand_place(place)?, from, references),
+        };
         self.place = Some(base);
-        let (base, _) = self.dereference_place(source, owner, references);
-        self.emit_deref_call(source, base, item, signature);
+        let (base, _) = self.dereference_place(source, owner, references)?;
+        self.emit_deref_call(source, base, item, signature)?;
         self.place = None;
+        Ok(())
     }
 
     pub(super) fn index_call_result(&mut self, source: NodeId, reference: TypeId, read: bool) {

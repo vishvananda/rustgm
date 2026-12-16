@@ -1,3 +1,4 @@
+use crate::source::{Missing, output_index};
 mod call;
 use crate::names::types::body::closure::AdjustmentPath;
 mod adjustment;
@@ -51,6 +52,10 @@ struct Target {
     discarded: bool,
 }
 
+// A missing fact after type checking is an internal failure. Only the
+// boundary that requested a body converts it to an expansion error.
+type BuildResult<T> = std::result::Result<T, Missing>;
+
 #[derive(Clone, Copy)]
 struct Join {
     source: NodeId,
@@ -77,6 +82,7 @@ struct MatchArms {
     guard_tests: Edges,
 }
 
+#[derive(Clone, Copy)]
 enum PlaceExpression {
     Definition(DefId),
     Dereference(NodeId, NodeId),
@@ -305,6 +311,7 @@ struct Builder<'a> {
     place: Option<Place>,
 }
 
+#[derive(Clone, Copy)]
 struct GeneratedDependencies<'a> {
     comparison: Option<super::super::instances::ComparisonCalls>,
     iterator: Option<TypeId>,
@@ -316,19 +323,19 @@ impl TypedCrate {
         self,
         graph: &Graph,
         warnings: Vec<super::super::attributes::Warning>,
-    ) -> BodyCrate {
+    ) -> BuildResult<BodyCrate> {
         let mut model = Model {
             bodies: Vec::with_capacity(self.functions.len() + self.initializers.len()),
             ..Model::default()
         };
         let mut scratch = Scratch::new(self.definitions.len());
         for function in &self.functions {
-            self.build_function(graph, &mut model, &mut scratch, function);
+            self.build_function(graph, &mut model, &mut scratch, function)?;
         }
         for init in &self.initializers {
-            self.build_initializer(graph, &mut model, &mut scratch, init);
+            self.build_initializer(graph, &mut model, &mut scratch, init)?;
         }
-        self.finish_bodies(graph, model, warnings, destruction::Recipes::default())
+        Ok(self.finish_bodies(graph, model, warnings, destruction::Recipes::default()))
     }
 
     fn finish_bodies(
@@ -449,8 +456,9 @@ impl TypedCrate {
         model: &mut Model,
         scratch: &mut Scratch,
         function: &super::super::Function,
-    ) {
-        self.build_function_with(graph, model, scratch, function, None);
+    ) -> BuildResult<()> {
+        self.build_function_with(graph, model, scratch, function, None)?;
+        Ok(())
     }
 
     fn replay_imported_function(
@@ -459,17 +467,18 @@ impl TypedCrate {
         (model, scratch): (&mut Model, &mut Scratch),
         instance: &super::super::instances::Instance,
         imported: &super::template::ImportedBody,
-    ) {
+    ) -> BuildResult<()> {
         if self.async_function(instance.def).is_some() {
             self.build_imported_future_constructor(
                 graph,
                 (model, scratch),
                 instance,
                 imported.source(),
-            );
+            )?;
         } else {
             imported.append(self, model, instance);
         }
+        Ok(())
     }
 
     fn build_function_with(
@@ -479,7 +488,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         function: &super::super::Function,
         instance: Option<&super::super::instances::Instance>,
-    ) {
+    ) -> BuildResult<()> {
         let signature = instance.map_or(function.signature, |instance| instance.signature);
         let Shape::Function { result, .. } = self.types.get(signature) else {
             unreachable!()
@@ -497,11 +506,13 @@ impl TypedCrate {
         );
         builder.instance = instance;
         if let Some((frame, _)) = self.async_function(function.def) {
-            builder
-                .finish_future_constructor(function, self.types.revealed(result).unwrap_or(frame));
-            return;
+            builder.finish_future_constructor(
+                function,
+                self.types.revealed(result).unwrap_or(frame),
+            )?;
+            return Ok(());
         }
-        let hidden = builder.capture_receiver(signature);
+        let hidden = builder.capture_receiver(signature)?;
         for parameter in
             &self.parameters[function.parameters.0 as usize..function.parameters.1 as usize]
         {
@@ -512,15 +523,16 @@ impl TypedCrate {
                 LocalRole::Parameter(parameter.index + hidden),
             );
             if let Some(pattern) = self.patterns.root(function.body.child(parameter.source)) {
-                builder.bind_selected(pattern, Some(Place::Local(local)), true);
+                builder.bind_selected(pattern, Some(Place::Local(local)), true)?;
             }
         }
         if crate::names::types::ClosureId::from_symbol(function.def, self.closure_count)
             .is_some_and(|id| self.is_async_closure(id))
         {
-            builder.bind_poll_context();
+            builder.bind_poll_context()?;
         }
-        builder.finish();
+        builder.finish()?;
+        Ok(())
     }
 
     fn build_initializer(
@@ -529,7 +541,7 @@ impl TypedCrate {
         model: &mut Model,
         scratch: &mut Scratch,
         init: &super::super::Initializer,
-    ) {
+    ) -> BuildResult<()> {
         Builder::new(
             graph,
             self,
@@ -541,7 +553,8 @@ impl TypedCrate {
             BodyKind::Initializer(init.kind),
             Some(init.facts),
         )
-        .finish();
+        .finish()?;
+        Ok(())
     }
 
     fn build_constructor(
@@ -551,7 +564,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         def: DefId,
         signature: TypeId,
-    ) -> bool {
+    ) -> BuildResult<bool> {
         let Shape::Function { result: ty, .. } = self.types.get(signature) else {
             unreachable!()
         };
@@ -568,7 +581,7 @@ impl TypedCrate {
             };
             self.aggregates.nominals[nominal as usize].variants.start
         } else {
-            return false;
+            return Ok(false);
         };
         let data = &self.aggregates.variants[variant as usize];
         Builder::new(
@@ -582,8 +595,8 @@ impl TypedCrate {
             BodyKind::Function(signature),
             None,
         )
-        .finish_constructor(variant);
-        true
+        .finish_constructor(variant)?;
+        Ok(true)
     }
 
     fn build_generated_callable(
@@ -594,17 +607,17 @@ impl TypedCrate {
         def: DefId,
         dependencies: GeneratedDependencies<'_>,
         signature: TypeId,
-    ) -> bool {
+    ) -> BuildResult<bool> {
         if let Some(calls) = dependencies.tuple_clone {
-            self.build_tuple_clone(graph, model, scratch, def, signature, calls);
-            return true;
+            self.build_tuple_clone(graph, model, scratch, def, signature, calls)?;
+            return Ok(true);
         }
         if graph.role(crate::names::source_bindings::Role::CloneFn) == Some(def)
             && let Shape::Function { result, .. } = self.types.get(signature)
             && self.has_builtin_copy_clone(result)
         {
-            self.build_copy_clone(graph, model, scratch, def, signature);
-            return true;
+            self.build_copy_clone(graph, model, scratch, def, signature)?;
+            return Ok(true);
         }
         if let Some(header) = &graph.comparison
             && let Some(kind) = header.method_kind(def)
@@ -616,8 +629,8 @@ impl TypedCrate {
                 header,
                 (kind, dependencies.comparison),
                 signature,
-            );
-            return true;
+            )?;
+            return Ok(true);
         }
         if let Some(header) = graph.operator_method(def) {
             self.build_operator(
@@ -626,8 +639,8 @@ impl TypedCrate {
                 scratch,
                 (header.operator, header.method, header.source),
                 signature,
-            );
-            return true;
+            )?;
+            return Ok(true);
         }
         if let Some(header) = graph.assignments.iter().find(|header| header.method == def) {
             let operator = crate::names::external::Operator::Binary(header.op);
@@ -637,13 +650,13 @@ impl TypedCrate {
                 scratch,
                 (operator, header.method, header.source),
                 signature,
-            );
-            return true;
+            )?;
+            return Ok(true);
         }
         if let Some(&(header, site)) = graph.iteration.as_deref() {
             if def == header.identity {
-                self.build_iterator_identity(graph, model, scratch, (def, site), signature);
-                return true;
+                self.build_iterator_identity(graph, model, scratch, (def, site), signature)?;
+                return Ok(true);
             }
             if def == header.reference_next {
                 self.build_iterator_forward(
@@ -652,26 +665,28 @@ impl TypedCrate {
                     scratch,
                     (def, site),
                     signature,
-                    dependencies.iterator.unwrap(),
-                );
-                return true;
+                    dependencies
+                        .iterator
+                        .ok_or(Missing("iterator dependency"))?,
+                )?;
+                return Ok(true);
             }
         }
         if let Some(&(range, site)) = graph.range.as_deref()
             && range.methods.iter().any(|method| def == method.next)
         {
-            self.build_range_next(graph, model, scratch, (def, site), signature);
-            return true;
+            self.build_range_next(graph, model, scratch, (def, site), signature)?;
+            return Ok(true);
         }
         if let Some((header, site)) = graph.slice_cursor_method(def) {
-            self.build_slice_cursor(graph, model, scratch, (def, site), signature, header);
-            return true;
+            self.build_slice_cursor(graph, model, scratch, (def, site), signature, header)?;
+            return Ok(true);
         }
         if let Some(header) = &graph.clone_hook
             && header.cursor_clone == def
         {
-            self.build_copy_clone(graph, model, scratch, def, signature);
-            return true;
+            self.build_copy_clone(graph, model, scratch, def, signature)?;
+            return Ok(true);
         }
         let Some(length) = graph.slice_length.filter(|length| length.method == def) else {
             return self.build_constructor(graph, model, scratch, def, signature);
@@ -699,8 +714,8 @@ impl TypedCrate {
         let slice = builder.project(source.node, Place::Local(receiver), parameter);
         let value = builder.eval(source.node, result, Rvalue::Length(slice));
         builder.return_value(source.node, value);
-        builder.commit();
-        true
+        builder.commit()?;
+        Ok(true)
     }
 }
 
@@ -804,12 +819,13 @@ impl<'a> Builder<'a> {
         builder
     }
 
-    fn finish(self) {
+    fn finish(self) -> BuildResult<()> {
         let source = self.body.source.node;
-        self.finish_at(source);
+        self.finish_at(source)?;
+        Ok(())
     }
 
-    fn finish_at(mut self, source: NodeId) {
+    fn finish_at(mut self, source: NodeId) -> BuildResult<()> {
         let body_scope = self.scratch.storage.len();
         if self.before_2024(source) {
             self.eval_full_expression(source);
@@ -817,7 +833,7 @@ impl<'a> Builder<'a> {
             self.eval_scoped_value(source, false);
         }
         while let Some(task) = self.scratch.tasks.pop() {
-            self.step(task);
+            self.step(task)?;
         }
         if let Some(value) = self.value {
             // On fallthrough, the body block closes after evaluating its
@@ -825,17 +841,18 @@ impl<'a> Builder<'a> {
             self.end_scope(body_scope, source);
             self.return_value(source, value);
         }
-        self.commit();
+        self.commit()?;
+        Ok(())
     }
 
-    fn finish_constructor(mut self, variant: u32) {
+    fn finish_constructor(mut self, variant: u32) -> BuildResult<()> {
         let source = self.body.source.node;
         let fields = self.typed.aggregates.variants[variant as usize]
             .fields
             .clone();
         for (index, field) in fields.clone().enumerate() {
             let ty = self.typed.aggregates.field_type(self.body.result, field);
-            self.local(source, ty, None, LocalRole::Parameter(index as u32));
+            self.local(source, ty, None, LocalRole::Parameter(output_index(index)?));
         }
         for (index, field) in fields.enumerate() {
             let local = LocalId::new(index);
@@ -843,13 +860,17 @@ impl<'a> Builder<'a> {
             let value = self.read(source, ty, Place::Local(local));
             self.scratch.fields.push((field, value));
         }
-        self.make_aggregate(source, self.body.result, Some(variant), 0);
+        self.make_aggregate(source, self.body.result, Some(variant), 0)?;
         self.scratch.fields.clear();
-        self.return_value(source, self.value.unwrap());
-        self.commit();
+        self.return_value(
+            source,
+            self.value.ok_or(Missing("lowered expression value"))?,
+        );
+        self.commit()?;
+        Ok(())
     }
 
-    fn commit(mut self) {
+    fn commit(mut self) -> BuildResult<()> {
         self.body.locals.finish(self.model.locals.len());
         self.body.projections.finish(self.model.projections.len());
         self.body.values.finish(self.model.values.len());
@@ -864,7 +885,7 @@ impl<'a> Builder<'a> {
         {
             self.body.flags |= Body::MOVES;
             self.model.guard_bodies.push(self.guard_body);
-            self.body.guard_body = NonZeroU32::new(self.model.guard_bodies.len() as u32);
+            self.body.guard_body = NonZeroU32::new(output_index(self.model.guard_bodies.len())?);
         }
         for local in &self.model.locals[self.body.locals.indices()] {
             if let Some(def) = local.def {
@@ -877,6 +898,7 @@ impl<'a> Builder<'a> {
         debug_assert!(self.scratch.targets.is_empty());
         debug_assert!(self.scratch.arguments.is_empty());
         self.model.bodies.push(self.body);
+        Ok(())
     }
 
     fn push(&mut self, task: Task) {
@@ -1020,25 +1042,31 @@ impl<'a> Builder<'a> {
         (ty != UNIT && ty != NEVER).then(|| self.local(source, ty, None, LocalRole::Merge))
     }
 
-    fn place(&mut self, source: NodeId, def: DefId) -> Place {
-        let place = self.definition_place(def);
+    fn operand_place(&self, place: Option<Place>) -> BuildResult<Place> {
+        place
+            .or_else(|| self.value.map(Place::Temporary))
+            .ok_or(Missing("operand place or temporary"))
+    }
+
+    fn place(&mut self, source: NodeId, def: DefId) -> BuildResult<Place> {
+        let place = self.definition_place(def)?;
         if let Place::Local(local) = place
             && let LocalRole::GuardView(view) =
                 self.model.locals[self.body.locals.first() + local.index()].role
         {
             self.emit(source, Instruction::GuardUse(view));
         }
-        place
+        Ok(place)
     }
 
-    fn definition_place(&self, def: DefId) -> Place {
-        match self.graph.def(def).kind {
+    fn definition_place(&self, def: DefId) -> BuildResult<Place> {
+        Ok(match self.graph.def(def).kind {
             Kind::Static => Place::Static(def),
             Kind::Local | Kind::Parameter => {
-                Place::Local(self.scratch.locals[def.index()].unwrap())
+                Place::Local(self.scratch.locals[def.index()].ok_or(Missing("local definition"))?)
             }
             _ => unreachable!(),
-        }
+        })
     }
 
     fn emit(&mut self, source: NodeId, kind: Instruction) {
@@ -1111,17 +1139,17 @@ impl<'a> Builder<'a> {
         callee: NodeId,
         borrow: Option<TypeId>,
         dereferences: u32,
-    ) {
+    ) -> BuildResult<()> {
         let owner = self.ty(callee);
         let (place, ty) = if let Some(chain) = self.operation(source).call_deref_chain() {
             let target = self.overloaded_deref_chain(
                 source,
                 owner,
                 chain.first..chain.first + u32::from(chain.count),
-            );
-            self.dereference_place(source, target, dereferences)
+            )?;
+            self.dereference_place(source, target, dereferences)?
         } else {
-            self.receiver_place(source, owner, dereferences)
+            self.receiver_place(source, owner, dereferences)?
         };
         self.place = None;
         if let Some(borrow) = borrow {
@@ -1147,6 +1175,7 @@ impl<'a> Builder<'a> {
             };
             self.read(site, ty, place);
         }
+        Ok(())
     }
 
     fn unit(&mut self, source: NodeId) {
@@ -1329,35 +1358,50 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn autoderef_place(&mut self, source: NodeId, ty: TypeId) -> (Place, TypeId) {
+    fn autoderef_place(&mut self, source: NodeId, ty: TypeId) -> BuildResult<(Place, TypeId)> {
         let count = self
             .typed
             .autoderefs
             .get(&self.body.source.child(source))
             .copied()
             .unwrap_or(0);
-        if let Some((place, ty, count)) =
-            self.captured_adjustment(source, AdjustmentPath::Projection)
-        {
-            self.place = Some(place);
-            self.dereference_place(source, ty, count)
-        } else {
-            self.dereference_place(source, ty, count)
-        }
+        Ok(
+            if let Some((place, ty, count)) =
+                self.captured_adjustment(source, AdjustmentPath::Projection)
+            {
+                self.place = Some(place);
+                self.dereference_place(source, ty, count)?
+            } else {
+                self.dereference_place(source, ty, count)?
+            },
+        )
     }
 
-    fn receiver_place(&mut self, source: NodeId, ty: TypeId, count: u32) -> (Place, TypeId) {
-        if let Some((place, ty, count)) = self.captured_adjustment(source, AdjustmentPath::Receiver)
-        {
-            self.place = Some(place);
-            self.dereference_place(source, ty, count)
-        } else {
-            self.dereference_place(source, ty, count)
-        }
+    fn receiver_place(
+        &mut self,
+        source: NodeId,
+        ty: TypeId,
+        count: u32,
+    ) -> BuildResult<(Place, TypeId)> {
+        Ok(
+            if let Some((place, ty, count)) =
+                self.captured_adjustment(source, AdjustmentPath::Receiver)
+            {
+                self.place = Some(place);
+                self.dereference_place(source, ty, count)?
+            } else {
+                self.dereference_place(source, ty, count)?
+            },
+        )
     }
 
-    fn dereference_place(&mut self, source: NodeId, mut ty: TypeId, count: u32) -> (Place, TypeId) {
-        let mut place = self.place.unwrap();
+    fn dereference_place(
+        &mut self,
+        source: NodeId,
+        mut ty: TypeId,
+        count: u32,
+    ) -> BuildResult<(Place, TypeId)> {
+        let mut place = self.place.ok_or(Missing("lowered place"))?;
         for _ in 0..count {
             place = self.project(source, place, ty);
             let Shape::Reference(_, _, referent) = self.typed.types.get(ty) else {
@@ -1365,7 +1409,7 @@ impl<'a> Builder<'a> {
             };
             ty = referent;
         }
-        (place, ty)
+        Ok((place, ty))
     }
 
     fn block(&mut self, source: NodeId) -> BlockId {
@@ -1545,23 +1589,24 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn prepare_place(&mut self, source: NodeId, place: PlaceExpression) {
+    fn prepare_place(&mut self, source: NodeId, place: PlaceExpression) -> BuildResult<()> {
         match place {
             PlaceExpression::Definition(def) => {
-                self.place = Some(
-                    self.captured_place(source)
-                        .unwrap_or_else(|| self.place(source, def)),
-                );
+                self.place = Some(match self.captured_place(source) {
+                    Some(captured) => captured,
+                    None => self.place(source, def)?,
+                });
             }
             PlaceExpression::Aggregate(node) => self.project_aggregate(node, false),
             PlaceExpression::Dereference(source, operand) => {
                 self.dereference(source, operand, false);
             }
         }
+        Ok(())
     }
 
-    fn binding_value(&mut self, source: NodeId, def: DefId, ty: TypeId) -> Rvalue {
-        match self.graph.def(def).kind {
+    fn binding_value(&mut self, source: NodeId, def: DefId, ty: TypeId) -> BuildResult<Rvalue> {
+        Ok(match self.graph.def(def).kind {
             Kind::Function => Rvalue::Function(def),
             Kind::Constructor | Kind::Variant => {
                 if matches!(self.typed.types.get(ty), Shape::Item(..)) {
@@ -1598,26 +1643,29 @@ impl<'a> Builder<'a> {
                     }
                 }),
             _ => {
-                let place = self.captured_place(source).unwrap_or_else(|| {
-                    if self.typed.loan_profile {
-                        self.definition_place(def)
-                    } else {
-                        self.place(source, def)
+                let place = match self.captured_place(source) {
+                    Some(captured) => captured,
+                    None => {
+                        if self.typed.loan_profile {
+                            self.definition_place(def)?
+                        } else {
+                            self.place(source, def)?
+                        }
                     }
-                });
+                };
                 Rvalue::Read(place, self.read_kind(ty))
             }
-        }
+        })
     }
 
-    fn expression(&mut self, source: NodeId, discarded: bool) {
+    fn expression(&mut self, source: NodeId, discarded: bool) -> BuildResult<()> {
         self.value = None;
         self.place = None;
         if self.current.is_none() || !self.active(source) {
-            return;
+            return Ok(());
         }
         if self.enter_generator_root(source, discarded) {
-            return;
+            return Ok(());
         }
         if let Some(adjustment) = self.scratch.facts.adjustments(source) {
             let mut cursor = Some(adjustment);
@@ -1633,9 +1681,9 @@ impl<'a> Builder<'a> {
                 {
                     self.place = Some(place);
                 } else {
-                    self.prepare_place(source, place);
+                    self.prepare_place(source, place)?;
                 }
-                return;
+                return Ok(());
             }
             self.push(Task::Adjust(source, adjustment));
         }
@@ -1663,9 +1711,13 @@ impl<'a> Builder<'a> {
                 self.eval(source, self.ty(source), Rvalue::Variant(variant));
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..) => {
-                let def = self.scratch.facts.definition(source).unwrap();
+                let def = self
+                    .scratch
+                    .facts
+                    .definition(source)
+                    .ok_or(Missing("resolved definition"))?;
                 let ty = self.ty(source);
-                let kind = self.binding_value(source, def, ty);
+                let kind = self.binding_value(source, def, ty)?;
                 self.eval(source, ty, kind);
                 if ty == NEVER {
                     self.terminate(source, Terminator::Unreachable);
@@ -1690,7 +1742,7 @@ impl<'a> Builder<'a> {
                     children,
                     next: 0,
                     saved: None,
-                    first: self.scratch.fields.len() as u32,
+                    first: output_index(self.scratch.fields.len())?,
                     rest: None,
                 });
             }
@@ -1700,7 +1752,7 @@ impl<'a> Builder<'a> {
                     children,
                     next: 0,
                     saved: None,
-                    first: self.scratch.fields.len() as u32,
+                    first: output_index(self.scratch.fields.len())?,
                     rest,
                 });
             }
@@ -1712,7 +1764,7 @@ impl<'a> Builder<'a> {
                     self.typed.types.get(self.ty(source)),
                     Shape::Array(_, [0, 0])
                 ) {
-                    self.make_aggregate(source, self.ty(source), None, self.scratch.fields.len());
+                    self.make_aggregate(source, self.ty(source), None, self.scratch.fields.len())?;
                 } else {
                     self.push(Task::Repeat(source));
                     self.push(Task::Eval(operand));
@@ -1723,12 +1775,15 @@ impl<'a> Builder<'a> {
                 self.push(Task::Eval(start));
             }
             Syntax::Range(_, Some(endpoint), None) | Syntax::Range(_, None, Some(endpoint)) => {
-                self.push(Task::RangeEnd(source, self.scratch.fields.len() as u32));
+                self.push(Task::RangeEnd(
+                    source,
+                    output_index(self.scratch.fields.len())?,
+                ));
                 self.push(Task::Eval(endpoint));
             }
             Syntax::Range(_, None, None) => {
                 let (ty, variant) = self.range_constructor(source);
-                self.make_aggregate(source, ty, Some(variant), self.scratch.fields.len());
+                self.make_aggregate(source, ty, Some(variant), self.scratch.fields.len())?;
             }
             Syntax::Field(..) | Syntax::Index(..) => self.project_aggregate(source, true),
             syntax @ (Syntax::StreamingStore(..)
@@ -1743,8 +1798,8 @@ impl<'a> Builder<'a> {
             | Syntax::ScalarAssembly(..)
             | Syntax::MaskedAssembly(..)
             | Syntax::GlobalAssembly(..)
-            | Syntax::NakedAssembly(..)) => self.begin_assembly(source, syntax),
-            Syntax::LayoutOffset(owner, _) => self.layout_offset(source, owner),
+            | Syntax::NakedAssembly(..)) => self.begin_assembly(source, syntax)?,
+            Syntax::LayoutOffset(owner, _) => self.layout_offset(source, owner)?,
             Syntax::Block(crate::syntax::BlockFlavor::Const, ..)
                 if !(self.expand_inline_root && source == self.body.source.node)
                     && self
@@ -1768,12 +1823,12 @@ impl<'a> Builder<'a> {
                 | crate::syntax::BlockFlavor::AsyncMove,
                 ..,
             ) => {
-                self.form_generator(source);
+                self.form_generator(source)?;
             }
             Syntax::Closure { .. }
                 if matches!(self.typed.types.get(self.ty(source)), Shape::Coroutine(..)) =>
             {
-                self.form_generator(source);
+                self.form_generator(source)?;
             }
             Syntax::Expansion(children, tail) | Syntax::Block(_, children, tail) => {
                 self.begin_block(source, children, tail, discarded);
@@ -1785,7 +1840,7 @@ impl<'a> Builder<'a> {
                 }
             }
             Syntax::Item(..) => {}
-            Syntax::Let { pattern, value, .. } => self.local_statement(source, pattern, value),
+            Syntax::Let { pattern, value, .. } => self.local_statement(source, pattern, value)?,
             Syntax::Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, operand) => {
                 let Operation::Borrow(mutable) = self.operation(source) else {
                     unreachable!()
@@ -1807,7 +1862,7 @@ impl<'a> Builder<'a> {
             }
             Syntax::Unary(_, operand) => {
                 if self.begin_operator_call(source, operand, None, false) {
-                    return;
+                    return Ok(());
                 }
                 self.push(Task::Unary(source));
                 self.push(Task::Eval(operand));
@@ -1823,7 +1878,7 @@ impl<'a> Builder<'a> {
                         op.precedence() == ASSIGNMENT,
                     )
                 {
-                    return;
+                    return Ok(());
                 }
                 if op.precedence() == ASSIGNMENT {
                     match self.operation(source) {
@@ -1858,7 +1913,7 @@ impl<'a> Builder<'a> {
                 self.push(Task::Cast(source));
                 self.push(Task::Eval(inner));
             }
-            Syntax::Closure { .. } => self.form_closure(source),
+            Syntax::Closure { .. } => self.form_closure(source)?,
             Syntax::ConstClosure(closure) => self.push(Task::Eval(closure)),
             Syntax::Call(callee, children) => self.begin_call(source, callee, children),
             Syntax::MethodCall(receiver, _, arguments)
@@ -1873,7 +1928,7 @@ impl<'a> Builder<'a> {
                         otherwise.map_or(self::Arm::Empty, self::Arm::Expr),
                     ];
                     self.if_let(condition, join, blocks, arms);
-                    return;
+                    return Ok(());
                 }
                 self.push(Task::If {
                     join,
@@ -1917,7 +1972,10 @@ impl<'a> Builder<'a> {
             Syntax::Continue(_) => {
                 let target = self.target(source);
                 self.end_storage(target.scope, source);
-                self.terminate(source, Terminator::Jump(target.header.unwrap()));
+                self.terminate(
+                    source,
+                    Terminator::Jump(target.header.ok_or(Missing("loop header"))?),
+                );
             }
             Syntax::Yield(value) => self.begin_yield(source, value),
             Syntax::Return(value) => {
@@ -1930,9 +1988,15 @@ impl<'a> Builder<'a> {
             }
             _ => unreachable!("untyped expression reached body construction at {source}"),
         }
+        Ok(())
     }
 
-    fn local_statement(&mut self, source: NodeId, pattern: NodeId, value: Option<NodeId>) {
+    fn local_statement(
+        &mut self,
+        source: NodeId,
+        pattern: NodeId,
+        value: Option<NodeId>,
+    ) -> BuildResult<()> {
         if self.typed.closure_mentions.is_some()
             && matches!(
                 self.scratch.facts.operation_at(self.typed, source),
@@ -1940,7 +2004,7 @@ impl<'a> Builder<'a> {
             )
         {
             self.unit(source);
-            return;
+            return Ok(());
         }
         if let Some(condition) = self
             .typed
@@ -1956,18 +2020,21 @@ impl<'a> Builder<'a> {
             self.push(Task::LetElse(
                 source,
                 condition.pattern,
-                condition.otherwise.unwrap().node,
+                condition
+                    .otherwise
+                    .ok_or(Missing("alternative branch"))?
+                    .node,
                 scope,
             ));
             self.eval_pattern_subject(condition.input.node);
-            return;
+            return Ok(());
         }
         if let Some(selected) = self.typed.patterns.root(self.body.source.child(pattern)) {
             self.push(Task::SelectedBind(source, selected, value.is_some()));
             if let Some(value) = value {
                 self.eval_pattern_subject(value);
             }
-            return;
+            return Ok(());
         }
         let pattern = self.pattern(pattern);
         self.push(Task::Bind(source, pattern));
@@ -1978,11 +2045,12 @@ impl<'a> Builder<'a> {
                 if self.typed.loan_profile {
                     self.push(Task::Mention(value));
                 }
-                self.prepare_place(value, place);
+                self.prepare_place(value, place)?;
             } else {
                 self.push(Task::Eval(value));
             }
         }
+        Ok(())
     }
 
     fn fork(&mut self, source: NodeId, discarded: bool) -> (Join, [BlockId; 2]) {
@@ -2023,7 +2091,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn eval_place(&mut self, source: NodeId) {
+    fn eval_place(&mut self, source: NodeId) -> BuildResult<()> {
         self.value = None;
         self.place = None;
         let promoted = self
@@ -2035,11 +2103,12 @@ impl<'a> Builder<'a> {
             self.push(Task::PromotePlace(source));
         }
         if let Some(place) = self.place_expression(source) {
-            self.prepare_place(source, place);
+            self.prepare_place(source, place)?;
         } else {
             self.push(Task::AsPlace(source, promoted));
             self.push(Task::Eval(source));
         }
+        Ok(())
     }
 
     fn branch_value(&mut self, source: NodeId, blocks: [BlockId; 2], scope: usize) {
@@ -2226,18 +2295,20 @@ impl<'a> Builder<'a> {
         saved: Option<u32>,
         first: u32,
         rest: Option<NodeId>,
-    ) {
+    ) -> BuildResult<()> {
         if self.current.is_none() {
             self.finish_fields(source, first, false);
-            return;
+            return Ok(());
         }
-        let completed = saved.map(|field| {
-            let value = self.value.unwrap();
+        let completed = if let Some(field) = saved {
+            let value = self.value.ok_or(Missing("aggregate field value"))?;
             self.scratch.fields.push((field, value));
-            value
-        });
+            Some(value)
+        } else {
+            None
+        };
         while let Some(node) = self.arena.child_at(children, next as usize) {
-            let ordinal = self.scratch.fields.len() as u32 - first;
+            let ordinal = output_index(self.scratch.fields.len())? - first;
             next += 1;
             let Some(node) = self.graph.unwrapped(self.body.source.child(node)) else {
                 continue;
@@ -2263,7 +2334,7 @@ impl<'a> Builder<'a> {
                 rest,
             });
             self.push(Task::Eval(operand));
-            return;
+            return Ok(());
         }
         let rest = rest.filter(|&base| !self.elides_capture_place(base));
         self.push(Task::AggregateFinish(source, first, rest.is_some()));
@@ -2275,9 +2346,10 @@ impl<'a> Builder<'a> {
                 self.push(Task::EvalPlace(base));
             }
         }
+        Ok(())
     }
 
-    fn aggregate_finish(&mut self, source: NodeId, first: u32, has_base: bool) {
+    fn aggregate_finish(&mut self, source: NodeId, first: u32, has_base: bool) -> BuildResult<()> {
         if self.current.is_some() {
             let variant = if matches!(self.syntax(source), Syntax::Struct(..)) {
                 let Operation::Aggregate(AggregateOp::Constructor(id)) = self.operation(source)
@@ -2293,11 +2365,18 @@ impl<'a> Builder<'a> {
                 && has_base
                 && !self.read_captured_update_fields(source, ty)
             {
-                self.inherited_fields(source, ty, variant, first, self.place.unwrap());
+                self.inherited_fields(
+                    source,
+                    ty,
+                    variant,
+                    first,
+                    self.place.ok_or(Missing("lowered place"))?,
+                );
             }
-            self.make_aggregate(source, ty, variant, first as usize);
+            self.make_aggregate(source, ty, variant, first as usize)?;
         }
         self.finish_fields(source, first, self.current.is_some());
+        Ok(())
     }
 
     fn finish_fields(&mut self, source: NodeId, first: u32, transferred: bool) {
@@ -2349,18 +2428,25 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn make_aggregate(&mut self, source: NodeId, ty: TypeId, variant: Option<u32>, first: usize) {
-        let start = self.model.fields.len() as u32;
+    fn make_aggregate(
+        &mut self,
+        source: NodeId,
+        ty: TypeId,
+        variant: Option<u32>,
+        first: usize,
+    ) -> BuildResult<()> {
+        let start = output_index(self.model.fields.len())?;
         self.model
             .fields
             .extend_from_slice(&self.scratch.fields[first..]);
-        let end = self.model.fields.len() as u32;
-        let id = self.model.aggregates.len() as u32;
+        let end = output_index(self.model.fields.len())?;
+        let id = output_index(self.model.aggregates.len())?;
         self.model.aggregates.push(AggregateValue {
             variant,
             fields: start..end,
         });
         self.eval(source, ty, Rvalue::Aggregate(id));
+        Ok(())
     }
 
     fn eval_full_expression(&mut self, source: NodeId) {
@@ -2416,18 +2502,24 @@ impl<'a> Builder<'a> {
         });
     }
 
-    fn start_projected_assignment(&mut self, source: NodeId, left: NodeId) {
-        let right = self.value.unwrap();
+    fn start_projected_assignment(&mut self, source: NodeId, left: NodeId) -> BuildResult<()> {
+        let right = self.value.ok_or(Missing("lowered expression value"))?;
         let held = self.hold_value(source, right);
         self.push(Task::AssignProject(source, right, held));
         self.push(Task::EvalPlace(left));
+        Ok(())
     }
 
-    fn assign_projection(&mut self, source: NodeId, right: ValueId, held: Option<LocalId>) {
+    fn assign_projection(
+        &mut self,
+        source: NodeId,
+        right: ValueId,
+        held: Option<LocalId>,
+    ) -> BuildResult<()> {
         let Operation::AssignProject(op, ty, _) = self.operation(source) else {
             unreachable!()
         };
-        let place = self.place.unwrap();
+        let place = self.place.ok_or(Missing("lowered place"))?;
         match self.model.place_root(&self.body, place) {
             Some(Place::Local(local)) => {
                 self.model.locals[self.body.locals.first() + local.index()].assigned = true;
@@ -2447,6 +2539,7 @@ impl<'a> Builder<'a> {
         };
         self.replace_storage(source, place, value, held);
         self.unit(source);
+        Ok(())
     }
 
     fn begin_block(
@@ -2556,8 +2649,8 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn evaluated_pair(&mut self, source: NodeId, left: ValueId) {
-        let right = self.value.unwrap();
+    fn evaluated_pair(&mut self, source: NodeId, left: ValueId) -> BuildResult<()> {
+        let right = self.value.ok_or(Missing("lowered expression value"))?;
         let kind = match self.syntax(source) {
             Syntax::StreamingStore(op, _, address_first) => {
                 let (address, input) = if address_first {
@@ -2587,29 +2680,37 @@ impl<'a> Builder<'a> {
             }
         };
         self.eval(source, self.ty(source), kind);
+        Ok(())
     }
 
-    fn layout_offset(&mut self, source: NodeId, owner: NodeId) {
-        let steps = &self.typed.layout_offsets.as_ref().unwrap()[&self.body.source.child(source)];
+    fn layout_offset(&mut self, source: NodeId, owner: NodeId) -> BuildResult<()> {
+        let steps = &self
+            .typed
+            .layout_offsets
+            .as_ref()
+            .ok_or(Missing("layout offset table"))?[&self.body.source.child(source)];
         let start = self.model.extend_offset_steps(steps);
         self.eval(
             source,
             self.ty(source),
-            Rvalue::LayoutOffset(self.ty(owner), start, steps.len() as u32),
+            Rvalue::LayoutOffset(self.ty(owner), start, output_index(steps.len())?),
         );
+        Ok(())
     }
 
-    fn finish_named_assignment(&mut self, source: NodeId, right: ValueId) {
+    fn finish_named_assignment(&mut self, source: NodeId, right: ValueId) -> BuildResult<()> {
         let Operation::Assign(def, op, ty, _) = self.operation(source) else {
             unreachable!()
         };
-        let left = match self.syntax(source) {
-            Syntax::Binary(_, left, _) | Syntax::AssemblyAssignment(left, _) => left,
-            _ => unreachable!(),
+        let (Syntax::Binary(_, left, _) | Syntax::AssemblyAssignment(left, _)) =
+            self.syntax(source)
+        else {
+            return Err(Missing("assignment target"));
         };
-        let place = self
-            .captured_place(left)
-            .unwrap_or_else(|| self.place(source, def));
+        let place = match self.captured_place(left) {
+            Some(captured) => captured,
+            None => self.place(source, def)?,
+        };
         if let Place::Local(local) = place {
             self.model.locals[self.body.locals.first() + local.index()].assigned = true;
         } else {
@@ -2626,14 +2727,15 @@ impl<'a> Builder<'a> {
             )
         };
         self.replace_storage(source, place, value, None);
+        Ok(())
     }
 
-    fn step(&mut self, task: Task) {
+    fn step(&mut self, task: Task) -> BuildResult<()> {
         match task {
-            Task::Yield(source) => self.suspend_yield(source),
-            Task::Await(source) => self.lower_await(source),
-            Task::Eval(source) => self.expression(source, false),
-            Task::EvalDiscarded(source) => self.expression(source, true),
+            Task::Yield(source) => self.suspend_yield(source)?,
+            Task::Await(source) => self.lower_await(source)?,
+            Task::Eval(source) => self.expression(source, false)?,
+            Task::EvalDiscarded(source) => self.expression(source, true)?,
             Task::EndScope(source, scope) => self.end_scope(scope, source),
             Task::EndBlockExpression(source, scope) => self.end_block_expression(scope, source),
             Task::EndSuperScope(source, start, end, previous) => {
@@ -2646,9 +2748,9 @@ impl<'a> Builder<'a> {
                 self.legacy_tail_scope = previous;
             }
             Task::RestoreLegacyTailScope(scope) => self.legacy_tail_scope = Some(scope),
-            Task::EndShortDrops(source, start) => self.end_short_drops(source, start),
+            Task::EndShortDrops(source, start) => self.end_short_drops(source, start)?,
             Task::EndCallTemporaries(start, outer_tail) => {
-                self.end_call_temporaries(start);
+                self.end_call_temporaries(start)?;
                 self.block_tail = outer_tail;
             }
             Task::Statements {
@@ -2659,7 +2761,7 @@ impl<'a> Builder<'a> {
                 scope,
                 discarded,
             } => self.evaluate_statements(source, children, next, tail, scope, discarded),
-            Task::MatchNext(id, fail, continuation) => self.match_next(id, fail, continuation),
+            Task::MatchNext(id, fail, continuation) => self.match_next(id, fail, continuation)?,
             Task::Chain {
                 entry,
                 source,
@@ -2672,10 +2774,10 @@ impl<'a> Builder<'a> {
             }
             Task::ChainValue(source, target, scope) => self.chain_value(source, target, scope),
             Task::ChainPattern(source, pattern, target) => {
-                self.chain_pattern(source, pattern, target);
+                self.chain_pattern(source, pattern, target)?;
             }
             Task::LetElse(source, pattern, otherwise, scope) => {
-                self.let_else(source, pattern, otherwise, scope);
+                self.let_else(source, pattern, otherwise, scope)?;
             }
             Task::LetElseResume(source, next, saved) => {
                 self.scratch
@@ -2684,27 +2786,12 @@ impl<'a> Builder<'a> {
                 self.enter(next);
                 self.unit(source);
             }
-            Task::MatchGuard(guard, [yes, no], release) => {
-                if let Some(test) = self.value {
-                    let rejected = self.block(guard);
-                    self.terminate(guard, Terminator::Branch(test, yes, rejected));
-                    self.enter(rejected);
-                    if let Some(scope) = release {
-                        self.end_storage(scope, guard);
-                    }
-                    self.terminate(guard, Terminator::Jump(no));
-                }
+            Task::MatchGuard(guard, targets, release) => {
+                self.branch_on_guard(guard, targets, release);
             }
-            Task::GuardSuccess(success) => self.guard_success(success),
+            Task::GuardSuccess(success) => self.guard_success(&success)?,
             Task::GuardFailure(source, no, failed, release) => {
-                self.enter(no);
-                if self.current.is_some() {
-                    if let Some((guard, scope)) = release {
-                        self.emit(source, Instruction::GuardEnd(guard));
-                        self.end_storage(scope, source);
-                    }
-                    self.terminate(source, Terminator::Jump(failed));
-                }
+                self.guard_failure(source, no, failed, release);
             }
             Task::AggregateFields {
                 source,
@@ -2713,9 +2800,9 @@ impl<'a> Builder<'a> {
                 saved,
                 first,
                 rest,
-            } => self.aggregate_fields(source, children, next, saved, first, rest),
+            } => self.aggregate_fields(source, children, next, saved, first, rest)?,
             Task::AggregateFinish(source, first, has_base) => {
-                self.aggregate_finish(source, first, has_base);
+                self.aggregate_finish(source, first, has_base)?;
             }
             Task::MethodReceiver {
                 source,
@@ -2723,9 +2810,9 @@ impl<'a> Builder<'a> {
                 children,
                 callee,
             } => {
-                self.method_receiver(source, receiver, children, callee);
+                self.method_receiver(source, receiver, children, callee)?;
             }
-            Task::CallArgs(args) => self.call_args(args),
+            Task::CallArgs(args) => self.call_args(&args)?,
             Task::If {
                 join,
                 blocks,
@@ -2740,7 +2827,7 @@ impl<'a> Builder<'a> {
                 );
             }
             Task::LegacyIfLet(join, blocks, pattern, arms) => {
-                self.legacy_if_let(join, blocks, pattern, arms);
+                self.legacy_if_let(join, blocks, pattern, arms)?;
             }
             Task::Predicate {
                 entry,
@@ -2793,13 +2880,16 @@ impl<'a> Builder<'a> {
                 self.eval_scoped_value(body, false);
             }
             Task::ForInit(source, body, base, discarded) => {
-                self.for_init(source, body, base, discarded);
+                self.for_init(source, body, base, discarded)?;
             }
-            Task::RangeEnd(source, first) => self.range_end(source, first),
+            Task::RangeEnd(source, first) => self.range_end(source, first)?,
             Task::LoopBack(source, target) => {
                 self.end_scope(target.scope, source);
                 if self.current.is_some() {
-                    self.terminate(source, Terminator::Jump(target.header.unwrap()));
+                    self.terminate(
+                        source,
+                        Terminator::Jump(target.header.ok_or(Missing("loop header"))?),
+                    );
                 }
             }
             Task::EndTarget(source, target) => {
@@ -2816,7 +2906,7 @@ impl<'a> Builder<'a> {
                 self.scratch.index_projections.truncate(saved);
             }
             _ if self.current.is_none() => {}
-            Task::RangeStart(source, end) => self.range_start(source, end),
+            Task::RangeStart(source, end) => self.range_start(source, end)?,
             Task::Break(source, target) => self.finish_break(source, target),
             Task::Return(source) => {
                 if let Some(value) = self.value {
@@ -2829,13 +2919,13 @@ impl<'a> Builder<'a> {
                 }
                 self.unit(source);
             }
-            Task::Adjust(source, adjustment) => self.adjust_from(source, adjustment, None),
+            Task::Adjust(source, adjustment) => self.adjust_from(source, adjustment, None)?,
             Task::AdjustPlace(source, adjustment) => {
                 if let Some(place) = self.place.take() {
-                    self.adjust_from(source, adjustment, Some(place));
+                    self.adjust_from(source, adjustment, Some(place))?;
                 }
             }
-            Task::EvalPlace(source) => self.eval_place(source),
+            Task::EvalPlace(source) => self.eval_place(source)?,
             Task::AsPlace(source, promoted) => self.materialize_temporary(source, promoted),
             Task::PromotePlace(source) => {
                 if let Some(Place::Temporary(id)) = self
@@ -2851,43 +2941,45 @@ impl<'a> Builder<'a> {
                     );
                 }
             }
-            Task::Mention(source) => self.mention(source),
-            Task::MatchStart(source, discarded) => self.match_start(source, discarded),
-            Task::Field(source, owner, read) => self.field_projection(source, owner, read),
+            Task::Mention(source) => self.mention(source)?,
+            Task::MatchStart(source, discarded) => self.match_start(source, discarded)?,
+            Task::Field(source, owner, read) => self.field_projection(source, owner, read)?,
             Task::IndexBase(source, index, array, read, steps, range_receiver) => {
-                self.index_base(source, index, array, read, steps, range_receiver);
+                self.index_base(source, index, array, read, steps, range_receiver)?;
             }
             Task::Index(source, base, array, read, saved) => {
-                self.index_projection(source, base, array, read, saved);
+                self.index_projection(source, base, array, read, saved)?;
             }
             Task::RangeIndex(source, receiver, reference, array, read) => {
-                let index = self.value.unwrap();
+                let index = self.value.ok_or(Missing("lowered expression value"))?;
                 let base = self.project(source, Place::Temporary(receiver), reference);
                 let kind = self.range_index(source, array, index);
                 self.use_projected(source, base, kind, read);
             }
             Task::Repeat(source) => {
-                let input = self.value.unwrap();
+                let input = self.value.ok_or(Missing("lowered expression value"))?;
                 let ty = self.ty(source);
                 if matches!(self.typed.types.get(ty), Shape::Array(_, [0, 0])) {
                     self.end_temporary(source, input);
                 }
                 self.eval(source, ty, Rvalue::Repeat(input));
             }
-            Task::AssignBase(source, left) => self.start_projected_assignment(source, left),
-            Task::AssignProject(source, right, held) => self.assign_projection(source, right, held),
+            Task::AssignBase(source, left) => self.start_projected_assignment(source, left)?,
+            Task::AssignProject(source, right, held) => {
+                self.assign_projection(source, right, held)?;
+            }
             Task::ComparisonOperand(source, borrow) => self.comparison_operand(source, borrow),
             Task::OperatorReceiver(source, borrow) => self.operator_receiver(source, borrow),
             Task::IndexCallReceiver(source, base, borrow, steps) => {
-                self.index_call_receiver(source, base, borrow, steps);
+                self.index_call_receiver(source, base, borrow, steps)?;
             }
             Task::IndexCallResult(source, reference, read) => {
                 self.index_call_result(source, reference, read);
             }
-            Task::CompoundPlace(source, left) => self.compound_place(source, left),
-            Task::CompoundCall(source, right) => self.compound_call(source, right),
+            Task::CompoundPlace(source, left) => self.compound_place(source, left)?,
+            Task::CompoundCall(source, right) => self.compound_call(source, right)?,
             Task::Dereference(source, ty, read) => {
-                let place = self.project(source, self.place.unwrap(), ty);
+                let place = self.project(source, self.place.ok_or(Missing("lowered place"))?, ty);
                 if read {
                     let ty = self.ty(source);
                     self.read(source, ty, place);
@@ -2898,42 +2990,28 @@ impl<'a> Builder<'a> {
                     self.place = Some(place);
                 }
             }
-            Task::Borrow(source, kind) => self.borrow_place(source, kind),
+            Task::Borrow(source, kind) => self.borrow_place(source, kind)?,
             Task::Readdress(source) => {
                 self.eval(
                     source,
                     self.ty(source),
-                    Rvalue::Cast(Cast::RawPointer, self.value.unwrap()),
+                    Rvalue::Cast(
+                        Cast::RawPointer,
+                        self.value.ok_or(Missing("lowered expression value"))?,
+                    ),
                 );
             }
             Task::CallOperand(source, callee, borrow, count) => {
-                self.call_operand(source, callee, borrow, count);
+                self.call_operand(source, callee, borrow, count)?;
             }
             Task::SelectedBind(source, pattern, initialized) => {
                 if self.current.is_some() {
                     let place = self.place.take();
-                    self.bind_selected(pattern, place, initialized);
+                    self.bind_selected(pattern, place, initialized)?;
                     self.unit(source);
                 }
             }
-            Task::Bind(source, pattern) => {
-                if let Some(def) = self.scratch.facts.definition(pattern) {
-                    let local = self.local(
-                        pattern,
-                        self.ty(pattern),
-                        Some(def),
-                        LocalRole::Binding {
-                            initialized: self.value.is_some(),
-                        },
-                    );
-                    if let Some(value) = self.value {
-                        self.emit(source, Instruction::Store(Place::Local(local), value));
-                    }
-                } else if let Some(value) = self.value {
-                    self.end_temporary(source, value);
-                }
-                self.unit(source);
-            }
+            Task::Bind(source, pattern) => self.bind_local(source, pattern),
             Task::Unary(source) => {
                 let Operation::Unary(op, _, literal) = self.operation(source) else {
                     unreachable!()
@@ -2941,23 +3019,33 @@ impl<'a> Builder<'a> {
                 self.eval(
                     source,
                     self.ty(source),
-                    Rvalue::Unary(op, self.value.unwrap(), literal),
+                    Rvalue::Unary(
+                        op,
+                        self.value.ok_or(Missing("lowered expression value"))?,
+                        literal,
+                    ),
                 );
             }
             Task::PairLeft(source, right) => {
-                self.push(Task::PairRight(source, self.value.unwrap()));
+                self.push(Task::PairRight(
+                    source,
+                    self.value.ok_or(Missing("lowered expression value"))?,
+                ));
                 self.push(Task::Eval(right));
             }
-            Task::PairRight(source, left) => self.evaluated_pair(source, left),
+            Task::PairRight(source, left) => self.evaluated_pair(source, left)?,
             task @ (Task::StreamingLoad(..)
             | Task::UnaryScalarAssembly(..)
             | Task::AssemblyOutputs(..)
             | Task::InlineAssemblyWrites(..)
             | Task::AssemblyOperand(..)
             | Task::InlineAssemblyOperands(..)
-            | Task::MemoryAssemblyOperand(..)) => self.assembly_step(task),
+            | Task::MemoryAssemblyOperand(..)) => self.assembly_step(&task)?,
             Task::Assign(source) => {
-                self.finish_named_assignment(source, self.value.unwrap());
+                self.finish_named_assignment(
+                    source,
+                    self.value.ok_or(Missing("lowered expression value"))?,
+                )?;
                 self.unit(source);
             }
             Task::Cast(source) => {
@@ -2966,7 +3054,7 @@ impl<'a> Builder<'a> {
                 };
                 if matches!(kind, Cast::ReferenceUnsize | Cast::Identity) {
                     // The operand's checked representation is the result.
-                    return;
+                    return Ok(());
                 }
                 if matches!(kind, Cast::EnumToInteger)
                     && let Shape::Aggregate(_, nominal, _, _) = self.typed.types.get(from)
@@ -2975,18 +3063,23 @@ impl<'a> Builder<'a> {
                     // The operand has evaluated, but an empty enum has no tag or value.
                     self.terminate(source, Terminator::Unreachable);
                 } else {
-                    self.eval(source, ty, Rvalue::Cast(kind, self.value.unwrap()));
+                    self.eval(
+                        source,
+                        ty,
+                        Rvalue::Cast(kind, self.value.ok_or(Missing("lowered expression value"))?),
+                    );
                 }
             }
         }
+        Ok(())
     }
 
-    fn mention(&mut self, source: NodeId) {
-        let place = self.place.unwrap();
+    fn mention(&mut self, source: NodeId) -> BuildResult<()> {
+        let place = self.place.ok_or(Missing("lowered place"))?;
         let ty = self.ty(source);
         if matches!(place, Place::Static(_)) && self.typed.types.is_copy(ty) {
             self.read(source, ty, place);
-            return;
+            return Ok(());
         }
         if self.typed.types.has_regions(ty) {
             self.emit(source, Instruction::Mention(place));
@@ -3003,5 +3096,6 @@ impl<'a> Builder<'a> {
                 _ => {}
             }
         }
+        Ok(())
     }
 }

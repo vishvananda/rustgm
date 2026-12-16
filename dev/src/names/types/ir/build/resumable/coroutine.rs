@@ -2,6 +2,7 @@ use super::{
     Argument, Builder, DefId, Graph, LocalRole, Place, Shape, Syntax, TypeId, TypedCrate, future,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::ir::build::BuildResult;
 
 impl TypedCrate {
     pub(in crate::names::types) fn coroutine_types(&self, ty: TypeId) -> Option<[TypeId; 3]> {
@@ -36,7 +37,7 @@ impl TypedCrate {
 }
 
 impl Builder<'_> {
-    pub(super) fn finish_coroutine(mut self, input: TypeId) {
+    pub(super) fn finish_coroutine(mut self, input: TypeId) -> BuildResult<()> {
         let source = self.body.source.node;
         let Syntax::Closure {
             parameters, body, ..
@@ -60,9 +61,10 @@ impl Builder<'_> {
                 unreachable!()
             };
             if let Some(pattern) = self.typed.patterns.root(self.body.source.child(pattern)) {
-                self.bind_selected(pattern, Some(Place::Local(local)), true);
+                self.bind_selected(pattern, Some(Place::Local(local)), true)?;
             }
         }
-        self.finish_at(body);
+        self.finish_at(body)?;
+        Ok(())
     }
 }

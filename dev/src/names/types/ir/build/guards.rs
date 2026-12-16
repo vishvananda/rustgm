@@ -2,8 +2,10 @@ use super::super::super::patterns::{Arm as SelectedArm, Kind};
 use super::selected::CapturePhase;
 use super::{
     BlockId, Builder, DereferenceUse, Edges, Guard, Instruction, Join, LocalId, LocalRole,
-    MatchArms, NodeId, PatternId, Place, PlaceExpression, ProjectionKind, Shape, Task,
+    MatchArms, NodeId, PatternId, Place, PlaceExpression, ProjectionKind, Shape, Task, Terminator,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 pub(super) struct Success {
     guard: u32,
@@ -23,14 +25,14 @@ pub(super) struct Fallback {
 }
 
 impl Builder<'_> {
-    pub(super) fn guard_tests(&mut self, arms: Edges, place: Option<Place>) -> Edges {
+    pub(super) fn guard_tests(&mut self, arms: Edges, place: Option<Place>) -> BuildResult<Edges> {
         let patterns = &self.typed.patterns;
         let start = self.model.guard_tests.len();
         if patterns.arms[arms.indices()]
             .iter()
             .all(|arm| arm.guard.is_none())
         {
-            return Edges::new(start, start);
+            return Ok(Edges::new(start, start));
         }
         if let Some(Place::Projection(id)) = place {
             let source = patterns.arms[arms.start as usize].source.node;
@@ -80,7 +82,9 @@ impl Builder<'_> {
                         _ => unreachable!(),
                     };
                     if tested {
-                        self.model.guard_tests.push(place.unwrap());
+                        self.model
+                            .guard_tests
+                            .push(place.ok_or(Missing("lowered place"))?);
                     }
                     if !patterns.unconditional_repeat(node, fields) {
                         for field in patterns.fields[fields.indices()].iter().rev() {
@@ -114,12 +118,14 @@ impl Builder<'_> {
                     );
                 }
                 Kind::Range(_) | Kind::Text(_) if !self.total(root) => {
-                    self.model.guard_tests.push(place.unwrap());
+                    self.model
+                        .guard_tests
+                        .push(place.ok_or(Missing("lowered place"))?);
                 }
                 _ => {}
             }
         }
-        Edges::new(start, self.model.guard_tests.len())
+        Ok(Edges::new(start, self.model.guard_tests.len()))
     }
 
     pub(super) fn guarded_arm(
@@ -128,8 +134,8 @@ impl Builder<'_> {
         state: MatchArms,
         arm: SelectedArm,
         blocks: [BlockId; 2],
-    ) {
-        let source = arm.guard.unwrap().node;
+    ) -> BuildResult<()> {
+        let source = arm.guard.ok_or(Missing("match guard"))?.node;
         let [matched, failed] = blocks;
         self.scratch.choices.clear();
         self.scratch.capture_locals.clear();
@@ -140,7 +146,7 @@ impl Builder<'_> {
             state.place,
             source,
             [matched, failed, entry, resume],
-        );
+        )?;
         let end = self.scratch.storage.len();
         let extra = self.scratch.guard_storage_ends.len();
         let release = (end > state.join.scope).then(|| {
@@ -159,15 +165,15 @@ impl Builder<'_> {
         };
         self.enter(matched);
         let attempt_scope = self.scratch.storage.len();
-        let guard = self.model.guards.len() as u32;
-        let first_view = self.model.guard_views.len() as u32;
-        let first_binding = self.model.guard_bindings.len() as u32;
+        let guard = output_index(self.model.guards.len())?;
+        let first_view = output_index(self.model.guard_views.len())?;
+        let first_binding = output_index(self.model.guard_bindings.len())?;
         self.declare_captures(arm.pattern, Some(guard));
-        self.capture_in(arm.pattern, state.place, CapturePhase::GuardView);
+        self.capture_in(arm.pattern, state.place, CapturePhase::GuardView)?;
         self.model.guards.push(Guard {
             tests: state.guard_tests.start..state.guard_tests.end,
-            views: first_view..self.model.guard_views.len() as u32,
-            bindings: first_binding..self.model.guard_bindings.len() as u32,
+            views: first_view..output_index(self.model.guard_views.len())?,
+            bindings: first_binding..output_index(self.model.guard_bindings.len())?,
         });
         let start = if self.typed.loan_profile {
             self.selected(arm.pattern).source.node
@@ -219,6 +225,7 @@ impl Builder<'_> {
                 self.eval_scoped_value(source, false);
             }
         }
+        Ok(())
     }
 
     pub(super) fn direct_guard_borrow(&self, operand: NodeId) -> Option<Place> {
@@ -233,7 +240,12 @@ impl Builder<'_> {
         None
     }
 
-    pub(super) fn bind_view(&mut self, source: NodeId, local: LocalId, place: Place) {
+    pub(super) fn bind_view(
+        &mut self,
+        source: NodeId,
+        local: LocalId,
+        place: Place,
+    ) -> BuildResult<()> {
         let LocalRole::GuardView(id) =
             self.model.locals[self.body.locals.first() + local.index()].role
         else {
@@ -242,7 +254,11 @@ impl Builder<'_> {
         let view = &mut self.model.guard_views[id as usize];
         if !view.by_ref {
             if view.multiple {
-                self.model.guard_aliases.get_mut(&id).unwrap().push(place);
+                self.model
+                    .guard_aliases
+                    .get_mut(&id)
+                    .ok_or(Missing("guard alias"))?
+                    .push(place);
                 self.model.guard_alias_count += 1;
             } else if let Some(origin) = view.origin {
                 if origin != place {
@@ -257,9 +273,44 @@ impl Builder<'_> {
         }
         self.model.guard_bindings.push(place);
         self.emit(source, Instruction::BindView(local, place));
+        Ok(())
     }
 
-    pub(super) fn guard_success(&mut self, success: Success) {
+    pub(super) fn branch_on_guard(
+        &mut self,
+        guard: NodeId,
+        [yes, no]: [BlockId; 2],
+        release: Option<usize>,
+    ) {
+        if let Some(test) = self.value {
+            let rejected = self.block(guard);
+            self.terminate(guard, Terminator::Branch(test, yes, rejected));
+            self.enter(rejected);
+            if let Some(scope) = release {
+                self.end_storage(scope, guard);
+            }
+            self.terminate(guard, Terminator::Jump(no));
+        }
+    }
+
+    pub(super) fn guard_failure(
+        &mut self,
+        source: NodeId,
+        no: BlockId,
+        failed: BlockId,
+        release: Option<(u32, usize)>,
+    ) {
+        self.enter(no);
+        if self.current.is_some() {
+            if let Some((guard, scope)) = release {
+                self.emit(source, Instruction::GuardEnd(guard));
+                self.end_storage(scope, source);
+            }
+            self.terminate(source, Terminator::Jump(failed));
+        }
+    }
+
+    pub(super) fn guard_success(&mut self, success: &Success) -> BuildResult<()> {
         self.scratch.choices.clear();
         self.scratch
             .choices
@@ -268,14 +319,15 @@ impl Builder<'_> {
         self.enter(success.block);
         if self.current.is_none() {
             self.end_scope(success.join.scope, success.source);
-            return;
+            return Ok(());
         }
         self.emit(success.source, Instruction::GuardEnd(success.guard));
         if !self.scratch.choices.is_empty() {
             self.declare_captures(success.root, None);
         }
-        self.capture_in(success.root, success.place, CapturePhase::GuardSuccess);
+        self.capture_in(success.root, success.place, CapturePhase::GuardSuccess)?;
         self.push(Task::FinishArm(success.join));
         self.eval_scoped_value(success.value, success.join.discarded);
+        Ok(())
     }
 }

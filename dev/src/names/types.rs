@@ -811,7 +811,7 @@ impl Graph {
         Ok(typed.build_bodies(
             self,
             attributes.ok_or(Missing("checked attributes"))?.warnings,
-        ))
+        )?)
     }
 
     pub(crate) fn ownership(&self, warnings: &mut Vec<Warning>) -> Result<ir::Ownership> {

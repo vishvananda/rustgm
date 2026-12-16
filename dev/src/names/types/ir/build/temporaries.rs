@@ -2,6 +2,8 @@ use super::{
     Body, Builder, Instruction, LocalId, LocalRole, NodeId, Place, ReadKind, Rvalue, Shape,
     Statement, Syntax, TemporaryEnd, TypeId, UnaryOp, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 pub(super) enum ExtensionTask {
     Visit(NodeId),
@@ -164,7 +166,7 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn end_call_temporaries(&mut self, start: usize) {
+    pub(super) fn end_call_temporaries(&mut self, start: usize) -> BuildResult<()> {
         let first = self.body.values.first();
         for temp in self.scratch.call_temporaries.drain(start..) {
             if let Some(block) = self.current {
@@ -179,7 +181,7 @@ impl Builder<'_> {
                 if let std::collections::hash_map::Entry::Vacant(entry) = entry {
                     entry.insert(TemporaryEnd {
                         block,
-                        statement: self.model.statements.len() as u32,
+                        statement: output_index(self.model.statements.len())?,
                     });
                 } else {
                     continue;
@@ -192,6 +194,7 @@ impl Builder<'_> {
                 }
             }
         }
+        Ok(())
     }
     pub(super) fn materialize_temporary(&mut self, source: NodeId, promoted: bool) {
         self.place = if let Some(value) = self.value {
@@ -300,7 +303,7 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn end_short_drops(&mut self, source: NodeId, start: usize) {
+    pub(super) fn end_short_drops(&mut self, source: NodeId, start: usize) -> BuildResult<()> {
         let scope = self.current.is_some()
             && self.can_unwind_drops()
             && (self.scratch.short_drops.len() > start
@@ -315,7 +318,11 @@ impl Builder<'_> {
             temporaries.truncate(keep);
         }
         while self.scratch.short_drops.len() > start {
-            let (index, local) = self.scratch.short_drops.pop().unwrap();
+            let (index, local) = self
+                .scratch
+                .short_drops
+                .pop()
+                .ok_or(Missing("temporary destructor"))?;
             if self.current.is_some()
                 && self.scratch.super_cleanup.group(local).is_none()
                 && (self.scratch.storage.get(index) == Some(&local)
@@ -327,6 +334,7 @@ impl Builder<'_> {
         if scope {
             self.end_drop_scope(self.scratch.storage.len(), source);
         }
+        Ok(())
     }
 
     pub(super) fn extend_temporary_places(&mut self, root: NodeId, pattern: NodeId) {
@@ -495,8 +503,9 @@ impl Builder<'_> {
     pub(super) fn reserve_temporary_backing(&mut self, source: NodeId) {
         let start = self.scratch.extension_candidates.len();
         self.extend_place(source, true);
-        if self.scratch.extension_candidates.len() != start {
-            let node = self.scratch.extension_candidates.pop().unwrap();
+        if self.scratch.extension_candidates.len() > start
+            && let Some(node) = self.scratch.extension_candidates.pop()
+        {
             self.allocate_extended_place(node);
         }
     }

@@ -4,18 +4,21 @@ use super::{
     LocalRole, Model, NodeId, Operation, Place, ProjectionKind, ReadKind, Rvalue, Scratch, Shape,
     Site, SliceProjection, Syntax, Target, Task, Terminator, TypeId, TypedCrate, UnaryOp, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 mod collections;
 
 impl Builder<'_> {
-    fn defer_index_place(&mut self, mut place: Place) -> usize {
+    fn defer_index_place(&mut self, mut place: Place) -> BuildResult<usize> {
         let saved = self.scratch.index_projections.len();
         if !self.typed.loan_profile {
-            return saved;
+            return Ok(saved);
         }
         // Finish evaluating the base expression before the index, but
         // read the reference slots used to form the element place after it.
-        let block = self.body.blocks.first() + self.current.unwrap().index();
+        let block =
+            self.body.blocks.first() + self.current.ok_or(Missing("current basic block"))?.index();
         let first = self.model.blocks[block].statements.start as usize;
         let mut end = self.model.statements.len();
         let mut deferred = false;
@@ -37,7 +40,7 @@ impl Builder<'_> {
                 .index_projections
                 .extend(self.model.statements.drain(end..).rev());
         }
-        saved
+        Ok(saved)
     }
 
     pub(super) fn index_base(
@@ -48,12 +51,12 @@ impl Builder<'_> {
         read: bool,
         steps: std::ops::Range<u32>,
         range_receiver: Option<TypeId>,
-    ) {
-        let array = self.overloaded_deref_chain(source, array, steps);
+    ) -> BuildResult<()> {
+        let array = self.overloaded_deref_chain(source, array, steps)?;
         if let Some(receiver) = range_receiver
             && !self.literal_index_range(index)
         {
-            let (base, array) = self.autoderef_place(source, array);
+            let (base, array) = self.autoderef_place(source, array)?;
             let receiver = self.specialize(receiver);
             let mutable = matches!(self.typed.types.get(receiver), Shape::Reference(true, ..));
             // Bounds may read the borrowed array or change the reference slot.
@@ -64,9 +67,9 @@ impl Builder<'_> {
             );
             self.push(Task::RangeIndex(source, value, receiver, array, read));
             self.push(Task::Eval(index));
-            return;
+            return Ok(());
         }
-        let base = self.place.unwrap();
+        let base = self.place.ok_or(Missing("lowered place"))?;
         let projected_array = matches!(
             self.typed.types.get(array),
             Shape::Array(..) | Shape::Slice(_)
@@ -76,7 +79,7 @@ impl Builder<'_> {
         let simple_dependent_index = self.instance.is_some()
             && matches!(self.syntax(source), Syntax::Index(base, _)
                 if matches!(self.typed.types.get(
-                    self.typed.facts[self.body.source.file.index()][base.index()].unwrap()
+                    self.typed.facts[self.body.source.file.index()][base.index()].ok_or(Missing("index base type"))?
                 ), Shape::DependentArray(..)));
         let simple_borrowed_index = matches!(self.typed.types.get(array),
             Shape::Reference(.., target) if matches!(self.typed.types.get(target), Shape::Array(..) | Shape::Slice(_)))
@@ -96,10 +99,11 @@ impl Builder<'_> {
                 }
                 self.scratch.index_projections.len()
             } else {
-                self.defer_index_place(base)
+                self.defer_index_place(base)?
             };
         self.push(Task::Index(source, base, array, read, saved));
         self.push(Task::Eval(index));
+        Ok(())
     }
 
     // The index cannot modify the reference slots that supply the base.
@@ -154,19 +158,20 @@ impl Builder<'_> {
         array: TypeId,
         read: bool,
         saved: usize,
-    ) {
-        let index = self.value.unwrap();
+    ) -> BuildResult<()> {
+        let index = self.value.ok_or(Missing("lowered expression value"))?;
         self.model
             .statements
             .extend(self.scratch.index_projections.drain(saved..).rev());
         self.place = Some(base);
-        let (base, array) = self.autoderef_place(source, array);
+        let (base, array) = self.autoderef_place(source, array)?;
         let kind = if matches!(self.typed.types.get(self.ty(source)), Shape::Slice(_)) {
             self.range_index(source, array, index)
         } else {
             ProjectionKind::Index { array, index }
         };
         self.use_projected(source, base, kind, read);
+        Ok(())
     }
 
     pub(super) fn literal_index_range(&self, index: NodeId) -> bool {
@@ -250,20 +255,23 @@ impl Builder<'_> {
         )
     }
 
-    pub(super) fn range_start(&mut self, source: NodeId, end: NodeId) {
-        let Some(value) = self.value else { return };
+    pub(super) fn range_start(&mut self, source: NodeId, end: NodeId) -> BuildResult<()> {
+        let Some(value) = self.value else {
+            return Ok(());
+        };
         let (_, variant) = self.range_constructor(source);
         let field = self.typed.aggregates.variants[variant as usize]
             .fields
             .start;
-        let first = self.scratch.fields.len() as u32;
+        let first = output_index(self.scratch.fields.len())?;
         self.hold_for_transfer(source, value);
         self.scratch.fields.push((field, value));
         self.push(Task::RangeEnd(source, first));
         self.push(Task::Eval(end));
+        Ok(())
     }
 
-    pub(super) fn range_end(&mut self, source: NodeId, first: u32) {
+    pub(super) fn range_end(&mut self, source: NodeId, first: u32) -> BuildResult<()> {
         if let Some(value) = self.value {
             let (ty, variant) = self.range_constructor(source);
             let two_ends = matches!(self.syntax(source), Syntax::Range(_, Some(_), Some(_)));
@@ -273,10 +281,10 @@ impl Builder<'_> {
                 };
                 let signature = self.specialize(signature);
                 let start = self.scratch.fields[first as usize].1;
-                self.call_with_values(source, item, signature, ty, &[start, value], false);
+                self.call_with_values(source, item, signature, ty, &[start, value], false)?;
                 self.finish_transfer(source, value, true);
                 self.finish_fields(source, first, true);
-                return;
+                return Ok(());
             }
             let field = self.typed.aggregates.variants[variant as usize]
                 .fields
@@ -284,15 +292,22 @@ impl Builder<'_> {
             self.scratch
                 .fields
                 .push((field + u32::from(two_ends), value));
-            self.make_aggregate(source, ty, Some(variant), first as usize);
+            self.make_aggregate(source, ty, Some(variant), first as usize)?;
         }
         self.finish_fields(source, first, self.current.is_some());
+        Ok(())
     }
 
-    pub(super) fn for_init(&mut self, source: NodeId, body: NodeId, base: usize, discarded: bool) {
+    pub(super) fn for_init(
+        &mut self,
+        source: NodeId,
+        body: NodeId,
+        base: usize,
+        discarded: bool,
+    ) -> BuildResult<()> {
         let Some(value) = self.value else {
             self.end_scope(base, source);
-            return;
+            return Ok(());
         };
         let Operation::For(index) = self.operation(source) else {
             unreachable!()
@@ -314,7 +329,7 @@ impl Builder<'_> {
             cursor_ty,
             &[value],
             true,
-        );
+        )?;
         self.emit(source, Instruction::Store(cursor, cursor_value));
 
         let header = self.block(source);
@@ -349,12 +364,19 @@ impl Builder<'_> {
             borrow,
             Rvalue::Borrow(cursor, BorrowKind::MutableReceiver),
         );
-        let value = self.call_with_values(source, calls.next.0, next, option_ty, &[receiver], true);
+        let value =
+            self.call_with_values(source, calls.next.0, next, option_ty, &[receiver], true)?;
         self.emit(source, Instruction::Store(option, value));
         let some = self
             .graph
             .role(crate::names::source_bindings::Role::OptionSome)
-            .unwrap_or_else(|| self.graph.external_option.as_ref().unwrap().0.some.value);
+            .or_else(|| {
+                self.graph
+                    .external_option
+                    .as_deref()
+                    .map(|(item, _)| item.some.value)
+            })
+            .ok_or(Missing("Some constructor"))?;
         let aggregates = &self.typed.aggregates;
         let variant = aggregates.constructors[&some].1;
         let test = self.eval(source, BOOL, Rvalue::VariantTest(option, variant));
@@ -375,11 +397,12 @@ impl Builder<'_> {
             },
         );
         self.emit(pattern.source.node, Instruction::Probe(payload));
-        self.bind_selected(calls.pattern, Some(payload), true);
+        self.bind_selected(calls.pattern, Some(payload), true)?;
         self.push(Task::EndScope(source, base));
         self.push(Task::EndTarget(source, target));
         self.push(Task::LoopBack(source, target));
         self.eval_scoped_value(body, true);
+        Ok(())
     }
 
     pub(super) fn call_with_values(
@@ -390,20 +413,20 @@ impl Builder<'_> {
         result: TypeId,
         arguments: &[ValueId],
         forward_call_arguments: bool,
-    ) -> ValueId {
+    ) -> BuildResult<ValueId> {
         let item = self.specialize(item);
         let Shape::Item(method, ..) = self.typed.types.get(item) else {
             unreachable!()
         };
         let callee = self.eval(source, item, Rvalue::Function(method));
-        let args = self.model.arguments.len() as u32;
+        let args = output_index(self.model.arguments.len())?;
         self.model.arguments.extend_from_slice(arguments);
         let args = crate::names::types::ir::CallOperands::new(
             &mut self.model.large_calls,
             args,
-            arguments.len() as u32,
+            output_index(arguments.len())?,
         );
-        self.eval(
+        Ok(self.eval(
             source,
             result,
             Rvalue::Call {
@@ -414,7 +437,7 @@ impl Builder<'_> {
                 forward_call_arguments,
                 index_result: false,
             },
-        )
+        ))
     }
 }
 
@@ -426,7 +449,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         (def, site): (DefId, Site),
         signature: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function { result, .. } = self.types.get(signature) else {
             unreachable!()
         };
@@ -445,7 +468,8 @@ impl TypedCrate {
         let parameter = builder.local(source, result, None, LocalRole::Parameter(0));
         let value = builder.read(source, result, Place::Local(parameter));
         builder.return_value(source, value);
-        builder.commit();
+        builder.commit()?;
+        Ok(())
     }
 
     pub(super) fn build_iterator_forward(
@@ -456,7 +480,7 @@ impl TypedCrate {
         (def, site): (DefId, Site),
         signature: TypeId,
         next: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -495,9 +519,10 @@ impl TypedCrate {
             Rvalue::Borrow(referent, BorrowKind::MutableReceiver),
         );
         let value =
-            builder.call_with_values(source, next, next_signature, result, &[argument], true);
+            builder.call_with_values(source, next, next_signature, result, &[argument], true)?;
         builder.return_value(source, value);
-        builder.commit();
+        builder.commit()?;
+        Ok(())
     }
 
     pub(super) fn build_range_next(
@@ -507,7 +532,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         (def, site): (DefId, Site),
         signature: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -521,10 +546,16 @@ impl TypedCrate {
         let Shape::Aggregate(_, nominal, ..) = self.types.get(cursor) else {
             unreachable!()
         };
-        let element = graph.range_element(&self.types, cursor).unwrap();
+        let element = graph
+            .range_element(&self.types, cursor)
+            .ok_or(Missing("range element"))?;
         let variant = self.aggregates.nominals[nominal as usize].variants.start;
         let first = self.aggregates.variants[variant as usize].fields.start;
-        let option = graph.external_option.as_ref().unwrap().0;
+        let option = graph
+            .external_option
+            .as_ref()
+            .ok_or(Missing("Option language binding"))?
+            .0;
         let none = self.aggregates.constructors[&option.none.value].1;
         let some = self.aggregates.constructors[&option.some.value].1;
 
@@ -571,9 +602,13 @@ impl TypedCrate {
         let first = builder.scratch.fields.len();
         let field = self.aggregates.variants[some as usize].fields.start;
         builder.scratch.fields.push((field, current));
-        builder.make_aggregate(source, result, Some(some), first);
+        builder.make_aggregate(source, result, Some(some), first)?;
         builder.scratch.fields.truncate(first);
-        builder.return_value(source, builder.value.unwrap());
-        builder.commit();
+        builder.return_value(
+            source,
+            builder.value.ok_or(Missing("lowered expression value"))?,
+        );
+        builder.commit()?;
+        Ok(())
     }
 }

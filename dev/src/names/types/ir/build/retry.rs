@@ -5,6 +5,8 @@ use super::{
     BinaryOp, BlockId, Body, Builder, Edges, Instruction, LocalId, NodeId, PatternId, Place,
     ProjectionId, ProjectionKind, Rvalue, Shape, Terminator, TypeId, ValueId,
 };
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 
 #[derive(Clone, Copy)]
 struct Continuations {
@@ -21,7 +23,7 @@ impl Builder<'_> {
         place: Option<Place>,
         source: NodeId,
         [matched, failed, entry, resume]: [BlockId; 4],
-    ) {
+    ) -> BuildResult<()> {
         let choices = self.typed.patterns.nodes[root.index()].has_alternatives;
         if choices {
             self.allocate_retry_choices(root);
@@ -37,7 +39,7 @@ impl Builder<'_> {
                 first_failure: failed,
                 resume_failure: failed,
             },
-        );
+        )?;
         if !choices && self.total(root) {
             // Retain the bypass for ownership only. A decision with a real
             // first failure already reaches the later arms without the guard.
@@ -49,6 +51,7 @@ impl Builder<'_> {
                 self.body.flags |= Body::IMAGINARY;
             }
         }
+        Ok(())
     }
 
     fn allocate_retry_choices(&mut self, root: PatternId) {
@@ -91,7 +94,12 @@ impl Builder<'_> {
         }
     }
 
-    fn test_retry(&mut self, root: PatternId, place: Option<Place>, steps: Continuations) {
+    fn test_retry(
+        &mut self,
+        root: PatternId,
+        place: Option<Place>,
+        steps: Continuations,
+    ) -> BuildResult<()> {
         let patterns = &self.typed.patterns;
         let node = self.selected(root);
         let source = node.source.node;
@@ -111,7 +119,7 @@ impl Builder<'_> {
                 } else {
                     place
                 };
-                self.test_retry(child, place, Continuations { resume, ..steps });
+                self.test_retry(child, place, Continuations { resume, ..steps })?;
                 self.connect_resume(source, steps.resume, resume);
             }
             Kind::Product { fields, variant } => {
@@ -119,12 +127,14 @@ impl Builder<'_> {
                     self.terminate(source, Terminator::Jump(steps.matched));
                     self.connect_resume(source, steps.resume, steps.resume_failure);
                 } else {
-                    let test = variant
-                        .filter(|&variant| self.has_tag(variant))
-                        .map(|variant| {
-                            self.eval(source, BOOL, Rvalue::VariantTest(place.unwrap(), variant))
-                        });
-                    self.retry_fields(source, fields, place, node, steps, test);
+                    let test =
+                        if let Some(variant) = variant.filter(|&variant| self.has_tag(variant)) {
+                            let place = place.ok_or(Missing("variant test place"))?;
+                            Some(self.eval(source, BOOL, Rvalue::VariantTest(place, variant)))
+                        } else {
+                            None
+                        };
+                    self.retry_fields(source, fields, place, node, steps, test)?;
                 }
             }
             Kind::Slice {
@@ -132,16 +142,20 @@ impl Builder<'_> {
                 exact,
                 fields,
             } => {
-                let test = (minimum != 0 || exact)
-                    .then(|| self.slice_length_test(source, place.unwrap(), minimum, exact));
-                self.retry_fields(source, fields, place, node, steps, test);
+                let test = if minimum != 0 || exact {
+                    let place = place.ok_or(Missing("slice test place"))?;
+                    Some(self.slice_length_test(source, place, minimum, exact))
+                } else {
+                    None
+                };
+                self.retry_fields(source, fields, place, node, steps, test)?;
             }
-            Kind::Or(edges) => self.retry_alternatives(root, source, edges, place, steps),
+            Kind::Or(edges) => self.retry_alternatives(root, source, edges, place, steps)?,
             Kind::Range(range)
                 if self.typed.loan_profile
                     && let Some(bits) = self.retry_equality(node.input, range) =>
             {
-                let left = self.read(source, node.input, place.unwrap());
+                let left = self.read(source, node.input, place.ok_or(Missing("lowered place"))?);
                 let right = self.eval(source, node.input, Rvalue::Immediate(bits));
                 let equal = self.eval(source, BOOL, Rvalue::Binary(BinaryOp::Eq, left, right));
                 self.terminate(
@@ -151,10 +165,11 @@ impl Builder<'_> {
                 self.connect_resume(source, steps.resume, steps.resume_failure);
             }
             _ => {
-                self.test_pattern(root, place, steps.matched, steps.first_failure);
+                self.test_pattern(root, place, steps.matched, steps.first_failure)?;
                 self.connect_resume(source, steps.resume, steps.resume_failure);
             }
         }
+        Ok(())
     }
 
     fn retry_equality(&self, ty: TypeId, range: u32) -> Option<u32> {
@@ -214,7 +229,7 @@ impl Builder<'_> {
         owner: super::super::super::patterns::Selected<TypeId>,
         steps: Continuations,
         test: Option<ValueId>,
-    ) {
+    ) -> BuildResult<()> {
         let patterns = &self.typed.patterns;
         let mut fields = fields.indices().peekable();
         let mut entry = if fields.peek().is_none() {
@@ -257,11 +272,12 @@ impl Builder<'_> {
                     first_failure: steps.first_failure,
                     resume_failure,
                 },
-            );
+            )?;
             resume_failure = resume;
             entry = matched;
         }
         self.connect_resume(source, steps.resume, resume_failure);
+        Ok(())
     }
 
     fn capture_only(&self, mut root: PatternId) -> bool {
@@ -287,7 +303,7 @@ impl Builder<'_> {
         edges: Edges,
         place: Option<Place>,
         steps: Continuations,
-    ) {
+    ) -> BuildResult<()> {
         let Choice::Saved(choice, first) = self.scratch.choices[&root] else {
             unreachable!()
         };
@@ -307,7 +323,7 @@ impl Builder<'_> {
             let matched = self.block(source);
             let last = index + 1 == edges.end as usize;
             let next = if last { exhausted } else { self.block(source) };
-            let selected = first + ordinal as u32;
+            let selected = first + output_index(ordinal)?;
             self.enter(dispatch);
             if last {
                 self.terminate(source, Terminator::Jump(resume));
@@ -328,7 +344,7 @@ impl Builder<'_> {
                     first_failure: next,
                     resume_failure: next,
                 },
-            );
+            )?;
             self.enter(matched);
             self.record_choice(source, choice, selected);
             self.terminate(source, Terminator::FalseEdge(steps.matched, next));
@@ -350,6 +366,7 @@ impl Builder<'_> {
                 Terminator::Branch(first, steps.first_failure, steps.resume_failure),
             );
         }
+        Ok(())
     }
 
     fn record_choice(&mut self, source: NodeId, choice: LocalId, index: u32) {

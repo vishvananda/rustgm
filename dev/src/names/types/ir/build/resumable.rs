@@ -1,3 +1,5 @@
+use crate::names::types::ir::build::BuildResult;
+use crate::source::{Missing, output_index};
 mod async_closure;
 mod coroutine;
 mod future;
@@ -83,7 +85,7 @@ fn frame_discriminant(state: usize) -> Result<TypeId> {
 impl FrameKind {
     fn variants(self, typed: &TypedCrate) -> Result<[u32; 2]> {
         Ok(match self {
-            FrameKind::Future => typed.poll_variants(),
+            FrameKind::Future => typed.poll_variants()?,
             FrameKind::Coroutine => typed
                 .coroutine_variants
                 .ok_or(crate::names::Missing("coroutine variants"))?,
@@ -205,7 +207,7 @@ impl TypedCrate {
                     &function,
                     (function.signature, None),
                     ty,
-                );
+                )?;
                 let captures = (function.parameters.1 - function.parameters.0) as usize;
                 planner.seal(graph, self, (site, Some(facts)), ty, captures)?;
             } else {
@@ -320,7 +322,7 @@ impl TypedCrate {
         (model, scratch): (&mut Model, &mut Scratch),
         (def, site, ty): (DefId, Site, TypeId),
         (signature, instance): (TypeId, Option<&Instance>),
-    ) {
+    ) -> BuildResult<()> {
         scratch.generator_loop_exits.clear();
         scratch.await_children.clear();
         let output = self.future_output(ty);
@@ -339,16 +341,17 @@ impl TypedCrate {
             None,
         );
         builder.instance = instance;
-        builder.bind_resumable_environment(def);
+        builder.bind_resumable_environment(def)?;
         if let Some([input, _, _]) = coroutine {
-            builder.finish_coroutine(input);
-            return;
+            builder.finish_coroutine(input)?;
+            return Ok(());
         }
         builder.generator_root = true;
         if output.is_some() {
-            builder.bind_poll_context();
+            builder.bind_poll_context()?;
         }
-        builder.finish();
+        builder.finish()?;
+        Ok(())
     }
 
     pub(super) fn build_generator_resume(
@@ -357,9 +360,9 @@ impl TypedCrate {
         (model, scratch): (&mut Model, &mut Scratch),
         ty: TypeId,
         instance: &Instance,
-    ) {
+    ) -> BuildResult<()> {
         let signature = instance.signature;
-        let generator = self.generator_body(ty).unwrap();
+        let generator = self.generator_body(ty).ok_or(Missing("generator body"))?;
         let imported_resume = self
             .imported_async_closure_frame(ty)
             .map(|(resume, _)| resume)
@@ -368,16 +371,25 @@ impl TypedCrate {
             && let Some(imported) = self.imported_bodies.get(&def)
         {
             imported.append_resume(self, model, instance);
-            model.bodies.last_mut().unwrap().def = instance.symbol;
+            model
+                .bodies
+                .last_mut()
+                .ok_or(Missing("last generated body"))?
+                .def = instance.symbol;
             model
                 .generator_frames
                 .get_or_insert_with(Box::default)
                 .insert(instance.symbol, generator.frame.clone());
-            return;
+            return Ok(());
         }
-        scratch
-            .facts
-            .load_reused(self, generator.facts.unwrap().get() - 1);
+        scratch.facts.load_reused(
+            self,
+            generator
+                .facts
+                .ok_or(Missing("generator body facts"))?
+                .get()
+                - 1,
+        );
         match self.types.get(ty) {
             Shape::Generator(def, ..) | Shape::Coroutine(def, _) => {
                 self.build_resumable_block(
@@ -385,7 +397,7 @@ impl TypedCrate {
                     (model, scratch),
                     (def, generator.source, ty),
                     (signature, Some(instance)),
-                );
+                )?;
             }
             Shape::Future(id, ..) if let Some(function) = self.function_body(id.owner) => {
                 self.build_future_cfg(
@@ -394,7 +406,7 @@ impl TypedCrate {
                     function,
                     (signature, Some(instance)),
                     ty,
-                );
+                )?;
             }
             Shape::Future(id, ..) => {
                 self.build_resumable_block(
@@ -402,7 +414,7 @@ impl TypedCrate {
                     (model, scratch),
                     (id.owner, generator.source, ty),
                     (signature, Some(instance)),
-                );
+                )?;
             }
             _ => unreachable!(),
         }
@@ -410,6 +422,7 @@ impl TypedCrate {
             .generator_frames
             .get_or_insert_with(Box::default)
             .insert(instance.symbol, generator.frame.clone());
+        Ok(())
     }
 
     pub(in crate::names::types) fn generator_sources(&self) -> Vec<(Site, u32)> {
@@ -467,14 +480,14 @@ impl TypedCrate {
                     function,
                     (block.signature, None),
                     block.frame,
-                );
+                )?;
             } else {
                 self.build_resumable_block(
                     graph,
                     (model, scratch),
                     (block.def, block.site, block.frame),
                     (block.signature, None),
-                );
+                )?;
             }
             if model.reference_operation.is_some() {
                 loans.prepare(graph, self, model, block.facts)?;
@@ -532,7 +545,7 @@ impl FramePlanner {
             (&mut self.model, &mut self.scratch),
             (def, site, ty),
             (signature, None),
-        );
+        )?;
         let captures = typed
             .resumable_environment(def)
             .map_or(0, |env| env.fields.len());
@@ -590,7 +603,7 @@ impl FramePlanner {
                     function,
                     (instance.signature, Some(instance)),
                     ty,
-                );
+                )?;
                 (function.body, Some(function.facts))
             } else {
                 let imported = &typed.imported_bodies[&instance.def];
@@ -682,7 +695,7 @@ impl FramePlanner {
                     (&mut self.model, &mut self.scratch),
                     (def, site, ty),
                     (unit_signature, Some(instance)),
-                );
+                )?;
                 let captures = typed
                     .resumable_environment(def)
                     .map_or(0, |env| env.fields.len());
@@ -1129,9 +1142,9 @@ impl GeneratorLoans {
 }
 
 impl Builder<'_> {
-    fn bind_resumable_environment(&mut self, def: DefId) {
+    fn bind_resumable_environment(&mut self, def: DefId) -> BuildResult<()> {
         let Some(environment) = self.typed.resumable_environment(def) else {
-            return;
+            return Ok(());
         };
         self.environment = Some(environment);
         for (index, field) in environment.fields.iter().enumerate() {
@@ -1141,9 +1154,13 @@ impl Builder<'_> {
                 self.body.source.node,
                 ty,
                 root,
-                LocalRole::Parameter(index as u32),
+                LocalRole::Parameter(output_index(index)?),
             );
-            let declaration = self.graph.def(field.root).site.unwrap();
+            let declaration = self
+                .graph
+                .def(field.root)
+                .site
+                .ok_or(Missing("captured binding declaration"))?;
             self.model.locals[self.body.locals.first() + local.index()].mutable = matches!(
                 self.graph
                     .modules
@@ -1155,6 +1172,7 @@ impl Builder<'_> {
             );
             self.scratch.capture_places.push((Place::Local(local), ty));
         }
+        Ok(())
     }
 
     pub(super) fn enter_generator_root(&mut self, source: NodeId, discarded: bool) -> bool {
@@ -1168,7 +1186,7 @@ impl Builder<'_> {
         true
     }
 
-    pub(super) fn form_generator(&mut self, source: NodeId) {
+    pub(super) fn form_generator(&mut self, source: NodeId) -> BuildResult<()> {
         let ty = self.ty(source);
         let def = match self.typed.types.get(ty) {
             Shape::Generator(def, ..) | Shape::Coroutine(def, _) => def,
@@ -1176,24 +1194,32 @@ impl Builder<'_> {
             _ => unreachable!(),
         };
         let first = self.scratch.fields.len();
-        self.closure_mentions(source);
-        self.captured_mentions(source);
+        self.closure_mentions(source)?;
+        self.captured_mentions(source)?;
         if let Some(env) = self.typed.resumable_environment(def) {
             for index in 0..env.fields.len() {
-                let (place, ty) = self.capture_input(source, env, index);
-                self.capture_frame_field(source, ty, place, first);
+                let (place, ty) = self.capture_input(source, env, index)?;
+                self.capture_frame_field(source, ty, place, first)?;
             }
         }
-        self.make_aggregate(source, ty, None, first);
+        self.make_aggregate(source, ty, None, first)?;
         self.scratch.fields.truncate(first);
+        Ok(())
     }
 
-    fn capture_frame_field(&mut self, source: NodeId, ty: TypeId, place: Place, first: usize) {
+    fn capture_frame_field(
+        &mut self,
+        source: NodeId,
+        ty: TypeId,
+        place: Place,
+        first: usize,
+    ) -> BuildResult<()> {
         let value = self.read(source, ty, place);
         if self.typed.types.has_frame_field(ty) {
-            let field = (self.scratch.fields.len() - first) as u32 + 1;
+            let field = output_index(self.scratch.fields.len() - first)? + 1;
             self.scratch.fields.push((field, value));
         }
+        Ok(())
     }
 
     pub(super) fn begin_yield(&mut self, source: NodeId, operand: Option<NodeId>) {
@@ -1205,11 +1231,11 @@ impl Builder<'_> {
         }
     }
 
-    pub(super) fn suspend_yield(&mut self, source: NodeId) {
+    pub(super) fn suspend_yield(&mut self, source: NodeId) -> BuildResult<()> {
         if self.current.is_none() {
-            return;
+            return Ok(());
         }
-        let yielded = self.value.unwrap();
+        let yielded = self.value.ok_or(Missing("lowered expression value"))?;
         let resume = self.block(source);
         self.terminate(source, Terminator::Yield(yielded, resume));
         self.enter(resume);
@@ -1219,5 +1245,6 @@ impl Builder<'_> {
         } else {
             self.unit(source);
         }
+        Ok(())
     }
 }

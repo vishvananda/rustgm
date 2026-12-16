@@ -4,7 +4,9 @@ use super::{
     SliceProjection, Terminator, TypeId, TypedCrate, ValueId,
 };
 use crate::names::external::SliceCursorHeader;
+use crate::names::types::ir::build::BuildResult;
 use crate::names::types::store::Primitive;
+use crate::source::Missing;
 
 impl TypedCrate {
     pub(in crate::names::types::ir::build) fn build_copy_clone(
@@ -14,7 +16,7 @@ impl TypedCrate {
         scratch: &mut Scratch,
         def: DefId,
         signature: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -28,7 +30,7 @@ impl TypedCrate {
             .file(root.file)
             .arena
             .child_at(root.items, 0)
-            .unwrap();
+            .ok_or(Missing("syntax operand"))?;
         let site = Site {
             file: root.file,
             node,
@@ -59,12 +61,13 @@ impl TypedCrate {
                 },
             );
             let value = build.read(node, rest, place);
-            build.return_single_field(node, variant, field, value);
+            build.return_single_field(node, variant, field, value)?;
         } else {
             let value = build.read(node, result, referent);
             build.return_value(node, value);
         }
-        build.commit();
+        build.commit()?;
+        Ok(())
     }
 
     pub(in crate::names::types::ir::build) fn build_slice_cursor(
@@ -75,7 +78,7 @@ impl TypedCrate {
         (def, site): (DefId, Site),
         signature: TypeId,
         header: SliceCursorHeader,
-    ) {
+    ) -> BuildResult<()> {
         let Shape::Function {
             parameters, result, ..
         } = self.types.get(signature)
@@ -97,7 +100,7 @@ impl TypedCrate {
         let source = site.node;
         let input = Place::Local(build.local(source, receiver, None, LocalRole::Parameter(0)));
         if def == header.next {
-            build.slice_cursor_next(source, receiver, input);
+            build.slice_cursor_next(source, receiver, input)?;
         } else {
             let (variant, field) = build.cursor_field(result);
             let rest = self.aggregates.field_type(result, field);
@@ -112,9 +115,10 @@ impl TypedCrate {
             } else {
                 build.read(source, receiver, input)
             };
-            build.return_single_field(source, variant, field, value);
+            build.return_single_field(source, variant, field, value)?;
         }
-        build.commit();
+        build.commit()?;
+        Ok(())
     }
 }
 
@@ -134,15 +138,30 @@ impl Builder<'_> {
         )
     }
 
-    fn return_single_field(&mut self, source: NodeId, variant: u32, field: u32, value: ValueId) {
+    fn return_single_field(
+        &mut self,
+        source: NodeId,
+        variant: u32,
+        field: u32,
+        value: ValueId,
+    ) -> BuildResult<()> {
         let first = self.scratch.fields.len();
         self.scratch.fields.push((field, value));
-        self.make_aggregate(source, self.body.result, Some(variant), first);
+        self.make_aggregate(source, self.body.result, Some(variant), first)?;
         self.scratch.fields.truncate(first);
-        self.return_value(source, self.value.unwrap());
+        self.return_value(
+            source,
+            self.value.ok_or(Missing("lowered expression value"))?,
+        );
+        Ok(())
     }
 
-    fn slice_cursor_next(&mut self, source: NodeId, receiver: TypeId, input: Place) {
+    fn slice_cursor_next(
+        &mut self,
+        source: NodeId,
+        receiver: TypeId,
+        input: Place,
+    ) -> BuildResult<()> {
         let types = &self.typed.types;
         let Shape::Reference(_, _, cursor) = types.get(receiver) else {
             unreachable!()
@@ -150,7 +169,10 @@ impl Builder<'_> {
         let cursor_place = self.project(source, input, receiver);
         let (_, field) = self.cursor_field(cursor);
         let rest_type = self.typed.aggregates.field_type(cursor, field);
-        let (mutable, _, element) = self.graph.slice_cursor_parts(types, cursor).unwrap();
+        let (mutable, _, element) = self
+            .graph
+            .slice_cursor_parts(types, cursor)
+            .ok_or(Missing("slice cursor parameters"))?;
         let rest = self.new_projection(
             source,
             cursor_place,
@@ -187,7 +209,12 @@ impl Builder<'_> {
         let Shape::Reference(_, _, slice_type) = types.get(rest_type) else {
             unreachable!()
         };
-        let option = self.graph.external_option.as_ref().unwrap().0;
+        let option = self
+            .graph
+            .external_option
+            .as_ref()
+            .ok_or(Missing("Option language binding"))?
+            .0;
         let some = self.typed.aggregates.constructors[&option.some.value].1;
         let field = self.typed.aggregates.variants[some as usize].fields.start;
         let item = self.typed.aggregates.field_type(self.body.result, field);
@@ -210,11 +237,12 @@ impl Builder<'_> {
         );
         self.emit(source, Instruction::Store(rest, remainder));
         let value = self.eval(source, item, Rvalue::Borrow(head, BorrowKind::new(mutable)));
-        self.return_single_field(source, some, field, value);
+        self.return_single_field(source, some, field, value)?;
 
         self.enter(exhausted);
         let none = self.typed.aggregates.constructors[&option.none.value].1;
         let value = self.eval(source, self.body.result, Rvalue::Variant(none));
         self.return_value(source, value);
+        Ok(())
     }
 }
