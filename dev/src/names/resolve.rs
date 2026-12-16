@@ -690,9 +690,8 @@ impl Resolver {
                 .modules
                 .file(file)
                 .arena
-                .children(list)
-                .nth(index)
-                .unwrap();
+                .child_at(list, index)
+                .ok_or(crate::source::Missing("syntax child"))?;
             let Some(site) = self.graph.unwrapped(Site { file, node }) else {
                 continue;
             };

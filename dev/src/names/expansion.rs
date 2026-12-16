@@ -732,7 +732,7 @@ pub(crate) fn expand(
     if let Some(provenance) = &mut expansion.proc_macros {
         provenance.finish();
     }
-    graph.modules.finish_expansion();
+    graph.modules.finish_expansion()?;
     expansion.index_modules(&graph.modules);
     graph.expansion = Some(expansion);
     let mut resolver = collect::Resolver::new(graph);
@@ -2156,7 +2156,7 @@ impl Session<'_> {
         }
         let file = &mut self.graph.modules.files[task.site.file.index()];
         let invocation = task.site.node;
-        file.replace(invocation, root, path);
+        file.replace(invocation, root, path)?;
         let len = file.arena.len();
         let configuration = &mut file.configuration;
         if !configuration.is_active(root) {

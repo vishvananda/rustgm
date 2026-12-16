@@ -38,7 +38,11 @@ impl Resolver {
 
     fn lower_try_block(&mut self, site: Site, outer: ScopeId, body: NodeId) -> Result {
         let original = self.graph.modules.file(site.file).span(site.node);
-        let expansion = self.graph.expansion.as_ref().unwrap();
+        let expansion = self
+            .graph
+            .expansion
+            .as_ref()
+            .ok_or(crate::source::Missing("residual expansion state"))?;
         if !self.graph.requests_feature("try_blocks")
             && !expansion.permits_feature(site.file, original.start, "try_blocks")
         {
@@ -54,7 +58,11 @@ impl Resolver {
             |error: crate::source::Diagnostic| Error::new(site.file, original.start, error.message);
         let label = file.source.append(&label_name).map_err(failure)?;
         let output = file.source.append("from_output").map_err(failure)?;
-        let expansion = self.graph.expansion.as_mut().unwrap();
+        let expansion = self
+            .graph
+            .expansion
+            .as_mut()
+            .ok_or(crate::source::Missing("residual expansion state"))?;
         expansion.record_desugared_source(
             site.file,
             Span {
@@ -98,7 +106,11 @@ impl Resolver {
         let success = file.source.append("Continue").map_err(failure)?;
         let failure_variant = file.source.append("Break").map_err(failure)?;
         let value = file.source.append("$try_value").map_err(failure)?;
-        let expansion = self.graph.expansion.as_mut().unwrap();
+        let expansion = self
+            .graph
+            .expansion
+            .as_mut()
+            .ok_or(crate::source::Missing("residual expansion state"))?;
         expansion.record_desugared_source(
             site.file,
             Span {

@@ -50,7 +50,7 @@ impl Resolver {
                     if tracks_ordinals && ty.is_some() {
                         // Definitions synthesized by this input's type follow
                         // the bindings of the preceding inputs only.
-                        let count = u32::try_from(prefix + scratch.order.len()).unwrap();
+                        let count = prefix + scratch.order.len();
                         self.work[queued] = Work::ParameterType(parameter, scope, count);
                     }
                     self.discover_pattern(
@@ -114,8 +114,7 @@ impl Resolver {
     }
 
     fn pattern_install(&self, scope: ScopeId, kind: Kind) -> Work {
-        let start = u32::try_from(self.pending_bindings.len()).expect("pattern binding index");
-        Work::InstallPattern(scope, kind, start)
+        Work::InstallPattern(scope, kind, self.pending_bindings.len())
     }
 
     fn save_pattern(&mut self, mut scratch: PatternBindings) {
@@ -283,9 +282,8 @@ impl Resolver {
                         .modules
                         .file(file)
                         .arena
-                        .children(alternatives)
-                        .nth(index)
-                        .unwrap();
+                        .child_at(alternatives, index)
+                        .ok_or(crate::source::Missing("syntax child"))?;
                     let alternative = Site { file, node };
                     if index == 0 {
                         self.discover_pattern(alternative, scope, &mut first)?;
@@ -346,9 +344,8 @@ impl Resolver {
                 .modules
                 .file(file)
                 .arena
-                .children(list)
-                .nth(index)
-                .unwrap();
+                .child_at(list, index)
+                .ok_or(crate::source::Missing("syntax child"))?;
             self.discover_pattern(Site { file, node }, scope, bindings)?;
         }
         Ok(())

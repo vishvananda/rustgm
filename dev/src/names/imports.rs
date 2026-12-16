@@ -474,9 +474,8 @@ impl Resolver {
                     .modules
                     .file(site.file)
                     .arena
-                    .children(children)
-                    .nth(index)
-                    .unwrap();
+                    .child_at(children, index)
+                    .ok_or(crate::source::Missing("syntax child"))?;
                 self.import_tree(
                     (Site { node, ..site }, owner),
                     scope,

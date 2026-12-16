@@ -348,7 +348,10 @@ impl Resolver {
             });
             self.graph.extern_aliases.insert(alias, def);
             let mut exported = crate::fasthash::HashSet::default();
-            for (name, _, _) in hosts.exports(name).unwrap() {
+            for (name, _, _) in hosts
+                .exports(name)
+                .ok_or(crate::source::Missing("procedural macro exports"))?
+            {
                 if !exported.insert(name) {
                     continue;
                 }
@@ -468,7 +471,9 @@ impl Resolver {
         }
         if bind && scope == ROOT_SCOPE {
             let prelude = if members.is_some() && members == self.external.library {
-                self.external.prelude.unwrap()
+                self.external
+                    .prelude
+                    .ok_or(crate::source::Missing("external prelude"))?
             } else if let Some(scope) = self.external.aliases {
                 scope
             } else {

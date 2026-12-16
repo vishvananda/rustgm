@@ -65,11 +65,12 @@ impl TypedCrate {
 }
 
 impl Graph {
-    pub(super) fn ensure_primitives(&mut self) {
-        if self.primitive_base.is_some() {
-            return;
+    pub(super) fn ensure_primitives(&mut self) -> DefId {
+        if let Some(base) = self.primitive_base {
+            return base;
         }
-        self.primitive_base = Some(DefId::new(self.definitions.len()));
+        let base = DefId::new(self.definitions.len());
+        self.primitive_base = Some(base);
         for primitive in store::Primitive::ALL {
             let name = self.names.intern(primitive.name());
             self.new_def(super::Definition {
@@ -82,6 +83,7 @@ impl Graph {
                 kind: super::Kind::Primitive,
             });
         }
+        base
     }
 
     pub(super) fn primitive_definition(&self, ordinal: u32) -> Option<DefId> {

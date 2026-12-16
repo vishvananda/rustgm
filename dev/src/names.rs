@@ -698,7 +698,9 @@ impl Graph {
         // Extern declarations carry the block's identity, with ordinary
         // names visible in the block's surrounding item scope.
         let scope = if self.scope(scope).flags.has(ScopeFlags::EXTERN) {
-            self.scope(scope).parent.unwrap()
+            self.scope(scope)
+                .parent
+                .ok_or(Missing("scope enclosing extern block"))?
         } else {
             scope
         };
@@ -751,7 +753,7 @@ impl Graph {
                 return Ok(def);
             } else {
                 return Err(Error::new(
-                    site.unwrap().file,
+                    definition.source_site()?.file,
                     offset,
                     if definition.kind == Kind::Generic
                         && namespace != Namespace::Lifetime

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::cfg::Options;
 use crate::literal::{self, Literal, StringKind};
 use crate::parser;
-use crate::source::{Source, Span};
+use crate::source::{Missing, Source, Span};
 use crate::syntax::configuration::{Configuration, ConfigurationCheckpoint, NameAttribute};
 use crate::syntax::items::ItemKind;
 use crate::syntax::{Arena, ArenaCheckpoint, Children, NodeId, Syntax};
@@ -123,9 +123,18 @@ impl File {
         file.intern_generated(names);
         Ok(file)
     }
-    fn instantiate(&self, requested: PathBuf) -> Self {
-        let origin = self.expansion.as_ref().unwrap();
-        let physical = origin.physical.as_ref().expect("canonical module syntax");
+    pub(super) fn expanded(&self) -> std::result::Result<&ExpansionFile, Missing> {
+        self.expansion
+            .as_deref()
+            .ok_or(Missing("file expansion state"))
+    }
+
+    fn instantiate(&self, requested: PathBuf) -> Result<Self> {
+        let origin = self.expanded()?;
+        let physical = origin
+            .physical
+            .as_ref()
+            .ok_or(Missing("canonical module syntax"))?;
         let source = self.source.prefix(origin.physical_end);
         let mut arena = self.arena.copy_prefix(&physical.arena);
         let mut names = self.names[..physical.arena.nodes].to_vec();
@@ -139,7 +148,7 @@ impl File {
             arena.restore_invocation(node, span, path, capture);
             names[node.index()] = None;
         }
-        Self {
+        Ok(Self {
             source,
             arena,
             configuration: self.configuration.copy_prefix(&physical.configuration),
@@ -154,7 +163,7 @@ impl File {
                 canonical_file: origin.canonical_file,
                 physical: None,
             })),
-        }
+        })
     }
 
     pub(super) fn unwrap(&self, node: NodeId) -> Option<NodeId> {
@@ -203,14 +212,18 @@ impl File {
         }
     }
 
-    pub(super) fn replace(&mut self, node: NodeId, replacement: NodeId, path: NodeId) {
-        if let Some(physical) = self.expansion.as_mut().unwrap().physical.as_mut()
+    pub(super) fn replace(&mut self, node: NodeId, replacement: NodeId, path: NodeId) -> Result {
+        let metadata = self
+            .expansion
+            .as_mut()
+            .ok_or(Missing("file expansion state"))?;
+        if let Some(physical) = metadata.physical.as_mut()
             && node.index() < physical.arena.nodes
             && path.index() < physical.arena.nodes
         {
             let original = self.arena.node(node);
             let Syntax::Macro(_, capture) = original.kind else {
-                unreachable!();
+                return Err(Missing("original macro invocation").into());
             };
             physical.invocations.push(PhysicalInvocation {
                 node,
@@ -221,6 +234,7 @@ impl File {
         }
         self.arena.replace(node, replacement);
         self.names[node.index()] = self.names[replacement.index()];
+        Ok(())
     }
 }
 
@@ -277,12 +291,18 @@ impl Settings {
         let token = token.ok_or_else(invalid)?;
         match literal::decode(
             &file.source,
-            file.arena.forest.nodes[token as usize].lexed().unwrap(),
+            file.arena
+                .forest
+                .nodes
+                .get(token as usize)
+                .and_then(|tree| tree.lexed())
+                .ok_or(Missing("module path token"))?,
         )
         .map_err(|error| Error::syntax(file_id, error))?
         {
             Some(Literal::String(StringKind::Utf8, bytes)) => {
-                Ok(Some(PathBuf::from(std::str::from_utf8(&bytes).unwrap())))
+                let path = std::str::from_utf8(&bytes).map_err(|_| Missing("UTF-8 module path"))?;
+                Ok(Some(PathBuf::from(path)))
             }
             _ => Err(invalid()),
         }
@@ -342,7 +362,10 @@ fn parse(
     };
     // The parser emits an `@` binding after its subpattern. Merge those
     // bindings by spelling offset without sorting the ordinary name stream.
-    let mut heads = arena.at_bindings.take().unwrap();
+    let mut heads = arena
+        .at_bindings
+        .take()
+        .ok_or(Missing("parsed pattern bindings"))?;
     heads.sort_unstable_by_key(|&node| arena.node(node).span.start);
     let mut heads = heads
         .into_iter()
@@ -394,7 +417,7 @@ fn parse(
     Ok((file, root))
 }
 
-fn shape(file: &File, root: NodeId) -> Shape {
+fn shape(file: &File, root: NodeId) -> Result<Shape> {
     let root = file.unwrap(root);
     let mut settings = HashMap::<NodeId, Settings>::default();
     for &(node, attribute) in &file.configuration.name_attributes {
@@ -422,7 +445,7 @@ fn shape(file: &File, root: NodeId) -> Shape {
         .iter()
         .any(|item| matches!(item.kind, ItemKind::Module(..)))
     {
-        return shape;
+        return Ok(shape);
     }
     // Parents follow their children in the arena. In reverse order, their
     // spans delimit the active inline module or block for each declaration.
@@ -467,7 +490,7 @@ fn shape(file: &File, root: NodeId) -> Shape {
         let next = first.replace(index);
         shape.declarations.push(Declaration {
             node: id,
-            name: item.name.unwrap(),
+            name: item.name.ok_or(Missing("module name"))?,
             items,
             in_block,
             first: None,
@@ -478,7 +501,7 @@ fn shape(file: &File, root: NodeId) -> Shape {
             stack.push((node.span.start, Container::Module(index)));
         }
     }
-    shape
+    Ok(shape)
 }
 
 #[derive(Clone)]
@@ -491,8 +514,7 @@ pub(super) struct Directories {
 struct Frame {
     module: ModuleId,
     file: FileId,
-    dir: PathBuf,
-    explicit_dir: PathBuf,
+    directories: Directories,
     next: Option<usize>,
     active_file: Option<FileId>,
 }
@@ -513,7 +535,7 @@ pub(super) fn load(
         names,
         expanding.then_some((&root.requested, false)),
     )?;
-    let root_shape = shape(&file, root_node);
+    let root_shape = shape(&file, root_node)?;
     let atomic = file.configuration.atomic_feature;
     if expanding {
         for builtin in super::expansion::BUILTINS {
@@ -549,16 +571,10 @@ pub(super) fn load(
         file: root_id,
         next: root_shape.first,
         active_file: Some(root_id),
-        explicit_dir: dir.clone(),
-        dir,
+        directories: Directories::new(dir, None),
     }];
     if expanding {
-        let root = &stack[0];
-        modules.directories.push(Directories {
-            normal: root.dir.clone(),
-            explicit: root.explicit_dir.clone(),
-            include: None,
-        });
+        modules.directories.push(stack[0].directories.clone());
     }
     let mut shapes = vec![root_shape];
     let mut explicit_paths = HashMap::<(FileId, NodeId), PathBuf>::default();
@@ -568,7 +584,8 @@ pub(super) fn load(
             if let Some(canonical_file) = frame.active_file {
                 active.remove(&canonical_file);
             }
-            let end = modules.records.len() as u32;
+            let end = u32::try_from(modules.records.len())
+                .map_err(|_| Missing("representable module index"))?;
             modules.records[frame.module.index()].subtree_end = end;
             stack.pop();
             continue;
@@ -593,7 +610,11 @@ pub(super) fn load(
             Some(match explicit_paths.entry((frame.file, decl.node)) {
                 Entry::Occupied(entry) => entry.into_mut().as_path(),
                 Entry::Vacant(entry) => entry
-                    .insert(decl.settings.path(file, frame.file)?.unwrap())
+                    .insert(
+                        decl.settings
+                            .path(file, frame.file)?
+                            .ok_or(Missing("explicit module path"))?,
+                    )
                     .as_path(),
             })
         } else {
@@ -607,16 +628,11 @@ pub(super) fn load(
         let parent = frame.module;
         let no_prelude = modules.get(parent).no_prelude || decl.settings.no_prelude;
         let (child, items, no_prelude) = if let Some(items) = decl.items {
-            let dir = explicit.map_or_else(
-                || frame.dir.join(path_name),
-                |path| frame.explicit_dir.join(path),
-            );
             (
                 Frame {
                     module: id,
                     file: frame.file,
-                    explicit_dir: dir.clone(),
-                    dir,
+                    directories: frame.directories.inline(path_name, explicit),
                     next: decl.first,
                     active_file: None,
                 },
@@ -626,42 +642,25 @@ pub(super) fn load(
         } else {
             let offset = decl.name.start;
             let error = |message| Error::new(site.file, offset, message);
-            let (requested, canonical, own_dir) = if let Some(path) = explicit {
-                let requested = frame.explicit_dir.join(path);
-                let canonical = locate(provider, &requested, site, decl.name.start)?
-                    .ok_or_else(|| error("module source file not found"))?;
-                let own_dir = directory(&requested).to_owned();
-                (requested, canonical, own_dir)
-            } else {
-                if decl.in_block {
-                    return Err(error("file module in a block requires #[path]"));
-                }
-                let name = path_name;
-                if !name.is_ascii() {
-                    return Err(error("non-ASCII file module requires #[path]"));
-                }
-                let own_dir = frame.dir.join(name);
-                let short = frame.dir.join(format!("{name}.rs"));
-                let long = own_dir.join("mod.rs");
-                match (
-                    locate(provider, &short, site, decl.name.start)?,
-                    locate(provider, &long, site, decl.name.start)?,
-                ) {
-                    (Some(_), Some(_)) => {
-                        return Err(error("module has both name.rs and name/mod.rs"));
-                    }
-                    (Some(canonical), None) => (short, canonical, own_dir),
-                    (None, Some(canonical)) => (long, canonical, own_dir),
-                    (None, None) => return Err(error("module source file not found")),
-                }
-            };
+            let ModuleSource {
+                requested,
+                canonical,
+                directories,
+            } = frame.directories.resolve(
+                provider,
+                site,
+                offset,
+                path_name,
+                explicit,
+                decl.in_block,
+            )?;
             let (file_id, canonical_file) = if let Some(&id) = cache.get(&canonical) {
                 if active.contains(&id) {
                     return Err(error("circular module file inclusion"));
                 }
                 if expanding {
                     let alias = FileId::new(modules.files.len());
-                    let unit = modules.file(id).instantiate(requested.clone());
+                    let unit = modules.file(id).instantiate(requested.clone())?;
                     modules.files.push(unit);
                     shapes.push(shapes[id.index()].clone());
                     (alias, id)
@@ -686,7 +685,7 @@ pub(super) fn load(
                     names,
                     expanding.then_some((&requested, atomic)),
                 )?;
-                shapes.push(shape(&file, root));
+                shapes.push(shape(&file, root)?);
                 modules.files.push(file);
                 cache.insert(canonical, id);
                 (id, id)
@@ -699,8 +698,7 @@ pub(super) fn load(
                 Frame {
                     module: id,
                     file: file_id,
-                    dir: own_dir,
-                    explicit_dir: directory(&requested).to_owned(),
+                    directories,
                     next: shape.first,
                     active_file: Some(canonical_file),
                 },
@@ -722,11 +720,7 @@ pub(super) fn load(
         });
         modules.children.insert((parent, site.node), id);
         if expanding {
-            modules.directories.push(Directories {
-                normal: child.dir.clone(),
-                explicit: child.explicit_dir.clone(),
-                include: None,
-            });
+            modules.directories.push(child.directories.clone());
         }
         stack.push(child);
     }
@@ -751,14 +745,82 @@ fn locate(
         .map_err(|e| Error::new(site.file, offset, format!("locating module source: {e}")))
 }
 
+struct ModuleSource {
+    requested: PathBuf,
+    canonical: PathBuf,
+    directories: Directories,
+}
+
 impl Directories {
-    pub(super) fn included(path: &Path, context: u32) -> Self {
-        let dir = directory(path).to_owned();
+    fn new(dir: PathBuf, include: Option<u32>) -> Self {
         Self {
             normal: dir.clone(),
             explicit: dir,
-            include: Some(context),
+            include,
         }
+    }
+
+    pub(super) fn included(path: &Path, context: u32) -> Self {
+        Self::new(directory(path).to_owned(), Some(context))
+    }
+
+    fn inline(&self, name: &str, explicit: Option<&Path>) -> Self {
+        let dir = explicit.map_or_else(|| self.normal.join(name), |path| self.explicit.join(path));
+        Self::new(dir, self.include)
+    }
+
+    // A #[path] inside a file is relative to that file's location. An
+    // unannotated child of foo.rs instead starts in foo/. Keep both paths
+    // even when several declarations share a canonical source file.
+    fn resolve(
+        &self,
+        provider: &mut (impl SourceProvider + ?Sized),
+        site: Site,
+        offset: u32,
+        name: &str,
+        explicit: Option<&Path>,
+        in_block: bool,
+    ) -> Result<ModuleSource> {
+        let error = |message| Error::new(site.file, offset, message);
+        if let Some(path) = explicit {
+            let requested = self.explicit.join(path);
+            let canonical = locate(provider, &requested, site, offset)?
+                .ok_or_else(|| error("module source file not found"))?;
+            let directories = Self::new(directory(&requested).to_owned(), None);
+            return Ok(ModuleSource {
+                requested,
+                canonical,
+                directories,
+            });
+        }
+        if in_block {
+            return Err(error("file module in a block requires #[path]"));
+        }
+        if !name.is_ascii() {
+            return Err(error("non-ASCII file module requires #[path]"));
+        }
+        let normal = self.normal.join(name);
+        let short = self.normal.join(format!("{name}.rs"));
+        let long = normal.join("mod.rs");
+        let (requested, canonical) = match (
+            locate(provider, &short, site, offset)?,
+            locate(provider, &long, site, offset)?,
+        ) {
+            (Some(_), Some(_)) => return Err(error("module has both name.rs and name/mod.rs")),
+            (Some(canonical), None) => (short, canonical),
+            (None, Some(canonical)) => (long, canonical),
+            (None, None) => return Err(error("module source file not found")),
+        };
+        let directories = Self {
+            normal,
+            explicit: directory(&requested).to_owned(),
+            include: None,
+        };
+        Ok(ModuleSource {
+            requested,
+            canonical,
+            directories,
+        })
     }
 }
 
@@ -790,12 +852,16 @@ impl Modules {
         file
     }
 
-    pub(super) fn finish_expansion(&mut self) {
+    pub(super) fn finish_expansion(&mut self) -> Result {
         self.directories = Vec::new();
         self.parsed_files = HashMap::default();
         for file in &mut self.files {
-            file.expansion.as_mut().unwrap().finish();
+            file.expansion
+                .as_mut()
+                .ok_or(Missing("file expansion state"))?
+                .finish();
         }
+        Ok(())
     }
 
     pub(super) fn add_generated(
@@ -815,70 +881,38 @@ impl Modules {
         let ItemKind::Module(_, items) = item.kind else {
             unreachable!()
         };
-        let word = item.name.unwrap();
+        let word = item.name.ok_or(Missing("module name"))?;
         let name = names.intern(file.source.spelling(word));
         let explicit = settings.path(file, site.file)?;
         let error = |message: &str| Error::new(site.file, word.start, message);
         let no_prelude = self.get(parent).no_prelude || settings.no_prelude;
         let (file, dirs, items, no_prelude) = if let Some(items) = items {
-            let dir = explicit.as_ref().map_or_else(
-                || directories.normal.join(names.get(name)),
-                |path| directories.explicit.join(path),
-            );
-            let dirs = Directories {
-                explicit: dir.clone(),
-                normal: dir,
-                include: directories.include,
-            };
+            let dirs = directories.inline(names.get(name), explicit.as_deref());
             (site.file, dirs, items, no_prelude)
         } else {
-            let (requested, canonical, normal) = if let Some(path) = explicit {
-                let requested = directories.explicit.join(path);
-                let canonical = locate(provider, &requested, site, word.start)?
-                    .ok_or_else(|| error("module source file not found"))?;
-                let normal = directory(&requested).to_owned();
-                (requested, canonical, normal)
-            } else {
-                if in_block {
-                    return Err(error("file module in a block requires #[path]"));
-                }
-                let word_text = names.get(name);
-                if !word_text.is_ascii() {
-                    return Err(error("non-ASCII file module requires #[path]"));
-                }
-                let normal = directories.normal.join(word_text);
-                let short = directories.normal.join(format!("{word_text}.rs"));
-                let long = normal.join("mod.rs");
-                match (
-                    locate(provider, &short, site, word.start)?,
-                    locate(provider, &long, site, word.start)?,
-                ) {
-                    (Some(_), Some(_)) => {
-                        return Err(error("module has both name.rs and name/mod.rs"));
-                    }
-                    (Some(canonical), None) => (short, canonical, normal),
-                    (None, Some(canonical)) => (long, canonical, normal),
-                    (None, None) => return Err(error("module source file not found")),
-                }
-            };
+            let ModuleSource {
+                requested,
+                canonical,
+                directories: dirs,
+            } = directories.resolve(
+                provider,
+                site,
+                word.start,
+                names.get(name),
+                explicit.as_deref(),
+                in_block,
+            )?;
             let file = if let Some(&base) = self.parsed_files.get(&canonical) {
                 let mut ancestor = Some(parent);
                 while let Some(id) = ancestor {
                     let record = self.get(id);
-                    if self
-                        .file(record.file)
-                        .expansion
-                        .as_ref()
-                        .unwrap()
-                        .canonical_file
-                        == Some(base)
-                    {
+                    if self.file(record.file).expanded()?.canonical_file == Some(base) {
                         return Err(error("circular module file inclusion"));
                     }
                     ancestor = record.parent;
                 }
                 let file = FileId::new(self.files.len());
-                let alias = self.file(base).instantiate(requested.clone());
+                let alias = self.file(base).instantiate(requested.clone())?;
                 self.files.push(alias);
                 file
             } else {
@@ -899,8 +933,8 @@ impl Modules {
                 file
             };
             let unit = self.file(file);
-            let root = unit.expansion.as_ref().unwrap().root;
-            let root = unit.unwrap(root);
+            let source_root = unit.expanded()?.root;
+            let root = unit.unwrap(source_root);
             let items = root.map_or_else(Children::default, |root| {
                 let Syntax::Crate(items) = unit.arena.node(root).kind else {
                     unreachable!()
@@ -912,14 +946,8 @@ impl Modules {
                     .name_attributes
                     .iter()
                     .any(|&(owner, attr)| {
-                        owner == unit.expansion.as_ref().unwrap().root
-                            && matches!(attr, NameAttribute::NoImplicitPrelude)
+                        owner == source_root && matches!(attr, NameAttribute::NoImplicitPrelude)
                     });
-            let dirs = Directories {
-                normal,
-                explicit: directory(&requested).to_owned(),
-                include: None,
-            };
             (file, dirs, items, no_prelude || local_no_prelude)
         };
         let id = ModuleId::new(self.records.len());

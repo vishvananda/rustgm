@@ -68,7 +68,7 @@ impl Builtin {
 
 pub(super) fn crate_settings(graph: &Graph, explicit_name: Option<&str>) -> Result<(String, u32)> {
     let root = graph.modules.file(FileId::new(0));
-    let metadata = root.expansion.as_ref().unwrap();
+    let metadata = root.expanded()?;
     let mut first_name = None;
     let mut limit = 128;
     if let Syntax::Attributed(first, end, _) = root.arena.node(metadata.root).kind {
@@ -102,7 +102,8 @@ pub(super) fn crate_settings(graph: &Graph, explicit_name: Option<&str>) -> Resu
             else {
                 return Err(error("expected string literal attribute value"));
             };
-            let value = std::str::from_utf8(&value).unwrap();
+            let value =
+                std::str::from_utf8(&value).map_err(|_| Missing("UTF-8 crate attribute"))?;
             if word == "crate_name" {
                 validate_name(value, path.span.start)?;
                 first_name.get_or_insert_with(|| (value.to_owned(), path.span.start));

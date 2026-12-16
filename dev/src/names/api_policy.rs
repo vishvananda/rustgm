@@ -1055,7 +1055,10 @@ impl Graph {
         let prefixes = std::mem::take(&mut self.library_prefixes)
             .into_iter()
             .map(|(site, def)| (site, None, def));
-        let expansion = self.expansion.as_ref().unwrap();
+        let expansion = self
+            .expansion
+            .as_ref()
+            .ok_or(crate::source::Missing("API expansion state"))?;
         let names = self
             .references
             .iter()

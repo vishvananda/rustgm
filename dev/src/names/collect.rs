@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::source::Missing;
 
 use crate::syntax::items::{GenericKind, ItemKind, Shape, Visibility};
 use crate::syntax::{Children, NodeId, Syntax};
@@ -30,9 +31,9 @@ pub(super) enum Work {
     Node(Site, ScopeId, Role),
     Pattern(Site, ScopeId, Kind),
     Parameters(Site, ScopeId, Children),
-    ParameterType(Site, ScopeId, u32),
+    ParameterType(Site, ScopeId, usize),
     EndParameterType(usize),
-    InstallPattern(ScopeId, Kind, u32),
+    InstallPattern(ScopeId, Kind, usize),
     Generics(Site, ScopeId, Children),
     PathArguments(Site, ScopeId),
     Default(Site, NodeId, ScopeId, Role),
@@ -112,7 +113,11 @@ impl Resolver {
             self.graph.modules.records[ROOT.index()].definition = Some(root);
             if !(self.graph.source_provider() && self.graph.source_options.inspect_types) {
                 for builtin in super::expansion::BUILTINS {
-                    let name = self.graph.names.find(builtin).unwrap();
+                    let name = self
+                        .graph
+                        .names
+                        .find(builtin)
+                        .ok_or(Missing("interned builtin macro"))?;
                     self.graph.new_def(Definition {
                         name,
                         scope: ROOT_SCOPE,
@@ -124,17 +129,13 @@ impl Resolver {
                     });
                 }
             }
-            if let Some(name) = self.graph.expansion.as_ref().unwrap().test_import {
-                let def = self.graph.new_def(Definition {
-                    name,
-                    scope: ROOT_SCOPE,
-                    access: Access::PUBLIC,
-                    site: None,
-                    members: None,
-                    namespace: Namespace::Macro,
-                    kind: Kind::BuiltinMacro,
-                });
-                self.graph.expansion.as_mut().unwrap().test_definition = Some(def);
+            if let Some(name) = self
+                .graph
+                .expansion
+                .as_ref()
+                .and_then(|expansion| expansion.test_import)
+            {
+                self.declare_test_macro(name)?;
             }
         } else {
             self.declare_primitives();
@@ -165,14 +166,7 @@ impl Resolver {
                 || metadata.uses_option_builtin()
             {
                 let file = self.graph.modules.get(ROOT).file;
-                let node = self
-                    .graph
-                    .modules
-                    .file(file)
-                    .expansion
-                    .as_ref()
-                    .unwrap()
-                    .root;
+                let node = self.graph.modules.file(file).expanded()?.root;
                 let source = Site { file, node };
                 if metadata.uses_memory_builtins() {
                     self.declare_memory_builtins(source);
@@ -208,16 +202,7 @@ impl Resolver {
                 })
             {
                 let name = self.graph.names.intern("test");
-                let def = self.graph.new_def(Definition {
-                    name,
-                    scope: ROOT_SCOPE,
-                    access: Access::PUBLIC,
-                    site: None,
-                    members: None,
-                    namespace: Namespace::Macro,
-                    kind: Kind::BuiltinMacro,
-                });
-                self.graph.expansion.as_mut().unwrap().test_definition = Some(def);
+                self.declare_test_macro(name)?;
             }
             self.declare_primitives();
             // Binders belong to resolved type syntax. Allocate them after the
@@ -322,10 +307,28 @@ impl Resolver {
         }
     }
 
+    fn declare_test_macro(&mut self, name: NameId) -> Result {
+        let def = self.graph.new_def(Definition {
+            name,
+            scope: ROOT_SCOPE,
+            access: Access::PUBLIC,
+            site: None,
+            members: None,
+            namespace: Namespace::Macro,
+            kind: Kind::BuiltinMacro,
+        });
+        self.graph
+            .expansion
+            .as_mut()
+            .ok_or(Missing("test macro expansion state"))?
+            .test_definition = Some(def);
+        Ok(())
+    }
+
     fn declare_primitives(&mut self) {
-        self.graph.ensure_primitives();
+        let base = self.graph.ensure_primitives();
         for ordinal in 0..super::types::METADATA_PRIMITIVES {
-            let id = self.graph.primitive_definition(ordinal as u32).unwrap();
+            let id = DefId::new(base.index() + ordinal);
             self.primitives.insert(self.graph.def(id).name, id);
         }
     }
@@ -343,12 +346,12 @@ impl Resolver {
                 Work::ParameterType(site, scope, prefix) => {
                     self.work
                         .push(Work::EndParameterType(self.skipped_parameter_bindings));
-                    self.skipped_parameter_bindings = self.pending_bindings.len() - prefix as usize;
+                    self.skipped_parameter_bindings = self.pending_bindings.len() - prefix;
                     self.node(site, scope, Role::Type)?;
                 }
                 Work::EndParameterType(previous) => self.skipped_parameter_bindings = previous,
                 Work::InstallPattern(scope, kind, start) => {
-                    self.install_pattern(scope, kind, start as usize)?;
+                    self.install_pattern(scope, kind, start)?;
                 }
                 Work::Generics(site, scope, list) => self.generics(site, scope, list)?,
                 Work::PathArguments(site, scope) => self.path_arguments(site, scope),
@@ -524,12 +527,17 @@ impl Resolver {
             ItemKind::ExternBlock(..) => (None, Namespace::Type, true, false),
             ItemKind::Module(..) => {
                 if collecting {
-                    let child = self.graph.modules.children[&(module, site.node)];
+                    let child = *self
+                        .graph
+                        .modules
+                        .children
+                        .get(&(module, site.node))
+                        .ok_or(Missing("child module"))?;
                     let scope = self.module_scope(child);
                     let record = self.graph.modules.get(child);
                     let name = record.name;
                     let definition = self.item_definition(
-                        record.declaration.unwrap(),
+                        record.declaration.ok_or(Missing("module declaration"))?,
                         owner,
                         access,
                         Kind::Module,
@@ -577,7 +585,13 @@ impl Resolver {
             }
             ItemKind::ExternCrate(alias) => {
                 if collecting {
-                    self.extern_crate(site, owner, access, name.unwrap(), alias)?;
+                    self.extern_crate(
+                        site,
+                        owner,
+                        access,
+                        name.ok_or(Missing("extern crate name"))?,
+                        alias,
+                    )?;
                 }
                 return Ok(());
             }
@@ -664,35 +678,8 @@ impl Resolver {
             if let ItemKind::Struct(shape, fields) = item.kind
                 && !matches!(shape, Shape::Record)
             {
-                let mut constructor_access = access;
-                for field in self.graph.modules.file(site.file).arena.children(fields) {
-                    let Some(field) = self.graph.modules.file(site.file).unwrap(field) else {
-                        continue;
-                    };
-                    let (_, field_access, _) = self
-                        .graph
-                        .modules
-                        .file(site.file)
-                        .arena
-                        .node(field)
-                        .kind
-                        .field()
-                        .unwrap();
-                    let field_access = self.visibility(site.file, field_access, module)?;
-                    constructor_access =
-                        self.graph.narrower_access(constructor_access, field_access);
-                }
-                let name = self.graph.def(def.unwrap()).name;
-                self.item_definition(
-                    site,
-                    owner,
-                    constructor_access,
-                    Kind::Constructor,
-                    Namespace::Value,
-                    name,
-                    None,
-                    true,
-                )?;
+                let def = def.ok_or(Missing("struct definition"))?;
+                self.declare_constructor(site, owner, def, access, fields)?;
             }
             self.declare_generics(site.file, generics, scope)?;
             let item = &self.graph.modules.file(site.file).arena.items.records[id.0 as usize];
@@ -710,9 +697,8 @@ impl Resolver {
                         .modules
                         .file(site.file)
                         .arena
-                        .children(variants)
-                        .nth(index)
-                        .unwrap();
+                        .child_at(variants, index)
+                        .ok_or(Missing("enum variant"))?;
                     self.declare_variant(
                         Site {
                             file: site.file,
@@ -844,6 +830,43 @@ impl Resolver {
         Ok(def)
     }
 
+    // A tuple constructor cannot expose a field outside its declared visibility.
+    fn declare_constructor(
+        &mut self,
+        site: Site,
+        owner: ScopeId,
+        def: DefId,
+        mut access: Access,
+        fields: Children,
+    ) -> Result {
+        let module = self.graph.scope(owner).module;
+        let file = self.graph.modules.file(site.file);
+        for node in file.arena.children(fields) {
+            let Some(field) = file.unwrap(node) else {
+                continue;
+            };
+            let (_, visibility, _) = file
+                .arena
+                .node(field)
+                .kind
+                .field()
+                .ok_or(Missing("tuple field declaration"))?;
+            let field_access = self.visibility(site.file, visibility, module)?;
+            access = self.graph.narrower_access(access, field_access);
+        }
+        self.item_definition(
+            site,
+            owner,
+            access,
+            Kind::Constructor,
+            Namespace::Value,
+            self.graph.def(def).name,
+            None,
+            true,
+        )?;
+        Ok(())
+    }
+
     fn declare_variant(&mut self, site: Site, scope: ScopeId, access: Access) -> Result {
         let Some(site) = self.graph.unwrapped(site) else {
             return Ok(());
@@ -893,9 +916,8 @@ impl Resolver {
                 .modules
                 .file(file)
                 .arena
-                .children(list)
-                .nth(index)
-                .unwrap();
+                .child_at(list, index)
+                .ok_or(Missing("generic parameter"))?;
             let Some(site) = self.graph.unwrapped(Site { file, node }) else {
                 continue;
             };
@@ -1049,13 +1071,18 @@ impl Graph {
         }
         let names = names.collect::<Vec<_>>();
         let depth = self.modules.get(base).depth;
-        let target_depth = depth + names.len() as u32;
+        let distance = u32::try_from(names.len()).map_err(|_| wrong())?;
+        let target_depth = depth.checked_add(distance).ok_or_else(wrong)?;
         let mut target = module;
         if self.modules.get(target).depth < target_depth {
             return Err(wrong());
         }
         while self.modules.get(target).depth > target_depth {
-            target = self.modules.get(target).parent.unwrap();
+            target = self
+                .modules
+                .get(target)
+                .parent
+                .ok_or(Missing("ancestor module"))?;
         }
         let mut check = target;
         for name in names.into_iter().rev() {
@@ -1063,7 +1090,7 @@ impl Graph {
             if self.names.get(record.name) != name {
                 return Err(wrong());
             }
-            check = record.parent.unwrap();
+            check = record.parent.ok_or(Missing("ancestor module"))?;
         }
         if check == base {
             Ok(Access::local(target))
@@ -1101,7 +1128,7 @@ impl Graph {
                 | Syntax::Expansion(_, Some(inner))
                 | Syntax::Attributed(_, _, inner) => work.push(child(inner)),
                 Syntax::Type(TypeFlavor::Array | TypeFlavor::Pattern, children) => {
-                    work.push(child(file.arena.child_at(children, 0).unwrap()));
+                    work.extend(file.arena.children(children).take(1).map(child));
                 }
                 Syntax::Type(_, children)
                 | Syntax::Path(_, children)

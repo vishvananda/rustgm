@@ -57,7 +57,11 @@ impl Resolver {
         );
         arena.replace(site.node, block);
         lower.file.intern_generated(&mut self.graph.names);
-        let expansion = self.graph.expansion.as_mut().unwrap();
+        let expansion = self
+            .graph
+            .expansion
+            .as_mut()
+            .ok_or(crate::source::Missing("assignment expansion state"))?;
         if lower.file.source.len() != start {
             let span = Span {
                 start,
@@ -189,7 +193,13 @@ impl Assignment<'_> {
         // These local names cannot occur in Rust source. Each assignment
         // has its own block, so the same names can be interned across uses.
         self.name.clear();
-        write!(self.name, "$assign{}", self.statements.len() - 1).unwrap();
+        let index = self
+            .statements
+            .len()
+            .checked_sub(1)
+            .ok_or(crate::source::Missing("assignment statement"))?;
+        write!(self.name, "$assign{index}")
+            .map_err(|_| crate::source::Missing("formatted assignment name"))?;
         let name = self
             .file
             .source
