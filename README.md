@@ -17,8 +17,9 @@ See [NOTICE](NOTICE) for third-party terms and attribution.
 
 The implementation in `dev/` comes from the Sol `opt` branch at
 `d8360009`, with frontend fixes through `00b4b4f4` on
-`urustc-integration` and the scalar rotation and derived enum comparison changes from
-`5de67cbd` and `f4b21e58`.
+`urustc-integration`. It also includes the scalar rotation, derived enum
+comparison and constant pointer niche fixes from `5de67cbd`, `f4b21e58`
+and `aa2b5e11`.
 The command line, reference wrapper, object emitter
 and self-hosted stages use this implementation. The course retains its
 own dependency lock, proc-macro protocol and pinned CPPGM ABI 5 backend.

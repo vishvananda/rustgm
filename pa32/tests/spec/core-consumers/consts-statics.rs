@@ -163,7 +163,25 @@ const LENGTH: usize = GREETING.len() + BYTES.len();
 
 static mut SCRATCH: [u32; 4] = [1, 2, 3, 4];
 
+#[repr(C)]
+struct Entry {
+    key: &'static u32,
+    value: u32,
+}
+
+static KEY: u32 = 23;
+// A single-element array has the layout of its element. Reinterpret the
+// complete enum, including the field beyond the pointer used as its niche.
+const PRESENT: Option<Entry> = unsafe {
+    core::mem::transmute([Some(Entry { key: &KEY, value: 17 })])
+};
+const EMPTY: Option<Entry> = unsafe { core::mem::transmute([None::<Entry>]) };
+
 fn run(out: &mut Out) -> fmt::Result {
+    match (PRESENT, EMPTY) {
+        (Some(entry), None) if *entry.key == 23 && entry.value == 17 => {}
+        _ => return Err(fmt::Error),
+    }
     writeln!(out, "{} {:?} {:?} {}", LIMIT, GREETING, MASKS, FIB_90)?;
     writeln!(out, "{} {}", FACT_30, fibonacci(20))?;
     writeln!(out, "crc {:08x} {:08x} {:08x}", crc32(b""), crc32(b"123456789"), crc32(GREETING.as_bytes()))?;

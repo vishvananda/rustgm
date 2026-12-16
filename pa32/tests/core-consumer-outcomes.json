@@ -135,9 +135,10 @@
         "const items and const fn",
         "statics and static mut",
         "const generics and associated consts",
-        "inline const and promotion"
+        "inline const and promotion",
+        "constant array reinterpretation with a reference niche and trailing data"
       ],
-      "source_sha256": "883ea16215a0f41a297039b8dc7a99e9542438bbda469f3eb89ba6649a3b44bc",
+      "source_sha256": "9a4d09cbd5fc14087d1363bb4700a82097934622682b83b29112e9db08794180",
       "stdout_sha256": "7883a54bda22e474d3e804d5360b78175349586a7ce9af7b8e650271f07cf273"
     },
     {

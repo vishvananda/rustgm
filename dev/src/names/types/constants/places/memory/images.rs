@@ -468,7 +468,7 @@ impl Evaluation<'_, '_> {
                             if matches!(
                                 types.get(niche.carrier.base),
                                 Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. }
-                            ) && image.pointer(offset, size, same).map_err(error)?.is_some() =>
+                            ) && image.pointer(offset, bytes, same).map_err(error)?.is_some() =>
                         {
                             niche.primary
                         }

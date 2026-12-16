@@ -42,6 +42,11 @@ discriminants differ from declaration order. Derived ordering follows the
 discriminants. For variants that have fields, equality also compares their
 contents. Smaller source providers may lack the discriminant intrinsic.
 
+The constants consumer reinterprets a single-element array as its element
+in a constant expression. For `Option<Entry>` the pointer used to select the
+variant occupies only the first word. Check both variants and preserve the
+separate integer field when reading a present entry.
+
 When a consumer exposes a layout problem, compare a default PA12 enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more
