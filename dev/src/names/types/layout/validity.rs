@@ -178,13 +178,13 @@ impl Queries {
 
 fn record_fields(
     layouts: &Layouts,
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     graph: &Graph,
     ty: TypeId,
 ) -> Option<Fields> {
     let layout = layouts.get(ty).filter(|layout| layout.inhabited())?;
-    let types = &typed.types;
-    let aggregates = &typed.aggregates;
+    let types = &crate_data.types;
+    let aggregates = &crate_data.aggregates;
     match types.get(ty) {
         Shape::Tuple(elements) => Some(Fields::Tuple(elements)),
         Shape::Opaque(..) => types.revealed(ty).map(Fields::Alias),
@@ -205,7 +205,7 @@ fn record_fields(
                     legacy: fields(repeated(bytes as u64)),
                 });
             }
-            let mut inhabited = variants(layouts, typed, ty, nominal);
+            let mut inhabited = variants(layouts, crate_data, ty, nominal);
             let selected = inhabited.next()?;
             if inhabited.next().is_none() {
                 let fields = aggregates.variants[selected as usize].fields.clone();
@@ -217,7 +217,7 @@ fn record_fields(
                 {
                     return Some(Fields::TaggedRecord(
                         fields,
-                        enum_tag(layouts, typed, graph, ty, index, layout),
+                        enum_tag(layouts, crate_data, graph, ty, index, layout),
                     ));
                 }
                 return Some(Fields::Record(fields));
@@ -248,28 +248,28 @@ fn variants<'a>(
 
 fn leaf(
     work: &mut LayoutWork,
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     graph: &Graph,
     ty: TypeId,
 ) -> Result<RawValidity> {
     let Some(layout) = work.layouts.get(ty).filter(|layout| layout.inhabited()) else {
         return Ok(RawValidity::uniform(0));
     };
-    let types = &typed.types;
+    let types = &crate_data.types;
     let result = match types.get(ty) {
         Shape::Primitive(Primitive::Char) => RawValidity::uniform(ZERO),
         Shape::Function { .. } => RawValidity::uniform(LEGACY),
         Shape::Pointer(_, target) | Shape::Reference(_, _, target) => {
             let reference = matches!(types.get(ty), Shape::Reference(..));
             let dynamic = !types.sized(target)
-                && typed
+                && crate_data
                     .aggregates
                     .terminal_storage(types, target)
                     .is_some_and(|tail| matches!(types.get(tail), Shape::Object(..)));
             let scalar = if reference || dynamic { LEGACY } else { BOTH };
             let mut storage = if dynamic { 0 } else { scalar };
             if reference && !dynamic {
-                work.prepare_roots(typed, graph, std::iter::once(target))?;
+                work.prepare_roots(crate_data, graph, std::iter::once(target))?;
                 if types.foreign_tail(target)
                     || !work
                         .layouts
@@ -304,8 +304,17 @@ fn leaf(
             };
             RawValidity::uniform(bits)
         }
-        Shape::Aggregate(_, index, ..) if typed.aggregates.nominals[index as usize].is_enum => {
-            RawValidity::uniform(enum_tag(&work.layouts, typed, graph, ty, index, layout))
+        Shape::Aggregate(_, index, ..)
+            if crate_data.aggregates.nominals[index as usize].is_enum =>
+        {
+            RawValidity::uniform(enum_tag(
+                &work.layouts,
+                crate_data,
+                graph,
+                ty,
+                index,
+                layout,
+            ))
         }
         // The legacy assertion checks backend validity. Array elements and union
         // fields carry no scalar validity constraint at the outer ABI boundary.

@@ -77,7 +77,7 @@ impl<'a> ImportWork<'a> {
             nominal_indices: HashMap::default(),
             pending: Vec::new(),
             demanded: cache::Demanded::default(),
-            nominal_methods: Default::default(),
+            nominal_methods: super::inherent::Directory::default(),
             stack: Vec::new(),
             children: Vec::new(),
             impl_members: HashMap::default(),
@@ -141,7 +141,7 @@ impl<'a> ImportWork<'a> {
     pub(super) fn read_type(
         &mut self,
         graph: &Graph,
-        typed: &mut TypedCrate,
+        crate_data: &mut TypedCrate,
         source: Site,
         krate: usize,
         input: &mut Reader<'_>,
@@ -176,9 +176,9 @@ impl<'a> ImportWork<'a> {
             self.children
                 .extend(children.map(|child| self.types[krate].get(child).unwrap()));
             let (types, aggregates, opaques) = (
-                &mut typed.types,
-                &mut typed.aggregates,
-                &mut typed.opaque_returns,
+                &mut crate_data.types,
+                &mut crate_data.aggregates,
+                &mut crate_data.opaque_returns,
             );
             let shape = types::read_shape(&mut row, types, &self.children, |item, role| {
                 let def = self.inputs.reference(graph, artifact, item)?;
@@ -307,7 +307,7 @@ impl<'a> ImportWork<'a> {
             }
             if let Shape::Item(def, ..) = shape
                 && (graph.atomic_op(def).is_some() || graph.atomic_constructor(def).is_some())
-                && typed.definitions[def.index()]
+                && crate_data.definitions[def.index()]
                     .is_none_or(|declared| types.get(declared) != shape)
             {
                 return Err("invalid metadata atomic callable signature");

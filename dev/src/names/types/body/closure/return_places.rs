@@ -6,16 +6,20 @@ use super::{
 };
 
 pub(super) fn visit_component_regions(
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     terms: &Terms,
     walk: &mut Walk,
     term: Term,
     mut visit: impl FnMut(Region),
 ) {
-    let types = &typed.types;
+    let types = &crate_data.types;
     let mut visit_concrete = |ty, visit: &mut _| {
         if types.has_regions(ty) {
-            walk.summary(typed, ty).free.iter().copied().for_each(visit);
+            walk.summary(crate_data, ty)
+                .free
+                .iter()
+                .copied()
+                .for_each(visit);
         }
     };
     let term = terms.find_root(term);
@@ -488,7 +492,6 @@ impl Body<'_, '_> {
             let mut witness = None;
             let mut collect = |region| {
                 if fixed && region == target {
-                    return;
                 } else if shared.is_none()
                     && let Some(&bound) = shared_bounds.get(&region)
                 {
@@ -851,26 +854,27 @@ impl Body<'_, '_> {
         else {
             unreachable!()
         };
-        let typed = &mut self.checker.typed;
+        let crate_data = &mut self.checker.typed;
         let terms = &mut self.scratch.terms;
         let mut flow = OutputSources::new(
-            typed,
+            crate_data,
             (source, binders),
-            &typed.regions[start.regions..],
-            &typed.contracts.uses[start.uses..],
+            &crate_data.regions[start.regions..],
+            &crate_data.contracts.uses[start.uses..],
             true,
         );
-        for index in 0..terms.list_len(&typed.types, root, parameters) {
-            let input = terms.list_child(&typed.types, root, parameters, index);
-            if let Some(input) = terms
-                .finish_known(&mut typed.types, input)
-                .map_err(|failure| {
-                    self.checker
-                        .graph
-                        .type_diagnostic(source, failure.message())
-                })?
+        for index in 0..terms.list_len(&crate_data.types, root, parameters) {
+            let input = terms.list_child(&crate_data.types, root, parameters, index);
+            if let Some(input) =
+                terms
+                    .finish_known(&mut crate_data.types, input)
+                    .map_err(|failure| {
+                        self.checker
+                            .graph
+                            .type_diagnostic(source, failure.message())
+                    })?
             {
-                flow.assume_input(typed, input, source);
+                flow.assume_input(crate_data, input, source);
             }
         }
         if unfinished {

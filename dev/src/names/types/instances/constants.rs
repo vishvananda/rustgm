@@ -276,7 +276,7 @@ fn specialize_use(
         *arg = match *arg {
             Argument::Type(ty) => Argument::Type(substitution.apply(ty.resolved_type()?)?),
             Argument::Const(ConstArgument::Parameter(def)) => argument(def).unwrap_or(*arg),
-            _ => *arg,
+            Argument::Const(_) => *arg,
         };
     }
     for arg in &mut result {

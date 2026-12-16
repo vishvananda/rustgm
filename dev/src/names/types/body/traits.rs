@@ -578,11 +578,11 @@ impl Body<'_, '_> {
                 } else {
                     store::List::EMPTY
                 };
-            let typed = &mut self.checker.typed;
-            if !typed.types.contains_projection(ty) || !typed.types.has_regions(ty) {
+            let crate_data = &mut self.checker.typed;
+            if !crate_data.types.contains_projection(ty) || !crate_data.types.has_regions(ty) {
                 continue;
             }
-            let free = &self.scratch.region_types.summary(typed, ty).free;
+            let free = &self.scratch.region_types.summary(crate_data, ty).free;
             let work = &mut self.scratch.trait_work;
             let aliases = &work.universal_aliases;
             let quantified = (quantified != store::List::EMPTY).then(|| {
@@ -597,15 +597,17 @@ impl Body<'_, '_> {
                 {
                     if quantified.is_some_and(|slots| slots.contains(&aliases[index as usize])) {
                         self.regions.fresh(
-                            &mut typed.regions,
+                            &mut crate_data.regions,
                             source,
                             RegionOrigin::QuantifiedProof,
                         );
                     } else {
-                        let slot =
-                            self.regions
-                                .fresh(&mut typed.regions, source, RegionOrigin::Inference);
-                        typed
+                        let slot = self.regions.fresh(
+                            &mut crate_data.regions,
+                            source,
+                            RegionOrigin::Inference,
+                        );
+                        crate_data
                             .regions
                             .push(RegionFact::equality(root, source, slot, region));
                     }
@@ -1323,7 +1325,7 @@ impl Body<'_, '_> {
             || goal.arguments.iter().any(|&arg| match arg {
                 Argument::Type(ty) => terms.root(ty).concrete().is_none(),
                 Argument::Const(ConstArgument::Infer(_)) => true,
-                _ => false,
+                Argument::Const(_) => false,
             })
         {
             return Ok(());
@@ -2103,7 +2105,7 @@ impl Body<'_, '_> {
                 Argument::Const(ConstArgument::Parameter(param)) => self
                     .function_argument(owner, actuals, param)
                     .unwrap_or(*argument),
-                _ => *argument,
+                Argument::Const(_) => *argument,
             };
         }
         Ok(goal)
@@ -2224,7 +2226,7 @@ impl Body<'_, '_> {
                     std::iter::once(goal.subject).chain(goal.arguments.iter().filter_map(|arg| {
                         match arg {
                             Argument::Type(term) => Some(*term),
-                            _ => None,
+                            Argument::Const(_) => None,
                         }
                     }))
                 {
@@ -3115,23 +3117,20 @@ impl BoundChoice {
         quantified: Option<u32>,
     ) -> bool {
         let fixed = quantified.is_none();
-        match selection {
-            Some(found) => {
-                found.unique &= fixed && found.application == application;
-                found.quantified_only &= !fixed;
-                found.quantified_slots = None;
-                found.declaration == declaration
-            }
-            None => {
-                *selection = Some(Self {
-                    declaration,
-                    application,
-                    unique: fixed,
-                    quantified_only: !fixed,
-                    quantified_slots: quantified.and_then(NonZeroU32::new),
-                });
-                true
-            }
+        if let Some(found) = selection {
+            found.unique &= fixed && found.application == application;
+            found.quantified_only &= !fixed;
+            found.quantified_slots = None;
+            found.declaration == declaration
+        } else {
+            *selection = Some(Self {
+                declaration,
+                application,
+                unique: fixed,
+                quantified_only: !fixed,
+                quantified_slots: quantified.and_then(NonZeroU32::new),
+            });
+            true
         }
     }
 }

@@ -497,7 +497,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             pattern_index: None,
             pattern_ranges: None,
             pattern_borrows: None,
-            pattern_replay: Default::default(),
+            pattern_replay: associated::patterns::PatternReplay::default(),
             checked_roots: HashSet::default(),
             products: products::Products::default(),
             place_stack: Vec::new(),
@@ -823,12 +823,12 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         self.index_operations(key);
         let range = self.range(key);
         let early = self.uses_query_facts(key);
-        let (scalars, adjustments) = if !early {
-            let typed = &self.checker.typed;
-            (&typed.scalars, &typed.adjustments)
-        } else {
+        let (scalars, adjustments) = if early {
             let facts = &self.checker.const_queries.as_ref().unwrap().facts;
             (&facts.scalars, &facts.adjustments)
+        } else {
+            let typed = &self.checker.typed;
+            (&typed.scalars, &typed.adjustments)
         };
         Self::index_scalars(&mut self.scalars, range.scalars, scalars);
         let mut offset = range.adjustments.start;
@@ -919,9 +919,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
     fn index_operations(&mut self, key: Key) {
         let range = self.range(key).operations;
         let early = self.uses_query_facts(key);
-        let operations = if !early {
-            &self.checker.typed.operations
-        } else {
+        let operations = if early {
             &self
                 .checker
                 .const_queries
@@ -929,6 +927,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 .unwrap()
                 .facts
                 .operations
+        } else {
+            &self.checker.typed.operations
         };
         let operations = &operations[range.start as usize..range.end as usize];
         if let Some(&(first, _)) = operations.first()

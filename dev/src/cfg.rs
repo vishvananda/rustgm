@@ -308,7 +308,7 @@ impl Options {
             return Err(expected(start));
         };
         if kind == Kind::OpaqueFragment {
-            let token = view.lexed(tree.lexed().unwrap());
+            let token = view.lexed(tree.lexed().ok_or_else(|| expected(start))?);
             let captured = view
                 .expansion
                 .and_then(|facts| facts.captured)

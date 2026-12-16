@@ -3,11 +3,11 @@ use crate::names::external::AssignmentHeader;
 
 impl Checker<'_> {
     pub(in crate::names::types) fn reserve_assignment_method(&mut self, header: &AssignmentHeader) {
-        let typed = &mut self.typed;
-        if typed.definitions[header.method.index()].is_some() {
+        let crate_data = &mut self.typed;
+        if crate_data.definitions[header.method.index()].is_some() {
             return;
         }
-        let types = &mut typed.types;
+        let types = &mut crate_data.types;
         for (slot, parameter) in header.parameters.into_iter().enumerate() {
             types
                 .parameter_origins
@@ -36,8 +36,8 @@ impl Checker<'_> {
             List::EMPTY,
             List::EMPTY,
         ));
-        typed.definitions[header.method.index()] = Some(item);
-        typed.templates.insert(
+        crate_data.definitions[header.method.index()] = Some(item);
+        crate_data.templates.insert(
             header.method,
             instances::Template::new(header.parameters.into_iter()),
         );

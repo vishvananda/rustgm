@@ -416,14 +416,14 @@ impl Checker<'_> {
         let Some(define) = self.typed.definitions[method.index()] else {
             return Ok(false);
         };
-        let typed = &self.typed;
-        let Shape::Item(_, signature, ..) = typed.types.get(define) else {
+        let crate_data = &self.typed;
+        let Shape::Item(_, signature, ..) = crate_data.types.get(define) else {
             return Ok(false);
         };
-        let Shape::Function { binders, .. } = typed.types.get(signature) else {
+        let Shape::Function { binders, .. } = crate_data.types.get(signature) else {
             return Ok(false);
         };
-        let Some(owner) = typed.associated.method_predicate_owner(method) else {
+        let Some(owner) = crate_data.associated.method_predicate_owner(method) else {
             return Ok(false);
         };
         // Imported metadata supplies the receiver type and depth. Rebuild its

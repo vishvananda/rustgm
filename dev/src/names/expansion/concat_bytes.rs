@@ -38,7 +38,7 @@ impl Session<'_> {
                         }),
                         _ => None,
                     }.ok_or_else(|| diagnostic("byte repetition requires a literal count"))?;
-                    let end = bytes.len().checked_add(count).filter(|&len| len <= u32::MAX as usize)
+                    let end = bytes.len().checked_add(count).filter(|&len| u32::try_from(len).is_ok())
                         .ok_or_else(|| diagnostic("concatenated byte string exceeds source size limit"))?;
                     bytes.try_reserve(count).map_err(|_| diagnostic("could not allocate concatenated byte string"))?;
                     bytes.resize(end, byte);

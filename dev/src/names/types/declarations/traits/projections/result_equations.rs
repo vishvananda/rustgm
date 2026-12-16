@@ -191,14 +191,15 @@ impl Annotation<'_, '_> {
         let Some(input) = result.concrete() else {
             return Ok(());
         };
-        let typed = &self.checker.typed;
-        let Shape::Projection(member, subject, lifetimes, List::EMPTY) = typed.types.get(input)
+        let crate_data = &self.checker.typed;
+        let Shape::Projection(member, subject, lifetimes, List::EMPTY) =
+            crate_data.types.get(input)
         else {
             return Ok(());
         };
-        if !matches!(typed.types.get(subject), Shape::Parameter(..))
+        if !matches!(crate_data.types.get(subject), Shape::Parameter(..))
             || outer.names.values().any(|slot| slot.index.is_none())
-            || !typed
+            || !crate_data
                 .types
                 .region_lists
                 .get(lifetimes)

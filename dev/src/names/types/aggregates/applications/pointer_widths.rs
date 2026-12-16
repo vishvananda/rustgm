@@ -46,15 +46,15 @@ impl PointerWidths {
     fn complete(
         &mut self,
         graph: &Graph,
-        typed: &mut TypedCrate,
+        crate_data: &mut TypedCrate,
         generics: &Generics,
         mut ty: TypeId,
         terms: &mut Terms,
     ) -> Result<()> {
         self.path.clear();
         for _ in 0..128 {
-            let types = &mut typed.types;
-            let aggregates = &typed.aggregates;
+            let types = &mut crate_data.types;
+            let aggregates = &crate_data.aggregates;
             let next = match types.get(ty) {
                 _ if self.resolved.contains(&ty) => None,
                 Shape::Aggregate(def, nominal, lifetimes, arguments) => {
@@ -105,11 +105,11 @@ impl PointerWidths {
             self.path.push(ty);
             ty = next;
         }
-        if self.path.len() == 128 || typed.types.has_parameters(ty) {
+        if self.path.len() == 128 || crate_data.types.has_parameters(ty) {
             return Ok(());
         }
         for pointee in self.path.drain(..) {
-            typed.types.retain_pointee_width(pointee, ty);
+            crate_data.types.retain_pointee_width(pointee, ty);
             self.resolved.insert(pointee);
         }
         Ok(())

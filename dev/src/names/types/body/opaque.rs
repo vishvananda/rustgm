@@ -631,7 +631,7 @@ impl Body<'_, '_> {
                 let original = terms.item_arguments(types, term, captures);
                 arguments.extend(original.iter().map(|&argument| match argument {
                     Argument::Type(child) => Argument::Type(refined[&child]),
-                    other => other,
+                    other @ Argument::Const(_) => other,
                 }));
                 if original == arguments {
                     return term;
@@ -1308,9 +1308,9 @@ impl Body<'_, '_> {
         let Some((owner, _)) = self.opaque_return else {
             return Ok(false);
         };
-        let typed = &mut self.checker.typed;
+        let crate_data = &mut self.checker.typed;
         let terms = &mut self.scratch.terms;
-        let returns = typed
+        let returns = crate_data
             .opaque_returns
             .as_ref()
             .ok_or(Missing("opaque return table"))?;
@@ -1320,8 +1320,11 @@ impl Body<'_, '_> {
             .iter()
             .filter_map(|&(index, term)| {
                 let ty = returns.get(OpaqueId { owner, index }).application;
-                matches!(typed.types.get(ty), Shape::Opaque(_, _, List::EMPTY, _))
-                    .then_some((ty, term))
+                matches!(
+                    crate_data.types.get(ty),
+                    Shape::Opaque(_, _, List::EMPTY, _)
+                )
+                .then_some((ty, term))
             })
             .collect();
         if replacements.is_empty() {
@@ -1330,7 +1333,7 @@ impl Body<'_, '_> {
         let mut roots = [left, right];
         for root in &mut roots {
             let Some(ty) = terms
-                .finish_known(&mut typed.types, *root)
+                .finish_known(&mut crate_data.types, *root)
                 .map_err(|failure| {
                     self.checker
                         .graph
@@ -1339,7 +1342,7 @@ impl Body<'_, '_> {
             else {
                 return Ok(false);
             };
-            if typed.types.has_regions(ty) {
+            if crate_data.types.has_regions(ty) {
                 return Ok(false);
             }
             *root = ty.into();
@@ -1348,13 +1351,16 @@ impl Body<'_, '_> {
         // value comparison. The declared result still owns the hidden type.
         replacements.sort_unstable_by_key(|&(ty, _)| ty.index());
         let bindings = terms.checkpoint();
-        let types = typed.types.checkpoint();
+        let types = crate_data.types.checkpoint();
         let compared = (|| {
-            let substitute =
-                Substitute::new(&mut typed.types, terms, self.checker.graph, source, |_| {
-                    None
-                })
-                .with_defining_opaque_applications(&replacements);
+            let substitute = Substitute::new(
+                &mut crate_data.types,
+                terms,
+                self.checker.graph,
+                source,
+                |_| None,
+            )
+            .with_defining_opaque_applications(&replacements);
             let selected = substitute.reuse(&mut self.scratch.call_substitution, |walk| {
                 Ok([
                     walk.apply(roots[0].concrete().unwrap())?,
@@ -1365,7 +1371,7 @@ impl Body<'_, '_> {
                 return Ok(false);
             }
             match terms.relate(
-                &typed.types,
+                &crate_data.types,
                 selected[0],
                 selected[1],
                 Relation::Coerce,
@@ -1382,7 +1388,7 @@ impl Body<'_, '_> {
         let matched = matches!(compared, Ok(true));
         terms.resolve_checkpoint(bindings, matched);
         if !matched {
-            typed.types.rewind(types);
+            crate_data.types.rewind(types);
         }
         compared
     }

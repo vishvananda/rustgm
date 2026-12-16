@@ -445,7 +445,7 @@ impl AssociatedResults {
             let parent = match owner.kind {
                 OwnerKind::Trait(def) => def,
                 OwnerKind::TraitImpl(_) => owner.self_def,
-                _ => unreachable!(),
+                OwnerKind::Inherent => unreachable!(),
             };
             let source = checker.graph.def(def).source_site()?;
             let item = checker.item(source);
@@ -867,9 +867,9 @@ impl AssociatedResults {
     }
 
     pub(in crate::names::types) fn release_normalization_work(&mut self) {
-        self.projections = Default::default();
-        self.projection_impls = Default::default();
-        self.impl_applications = Default::default();
+        self.projections = super::projections::ClosedProjections::default();
+        self.projection_impls = HashMap::default();
+        self.impl_applications = HashMap::default();
         self.inherited_header_equations = None;
         self.where_proof_slots = None;
         self.where_outlives = None;
@@ -1333,8 +1333,8 @@ impl ResultFormation {
         Ok(())
     }
 
-    fn collect_input_lifetimes(&mut self, typed: &TypedCrate, goal: Application) {
-        let types = &typed.types;
+    fn collect_input_lifetimes(&mut self, crate_data: &TypedCrate, goal: Application) {
+        let types = &crate_data.types;
         self.input_lifetimes
             .extend(types.region_lists.get(goal.lifetimes));
         for ty in std::iter::once(goal.subject).chain(
@@ -1349,7 +1349,7 @@ impl ResultFormation {
         ) {
             if types.has_regions(ty) {
                 self.input_lifetimes
-                    .extend(&self.walk.summary(typed, ty).free);
+                    .extend(&self.walk.summary(crate_data, ty).free);
             }
         }
     }
@@ -1744,9 +1744,9 @@ impl ResultFormation {
         }
         let checkpoint = typed.types.checkpoint();
         let revision = checker.type_publication_revision();
-        let checked = environment.quantified_clause(id)?;
+        let outcome = environment.quantified_clause(id)?;
         let Predicate::ProjectionEq(left, right) =
-            checked.open(&mut environment.checker.typed.types, substitute, lifetimes)
+            outcome.open(&mut environment.checker.typed.types, substitute, lifetimes)
         else {
             unreachable!()
         };

@@ -59,7 +59,7 @@ impl OutputSources {
 
     pub(in crate::names::types) fn open_coercion(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         terms: &Terms,
         site: Site,
         from: Term,
@@ -67,7 +67,7 @@ impl OutputSources {
         kind: RegionCoercion,
     ) {
         use super::types::Variance;
-        let types = &typed.types;
+        let types = &crate_data.types;
         // An open referent or type argument can still have a known
         // reference wrapper. Preserve its region edge before inference ends.
         if !matches!(kind, RegionCoercion::SameShape)
@@ -97,7 +97,7 @@ impl OutputSources {
                     _ => Variance::Invariant,
                 };
                 self.proof
-                    .compare_types(typed, from, to, site, (variance, None));
+                    .compare_types(crate_data, from, to, site, (variance, None));
                 continue;
             }
             match (terms.shape(types, from), terms.shape(types, to)) {
@@ -110,7 +110,7 @@ impl OutputSources {
                     Some(Shape::Aggregate(owner, _, l, la)),
                     Some(Shape::Aggregate(other, _, r, ra)),
                 ) if owner == other => {
-                    let Some(nominal) = typed.contracts.nominals.get(&owner) else {
+                    let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
                         continue;
                     };
                     for ((&left, &right), &member) in types

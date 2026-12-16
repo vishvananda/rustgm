@@ -15,8 +15,8 @@ struct CapturedResult {
 
 impl CapturedResult {
     fn find(checker: &Checker<'_>, assumptions: &Assumptions, projection: TypeId) -> Option<Self> {
-        let typed = &checker.typed;
-        let types = &typed.types;
+        let crate_data = &checker.typed;
+        let types = &crate_data.types;
         if !matches!(types.get(projection), Shape::Projection(..)) || assumptions.has_equations() {
             return None;
         }
@@ -40,7 +40,7 @@ impl CapturedResult {
         {
             return None;
         }
-        let results = typed.traits.results.as_ref()?;
+        let results = crate_data.traits.results.as_ref()?;
         if !results.where_contract(member).is_empty() {
             return None;
         }
@@ -49,7 +49,7 @@ impl CapturedResult {
         for &(_, predicate) in results.written_contract(member) {
             match predicate {
                 Predicate::ForAll(id) => {
-                    let clause = typed.quantified(id);
+                    let clause = crate_data.quantified(id);
                     match clause.predicate {
                         Predicate::Trait(goal) if premise.is_none() => {
                             premise = Some((clause.regions, goal));
@@ -81,7 +81,7 @@ impl CapturedResult {
         else {
             return None;
         };
-        let identity = typed.traits.identities[&owner.definition];
+        let identity = crate_data.traits.identities[&owner.definition];
         if formal != member
             || self_ty != identity.subject
             || !types

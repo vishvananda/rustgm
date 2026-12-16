@@ -810,8 +810,8 @@ impl Annotation<'_, '_> {
                 required & generics::CLONE != 0,
             ),
         );
-        let typed = &mut self.checker.typed;
-        typed
+        let crate_data = &mut self.checker.typed;
+        crate_data
             .opaque_returns
             .as_mut()
             .ok_or(Missing("opaque return table"))?
@@ -821,7 +821,7 @@ impl Annotation<'_, '_> {
             && schema.is_none()
             && self.checker.graph.def(owner).kind == Kind::Function
         {
-            typed
+            crate_data
                 .templates
                 .entry(owner)
                 .or_insert_with(|| instances::Template::new(std::iter::empty()));

@@ -650,8 +650,8 @@ impl Session<'_> {
         file.arena.items.records.push(Item {
             name: None,
             visibility: crate::syntax::items::Visibility::Private,
-            generics: Default::default(),
-            where_clause: Default::default(),
+            generics: crate::syntax::Children::default(),
+            where_clause: crate::syntax::Children::default(),
             kind: ItemKind::MacroInvocation(root),
         });
         file.arena
@@ -714,15 +714,7 @@ impl Session<'_> {
                 start,
                 end: span.start,
             }));
-            if !file.configuration.is_active(member) {
-                let mut lexer = Lexer::from_offset(&file.source, span.end);
-                start = lexer
-                    .next_significant()
-                    .ok()
-                    .flatten()
-                    .filter(|token| file.source.spelling(token.token.span) == ",")
-                    .map_or(span.end, |token| token.token.span.end);
-            } else {
+            if file.configuration.is_active(member) {
                 start = file.span(inner).start;
                 let capture_start = file.arena.attributes[first as usize].span.start;
                 debug_assert_eq!(capture_start, span.start);
@@ -741,6 +733,14 @@ impl Session<'_> {
                     .unwrap_or_default();
                 let attributes = effective_attributes(file, effects, true);
                 parts.extend(attributes.iter().map(|attribute| attribute.part(file)));
+            } else {
+                let mut lexer = Lexer::from_offset(&file.source, span.end);
+                start = lexer
+                    .next_significant()
+                    .ok()
+                    .flatten()
+                    .filter(|token| file.source.spelling(token.token.span) == ",")
+                    .map_or(span.end, |token| token.token.span.end);
             }
         }
         parts.push(Part::Source(Span {

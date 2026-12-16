@@ -170,7 +170,7 @@ impl ConstantUse {
         let (Argument::Type(subject), rest) = args.split_first()? else {
             return None;
         };
-        let subject = subject.concrete().unwrap();
+        let subject = subject.concrete()?;
         let arguments = typed.types.arguments.intern(&rest.to_vec());
         Some(Application {
             definition,
@@ -998,7 +998,7 @@ impl Checker<'_> {
         let args = self.typed.types.arguments.get(goal.arguments).to_vec();
         let lifetimes = self.typed.types.region_lists.get(goal.lifetimes).to_vec();
         let has_projection = self.typed.types.contains_projection(ty);
-        let extra;
+
         let mut environment = TypeEnvironment::new(
             self,
             source,
@@ -1017,7 +1017,7 @@ impl Checker<'_> {
         } else {
             None
         };
-        extra = environment
+        let extra = environment
             .checker
             .selected_result_types(source, [(ty, 0)], owner, capture)?;
         if extra.is_empty() {

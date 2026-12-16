@@ -2917,7 +2917,7 @@ impl Body<'_, '_> {
                         unreachable!()
                     };
                     self.checker.check_float_literal(site, target)?;
-                    let bits = decimal.to_bits(target);
+                    let bits = decimal.to_bits(target)?;
                     let infinity = match target {
                         FloatType::F16 => 0x7c00,
                         FloatType::F32 => 0x7f80_0000,

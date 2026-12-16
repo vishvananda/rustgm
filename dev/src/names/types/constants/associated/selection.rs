@@ -267,7 +267,7 @@ impl Evaluation<'_, '_> {
             *argument = match *argument {
                 Argument::Type(ty) => Argument::Type(apply.apply(ty.resolved_type()?)?),
                 Argument::Const(ConstArgument::Parameter(def)) => lookup(def).unwrap_or(*argument),
-                _ => *argument,
+                Argument::Const(_) => *argument,
             };
         }
         Ok((regions, types.arguments.intern(&arguments)))
@@ -330,8 +330,8 @@ impl Evaluation<'_, '_> {
                     &mut terms,
                     site,
                     ConstantUse {
-                        arguments,
                         lifetimes,
+                        arguments,
                         ..dispatch.selected
                     },
                     captures,
@@ -412,9 +412,10 @@ impl Evaluation<'_, '_> {
         } else {
             declared
         };
-        let dispatch = match Self::selected_dependency(checker, site, declared, parent)? {
-            Some(dispatch) => dispatch,
-            None => {
+        let dispatch =
+            if let Some(dispatch) = Self::selected_dependency(checker, site, declared, parent)? {
+                dispatch
+            } else {
                 let values = self.associated_values.get_or_insert_with(Box::default);
                 let scopes = scope.filter(|_| replay).map(|scope| {
                     (
@@ -426,8 +427,7 @@ impl Evaluation<'_, '_> {
                     )
                 });
                 checker.select_concrete_constant(site, &mut terms, declared, replay, scopes)?
-            }
-        };
+            };
         let completed = self
             .associated_values
             .get_or_insert_with(Box::default)
@@ -634,7 +634,7 @@ fn instantiated_use(
         *item = match *item {
             Argument::Type(ty) => Argument::Type(substitute.apply(ty.resolved_type()?)?),
             Argument::Const(ConstArgument::Parameter(def)) => argument(def).unwrap_or(*item),
-            _ => *item,
+            Argument::Const(_) => *item,
         };
     }
     let regions = if lifetimes.is_empty() || declared.lifetimes == store::List::EMPTY {

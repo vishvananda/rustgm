@@ -1013,21 +1013,21 @@ impl Checker<'_> {
         application: Application,
         substitute: &mut regions::substitute::Substituter,
     ) {
-        let typed = &mut self.typed;
-        let results = typed.traits.results.as_ref().unwrap();
+        let crate_data = &mut self.typed;
+        let results = crate_data.traits.results.as_ref().unwrap();
         // The checked implementation template supplies the reference shape
         // for inspection. The caller's projection keeps its symbolic Self.
         let &[index] = results.projection_impls(application.definition) else {
             return;
         };
-        let implementation = typed.traits.implementations[index as usize];
+        let implementation = crate_data.traits.implementations[index as usize];
         let Some(result) = results
             .find_definition(implementation.owner, member)
-            .and_then(|result| typed.definitions[result.index()])
+            .and_then(|result| crate_data.definitions[result.index()])
         else {
             return;
         };
-        let types = &mut typed.types;
+        let types = &mut crate_data.types;
         let Shape::Reference(_, Region::Bound { depth: 0, index }, _) = types.get(result) else {
             return;
         };
@@ -2100,8 +2100,8 @@ impl Checker<'_> {
         signature: TypeId,
         substitute: &mut regions::substitute::Substituter,
     ) {
-        let typed = &mut self.typed;
-        let Some(retained) = typed.traits.results.as_mut().and_then(|results| {
+        let crate_data = &mut self.typed;
+        let Some(retained) = crate_data.traits.results.as_mut().and_then(|results| {
             results
                 .projections
                 .folded_signatures
@@ -2117,7 +2117,7 @@ impl Checker<'_> {
         }
         // Keep the normalized inputs in the declaration's binder order
         // before applying the call's independent lifetime substitutions.
-        let types = &mut typed.types;
+        let types = &mut crate_data.types;
         let Shape::Function {
             parameters, result, ..
         } = types.get(signature)

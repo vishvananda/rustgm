@@ -70,7 +70,7 @@ impl Session<'_> {
                     Spelling::Physical(&file.source),
                     &mut classified,
                     kind,
-                    &mut Default::default(),
+                    &mut crate::syntax::Arena::default(),
                     &mut self.parser,
                     tree.span.start,
                     end,

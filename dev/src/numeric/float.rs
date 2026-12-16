@@ -688,7 +688,7 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
     let b = if op == Sub { b ^ sign_bit } else { b };
     let left = format.decode(a);
     let right = format.decode(b);
-    let xor_sign = if left.sign != right.sign { sign_bit } else { 0 };
+    let xor_sign = if left.sign == right.sign { 0 } else { sign_bit };
     match (op, left.class, right.class) {
         (_, Class::Nan, _) | (_, _, Class::Nan) => format.nan(),
         (Add | Sub, Class::Infinite, Class::Infinite) if xor_sign != 0 => format.nan(),
@@ -700,9 +700,8 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
         | (Div, Class::Finite { significant: 0, .. }, Class::Finite { significant: 0, .. })
         | (Rem, Class::Infinite, _)
         | (Rem, _, Class::Finite { significant: 0, .. }) => format.nan(),
-        (Mul, Class::Infinite, _)
+        (Mul | Div, Class::Infinite, _)
         | (Mul, _, Class::Infinite)
-        | (Div, Class::Infinite, _)
         | (Div, _, Class::Finite { significant: 0, .. }) => xor_sign | format.infinity(),
         (Div, _, Class::Infinite) => xor_sign,
         (Rem, _, Class::Infinite) => a,

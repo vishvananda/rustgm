@@ -151,11 +151,11 @@ impl Body<'_, '_> {
             if mutable && self.checker.for_lowir {
                 self.expose_capture_storage(operand_site, operand.term, site);
             }
-            let from = if !mutable {
+            let from = if mutable {
+                None
+            } else {
                 self.shared_capture_region(operand_site)
                     .filter(|_| expected.is_none_or(|hint| self.shape(hint).1.is_none()))
-            } else {
-                None
             };
             let region =
                 from.unwrap_or_else(|| self.region_var(site, RegionOrigin::ExpressionBorrow));

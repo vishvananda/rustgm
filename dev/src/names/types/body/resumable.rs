@@ -363,12 +363,11 @@ impl Body<'_, '_> {
                     .error(site, "yield requires a generator or coroutine body"));
             }
         };
-        let diverges = match operand {
-            Some(operand) => self.expect(operand, item, operand, reachable)?.diverges,
-            None => {
-                self.unify(UNIT.into(), item, site)?;
-                false
-            }
+        let diverges = if let Some(operand) = operand {
+            self.expect(operand, item, operand, reachable)?.diverges
+        } else {
+            self.unify(UNIT.into(), item, site)?;
+            false
         };
         Ok(Value {
             term: input,

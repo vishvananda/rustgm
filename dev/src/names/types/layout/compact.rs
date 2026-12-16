@@ -53,7 +53,7 @@ pub(super) enum Offsets {
 }
 
 impl Offsets {
-    fn get<'a>(self, layouts: &'a mut Layouts, count: usize) -> &'a mut [u64] {
+    fn get(self, layouts: &mut Layouts, count: usize) -> &mut [u64] {
         let (table, start) = match self {
             Self::Declared(start) => (&mut layouts.field_offsets, start),
             Self::Applied(start) => (&mut layouts.applied_field_offsets, start),

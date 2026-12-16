@@ -3,6 +3,7 @@ use super::{
     Shape, Site, TypeId, UNIT, UnaryOp, instances, store,
 };
 use crate::names::external::{Operator, OperatorHeader};
+use crate::source::Missing;
 
 impl Checker<'_> {
     pub(in crate::names::types) fn source_operator_method(
@@ -51,7 +52,7 @@ impl Checker<'_> {
         let identity = self.typed.traits.identities.get(&def)?;
         let input = |argument| match argument {
             Argument::Type(ty) => ty.concrete(),
-            _ => None,
+            Argument::Const(_) => None,
         };
         let rhs = match (operator, types.arguments.get(identity.arguments)) {
             (Operator::Binary(_), &[argument]) => Some(input(argument)?),
@@ -106,14 +107,21 @@ impl Checker<'_> {
         .then_some(method)
     }
 
-    pub(in crate::names::types::declarations) fn reserve_operators(&mut self) {
+    pub(in crate::names::types::declarations) fn reserve_operators(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         let index = self.graph.index_operator(false).copied();
         for &header in &self.graph.operators {
-            self.reserve_operator(header, index);
+            self.reserve_operator(header, index)?;
         }
+        Ok(())
     }
 
-    fn reserve_operator(&mut self, header: OperatorHeader, index: Option<OperatorHeader>) {
+    fn reserve_operator(
+        &mut self,
+        header: OperatorHeader,
+        index: Option<OperatorHeader>,
+    ) -> std::result::Result<(), Missing> {
         let OperatorHeader {
             definition,
             subject,
@@ -134,15 +142,17 @@ impl Checker<'_> {
             .types
             .parameter_origins
             .insert(self_def, (self_def, 0));
-        let operand = rhs.map(|rhs| {
-            self.reserve_library_parameters(definition, &[rhs], source);
+        let operand = if let Some(rhs) = rhs {
+            self.reserve_library_parameters(definition, &[rhs], source)?;
             if !indexing {
                 let slot = self.generics.range(definition).start;
                 self.generics.parameters[slot].default = Some(source);
                 self.generics.defaults.insert(rhs, subject.into());
             }
-            self.typed.definitions[rhs.index()].unwrap()
-        });
+            Some(self.typed.definition_type(rhs)?)
+        } else {
+            None
+        };
         let types = &mut self.typed.types;
         let mut arguments = List::EMPTY;
         if let Some(operand) = operand {
@@ -189,7 +199,7 @@ impl Checker<'_> {
             self.typed.definitions[output.index()] = Some(projection);
             projection
         } else if header.operator == Operator::Index(true) {
-            let index = index.unwrap();
+            let index = index.ok_or(Missing("Index supertrait"))?;
             let parent = Application {
                 definition: index.definition,
                 ..application
@@ -197,18 +207,26 @@ impl Checker<'_> {
             traits
                 .supertraits
                 .insert(definition, vec![(source, parent)]);
-            types.formal_projection(index.output.unwrap(), parent, (List::EMPTY, List::EMPTY))
+            types.formal_projection(
+                index.output.ok_or(Missing("Index output"))?,
+                parent,
+                (List::EMPTY, List::EMPTY),
+            )
         } else {
             UNIT
         };
         let result = if indexing {
-            types.intern(Shape::Reference(borrow.unwrap(), binder, result))
+            types.intern(Shape::Reference(
+                borrow.ok_or(Missing("receiver borrow for indexing"))?,
+                binder,
+                result,
+            ))
         } else {
             result
         };
         let parameters = types
             .lists
-            .intern(&inputs[..1 + usize::from(operand.is_some())]);
+            .intern(&inputs[..=usize::from(operand.is_some())]);
         let signature = types.intern(Shape::Function {
             binders: u32::from(borrow.is_some()),
             parameters,
@@ -232,6 +250,7 @@ impl Checker<'_> {
             .entry(definition)
             .or_default()
             .push((method, u32::from(borrow.is_some())));
+        Ok(())
     }
 }
 
@@ -302,7 +321,7 @@ impl Checker<'_> {
                 matches!(left, Primitive::Integer(_) | Primitive::Bool).then_some(result)
             }
             (Operator::Binary(op), [Argument::Type(right)]) => {
-                let (right, _) = scalar(right.concrete().unwrap(), true)?;
+                let (right, _) = scalar(right.concrete()?, true)?;
                 let op = if assignment {
                     op.compound_operator()
                 } else {

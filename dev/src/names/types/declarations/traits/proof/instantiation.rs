@@ -77,7 +77,7 @@ pub(in crate::names::types::declarations::traits) fn instantiate_with_projection
             Argument::Const(ConstArgument::Parameter(def)) => owner
                 .and_then(|owner| checker.generics.argument(owner, arguments, def))
                 .unwrap_or(*actual),
-            _ => *actual,
+            Argument::Const(_) => *actual,
         };
     }
     Ok(Goal {

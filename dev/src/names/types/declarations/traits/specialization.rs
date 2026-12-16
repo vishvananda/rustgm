@@ -869,8 +869,8 @@ fn projection_outputs(checker: &Checker<'_>, parent: Implementation) -> Paramete
     let mut seen = Parameters::default();
     let mut all = Walk::default();
     let mut constraining = Walk::constraining();
-    let typed = &checker.typed;
-    let types = &typed.types;
+    let crate_data = &checker.typed;
+    let types = &crate_data.types;
     for &(_, predicate) in checker.owner_predicates(parent.owner) {
         let Predicate::ProjectionEq(left, right) = predicate else {
             continue;
@@ -880,17 +880,18 @@ fn projection_outputs(checker: &Checker<'_>, parent: Implementation) -> Paramete
         }
         // An output already mentioned as an input cannot determine itself.
         seen.generic.extend(types.generic_inputs(left));
-        seen.regions.extend(indices(&all.summary(typed, left).free));
+        seen.regions
+            .extend(indices(&all.summary(crate_data, left).free));
         determined
             .generic
             .extend(types.constraining_inputs(right).difference(&seen.generic));
         determined.regions.extend(
-            indices(&constraining.summary(typed, right).free)
+            indices(&constraining.summary(crate_data, right).free)
                 .filter(|index| !seen.regions.contains(index)),
         );
         seen.generic.extend(types.generic_inputs(right));
         seen.regions
-            .extend(indices(&all.summary(typed, right).free));
+            .extend(indices(&all.summary(crate_data, right).free));
     }
     determined
 }

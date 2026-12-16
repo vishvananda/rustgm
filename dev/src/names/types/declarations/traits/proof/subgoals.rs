@@ -755,7 +755,7 @@ impl ClosedTypeWalk {
                         .iter()
                         .filter_map(|argument| match argument {
                             Argument::Type(ty) => ty.concrete().map(|ty| (ty, depth)),
-                            _ => None,
+                            Argument::Const(_) => None,
                         }),
                 );
                 if let Shape::Item(_, signature, ..) = types.get(ty) {

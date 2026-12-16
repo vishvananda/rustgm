@@ -124,7 +124,8 @@ impl Recipes {
             .first_uses
             .iter()
             .enumerate()
-            .filter_map(|(index, &at)| (at != u64::MAX).then(|| RecipeId::new(index)))
+            .filter(|&(_, &at)| at != u64::MAX)
+            .map(|(index, _)| RecipeId::new(index))
             .collect();
         roots.sort_unstable_by_key(|id| order.first_uses[id.index()]);
         let mut numbers = vec![u32::MAX; self.recipes.len()];

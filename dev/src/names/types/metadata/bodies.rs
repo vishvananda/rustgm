@@ -1172,7 +1172,7 @@ impl TypedCrate {
 
 pub(super) fn write_links(
     graph: &Graph,
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     (def, mut call_value): (DefId, impl FnMut(Site) -> WireResult<u32>),
     generated: &super::resumable::GeneratedBlockExports,
     types: &mut TypeEncoder,
@@ -1191,25 +1191,25 @@ pub(super) fn write_links(
     if let Some(children) = generated.children.get(&author) {
         for child in children {
             links.byte(6);
-            links.word(types.index(&typed.types, generated.blocks[child].frame));
+            links.word(types.index(&crate_data.types, generated.blocks[child].frame));
             count += 1;
         }
     }
     // Only bound calls refer to a particular CFG value. Direct callees
     // remain in the enclosing function's shared inventory.
-    let source_links = typed.function_body(author).map_or_else(
+    let source_links = crate_data.function_body(author).map_or_else(
         || {
             generated
                 .bound_links
                 .get(&def)
                 .map_or(&[][..], Vec::as_slice)
         },
-        |function| typed.export_body_links(function.facts),
+        |function| crate_data.export_body_links(function.facts),
     );
     for &(site, link) in source_links {
         match link {
             NodeLink::Data(_)
-                if typed
+                if crate_data
                     .traits
                     .constants
                     .as_ref()
@@ -1218,11 +1218,7 @@ pub(super) fn write_links(
                 continue;
             }
             NodeLink::Direct(target) | NodeLink::Data(target) => {
-                links.byte(if matches!(link, NodeLink::Direct(_)) {
-                    0
-                } else {
-                    1
-                });
+                links.byte(u8::from(!matches!(link, NodeLink::Direct(_))));
                 exports.reference(graph, target).write(links);
             }
             NodeLink::Callable(ty) | NodeLink::ClosurePointer(ty) => {
@@ -1231,10 +1227,10 @@ pub(super) fn write_links(
                 } else {
                     4
                 });
-                links.word(types.index(&typed.types, ty));
+                links.word(types.index(&crate_data.types, ty));
             }
             NodeLink::BoundCallable(ty) => {
-                if let Some(&frame) = typed
+                if let Some(&frame) = crate_data
                     .generated_bound_calls
                     .as_ref()
                     .and_then(|calls| calls.get(&site))
@@ -1243,38 +1239,40 @@ pub(super) fn write_links(
                 {
                     continue;
                 }
-                let &(_, borrow) = typed
+                let &(_, borrow) = crate_data
                     .bound_call_receivers
                     .as_ref()
                     .and_then(|calls| calls.get(&site))
                     .ok_or("metadata bound call has no receiver facts")?;
                 links.byte(3);
-                links.word(types.index(&typed.types, ty));
+                links.word(types.index(&crate_data.types, ty));
                 links.word(call_value(site)?);
                 links.byte(borrow.is_some().into());
             }
             NodeLink::Closure(id) => {
-                let closure = typed
+                let closure = crate_data
                     .closure_body(id.symbol())
                     .ok_or("metadata closure has no checked body")?;
-                let ty = typed.facts[closure.source.file.index()][closure.source.node.index()]
+                let ty = crate_data.facts[closure.source.file.index()][closure.source.node.index()]
                     .ok_or("metadata closure has no checked type")?;
-                if !matches!(typed.types.get(ty), Shape::Closure(found, ..) if found == id) {
+                if !matches!(crate_data.types.get(ty), Shape::Closure(found, ..) if found == id) {
                     return Err("metadata closure type disagrees with its identity");
                 }
                 links.byte(2);
-                links.word(types.index(&typed.types, ty));
+                links.word(types.index(&crate_data.types, ty));
             }
             NodeLink::ObjectConversion(inputs) => {
-                let &[from, to] = typed.types.lists.get(inputs) else {
+                let &[from, to] = crate_data.types.lists.get(inputs) else {
                     unreachable!()
                 };
                 links.byte(5);
-                links.word(types.index(&typed.types, from));
-                links.word(types.index(&typed.types, to));
+                links.word(types.index(&crate_data.types, from));
+                links.word(types.index(&crate_data.types, to));
             }
             NodeLink::Binding(_) | NodeLink::Control(_) | NodeLink::InlineConstant(_) => continue,
-            _ => return Err("callable dependencies are outside the metadata profile"),
+            NodeLink::ImportedConstant(_) => {
+                return Err("callable dependencies are outside the metadata profile");
+            }
         }
         count += 1;
     }

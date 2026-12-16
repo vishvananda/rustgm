@@ -109,10 +109,12 @@ impl Checker<'_> {
                 self.generics.defaults.get(&param.def).copied(),
             ));
         }
-        inventory
-            .parameters
-            .extend(inventory.owners.iter().filter_map(|owner| {
-                matches!(owner.kind, OwnerKind::Trait(_)).then(|| {
+        inventory.parameters.extend(
+            inventory
+                .owners
+                .iter()
+                .filter(|&owner| matches!(owner.kind, OwnerKind::Trait(_)))
+                .map(|owner| {
                     let def = owner.self_def;
                     (
                         def,
@@ -120,8 +122,8 @@ impl Checker<'_> {
                         self.typed.definitions[def.index()].unwrap().into(),
                         None,
                     )
-                })
-            }));
+                }),
+        );
         if let Some(headers) = &self.graph.call_traits {
             for (&owner, &(subject, arguments)) in
                 headers.definitions.iter().zip(&headers.parameters)

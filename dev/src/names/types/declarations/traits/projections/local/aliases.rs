@@ -453,16 +453,16 @@ impl LocalProjections {
         aliases: &mut regions::BodyAliases<'_>,
         equalities: &mut Vec<(Region, Region)>,
     ) -> Result<bool> {
-        let typed = &checker.typed;
-        let Some(template) = typed
+        let crate_data = &checker.typed;
+        let Some(template) = crate_data
             .traits
             .results()?
             .find_definition(implementation.owner, member)
-            .and_then(|def| typed.definitions[def.index()])
+            .and_then(|def| crate_data.definitions[def.index()])
         else {
             return Ok(false);
         };
-        let types = &typed.types;
+        let types = &crate_data.types;
         let Shape::Reference(true, Region::Bound { depth: 0, index }, referent) =
             types.get(template)
         else {

@@ -284,7 +284,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
                             Argument::Const(ConstArgument::Parameter(def)) => {
                                 (self.argument)(def).unwrap_or(argument)
                             }
-                            _ => argument,
+                            Argument::Const(_) => argument,
                         });
                     }
                     goal.arguments = self.walk.types.arguments.intern(&arguments);

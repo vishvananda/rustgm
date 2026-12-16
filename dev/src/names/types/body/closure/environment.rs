@@ -906,9 +906,7 @@ impl Body<'_, '_> {
         (reference, dereferences): (Term, u32),
         mutable: bool,
     ) -> Option<u32> {
-        if self.scratch.capture_uses.is_none() {
-            return None;
-        }
+        self.scratch.capture_uses.as_ref()?;
         let (view, _) = self.capture_dereferences(
             source,
             source,
@@ -2312,12 +2310,11 @@ impl Body<'_, '_> {
         (scope, captures): (&Scope, &CapturedRegions),
         formation: &mut FormationTypes,
     ) -> Result<Term> {
-        match self.capture_term(source, term)?.concrete() {
-            Some(ty) => self.map_formation_regions(source, ty, scope, captures),
-            None => {
-                formation.unmapped.push(term);
-                Ok(term)
-            }
+        if let Some(ty) = self.capture_term(source, term)?.concrete() {
+            self.map_formation_regions(source, ty, scope, captures)
+        } else {
+            formation.unmapped.push(term);
+            Ok(term)
         }
     }
 

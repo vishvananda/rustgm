@@ -234,7 +234,7 @@ impl MetadataWriter<'_> {
                     row,
                 )
             })
-            .and_then(|_| {
+            .and_then(|()| {
                 super::check_contract_bytes(
                     graph,
                     &self.bodies,

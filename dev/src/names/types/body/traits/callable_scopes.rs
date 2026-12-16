@@ -377,8 +377,8 @@ impl Body<'_, '_> {
         owner: DefId,
         parameters: store::List,
     ) -> bool {
-        let typed = &self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &self.checker.typed;
+        let types = &crate_data.types;
         let callable = |ty| {
             matches!(types.get(ty), Shape::Function { .. })
                 && types.contains_projection(ty)
@@ -402,8 +402,10 @@ impl Body<'_, '_> {
                     _ => None,
                 },
             ));
-        if let Some(&(definition, _)) = typed.traits.method_traits.get(&owner) {
-            scopes.written.insert(typed.traits.identities[&definition]);
+        if let Some(&(definition, _)) = crate_data.traits.method_traits.get(&owner) {
+            scopes
+                .written
+                .insert(crate_data.traits.identities[&definition]);
         }
         if scopes.written.is_empty() {
             return false;

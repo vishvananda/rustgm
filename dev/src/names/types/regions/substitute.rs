@@ -662,7 +662,7 @@ impl Substituter {
                 Argument::Type(ty) => self
                     .shared_rewrite(types, ty.concrete().unwrap(), depth, map)
                     .into(),
-                argument => argument,
+                argument @ Argument::Const(_) => argument,
             };
             self.arguments.push(argument);
         }

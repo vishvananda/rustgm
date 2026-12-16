@@ -585,7 +585,17 @@ pub(crate) fn configure_appended(
     let mut literal_index = 0;
     let mut pending = Vec::new();
     let mut disabled = false;
-    push_roots(&mut pending, attachments, 0..attachments.len() as u32);
+    let effect_index = |count| {
+        u32::try_from(count).map_err(|_| Diagnostic {
+            offset: source.len(),
+            message: "attribute table exceeds index limit",
+        })
+    };
+    push_roots(
+        &mut pending,
+        attachments,
+        0..effect_index(attachments.len())?,
+    );
     while let Some(index) = pending.pop() {
         let attachment = &attachments[index as usize];
         while let Some(&node) = deferred
@@ -598,7 +608,7 @@ pub(crate) fn configure_appended(
         let Syntax::Attributed(first, end, _) = arena.node(attachment.owner).kind else {
             unreachable!("attachment references its owner");
         };
-        let start = configuration.effects.len() as u32;
+        let start = effect_index(configuration.effects.len())?;
         let mut enabled = true;
         for id in first..end {
             let capture = &arena.attributes[id as usize];
@@ -612,7 +622,7 @@ pub(crate) fn configure_appended(
                 {
                     validate_attribute_literal_group(source, &arena.forest, bracket)?;
                 }
-                let base = configuration.effects.len() as u32;
+                let base = effect_index(configuration.effects.len())?;
                 enabled = attributes.read_bracket(
                     arena.forest.group_contents(bracket),
                     capture.span,
@@ -662,30 +672,35 @@ pub(crate) fn configure_appended(
                         configuration.push_name_attribute(attachment.owner, attribute);
                     }
                 }
-                if options.procedural_items {
-                    configuration.selected_attributes.extend(
-                        attributes
-                            .records
-                            .iter()
-                            .enumerate()
-                            .filter_map(|(index, attribute)| {
-                                (attribute.parent.is_some()
-                                    && matches!(attribute.effect, Effect::Keep | Effect::Cfg(true)))
-                                .then(|| (base + index as u32, attribute.tokens.clone()))
-                            }),
-                    );
+                for attribute in attributes.records.drain(..) {
+                    if options.procedural_items
+                        && attribute.parent.is_some()
+                        && matches!(attribute.effect, Effect::Keep | Effect::Cfg(true))
+                    {
+                        let index = effect_index(configuration.effects.len())?;
+                        configuration
+                            .selected_attributes
+                            .push((index, attribute.tokens));
+                    }
+                    let parent = if let Some(parent) = attribute.parent {
+                        let id = base
+                            .checked_add(parent)
+                            .and_then(|index| index.checked_add(1))
+                            .and_then(NonZeroU32::new)
+                            .ok_or(Diagnostic {
+                                offset: attribute.span.start,
+                                message: "attribute parent exceeds index limit",
+                            })?;
+                        Some(id)
+                    } else {
+                        None
+                    };
+                    configuration.effects.push(AttributeEffect {
+                        capture: id,
+                        parent,
+                        effect: attribute.effect,
+                    });
                 }
-                configuration
-                    .effects
-                    .extend(attributes.records.drain(..).map(|attribute| {
-                        AttributeEffect {
-                            capture: id,
-                            parent: attribute
-                                .parent
-                                .map(|parent| NonZeroU32::new(base + parent + 1).unwrap()),
-                            effect: attribute.effect,
-                        }
-                    }));
             } else {
                 if retain_name_attributes && options.body_attributes() {
                     configuration
@@ -705,7 +720,7 @@ pub(crate) fn configure_appended(
         configuration.owners.push(ConfiguredOwner {
             node: attachment.owner,
             enabled,
-            effects: start..configuration.effects.len() as u32,
+            effects: start..effect_index(configuration.effects.len())?,
         });
         if enabled {
             push_roots(
@@ -1058,7 +1073,7 @@ fn name_attribute(
                 record.span.start,
                 Some(*group),
             )),
-            _ => None,
+            Input::Value(_) => None,
         },
         "no_implicit_prelude" if matches!(input, Input::Word) => {
             Some(NameAttribute::NoImplicitPrelude)
@@ -1075,7 +1090,7 @@ fn name_attribute(
                     .group_contents(*group)
                     .any(|(_, tree)| source.spelling(tree.span) == "local_inner_macros"),
             )),
-            _ => None,
+            Input::Value(_) => None,
         },
         "macro_use" => match input {
             Input::Word => Some(NameAttribute::MacroUse(None)),
@@ -1206,19 +1221,20 @@ fn decode(source: &Source, arena: &mut Arena, id: NodeId) -> Result<(), Diagnost
     let Syntax::DeferredLiteral(kind, suffix_start) = node.kind else {
         unreachable!("deferred literal index");
     };
+    let span = node.span;
     let literal = arena
         .literals
         .decode(
             source,
             Lexed {
-                token: Token {
-                    span: node.span,
-                    kind,
-                },
+                token: Token { span, kind },
                 suffix_start,
             },
         )?
-        .expect("literal token");
+        .ok_or(Diagnostic {
+            offset: span.start,
+            message: "expected literal token",
+        })?;
     arena.materialize_literal(id, literal);
     Ok(())
 }

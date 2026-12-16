@@ -1,4 +1,5 @@
 use crate::names::external::VariantHeader;
+use crate::source::{Missing, output_index};
 
 use super::{
     AggregateDeclarations, Checker, DefId, Form, IntType, List, Nominal, NonZeroU32, Repr, Shape,
@@ -13,10 +14,10 @@ impl AggregateDeclarations {
         integer: IntType,
         variants: [VariantHeader; N],
         tags: [i128; N],
-    ) -> TypeId {
+    ) -> std::result::Result<TypeId, Missing> {
         let typed = &mut checker.typed;
         let aggregates = &mut typed.aggregates;
-        let owner = aggregates.nominals.len() as u32;
+        let owner = output_index(aggregates.nominals.len())?;
         let ty = typed.types.intern(Shape::Aggregate(
             definition,
             owner,
@@ -24,10 +25,15 @@ impl AggregateDeclarations {
             List::EMPTY,
         ));
         typed.definitions[definition.index()] = Some(ty);
-        let first = aggregates.variants.len() as u32;
-        let field = aggregates.fields.len() as u32;
-        let discriminants = NonZeroU32::new(aggregates.discriminants.len() as u32 + 1);
-        for (ordinal, (defs, tag)) in variants.into_iter().zip(tags).enumerate() {
+        let first = output_index(aggregates.variants.len())?;
+        let field = output_index(aggregates.fields.len())?;
+        let discriminants = Some(
+            NonZeroU32::MIN
+                .checked_add(output_index(aggregates.discriminants.len())?)
+                .ok_or(Missing("representable aggregate handle"))?,
+        );
+        for (defs, tag) in variants.into_iter().zip(tags) {
+            let variant = output_index(aggregates.variants.len())?;
             aggregates.variants.push(Variant {
                 source,
                 owner,
@@ -38,15 +44,13 @@ impl AggregateDeclarations {
             aggregates.discriminants.push(tag.to_le_bytes());
             for def in [defs.value, defs.type_] {
                 typed.definitions[def.index()] = Some(ty);
-                aggregates
-                    .constructors
-                    .insert(def, (ty, first + ordinal as u32));
+                aggregates.constructors.insert(def, (ty, variant));
             }
         }
         aggregates.nominals.push(Nominal {
             source,
             ty,
-            variants: first..first + N as u32,
+            variants: first..output_index(aggregates.variants.len())?,
             repr: Repr {
                 integer: Some(integer),
                 ..Repr::default()
@@ -68,6 +72,6 @@ impl AggregateDeclarations {
             .contracts
             .nominals
             .insert(definition, regions::nominals::Nominal::new(0, Vec::new()));
-        ty
+        Ok(ty)
     }
 }

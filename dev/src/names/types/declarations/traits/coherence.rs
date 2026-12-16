@@ -69,7 +69,7 @@ impl Checker<'_> {
                 Argument::Const(ConstArgument::Parameter(def)) => {
                     known.insert(def);
                 }
-                _ => {}
+                Argument::Const(_) => {}
             }
         }
         let mut missing: HashSet<_> = self.generics.parameters[range]
@@ -210,7 +210,7 @@ impl Checker<'_> {
 }
 
 fn impl_lifetime_inputs(
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     walk: &mut regions::types::Walk,
     target: TypeId,
     application: Option<Application>,
@@ -221,7 +221,7 @@ fn impl_lifetime_inputs(
             regions.insert(index);
         }
     };
-    let types = &typed.types;
+    let types = &crate_data.types;
     for ty in std::iter::once(target).chain(application.into_iter().flat_map(|goal| {
         types
             .arguments
@@ -232,7 +232,7 @@ fn impl_lifetime_inputs(
                 Argument::Const(_) => None,
             })
     })) {
-        for &region in &walk.summary(typed, ty).free {
+        for &region in &walk.summary(crate_data, ty).free {
             add(region);
         }
     }

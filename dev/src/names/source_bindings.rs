@@ -1246,7 +1246,7 @@ impl Graph {
         let file = self.modules.file(site.file);
         let written = match self.syntax(site) {
             Syntax::Item(item, _) => file.arena.items.records[item.0 as usize].generics,
-            _ => Default::default(),
+            _ => crate::syntax::Children::default(),
         };
         file.arena.children(written).filter_map(|node| {
             if !file.configuration.is_active(node) {

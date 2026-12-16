@@ -138,7 +138,9 @@ impl Encode<'_> {
                     }
                 }
             }
-            _ => return Err("nominal projection is outside the metadata body profile"),
+            ProjectionKind::Field { .. } => {
+                return Err("nominal projection is outside the metadata body profile");
+            }
         }
         Ok(())
     }

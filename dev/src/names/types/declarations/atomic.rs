@@ -8,6 +8,7 @@ use crate::names::{
     Access,
     external::{AtomicOp, MemoryOp},
 };
+use crate::source::{Missing, output_index};
 
 impl Checker<'_> {
     pub(super) fn check_atomic_intrinsic_signature(
@@ -84,55 +85,66 @@ impl Checker<'_> {
         }
     }
 
-    pub(in crate::names::types) fn reserve_library_result(&mut self) {
+    pub(in crate::names::types) fn reserve_library_result(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         if self.for_regions
             && let Some(&(result, source)) = self.graph.external_result.as_deref()
             && self.typed.definitions[result.definition.index()].is_none()
         {
-            self.reserve_library_parameters(result.definition, &result.parameters, source);
-            AggregateDeclarations::declare_result(self, result, source);
+            self.reserve_library_parameters(result.definition, &result.parameters, source)?;
+            AggregateDeclarations::declare_result(self, result, source)?;
         }
+        Ok(())
     }
 
-    pub(in crate::names::types) fn reserve_memory_declarations(&mut self) {
+    pub(in crate::names::types) fn reserve_memory_declarations(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         if (self.for_lowir || self.type_table)
             && let Some(ordering) = &self.graph.atomic_ordering
         {
             if self.typed.definitions[ordering.definition.index()].is_none() {
                 if self.graph.atomic.is_some() {
-                    self.reserve_library_result();
+                    self.reserve_library_result()?;
                 }
-                self.reserve_atomics();
+                self.reserve_atomics()?;
             }
         } else if self.for_regions {
-            self.reserve_memory_operations(|_| true);
+            self.reserve_memory_operations(|_| true)?;
         }
+        Ok(())
     }
 
-    fn reserve_atomics(&mut self) {
+    fn reserve_atomics(&mut self) -> std::result::Result<(), Missing> {
         let Some(ordering) = self.graph.atomic_ordering.as_deref() else {
-            return;
+            return Ok(());
         };
         let atomic = self.graph.atomic.as_deref();
         let u32_ = Primitive::Integer(IntType::U32).ty();
-        let storage = atomic.map(|atomic| {
-            self.typed.aggregates.atomic_nominal =
-                NonZeroU32::new(self.typed.aggregates.nominals.len() as u32 + 1);
+        let storage = if let Some(atomic) = atomic {
+            self.typed.aggregates.atomic_nominal = Some(
+                NonZeroU32::MIN
+                    .checked_add(output_index(self.typed.aggregates.nominals.len())?)
+                    .ok_or(Missing("representable aggregate handle"))?,
+            );
             AggregateDeclarations::declare_library_record(
                 self,
                 atomic.storage,
                 atomic.source,
-                (Default::default(), false, false),
+                (super::super::aggregates::Repr::default(), false, false),
                 List::EMPTY,
                 [("value", u32_, Access::LIBRARY_PRIVATE)],
-            );
-            let storage = self.typed.definitions[atomic.storage.index()].unwrap();
+            )?;
+            let storage = self.typed.definition_type(atomic.storage)?;
             self.atomic_callable(atomic.new, 0, &[u32_], storage);
             self.typed
                 .templates
                 .insert(atomic.new, instances::Template::new(std::iter::empty()));
-            storage
-        });
+            Some(storage)
+        } else {
+            None
+        };
         let order = AggregateDeclarations::declare_fieldless_library_enum(
             self,
             ordering.definition,
@@ -140,12 +152,12 @@ impl Checker<'_> {
             IntType::U8,
             ordering.variants,
             [0, 1, 2, 3, 4],
-        );
+        )?;
         let Some((atomic, storage)) = atomic.zip(storage) else {
-            self.reserve_memory_operations(|_| true);
-            return;
+            self.reserve_memory_operations(|_| true)?;
+            return Ok(());
         };
-        self.reserve_memory_operations(MemoryOp::volatile);
+        self.reserve_memory_operations(MemoryOp::volatile)?;
         let region = Region::Bound { depth: 0, index: 0 };
         let receiver = self
             .typed
@@ -153,16 +165,18 @@ impl Checker<'_> {
             .intern(Shape::Reference(false, region, storage));
         for (def, operation) in atomic.methods {
             if operation == AtomicOp::FetchMin {
-                self.reserve_memory_operations(|op| matches!(op, MemoryOp::Read | MemoryOp::Write));
+                self.reserve_memory_operations(|op| {
+                    matches!(op, MemoryOp::Read | MemoryOp::Write)
+                })?;
             }
             let (parameters, result): (&[_], _) = match operation {
                 AtomicOp::Load => (&[receiver, order], u32_),
                 AtomicOp::Store => (&[receiver, u32_, order], UNIT),
                 _ if operation.exchange() => {
-                    let template = self.typed.definitions[atomic.result.index()].unwrap();
+                    let template = self.typed.definition_type(atomic.result)?;
                     let Shape::Aggregate(def, nominal, regions, _) = self.typed.types.get(template)
                     else {
-                        unreachable!()
+                        return Err(Missing("expected library atomics type"));
                     };
                     let args = self
                         .typed
@@ -188,7 +202,8 @@ impl Checker<'_> {
         }
         self.reserve_memory_operations(|op| {
             !op.volatile() && !matches!(op, MemoryOp::Read | MemoryOp::Write)
-        });
+        })?;
+        Ok(())
     }
 
     fn atomic_callable(&mut self, def: DefId, binders: u32, parameters: &[TypeId], result: TypeId) {

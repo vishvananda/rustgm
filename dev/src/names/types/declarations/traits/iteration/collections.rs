@@ -2,11 +2,12 @@ use super::{
     Abi, Argument, Checker, DefId, Graph, List, Region, Shape, Site, TypeId, Types, instances,
 };
 use crate::names::external::SliceCursorHeader;
+use crate::source::{Missing, output_index};
 
 impl Checker<'_> {
-    pub(super) fn reserve_slice_iteration(&mut self) {
+    pub(super) fn reserve_slice_iteration(&mut self) -> std::result::Result<(), Missing> {
         let Some(&(headers, source)) = self.graph.slice_cursors.as_deref() else {
-            return;
+            return Ok(());
         };
         for (mutable, header) in [false, true].into_iter().zip(headers) {
             for (index, method) in [header.slice, header.array, header.next]
@@ -31,23 +32,24 @@ impl Checker<'_> {
                     receiver,
                     output,
                     u32::from(index == 2),
-                );
+                )?;
             }
             let method = header.inherent;
-            self.reserve_library_parameters(method, &[header.inherent_element], source);
-            let element = self.typed.definitions[header.inherent_element.index()].unwrap();
-            let template = self.typed.definitions[header.nominal.definition.index()].unwrap();
+            self.reserve_library_parameters(method, &[header.inherent_element], source)?;
+            let element = self.typed.definition_type(header.inherent_element)?;
+            let template = self.typed.definition_type(header.nominal.definition)?;
             let types = &mut self.typed.types;
             let region = Region::Bound { depth: 0, index: 0 };
             let slice = types.intern(Shape::Slice(element));
             let receiver = types.intern(Shape::Reference(mutable, region, slice));
             let Shape::Aggregate(def, nominal, regions, _) = types.get(template) else {
-                unreachable!();
+                return Err(Missing("expected library slice iteration type"));
             };
             let arguments = types.arguments.intern(&[element.into()]);
             let output = types.intern(Shape::Aggregate(def, nominal, regions, arguments));
-            self.record_slice_callable(method, &[header.inherent_element], receiver, output, 1);
+            self.record_slice_callable(method, &[header.inherent_element], receiver, output, 1)?;
         }
+        Ok(())
     }
 
     fn record_slice_callable(
@@ -57,13 +59,13 @@ impl Checker<'_> {
         receiver: TypeId,
         result: TypeId,
         binders: u32,
-    ) {
+    ) -> std::result::Result<(), Missing> {
         let types = &mut self.typed.types;
         for (slot, &parameter) in parameters.iter().enumerate() {
             types
                 .parameter_origins
                 .entry(parameter)
-                .or_insert((method, slot as u32));
+                .or_insert((method, output_index(slot)?));
         }
         let inputs = types.lists.intern(&[receiver]);
         let signature = types.intern(Shape::Function {
@@ -79,6 +81,7 @@ impl Checker<'_> {
         self.typed
             .templates
             .insert(method, instances::Template::new(parameters.iter().copied()));
+        Ok(())
     }
 
     pub(in crate::names::types) fn slice_cursor_application(

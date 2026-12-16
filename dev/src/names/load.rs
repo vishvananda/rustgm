@@ -112,7 +112,7 @@ impl File {
             expansion: Some(Box::new(ExpansionFile {
                 requested,
                 physical_end,
-                caller_lines: Default::default(),
+                caller_lines: std::sync::OnceLock::new(),
                 root,
                 events,
                 template: Some(site),
@@ -156,7 +156,7 @@ impl File {
             expansion: Some(Box::new(ExpansionFile {
                 requested,
                 physical_end: origin.physical_end,
-                caller_lines: Default::default(),
+                caller_lines: std::sync::OnceLock::new(),
                 root: origin.root,
                 events: origin.events.clone(),
                 template: None,
@@ -295,7 +295,7 @@ impl Settings {
                 .forest
                 .nodes
                 .get(token as usize)
-                .and_then(|tree| tree.lexed())
+                .and_then(super::super::token_tree::Tree::lexed)
                 .ok_or(Missing("module path token"))?,
         )
         .map_err(|error| Error::syntax(file_id, error))?
@@ -347,7 +347,7 @@ fn parse(
         let expansion = Box::new(ExpansionFile {
             requested: requested.to_owned(),
             physical_end: input.len(),
-            caller_lines: Default::default(),
+            caller_lines: std::sync::OnceLock::new(),
             root,
             events,
             template: None,
@@ -843,7 +843,7 @@ impl Modules {
                 physical_end: span.end,
                 root,
                 events: Vec::new(),
-                caller_lines: Default::default(),
+                caller_lines: std::sync::OnceLock::new(),
                 template: Some(parser::MacroSite::Items(parser::ItemOwner::Free)),
                 canonical_file: None,
                 physical: None,

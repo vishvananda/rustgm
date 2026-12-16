@@ -65,38 +65,51 @@ impl Store {
         lexed: Lexed,
     ) -> Result<Option<u32>, Diagnostic> {
         let start = self.decoded.len();
-        let value = match super::decode_with_pool(source, lexed, Some(&mut self.decoded)) {
-            Ok(Some(value)) => value,
-            Ok(None) => return Ok(None),
-            Err(error) => {
-                self.decoded.truncate(start);
-                return Err(error);
-            }
+        let result = self.decode_entry(source, lexed, start);
+        if result.is_err() {
+            self.decoded.truncate(start);
+        }
+        result
+    }
+
+    fn decode_entry(
+        &mut self,
+        source: &Source,
+        lexed: Lexed,
+        start: usize,
+    ) -> Result<Option<u32>, Diagnostic> {
+        let overflow = |_| Diagnostic {
+            offset: lexed.token.span.start,
+            message: "literal table exceeds index limit",
         };
-        let id = self.entries.len() as u32;
+        let Some(value) = super::decode_with_pool(source, lexed, Some(&mut self.decoded))? else {
+            return Ok(None);
+        };
+        let id = u32::try_from(self.entries.len()).map_err(overflow)?;
+        let mut store = |entry| -> Result<Entry, Diagnostic> {
+            let index = u32::try_from(self.extended.len()).map_err(overflow)?;
+            self.extended.push(entry);
+            Ok(Entry::Extended(index))
+        };
         let entry = match value {
-            Literal::Integer(ref integer) if integer.magnitude() <= u128::from(u32::MAX) => {
-                Entry::Integer(integer.magnitude() as u32, integer.suffix)
+            Literal::Integer(integer) => {
+                if let Ok(value) = u32::try_from(integer.magnitude()) {
+                    Entry::Integer(value, integer.suffix)
+                } else {
+                    store(Extended::Integer(integer))?
+                }
             }
             Literal::Character(ch) => Entry::Character(ch),
             Literal::Byte(byte) => Entry::Byte(byte),
             Literal::Boolean(value) => Entry::Boolean(value),
-            value => {
-                let extended = match value {
-                    Literal::Integer(integer) => Extended::Integer(integer),
-                    Literal::Float { decimal, suffix } => {
-                        let payload = Self::payload(source, decimal.spelling().as_bytes(), start);
-                        Extended::Decimal(payload, suffix)
-                    }
-                    Literal::String(kind, bytes) => {
-                        let payload = Self::payload(source, &bytes, start);
-                        Extended::String(payload, kind)
-                    }
-                    _ => unreachable!(),
-                };
-                let index = self.extended.len() as u32;
-                self.extended.push(extended);
-                Entry::Extended(index)
+            Literal::Float { decimal, suffix } => {
+                let payload = Self::payload(source, decimal.spelling().as_bytes(), start)
+                    .map_err(overflow)?;
+                store(Extended::Decimal(payload, suffix))?
+            }
+            Literal::String(kind, bytes) => {
+                let payload = Self::payload(source, &bytes, start).map_err(overflow)?;
+                store(Extended::String(payload, kind))?
             }
         };
         self.entries.push(entry);
@@ -208,28 +221,29 @@ impl Store {
         (self.entries.len(), self.extended.len(), self.decoded.len())
     }
 
-    fn payload(source: &Source, bytes: &[u8], pool_start: usize) -> Payload {
+    fn payload(
+        source: &Source,
+        bytes: &[u8],
+        pool_start: usize,
+    ) -> Result<Payload, std::num::TryFromIntError> {
         let origin = source.text().as_ptr() as usize;
-        if let Some(start) = (bytes.as_ptr() as usize).checked_sub(origin)
-            && let Some(end) = start.checked_add(bytes.len())
-            && end <= source.len() as usize
-        {
-            return Payload {
-                span: Span {
-                    start: start as u32,
-                    end: end as u32,
-                },
-                pooled: false,
-            };
-        }
-        // The decoder appends this literal's decoded bytes as one range.
-        Payload {
+        let borrowed = (bytes.as_ptr() as usize)
+            .checked_sub(origin)
+            .filter(|start| {
+                start
+                    .checked_add(bytes.len())
+                    .is_some_and(|end| end <= source.len() as usize)
+            });
+        // The range is either inside the source or was just appended to
+        // the pool. In both cases the end fits in the allocation's size.
+        let start = borrowed.unwrap_or(pool_start);
+        Ok(Payload {
             span: Span {
-                start: u32::try_from(pool_start).expect("literal pool offset"),
-                end: u32::try_from(pool_start + bytes.len()).expect("literal pool offset"),
+                start: u32::try_from(start)?,
+                end: u32::try_from(start + bytes.len())?,
             },
-            pooled: true,
-        }
+            pooled: borrowed.is_none(),
+        })
     }
 
     fn bytes<'a>(&'a self, source: &'a Source, payload: &Payload) -> &'a [u8] {

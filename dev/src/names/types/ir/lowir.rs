@@ -798,7 +798,7 @@ fn primitive(kind: Primitive) -> Option<ScalarType> {
             (ty, int.is_signed())
         }
         Primitive::Float(kind) => (Ty::float(kind), true),
-        _ => return None,
+        Primitive::Str => return None,
     })
 }
 
@@ -1947,7 +1947,7 @@ impl Lower<'_> {
             let start = self.signature(startup.signature);
             let main = build.addr(main);
             let argc = build.convert(Convert::SExt, Ty::I64, Ty::I32, Operand::parameter(0));
-            let argv = Operand::parameter(1);
+            let arguments = Operand::parameter(1);
             // The std start ABI uses zero for the platform's default policy.
             let default_sigpipe = build.int(0);
             let status = build
@@ -1955,7 +1955,7 @@ impl Lower<'_> {
                     Callee::Direct(Symbol::Rust(startup.symbol)),
                     start,
                     Ty::I64,
-                    [main, argc, argv, default_sigpipe],
+                    [main, argc, arguments, default_sigpipe],
                 )
                 .unwrap();
             let status = build.convert(Convert::Trunc, Ty::I32, Ty::I64, status);

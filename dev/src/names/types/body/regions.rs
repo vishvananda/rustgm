@@ -597,8 +597,8 @@ impl Body<'_, '_> {
         if !self.checker.inspect_semantics || self.direct_callee != Some(site) {
             return Ok(false);
         }
-        let owned = self.open_owned_opaque_constructor(site, def)?;
-        Ok(owned
+        let has_opaque_result = self.open_owned_opaque_constructor(site, def)?;
+        Ok(has_opaque_result
             || matches!(self.call_operand, Some(CallOperand::ContextualInput(call)) if
                 matches!(self.checker.syntax(call), Syntax::Call(..)))
             || self.inspects_opaque_result_context(self.constructor_hint.map(|(_, hint)| hint))

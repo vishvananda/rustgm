@@ -205,8 +205,8 @@ impl Evaluation<'_, '_> {
         {
             return false;
         }
-        let typed = &self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &self.checker.typed;
+        let types = &crate_data.types;
         while site != root {
             let Syntax::Field(base, _) = self.checker.syntax(site) else {
                 return false;
@@ -234,7 +234,7 @@ impl Evaluation<'_, '_> {
                     Shape::Aggregate(_, id, ..),
                     Some(Operation::Aggregate(AggregateOp::Field(moved))),
                 ) => {
-                    let aggregates = &typed.aggregates;
+                    let aggregates = &crate_data.aggregates;
                     let nominal = &aggregates.nominals[id as usize];
                     if nominal.is_enum
                         || nominal.is_union
@@ -1576,7 +1576,7 @@ impl Evaluation<'_, '_> {
                             let typed = &self.checker.typed;
                             typed.aggregates.field_type(owner, id)
                         }
-                        _ => unreachable!(),
+                        AggregateOp::Constructor(_) => unreachable!(),
                     };
                     place.ty = Some(ty);
                     place.value = Value::Unfilled;
@@ -1693,9 +1693,10 @@ impl Evaluation<'_, '_> {
         }
         if let Some(parent) = place.projection_base(&mut self.products, &self.checker.typed.types) {
             let owner = place.ty.ok_or(Missing("type of a constant place"))?;
-            let (owner, element, length) = match self.checker.typed.types.get(owner) {
-                Shape::Array(element, length) => (owner, element, store::array_length(length)),
-                _ => {
+            let (owner, element, length) =
+                if let Shape::Array(element, length) = self.checker.typed.types.get(owner) {
+                    (owner, element, store::array_length(length))
+                } else {
                     let owner = self.text_backing_array(parent, owner).ok_or_else(|| {
                         self.checker
                             .error(site, "constant index requires array storage")
@@ -1704,8 +1705,7 @@ impl Evaluation<'_, '_> {
                         unreachable!();
                     };
                     (owner, element, store::array_length(length))
-                }
-            };
+                };
             if index >= length {
                 return Err(out_of_bounds(self));
             }

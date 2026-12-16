@@ -117,7 +117,8 @@ impl Checker<'_> {
         let Shape::Reference(true, context_region, context_type) = types.get(context_ref) else {
             return false;
         };
-        let Shape::Aggregate(context_def, _, regions, List::EMPTY) = types.get(context_type) else {
+        let Shape::Aggregate(context_definition, _, regions, List::EMPTY) = types.get(context_type)
+        else {
             return false;
         };
         let &[inner_region] = types.region_lists.get(regions) else {
@@ -132,7 +133,7 @@ impl Checker<'_> {
                 }
             )
         };
-        context_def == context
+        context_definition == context
             && [receiver_region, context_region, inner_region]
                 .into_iter()
                 .all(bound)
@@ -174,11 +175,11 @@ impl Checker<'_> {
                 return None;
             }
         }
-        let Some(Shape::Reference(true, receiver_region, pointee)) =
+        let Some(Shape::Reference(true, receiver_region, target_type)) =
             pointer_type.map(|ty| types.get(ty))
         else {
             return None;
         };
-        (pin_def == pin && pointee == subject).then_some(receiver_region)
+        (pin_def == pin && target_type == subject).then_some(receiver_region)
     }
 }

@@ -657,7 +657,7 @@ impl Planner {
     }
 
     fn opaque_initializer(
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         model: &Model,
         body: &Body,
         (id, value): (LocalId, ValueId),
@@ -666,19 +666,19 @@ impl Planner {
         if matches!(local.role, LocalRole::Binding { .. })
             && let Rvalue::Constrain(input) = model.value(body, value).kind
         {
-            let types = &typed.types;
+            let types = &crate_data.types;
             let input = model.value(body, input).ty;
             return (input != local.ty
                 && model.storage_needs_drop(types, local.ty)
                 && model.storage_needs_drop(types, input)
-                && Self::opaque_storage_changed(typed, local.ty, input, true))
+                && Self::opaque_storage_changed(crate_data, local.ty, input, true))
             .then_some(input);
         }
         None
     }
 
     fn opaque_storage_changed(
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         local: TypeId,
         input: TypeId,
         root: bool,
@@ -686,7 +686,7 @@ impl Planner {
         if local == input {
             return false;
         }
-        let types = &typed.types;
+        let types = &crate_data.types;
         match (types.get(local), types.get(input)) {
             (Shape::Opaque(id, ..), Shape::Opaque(other, ..)) if id == other => {
                 // An enclosing tuple or array is keyed by its own type.
@@ -694,17 +694,19 @@ impl Planner {
                 types.revealed(local).is_some()
                     && types.revealed(input).is_some()
                     && (!root
-                        || typed.aggregates.destruction_type(types, local)
-                            != typed.aggregates.destruction_type(types, input))
+                        || crate_data.aggregates.destruction_type(types, local)
+                            != crate_data.aggregates.destruction_type(types, input))
             }
             (Shape::Tuple(fields), Shape::Tuple(inputs)) => types
                 .lists
                 .get(fields)
                 .iter()
                 .zip(types.lists.get(inputs))
-                .any(|(&field, &input)| Self::opaque_storage_changed(typed, field, input, false)),
+                .any(|(&field, &input)| {
+                    Self::opaque_storage_changed(crate_data, field, input, false)
+                }),
             (Shape::Array(field, length), Shape::Array(input, other)) if length == other => {
-                Self::opaque_storage_changed(typed, field, input, false)
+                Self::opaque_storage_changed(crate_data, field, input, false)
             }
             _ => false,
         }

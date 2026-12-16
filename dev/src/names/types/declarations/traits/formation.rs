@@ -1252,7 +1252,7 @@ impl AssumptionShapes {
                         .rewrite
                         .rewrite(types, ty.resolved_type()?, 0, &erase)
                         .into(),
-                    argument => argument,
+                    argument @ Argument::Const(_) => argument,
                 });
             }
             let key = Application {

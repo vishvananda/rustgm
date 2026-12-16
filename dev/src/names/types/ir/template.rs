@@ -185,7 +185,7 @@ impl Model {
     pub(super) fn write_template(
         &self,
         graph: &Graph,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         start: TemplateStart,
         (types, exports, inline): (&mut TypeEncoder, &mut Exports, &InlinePublication),
         row: &mut Writer,
@@ -195,7 +195,7 @@ impl Model {
         let guards = guards::TemplateGuards::new(self, body);
         let mut wire = Encode {
             graph,
-            typed,
+            typed: crate_data,
             types,
             exports,
             row,
@@ -245,7 +245,7 @@ impl Model {
         }
         for aggregate in aggregates {
             let base = aggregate.variant.map_or(0, |variant| {
-                self::variant_fields(&typed.aggregates, variant).start
+                self::variant_fields(&crate_data.aggregates, variant).start
             });
             let range = (aggregate.fields.start - start.fields) as usize
                 ..(aggregate.fields.end - start.fields) as usize;
@@ -936,7 +936,7 @@ impl ImportedBody {
             }));
         target.fields.extend_from_slice(&model.fields);
         target.arguments.extend_from_slice(&model.arguments);
-        for &(_, call) in self.bound_calls.iter() {
+        for &(_, call) in &self.bound_calls {
             target.specialize_imported_async_call(typed, first_value, call.value);
         }
         for (value, signature, adapter) in instance.imported_capture_calls() {
@@ -987,14 +987,14 @@ impl ProofPayload {
 impl Model {
     fn specialize_imported_async_call(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         first_value: usize,
         value: u32,
     ) {
         let index = first_value + value as usize;
-        let types = &typed.types;
+        let types = &crate_data.types;
         let ty = self.values[index].ty;
-        let Some(owner) = typed.async_closure_owner(types.revealed(ty).unwrap_or(ty)) else {
+        let Some(owner) = crate_data.async_closure_owner(types.revealed(ty).unwrap_or(ty)) else {
             return;
         };
         let Rvalue::Call { callee, args, .. } = self.values[index].kind else {
@@ -1014,7 +1014,7 @@ impl Model {
         // Imported bound calls initially list only the written arguments.
         let (first, count) = args.bounds(&self.large_calls);
         self.values[index].kind = self.async_closure_frame(
-            typed,
+            crate_data,
             first_value,
             captured.then_some(callee),
             first as usize..(first + count) as usize,

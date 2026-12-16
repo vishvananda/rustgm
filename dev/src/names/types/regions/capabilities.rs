@@ -40,14 +40,14 @@ impl Capabilities {
         capability: Capability,
         count: u32,
     ) {
-        if !types.has_regions(ty) {
-            self.assumptions.push((ty, capability));
-        } else {
+        if types.has_regions(ty) {
             self.quantified
                 .get_or_insert_with(Box::default)
                 .entry(AssumptionKey::new(types, ty))
                 .or_default()
                 .push((ty, capability, count));
+        } else {
+            self.assumptions.push((ty, capability));
         }
     }
 
@@ -320,10 +320,10 @@ impl Proof {
 
     pub(super) fn infer_nominal_capability_regions(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         facts: &[RegionFact],
     ) {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let Capabilities {
             assumptions,
             requirements,
@@ -375,7 +375,7 @@ impl Proof {
             };
             if !relevant(ty, capability, cause)
                 || !seen.insert((ty, capability))
-                || check.holds(ty, capability, &typed.aggregates) != Some(false)
+                || check.holds(ty, capability, &crate_data.aggregates) != Some(false)
             {
                 continue;
             }
@@ -385,7 +385,7 @@ impl Proof {
                 // type directly without generating a distinct coercion.
                 check.infer_assumption(ty, capability, &mut assumed, &mut equations) == Some(true)
             } else {
-                check.holds(operand, capability, &typed.aggregates) == Some(true)
+                check.holds(operand, capability, &crate_data.aggregates) == Some(true)
                     && check.same_type(operand, ty, Some(&mut equations)) == Some(true)
             };
             if selected {

@@ -139,12 +139,12 @@ impl Body<'_, '_> {
         application: TypeId,
         hidden: TypeId,
     ) -> Result<TypeId> {
-        let typed = &self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &self.checker.typed;
+        let types = &crate_data.types;
         let Shape::Opaque(_, _, used_regions, used_arguments) = types.get(application) else {
             unreachable!()
         };
-        let declared = typed
+        let declared = crate_data
             .opaque_returns
             .as_ref()
             .ok_or(Missing("opaque return table"))?
@@ -185,7 +185,7 @@ impl Body<'_, '_> {
                     _ => return Err(argument_error()),
                 },
                 Argument::Const(ConstArgument::Parameter(parameter)) => parameter,
-                _ => return Err(argument_error()),
+                Argument::Const(_) => return Err(argument_error()),
             };
             if arguments.insert(parameter, alias).is_some() {
                 return Err(argument_error());

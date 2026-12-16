@@ -572,7 +572,7 @@ impl Default for Types {
             lists: Lists::default(),
             region_lists: Lists::default(),
             type_patterns: None,
-            type_digests: Default::default(),
+            type_digests: std::cell::RefCell::default(),
             object_bounds: None,
             runtime_object_bounds: None,
             runtime_object_concretes: None,
@@ -998,7 +998,7 @@ impl Types {
             def,
             u8::from(sized) * SIZED
                 | u8::from(copy) * COPY
-                | u8::from(copy || clone) * CLONE
+                | (u8::from(copy || clone) * CLONE)
                 | (u8::from(!copy) * NEEDS_DROP),
         ))
     }
@@ -1012,7 +1012,7 @@ impl Types {
     ) -> TypeId {
         let flags = SIZED
             | u8::from(copy) * COPY
-            | u8::from(copy || clone) * CLONE
+            | (u8::from(copy || clone) * CLONE)
             | (u8::from(!copy) * NEEDS_DROP);
         self.intern(Shape::Opaque(id, flags, regions, arguments))
     }
@@ -1032,7 +1032,7 @@ impl Types {
                 formal: None,
                 properties: u8::from(sized) * SIZED
                     | u8::from(!copy) * NEEDS_DROP
-                    | u8::from(copy) * COPY
+                    | (u8::from(copy) * COPY)
                     | (u8::from(copy || clone) * CLONE),
                 written_outlives: false,
             },

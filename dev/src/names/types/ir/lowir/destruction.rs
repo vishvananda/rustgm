@@ -153,12 +153,12 @@ impl Lower<'_> {
                     self.drop_interval(build, address, recipe, first, end);
                     Self::end_drop_if(build, next);
                 }
-                PartialStep::Switch(offset, ty, flag, stop) => {
+                PartialStep::Switch(offset, ty, flag, limit) => {
                     let next = self.begin_drop_if(build, flag);
                     let address = root.offset(build, offset);
-                    self.drop_partial_variants(build, root, address, ty, steps, start, stop);
+                    self.drop_partial_variants(build, root, address, ty, steps, start, limit);
                     Self::end_drop_if(build, next);
-                    start = stop;
+                    start = limit;
                 }
                 PartialStep::Variant(..) => unreachable!("variant outside its tag test"),
                 PartialStep::OwnedBox {
@@ -166,24 +166,24 @@ impl Lower<'_> {
                     owner,
                     shell,
                     flag,
-                    end: stop,
+                    end: limit,
                 } => {
                     let next = self.begin_drop_if(build, flag);
                     let boxed = root.offset(build, offset);
-                    if start < stop {
+                    if start < limit {
                         let (field, payload) = self
                             .source
                             .aggregates
                             .box_storage(&self.source.types, owner)
                             .unwrap();
                         let address = self.box_payload(boxed, owner, field, payload, build);
-                        self.drop_parts(build, address, steps, start, stop, false);
+                        self.drop_parts(build, address, steps, start, limit, false);
                     }
                     if let Some(shell) = shell {
                         self.call_drop(build, shell, boxed);
                     }
                     Self::end_drop_if(build, next);
-                    start = stop;
+                    start = limit;
                 }
             }
         }

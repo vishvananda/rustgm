@@ -9,10 +9,10 @@ use super::{
 
 impl Checker<'_> {
     pub(super) fn validate_nominal_parameter_use(&self, equation: &Equation) -> Result<()> {
-        let typed = &self.typed;
-        let nominal = &typed.contracts.nominals[&equation.owner];
-        let aggregate = &typed.aggregates.nominals[equation.aggregate as usize];
-        let types = &typed.types;
+        let crate_data = &self.typed;
+        let nominal = &crate_data.contracts.nominals[&equation.owner];
+        let aggregate = &crate_data.aggregates.nominals[equation.aggregate as usize];
+        let types = &crate_data.types;
         let Shape::Aggregate(_, _, _, args) = types.get(aggregate.ty) else {
             unreachable!()
         };
@@ -42,7 +42,7 @@ impl Checker<'_> {
         }
         // An associated result can determine a bivariant parameter from
         // parameters used by the fields. This does not change its variance.
-        cover_projection_outputs(typed, &nominal.declared, &mut missing)?;
+        cover_projection_outputs(crate_data, &nominal.declared, &mut missing)?;
         if missing.is_empty() {
             return Ok(());
         }
@@ -138,7 +138,7 @@ impl GenericVariance {
                         .iter()
                         .filter_map(|arg| match arg {
                             Argument::Type(ty) => Some((ty.concrete().unwrap(), depth, variance)),
-                            _ => None,
+                            Argument::Const(_) => None,
                         }),
                 );
             } else {
@@ -150,18 +150,18 @@ impl GenericVariance {
 
     pub(super) fn update(
         &mut self,
-        typed: &mut TypedCrate,
+        crate_data: &mut TypedCrate,
         equation: &Equation,
         work: &mut usize,
     ) -> Option<bool> {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let owner = equation.owner;
-        let nominal = &typed.contracts.nominals[&owner];
+        let nominal = &crate_data.contracts.nominals[&owner];
         self.lifetimes.clear();
         self.lifetimes.resize(nominal.variance.len(), 0);
         self.arguments.clear();
         self.arguments.resize(nominal.argument_variance.len(), 0);
-        let aggregates = &typed.aggregates;
+        let aggregates = &crate_data.aggregates;
         let fields = aggregates
             .variants(equation.aggregate)
             .iter()
@@ -209,7 +209,7 @@ impl GenericVariance {
                     }
                 }
                 Shape::Aggregate(def, _, lifetimes, arguments) => {
-                    if let Some(facts) = typed.contracts.nominals.get(&def) {
+                    if let Some(facts) = crate_data.contracts.nominals.get(&def) {
                         for (&region, &inner) in types
                             .region_lists
                             .get(lifetimes)
@@ -243,7 +243,7 @@ impl GenericVariance {
             }
             self.children(types, ty, depth, variance);
         }
-        let nominal = typed.contracts.nominals.get_mut(&owner).unwrap();
+        let nominal = crate_data.contracts.nominals.get_mut(&owner).unwrap();
         let mut changed = false;
         for (output, computed) in nominal
             .variance
@@ -318,7 +318,7 @@ impl GenericVariance {
                         .chain(types.arguments.get(family_args))
                         .filter_map(|arg| match *arg {
                             Argument::Type(ty) => Some((ty.concrete().unwrap(), depth, INVARIANT)),
-                            _ => None,
+                            Argument::Const(_) => None,
                         }),
                 );
             }

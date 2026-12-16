@@ -151,10 +151,10 @@ impl Checker<'_> {
         let Shape::Item(_, signature, ..) = self.typed.types.get(original) else {
             unreachable!()
         };
-        let signature = if arguments != List::EMPTY {
-            self.apply_async_drop_signature(site, method, signature, arguments, &mut terms)?
-        } else {
+        let signature = if arguments == List::EMPTY {
             signature
+        } else {
+            self.apply_async_drop_signature(site, method, signature, arguments, &mut terms)?
         };
         let types = &mut self.typed.types;
         let Shape::Function {

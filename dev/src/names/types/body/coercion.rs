@@ -28,11 +28,11 @@ impl Body<'_, '_> {
         if owner != target {
             return false;
         }
-        let typed = &self.checker.typed;
-        let Some(nominal) = typed.contracts.nominals.get(&owner) else {
+        let crate_data = &self.checker.typed;
+        let Some(nominal) = crate_data.contracts.nominals.get(&owner) else {
             return false;
         };
-        let types = &typed.types;
+        let types = &crate_data.types;
         let terms = &self.scratch.terms;
         let from_regions = types.region_lists.get(long);
         let to_regions = types.region_lists.get(short);
@@ -192,10 +192,11 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         let mut reborrow = reborrow;
         let target = expected;
-        if let Some(projections) = &mut self.scratch.local_projections.pending {
-            if projections.record_operand(expected, source) && reborrow == ReborrowTarget::Result {
-                reborrow = ReborrowTarget::DeferredArgument;
-            }
+        if let Some(projections) = &mut self.scratch.local_projections.pending
+            && projections.record_operand(expected, source)
+            && reborrow == ReborrowTarget::Result
+        {
+            reborrow = ReborrowTarget::DeferredArgument;
         }
         let operand = actual;
         let (actual, dereferences) = if self.checker.for_loans {
@@ -265,7 +266,7 @@ impl Body<'_, '_> {
             && match (from, to) {
                 (Some(Shape::Tuple(_)), Some(Shape::Tuple(_)))
                 | (Some(Shape::Array(..)), Some(Shape::Array(..))) => true,
-                (Some(Shape::Reference(_, ..)), Some(Shape::Reference(false, ..))) => {
+                (Some(Shape::Reference(..)), Some(Shape::Reference(false, ..))) => {
                     self.shared_call_argument_place(source)
                 }
                 _ => false,
@@ -354,12 +355,8 @@ impl Body<'_, '_> {
                         .error(source, "incompatible callable convention or safety"));
                 }
                 self.open_callable_alias_inputs(source, signature, expected)?;
-                let differs = self.relate(
-                    signature.into(),
-                    expected,
-                    Relation::FunctionPointer,
-                    diagnostic,
-                )?;
+                let differs =
+                    self.relate(signature, expected, Relation::FunctionPointer, diagnostic)?;
                 if differs
                     || matches!(
                         self.shape(signature).1,

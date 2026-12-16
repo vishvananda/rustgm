@@ -249,7 +249,7 @@ pub(in crate::names::types::declarations) fn closed_arguments(
                 super::receivers::closed_shape(types, ty.concrete().unwrap()).is_some()
             }
             Argument::Const(value) if value.is_closed() => true,
-            _ => false,
+            Argument::Const(_) => false,
         })
 }
 
@@ -272,7 +272,7 @@ pub(super) fn exact_argument(types: &Types, argument: Argument) -> bool {
             .concrete()
             .is_some_and(|ty| Head::rigid_referent(types, ty)),
         Argument::Const(value) if value.is_closed() => true,
-        _ => false,
+        Argument::Const(_) => false,
     }
 }
 
@@ -382,10 +382,10 @@ impl ByArgument {
     }
 
     fn insert(&mut self, key: ArgumentKey, index: u32) {
-        if key != ArgumentKey::OPEN {
-            insert_index(&mut self.exact, key, index);
-        } else {
+        if key == ArgumentKey::OPEN {
             self.open.push(index);
+        } else {
+            insert_index(&mut self.exact, key, index);
         }
     }
 }
@@ -407,13 +407,13 @@ pub(super) fn insert_index<K: Eq + std::hash::Hash>(
 impl RigidArguments {
     pub(super) fn narrow(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         bucket: CandidateBucket,
         trait_arguments: List,
         candidates: &[u32],
         mut best_count: usize,
     ) -> Option<CandidateGroups<'_>> {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let mut best = None;
         for (position, &argument) in types.arguments.get(trait_arguments).iter().enumerate() {
             let Some(argument) = RigidArgument::of(types, argument) else {
@@ -422,7 +422,7 @@ impl RigidArguments {
             let indexed = self.positions.entry((bucket, position)).or_insert_with(|| {
                 let mut indexed = RigidPosition::default();
                 for &index in candidates {
-                    let arguments = typed.traits.implementations[index as usize]
+                    let arguments = crate_data.traits.implementations[index as usize]
                         .application
                         .arguments;
                     let peer = types.arguments.get(arguments)[position];
@@ -859,7 +859,7 @@ impl Checker<'_> {
                     crate::syntax::items::GenericKind::Const => {
                         Argument::Const(ConstArgument::Infer(terms.const_variable()))
                     }
-                    _ => unreachable!(),
+                    crate::syntax::items::GenericKind::Lifetime => unreachable!(),
                 })
                 .collect();
             let mut equations = Vec::new();

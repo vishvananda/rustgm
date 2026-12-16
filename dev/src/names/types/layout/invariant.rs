@@ -4,13 +4,13 @@ use super::{Graph, LayoutWork, Layouts, Result, Shape, TypeId, TypedCrate};
 impl LayoutWork {
     pub(in crate::names::types) fn prepare_transmute_roots(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         graph: &Graph,
         roots: [TypeId; 2],
         unavailable: &mut Vec<TypeId>,
     ) -> Result<Option<(u64, u64)>> {
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         self.prepare(aggregates, types, &[], graph, types.shapes.len())?;
         let layouts = &mut self.layouts;
         for ty in roots {
@@ -19,7 +19,7 @@ impl LayoutWork {
                 aggregates,
                 ty,
                 |ty| {
-                    if !types.has_parameters(ty) || layouts.invariant_storage(typed, ty) {
+                    if !types.has_parameters(ty) || layouts.invariant_storage(crate_data, ty) {
                         layouts.complete_storage(types, aggregates, graph, ty)?;
                     }
                     if layouts.get(ty).is_none() {
@@ -46,12 +46,12 @@ impl LayoutWork {
 }
 
 impl Layouts {
-    fn invariant_storage(&self, typed: &TypedCrate, ty: TypeId) -> bool {
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+    fn invariant_storage(&self, crate_data: &TypedCrate, ty: TypeId) -> bool {
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         match types.get(ty) {
             Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee) => matches!(
-                typed.pointee_metadata_word(pointee),
+                crate_data.pointee_metadata_word(pointee),
                 Some(MetadataWord::Thin | MetadataWord::Length | MetadataWord::Table(_)),
             ),
             Shape::Function { .. } | Shape::Item(..) => true,

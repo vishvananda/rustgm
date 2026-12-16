@@ -411,8 +411,8 @@ impl Builder<'_> {
                 }
                 self.test_pattern(pattern, place, yes, no);
             }
-            Kind::Text(text) => {
-                let test = self.eval(source, BOOL, Rvalue::TextTest(place.unwrap(), text));
+            Kind::Text(source_text) => {
+                let test = self.eval(source, BOOL, Rvalue::TextTest(place.unwrap(), source_text));
                 self.terminate(source, Terminator::Branch(test, yes, no));
             }
             Kind::Range(range) => {

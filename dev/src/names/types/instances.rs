@@ -585,23 +585,23 @@ impl Checker<'_> {
             if !seen.insert(ty) {
                 continue;
             }
-            let typed = &self.typed;
-            match typed.types.get(ty) {
+            let crate_data = &self.typed;
+            match crate_data.types.get(ty) {
                 Shape::Aggregate(_, _, _, arguments)
                     if arguments != List::EMPTY
-                        && !typed.types.has_parameters(ty)
-                        && !typed.aggregates.has_applied_fields(ty) =>
+                        && !crate_data.types.has_parameters(ty)
+                        && !crate_data.aggregates.has_applied_fields(ty) =>
                 {
                     self.prepare_application(ty)?;
                 }
                 Shape::Function {
                     parameters, result, ..
                 } => {
-                    pending.extend(typed.types.lists.get(parameters).iter().copied());
+                    pending.extend(crate_data.types.lists.get(parameters).iter().copied());
                     pending.push(result);
                 }
                 Shape::Tuple(fields) => {
-                    pending.extend(typed.types.lists.get(fields).iter().copied());
+                    pending.extend(crate_data.types.lists.get(fields).iter().copied());
                 }
                 Shape::Array(child, _) | Shape::Slice(child) => pending.push(child),
                 _ => {}
@@ -690,7 +690,7 @@ impl Selection {
                 self.select_value_callable(checker, site, callable)?;
                 continue;
             }
-            let typed = &mut checker.typed;
+            let crate_data = &mut checker.typed;
             if work.next == work.end {
                 let demand =
                     if let Some(&demand) = self.direct_closures.get(work.direct_next as usize) {
@@ -707,9 +707,9 @@ impl Selection {
                     self.visit_closure_demand(checker, demand, (instance, requester))?;
                     continue;
                 }
-                if self.cleanups.is_none() && typed.tracks_destruction() {
+                if self.cleanups.is_none() && crate_data.tracks_destruction() {
                     // Opening an imported body can expose its private destructor.
-                    self.cleanups = Some(Box::new(ir::CleanupDemand::new(typed, true)));
+                    self.cleanups = Some(Box::new(ir::CleanupDemand::new(crate_data, true)));
                 }
                 if let Some(cleanups) = &mut self.cleanups {
                     if work.cleanup.is_none() {
@@ -776,7 +776,7 @@ impl Selection {
                 continue;
             }
             let link_index = self.dependencies.original(work.links, work.next);
-            let links = work.links.get(typed);
+            let links = work.links.get(crate_data);
             let (site, link) = links[link_index as usize];
             work.next += 1;
             if graph.has_source_sysroot()
@@ -795,7 +795,7 @@ impl Selection {
                     self.visit_inline_value(checker, site)?;
                 }
                 NodeLink::ImportedConstant(id) => {
-                    let use_ = typed.traits.constants()?.imported_use(id);
+                    let use_ = crate_data.traits.constants()?.imported_use(id);
                     let owner = (work.def, work.instance);
                     let operand = declarations::traits::constants::ConstantOperand::Imported(id);
                     self.select_constant_operand(
@@ -807,7 +807,7 @@ impl Selection {
                     )?;
                 }
                 NodeLink::Data(_)
-                    if typed
+                    if crate_data
                         .traits
                         .constants
                         .as_ref()
@@ -825,8 +825,8 @@ impl Selection {
                         .instance
                         .map_or(ty, |index| self.instances.bodies[index].ty(ty));
                     let bound = matches!(link, NodeLink::BoundCallable(_));
-                    let mut ty = typed.types.callable_leaf(subject);
-                    let opaque = matches!(typed.types.get(ty), Shape::Opaque(..));
+                    let mut ty = crate_data.types.callable_leaf(subject);
+                    let opaque = matches!(crate_data.types.get(ty), Shape::Opaque(..));
                     while bound && matches!(checker.typed.types.get(ty), Shape::Opaque(..)) {
                         let hidden = self.opaque_storage.reveal(
                             checker,
@@ -945,7 +945,7 @@ impl Selection {
                     }
                 }
                 NodeLink::ObjectConversion(types) => {
-                    let [from, to] = typed.types.lists.get(types) else {
+                    let [from, to] = crate_data.types.lists.get(types) else {
                         unreachable!()
                     };
                     let convert = |ty| {
@@ -961,19 +961,19 @@ impl Selection {
                 }
                 NodeLink::Data(def)
                     if graph.def(def).kind == super::super::Kind::Const
-                        && (typed
+                        && (crate_data
                             .imported_value_graphs
                             .get(&def)
                             .is_some_and(super::metadata::ValueGraph::has_template_callables)
-                            || typed.definitions[def.index()].is_some_and(|ty| {
-                                matches!(typed.types.get(ty), Shape::Function { .. })
+                            || crate_data.definitions[def.index()].is_some_and(|ty| {
+                                matches!(crate_data.types.get(ty), Shape::Function { .. })
                             })) =>
                 {
                     // A function-pointer constant contributes relocations.
                     // Finish the runtime body walk before opening its named
                     // pointer roots, with the latest demand first.
                     if self.instances.ordinary.insert(def) {
-                        if let Some(value) = typed
+                        if let Some(value) = crate_data
                             .imported_value_graphs
                             .get(&def)
                             .filter(|value| value.has_template_callables())
@@ -991,11 +991,11 @@ impl Selection {
                     }
                 }
                 NodeLink::Direct(def)
-                    if graph.def(def).site.is_none() && typed.templates.contains_key(&def) =>
+                    if graph.def(def).site.is_none() && crate_data.templates.contains_key(&def) =>
                 {
                     // A concrete call in a published provider body can point to
                     // an imported body that needs a client-side instance.
-                    let item = typed.definition_type(def)?;
+                    let item = crate_data.definition_type(def)?;
                     let owner = work.def;
                     let requester = work
                         .instance
@@ -1011,9 +1011,10 @@ impl Selection {
                 }
                 NodeLink::Data(def) => {
                     if self.instances.ordinary.insert(def) {
-                        self.push_body(typed, def);
-                        if let Some(data) = &typed.data
-                            && (!data.folded_data.contains(&def) || typed.types.has_object_types())
+                        self.push_body(crate_data, def);
+                        if let Some(data) = &crate_data.data
+                            && (!data.folded_data.contains(&def)
+                                || crate_data.types.has_object_types())
                             && graph.def(def).site.is_some()
                         {
                             self.relocations
@@ -1028,8 +1029,8 @@ impl Selection {
                         continue;
                     }
                     checker.validate_native_import(site, def)?;
-                    let typed = &checker.typed;
-                    self.push_ordinary(typed, def);
+                    let crate_data = &checker.typed;
+                    self.push_ordinary(crate_data, def);
                 }
                 NodeLink::Binding(_) | NodeLink::Control(_) => {}
             }
@@ -2116,16 +2117,17 @@ impl Instance {
 
         let graph = checker.graph;
         let projected_signature = checker.has_projected_signature(def);
-        let typed = &mut checker.typed;
+        let crate_data = &mut checker.typed;
         let parameters =
             function.map_or(0..0, |f| f.parameters.0 as usize..f.parameters.1 as usize);
         let template_signature = function.map_or_else(
             || {
-                if let Some(body) = typed.imported_bodies.get(&def) {
+                if let Some(body) = crate_data.imported_bodies.get(&def) {
                     return body.signature();
                 }
-                let Shape::Item(_, signature, ..) =
-                    typed.types.get(typed.definitions[def.index()].unwrap())
+                let Shape::Item(_, signature, ..) = crate_data
+                    .types
+                    .get(crate_data.definitions[def.index()].unwrap())
                 else {
                     unreachable!()
                 };
@@ -2133,18 +2135,18 @@ impl Instance {
             },
             |f| f.signature,
         );
-        let template = &typed.templates[&def];
+        let template = &crate_data.templates[&def];
         let projected = projected_signature
             || (function.is_none()
                 || template.enclosing.is_some()
-                || typed
+                || crate_data
                     .opaque_returns
                     .as_ref()
                     .is_some_and(|returns| returns.contains_owner(def)))
-                && typed.types.contains_projection(template_signature);
-        let formals = template.formals(&typed.templates);
+                && crate_data.types.contains_projection(template_signature);
+        let formals = template.formals(&crate_data.templates);
         let argument_id = arguments;
-        let arguments = typed.types.arguments.get(arguments);
+        let arguments = crate_data.types.arguments.get(arguments);
         let promotions = promotion_storage(template);
         let arguments = arguments.to_vec();
         let argument = |parameter| {
@@ -2159,13 +2161,13 @@ impl Instance {
                 arguments[slot as usize]
             {
                 let id = *scalar_ids.entry(value).or_insert_with(|| {
-                    let id = typed.scalars.len() as u32;
-                    let kind = match typed.types.get(ty) {
+                    let id = crate_data.scalars.len() as u32;
+                    let kind = match crate_data.types.get(ty) {
                         Shape::Primitive(store::Primitive::Bool) => ScalarKind::Bool,
                         Shape::Primitive(store::Primitive::Char) => ScalarKind::Char,
                         _ => ScalarKind::Integer,
                     };
-                    typed.scalars.push(Scalar { site, kind, bits });
+                    crate_data.scalars.push(Scalar { site, kind, bits });
                     id
                 });
                 constants.push((parameter, InstanceConstant::Scalar(id)));
@@ -2176,16 +2178,16 @@ impl Instance {
             } else if let Argument::Const(ConstArgument::Variant { ty, ordinal }) =
                 arguments[slot as usize]
             {
-                let variant = typed
+                let variant = crate_data
                     .const_unit_variant(ty, ordinal)
                     .ok_or_else(|| graph.type_diagnostic(site, "invalid const enum argument"))?;
                 constants.push((parameter, InstanceConstant::Variant(variant)));
             }
         }
         terms.reset();
-        let substitute = Substitute::new(&mut typed.types, terms, graph, site, argument);
+        let substitute = Substitute::new(&mut crate_data.types, terms, graph, site, argument);
         let mut types = Vec::with_capacity(template.types.len());
-        let roots = typed.parameters[parameters]
+        let roots = crate_data.parameters[parameters]
             .iter()
             .map(|p| p.ty)
             .chain(template.types.iter().copied());

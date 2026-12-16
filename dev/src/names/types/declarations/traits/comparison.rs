@@ -3,6 +3,7 @@ use super::{
     Region, Schema, Shape, TypeId, instances,
 };
 use crate::names::external::{ComparisonHeader, ComparisonMethod, ComparisonTrait};
+use crate::source::Missing;
 
 impl Checker<'_> {
     pub(in crate::names::types) fn library_equality_product(&self, definition: DefId) -> bool {
@@ -22,19 +23,21 @@ impl Checker<'_> {
                 .is_some_and(|(header, _)| header.definition == definition)
     }
 
-    pub(in crate::names::types) fn reserve_comparison(&mut self) {
+    pub(in crate::names::types) fn reserve_comparison(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         let Some(header) = self.graph.comparison.as_deref() else {
-            return;
+            return Ok(());
         };
         let first = header.declaration(ComparisonTrait::PartialEq);
         if first.is_none_or(|first| self.typed.traits.schemas.contains_key(&first.definition)) {
-            return;
+            return Ok(());
         }
         if let Some(option) = header.option
             && self.typed.definitions[option.definition.index()].is_none()
         {
-            self.reserve_library_parameters(option.definition, &[option.parameter], header.source);
-            AggregateDeclarations::declare_option(self, option, header.source);
+            self.reserve_library_parameters(option.definition, &[option.parameter], header.source)?;
+            AggregateDeclarations::declare_option(self, option, header.source)?;
         }
         let boolean = Primitive::Bool.ty();
         let (ordering, partial_result) = if let Some(option) = header.option
@@ -48,9 +51,9 @@ impl Checker<'_> {
                 IntType::I8,
                 variants,
                 [-1, 0, 1],
-            );
+            )?;
             let Shape::Aggregate(def, nominal, lifetimes, _) = self.typed.types.get(option) else {
-                unreachable!();
+                return Err(Missing("expected library comparison type"));
             };
             let types = &mut self.typed.types;
             let arguments = types.arguments.intern(&[ordering.into()]);
@@ -62,8 +65,9 @@ impl Checker<'_> {
             (boolean, boolean)
         };
         for (kind, _) in header.declarations() {
-            self.reserve_comparison_trait(header, kind, ordering, partial_result);
+            self.reserve_comparison_trait(header, kind, ordering, partial_result)?;
         }
+        Ok(())
     }
 
     fn reserve_comparison_trait(
@@ -72,8 +76,10 @@ impl Checker<'_> {
         kind: ComparisonTrait,
         ordering: TypeId,
         partial_result: TypeId,
-    ) {
-        let declaration = header.declaration(kind).unwrap();
+    ) -> std::result::Result<(), Missing> {
+        let declaration = header
+            .declaration(kind)
+            .ok_or(Missing("comparison trait"))?;
         let definition = declaration.definition;
         let self_def = declaration.subject;
         let subject = self.typed.types.parameter(self_def, false, false, false);
@@ -82,8 +88,8 @@ impl Checker<'_> {
             .parameter_origins
             .insert(self_def, (self_def, 0));
         self.typed.definitions[self_def.index()] = Some(subject);
-        let operand = declaration.rhs.map(|rhs| {
-            self.reserve_library_parameters(definition, &[rhs], header.source);
+        let operand = if let Some(rhs) = declaration.rhs {
+            self.reserve_library_parameters(definition, &[rhs], header.source)?;
             let slot = self.generics.range(definition).start;
             self.generics.parameters[slot].default = Some(header.source);
             self.generics.parameters[slot].sized = false;
@@ -94,8 +100,10 @@ impl Checker<'_> {
                 .parameter_origins
                 .insert(rhs, (definition, 0));
             self.typed.definitions[rhs.index()] = Some(ty);
-            ty
-        });
+            Some(ty)
+        } else {
+            None
+        };
         let types = &mut self.typed.types;
         let arguments = operand.map_or(List::EMPTY, |rhs| types.arguments.intern(&[rhs.into()]));
         let traits = &mut self.typed.traits;
@@ -121,7 +129,7 @@ impl Checker<'_> {
         let parents: &[_] = match kind {
             ComparisonTrait::Eq | ComparisonTrait::PartialOrd => &[ComparisonTrait::PartialEq],
             ComparisonTrait::Ord => &[ComparisonTrait::Eq, ComparisonTrait::PartialOrd],
-            _ => &[],
+            ComparisonTrait::PartialEq => &[],
         };
         for &parent in parents {
             let arguments = match (parent, operand) {
@@ -130,7 +138,10 @@ impl Checker<'_> {
                 (_, None) => types.arguments.intern(&[subject.into()]),
             };
             let parent = Application {
-                definition: header.declaration(parent).unwrap().definition,
+                definition: header
+                    .declaration(parent)
+                    .ok_or(Missing("comparison supertrait"))?
+                    .definition,
                 arguments,
                 ..application
             };
@@ -152,12 +163,9 @@ impl Checker<'_> {
                 types.lists.intern(&[subject; 3][..arity])
             } else {
                 let inputs = [subject, operand.unwrap_or(subject)];
-                let parameters = std::array::from_fn::<_, 2, _>(|index| {
-                    let region = Region::Bound {
-                        depth: 0,
-                        index: index as u32,
-                    };
-                    types.intern(Shape::Reference(false, region, inputs[index]))
+                let parameters = [0_u32, 1].map(|index| {
+                    let region = Region::Bound { depth: 0, index };
+                    types.intern(Shape::Reference(false, region, inputs[index as usize]))
                 });
                 types.lists.intern(&parameters)
             };
@@ -188,9 +196,10 @@ impl Checker<'_> {
             traits
                 .library_methods
                 .get_mut(&definition)
-                .unwrap()
+                .ok_or(Missing("comparison method list"))?
                 .push((method, u32::from(!owned)));
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn has_comparison_source_candidates(

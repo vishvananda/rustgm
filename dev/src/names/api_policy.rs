@@ -271,17 +271,17 @@ fn options(file: &load::File, group: TreeId) -> WireResult<BTreeMap<&str, Box<st
     let mut tokens = file.arena.forest.group_contents(group);
     while let Some((_, key)) = tokens.next() {
         let key = file.source.spelling(key.span);
-        if !tokens.eat(&file.source, Token::Punctuation, "=") {
-            // Options such as `soft` are marker words.
-            if values.insert(key, "".into()).is_some() {
-                return Err("duplicate source attribute option");
-            }
-        } else {
+        if tokens.eat(&file.source, Token::Punctuation, "=") {
             let value = tokens
                 .next()
                 .and_then(|(id, _)| string_value(file, id))
                 .ok_or("source attribute option requires a string")?;
             if values.insert(key, value).is_some() {
+                return Err("duplicate source attribute option");
+            }
+        } else {
+            // Options such as `soft` are marker words.
+            if values.insert(key, "".into()).is_some() {
                 return Err("duplicate source attribute option");
             }
         }

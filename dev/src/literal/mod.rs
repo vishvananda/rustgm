@@ -109,10 +109,10 @@ fn decode_with_pool<'source>(
         | Kind::RawByteString
         | Kind::CString
         | Kind::RawCString => {
-            if primary.end != span.end {
-                Err("suffix on non-numeric literal")
-            } else {
+            if primary.end == span.end {
                 text::decode(token.kind, source.spelling(primary), pool)
+            } else {
+                Err("suffix on non-numeric literal")
             }
         }
         _ => return Ok(None),

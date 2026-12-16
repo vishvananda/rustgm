@@ -29,8 +29,8 @@ impl Checker<'_> {
         &mut self,
         signature: TypeId,
     ) -> Option<(ProjectedRecordResult, usize)> {
-        let typed = &self.typed;
-        let types = &typed.types;
+        let crate_data = &self.typed;
+        let types = &crate_data.types;
         let Shape::Function {
             binders: 1..,
             parameters,
@@ -46,12 +46,12 @@ impl Checker<'_> {
         if regions == List::EMPTY || arguments == List::EMPTY {
             return None;
         }
-        if !typed.aggregates.nominals[nominal as usize].projected_fields {
+        if !crate_data.aggregates.nominals[nominal as usize].projected_fields {
             return self
                 .find_forwarded_record_result((def, nominal, regions, arguments), parameters);
         }
         let parameters = types.lists.get(parameters);
-        let fields = typed.aggregates.application_fields(nominal);
+        let fields = crate_data.aggregates.application_fields(nominal);
         let projection = |ty| matches!(types.get(ty), Shape::Projection(_, _, regions, _) if regions != List::EMPTY);
         let indexed = (parameters.len().min(fields.len()) > 8).then(|| {
             let mut index = HashMap::default();
@@ -69,9 +69,9 @@ impl Checker<'_> {
         });
         let mut matched = None;
         for &field in fields {
-            let input = match typed.aggregates.applied_field(result, field) {
+            let input = match crate_data.aggregates.applied_field(result, field) {
                 Some(None) => {
-                    let declared = typed.aggregates.fields[field as usize].ty;
+                    let declared = crate_data.aggregates.fields[field as usize].ty;
                     let Some(applied) =
                         self.existing_forwarded_projection(def, declared, regions, arguments)
                     else {
@@ -79,7 +79,7 @@ impl Checker<'_> {
                     };
                     applied
                 }
-                _ => typed.aggregates.field_type(result, field),
+                _ => crate_data.aggregates.field_type(result, field),
             };
             if !projection(input) {
                 continue;
@@ -157,9 +157,9 @@ impl Checker<'_> {
         (root, nominal, regions, arguments): (DefId, u32, List, List),
         parameters: List,
     ) -> Option<(ProjectedRecordResult, usize)> {
-        let typed = &self.typed;
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+        let crate_data = &self.typed;
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         let mut parameters = types
             .lists
             .get(parameters)

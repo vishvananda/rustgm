@@ -302,7 +302,7 @@ impl RequiredBounds {
                         roots.extend(types.arguments.get(goal.arguments).iter().filter_map(
                             |arg| match *arg {
                                 Argument::Type(ty) => ty.concrete(),
-                                _ => None,
+                                Argument::Const(_) => None,
                             },
                         ));
                     }
@@ -431,7 +431,7 @@ impl RequiredBounds {
         );
         if depth != 0 {
             self.type_inputs.retain_mut(|(_, actual)| {
-                let captured = std::cell::Cell::new(false);
+                let has_capture = std::cell::Cell::new(false);
                 self.rebase.reset();
                 *actual =
                     self.rebase
@@ -448,13 +448,13 @@ impl RequiredBounds {
                                     index,
                                 },
                                 Region::Bound { depth: binder, .. } if binder >= inner => {
-                                    captured.set(true);
+                                    has_capture.set(true);
                                     region
                                 }
                                 region => region,
                             },
                         );
-                !captured.get()
+                !has_capture.get()
             });
         }
         for index in 0..self.targets.len() {

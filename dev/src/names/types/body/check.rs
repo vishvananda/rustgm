@@ -81,7 +81,9 @@ impl Checker<'_> {
                     function += 1;
                 }
                 (_, Some(init)) => {
-                    if !self.replay_initializer(initializer) {
+                    if self.replay_initializer(initializer) {
+                        scratch.transfer_seen = false;
+                    } else {
                         let module = Body::owner_module(self, init.def);
                         let binder = self.body_binders.remove(&init.value);
                         let owner = self.typed.traits.constant_environment(init.def);
@@ -100,8 +102,6 @@ impl Checker<'_> {
                         }
                         body.expect(init.value, init.ty.into(), init.value, true)?;
                         body.finish()?;
-                    } else {
-                        scratch.transfer_seen = false;
                     }
                     self.prepare_applications()?;
                     if self.inspect_traits || self.type_table {

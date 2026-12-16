@@ -662,8 +662,8 @@ impl Body<'_, '_> {
             let Predicate::ProjectionEq(left, right) = clause.predicate else {
                 continue;
             };
-            let typed = &self.checker.typed;
-            let types = &typed.types;
+            let crate_data = &self.checker.typed;
+            let types = &crate_data.types;
             if !matches!(types.get(left), Shape::Projection(member, ..) if member == output) {
                 continue;
             }
@@ -682,7 +682,7 @@ impl Body<'_, '_> {
                 continue;
             }
             let (actuals, lifetimes) = substitution.get_or_insert_with(|| {
-                let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+                let declaration = crate_data.opaque_returns.as_ref().unwrap().get(id);
                 (
                     captured.to_vec(),
                     declaration.region_arguments(types.region_lists.get(regions)),

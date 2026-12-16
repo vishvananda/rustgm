@@ -30,7 +30,7 @@ impl TypedCrate {
                     .map(|initializer| (initializer.value, initializer.def)),
             )
             .collect();
-        let mut records = HashMap::with_capacity_and_hasher(sources.len(), Default::default());
+        let mut records = HashMap::with_capacity_and_hasher(sources.len(), crate::fasthash::Build);
         let mut children = ClosureChildren::default();
         for closure in &self.closures {
             let id = ClosureId::from_symbol(closure.def, self.closure_count).unwrap();

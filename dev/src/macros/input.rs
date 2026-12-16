@@ -122,7 +122,7 @@ impl Doc {
         let bytes = pattern.as_bytes();
         bytes.len() == body.len() + 2 * n + 3
             && bytes[0] == b'r'
-            && bytes[1..1 + n].iter().all(|&b| b == b'#')
+            && bytes[1..=n].iter().all(|&b| b == b'#')
             && bytes[1 + n] == b'"'
             && &bytes[n + 2..n + 2 + body.len()] == body.as_bytes()
             && bytes[n + 2 + body.len()] == b'"'

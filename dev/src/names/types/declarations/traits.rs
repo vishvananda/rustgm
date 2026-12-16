@@ -150,11 +150,11 @@ impl Application {
 
     fn uses_region(
         self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         walk: &mut regions::types::Walk,
         matches: impl Fn(Region) -> bool + Copy,
     ) -> bool {
-        let types = &typed.types;
+        let types = &crate_data.types;
         types
             .region_lists
             .get(self.lifetimes)
@@ -174,7 +174,12 @@ impl Application {
                 )
                 .any(|ty| {
                     types.has_regions(ty)
-                        && walk.summary(typed, ty).free.iter().copied().any(matches)
+                        && walk
+                            .summary(crate_data, ty)
+                            .free
+                            .iter()
+                            .copied()
+                            .any(matches)
                 })
     }
 
@@ -1069,10 +1074,10 @@ impl Checker<'_> {
                     }
                     let actual = method.receiver.map(|(_, depth)| depth);
                     if depth != actual {
-                        let message = if depth.is_some() != actual.is_some() {
-                            "implementation method receiver presence disagrees with trait"
-                        } else {
+                        let message = if depth.is_some() == actual.is_some() {
                             "implementation method receiver does not match its declaration"
+                        } else {
+                            "implementation method receiver presence disagrees with trait"
                         };
                         return Err(self.error(self.graph.def(method.def).source_site()?, message));
                     }
@@ -1978,7 +1983,7 @@ impl<'a, 'c, 'g> TypeEnvironment<'a, 'c, 'g> {
                         .find_map(|&(param, value)| (param == def).then_some(value))
                 })
                 .unwrap_or(argument),
-            _ => argument,
+            Argument::Const(_) => argument,
         })
     }
 
@@ -2733,7 +2738,7 @@ impl Annotation<'_, '_> {
             Argument::Const(ConstArgument::Parameter(def)) => Ok(generics
                 .argument(definition, arguments, def)
                 .unwrap_or(default)),
-            _ => Ok(default),
+            Argument::Const(_) => Ok(default),
         }
     }
 }

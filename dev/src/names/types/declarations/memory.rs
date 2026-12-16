@@ -1,26 +1,31 @@
 use super::{Checker, IntType, List, Primitive, Shape, TypeId, Types, UNIT, instances, store};
 use crate::names::external::MemoryOp;
+use crate::source::Missing;
 
 impl Checker<'_> {
-    pub(super) fn reserve_memory_operations(&mut self, include: impl Fn(MemoryOp) -> bool) {
+    pub(super) fn reserve_memory_operations(
+        &mut self,
+        include: impl Fn(MemoryOp) -> bool,
+    ) -> std::result::Result<(), Missing> {
         let Some(header) = self.graph.memory.as_deref() else {
-            return;
+            return Ok(());
         };
         for (def, element, operation) in header.declarations {
             if !include(operation) {
                 continue;
             }
-            self.reserve_library_parameters(def, &[element], header.source);
+            self.reserve_library_parameters(def, &[element], header.source)?;
             self.typed
                 .templates
                 .insert(def, instances::Template::new(std::iter::once(element)));
-            let element = self.typed.definitions[element.index()].unwrap();
+            let element = self.typed.definition_type(element)?;
             let types = &mut self.typed.types;
             let signature = types.memory_signature(operation, element);
             let arguments = types.arguments.intern(&[element.into()]);
             self.typed.definitions[def.index()] =
                 Some(types.intern(Shape::Item(def, signature, arguments, List::EMPTY)));
         }
+        Ok(())
     }
 }
 

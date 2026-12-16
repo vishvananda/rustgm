@@ -348,19 +348,19 @@ impl Body<'_, '_> {
         if !self.checker.for_lowir {
             return;
         }
-        let typed = &mut self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &mut self.checker.typed;
+        let types = &crate_data.types;
         match types.get(object) {
             Shape::Object(_, bounds) => {
                 // Header-only tables still need a runtime key when the
                 // concrete storage can carry regions, including after
                 // specialization or normalization.
-                if typed.aggregates.destructors.is_empty()
+                if crate_data.aggregates.destructors.is_empty()
                     && !types.has_regions(concrete)
                     && !types.has_parameters(concrete)
                     && !types.contains_projection(concrete)
                     && !matches!(types.get(concrete), Shape::Opaque(..))
-                    && typed
+                    && crate_data
                         .traits
                         .object_slots(self.checker.graph, types, bounds)
                         .next()
@@ -372,12 +372,12 @@ impl Body<'_, '_> {
             Shape::Parameter(..) | Shape::Projection(..) => {}
             _ => return,
         }
-        if self.scratch.retain_template && typed.types.has_parameters(object) {
+        if self.scratch.retain_template && crate_data.types.has_parameters(object) {
             self.scratch.template_types.push(object);
         }
-        let types = typed.types.lists.intern(&[concrete, object]);
-        typed.has_object_conversions = true;
-        typed
+        let types = crate_data.types.lists.intern(&[concrete, object]);
+        crate_data.has_object_conversions = true;
+        crate_data
             .links
             .push((source, NodeLink::ObjectConversion(types)));
     }

@@ -83,7 +83,7 @@ impl Resolver {
             library_path: Vec::new(),
             opaque_type_scratch: Vec::new(),
             empty_groups: Vec::new(),
-            pattern_scratch: Default::default(),
+            pattern_scratch: super::pattern::PatternBindings::default(),
             pending_bindings: Vec::new(),
             skipped_parameter_bindings: 0,
             residual_targets: HashMap::default(),

@@ -78,13 +78,13 @@ pub(super) fn foreign_signature_regions(
 }
 
 fn foreign_signature_regions_with(
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     walk: &mut Walk,
     signature: TypeId,
     enclosing: u32,
     mut foreign_pending: impl FnMut(NonZeroU32) -> bool,
 ) -> bool {
-    let types = &typed.types;
+    let types = &crate_data.types;
     if !types.has_regions(signature) {
         return false;
     }
@@ -104,7 +104,7 @@ fn foreign_signature_regions_with(
         .copied()
         .chain([result])
         .any(|ty| {
-            walk.any_free_region(typed, ty, |region| match region {
+            walk.any_free_region(crate_data, ty, |region| match region {
                 Region::Pending(id) => foreign_pending(id),
                 Region::Bound { depth: 0, index } => index >= binders,
                 Region::Bound { depth: 1, index } => index >= enclosing,

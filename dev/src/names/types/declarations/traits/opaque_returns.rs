@@ -112,11 +112,11 @@ impl Checker<'_> {
             regions.extend_from_slice(types.region_lists.get(lifetimes));
             let parent_count = regions.len();
             let declaration = returns.get(id);
-            let captured = types.region_lists.get(public_regions);
+            let captured_regions = types.region_lists.get(public_regions);
             let mapping = types.region_lists.get(selected.regions);
             for (&slot, region) in mapping
                 .iter()
-                .zip(declaration.iter_region_arguments(captured))
+                .zip(declaration.iter_region_arguments(captured_regions))
             {
                 if let Region::Bound { depth: 0, index } = slot
                     && index as usize >= parent_count

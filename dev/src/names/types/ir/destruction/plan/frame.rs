@@ -55,7 +55,8 @@ impl Planner {
             let layout = layout.get_or_insert_with(Box::default);
             let roots = owners
                 .iter()
-                .filter_map(|&(local, _)| split(local).then(|| locals[local.index()].ty));
+                .filter(|&&(local, _)| split(local))
+                .map(|&(local, _)| locals[local.index()].ty);
             layout.prepare_destruction_roots(typed, graph, roots)?;
             for &(local, _) in owners {
                 self.parts

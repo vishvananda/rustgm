@@ -775,7 +775,7 @@ impl Formation {
             let args = typed.types.arguments.get(goal.arguments);
             for ty in std::iter::once(goal.subject).chain(args.iter().filter_map(|arg| match arg {
                 Argument::Type(ty) => ty.concrete(),
-                _ => None,
+                Argument::Const(_) => None,
             })) {
                 inputs.extend(self.walk.summary(typed, ty).free.iter().copied());
             }

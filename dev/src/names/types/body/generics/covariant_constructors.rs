@@ -21,7 +21,7 @@ impl Body<'_, '_> {
         let Some(Shape::Aggregate(owner, nominal, regions, arguments)) = shape else {
             return Ok(None);
         };
-        let typed = &self.checker.typed;
+        let crate_data = &self.checker.typed;
         if self.generic_owner(def) != owner
             || !self
                 .checker
@@ -29,7 +29,7 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let types = &typed.types;
+        let types = &crate_data.types;
         let Some(Shape::Item(_, template, _, _)) = item.concrete().map(|item| types.get(item))
         else {
             return Ok(None);
@@ -44,8 +44,8 @@ impl Body<'_, '_> {
         };
         let target = types.region_lists.get(regions);
         let constant = self.initializer.is_some_and(|member| {
-            typed.traits.constant_owner(member).is_some()
-                && typed.definitions[member.index()] == expected.concrete()
+            crate_data.traits.constant_owner(member).is_some()
+                && crate_data.definitions[member.index()] == expected.concrete()
         }) && self.transparent(self.regions.root) == call
             && target.iter().all(|&region| region == Region::Static);
         if !constant
@@ -202,9 +202,9 @@ impl Checker<'_> {
         nominal: u32,
         regions: List,
     ) -> bool {
-        let typed = &self.typed;
-        let types = &typed.types;
-        let data = &typed.aggregates.nominals[nominal as usize];
+        let crate_data = &self.typed;
+        let types = &crate_data.types;
+        let data = &crate_data.aggregates.nominals[nominal as usize];
         let Some(def) = data.constructor else {
             return false;
         };
@@ -216,12 +216,12 @@ impl Checker<'_> {
                 .get(regions)
                 .iter()
                 .enumerate()
-                .all(|(index, _)| typed.contracts.nominals[&owner].covariant_lifetime(index))
+                .all(|(index, _)| crate_data.contracts.nominals[&owner].covariant_lifetime(index))
         {
             return false;
         }
         let Some(Shape::Item(_, signature, ..)) =
-            typed.definitions[def.index()].map(|ty| types.get(ty))
+            crate_data.definitions[def.index()].map(|ty| types.get(ty))
         else {
             return false;
         };

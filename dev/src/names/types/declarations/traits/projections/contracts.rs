@@ -179,7 +179,7 @@ impl HeaderResultInputs {
             if !self.trace.derived.is_empty() {
                 self.seen_predicates.clear();
                 let result_count = derived.len();
-                derived.extend(self.trace.derived.drain(..));
+                derived.append(&mut self.trace.derived);
                 derived.rotate_left(result_count);
                 derived.retain(|&(_, predicate)| self.seen_predicates.insert(predicate));
             }

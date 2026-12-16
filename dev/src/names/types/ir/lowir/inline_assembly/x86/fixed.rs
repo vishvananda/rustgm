@@ -79,7 +79,10 @@ impl Lower<'_> {
             assembly.as_deref().unwrap_or(fixed.code),
             &[],
             operands.constraints.into_boxed_slice(),
-            (fixed.options | ASM_RAW | ASM_NOSTACK, Default::default()),
+            (
+                fixed.options | ASM_RAW | ASM_NOSTACK,
+                crate::assembly::template::ClobberAbis::default(),
+            ),
         )
         .expect("checked fixed x86 instruction");
         let index = self.program.inline_assembly.len() as u32;

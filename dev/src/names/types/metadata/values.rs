@@ -1204,14 +1204,14 @@ fn located_backing(data: &constants::Data, path: std::num::NonZeroU32) -> Option
     }
 }
 
-fn portable_reference(typed: &TypedCrate, ty: TypeId, allocation: TypeId) -> bool {
-    let types = &typed.types;
+fn portable_reference(crate_data: &TypedCrate, ty: TypeId, allocation: TypeId) -> bool {
+    let types = &crate_data.types;
     let ty = types.storage_base(ty);
     if let Shape::Pointer(_, target) = types.get(ty) {
         return types.thin_pointee(target)
-            || portable_absolute(typed, ty)
+            || portable_absolute(crate_data, ty)
                 && (allocation == Primitive::Str.ty()
-                    || typed
+                    || crate_data
                         .aggregates
                         .tail_array_length(types, allocation)
                         .is_some());
@@ -1219,7 +1219,7 @@ fn portable_reference(typed: &TypedCrate, ty: TypeId, allocation: TypeId) -> boo
     let Shape::Reference(false, _, target) = types.get(ty) else {
         return false;
     };
-    target == allocation || typed.slice_storage_matches(target, allocation)
+    target == allocation || crate_data.slice_storage_matches(target, allocation)
 }
 
 fn str_reference(types: &Types, ty: TypeId) -> bool {

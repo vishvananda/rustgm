@@ -98,7 +98,7 @@ pub(super) struct QuantifiedArgumentContext {
 impl QuantifiedArgumentContext {
     fn prepare(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         def: DefId,
         site: Site,
         specialized: Option<&[Predicate]>,
@@ -109,12 +109,12 @@ impl QuantifiedArgumentContext {
         }
         self.owner = Some(key);
         self.clauses.clear();
-        for id in callable_quantifiers(typed, def, specialized) {
-            let clause = typed.quantified(id);
+        for id in callable_quantifiers(crate_data, def, specialized) {
+            let clause = crate_data.quantified(id);
             let Predicate::Trait(goal) = clause.predicate else {
                 continue;
             };
-            let types = &typed.types;
+            let types = &crate_data.types;
             for ty in trait_type_inputs(types, goal) {
                 visit_type_parameters(types, ty, &mut |formal| self.clauses.push((formal, clause)));
             }
@@ -184,11 +184,11 @@ fn has_scoped_callable_inputs(typed: &TypedCrate, id: QuantifierId) -> bool {
             || captures_callable_trait_argument(&typed.types, goal))
 }
 
-fn scoped_callable_capability(typed: &TypedCrate, clause: Clause) -> bool {
+fn scoped_callable_capability(crate_data: &TypedCrate, clause: Clause) -> bool {
     let Predicate::Capability(subject, ..) = clause.predicate else {
         return false;
     };
-    let types = &typed.types;
+    let types = &crate_data.types;
     clause.regions != 0
         && types.has_parameters(subject)
         && types.has_regions(subject)
@@ -1077,12 +1077,12 @@ impl Body<'_, '_> {
             .unwrap_or_default();
         // A cache hit needs only the clause IDs. Snapshot them on a miss
         // before canonicalizing the clause types in the shared type store.
-        if !work.written.iter().copied().eq(quantified.clone()) {
+        if work.written.iter().copied().eq(quantified.clone()) {
+            drop(quantified);
+        } else {
             work.written.clear();
             work.written.extend(quantified);
             work.prepare(typed, &mut self.scratch.substitutions);
-        } else {
-            drop(quantified);
         }
         let mut actuals = self
             .scratch
@@ -1443,10 +1443,11 @@ impl Body<'_, '_> {
                 let ty = self.normalize_scoped_requirement(site, ty, (None, 1))?;
                 self.require_predicate(site, Predicate::Type(ty, shorter));
             }
-            Predicate::Capability(ty, cap, cause) => {
+            Predicate::Capability(ty, cap, requirement_origin) => {
                 let result = self.normalize_scoped_requirement(site, ty, (None, 1))?;
-                let cause = self.quantified_storage_cause(result, clause.regions, cap, cause);
-                self.require_capability(site, result, cap, cause)?;
+                let requirement_origin =
+                    self.quantified_storage_cause(result, clause.regions, cap, requirement_origin);
+                self.require_capability(site, result, cap, requirement_origin)?;
             }
             _ => unreachable!(),
         }
@@ -1828,7 +1829,7 @@ impl Body<'_, '_> {
                 }
                 self.prove_quantified_equality(site, (left, right), scope, UNSATISFIED)?;
             }
-            Predicate::Capability(ty, cap, cause) => {
+            Predicate::Capability(ty, cap, requirement_origin) => {
                 let ty = if self.checker.is_call_output(ty) {
                     self.normalize_scoped_requirement(
                         site,
@@ -1838,8 +1839,9 @@ impl Body<'_, '_> {
                 } else {
                     ty
                 };
-                let cause = self.quantified_storage_cause(ty, clause.regions, cap, cause);
-                self.require_capability(site, ty, cap, cause)?;
+                let requirement_origin =
+                    self.quantified_storage_cause(ty, clause.regions, cap, requirement_origin);
+                self.require_capability(site, ty, cap, requirement_origin)?;
                 if let Predicate::Capability(projected, ..) = predicate
                     && self.checker.is_call_output(projected)
                 {

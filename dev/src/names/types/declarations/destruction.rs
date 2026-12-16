@@ -86,7 +86,7 @@ impl DropImpls {
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<HashMap<DefId, Method>> {
         let mut signatures =
-            HashMap::with_capacity_and_hasher(self.definitions.len(), Default::default());
+            HashMap::with_capacity_and_hasher(self.definitions.len(), crate::fasthash::Build);
         for &owner in &self.definitions {
             let (method, signature) = self.header(checker, owner, terms, facts)?;
             signatures.insert(method, signature);

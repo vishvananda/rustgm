@@ -554,8 +554,8 @@ impl Checker<'_> {
             return None;
         }
 
-        let typed = &mut self.typed;
-        let views = &mut typed
+        let crate_data = &mut self.typed;
+        let views = &mut crate_data
             .traits
             .results
             .as_mut()
@@ -565,7 +565,7 @@ impl Checker<'_> {
             .unwrap()
             .signature_views;
         let rebase = &mut views.get_or_insert_with(Box::default).rebase;
-        let types = &mut typed.types;
+        let types = &mut crate_data.types;
         let open = |region, depth| open_family_slot(region, depth, binders);
         types.intern(Shape::Reference(
             mutable,

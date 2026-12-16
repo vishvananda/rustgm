@@ -150,7 +150,7 @@ impl Lower<'_> {
             ),
             ComponentsKind::Sum(variants) => {
                 let owner = self.drop_owner(storage);
-                for (variant, fields) in variants.iter() {
+                for (variant, fields) in variants {
                     let active = build.allocate_block();
                     let next = build.allocate_block();
                     let selected = self.initialized_variant(build, root, owner, *variant);

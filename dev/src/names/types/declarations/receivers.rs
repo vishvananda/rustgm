@@ -1575,7 +1575,7 @@ impl Coherence {
 }
 
 pub(in crate::names::types) fn possible_capabilities(
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     terms: &mut Terms,
     root: Term,
     sized: bool,
@@ -1583,7 +1583,7 @@ pub(in crate::names::types) fn possible_capabilities(
     coherence: bool,
 ) -> bool {
     use super::generics::{CLONE, COPY};
-    let types = &typed.types;
+    let types = &crate_data.types;
     let mut pending = vec![(root, sized, required)];
     let mut seen = HashSet::default();
     while let Some((term, sized, required)) = pending.pop() {
@@ -1605,7 +1605,7 @@ pub(in crate::names::types) fn possible_capabilities(
                 return false;
             }
             Some(Shape::Aggregate(_, nominal, _, arguments)) if required & (COPY | CLONE) != 0 => {
-                let nominal = &typed.aggregates.nominals[nominal as usize];
+                let nominal = &crate_data.aggregates.nominals[nominal as usize];
                 if (required & COPY != 0 && !nominal.copy)
                     || (required & (CLONE | COPY) == CLONE && !nominal.clone)
                 {
@@ -1617,7 +1617,7 @@ pub(in crate::names::types) fn possible_capabilities(
                         .iter()
                         .filter_map(|&argument| match argument {
                             Argument::Type(child) => Some((child, false, required)),
-                            _ => None,
+                            Argument::Const(_) => None,
                         }),
                 );
             }

@@ -125,16 +125,7 @@ impl Attributes {
             if !active(&levels) || !emitted.insert(site) {
                 continue;
             }
-            if !reach.public[index] {
-                self.lint(
-                    graph,
-                    site.file,
-                    at,
-                    LintKind::UnreachablePub,
-                    levels,
-                    "public item is unreachable from the crate root",
-                )?;
-            } else {
+            if reach.public[index] {
                 if !documented.contains(&site) && reach.named[index] {
                     self.lint(
                         graph,
@@ -160,6 +151,15 @@ impl Attributes {
                         "reachable type does not implement Debug",
                     )?;
                 }
+            } else {
+                self.lint(
+                    graph,
+                    site.file,
+                    at,
+                    LintKind::UnreachablePub,
+                    levels,
+                    "public item is unreachable from the crate root",
+                )?;
             }
         }
         Ok(())
@@ -377,7 +377,7 @@ impl<'a> Reach<'a> {
                 .iter()
                 .filter_map(|arg| match arg {
                     Argument::Type(ty) => ty.concrete(),
-                    _ => None,
+                    Argument::Const(_) => None,
                 }),
         );
     }

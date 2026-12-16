@@ -16,22 +16,26 @@ impl Evaluation<'_, '_> {
         operation: SourceIntrinsic,
     ) -> Result<Value> {
         use SourceIntrinsic::{SimdArithOffset, SimdCastPtr, SimdWithExposedProvenance};
-        let typed = &self.checker.typed;
-        let Shape::Item(_, signature, ..) = typed.types.get(item) else {
+        let crate_data = &self.checker.typed;
+        let Shape::Item(_, signature, ..) = crate_data.types.get(item) else {
             unreachable!()
         };
-        let Shape::Function { parameters, .. } = typed.types.get(signature) else {
+        let Shape::Function { parameters, .. } = crate_data.types.get(signature) else {
             unreachable!()
         };
-        let (input, output, pointee) =
-            simd::pointer_intrinsic(&typed.types, &typed.aggregates, signature, operation)
-                .map_err(|message| self.checker.error(source, message))?;
-        let types = typed.types.lists.get(parameters);
+        let (input, output, target_type) = simd::pointer_intrinsic(
+            &crate_data.types,
+            &crate_data.aggregates,
+            signature,
+            operation,
+        )
+        .map_err(|message| self.checker.error(source, message))?;
+        let types = crate_data.types.lists.get(parameters);
         let input_ty = types[0];
         if operation == SimdArithOffset {
             let offsets = self.const_simd_array(types[1], source)?;
             let pointers = self.const_simd_array(input_ty, source)?;
-            let stride = self.const_offset_stride(pointee)?;
+            let stride = self.const_offset_stride(target_type)?;
             return self.map_simd_values(source, input, |this, index| {
                 let pointer = this.simd_value(source, pointers, index)?;
                 let count = this.numeric_simd_lane(source, offsets, index)? as u64;
@@ -39,12 +43,12 @@ impl Evaluation<'_, '_> {
                 if displacement == 0 {
                     Ok(pointer)
                 } else {
-                    this.const_offset_pointer(source, pointer, pointee, displacement)
+                    this.const_offset_pointer(source, pointer, target_type, displacement)
                 }
             });
         }
         let same_pointee =
-            matches!(typed.types.get(input.lane), Shape::Pointer(_, ty) if ty == pointee);
+            matches!(crate_data.types.get(input.lane), Shape::Pointer(_, ty) if ty == target_type);
         let array = self.const_simd_array(input_ty, source)?;
         if operation == SimdCastPtr && same_pointee {
             return Ok(self
@@ -61,7 +65,7 @@ impl Evaluation<'_, '_> {
                 }))
             } else {
                 let pointer = this.simd_value(source, array, index)?;
-                this.const_offset_pointer(source, pointer, pointee, 0)
+                this.const_offset_pointer(source, pointer, target_type, 0)
             }
         })
     }

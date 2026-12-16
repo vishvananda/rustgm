@@ -71,22 +71,22 @@ impl Decimal<'_> {
         &self.0
     }
 
-    pub(crate) fn to_bits(&self, target: FloatType) -> u128 {
+    pub(crate) fn to_bits(&self, target: FloatType) -> Result<u128, crate::source::Missing> {
         let spelling = self.spelling();
-        match target {
+        Ok(match target {
             FloatType::F16 => float::to_bits(spelling, 10, 15),
             FloatType::F32 => spelling
                 .parse::<f32>()
-                .expect("validated decimal")
+                .map_err(|_| crate::source::Missing("validated decimal"))?
                 .to_bits()
                 .into(),
             FloatType::F64 => spelling
                 .parse::<f64>()
-                .expect("validated decimal")
+                .map_err(|_| crate::source::Missing("validated decimal"))?
                 .to_bits()
                 .into(),
             FloatType::F128 => float::to_bits(spelling, 112, 16383),
-        }
+        })
     }
 }
 
@@ -123,19 +123,18 @@ pub(super) fn decode<'source>(
                 .iter()
                 .copied()
                 .filter(|byte| *byte != b'_');
-            match pool {
-                Some(pool) => {
-                    let start = pool.len();
-                    pool.extend_from_slice(&trimmed.as_bytes()[..first]);
-                    pool.extend(tail);
-                    Cow::Borrowed(std::str::from_utf8(&pool[start..]).unwrap())
-                }
-                None => {
-                    let mut spelling = String::with_capacity((trimmed.len() - 1).min(256));
-                    spelling.push_str(&trimmed[..first]);
-                    spelling.extend(tail.map(char::from));
-                    Cow::Owned(spelling)
-                }
+            if let Some(pool) = pool {
+                let start = pool.len();
+                pool.extend_from_slice(&trimmed.as_bytes()[..first]);
+                pool.extend(tail);
+                Cow::Borrowed(
+                    std::str::from_utf8(&pool[start..]).map_err(|_| "invalid decimal spelling")?,
+                )
+            } else {
+                let mut spelling = String::with_capacity((trimmed.len() - 1).min(256));
+                spelling.push_str(&trimmed[..first]);
+                spelling.extend(tail.map(char::from));
+                Cow::Owned(spelling)
             }
         } else {
             Cow::Borrowed(trimmed)

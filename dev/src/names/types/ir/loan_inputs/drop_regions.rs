@@ -145,7 +145,7 @@ impl DropRegions {
 impl Ownership {
     fn required(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         root: TypeId,
         walk: &mut Walk,
         output: &mut Vec<Region>,
@@ -155,8 +155,8 @@ impl Ownership {
         self.seen.clear();
         self.substitutions.clear();
         self.pending.push((root, List::EMPTY));
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         while let Some((ty, mapping)) = self.pending.pop() {
             budget.charge(1)?;
             if !types.has_regions(ty) || !self.seen.insert((ty, mapping)) {
@@ -194,7 +194,7 @@ impl Ownership {
                                     .is_err()
                             {
                                 extend_free(
-                                    typed,
+                                    crate_data,
                                     argument.concrete().unwrap(),
                                     regions,
                                     walk,
@@ -204,7 +204,7 @@ impl Ownership {
                             }
                         }
                     } else if aggregates.destructors.contains_key(&nominal) {
-                        extend_free(typed, ty, regions, walk, output, budget)?;
+                        extend_free(crate_data, ty, regions, walk, output, budget)?;
                         continue;
                     }
                     if !lifetimes.is_empty() && !aggregates.has_applied_fields(ty) {
@@ -218,7 +218,7 @@ impl Ownership {
                     }
                 }
                 Shape::Object(..) | Shape::Projection(..) => {
-                    extend_free(typed, ty, regions, walk, output, budget)?;
+                    extend_free(crate_data, ty, regions, walk, output, budget)?;
                     continue;
                 }
                 Shape::Array(_, [0, 0]) => continue,

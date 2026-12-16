@@ -198,7 +198,7 @@ impl Info<'_, '_, '_> {
                     | ConstArgument::Variant { ty, .. }
                     | ConstArgument::Aggregate { ty, .. },
                 ) => ("Const", ty),
-                _ => return Err(this.schema_error()),
+                Argument::Const(_) => return Err(this.schema_error()),
             };
             this.variant_record(generic, variant, |this, [id]| Ok([this.identity(id, arg)?]))
         })

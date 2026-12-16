@@ -2324,18 +2324,17 @@ impl Body<'_, '_> {
                 )? {
                     MethodSelection::Bound(choice)
                 } else {
-                    let candidates = match lexical {
-                        Some(candidates) => candidates,
-                        None => {
-                            let candidates = self.checker.trait_visibility.candidates(
-                                self.checker.graph,
-                                &self.checker.typed.traits,
-                                site,
-                                name,
-                            )?;
-                            lexical = Some(candidates);
-                            candidates
-                        }
+                    let candidates = if let Some(candidates) = lexical {
+                        candidates
+                    } else {
+                        let candidates = self.checker.trait_visibility.candidates(
+                            self.checker.graph,
+                            &self.checker.typed.traits,
+                            site,
+                            name,
+                        )?;
+                        lexical = Some(candidates);
+                        candidates
                     };
                     let shapes = &referents[dereferences..=end];
                     let Some(choice) = self.dot_trait(

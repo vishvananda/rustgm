@@ -718,13 +718,13 @@ impl Lower<'_> {
     pub(super) fn load_pointee(
         &self,
         address: Address,
-        pointee: TypeId,
+        target_type: TypeId,
         build: &mut Builder,
     ) -> Address {
         let pointer = build.load_memory(Ty::Ptr, address.memory);
-        let metadata = (!self.source.types.thin_pointee(pointee)).then(|| {
+        let metadata = (!self.source.types.thin_pointee(target_type)).then(|| {
             let location = address.offset(build, 8);
-            let ty = if self.object_storage_tail(pointee).is_some() {
+            let ty = if self.object_storage_tail(target_type).is_some() {
                 Ty::Ptr
             } else {
                 Ty::I64
@@ -733,7 +733,7 @@ impl Lower<'_> {
         });
         Address {
             memory: Memory::Pointer(pointer),
-            align: self.pointee_alignment(pointee),
+            align: self.pointee_alignment(target_type),
             metadata,
         }
     }
@@ -853,12 +853,12 @@ impl Lower<'_> {
         target: TypeId,
         build: &mut Builder,
     ) -> Slot {
-        let (Shape::Reference(_, _, pointee) | Shape::Pointer(_, pointee)) =
+        let (Shape::Reference(_, _, target_type) | Shape::Pointer(_, target_type)) =
             self.source.types.get(target)
         else {
             unreachable!()
         };
-        if let Some((_, bounds)) = self.source.object_tail(pointee) {
+        if let Some((_, bounds)) = self.source.object_tail(target_type) {
             let from = self.place_type(body, place);
             let mut metadata = address.metadata;
             if self
@@ -873,7 +873,7 @@ impl Lower<'_> {
                 let field = Address::slot(borrowed, 8).offset(build, 8);
                 metadata = Some(build.load_memory(Ty::Ptr, field.memory));
             }
-            let table = self.object_metadata(from, pointee, bounds, metadata, build);
+            let table = self.object_metadata(from, target_type, bounds, metadata, build);
             let slot = build.object(16, 8);
             store_wide_with(slot, pointer, table, Ty::Ptr, build);
             return slot;

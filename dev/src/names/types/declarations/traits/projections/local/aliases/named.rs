@@ -26,16 +26,16 @@ impl LocalProjections {
             return Ok(None);
         };
         let owner = implementation.owner;
-        let typed = &checker.typed;
-        let Some(template) = typed
+        let crate_data = &checker.typed;
+        let Some(template) = crate_data
             .traits
             .results()?
             .find_definition(owner, member)
-            .and_then(|def| typed.definitions[def.index()])
+            .and_then(|def| crate_data.definitions[def.index()])
         else {
             return Ok(None);
         };
-        let types = &typed.types;
+        let types = &crate_data.types;
         let Shape::Reference(mutable, slot @ Region::Bound { depth: 0, index }, referent) =
             types.get(template)
         else {
@@ -97,13 +97,13 @@ impl LocalProjections {
             return Ok(None);
         };
         equalities.append(&mut self.proof.equalities);
-        let typed = &mut checker.typed;
-        let written_scope = unit.fresh(&mut typed.regions, source, RegionOrigin::Inference);
-        let header = unit.fresh(&mut typed.regions, source, RegionOrigin::Inference);
-        typed
+        let crate_data = &mut checker.typed;
+        let written_scope = unit.fresh(&mut crate_data.regions, source, RegionOrigin::Inference);
+        let header = unit.fresh(&mut crate_data.regions, source, RegionOrigin::Inference);
+        crate_data
             .types
             .intern(Shape::Reference(mutable, header, referent));
-        let ty = typed
+        let ty = crate_data
             .types
             .intern(Shape::Reference(mutable, result, referent));
         let original = Self::original(checker, member, application);
@@ -116,14 +116,14 @@ impl LocalProjections {
             self.proof
                 .rebase_projection_application(&mut checker.typed.types, application, &env);
         Self::original(checker, member, opened);
-        let typed = &mut checker.typed;
-        let proof = unit.fresh(&mut typed.regions, source, RegionOrigin::Inference);
-        typed
+        let crate_data = &mut checker.typed;
+        let proof = unit.fresh(&mut crate_data.regions, source, RegionOrigin::Inference);
+        crate_data
             .types
             .intern(Shape::Reference(mutable, proof, referent));
         let named = aliases.named.get_or_insert_with(Box::default);
         if input != result {
-            typed
+            crate_data
                 .types
                 .intern(Shape::Reference(mutable, input, referent));
         }

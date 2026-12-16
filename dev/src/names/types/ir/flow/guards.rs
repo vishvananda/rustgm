@@ -43,9 +43,9 @@ impl Protection {
     ) -> Result<TypeResult<Option<(u32, Issue)>>, &'static str> {
         let blocks = model.blocks(body);
         let context = Context {
-            model,
             types,
             aggregates,
+            model,
             body,
         };
         self.borrowed.start(&context, borrow_guards);

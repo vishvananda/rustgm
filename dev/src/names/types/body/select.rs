@@ -400,9 +400,8 @@ impl<'g> Body<'_, 'g> {
             let expected =
                 self.local_reference_input(value, mutable, referent, planned_borrow.is_some());
             return self.infer_local_input(value, ty, actual, expected, planned_borrow.is_some());
-        } else {
-            self.coerce(actual.term, ty, value, value)?;
         }
+        self.coerce(actual.term, ty, value, value)?;
         Ok(actual)
     }
 
@@ -480,12 +479,10 @@ impl<'g> Body<'_, 'g> {
         let end = self.scratch.region_coercions.len();
         if let Some(source) = scoped {
             self.retain_scoped_opaque_destination(source, fresh);
-        } else {
-            if defer {
-                self.remember_local_storage_view(fresh, (first_coercion, end));
-            } else if regions != List::EMPTY && !pending_receiver && !staged {
-                self.finish_opaque_local_operands(first_coercion..end)?;
-            }
+        } else if defer {
+            self.remember_local_storage_view(fresh, (first_coercion, end));
+        } else if regions != List::EMPTY && !pending_receiver && !staged {
+            self.finish_opaque_local_operands(first_coercion..end)?;
         }
         self.infer_local_input(site, target, actual, fresh, false)
             .map(Some)
@@ -1477,7 +1474,7 @@ impl<'g> Body<'_, 'g> {
             Namespace::Value
         };
         let selected = self.associated_variant(path, namespace)?;
-        let typed = &self.checker.typed;
+        let crate_data = &self.checker.typed;
         let definition = self
             .checker
             .references
@@ -1485,11 +1482,11 @@ impl<'g> Body<'_, 'g> {
             .copied()
             .or_else(|| selected.map(|(_, variant)| variant));
         let resolved = definition.and_then(|def| {
-            if let Some(&(ty, variant)) = typed.aggregates.constructors.get(&def) {
+            if let Some(&(ty, variant)) = crate_data.aggregates.constructors.get(&def) {
                 return Some((ty, variant, def));
             }
-            let ty = typed.definitions[def.index()]?;
-            let Shape::Aggregate(owner, nominal, _, _) = typed.types.get(ty) else {
+            let ty = crate_data.definitions[def.index()]?;
+            let Shape::Aggregate(owner, nominal, _, _) = crate_data.types.get(ty) else {
                 return None;
             };
             let def = if self.checker.graph.def(def).kind == crate::names::Kind::SelfType {
@@ -1497,7 +1494,7 @@ impl<'g> Body<'_, 'g> {
             } else {
                 def
             };
-            let nominal = &typed.aggregates.nominals[nominal as usize];
+            let nominal = &crate_data.aggregates.nominals[nominal as usize];
             (!nominal.is_enum && self.checker.graph.def(def).kind == crate::names::Kind::Struct)
                 .then_some((ty, nominal.variants.start, def))
         });

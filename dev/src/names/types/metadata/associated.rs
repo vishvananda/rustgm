@@ -243,7 +243,7 @@ impl Checker<'_> {
         }
         let facts = self.typed.traits.constants.get_or_insert_with(Box::default);
         let mut members = Vec::with_capacity(count);
-        let mut names = HashSet::with_capacity_and_hasher(count, Default::default());
+        let mut names = HashSet::with_capacity_and_hasher(count, crate::fasthash::Build);
         for _ in 0..count {
             let member = input.next_item(Kind::Const)?;
             let default = input.row.boolean()?;

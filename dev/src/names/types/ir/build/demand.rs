@@ -90,14 +90,14 @@ impl CleanupDemand {
         methods: &mut Vec<(DefId, Option<TypeId>)>,
     ) -> Result<()> {
         let graph = checker.graph;
-        let typed = &checker.typed;
-        let function = typed.function_body(def).copied();
-        let imported = typed.imported_bodies.get(&def).zip(instance);
+        let crate_data = &checker.typed;
+        let function = crate_data.function_body(def).copied();
+        let imported = crate_data.imported_bodies.get(&def).zip(instance);
         let generator = instance.and_then(|instance| {
-            typed
+            crate_data
                 .generator_next_receiver(graph, def, instance.signature)
-                .or_else(|| typed.future_poll_receiver(graph, def, instance.signature))
-                .or_else(|| typed.coroutine_resume_receiver(graph, def, instance.signature))
+                .or_else(|| crate_data.future_poll_receiver(graph, def, instance.signature))
+                .or_else(|| crate_data.coroutine_resume_receiver(graph, def, instance.signature))
                 .map(|frame| (frame, instance))
         });
         if function.is_none() && imported.is_none() && generator.is_none() {
@@ -108,11 +108,16 @@ impl CleanupDemand {
         let before = model.retained_storage() + prepared.order.storage();
         let replayed = imported.is_some();
         if let Some((frame, instance)) = generator {
-            typed.build_generator_resume(graph, (model, &mut self.scratch), frame, instance);
+            crate_data.build_generator_resume(graph, (model, &mut self.scratch), frame, instance);
         } else if let Some((imported, instance)) = imported {
-            typed.replay_imported_function(graph, (model, &mut self.scratch), instance, imported);
+            crate_data.replay_imported_function(
+                graph,
+                (model, &mut self.scratch),
+                instance,
+                imported,
+            );
         } else if let Some(function) = &function {
-            typed.build_function_with(graph, model, &mut self.scratch, function, instance);
+            crate_data.build_function_with(graph, model, &mut self.scratch, function, instance);
         }
         let body = model.current_body()?;
         for local in model.locals(body) {
@@ -141,19 +146,20 @@ impl CleanupDemand {
                 _ => continue,
             };
             Self::prepare_replayed_storage(checker, owner)?;
-            let typed = &checker.typed;
+            let crate_data = &checker.typed;
             if matches!(projection.kind, ProjectionKind::OwnedDeref { .. })
-                && let Some((_, payload)) = typed.aggregates.box_storage(&typed.types, owner)
+                && let Some((_, payload)) =
+                    crate_data.aggregates.box_storage(&crate_data.types, owner)
             {
                 Self::prepare_replayed_storage(checker, payload)?;
             }
         }
-        let typed = &checker.typed;
+        let crate_data = &checker.typed;
         if !replayed
             && let Some(function) = &function
             && (instance.is_none() || model.reference_operation.is_some())
         {
-            typed.prove_function_regions(
+            crate_data.prove_function_regions(
                 graph,
                 model,
                 function,
@@ -177,7 +183,7 @@ impl CleanupDemand {
         let body = model.current_body()?;
         let source = body.source;
         let destroys = body.has(Body::DESTRUCTION);
-        let types = &typed.types;
+        let types = &crate_data.types;
         let layout = if destroys {
             let owned = model
                 .locals(body)
@@ -195,7 +201,7 @@ impl CleanupDemand {
                 );
             let work = self.layout.get_or_insert_with(Box::default);
             work.prepare_destruction_roots(
-                typed,
+                crate_data,
                 graph,
                 owned.filter(|&ty| types.storage_needs_drop(ty)),
             )?;
@@ -203,19 +209,20 @@ impl CleanupDemand {
         } else {
             None
         };
-        let mut checks = Checks::new(graph, typed, layout).reuse(std::mem::take(&mut self.checks));
+        let mut checks =
+            Checks::new(graph, crate_data, layout).reuse(std::mem::take(&mut self.checks));
         checks.enable_borrow_checks();
         checks.enable_destructor_checks();
         checks.keep_body(model, &mut prepared.order)?;
         if let Some(layout) = layout {
             prepared.recipes.start_body(body.def);
-            if instance.is_none() && !typed.aggregates.drop_arguments.is_empty() {
+            if instance.is_none() && !crate_data.aggregates.drop_arguments.is_empty() {
                 self.planner
-                    .reserve(graph, typed, layout, model, &mut prepared.recipes)?;
+                    .reserve(graph, crate_data, layout, model, &mut prepared.recipes)?;
             }
             self.planner.prepare(
                 graph,
-                typed,
+                crate_data,
                 layout,
                 model,
                 &mut prepared.recipes,
@@ -224,7 +231,8 @@ impl CleanupDemand {
             Self::selected_roots(model, &mut self.roots);
         }
         if !replayed && generator.is_none() {
-            self.loans.body(graph, typed, model, &self.proof, None)?;
+            self.loans
+                .body(graph, crate_data, model, &self.proof, None)?;
         }
         checks.check_guard_aliases()?;
         self.checks = checks.into_work();

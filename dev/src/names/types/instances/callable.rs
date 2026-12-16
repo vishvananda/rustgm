@@ -77,11 +77,15 @@ impl Selection {
                 .any(|region| matches!(region, Region::Pending(_)))
     }
 
-    pub(super) fn retains_callable_regions(&mut self, typed: &TypedCrate, arguments: List) -> bool {
-        if arguments == List::EMPTY || typed.traits.method_traits.is_empty() {
+    pub(super) fn retains_callable_regions(
+        &mut self,
+        crate_data: &TypedCrate,
+        arguments: List,
+    ) -> bool {
+        if arguments == List::EMPTY || crate_data.traits.method_traits.is_empty() {
             return false;
         }
-        let types = &typed.types;
+        let types = &crate_data.types;
         if !type_arguments(types, arguments).any(|ty| types.has_regions(ty)) {
             return false;
         }
@@ -99,18 +103,20 @@ impl Selection {
             }
             match types.get(ty) {
                 Shape::Item(def, signature, arguments, lifetimes)
-                    if typed.traits.method_traits.contains_key(&def)
+                    if crate_data.traits.method_traits.contains_key(&def)
                         && (types
                             .region_lists
                             .get(lifetimes)
                             .iter()
                             .copied()
                             .any(caller_region)
-                            || regions
-                                .free
-                                .any_free_region(typed, signature, caller_region)
+                            || regions.free.any_free_region(
+                                crate_data,
+                                signature,
+                                caller_region,
+                            )
                             || type_arguments(types, arguments).any(|arg| {
-                                regions.free.any_free_region(typed, arg, caller_region)
+                                regions.free.any_free_region(crate_data, arg, caller_region)
                             })
                             || regions.free.exhausted) =>
                 {
@@ -502,14 +508,14 @@ impl Selection {
 impl Regions {
     fn open_bound_closure(
         &mut self,
-        typed: &mut TypedCrate,
+        crate_data: &mut TypedCrate,
         (def, arguments): (DefId, List),
         receiver: TypeId,
     ) -> List {
-        let types = &typed.types;
-        let signature = if let Some(function) = typed.function_body(def) {
+        let types = &crate_data.types;
+        let signature = if let Some(function) = crate_data.function_body(def) {
             function.signature
-        } else if let Some(Shape::Item(_, signature, ..)) = typed
+        } else if let Some(Shape::Item(_, signature, ..)) = crate_data
             .definitions
             .get(def.index())
             .and_then(|ty| ty.map(|ty| types.get(ty)))
@@ -521,7 +527,7 @@ impl Regions {
         let Shape::Parameter(receiver, _) = types.get(types.callable_leaf(receiver)) else {
             return List::EMPTY;
         };
-        let formals = typed.templates[&def].formals(&typed.templates);
+        let formals = crate_data.templates[&def].formals(&crate_data.templates);
         let Ok(input) = formals.binary_search_by_key(&receiver, |&(def, _)| def) else {
             return List::EMPTY;
         };
@@ -540,9 +546,9 @@ impl Regions {
         // Type arguments containing borrowed storage open in the enclosing
         // specialization. Keep that scope when opening the adapter receiver.
         let enclosing = type_arguments(types, enclosing)
-            .map(|ty| self.free_count(typed, ty))
+            .map(|ty| self.free_count(crate_data, ty))
             .sum();
-        let captures = self.free_count(typed, environment);
+        let captures = self.free_count(crate_data, environment);
         let Shape::Function { result, .. } = types.get(signature) else {
             unreachable!()
         };
@@ -554,10 +560,10 @@ impl Regions {
         {
             // The output opens its own slots before the receiver. Even a
             // shared caller region has a separate position in that opening.
-            prefix += self.free_count(typed, result.concrete().unwrap());
+            prefix += self.free_count(crate_data, result.concrete().unwrap());
         }
         let receiver_slots = captures.max(usize::from(enclosing != 0));
-        self.adapter_application(&mut typed.types, prefix, receiver_slots)
+        self.adapter_application(&mut crate_data.types, prefix, receiver_slots)
     }
 
     fn free_count(&mut self, typed: &TypedCrate, ty: TypeId) -> usize {

@@ -470,7 +470,7 @@ impl Evaluation<'_, '_> {
                 .or_else(|| self.checker.generics.argument(def, arguments, parameter))
                 .and_then(|argument| match argument {
                     Argument::Const(value) => Some(value),
-                    _ => None,
+                    Argument::Type(_) => None,
                 }),
         };
         argument

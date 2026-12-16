@@ -2906,7 +2906,7 @@ impl Body<'_, '_> {
         // The opened signature can shift its free lifetimes under a binder.
         match self.function_argument(template.owner, arguments, def)? {
             declarations::generics::Argument::Type(ty) => Some(ty),
-            _ => None,
+            declarations::generics::Argument::Const(_) => None,
         }
     }
 

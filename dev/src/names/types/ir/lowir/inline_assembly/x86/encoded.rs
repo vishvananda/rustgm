@@ -230,7 +230,7 @@ impl Lower<'_> {
             &assembly,
             &[],
             operands.constraints.into_boxed_slice(),
-            (options, Default::default()),
+            (options, crate::assembly::template::ClobberAbis::default()),
         )
         .expect("checked x86 encoding");
         let index = self.program.inline_assembly.len() as u32;

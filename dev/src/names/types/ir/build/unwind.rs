@@ -203,13 +203,12 @@ impl Builder<'_> {
             unreachable!();
         };
         let propagates = self.graph.source_options.unwind && abi.permits_unwind();
-        let (exit, new_exit) = match self.unwind_exit {
-            Some(exit) => (exit, false),
-            None => {
-                let exit = self.block(source);
-                self.unwind_exit = Some(exit);
-                (exit, true)
-            }
+        let (exit, new_exit) = if let Some(exit) = self.unwind_exit {
+            (exit, false)
+        } else {
+            let exit = self.block(source);
+            self.unwind_exit = Some(exit);
+            (exit, true)
         };
         let normal = self.block(source);
         let storage = self.scratch.storage[..remaining].last().copied();

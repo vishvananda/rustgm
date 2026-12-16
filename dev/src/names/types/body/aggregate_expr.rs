@@ -1117,7 +1117,7 @@ impl Body<'_, '_> {
                     field.ty.into()
                 }
             }
-            _ => unreachable!(),
+            AggregateOp::Constructor(_) => unreachable!(),
         };
         if count == 0 {
             self.select(site, selection);

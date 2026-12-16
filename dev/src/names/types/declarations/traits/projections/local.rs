@@ -2028,7 +2028,8 @@ impl LocalProjections {
                     .unwrap_or(usize::MAX)
             });
         } else if opened.len() > 1 {
-            let mut order = HashMap::with_capacity_and_hasher(matched.len(), Default::default());
+            let mut order =
+                HashMap::with_capacity_and_hasher(matched.len(), crate::fasthash::Build);
             for (index, &(actual, _)) in matched.iter().enumerate() {
                 order.entry(actual).or_insert(index);
             }
@@ -2632,7 +2633,7 @@ impl LocalProjections {
                     &mut request,
                     regions,
                 )?;
-                match self.complete(
+                if let Some(mut proof) = self.complete(
                     checker,
                     terms,
                     assumptions,
@@ -2640,19 +2641,12 @@ impl LocalProjections {
                     regions,
                     closure_source,
                 )? {
-                    Some(mut proof) => {
-                        Self::retain_lifetime_field_inputs(
-                            &checker.typed.types,
-                            &request,
-                            &mut proof,
-                        );
-                        completed.push(proof);
-                        progress = true;
-                    }
-                    None => {
-                        partial |= request.selected.is_some();
-                        retry.push(request);
-                    }
+                    Self::retain_lifetime_field_inputs(&checker.typed.types, &request, &mut proof);
+                    completed.push(proof);
+                    progress = true;
+                } else {
+                    partial |= request.selected.is_some();
+                    retry.push(request);
                 }
             }
             std::mem::swap(&mut pending, &mut retry);

@@ -140,10 +140,7 @@ impl CaptureSolver {
         );
         self.choices.sort_unstable();
         self.choices.dedup();
-        if fixed != NONE {
-            self.choices
-                .retain(|&choice| choice == components[fixed as usize]);
-        } else {
+        if fixed == NONE {
             self.walk.bounds(
                 node,
                 &self.edges,
@@ -160,6 +157,9 @@ impl CaptureSolver {
                 false,
                 &mut self.lower,
             )?;
+        } else {
+            self.choices
+                .retain(|&choice| choice == components[fixed as usize]);
         }
         self.allowed.clear();
         'choice: for &choice in &self.choices {

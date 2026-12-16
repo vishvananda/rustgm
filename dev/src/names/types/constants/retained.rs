@@ -68,8 +68,8 @@ impl Data {
         associated: Option<Box<super::associated::Values>>,
     ) -> Self {
         Self {
-            named,
             products,
+            named,
             associated,
             ..Self::default()
         }

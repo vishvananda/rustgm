@@ -370,7 +370,7 @@ impl Lower<'_> {
             let next = build.allocate_block();
             build.end(End::Branch(enabled, access, next));
             build.current = access;
-            let pointee = match pointers {
+            let target_type = match pointers {
                 LaneStorage::Address(_) => pointers.lane(build, lane_ty, at),
                 LaneStorage::Slot(_) => {
                     let pointer = pointers.lane(build, Ty::Ptr, at);
@@ -379,9 +379,9 @@ impl Lower<'_> {
             };
             let lane = value.lane(build, lane_ty, at);
             let (from, to) = if writes {
-                (lane, pointee)
+                (lane, target_type)
             } else {
-                (pointee, lane)
+                (target_type, lane)
             };
             let bits = build.load_memory(lane_ty, from);
             build.store_memory(lane_ty, bits, to);

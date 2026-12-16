@@ -104,13 +104,13 @@ impl<'source> Lexer<'source> {
         }
     }
 
-    #[inline(always)]
+    #[inline]
     pub(crate) fn next_token(&mut self) -> Result<Option<Token>, Diagnostic> {
         self.next_with_suffix()
             .map(|item| item.map(|item| item.token))
     }
 
-    #[inline(always)]
+    #[inline]
     pub(crate) fn next_with_suffix(&mut self) -> Result<Option<Lexed>, Diagnostic> {
         let rest = &self.text[self.offset as usize..];
         let Some(first) = rest.chars().next() else {
@@ -323,8 +323,9 @@ fn apostrophe(text: &str, edition: Edition) -> Result<Scanned, Diagnostic> {
     quoted(text, 0, Kind::Character)
 }
 
-fn quoted(text: &str, opening: usize, kind: Kind) -> Result<Scanned, Diagnostic> {
+fn quoted(text: &str, prefix: u8, kind: Kind) -> Result<Scanned, Diagnostic> {
     let bytes = text.as_bytes();
+    let opening = usize::from(prefix);
     let quote = bytes[opening];
     let mut end = opening + 1;
     if quote == b'\''
@@ -346,7 +347,7 @@ fn quoted(text: &str, opening: usize, kind: Kind) -> Result<Scanned, Diagnostic>
         }
         end += if byte == b'\\' { 2 } else { 1 };
     }
-    Err(error(opening as Offset, "unterminated quoted literal"))
+    Err(error(Offset::from(prefix), "unterminated quoted literal"))
 }
 
 fn raw_string(text: &str, prefix: usize, kind: Kind) -> Result<Scanned, Diagnostic> {

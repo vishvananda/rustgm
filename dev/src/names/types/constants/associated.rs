@@ -991,7 +991,7 @@ impl Evaluation<'_, '_> {
         let identity = arguments.iter().zip(definitions).all(|(argument, parameter)| match *argument {
             Argument::Type(ty) => matches!(typed.types.get(ty.concrete().unwrap()), Shape::Parameter(def, _) if def == parameter.def),
             Argument::Const(ConstArgument::Parameter(def)) => def == parameter.def,
-            _ => false,
+            Argument::Const(_) => false,
         });
         if !identity || arguments.len() != definitions.len() {
             return dispatch;
@@ -1020,7 +1020,7 @@ impl Evaluation<'_, '_> {
     ) -> Option<ConstantDispatch> {
         let parent = parent?;
         let typed = &self.checker.typed;
-        let owner = typed.traits.constant_owner(declared.declaration).unwrap();
+        let owner = typed.traits.constant_owner(declared.declaration)?;
         let OwnerKind::Trait(definition) = owner.kind else {
             return None;
         };
@@ -1028,13 +1028,12 @@ impl Evaluation<'_, '_> {
         if !matches!(parent_owner.kind, OwnerKind::Trait(trait_def) if trait_def == definition) {
             return None;
         }
-        let identity = typed.traits.identities[&definition];
+        let identity = typed.traits.identities.get(&definition)?;
         let (subject, args) = typed
             .types
             .arguments
             .get(declared.arguments)
-            .split_first()
-            .unwrap();
+            .split_first()?;
         if *subject != Argument::Type(identity.subject.into())
             || args != typed.types.arguments.get(identity.arguments)
             || declared.lifetimes != identity.lifetimes
@@ -1049,7 +1048,7 @@ impl Evaluation<'_, '_> {
         implementation: ConstantImpl,
         declaration: DefId,
     ) -> Option<ConstantDispatch> {
-        let facts = typed.traits.constants.as_ref().unwrap();
+        let facts = typed.traits.constants.as_ref()?;
         let selected = facts.selected(implementation.owner, declaration)?;
         let selected = if selected == declaration {
             implementation.member(selected)

@@ -30,7 +30,9 @@ pub(super) fn decode<'source>(
                 Kind::String => (false, 0, 0),
                 Kind::ByteString | Kind::CString => (false, 1, 0),
                 _ => {
-                    let opening = primary.find('"').expect("lexed raw literal");
+                    let opening = primary
+                        .find('"')
+                        .ok_or("missing raw literal opening quote")?;
                     let prefix = if kind == Kind::RawString { 1 } else { 2 };
                     (true, opening, opening - prefix)
                 }

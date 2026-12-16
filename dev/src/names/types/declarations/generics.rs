@@ -1,3 +1,4 @@
+use crate::source::output_index;
 mod const_arguments;
 mod formation;
 mod parameter_constraints;
@@ -89,7 +90,7 @@ impl ConstArgument {
             return None;
         };
         debug_assert_eq!(ty, Primitive::Integer(IntType::Usize).ty());
-        Some(length_words(u128::from_ne_bytes(bits) as u64))
+        Some(length_words(u64::try_from(u128::from_ne_bytes(bits)).ok()?))
     }
 
     pub(in crate::names::types) fn array_length(length: u64) -> Self {
@@ -298,7 +299,7 @@ impl Generics {
     ) -> Option<std::ops::Range<usize>> {
         let first = self.parameters.len();
         for (def, const_ty, default, required, sized) in frame {
-            let slot = self.parameters.len() as u32;
+            let slot = u32::try_from(self.parameters.len()).ok()?;
             if self.indices.insert(def, slot).is_some() {
                 return None;
             }
@@ -328,10 +329,13 @@ impl Generics {
         if explicit_count < end - first {
             self.anonymous_starts
                 .get_or_insert_with(Box::default)
-                .insert(owner, (first + explicit_count) as u32);
+                .insert(owner, u32::try_from(first + explicit_count).ok()?);
         }
         if first != end {
-            self.declarations.insert(owner, (first as u32, end as u32));
+            self.declarations.insert(
+                owner,
+                (u32::try_from(first).ok()?, u32::try_from(end).ok()?),
+            );
         }
         Some(first..end)
     }
@@ -580,7 +584,7 @@ impl Checker<'_> {
         let types = &self.typed.types;
         let arguments = types.arguments.get(arguments);
         let mut predicates = Vec::new();
-        let cause = CapabilityCause::NominalArgument;
+        let requirement_origin = CapabilityCause::NominalArgument;
         for (slot, argument) in self.generics.range(owner).zip(arguments) {
             let Argument::Type(ty) = *argument else {
                 continue;
@@ -588,7 +592,11 @@ impl Checker<'_> {
             let param = self.generics.parameters[slot];
             let ty = ty.resolved_type()?;
             if param.sized && (keep_satisfied || !types.sized(ty)) {
-                predicates.push(Predicate::Capability(ty, Capability::Sized, cause));
+                predicates.push(Predicate::Capability(
+                    ty,
+                    Capability::Sized,
+                    requirement_origin,
+                ));
             }
             // A source Copy bound supplies the same rigid capability as the
             // builtin when comparing a Drop impl to its nominal declaration.
@@ -596,9 +604,17 @@ impl Checker<'_> {
             if (param.required & COPY != 0 && (keep_satisfied || !types.is_copy(ty)))
                 || (keep_satisfied && param.required & SOURCE_COPY != 0)
             {
-                predicates.push(Predicate::Capability(ty, Capability::Copy, cause));
+                predicates.push(Predicate::Capability(
+                    ty,
+                    Capability::Copy,
+                    requirement_origin,
+                ));
             } else if param.required & CLONE != 0 && (keep_satisfied || !types.is_clone(ty)) {
-                predicates.push(Predicate::Capability(ty, Capability::Clone, cause));
+                predicates.push(Predicate::Capability(
+                    ty,
+                    Capability::Clone,
+                    requirement_origin,
+                ));
             }
         }
         let Some(nominal) = self
@@ -693,7 +709,7 @@ impl Checker<'_> {
                 Predicate::Capability(ty, capability, _) => {
                     let ty = annotation
                         .substitute_generic_type(site, owner, ty, &lifetimes, &arguments)?;
-                    Predicate::Capability(ty.resolved_type()?, capability, cause)
+                    Predicate::Capability(ty.resolved_type()?, capability, requirement_origin)
                 }
                 Predicate::Type(ty, region) => {
                     let ty = annotation
@@ -934,10 +950,10 @@ impl Checker<'_> {
         owner: DefId,
         defs: &[DefId],
         site: Site,
-    ) {
+    ) -> std::result::Result<(), Missing> {
         let first = self.generics.parameters.len();
         for &def in defs {
-            let slot = self.generics.parameters.len() as u32;
+            let slot = output_index(self.generics.parameters.len())?;
             self.generics.parameters.push(ParameterDecl {
                 def,
                 owner,
@@ -952,10 +968,11 @@ impl Checker<'_> {
         let end = self.generics.parameters.len();
         self.generics
             .declarations
-            .insert(owner, (first as u32, end as u32));
+            .insert(owner, (output_index(first)?, output_index(end)?));
         for slot in first..end {
             self.reserve_rigid_parameter(slot);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn rigid_arguments(&self, def: DefId) -> Vec<Argument> {
@@ -1043,7 +1060,7 @@ impl Checker<'_> {
                     .iter()
                     .position(|site| self.bindings.get(site) == Some(&def))
             {
-                ObjectDefault::Parameter(index as u32)
+                ObjectDefault::Parameter(u32::try_from(index).ok()?)
             } else {
                 continue;
             };
@@ -1236,7 +1253,7 @@ impl Checker<'_> {
             // Direct bounds on the written parameter contain no lifetime.
             let available = u8::from(types.sized(default)) * SIZED
                 | u8::from(types.is_copy(default)) * COPY
-                | u8::from(types.is_clone(default)) * CLONE;
+                | (u8::from(types.is_clone(default)) * CLONE);
             let missing = param.required & (SIZED | COPY | CLONE) & !available;
             if missing != 0 {
                 return Err(self.error(
@@ -1400,12 +1417,12 @@ impl Annotation<'_, '_> {
         if self.checker.graph.def(def).kind != Kind::Alias
             && let Shape::Aggregate(_, index, _, _) = self.checker.typed.types.get(ty)
         {
-            let typed = &mut self.checker.typed;
+            let crate_data = &mut self.checker.typed;
             let defer_nominal = defer_nominal
                 && explicit
                     .iter()
-                    .all(|&child| typed.normalized_node(child).is_none());
-            let types = &mut typed.types;
+                    .all(|&child| crate_data.normalized_node(child).is_none());
+            let types = &mut crate_data.types;
             let regions = types.region_lists.intern(&lifetimes);
             let result = if defer_nominal {
                 self.terms.defer_nominal(def, index, regions, &arguments)
@@ -1637,7 +1654,7 @@ impl Annotation<'_, '_> {
                 .generics
                 .argument(def, arguments, parameter)
                 .unwrap_or(value),
-            _ => value,
+            Argument::Const(_) => value,
         }))
     }
 

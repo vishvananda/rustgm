@@ -259,7 +259,7 @@ impl Liveness {
                     false,
                     Demand {
                         entity,
-                        at: Location { point, block },
+                        at: Location { block, point },
                     },
                 );
             }
@@ -281,7 +281,7 @@ impl Liveness {
                     cx.body.has(Body::IMAGINARY),
                     Demand {
                         entity,
-                        at: Location { point, block },
+                        at: Location { block, point },
                     },
                 );
             }

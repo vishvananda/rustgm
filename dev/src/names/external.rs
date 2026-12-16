@@ -1555,10 +1555,10 @@ impl Resolver {
             }
             let members = self.synthetic_scope();
             let method = self.iterator_members(members, trait_name);
-            if !lifetime {
-                identity = Some((parameter, method));
-            } else {
+            if lifetime {
                 reference = Some((parameter, method));
+            } else {
+                identity = Some((parameter, method));
             }
         }
         let (identity_parameter, identity) = identity.unwrap();

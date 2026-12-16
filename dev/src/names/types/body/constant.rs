@@ -1739,9 +1739,9 @@ impl Body<'_, '_> {
             (&arguments, &lifetimes),
             context,
         )?;
-        let typed = &mut self.checker.typed;
-        if let Some(publication) = &mut typed.constant_publication
-            && let Shape::Aggregate(_, _, _, template) = typed.types.get(target)
+        let crate_data = &mut self.checker.typed;
+        if let Some(publication) = &mut crate_data.constant_publication
+            && let Shape::Aggregate(_, _, _, template) = crate_data.types.get(target)
         {
             publication.capture(self.regions.root, template, written, selected);
         }

@@ -220,7 +220,7 @@ impl Checker<'_> {
                 return Err("invalid metadata opaque result owner frame");
             }
             let outlives = types::read_regions(&mut input.row, &mut self.typed.types)?;
-            let captured = self.typed.types.region_lists.get(regions).len();
+            let public_count = self.typed.types.region_lists.get(regions).len();
             let capture_count = input.row.count(4)?;
             let region_map = if capture_count == 0 {
                 None
@@ -228,18 +228,18 @@ impl Checker<'_> {
                 let captures = (0..capture_count)
                     .map(|_| input.row.word().map(NonZeroU32::new))
                     .collect::<WireResult<Box<[_]>>>()?;
-                if capture_count <= captured
+                if capture_count <= public_count
                     || !captures
                         .iter()
                         .flatten()
                         .map(|slot| slot.get() as usize)
-                        .eq(1..=captured)
+                        .eq(1..=public_count)
                 {
                     return Err("invalid metadata opaque lifetime capture map");
                 }
                 Some(captures)
             };
-            let slots = region_map.as_ref().map_or(captured, |map| map.len());
+            let slots = region_map.as_ref().map_or(public_count, |map| map.len());
             if self.typed.types.region_lists.get(outlives).iter().any(|&region| {
                 !matches!(region, Region::Static)
                     && !matches!(region, Region::Bound { depth: 0, index } if (index as usize) < slots)

@@ -61,41 +61,39 @@ impl Session<'_> {
             canonical
         };
         let key = (canonical, task.grammar);
-        let source_id = match self.include_templates.get(&key) {
-            Some(&source_id) => source_id,
-            None => {
-                let bytes = self.provider.read(&key.0).map_err(|cause| {
-                    self.error(
-                        template_id,
-                        0,
-                        format!("reading included source {requested:?}: {cause}"),
-                        Some(context),
-                    )
-                })?;
-                let source =
-                    Source::from_bytes_in(bytes, self.graph.edition()).map_err(|cause| {
-                        self.expansion.diagnostic(
-                            self.graph,
-                            Error::source(template_id, cause),
-                            Some(context),
-                        )
-                    })?;
-                let atomic = self.graph.modules.files[0].configuration.atomic_feature;
-                let template = load::File::include_template(
-                    source,
-                    requested.clone(),
-                    task.grammar,
-                    self.options,
-                    &mut self.graph.names,
-                    atomic,
+        let source_id = if let Some(&source_id) = self.include_templates.get(&key) {
+            source_id
+        } else {
+            let bytes = self.provider.read(&key.0).map_err(|cause| {
+                self.error(
+                    template_id,
+                    0,
+                    format!("reading included source {requested:?}: {cause}"),
+                    Some(context),
                 )
-                .map_err(|error| self.diagnostic(template_id, error, Some(context)))?;
-                self.graph.modules.files.push(template);
-                self.expansion.origins.push(Vec::new());
-                self.include_templates.insert(key, template_id);
-                self.expansion.calls[context as usize - 1].parser_calls += 1;
-                template_id
-            }
+            })?;
+            let source = Source::from_bytes_in(bytes, self.graph.edition()).map_err(|cause| {
+                self.expansion.diagnostic(
+                    self.graph,
+                    Error::source(template_id, cause),
+                    Some(context),
+                )
+            })?;
+            let atomic = self.graph.modules.files[0].configuration.atomic_feature;
+            let template = load::File::include_template(
+                source,
+                requested.clone(),
+                task.grammar,
+                self.options,
+                &mut self.graph.names,
+                atomic,
+            )
+            .map_err(|error| self.diagnostic(template_id, error, Some(context)))?;
+            self.graph.modules.files.push(template);
+            self.expansion.origins.push(Vec::new());
+            self.include_templates.insert(key, template_id);
+            self.expansion.calls[context as usize - 1].parser_calls += 1;
+            template_id
         };
         self.include_paths.insert(context, requested);
         self.append(file_id, "\n", context)?;

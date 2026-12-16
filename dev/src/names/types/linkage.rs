@@ -406,7 +406,11 @@ impl Library {
         Ok(())
     }
 
-    pub(super) fn validate_aliases(&mut self, graph: &Graph, typed: &mut TypedCrate) -> Result<()> {
+    pub(super) fn validate_aliases(
+        &mut self,
+        graph: &Graph,
+        crate_data: &mut TypedCrate,
+    ) -> Result<()> {
         let pending = std::mem::take(&mut self.pending_alias_checks);
         if pending.is_empty() {
             return Ok(());
@@ -418,9 +422,9 @@ impl Library {
             .into_iter()
             .filter_map(|def| {
                 let canonical = self.aliases[&def];
-                let a = typed.definitions[def.index()].unwrap();
-                let b = typed.definitions[canonical.index()].unwrap();
-                let types = &mut typed.types;
+                let a = crate_data.definitions[def.index()].unwrap();
+                let b = crate_data.definitions[canonical.index()].unwrap();
+                let types = &mut crate_data.types;
                 let compatible = match (types.get(a), types.get(b)) {
                     (Shape::Item(_, a, ..), Shape::Item(_, b, ..)) => {
                         let boundary = |types: &Types, signature| {

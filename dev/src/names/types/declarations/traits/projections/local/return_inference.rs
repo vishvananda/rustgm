@@ -58,7 +58,7 @@ impl LocalProjections {
     ) -> Result<bool> {
         if let Some(output) = checker.authored_resumable_output(terms, member, goal) {
             return match terms.relate(
-                &mut checker.typed.types,
+                &checker.typed.types,
                 output,
                 expected.into(),
                 Relation::Equal,

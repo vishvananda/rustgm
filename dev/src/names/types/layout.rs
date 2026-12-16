@@ -227,10 +227,10 @@ impl DependencyOrder {
                             .clone()
                             .find_map(|&(ty, _)| match types.get(ty) {
                                 Shape::Aggregate(_, index, _, args) => {
-                                    let message = if args != store::List::EMPTY {
-                                        "recursive generic aggregate storage"
-                                    } else {
+                                    let message = if args == store::List::EMPTY {
                                         "recursive type has infinite size"
+                                    } else {
+                                        "recursive generic aggregate storage"
                                     };
                                     Some((aggregates.nominals[index as usize].source, message))
                                 }
@@ -1068,12 +1068,12 @@ impl LayoutWork {
 
     pub(super) fn prepare_roots(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         graph: &Graph,
         roots: impl Iterator<Item = TypeId>,
     ) -> Result<()> {
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         // A storage query may run before unrelated declaration layouts are
         // ready. Visit just the roots and their by-value dependencies.
         self.reserve(aggregates, types.shapes.len());
@@ -1092,12 +1092,12 @@ impl LayoutWork {
 
     pub(super) fn prepare_destruction_roots(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         graph: &Graph,
         roots: impl Iterator<Item = TypeId>,
     ) -> Result<()> {
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
+        let types = &crate_data.types;
+        let aggregates = &crate_data.aggregates;
         self.reserve(aggregates, types.shapes.len());
         let layouts = &mut self.layouts;
         for root in roots {

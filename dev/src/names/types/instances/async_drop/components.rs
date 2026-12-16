@@ -44,7 +44,7 @@ impl AsyncDropComponents {
             storage.push(Primitive::Integer(crate::literal::number::IntType::Usize).ty());
         }
         let mut slots = HashMap::default();
-        for field in self.fields.iter_mut() {
+        for field in &mut self.fields {
             if let Some(child) = field.child {
                 field.slot = *slots.entry(child).or_insert_with(|| {
                     let slot = storage.len() as u32;
@@ -64,11 +64,12 @@ impl Checker<'_> {
         target: TypeId,
         ancestors: &mut Vec<TypeId>,
     ) -> Result<Option<AsyncDropComponents>> {
-        let typed = &self.typed;
-        let types = &typed.types;
+        let crate_data = &self.typed;
+        let types = &crate_data.types;
         let mut candidates = Vec::new();
         let mut variants = Vec::new();
-        let kind = if let Some((field, payload)) = typed.aggregates.box_storage(types, target) {
+        let kind = if let Some((field, payload)) = crate_data.aggregates.box_storage(types, target)
+        {
             candidates.push((ComponentPlace::Box(field), payload));
             ComponentsKind::Box
         } else {
@@ -86,15 +87,18 @@ impl Checker<'_> {
                 }
                 Shape::Aggregate(def, nominal, ..)
                     if self.graph.role(Role::ManuallyDrop) != Some(def)
-                        && !typed.aggregates.is_union(types, target) =>
+                        && !crate_data.aggregates.is_union(types, target) =>
                 {
-                    let layout = &typed.aggregates.nominals[nominal as usize];
+                    let layout = &crate_data.aggregates.nominals[nominal as usize];
                     for variant in layout.variants.clone() {
                         let start = candidates.len();
-                        for field in typed.aggregates.variants[variant as usize].fields.clone() {
+                        for field in crate_data.aggregates.variants[variant as usize]
+                            .fields
+                            .clone()
+                        {
                             candidates.push((
                                 ComponentPlace::Field(field),
-                                typed.aggregates.field_type(target, field),
+                                crate_data.aggregates.field_type(target, field),
                             ));
                         }
                         if layout.is_enum {
@@ -180,7 +184,7 @@ impl Selection {
         else {
             return Ok(());
         };
-        for field in components.fields.iter_mut() {
+        for field in &mut components.fields {
             if let Some(child) = field.child {
                 let signature =
                     Self::async_drop_child_signature(&mut checker.typed.types, signature, child);

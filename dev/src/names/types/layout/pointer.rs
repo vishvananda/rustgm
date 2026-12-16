@@ -33,11 +33,11 @@ impl TypedCrate {
         metadata: TypeId,
     ) -> std::result::Result<MetadataWord, &'static str> {
         let types = &self.types;
-        let Shape::Pointer(_, pointee) = types.get(pointer) else {
+        let Shape::Pointer(_, target_type) = types.get(pointer) else {
             return Err("expected a raw pointer type");
         };
         let kind = self
-            .pointee_metadata_word(pointee)
+            .pointee_metadata_word(target_type)
             .ok_or("unsupported raw pointer metadata")?;
         let valid = match kind {
             MetadataWord::Thin => metadata == UNIT,

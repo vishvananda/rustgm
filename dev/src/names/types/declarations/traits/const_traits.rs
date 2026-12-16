@@ -712,11 +712,11 @@ impl Checker<'_> {
             if self.family(member).is_some() {
                 return Ok(false);
             }
-            let qualified = self.qualified_result_bounds(member);
-            if qualified.is_empty() {
+            let result_bounds = self.qualified_result_bounds(member);
+            if result_bounds.is_empty() {
                 return Ok(false);
             }
-            let predicates = self.apply_result_const_bounds(site, parent, qualified, None)?;
+            let predicates = self.apply_result_const_bounds(site, parent, result_bounds, None)?;
             let candidates = predicates
                 .into_iter()
                 .filter_map(|(application, written)| {

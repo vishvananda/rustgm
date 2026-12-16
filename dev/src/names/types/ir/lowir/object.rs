@@ -543,7 +543,7 @@ impl Lower<'_> {
                 }
                 Callee::Indirect(pointer)
             };
-            let args = (0..arity + 1)
+            let args = (0..=arity)
                 .filter(|&index| index != receiver)
                 .map(Operand::parameter);
             let result = build.call(callee, inner, result, args);

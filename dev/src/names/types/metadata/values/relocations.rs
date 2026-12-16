@@ -48,7 +48,7 @@ impl ValueGraph {
         {
             Reference::Located(path, ty) => (Some(path), Some(ty)),
             Reference::Owned { .. } if owned.is_some() => (None, None),
-            _ => return Err("constant pointer has no metadata backing"),
+            Reference::Owned { .. } => return Err("constant pointer has no metadata backing"),
         };
         self.record_path(typed, path, target, owned)
     }
@@ -58,14 +58,14 @@ impl ValueGraph {
         typed: &TypedCrate,
         mut path: Option<NonZeroU32>,
         mut target: Option<TypeId>,
-        owned: Option<u32>,
+        owned_root: Option<u32>,
     ) -> WireResult<u32> {
         let data = typed.data.as_ref().ok_or("missing constant data")?;
         let relocations = self.relocations.get_or_insert_with(Box::default);
         let first = relocations.steps.len();
         let root = loop {
             let Some(location) = path else {
-                break Root::Owned(owned.ok_or("missing owned relocation target")?);
+                break Root::Owned(owned_root.ok_or("missing owned relocation target")?);
             };
             let (root, edge) = data.location(location);
             let Some((parent, projection)) = edge else {
@@ -75,7 +75,7 @@ impl ValueGraph {
                     }
                     LocationRoot::ImportedStatic(def) => Root::Static(def),
                     LocationRoot::Referent(_) => {
-                        Root::Owned(owned.ok_or("missing owned relocation target")?)
+                        Root::Owned(owned_root.ok_or("missing owned relocation target")?)
                     }
                     LocationRoot::Local(_) => {
                         return Err("constant relocation has no metadata backing");
@@ -98,7 +98,9 @@ impl ValueGraph {
                     Step::ByteOffset(target.ok_or("missing relocation type")?, bytes),
                     owner,
                 ),
-                _ => return Err("invalid constant relocation projection"),
+                StorageProjection::Field(..) => {
+                    return Err("invalid constant relocation projection");
+                }
             };
             relocations.steps.push(step);
             path = Some(parent);

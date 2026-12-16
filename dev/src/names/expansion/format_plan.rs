@@ -130,13 +130,13 @@ pub(super) fn encode(
     newline: bool,
     allow_capture: bool,
     explicit_count: usize,
-    named: HashMap<NameId, u16>,
+    named_items: HashMap<NameId, u16>,
     names: &mut Names,
     append_display_literal: impl FnMut(u16, &mut Option<String>) -> bool,
 ) -> Result<Encoding> {
     let mut planner = Planner {
         names,
-        named,
+        named: named_items,
         allow_capture,
         explicit_count,
         implicit: 0,

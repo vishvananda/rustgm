@@ -144,10 +144,10 @@ impl Evaluation<'_, '_> {
     }
 
     fn validate_const_value_call(&mut self, call: Call, key: Key) -> Result<()> {
-        let typed = &self.checker.typed;
-        if let Shape::Closure(id, ..) = typed.types.get(call.subject) {
-            if typed.is_const_closure(id.symbol())
-                || typed.imported_const_functions.contains(&id.symbol())
+        let crate_data = &self.checker.typed;
+        if let Shape::Closure(id, ..) = crate_data.types.get(call.subject) {
+            if crate_data.is_const_closure(id.symbol())
+                || crate_data.imported_const_functions.contains(&id.symbol())
             {
                 return Ok(());
             }

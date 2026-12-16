@@ -125,8 +125,8 @@ impl Slots {
         else {
             unreachable!()
         };
-        let typed = &checker.typed;
-        let types = &typed.types;
+        let crate_data = &checker.typed;
+        let types = &crate_data.types;
         let inputs = types.lists.get(parameters);
         let direct = |input| match types.get(input) {
             Shape::Projection(member, subject, parent, arguments)
@@ -174,14 +174,14 @@ impl Slots {
                     .chain(types.arguments.get(family))
                 {
                     if let Argument::Type(ty) = argument {
-                        self.anchor(typed, ty.concrete().unwrap(), binders);
+                        self.anchor(crate_data, ty.concrete().unwrap(), binders);
                     }
                 }
             } else {
-                self.anchor(typed, input, binders);
+                self.anchor(crate_data, input, binders);
             }
         }
-        self.anchor(typed, result, binders);
+        self.anchor(crate_data, result, binders);
         self.regions.clear();
         if !self.family_only.contains(&true) {
             return;
@@ -213,8 +213,8 @@ impl Slots {
         );
     }
 
-    fn anchor(&mut self, typed: &TypedCrate, ty: TypeId, binders: u32) {
-        let types = &typed.types;
+    fn anchor(&mut self, crate_data: &TypedCrate, ty: TypeId, binders: u32) {
+        let types = &crate_data.types;
         if !types.has_regions(ty) {
             return;
         }
@@ -225,7 +225,7 @@ impl Slots {
             region = lifetime;
             std::slice::from_ref(&region)
         } else {
-            &self.regions.summary(typed, ty).free
+            &self.regions.summary(crate_data, ty).free
         };
         for &region in free {
             if let Some(index) = signature_slot(region, binders) {

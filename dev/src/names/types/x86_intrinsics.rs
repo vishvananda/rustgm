@@ -69,11 +69,11 @@ impl Immediate {
 }
 
 impl OperandType {
-    fn matches(self, typed: &TypedCrate, ty: TypeId) -> bool {
-        let types = &typed.types;
+    fn matches(self, crate_data: &TypedCrate, ty: TypeId) -> bool {
+        let types = &crate_data.types;
         match self {
             Self::Vector { lanes, bits, float } => {
-                let Ok(vector) = fixed_vector(types, &typed.aggregates, ty) else {
+                let Ok(vector) = fixed_vector(types, &crate_data.aggregates, ty) else {
                     return false;
                 };
                 vector.count == u32::from(lanes)

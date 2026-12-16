@@ -300,9 +300,9 @@ impl Checker<'_> {
                 && self.boxed_uninit_signature(*boxed, *input),
             (Op::OffsetOf, [variant, field]) => *variant == u32_ty && *field == u32_ty && result == usize_ty,
             (Op::FieldOffset, []) => result == usize_ty && formals[0].sized && self.graph.role(Role::Field).is_some(),
-            (Op::PtrMetadata, [pointer]) => matches!(types.get(*pointer), Shape::Pointer(false, pointee)
-                if Some(pointee) == first && Some(result) == second
-                    && self.check_pointer_metadata_contract(def, pointee, result)),
+            (Op::PtrMetadata, [pointer]) => matches!(types.get(*pointer), Shape::Pointer(false, target_type)
+                if Some(target_type) == first && Some(result) == second
+                    && self.check_pointer_metadata_contract(def, target_type, result)),
             (Op::AggregateRawPtr, [data, metadata]) => Some(result) == first && Some(*data) == second && Some(*metadata) == third,
             (Op::Abort | Op::Unreachable, []) => result == store::NEVER,
             (Op::CallerLocation, []) => self.caller_location_type(result).is_some(),
@@ -329,7 +329,7 @@ impl Checker<'_> {
                 && self.catch_unwind_callbacks((*run, *catch), *data),
             (Op::Offset, [pointer, delta]) => Some(*pointer) == first && Some(*delta) == second && result == *pointer,
             (Op::ArithOffset | Op::PtrMask, [pointer, operand]) => matches!(types.get(*pointer),
-                Shape::Pointer(false, pointee) if Some(pointee) == first)
+                Shape::Pointer(false, target_type) if Some(target_type) == first)
                 && *operand == if operation == Op::ArithOffset { isize_ty } else { usize_ty }
                 && result == *pointer,
             (Op::SliceGetUnchecked, [slice, index]) => Some(*slice) == second && *index == usize_ty && Some(result) == first,

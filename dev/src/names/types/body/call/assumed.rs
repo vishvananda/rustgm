@@ -89,8 +89,8 @@ impl Body<'_, '_> {
         let goal = Goal::from_application(
             &self.checker.typed.types,
             Application {
-                subject,
                 definition,
+                subject,
                 ..selected.application
             },
         );

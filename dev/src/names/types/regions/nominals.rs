@@ -285,8 +285,10 @@ impl Checker<'_> {
                 }
             }
             if !parameter_bounds.is_empty() {
-                let mut known =
-                    HashSet::with_capacity_and_hasher(parameter_bounds.len(), Default::default());
+                let mut known = HashSet::with_capacity_and_hasher(
+                    parameter_bounds.len(),
+                    crate::fasthash::Build,
+                );
                 known.extend(declared_parameter_bounds);
                 parameter_bounds.retain(|&bound| known.insert(bound));
                 if nominal.parameter_bounds.as_ref() != parameter_bounds.as_slice() {
@@ -453,7 +455,7 @@ fn variance_terms(
                             declarations::generics::Argument::Type(ty) => {
                                 Some((ty.concrete().unwrap(), depth, INVARIANT))
                             }
-                            _ => None,
+                            declarations::generics::Argument::Const(_) => None,
                         }),
                 );
             }

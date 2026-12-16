@@ -282,8 +282,8 @@ impl Body<'_, '_> {
         if start == written.len() {
             return;
         }
-        let typed = &mut self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &mut self.checker.typed;
+        let types = &crate_data.types;
         let Shape::Projection(_, subject, trait_regions, inputs) = types.get(selected) else {
             unreachable!()
         };
@@ -318,7 +318,7 @@ impl Body<'_, '_> {
             .iter()
             .chain(types.region_lists.get(family_regions))
         {
-            open_slot(&mut typed.regions, bound);
+            open_slot(&mut crate_data.regions, bound);
         }
         if parent.is_none() {
             use crate::names::types::declarations::generics::Argument;
@@ -337,8 +337,8 @@ impl Body<'_, '_> {
                 .chain([subject])
                 .filter(|&ty| types.has_regions(ty))
             {
-                for &bound in &self.scratch.region_types.summary(typed, ty).free {
-                    open_slot(&mut typed.regions, bound);
+                for &bound in &self.scratch.region_types.summary(crate_data, ty).free {
+                    open_slot(&mut crate_data.regions, bound);
                 }
             }
         }
@@ -349,13 +349,13 @@ impl Body<'_, '_> {
                 .map_or(region, |&value| shift(value, nesting)),
             _ => region,
         };
-        let requirements = &mut typed.contracts.uses[start..];
+        let requirements = &mut crate_data.contracts.uses[start..];
         requirements.reverse();
         self.scratch.substitutions.reset();
         for (_, source, predicate) in requirements {
             *source = function.body;
             *predicate = quantified::rewrite(
-                &mut typed.types,
+                &mut crate_data.types,
                 &mut self.scratch.substitutions,
                 *predicate,
                 &open,

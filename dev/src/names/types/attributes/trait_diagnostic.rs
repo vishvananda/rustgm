@@ -205,9 +205,7 @@ impl Attributes {
                 }
                 names.iter().position(|&parameter| parameter == name)
             });
-            if !valid {
-                lint(self, LintKind::MalformedDiagnosticFormat, format)?;
-            } else {
+            if valid {
                 match option {
                     1 => {
                         options.message.get_or_insert(template);
@@ -217,6 +215,8 @@ impl Attributes {
                     }
                     _ => options.notes.push(template),
                 }
+            } else {
+                lint(self, LintKind::MalformedDiagnosticFormat, format)?;
             }
             if tokens.peek().is_some() && !tokens.eat(&file.source, Kind::Punctuation, ",") {
                 return lint(self, malformed, "malformed diagnostic directive option");

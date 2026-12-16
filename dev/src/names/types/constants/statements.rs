@@ -588,10 +588,10 @@ impl Evaluation<'_, '_> {
             self.const_drop_place(site, place, ty)?;
         }
         self.write_const_place(
-            if place.raw != RawPlace::None {
-                diagnostic
-            } else {
+            if place.raw == RawPlace::None {
                 site
+            } else {
+                diagnostic
             },
             place,
             value,

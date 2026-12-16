@@ -23,7 +23,7 @@ impl Selection {
         };
         let count = types.lists.get(fields).len();
         self.storage.charge(
-            size_of::<(DefId, Box<[TypeId]>)>() + count * size_of::<TypeId>(),
+            size_of::<(DefId, Box<[TypeId]>)>() + std::mem::size_of_val(types.lists.get(fields)),
             checker,
             site,
         )?;

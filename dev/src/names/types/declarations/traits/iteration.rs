@@ -1,4 +1,5 @@
 use crate::names::external::{IteratorTrait, RANGE_WIDTHS};
+use crate::source::Missing;
 
 use super::{
     Abi, Application, Argument, Checker, DefId, Graph, List, Predicate, Primitive, Region, Schema,
@@ -32,9 +33,11 @@ impl Checker<'_> {
         self.graph.iteration_member(member, item, cursor)
     }
 
-    pub(in crate::names::types::declarations) fn reserve_clone_hook(&mut self) {
+    pub(in crate::names::types::declarations) fn reserve_clone_hook(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         let Some(&header) = self.graph.clone_hook.as_deref() else {
-            return;
+            return Ok(());
         };
         let clone = IteratorTrait {
             definition: header.definition,
@@ -48,7 +51,7 @@ impl Checker<'_> {
             .typed
             .types
             .intern(Shape::Reference(false, region, identity.subject));
-        self.reserve_iterator_method(clone, receiver, identity.subject, 1);
+        self.reserve_iterator_method(clone, receiver, identity.subject, 1)?;
         let cursor = self
             .typed
             .types
@@ -64,11 +67,14 @@ impl Checker<'_> {
             cursor,
             1,
         );
+        Ok(())
     }
 
-    pub(in crate::names::types::declarations) fn reserve_iteration(&mut self) {
+    pub(in crate::names::types::declarations) fn reserve_iteration(
+        &mut self,
+    ) -> std::result::Result<(), Missing> {
         let Some(&(header, source)) = self.graph.iteration.as_deref() else {
-            return;
+            return Ok(());
         };
         let iterator = self.reserve_iterator_trait(header.iterator, &[header.iterator.item], false);
         let conversion = self.reserve_iterator_trait(
@@ -76,14 +82,19 @@ impl Checker<'_> {
             &[header.into_iterator.item, header.into_iter],
             true,
         );
-        let item = self.typed.definitions[header.iterator.item.index()].unwrap();
-        let into_iter = self.typed.definitions[header.into_iter.index()].unwrap();
-        let converted_item = self.typed.definitions[header.into_iterator.item.index()].unwrap();
-        let option = self.graph.external_option.as_ref().unwrap().0;
-        let option = self.typed.definitions[option.definition.index()].unwrap();
+        let item = self.typed.definition_type(header.iterator.item)?;
+        let into_iter = self.typed.definition_type(header.into_iter)?;
+        let converted_item = self.typed.definition_type(header.into_iterator.item)?;
+        let option = self
+            .graph
+            .external_option
+            .as_ref()
+            .ok_or(Missing("iterator option type"))?
+            .0;
+        let option = self.typed.definition_type(option.definition)?;
         let types = &mut self.typed.types;
         let Shape::Aggregate(option_def, nominal, lifetimes, _) = types.get(option) else {
-            unreachable!();
+            return Err(Missing("expected library iteration type"));
         };
         let args = types.arguments.intern(&[item.into()]);
         let result = types.intern(Shape::Aggregate(option_def, nominal, lifetimes, args));
@@ -101,20 +112,15 @@ impl Checker<'_> {
             converted_iterator,
             (List::EMPTY, List::EMPTY),
         );
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .record_library_contract(
-                header.into_iter,
-                vec![
-                    (source, Predicate::Trait(converted_iterator)),
-                    (source, Predicate::ProjectionEq(next_item, converted_item)),
-                ],
-            );
-        self.reserve_iterator_method(header.iterator, receiver, result, 1);
-        self.reserve_iterator_method(header.into_iterator, conversion.subject, into_iter, 0);
+        self.typed.traits.results_mut()?.record_library_contract(
+            header.into_iter,
+            vec![
+                (source, Predicate::Trait(converted_iterator)),
+                (source, Predicate::ProjectionEq(next_item, converted_item)),
+            ],
+        );
+        self.reserve_iterator_method(header.iterator, receiver, result, 1)?;
+        self.reserve_iterator_method(header.into_iterator, conversion.subject, into_iter, 0)?;
         let identity = self
             .typed
             .types
@@ -158,18 +164,22 @@ impl Checker<'_> {
             result,
             1,
         );
-        self.reserve_range_iterator((option_def, nominal, lifetimes));
-        self.reserve_slice_iteration();
+        self.reserve_range_iterator((option_def, nominal, lifetimes))?;
+        self.reserve_slice_iteration()?;
+        Ok(())
     }
 
-    fn reserve_range_iterator(&mut self, (option, nominal, lifetimes): (DefId, u32, List)) {
+    fn reserve_range_iterator(
+        &mut self,
+        (option, nominal, lifetimes): (DefId, u32, List),
+    ) -> std::result::Result<(), Missing> {
         let Some(&(range, _)) = self.graph.range.as_deref() else {
-            return;
+            return Ok(());
         };
+        let template = self.typed.definition_type(range.definition)?;
         let types = &mut self.typed.types;
-        let template = self.typed.definitions[range.definition.index()].unwrap();
         let Shape::Aggregate(def, index, _, _) = types.get(template) else {
-            unreachable!()
+            return Err(Missing("expected library range iterator type"));
         };
         for (width, method) in RANGE_WIDTHS.into_iter().zip(range.methods) {
             let element = Primitive::Integer(width).ty();
@@ -203,6 +213,7 @@ impl Checker<'_> {
                 .templates
                 .insert(method.next, instances::Template::new(std::iter::empty()));
         }
+        Ok(())
     }
 
     fn reserve_iterator_callable(
@@ -284,7 +295,7 @@ impl Checker<'_> {
         receiver: TypeId,
         result: TypeId,
         binders: u32,
-    ) {
+    ) -> std::result::Result<(), Missing> {
         let IteratorTrait {
             definition,
             subject,
@@ -292,12 +303,10 @@ impl Checker<'_> {
             ..
         } = header;
         self.reserve_iterator_callable(method, subject, receiver, result, binders);
-        let Shape::Item(_, signature, ..) = self
-            .typed
-            .types
-            .get(self.typed.definitions[method.index()].unwrap())
+        let Shape::Item(_, signature, ..) =
+            self.typed.types.get(self.typed.definition_type(method)?)
         else {
-            unreachable!();
+            return Err(Missing("expected library iterator method type"));
         };
         self.record_projected_signature(method, signature);
         let traits = &mut self.typed.traits;
@@ -310,6 +319,7 @@ impl Checker<'_> {
             .entry(definition)
             .or_default()
             .push((method, binders));
+        Ok(())
     }
 }
 

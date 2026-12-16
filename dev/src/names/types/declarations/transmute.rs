@@ -120,8 +120,8 @@ fn check_transmute_pair(
     }
 }
 
-fn pointer_storage_matches(typed: &TypedCrate, from: TypeId, to: TypeId) -> bool {
-    let types = &typed.types;
+fn pointer_storage_matches(crate_data: &TypedCrate, from: TypeId, to: TypeId) -> bool {
+    let types = &crate_data.types;
     let pointee = |ty| match types.get(ty) {
         Shape::Reference(_, _, pointee) | Shape::Pointer(_, pointee) => Some(pointee),
         _ => None,
@@ -130,8 +130,8 @@ fn pointer_storage_matches(typed: &TypedCrate, from: TypeId, to: TypeId) -> bool
         from == to
             || matches!(
                 (
-                    typed.pointee_metadata_word(from),
-                    typed.pointee_metadata_word(to)
+                    crate_data.pointee_metadata_word(from),
+                    crate_data.pointee_metadata_word(to)
                 ),
                 (Some(MetadataWord::Thin), Some(MetadataWord::Thin))
                     | (Some(MetadataWord::Length), Some(MetadataWord::Length)),

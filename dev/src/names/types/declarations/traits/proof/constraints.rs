@@ -940,15 +940,15 @@ impl Checker<'_> {
                 used.push((goal.subject, origin));
             }
         }
-        if !result_equations.direct_only {
-            self.retain_folded_inputs(owner, used, recursive);
-        } else {
+        if result_equations.direct_only {
             if !scoped.is_empty() {
                 self.retain_bound_signature_equations(owner, binders, scoped);
             }
             if !caller_equations.is_empty() {
                 self.retain_caller_signature_equations(owner, binders, caller_equations);
             }
+        } else {
+            self.retain_folded_inputs(owner, used, recursive);
         }
     }
 }
@@ -1503,7 +1503,9 @@ impl TraitProof {
                 }
                 continue;
             }
-            let result = if mode != AppliedProjection::Inherent {
+            let result = if mode == AppliedProjection::Inherent {
+                self.normalize_constraint_type(checker, source, assumptions, original)?
+            } else {
                 let mut roots = [original];
                 self.normalize_constraint_roots_with(
                     checker,
@@ -1516,8 +1518,6 @@ impl TraitProof {
                     ),
                 )?;
                 roots[0]
-            } else {
-                self.normalize_constraint_type(checker, source, assumptions, original)?
             };
             if mode == AppliedProjection::Overlap
                 && (checker.typed.types.contains_projection(result)

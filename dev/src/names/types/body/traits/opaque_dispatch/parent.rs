@@ -201,31 +201,29 @@ impl Body<'_, '_> {
             .dispatch_proof_position()
             .ok_or(Missing("dispatch proof position"))?;
         let work = &mut self.scratch.trait_work;
-        let typed = &mut self.checker.typed;
-        typed.regions.extend(
-            typed
+        let crate_data = &mut self.checker.typed;
+        crate_data.regions.extend(
+            crate_data
                 .types
                 .region_lists
                 .get(captures)
                 .iter()
-                .filter_map(|&region| {
-                    (region != Region::Static)
-                        .then(|| RegionFact::equality(self.regions.root, source, region, region))
-                }),
+                .filter(|&&region| region != Region::Static)
+                .map(|&region| RegionFact::equality(self.regions.root, source, region, region)),
         );
         work.proof
-            .publish_quantified_witnesses(source, &mut self.regions, &mut typed.regions);
+            .publish_quantified_witnesses(source, &mut self.regions, &mut crate_data.regions);
         let rebase = work.witness_captures.get_or_insert_with(Box::default);
         rebase.prepare(first, work.proof.equalities.iter().copied());
-        typed.regions.extend(
+        crate_data.regions.extend(
             work.proof
                 .equalities
                 .drain(..)
                 .map(|(left, right)| RegionFact::equality(self.regions.root, source, left, right)),
         );
-        let proof = typed.contracts.dispatch_proofs.len();
-        typed.retain_dispatch_proof(self.regions.root, source, start, self.regions.next.get());
-        typed
+        let proof = crate_data.contracts.dispatch_proofs.len();
+        crate_data.retain_dispatch_proof(self.regions.root, source, start, self.regions.next.get());
+        crate_data
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)

@@ -974,11 +974,11 @@ impl Resolver {
             self.path_scratch = names;
             return Ok(());
         }
-        let context = if self.graph.names.get(names[0]) != "Self" {
+        let context = if self.graph.names.get(names[0]) == "Self" {
+            0
+        } else {
             self.graph
                 .item_context_at(site.file, path_part_offset(file, site.node, false))
-        } else {
-            0
         };
         if namespace == Namespace::Type || names.len() > 1 || absolute {
             self.prepare_extern_path(site, scope, &names, absolute, None);
@@ -1080,8 +1080,8 @@ impl Resolver {
                 self.graph.references.push(Reference {
                     site,
                     scope,
-                    namespace,
                     target,
+                    namespace,
                 });
             }
             Err(error) => return Err(self.lookup_error(site, error)),
@@ -1108,8 +1108,8 @@ impl Resolver {
         self.graph.references.push(Reference {
             site,
             scope,
-            namespace,
             target,
+            namespace,
         });
     }
 
@@ -1570,10 +1570,10 @@ impl Resolver {
                 return Ok(Some(Self::fallback(def)));
             }
             let key = Key {
-                context,
                 scope,
                 name,
                 namespace,
+                context,
             };
             let mut candidate = None;
             if !region.flags.has(ScopeFlags::VARIANTS) || (generics && !importing) {

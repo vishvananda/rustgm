@@ -4,7 +4,7 @@ use std::ops::Range;
 use super::Result;
 use crate::names::metadata::InlineId;
 use crate::names::{Error, FileId};
-use crate::source::Missing;
+use crate::source::{Missing, output_index};
 
 use crate::names::types::caller::{PortableSite, Position};
 use crate::names::types::constants::{
@@ -458,7 +458,7 @@ impl Lower<'_> {
                 match task {
                     Task::Value(offset, align, value) => {
                         plan.charge(1)?;
-                        self.emit_data(&mut plan, offset, align, value);
+                        self.emit_data(&mut plan, offset, align, value)?;
                     }
                     Task::Repeat {
                         offset,
@@ -571,9 +571,20 @@ impl Lower<'_> {
         Ok(())
     }
 
-    fn emit_data(&mut self, plan: &mut DataBuilder, offset: u64, align: u32, value: TypedValue) {
-        let size = self.layouts.get(value.ty).unwrap().size;
-        self.emit_data_width(plan, offset, align, value, size);
+    fn emit_data(
+        &mut self,
+        plan: &mut DataBuilder,
+        offset: u64,
+        align: u32,
+        value: TypedValue,
+    ) -> Result<()> {
+        let size = self
+            .layouts
+            .get(value.ty)
+            .ok_or(Missing("constant layout"))?
+            .size;
+        self.emit_data_width(plan, offset, align, value, size)?;
+        Ok(())
     }
 
     fn emit_data_width(
@@ -583,10 +594,10 @@ impl Lower<'_> {
         align: u32,
         value: TypedValue,
         size: u64,
-    ) {
+    ) -> Result<()> {
         let ty = value.ty;
         if size == 0 {
-            return;
+            return Ok(());
         }
         match value.value {
             Value::Scalar(bits) => {
@@ -594,7 +605,10 @@ impl Lower<'_> {
                 plan.scalar(offset, align, data_type(native), u128::from_ne_bytes(bits));
             }
             Value::SpecializedFunction(item) => {
-                let def = self.source.callable(item).unwrap();
+                let def = self
+                    .source
+                    .callable(item)
+                    .ok_or(Missing("constant callable"))?;
                 let def = self.addressable_callable(def);
                 plan.relocate(offset, align, Relocation::Rust(def));
             }
@@ -603,30 +617,46 @@ impl Lower<'_> {
                 plan.relocate(offset, align, Relocation::Rust(def));
             }
             Value::Reference(id) => {
-                let target = self.reference_target(id);
+                let target = self.reference_target(id)?;
                 plan.relocate(offset, align, target.0);
                 if size == 16
                     && let Some(referent) = self.source.pointer_target(ty)
                     && let Some((_, bounds)) = self.source.object_tail(referent)
                 {
-                    let data = self.source.data.as_ref().unwrap();
+                    let data = self
+                        .source
+                        .data
+                        .as_ref()
+                        .ok_or(Missing("constant storage"))?;
                     let from = match data.reference(id) {
                         Reference::Located(_, ty) | Reference::Owned { ty: Some(ty), .. } => ty,
-                        _ => unreachable!("object constants have concrete referent types"),
+                        Reference::Owned { .. } => {
+                            return Err(Missing("concrete object referent").into());
+                        }
                     };
                     let concrete = self
                         .source
                         .aggregates
                         .object_storage_source(&self.source.types, from, referent)
-                        .unwrap();
+                        .ok_or(Missing("concrete object type"))?;
                     let table = self.reserve_vtable(concrete, bounds, true);
                     plan.relocate(offset + 8, align, Relocation::Vtable(table));
                 } else if size == 16 && self.wide_pointer(ty) {
-                    plan.scalar(offset + 8, align, Ty::I64, target.1.unwrap().into());
+                    plan.scalar(
+                        offset + 8,
+                        align,
+                        Ty::I64,
+                        target.1.ok_or(Missing("wide reference metadata"))?.into(),
+                    );
                 }
             }
             Value::Pointer(id) => {
-                let pointer = self.source.data.as_ref().unwrap().pointer(id);
+                let pointer = self
+                    .source
+                    .data
+                    .as_ref()
+                    .ok_or(Missing("constant storage"))?
+                    .pointer(id);
                 match pointer.address {
                     PointerAddress::Absolute(address) => {
                         plan.scalar(offset, align, Ty::I64, address.into());
@@ -646,27 +676,38 @@ impl Lower<'_> {
                         plan.relocate(offset, align, Relocation::Vtable(table));
                     }
                     PointerAddress::Referent(id) => {
-                        plan.relocate(offset, align, self.reference_target(id).0);
+                        plan.relocate(offset, align, self.reference_target(id)?.0);
                     }
                     PointerAddress::Subslice { referent, first } => {
                         let (Relocation::Global(global, start), _) =
-                            self.reference_target(referent)
+                            self.reference_target(referent)?
                         else {
                             unreachable!();
                         };
                         let displacement = if first == 0 {
                             0
                         } else {
-                            let data = self.source.data.as_ref().unwrap();
+                            let data = self
+                                .source
+                                .data
+                                .as_ref()
+                                .ok_or(Missing("constant storage"))?;
                             let backing = match data.reference(referent) {
                                 Reference::Located(_, ty)
                                 | Reference::Owned { ty: Some(ty), .. } => ty,
-                                _ => unreachable!("a subslice has typed array storage"),
+                                Reference::Owned { .. } => {
+                                    return Err(Missing("subslice array storage").into());
+                                }
                             };
                             let Shape::Array(element, _) = self.source.types.get(backing) else {
-                                unreachable!("a subslice has typed array storage");
+                                return Err(Missing("subslice array storage").into());
                             };
-                            first * self.layouts.get(element).unwrap().size
+                            first
+                                * self
+                                    .layouts
+                                    .get(element)
+                                    .ok_or(Missing("constant layout"))?
+                                    .size
                         };
                         plan.relocate(
                             offset,
@@ -681,24 +722,40 @@ impl Lower<'_> {
                         .pointer_target(ty)
                         .and_then(|ty| self.source.object_tail(ty))
                 {
-                    let table =
-                        self.reserve_vtable(TypeId::new(pointer.metadata as usize), bounds, true);
+                    let table = self.reserve_vtable(
+                        TypeId::new(
+                            usize::try_from(pointer.metadata)
+                                .map_err(|_| Missing("representable vtable type"))?,
+                        ),
+                        bounds,
+                        true,
+                    );
                     plan.relocate(offset + 8, align, Relocation::Vtable(table));
                 } else if size == 16 && self.wide_pointer(ty) {
                     plan.scalar(offset + 8, align, Ty::I64, pointer.metadata.into());
                 }
             }
-            Value::Variant(variant) => self.emit_tag(plan, offset, align, ty, variant),
+            Value::Variant(variant) => self.emit_tag(plan, offset, align, ty, variant)?,
             Value::Product(product) => {
-                let (variant, sequence) = self.source.data.as_ref().unwrap().product(product);
+                let (variant, sequence) = self
+                    .source
+                    .data
+                    .as_ref()
+                    .ok_or(Missing("constant storage"))?
+                    .product(product);
                 if let Some(variant) = variant {
-                    self.emit_tag(plan, offset, align, ty, variant);
+                    self.emit_tag(plan, offset, align, ty, variant)?;
                 }
-                self.emit_fields(plan, offset, align, ty, variant, sequence);
+                self.emit_fields(plan, offset, align, ty, variant, &sequence)?;
             }
-            Value::Image(id) => self.emit_image(plan, offset, align, id),
+            Value::Image(id) => self.emit_image(plan, offset, align, id)?,
             Value::Text(id) => {
-                let bytes = self.source.data.as_ref().unwrap().bytes(id);
+                let bytes = self
+                    .source
+                    .data
+                    .as_ref()
+                    .ok_or(Missing("constant storage"))?
+                    .bytes(id);
                 debug_assert_eq!(
                     self.source.types.byte_array_length(ty),
                     Some(bytes.len() as u64)
@@ -708,12 +765,18 @@ impl Lower<'_> {
                     kind: DataKind::Bytes(bytes.into(), align),
                 });
             }
-            _ => unreachable!("only typed initializer values are serialized"),
+            Value::Unfilled => return Err(Missing("typed initializer").into()),
         }
+        Ok(())
     }
 
-    fn emit_image(&mut self, plan: &mut DataBuilder, base: u64, align: u32, id: u32) {
-        let image = self.source.data.as_ref().unwrap().image(id);
+    fn emit_image(&mut self, plan: &mut DataBuilder, base: u64, align: u32, id: u32) -> Result<()> {
+        let image = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant storage"))?
+            .image(id);
         let mut first = 0;
         for (offset, width, ty, value) in image.relocations() {
             plan.image_bytes(base, align, image, first..offset);
@@ -724,13 +787,21 @@ impl Lower<'_> {
                 available,
                 TypedValue { ty, value },
                 width as u64,
-            );
+            )?;
             first = offset + width;
         }
         plan.image_bytes(base, align, image, first..image.len());
+        Ok(())
     }
 
-    fn emit_tag(&self, plan: &mut DataBuilder, offset: u64, align: u32, ty: TypeId, variant: u32) {
+    fn emit_tag(
+        &self,
+        plan: &mut DataBuilder,
+        offset: u64,
+        align: u32,
+        ty: TypeId,
+        variant: u32,
+    ) -> Result<()> {
         if let Some(niche) = self.layouts.nullable.get(&ty) {
             let native = self.carrier_type(niche.carrier.base);
             let owner = self.source.aggregates.variants[variant as usize].owner;
@@ -742,8 +813,10 @@ impl Lower<'_> {
             {
                 plan.scalar(offset, align, data_type(native), bits);
             }
-        } else if let Some(tag) = self.layouts.get(ty).unwrap().tag {
-            let native = primitive(Primitive::Integer(tag)).unwrap().0;
+        } else if let Some(tag) = self.layouts.get(ty).ok_or(Missing("constant layout"))?.tag {
+            let native = primitive(Primitive::Integer(tag))
+                .ok_or(Missing("integer tag type"))?
+                .0;
             plan.scalar(
                 offset,
                 align,
@@ -751,6 +824,7 @@ impl Lower<'_> {
                 self.tag_bits(tag, variant),
             );
         }
+        Ok(())
     }
 
     fn emit_fields(
@@ -760,26 +834,29 @@ impl Lower<'_> {
         align: u32,
         ty: TypeId,
         variant: Option<u32>,
-        sequence: Sequence<'_>,
-    ) {
+        sequence: &Sequence<'_>,
+    ) -> Result<()> {
         let ty = match self.source.types.get(ty) {
             Shape::Closure(_, _, _, env) => env,
             _ => ty,
         };
-        if let Sequence::Union(field, value) = sequence {
+        if let Sequence::Union(field, value) = *sequence {
             let child = self.source.aggregates.field_type(ty, field);
             plan.tasks
                 .push(Task::Value(offset, align, TypedValue { ty: child, value }));
-            return;
+            return Ok(());
         }
-        let Sequence::Fields(fields) = sequence else {
-            let Sequence::Repeat(value, length) = sequence else {
+        let Sequence::Fields(fields) = *sequence else {
+            let Sequence::Repeat(value, length) = *sequence else {
                 unreachable!()
             };
             let Shape::Array(element, _) = self.source.types.get(ty) else {
                 unreachable!()
             };
-            let layout = self.layouts.get(element).unwrap();
+            let layout = self
+                .layouts
+                .get(element)
+                .ok_or(Missing("constant layout"))?;
             if length != 0 && layout.size != 0 {
                 plan.tasks.push(Task::Repeat {
                     offset,
@@ -794,23 +871,29 @@ impl Lower<'_> {
                     TypedValue { ty: element, value },
                 ));
             }
-            return;
+            return Ok(());
         };
         for (index, &value) in fields.iter().enumerate().rev() {
             let (child, displacement) = match self.source.types.get(ty) {
                 Shape::Tuple(list) => (
                     self.source.types.lists.get(list)[index],
-                    self.layouts.tuple_offset(ty, index as u32),
+                    self.layouts.tuple_offset(ty, output_index(index)?),
                 ),
                 Shape::Array(element, _) => (
                     element,
-                    self.layouts.get(element).unwrap().size * index as u64,
+                    self.layouts
+                        .get(element)
+                        .ok_or(Missing("constant layout"))?
+                        .size
+                        * index as u64,
                 ),
                 Shape::Aggregate(..) => {
-                    let field = self.source.aggregates.variants[variant.unwrap() as usize]
+                    let field = self.source.aggregates.variants
+                        [variant.ok_or(Missing("aggregate variant"))? as usize]
                         .fields
                         .start
-                        + index as u32;
+                        .checked_add(output_index(index)?)
+                        .ok_or(Missing("representable field index"))?;
                     (
                         self.source.aggregates.field_type(ty, field),
                         self.layouts.field_offset(ty, field),
@@ -825,21 +908,21 @@ impl Lower<'_> {
                 TypedValue { ty: child, value },
             ));
         }
+        Ok(())
     }
 
-    fn reference_target(&mut self, id: u32) -> (Relocation, Option<u64>) {
-        let data = self.source.data.as_ref().unwrap();
+    fn reference_target(&mut self, id: u32) -> Result<(Relocation, Option<u64>)> {
+        let data = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant storage"))?;
         let (memory, offset, ty) = match data.reference(id) {
             Reference::Located(path, ty) => {
-                let (root, offset) = self.location_offset(path);
+                let (root, offset) = self.location_offset(path)?;
                 match root {
                     LocationRoot::Static(index) => {
-                        let def = self
-                            .source
-                            .data
-                            .as_ref()
-                            .unwrap()
-                            .initializer_definition(index as usize);
+                        let def = data.initializer_definition(index as usize);
                         (self.static_address(def).memory, offset, ty)
                     }
                     LocationRoot::ImportedStatic(def) => {
@@ -847,7 +930,7 @@ impl Lower<'_> {
                     }
                     LocationRoot::Local(_) => unreachable!("constant local escaped evaluation"),
                     LocationRoot::Referent(root) => {
-                        let (Relocation::Global(index, base), _) = self.reference_target(root)
+                        let (Relocation::Global(index, base), _) = self.reference_target(root)?
                         else {
                             unreachable!()
                         };
@@ -861,10 +944,10 @@ impl Lower<'_> {
             } => {
                 let bytes = data.bytes(text);
                 let index = self.text_storage(bytes);
-                return (Relocation::Global(index, 0), Some(bytes.len() as u64));
+                return Ok((Relocation::Global(index, 0), Some(bytes.len() as u64)));
             }
             Reference::Owned { ty, value } => {
-                let ty = ty.unwrap();
+                let ty = ty.ok_or(Missing("constant referent type"))?;
                 let address = self.data_address(Owner::Referent(id), TypedValue { ty, value });
                 (address.memory, 0, ty)
             }
@@ -876,7 +959,7 @@ impl Lower<'_> {
             .source
             .aggregates
             .tail_array_length(&self.source.types, ty);
-        (Relocation::Global(index, offset), length)
+        Ok((Relocation::Global(index, offset), length))
     }
 
     fn byte_array(&self, ty: TypeId) -> bool {
@@ -884,8 +967,12 @@ impl Lower<'_> {
             if element == Primitive::Integer(IntType::U8).ty() && array_length(length) >= super::text::WORD_DATA_MIN)
     }
 
-    fn location_offset(&mut self, mut path: NonZeroU32) -> (LocationRoot, u64) {
-        let data = self.source.data.as_ref().unwrap();
+    fn location_offset(&mut self, mut path: NonZeroU32) -> Result<(LocationRoot, u64)> {
+        let data = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant storage"))?;
         let (def, mut offset) = loop {
             if let Some(&cached) = self.data.paths.get(&path) {
                 break cached;
@@ -909,14 +996,18 @@ impl Lower<'_> {
                     let Shape::Array(element, _) = self.source.types.get(owner) else {
                         unreachable!()
                     };
-                    self.layouts.get(element).unwrap().size * index
+                    self.layouts
+                        .get(element)
+                        .ok_or(Missing("constant layout"))?
+                        .size
+                        * index
                 }
                 StorageProjection::ByteOffset(_, offset) => offset,
-                _ => unreachable!(),
+                StorageProjection::Field(..) => unreachable!(),
             });
             self.data.paths.insert(path, (def, offset));
         }
-        (def, offset)
+        Ok((def, offset))
     }
 
     pub(super) fn initialize_fixups(&self, build: &mut Builder) {

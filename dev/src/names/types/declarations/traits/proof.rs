@@ -3153,7 +3153,7 @@ pub(super) fn fresh_arguments(
         .map(|parameter| match parameter.kind {
             GenericKind::Type => Argument::Type(terms.variable(Class::Any)),
             GenericKind::Const => Argument::Const(ConstArgument::Infer(terms.const_variable())),
-            _ => unreachable!(),
+            GenericKind::Lifetime => unreachable!(),
         })
         .collect()
 }

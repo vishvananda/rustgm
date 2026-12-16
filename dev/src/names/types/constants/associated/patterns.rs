@@ -56,7 +56,7 @@ impl PatternReplay {
         access: &mut query::Access<'_, '_>,
         source: Site,
         declared: ConstantUse,
-        checked: ConstantDispatch,
+        known_dispatch: ConstantDispatch,
     ) -> Result<Option<(ConstantUse, ConstantDispatch)>> {
         let Some(replay) = &mut self.0 else {
             return Ok(None);
@@ -64,7 +64,7 @@ impl PatternReplay {
         let Some((body, written_subject)) = replay.requests.sites.get(&source).copied() else {
             return Ok(None);
         };
-        let Some(implementation) = checked.implementation else {
+        let Some(implementation) = known_dispatch.implementation else {
             return Ok(None);
         };
         let key = (body, declared, implementation.owner, written_subject);
@@ -79,14 +79,14 @@ impl PatternReplay {
                 checker,
                 declared,
                 written_subject,
-                checked,
+                known_dispatch,
                 &mut replay.requests.bodies[body as usize],
             )?
         } else {
             // Outer lifetimes inside type arguments are already written in
             // the complete application. Reuse its checked value selection
             // while each source site keeps its own typing proof.
-            Some((declared, checked))
+            Some((declared, known_dispatch))
         };
         if let Some(dispatch) = selected {
             replay.completed.insert(key, dispatch);
@@ -101,14 +101,14 @@ impl Work {
         checker: &mut Checker<'_>,
         declared: ConstantUse,
         written_subject: TypeId,
-        checked: ConstantDispatch,
+        dispatch: ConstantDispatch,
         body: &mut PatternBody,
     ) -> Result<Option<(ConstantUse, ConstantDispatch)>> {
         let root = body.root;
         let application = declared
             .application(&mut checker.typed)
             .ok_or(Missing("application"))?;
-        let Some(checked_impl) = checked.implementation else {
+        let Some(checked_impl) = dispatch.implementation else {
             return Ok(None);
         };
         let implementation = checker
@@ -217,13 +217,13 @@ impl Work {
         } else {
             ConstantUse::from_application(types, declared.declaration, written)
         };
-        let selected = if checked.selected.declaration == declared.declaration {
+        let selected = if dispatch.selected.declaration == declared.declaration {
             instantiated
         } else {
             ConstantUse {
-                arguments,
                 lifetimes,
-                ..checked.selected
+                arguments,
+                ..dispatch.selected
             }
         };
         Ok(Some((

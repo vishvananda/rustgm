@@ -48,9 +48,11 @@ impl Evaluation<'_, '_> {
             }
             TypeIdentityVariants => {
                 let (ty, _) = self.pop_type_identity(source)?;
-                let typed = &self.checker.typed;
-                let variants = match typed.types.get(ty) {
-                    Shape::Aggregate(_, nominal, ..) => typed.aggregates.variants(nominal).len(),
+                let crate_data = &self.checker.typed;
+                let variants = match crate_data.types.get(ty) {
+                    Shape::Aggregate(_, nominal, ..) => {
+                        crate_data.aggregates.variants(nominal).len()
+                    }
                     _ => 1,
                 };
                 Ok(Value::scalar(variants as u128))

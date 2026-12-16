@@ -212,17 +212,17 @@ impl TypedCrate {
             .supertraits
             .get(&def)
             .map_or(&[][..], Vec::as_slice);
-        let qualified = self
+        let has_qualified_parents = self
             .traits
             .const_qualifications
             .as_ref()
             .is_some_and(|qualifications| qualifications.parents.contains_key(&def));
-        if qualified {
+        if has_qualified_parents {
             out.word(QUALIFIED_PARENTS);
         }
         out.count(parents.len());
         for &(site, parent) in parents {
-            if qualified {
+            if has_qualified_parents {
                 let qualifier = declarations::traits::source_const_bound(graph, site);
                 out.byte(match qualifier {
                     BoundConst::None => 0,
@@ -540,15 +540,15 @@ impl<'g> Checker<'g> {
         input: &mut DeclarationReader<'_, '_>,
     ) -> WireResult<Vec<(Site, Application)>> {
         let count = input.row.word()?;
-        let qualified = count == QUALIFIED_PARENTS;
-        let count = if qualified {
+        let has_qualified_parents = count == QUALIFIED_PARENTS;
+        let count = if has_qualified_parents {
             input.row.count(21)?
         } else {
             input.row.bounded_count(count as usize, 20)?
         };
         let mut parents = Vec::with_capacity(count);
         for _ in 0..count {
-            let qualifier = if qualified {
+            let qualifier = if has_qualified_parents {
                 match input.row.byte()? {
                     0 => BoundConst::None,
                     1 => BoundConst::Conditional,

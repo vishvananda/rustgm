@@ -173,7 +173,7 @@ impl Body<'_, '_> {
                 })?;
             (definition, declaration)
         } else {
-            self.checker.reserve_comparison();
+            self.checker.reserve_comparison()?;
             let header = self
                 .checker
                 .graph
@@ -372,14 +372,14 @@ impl Body<'_, '_> {
     ) -> Result<(Term, Term)> {
         let originals = (operands[0].1.term, operands[1].1.term);
         let terms = &mut self.scratch.terms;
-        let typed = &mut self.checker.typed;
+        let crate_data = &mut self.checker.typed;
         let (Some(left), Some(right)) = (
             terms.root(originals.0).concrete(),
             terms.root(originals.1).concrete(),
         ) else {
             return Ok(originals);
         };
-        let types = &typed.types;
+        let types = &crate_data.types;
         if left == right
             || !types.has_regions(left)
             || !types.has_regions(right)

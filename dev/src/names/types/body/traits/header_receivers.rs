@@ -334,7 +334,7 @@ impl Body<'_, '_> {
         let Shape::Projection(actual, subject, regions, arguments) = types.get(actual) else {
             return false;
         };
-        let captured = types.region_lists.get(captures);
+        let captured_regions = types.region_lists.get(captures);
         actual == member
             && subject == template.subject
             && arguments == template.arguments
@@ -345,7 +345,7 @@ impl Body<'_, '_> {
                     .iter()
                     .map(|&r| match r {
                         Region::Bound { depth: 0, index } => {
-                            captured.get(index as usize).copied().unwrap_or(r)
+                            captured_regions.get(index as usize).copied().unwrap_or(r)
                         }
                         other => other,
                     })))

@@ -61,10 +61,10 @@ struct ProjectionWork {
 }
 
 impl Arguments {
-    pub(in crate::names::types) fn declarations(typed: &TypedCrate, graph: &Graph) -> Self {
-        let types = &typed.types;
+    pub(in crate::names::types) fn declarations(crate_data: &TypedCrate, graph: &Graph) -> Self {
+        let types = &crate_data.types;
         let mut result = Self::default();
-        let mut traits: Vec<_> = typed.traits.identities.values().copied().collect();
+        let mut traits: Vec<_> = crate_data.traits.identities.values().copied().collect();
         traits.sort_unstable_by_key(|application| application.definition);
         for application in traits {
             if application.arguments == List::EMPTY {
@@ -72,7 +72,7 @@ impl Arguments {
             }
         }
         let mut erased_lifetimes = HashSet::default();
-        for implementation in &typed.traits.implementations {
+        for implementation in &crate_data.traits.implementations {
             let header = implementation.application;
             if header.arguments == List::EMPTY
                 && header.lifetimes != List::EMPTY

@@ -26,10 +26,15 @@ impl Selection {
             };
             (method, cursor)
         } else {
-            let option = checker.graph.external_option.as_ref().unwrap().0.definition;
-            let template = checker.typed.definitions[option.index()].unwrap();
+            let option = checker.graph.external_option.as_ref()?.0.definition;
+            let template = checker
+                .typed
+                .definitions
+                .get(option.index())
+                .copied()
+                .flatten()?;
             let Shape::Aggregate(_, nominal, regions, _) = types.get(template) else {
-                unreachable!()
+                return None;
             };
             let arguments = types.arguments.intern(&[item.into()]);
             let result = types.intern(Shape::Aggregate(option, nominal, regions, arguments));

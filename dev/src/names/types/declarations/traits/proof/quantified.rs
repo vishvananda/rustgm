@@ -72,10 +72,13 @@ impl AnnotationPremise {
         retain_exact_inputs: bool,
     ) {
         if retain_exact_inputs {
-            facts.extend(bindings.iter().flatten().filter_map(|&actual| {
-                matches!(actual, Region::Pending(_))
-                    .then(|| RegionFact::equality(unit.root, source, actual, actual))
-            }));
+            facts.extend(
+                bindings
+                    .iter()
+                    .flatten()
+                    .filter(|&&actual| matches!(actual, Region::Pending(_)))
+                    .map(|&actual| RegionFact::equality(unit.root, source, actual, actual)),
+            );
         }
         Self::publish_bound_witnesses(unit, facts, source, bindings.len(), occurrences, |actual| {
             actual
@@ -725,7 +728,7 @@ impl Premises {
         for predicate in supers {
             env.checker.spend_trait_work(source)?;
             let predicate = env.predicate(predicate)?;
-            retain(&env.checker.typed.types, Clause { predicate, regions });
+            retain(&env.checker.typed.types, Clause { regions, predicate });
         }
         Ok(())
     }

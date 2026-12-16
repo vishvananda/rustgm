@@ -1653,8 +1653,8 @@ impl Body<'_, '_> {
     }
 
     fn has_caller_regions(&mut self, site: Site, item: Term, list: List) -> Result<bool> {
-        let typed = &self.checker.typed;
-        let types = &typed.types;
+        let crate_data = &self.checker.typed;
+        let types = &crate_data.types;
         let terms = &mut self.scratch.terms;
         let count = terms.item_arguments(types, item, list).len();
         for index in 0..count {
@@ -1665,7 +1665,7 @@ impl Body<'_, '_> {
             // An inferred tuple can already contain a reference from the
             // caller. Use the same binder boundary as argument insertion.
             let captured = if let Some(ty) = root.concrete() {
-                has_caller_region(typed, &mut self.scratch.region_types, ty)
+                has_caller_region(crate_data, &mut self.scratch.region_types, ty)
             } else {
                 terms.shape(types, root).is_some()
                     && terms
@@ -2854,11 +2854,11 @@ impl Body<'_, '_> {
 }
 
 fn has_caller_region(
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     walk: &mut super::super::regions::types::Walk,
     ty: TypeId,
 ) -> bool {
-    let types = &typed.types;
+    let types = &crate_data.types;
     if !types.has_regions(ty) {
         return false;
     }
@@ -2867,7 +2867,7 @@ fn has_caller_region(
     {
         return matches!(region, Region::Bound { .. });
     }
-    walk.summary(typed, ty)
+    walk.summary(crate_data, ty)
         .free
         .iter()
         .any(|region| matches!(region, Region::Bound { .. }))

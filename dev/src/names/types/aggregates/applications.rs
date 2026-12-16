@@ -204,13 +204,13 @@ impl ApplicationWork {
         terms: &mut Terms,
         graph: &Graph,
         generics: &Generics,
-        typed: &mut TypedCrate,
+        crate_data: &mut TypedCrate,
         ty: TypeId,
         (def, nominal, lifetimes, arguments): (DefId, u32, List, List),
         (inspect_fields, inspect_traits): (bool, bool),
     ) -> Result<()> {
-        let aggregates = &mut typed.aggregates;
-        let types = &mut typed.types;
+        let aggregates = &mut crate_data.aggregates;
+        let types = &mut crate_data.types;
         let fields = aggregates.index_application_fields(types, nominal);
         let site = aggregates.nominals[nominal as usize].source;
         let arguments = types.arguments.get(arguments).to_vec();

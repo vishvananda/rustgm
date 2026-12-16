@@ -2370,7 +2370,7 @@ impl Session<'_> {
                     };
                     (
                         Lexed {
-                            token: Token { kind, span },
+                            token: Token { span, kind },
                             suffix_start: span.end,
                         },
                         definition_file,

@@ -48,7 +48,7 @@ impl Checker<'_> {
         let Argument::Type(subject) = arguments[0] else {
             unreachable!()
         };
-        let arguments = arguments[1..1 + self.generics.range(definition).len()].to_vec();
+        let arguments = arguments[1..=self.generics.range(definition).len()].to_vec();
         let regions = types.region_lists.get(lifetimes);
         let captures = types
             .region_lists

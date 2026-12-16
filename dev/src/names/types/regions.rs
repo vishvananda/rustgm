@@ -1010,13 +1010,12 @@ impl Proof {
     }
 
     fn parameter_node(&mut self, parameter: DefId) -> u32 {
-        match self.type_parameters.get(&parameter) {
-            Some(&node) => node,
-            None => {
-                let node = self.node(Node::Universal(0));
-                self.type_parameters.insert(parameter, node);
-                node
-            }
+        if let Some(&node) = self.type_parameters.get(&parameter) {
+            node
+        } else {
+            let node = self.node(Node::Universal(0));
+            self.type_parameters.insert(parameter, node);
+            node
         }
     }
 

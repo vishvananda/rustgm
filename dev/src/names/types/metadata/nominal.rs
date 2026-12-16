@@ -87,7 +87,7 @@ impl TypedCrate {
         out.byte(nominal.equality);
         out.word(repr.packed);
         out.word(repr.align);
-        out.byte(repr.integer.map_or(0, |kind| PrimitiveIndex::integer(kind)));
+        out.byte(repr.integer.map_or(0, PrimitiveIndex::integer));
         out.count(nominal.variants.len());
         for variant_id in nominal.variants.clone() {
             let variant = &self.aggregates.variants[variant_id as usize];

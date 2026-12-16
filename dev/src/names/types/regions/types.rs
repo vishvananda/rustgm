@@ -137,11 +137,11 @@ impl Walk {
 
     pub(in crate::names::types) fn any_free_region(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         ty: TypeId,
         mut matches: impl FnMut(Region) -> bool,
     ) -> bool {
-        let types = &typed.types;
+        let types = &crate_data.types;
         if !types.has_regions(ty) {
             return false;
         }
@@ -151,7 +151,11 @@ impl Walk {
             // A single outer region requires no cached walk or relation list.
             return matches(region);
         }
-        self.summary(typed, ty).free.iter().copied().any(matches)
+        self.summary(crate_data, ty)
+            .free
+            .iter()
+            .copied()
+            .any(matches)
     }
 
     pub(super) fn outlives_summary(&mut self, typed: &TypedCrate, ty: TypeId) -> &Summary {
@@ -184,14 +188,15 @@ impl Walk {
 
     pub(in crate::names::types) fn summary(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         root: TypeId,
     ) -> &Summary {
         self.summaries.entry(root).or_insert_with(|| {
             let ty = root;
             let mut summary = Summary::default();
             let relevant = |ty| {
-                typed.types.has_regions(ty) || (!self.runtime && typed.types.has_parameters(ty))
+                crate_data.types.has_regions(ty)
+                    || (!self.runtime && crate_data.types.has_parameters(ty))
             };
             if !relevant(ty) {
                 return summary;
@@ -221,7 +226,7 @@ impl Walk {
                     self.exhausted = true;
                     break;
                 }
-                match typed.types.get(ty) {
+                match crate_data.types.get(ty) {
                     Shape::Reference(_, region, referent) => {
                         let region = outside(region, depth);
                         if let Some(region) = region {
@@ -241,11 +246,12 @@ impl Walk {
                             // A callable's local parameter can constrain its own
                             // well-formedness. Such a reference cannot contribute
                             // outlives assumptions to the enclosing signature.
-                            let captures = if depth == 0 || !typed.types.has_regions(referent) {
+                            let captures = if depth == 0 || !crate_data.types.has_regions(referent)
+                            {
                                 Some(false)
                             } else {
                                 binder_scope.get_or_insert_with(Box::default).captures(
-                                    &typed.types,
+                                    &crate_data.types,
                                     referent,
                                     depth,
                                 )
@@ -261,7 +267,7 @@ impl Walk {
                         }
                     }
                     Shape::Tuple(list) => {
-                        for &element in typed.types.lists.get(list).iter().rev() {
+                        for &element in crate_data.types.lists.get(list).iter().rev() {
                             stack.push((element, depth, parent));
                         }
                     }
@@ -277,7 +283,7 @@ impl Walk {
                                 summary.well_formed.push((region, parent));
                             }
                         }
-                        for &bound in typed.types.object_bound_list(bounds) {
+                        for &bound in crate_data.types.object_bound_list(bounds) {
                             if let crate::names::types::store::ObjectBound::SelfOutlives(promise) =
                                 bound
                                 && let Some((from, to)) = object_region.zip(outside(promise, depth))
@@ -289,7 +295,7 @@ impl Walk {
                                 continue;
                             };
                             let nesting = depth + u32::from(inputs.binders != 0);
-                            for &region in typed.types.region_lists.get(inputs.lifetimes) {
+                            for &region in crate_data.types.region_lists.get(inputs.lifetimes) {
                                 if let Some(region) = outside(region, nesting) {
                                     if free_seen.insert(region) {
                                         summary.free.push(region);
@@ -301,7 +307,7 @@ impl Walk {
                                     }
                                 }
                             }
-                            for &argument in typed.types.arguments.get(inputs.arguments) {
+                            for &argument in crate_data.types.arguments.get(inputs.arguments) {
                                 if let super::super::declarations::generics::Argument::Type(ty) =
                                     argument
                                 {
@@ -316,10 +322,10 @@ impl Walk {
                     Shape::Array(_, [0, 0]) if self.runtime && !self.empty_array_regions => {}
                     Shape::Generator(_, item, arguments) => {
                         stack.push((item, depth, parent));
-                        push_argument_types(typed, stack, arguments, (depth, parent));
+                        push_argument_types(crate_data, stack, arguments, (depth, parent));
                     }
                     Shape::Coroutine(_, arguments) => {
-                        push_argument_types(typed, stack, arguments, (depth, parent));
+                        push_argument_types(crate_data, stack, arguments, (depth, parent));
                     }
                     Shape::Pointer(_, t)
                     | Shape::Array(t, _)
@@ -330,42 +336,43 @@ impl Walk {
                         parameters, result, ..
                     } => {
                         stack.push((result, depth + 1, parent));
-                        for &parameter in typed.types.lists.get(parameters).iter().rev() {
+                        for &parameter in crate_data.types.lists.get(parameters).iter().rev() {
                             stack.push((parameter, depth + 1, parent));
                         }
                     }
                     Shape::Aggregate(def, nominal, arguments, generics) => {
                         use super::super::declarations::generics::Argument;
-                        for arg in typed.types.arguments.get(generics).iter().rev() {
+                        for arg in crate_data.types.arguments.get(generics).iter().rev() {
                             if let Argument::Type(ty) = arg {
                                 stack.push((ty.concrete().unwrap(), depth, parent));
                             }
                         }
                         if self.applied_fields
-                            && typed.types.has_parameters(ty)
-                            && typed.aggregates.has_applied_fields(ty)
+                            && crate_data.types.has_parameters(ty)
+                            && crate_data.aggregates.has_applied_fields(ty)
                         {
-                            let mut pending = typed.aggregates.application_fields(nominal);
-                            for variant in typed.aggregates.variants(nominal) {
+                            let mut pending = crate_data.aggregates.application_fields(nominal);
+                            for variant in crate_data.aggregates.variants(nominal) {
                                 let end =
                                     pending.partition_point(|&field| field < variant.fields.end);
                                 let fields;
                                 (fields, pending) = pending.split_at(end);
                                 for &field in fields.iter().rev() {
-                                    let declaration = typed.aggregates.fields[field as usize].ty;
+                                    let declaration =
+                                        crate_data.aggregates.fields[field as usize].ty;
                                     if super::super::aggregates::has_independent_reference_region(
-                                        &typed.types,
+                                        &crate_data.types,
                                         declaration,
                                     ) {
                                         continue;
                                     }
                                     if let Some(applied) =
-                                        typed.aggregates.applied_field(ty, field).flatten()
+                                        crate_data.aggregates.applied_field(ty, field).flatten()
                                     {
                                         expanded_fields = true;
                                         stack.push((applied, depth, parent));
                                     } else if let Some((referent, region)) = deferred_field_bound(
-                                        &typed.types,
+                                        &crate_data.types,
                                         declaration,
                                         arguments,
                                         generics,
@@ -376,7 +383,7 @@ impl Walk {
                                 }
                             }
                         }
-                        let arguments = typed.types.region_lists.get(arguments);
+                        let arguments = crate_data.types.region_lists.get(arguments);
                         for &argument in arguments {
                             if let Some(region) = outside(argument, depth) {
                                 if free_seen.insert(region) {
@@ -389,7 +396,7 @@ impl Walk {
                                 }
                             }
                         }
-                        if let Some(nominal) = typed.contracts.nominals.get(&def) {
+                        if let Some(nominal) = crate_data.contracts.nominals.get(&def) {
                             let applied_region = |region| match region {
                                 Region::Bound { depth: 0, index } => {
                                     outside(arguments[index as usize], depth)
@@ -408,15 +415,16 @@ impl Walk {
                                 let Predicate::Type(parameter, shorter) = predicate else {
                                     return None;
                                 };
-                                let Shape::Parameter(parameter, _) = typed.types.get(parameter)
+                                let Shape::Parameter(parameter, _) =
+                                    crate_data.types.get(parameter)
                                 else {
                                     return None;
                                 };
                                 let &(owner, index) =
-                                    typed.types.parameter_origins.get(&parameter)?;
+                                    crate_data.types.parameter_origins.get(&parameter)?;
                                 (owner == def).then_some((index, shorter))
                             });
-                            let actuals = typed.types.arguments.get(generics);
+                            let actuals = crate_data.types.arguments.get(generics);
                             for (index, shorter) in
                                 nominal.parameter_bounds.iter().copied().chain(declared)
                             {
@@ -467,8 +475,8 @@ impl Walk {
                         if (self.runtime || self.opaque_results)
                             && let Shape::Opaque(id, ..) = shape
                         {
-                            let opaque = typed.opaque_returns.as_ref().unwrap().get(id);
-                            let guarantees = typed.types.region_lists.get(opaque.outlives);
+                            let opaque = crate_data.opaque_returns.as_ref().unwrap().get(id);
+                            let guarantees = crate_data.types.region_lists.get(opaque.outlives);
                             if guarantees == [Region::Static] {
                                 continue;
                             }
@@ -481,7 +489,7 @@ impl Walk {
                             {
                                 // A public guarantee bounds the value without
                                 // requiring the rest of its captured inputs.
-                                let captures = typed.types.region_lists.get(lifetimes);
+                                let captures = crate_data.types.region_lists.get(lifetimes);
                                 for &slot in guarantees {
                                     let Region::Bound { depth: 0, index } = slot else {
                                         unreachable!()
@@ -501,18 +509,18 @@ impl Walk {
                         let (family_regions, family_arguments) = match shape {
                             Shape::Projection(_, subject, _, inputs) => {
                                 stack.push((subject, depth, None));
-                                typed.types.arguments.family_arguments(inputs)
+                                crate_data.types.arguments.family_arguments(inputs)
                             }
                             _ => (List::EMPTY, List::EMPTY),
                         };
-                        push_argument_types(typed, stack, family_arguments, (depth, None));
-                        push_argument_types(typed, stack, arguments, (depth, None));
-                        for &argument in typed
+                        push_argument_types(crate_data, stack, family_arguments, (depth, None));
+                        push_argument_types(crate_data, stack, arguments, (depth, None));
+                        for &argument in crate_data
                             .types
                             .region_lists
                             .get(lifetimes)
                             .iter()
-                            .chain(typed.types.region_lists.get(family_regions))
+                            .chain(crate_data.types.region_lists.get(family_regions))
                         {
                             if let Some(region) = outside(argument, depth)
                                 && free_seen.insert(region)
@@ -794,18 +802,18 @@ impl Proof {
 
     fn compare_unsized_storage(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         from: TypeId,
         to: TypeId,
         source: Site,
         variance: Variance,
     ) {
-        let types = &typed.types;
+        let types = &crate_data.types;
         if !types.sized(from) || types.sized(to) || !matches!(types.get(from), Shape::Aggregate(..))
         {
             return;
         }
-        let aggregates = &typed.aggregates;
+        let aggregates = &crate_data.aggregates;
         if let (
             Some(Shape::Array(from, _) | Shape::DependentArray(from, _)),
             Some(Shape::Slice(to)),
@@ -814,7 +822,7 @@ impl Proof {
             aggregates.storage_tail(types, to),
         ) && from != to
         {
-            self.compare_types(typed, from, to, source, (variance, None));
+            self.compare_types(crate_data, from, to, source, (variance, None));
         }
     }
 
@@ -947,13 +955,13 @@ impl Proof {
 
     fn compare_pair(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         mut pair: Pair,
         sources: (Site, Site),
         frames: &mut Vec<Frame>,
         stack: &mut Vec<Pair>,
     ) {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let left = match types.get(pair.left) {
             Shape::Item(_, signature, ..) => types.get(signature),
             other => other,
@@ -1045,7 +1053,7 @@ impl Proof {
             }
             (Shape::Aggregate(def, _, l, la), Shape::Aggregate(_, _, r, ra)) => {
                 use super::super::declarations::generics::Argument;
-                let Some(nominal) = typed.contracts.nominals.get(&def) else {
+                let Some(nominal) = crate_data.contracts.nominals.get(&def) else {
                     return;
                 };
                 for ((&l, &r), &variance) in types

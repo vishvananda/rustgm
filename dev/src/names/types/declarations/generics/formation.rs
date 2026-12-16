@@ -362,7 +362,7 @@ impl NominalApplications {
                                 .iter()
                                 .filter_map(|arg| match *arg {
                                     Argument::Type(ty) => Some((ty.concrete().unwrap(), depth)),
-                                    _ => None,
+                                    Argument::Const(_) => None,
                                 }),
                         );
                     if !projections {

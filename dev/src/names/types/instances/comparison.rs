@@ -79,15 +79,15 @@ impl Selection {
             }
         }
         let types = &checker.typed.types;
-        let forwarded = if !kind.owned() {
+        let forwarded = if kind.owned() {
+            None
+        } else {
             forwarded_comparison(
                 kind.owner(),
                 types.get(subject),
                 rhs.map(|ty| types.get(ty)),
                 |ty| Some(types.get(ty)),
             )
-        } else {
-            None
         };
         let forwarded = if forwarded
             .is_some_and(|(form, _, _)| form == ComparisonForward::Reference)
@@ -252,7 +252,7 @@ impl Selection {
         let arguments = typed
             .types
             .arguments
-            .intern(&arguments[..1 + usize::from(rhs.is_some())]);
+            .intern(&arguments[..=usize::from(rhs.is_some())]);
         self.terms.reset();
         let mut substitute =
             Substitute::new(&mut typed.types, &mut self.terms, checker.graph, site, bind);

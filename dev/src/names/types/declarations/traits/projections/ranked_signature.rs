@@ -68,13 +68,13 @@ impl Checker<'_> {
         let (_, application) = self.projection_goal(projection);
         let closed = application.has_closed_regions(types);
         let applied_slots = types.region_lists.get(application.lifetimes);
-        let captured = captures != List::EMPTY
+        let captured_regions = captures != List::EMPTY
             && (!closed
                 || applied_slots.contains(&Region::Static)
                     && types.region_lists.get(captures).contains(&Region::Static));
-        let comparison = if !captured && closed && !types.has_regions(subject) {
+        let comparison = if !captured_regions && closed && !types.has_regions(subject) {
             Comparison::Closed
-        } else if captured && !types.has_regions(application.subject)
+        } else if captured_regions && !types.has_regions(application.subject)
             && !types.arguments.get(application.arguments).iter()
                 .any(|arg| matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap())))
         {
@@ -124,14 +124,16 @@ impl Premises {
         mut application: Application,
     ) -> Option<Application> {
         let early = &typed.contracts.signatures.get(&owner)?.early;
-        let captured = typed.types.region_lists.get(captures);
+        let captured_regions = typed.types.region_lists.get(captures);
         self.lifetimes.clear();
         let mut opened = false;
         for &region in typed.types.region_lists.get(application.lifetimes) {
             let formal = if region == Region::Static {
                 region
             } else {
-                let position = captured.iter().position(|&actual| actual == region)?;
+                let position = captured_regions
+                    .iter()
+                    .position(|&actual| actual == region)?;
                 opened = true;
                 Region::Bound {
                     depth: 0,

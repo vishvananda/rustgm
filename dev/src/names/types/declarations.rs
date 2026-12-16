@@ -95,15 +95,15 @@ impl Binder {
     }
 
     pub(super) fn closure_names(&self) -> Option<ClosureNames> {
-        if !self.names.is_empty() {
+        if self.names.is_empty() {
+            self.enclosing_closure_names.clone()
+        } else {
             Some(Arc::new(
                 self.names
                     .iter()
                     .filter_map(|(&def, lifetime)| lifetime.index.map(|index| (def, index)))
                     .collect(),
             ))
-        } else {
-            self.enclosing_closure_names.clone()
         }
     }
 
@@ -233,32 +233,31 @@ impl Checker<'_> {
             self.reserve_generic_parameters(&drop_impls, &associated)?;
             self.reserve_lifetime_arities()?;
         }
-        self.reserve_memory_declarations();
+        self.reserve_memory_declarations()?;
         let mut aggregates = AggregateDeclarations::reserve(self)?;
         if self.for_lowir {
-            self.reserve_operators();
+            self.reserve_operators()?;
         }
-        self.reserve_library_option();
+        self.reserve_library_option()?;
         if self.graph.atomic.is_none() || !self.for_lowir {
-            self.reserve_library_result();
+            self.reserve_library_result()?;
         }
-        if self.for_lowir {
-            if self
+        if self.for_lowir
+            && self
                 .graph
                 .comparison
                 .as_ref()
                 .is_some_and(|comparison| comparison.explicit)
-            {
-                self.reserve_comparison();
-            }
+        {
+            self.reserve_comparison()?;
         }
         if self.for_regions {
-            AggregateDeclarations::declare_range(self);
-            AggregateDeclarations::declare_manually_drop(self);
-            AggregateDeclarations::declare_slice_cursors(self);
-            self.reserve_iteration();
+            AggregateDeclarations::declare_range(self)?;
+            AggregateDeclarations::declare_manually_drop(self)?;
+            AggregateDeclarations::declare_slice_cursors(self)?;
+            self.reserve_iteration()?;
             if self.for_lowir {
-                self.reserve_clone_hook();
+                self.reserve_clone_hook()?;
             }
         }
         if associated.is_empty() && !self.inspect_semantics {
@@ -767,10 +766,10 @@ impl Checker<'_> {
             .transpose()?
             .unwrap_or(false);
             if !contextual {
-                let message = if !well_formed {
-                    "function signature contains an ill-formed type"
-                } else {
+                let message = if well_formed {
                     "function parameters and result must be sized"
+                } else {
+                    "function signature contains an ill-formed type"
                 };
                 return Err(self.error(source, message));
             }

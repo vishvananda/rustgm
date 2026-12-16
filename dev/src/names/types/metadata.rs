@@ -124,7 +124,7 @@ impl<'a> MetadataWriter<'a> {
             )
         });
         self.failure = result
-            .and_then(|_| {
+            .and_then(|()| {
                 check_contract_bytes(graph, &self.bodies, &self.inline_rows, &self.plan.exports)
             })
             .err();
@@ -557,13 +557,14 @@ impl<'g> Checker<'g> {
     fn install_metadata(&mut self, inputs: &'g crate::names::MetadataInputs) -> WireResult<()> {
         let mut work = ImportWork::new(inputs, self.metadata_self_check);
         if inputs.uses_atomic_builtins() {
-            self.reserve_memory_declarations();
+            self.reserve_memory_declarations()
+                .map_err(|missing| missing.0)?;
         }
         if inputs.uses_result_builtin() {
-            self.reserve_library_result();
+            self.reserve_library_result().map_err(|missing| missing.0)?;
         }
         if inputs.uses_option_builtin() {
-            self.reserve_library_option();
+            self.reserve_library_option().map_err(|missing| missing.0)?;
         }
         work.register_builtin_nominals(self.graph, &self.typed);
         if self.metadata_self_check {
@@ -1379,17 +1380,17 @@ fn write_predicates(
 fn write_predicates_with_arguments(
     predicates: &[(Site, regions::Predicate)],
     graph: &Graph,
-    typed: &TypedCrate,
+    crate_data: &TypedCrate,
     exports: &mut Exports,
     encoder: &mut TypeEncoder,
     out: &mut Writer,
     arguments: Option<&traits::ConstArguments>,
 ) -> WireResult<()> {
     out.count(predicates.len());
-    let types = &typed.types;
+    let types = &crate_data.types;
     for &(site, predicate) in predicates {
         let predicate = if let regions::Predicate::ForAll(id) = predicate {
-            let clause = typed.quantified(id);
+            let clause = crate_data.quantified(id);
             out.byte(6);
             out.word(clause.regions);
             clause.predicate
@@ -1458,7 +1459,9 @@ fn write_predicates_with_arguments(
                 out.word(encoder.index(types, left));
                 out.word(encoder.index(types, right));
             }
-            _ => return Err("region predicate is outside the metadata profile"),
+            regions::Predicate::ForAll(_) => {
+                return Err("region predicate is outside the metadata profile");
+            }
         }
     }
     Ok(())
@@ -1486,7 +1489,7 @@ fn read_signature(
         return Err("metadata early lifetime index out of bounds");
     }
     let predicates = read_predicates_for(input, typed, Some(owner))?;
-    Ok(Some(regions::Signature { early, predicates }))
+    Ok(Some(regions::Signature { predicates, early }))
 }
 
 fn read_predicates(

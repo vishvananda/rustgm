@@ -90,7 +90,7 @@ impl Source {
     pub(crate) fn from_bytes_in(bytes: Vec<u8>, edition: Edition) -> Result<Self, SourceError> {
         let original = String::from_utf8(bytes)
             .map_err(|error| SourceError::InvalidUtf8(error.utf8_error().valid_up_to()))?;
-        let text = normalize_newlines(original);
+        let text = normalize_newlines(original)?;
         if text.len() > Offset::MAX as usize {
             return Err(SourceError::TooLong);
         }
@@ -170,9 +170,9 @@ impl Source {
     }
 }
 
-fn normalize_newlines(original: String) -> String {
+fn normalize_newlines(original: String) -> Result<String, SourceError> {
     let Some(first) = original.find("\r\n") else {
-        return original;
+        return Ok(original);
     };
 
     let mut bytes = original.into_bytes();
@@ -187,7 +187,8 @@ fn normalize_newlines(original: String) -> String {
     }
     bytes.copy_within(read.., write);
     bytes.truncate(write + (bytes.len() - read));
-    String::from_utf8(bytes).expect("removing ASCII carriage returns preserves UTF-8")
+    String::from_utf8(bytes)
+        .map_err(|error| SourceError::InvalidUtf8(error.utf8_error().valid_up_to()))
 }
 
 // Fragment parsing can enter partway through a generated documentation

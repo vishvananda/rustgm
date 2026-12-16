@@ -375,7 +375,7 @@ impl DeriveProof {
             kind
         };
         let bound = definition(bound_kind).unwrap_or(trait_);
-        checker.reserve_comparison();
+        checker.reserve_comparison()?;
         let Shape::Aggregate(owner, nominal, lifetimes, arguments) =
             checker.typed.types.get(subject)
         else {

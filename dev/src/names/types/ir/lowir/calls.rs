@@ -17,7 +17,7 @@ impl Lower<'_> {
         &mut self,
         body: &Body,
         (id, source, result_ty): (ValueId, super::super::NodeId, TypeId),
-        (signature, callee, args): (TypeId, ValueId, CallOperands),
+        (signature, call_target, args): (TypeId, ValueId, CallOperands),
         build: &mut Builder,
     ) -> Result<Option<Operand>> {
         let model = &self.source.model;
@@ -36,7 +36,7 @@ impl Lower<'_> {
         let unsized_parameters = !self.source.types.function_io_sized(signature);
         let fixed_arity = self.source.types.lists.get(parameters).len();
         let c_abi = abi.uses_sysv();
-        let callee_type = value_type(callee);
+        let callee_type = value_type(call_target);
         let operand_type = self.source.types.callable_leaf(callee_type);
         if let Shape::Item(method, ..) = self.source.types.get(operand_type)
             && self.source.async_call_methods.contains(&Some(method))
@@ -74,7 +74,7 @@ impl Lower<'_> {
         let abi = self.program.signatures[signature.index()].result;
         let foreign_wide = self.program.signatures[signature.index()].foreign_wide_float;
         let caller = tracked.then(|| self.caller_operand(body, source, id, build));
-        let callee = match (target, intrinsic) {
+        let call_target = match (target, intrinsic) {
             (
                 Some(_),
                 Some(Intrinsic {
@@ -93,7 +93,7 @@ impl Lower<'_> {
             }
             (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def))),
             (None, _) => {
-                let mut pointer = self.operand(callee)?;
+                let mut pointer = self.operand(call_target)?;
                 let mut ty = callee_type;
                 while let Shape::Reference(_, _, referent) = self
                     .source
@@ -121,7 +121,7 @@ impl Lower<'_> {
                 .iter()
                 .filter_map(|id| self.values[id.index()])
                 .chain(caller);
-            return Ok(build.call(callee, signature, ty.0, args));
+            return Ok(build.call(call_target, signature, ty.0, args));
         }
         self.call_args.clear();
         let slot = if let Some(layout) = result {
@@ -199,7 +199,7 @@ impl Lower<'_> {
             }
         }
         self.call_args.extend(caller);
-        let result = build.call(callee, signature, abi, self.call_args.iter().copied());
+        let result = build.call(call_target, signature, abi, self.call_args.iter().copied());
         if let Some(slot) = slot {
             if let Some(result) = result {
                 if abi == Ty::Object {

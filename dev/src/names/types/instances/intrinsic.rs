@@ -614,8 +614,8 @@ impl Selection {
             self.instances.symbols.insert(item, symbol);
             return Ok(());
         }
-        let typed = &checker.typed;
-        let types = &typed.types;
+        let crate_data = &checker.typed;
+        let types = &crate_data.types;
         let Shape::Item(_, signature, arguments, _) = types.get(item) else {
             unreachable!()
         };
@@ -665,11 +665,11 @@ impl Selection {
         let mut orders = [0; 2];
         for (index, argument) in orderings.iter().enumerate() {
             let ordering = match *argument {
-                Argument::Const(ConstArgument::Variant { ty, ordinal }) => {
-                    typed.const_unit_variant(ty, ordinal).and_then(|variant| {
-                        usize::try_from(typed.aggregates.discriminant(variant)).ok()
-                    })
-                }
+                Argument::Const(ConstArgument::Variant { ty, ordinal }) => crate_data
+                    .const_unit_variant(ty, ordinal)
+                    .and_then(|variant| {
+                        usize::try_from(crate_data.aggregates.discriminant(variant)).ok()
+                    }),
                 _ => None,
             }
             .filter(|&ordering| ordering < AtomicOp::LOWIR_ORDER.len())

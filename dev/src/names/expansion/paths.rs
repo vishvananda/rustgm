@@ -451,10 +451,10 @@ impl Paths {
             modules,
             module_globs,
             imported_modules,
+            host_aliases,
             aliases,
             globs,
             access,
-            host_aliases,
             ..Self::default()
         }
     }

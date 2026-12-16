@@ -102,9 +102,8 @@ pub(in crate::names) fn separate_source_slots(graph: &Graph) -> impl Iterator<It
         .definitions
         .iter()
         .enumerate()
-        .filter_map(|(index, def)| {
-            separate_source_namespace(graph, &def).then(|| DefId::new(index))
-        })
+        .filter(|(_, def)| separate_source_namespace(graph, def))
+        .map(|(index, _)| DefId::new(index))
 }
 
 impl Ordinals {
@@ -171,7 +170,7 @@ impl Ordinals {
         }
         let mut constructors = Vec::new();
         let mut overrides = Vec::new();
-        let mut symbols = HashSet::with_capacity_and_hasher(count, Default::default());
+        let mut symbols = HashSet::with_capacity_and_hasher(count, crate::fasthash::Build);
         let mut previous = None;
         for _ in 0..count {
             let export = input.word()?;

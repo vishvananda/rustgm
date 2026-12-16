@@ -1475,13 +1475,13 @@ impl Graph {
         if let Some(attributes) = &mut checker.attributes {
             checker.typed.move_diagnostics = attributes.move_diagnostics.take();
         }
-        let checked = checker.complete_crate_types(mode);
+        let outcome = checker.complete_crate_types(mode);
         if let Some(warnings) = warnings
             && let Some(attributes) = &mut checker.attributes
         {
             *warnings = std::mem::take(&mut attributes.warnings);
         }
-        checked?;
+        outcome?;
         if library.is_some_and(|library| library.publish_metadata) {
             checker.typed.export_generics = checker.generics.export_generics();
         }
@@ -1602,10 +1602,10 @@ impl Graph {
                 self.definitions
                     .iter()
                     .enumerate()
-                    .filter_map(|(index, def)| {
+                    .filter(|&(_, def)| {
                         matches!(def.kind, super::Kind::BuiltinMacro | super::Kind::Generic)
-                            .then(|| DefId::new(index))
                     })
+                    .map(|(index, _)| DefId::new(index))
                     .collect()
             }),
             patterns: patterns::Patterns::default(),

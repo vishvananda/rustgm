@@ -478,12 +478,12 @@ impl Proof {
 
     pub(super) fn return_tuple_failure(
         &mut self,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         function: &super::super::Function,
         graph: &Graph,
         failed: usize,
     ) -> usize {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let Shape::Function { result, .. } = types.get(function.signature) else {
             return failed;
         };
@@ -715,7 +715,7 @@ impl Proof {
         failed: usize,
         facts: Option<Body<'_>>,
     ) -> Site {
-        let typed = facts.map(|facts| facts.typed);
+        let crate_data = facts.map(|facts| facts.typed);
         let cause = self.causes[failed];
         let failed = self.requirements[failed];
         let file = graph.modules.file(body.file);
@@ -788,8 +788,8 @@ impl Proof {
         {
             return alternate;
         }
-        if typed
-            .and_then(|typed| typed.traits.constants.as_deref())
+        if crate_data
+            .and_then(|crate_data| crate_data.traits.constants.as_deref())
             .is_some_and(|constants| constants.contains_use(cause))
             && tail(graph, body) == cause
         {
@@ -863,16 +863,17 @@ impl Proof {
             return result;
         }
         if cause == body
-            && let Some(typed) = typed.filter(|typed| typed.types.has_object_types())
+            && let Some(crate_data) =
+                crate_data.filter(|crate_data| crate_data.types.has_object_types())
             && let Syntax::MethodCall(receiver, ..) | Syntax::GenericMethodCall(receiver, ..) =
                 graph.syntax(result)
-            && let Some(ty) = typed.facts[body.file.index()][receiver.index()]
-            && matches!(typed.types.get(ty), Shape::Reference(_, _, subject)
-                if matches!(typed.types.get(subject), Shape::Object(..)))
+            && let Some(ty) = crate_data.facts[body.file.index()][receiver.index()]
+            && matches!(crate_data.types.get(ty), Shape::Reference(_, _, subject)
+                if matches!(crate_data.types.get(subject), Shape::Object(..)))
         {
             return result.child(receiver);
         }
-        if typed.is_some()
+        if crate_data.is_some()
             && cause == body
             && let Syntax::Call(callee, _) = graph.syntax(result)
         {

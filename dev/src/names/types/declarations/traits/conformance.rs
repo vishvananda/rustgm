@@ -1032,7 +1032,9 @@ impl Conformance {
                     };
                     let mut result = [right];
                     normalize(checker, &mut result)?;
-                    let left = if applied != goal {
+                    let left = if applied == goal {
+                        left
+                    } else {
                         let types = &mut checker.typed.types;
                         let family = types.arguments.family_arguments(inputs);
                         let arguments = types.arguments.with_family(applied.arguments, family);
@@ -1042,8 +1044,6 @@ impl Conformance {
                             applied.lifetimes,
                             arguments,
                         ))
-                    } else {
-                        left
                     };
                     Predicate::ProjectionEq(left, result[0])
                 }

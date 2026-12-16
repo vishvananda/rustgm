@@ -182,7 +182,8 @@ impl<'source> Attributes<'source> {
             offset: origin.span.start,
             message,
         };
-        let id = self.records.len() as AttributeId;
+        let id =
+            AttributeId::try_from(self.records.len()).map_err(|_| error("too many attributes"))?;
         let mut expansion = None;
         let effect = match meta.builtin {
             Builtin::Cfg | Builtin::CfgAttr => {
@@ -333,7 +334,10 @@ fn read_safe_meta(
     let input = if at_end(source, siblings, in_list) {
         Input::Word
     } else {
-        let (id, tree) = siblings.next().expect("attribute input is present");
+        let (id, tree) = siblings.next().ok_or(Diagnostic {
+            offset: end,
+            message: "expected attribute input",
+        })?;
         if tree.is(source, Kind::Punctuation, "=") {
             let start = siblings.next_id();
             if in_list {

@@ -314,7 +314,7 @@ impl Provenance {
                 Definition::Store(Place::Local(_), _) | Definition::Live | Definition::View(..) => {
                     Some(location)
                 }
-                _ => None,
+                Definition::Store(..) => None,
             })
     }
 

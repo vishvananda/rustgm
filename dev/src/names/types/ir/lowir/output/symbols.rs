@@ -34,7 +34,8 @@ impl Program {
         if candidates.is_empty() {
             return Ok(());
         }
-        let mut emitted = HashMap::with_capacity_and_hasher(candidates.len(), Default::default());
+        let mut emitted =
+            HashMap::with_capacity_and_hasher(candidates.len(), crate::fasthash::Build);
         for &(def, _) in self.named_globals.values() {
             if candidates.contains_key(&def) {
                 emitted.insert(self.linkage_symbols[&def].as_ref(), (def, None));
@@ -177,7 +178,7 @@ impl Program {
                 }
             }
         }
-        let mut objects = HashMap::with_capacity_and_hasher(aliases.len(), Default::default());
+        let mut objects = HashMap::with_capacity_and_hasher(aliases.len(), crate::fasthash::Build);
         for (def, alias) in aliases {
             let name = self.linkage_symbols.get_mut(&def).unwrap();
             objects.insert(def, std::mem::replace(name, alias));

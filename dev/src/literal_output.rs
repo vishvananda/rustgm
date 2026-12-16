@@ -7,9 +7,9 @@ use crate::token_output::write_spelling;
 
 pub(crate) fn emit(source: &Source, output: impl Write) -> io::Result<Option<Diagnostic>> {
     let mut output = BufWriter::new(output);
-    let mut lexer = Lexer::new(source);
+    let mut scanner = Lexer::new(source);
     let outcome = loop {
-        let lexed = match lexer.next_with_suffix() {
+        let lexed = match scanner.next_with_suffix() {
             Ok(Some(lexed)) => lexed,
             Ok(None) => {
                 writeln!(output, "eof {}", source.len())?;
@@ -41,7 +41,7 @@ pub(crate) fn write_literal(
         }
         Literal::Float { decimal, suffix } => {
             if let Some(ty) = suffix {
-                let bits = decimal.to_bits(*ty);
+                let bits = decimal.to_bits(*ty)?;
                 writeln!(
                     output,
                     "float {start} {end} {} 0x{bits:0width$x}",

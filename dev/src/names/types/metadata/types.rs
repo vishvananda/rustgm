@@ -166,12 +166,12 @@ impl TypeEncoder {
     fn write_type(
         &self,
         graph: &Graph,
-        typed: &TypedCrate,
+        crate_data: &TypedCrate,
         exports: &mut Exports,
         out: &mut Writer,
         ty: TypeId,
     ) -> WireResult<()> {
-        let types = &typed.types;
+        let types = &crate_data.types;
         let shape = types.get(ty);
         if let Shape::Object(region, bounds) = shape {
             let operands = object_operand_types(types, bounds);
@@ -340,7 +340,7 @@ impl TypeEncoder {
                 out.byte(17);
                 exports.reference(graph, id.owner).write(out);
                 out.word(
-                    typed
+                    crate_data
                         .opaque_returns
                         .as_ref()
                         .ok_or("missing opaque return table")?
@@ -352,11 +352,13 @@ impl TypeEncoder {
                 write_regions(out, types, regions)?;
                 write_arguments(out, graph, types, exports, arguments)?;
             }
-            Shape::Future(id, regions, arguments) if typed.async_function(id.owner).is_some() => {
+            Shape::Future(id, regions, arguments)
+                if crate_data.async_function(id.owner).is_some() =>
+            {
                 out.byte(20);
                 exports.reference(graph, id.owner).write(out);
                 out.word(
-                    typed
+                    crate_data
                         .opaque_returns
                         .as_ref()
                         .ok_or("missing opaque return table")?
@@ -368,7 +370,7 @@ impl TypeEncoder {
             }
             Shape::Future(id, regions, arguments)
                 if graph.source_options.generated_bodies
-                    && typed.async_closure_owner(ty).is_some() =>
+                    && crate_data.async_closure_owner(ty).is_some() =>
             {
                 out.byte(24);
                 exports.reference(graph, id.owner).write(out);
@@ -815,7 +817,7 @@ pub(super) fn write_argument(
             }
             out.word(ordinal);
         }
-        _ => return Err("const argument is outside the metadata profile"),
+        Argument::Const(_) => return Err("const argument is outside the metadata profile"),
     }
     Ok(())
 }
