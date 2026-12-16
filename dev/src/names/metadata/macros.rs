@@ -138,6 +138,8 @@ fn edition_range(range: &[u8]) -> (u32, u32) {
 #[derive(Default)]
 pub(in crate::names) struct MacroPaths<'a> {
     modules: HashMap<MacroKey, HashMap<&'a str, MacroKey>>,
+    // An import graph may contain more than one source provider.
+    discriminant_modules: HashSet<MacroKey>,
     macros: HashMap<MacroKey, HashMap<&'a str, MacroKey>>,
 }
 
@@ -167,10 +169,19 @@ impl<'a> MacroPaths<'a> {
                     krate,
                     ordinal: target.ordinal,
                 };
-                let (kind, _) = inputs.declaration(key)?;
+                let (kind, mut declaration) = inputs.declaration(key)?;
                 let map = match kind {
                     Kind::Module => &mut paths.modules,
                     Kind::Macro => &mut paths.macros,
+                    Kind::Function if name == "discriminant_value" => {
+                        if owner.krate == key.krate
+                            && artifact.source_intrinsics.contains(&key.ordinal)
+                            && artifact.name(&mut declaration)? == name
+                        {
+                            paths.discriminant_modules.insert(owner);
+                        }
+                        continue;
+                    }
                     _ => continue,
                 };
                 if map.entry(owner).or_default().insert(name, key).is_some() {
@@ -179,6 +190,11 @@ impl<'a> MacroPaths<'a> {
             }
         }
         Ok(paths)
+    }
+
+    pub(in crate::names) fn has_discriminant_value(&self, krate: usize) -> bool {
+        self.module_in(MacroKey { krate, ordinal: 0 }, ["intrinsics"])
+            .is_some_and(|owner| self.discriminant_modules.contains(&owner))
     }
 
     pub(in crate::names) fn glob(&self, owner: MacroKey, kind: Kind) -> Vec<(&'a str, MacroKey)> {

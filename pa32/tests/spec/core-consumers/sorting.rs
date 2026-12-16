@@ -138,7 +138,48 @@ fn checksum(values: &[u32]) -> u64 {
     values.iter().enumerate().fold(0u64, |acc, (i, v)| acc.wrapping_mul(31).wrapping_add(u64::from(*v) ^ i as u64))
 }
 
+// Derived comparison must use the signed tag even when declaration order
+// differs. Equal tags alone do not establish equality for a payload variant.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[repr(i16)]
+enum Code {
+    First = -1024,
+    B = 32,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    Last = -99,
+}
+
+#[derive(PartialEq)]
+enum Message {
+    Empty,
+    Data(usize),
+}
+
+fn compare_enums() {
+    use Code::*;
+    let values = [First, B, C, D, E, F, G, H, I, J, Last];
+    let tags = [-1024i16, 32, 33, 34, 35, 36, 37, 38, 39, 40, -99];
+    for (i, a) in values.iter().enumerate() {
+        for (j, b) in values.iter().enumerate() {
+            assert!((a == b) == (i == j));
+            assert!((a < b) == (tags[i] < tags[j]));
+            assert!(a.cmp(b) == tags[i].cmp(&tags[j]));
+            let x = if i == 0 { Message::Empty } else { Message::Data(i) };
+            let y = if j == 0 { Message::Empty } else { Message::Data(j) };
+            assert!((x == y) == (i == j));
+        }
+    }
+}
+
 fn run(out: &mut Out) -> fmt::Result {
+    compare_enums();
     let mut small = [5, 3, 9, 1, 7, 3, 8, 2];
     small.sort_unstable();
     writeln!(out, "sort_unstable {:?}", small)?;

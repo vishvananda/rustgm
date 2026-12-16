@@ -371,8 +371,22 @@ impl Session<'_> {
                     &mut self.graph.names,
                 )
             });
+            let has_discriminant = match self.expansion.records[selected as usize].kind {
+                MacroKind::Imported(index) if matches!(item.kind, ItemKind::Enum(_)) => {
+                    let key = self.expansion.imported_definitions[index as usize].key;
+                    self.imported.paths.has_discriminant_value(key.krate)
+                }
+                _ => false,
+            };
             let generated = kind
-                .implementation(file, item, site, subject, &self.derives, constant)
+                .implementation(
+                    file,
+                    item,
+                    site,
+                    subject,
+                    &self.derives,
+                    (constant, has_discriminant),
+                )
                 .map_err(|message| fail(self, message))?;
             return self.parse_derive(derive, selected, original, generated);
         }

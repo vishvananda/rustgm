@@ -154,7 +154,7 @@ impl Standard {
         site: Site,
         subject: &Subject,
         derives: &Derives,
-        constant: bool,
+        (constant, has_discriminant): (bool, bool),
     ) -> std::result::Result<Implementation, &'static str> {
         let mut output = Implementation::new();
         if self == Self::ConstParamTy {
@@ -214,7 +214,9 @@ impl Standard {
             Self::Debug => writer.debug(),
             Self::Default => writer.default(site, derives)?,
             Self::Eq => writer.assert_eq(),
-            Self::PartialEq | Self::PartialOrd | Self::Ord => writer.compare(self),
+            Self::PartialEq | Self::PartialOrd | Self::Ord => {
+                writer.compare(self, has_discriminant)
+            }
             Self::Hash => writer.hash(item),
             Self::ConstParamTy => unreachable!(),
         }
@@ -413,7 +415,7 @@ impl Body<'_> {
         self.output.text.push('}');
     }
 
-    fn compare(&mut self, kind: Standard) {
+    fn compare(&mut self, kind: Standard, has_discriminant: bool) {
         let name = match kind {
             Standard::PartialEq => "eq",
             Standard::PartialOrd => "partial_cmp",
@@ -441,6 +443,17 @@ impl Body<'_> {
             self.output.text.push_str("match *self {} }");
             return;
         }
+        // In fieldless enums the discriminant determines equality and order.
+        // Small source providers need not export discriminant_value.
+        if self.subject.enum_
+            && self.subject.cases.len() > 1
+            && self.subject.fields.is_empty()
+            && has_discriminant
+        {
+            self.compare_discriminants(kind, name);
+            self.output.text.push('}');
+            return;
+        }
         if self.subject.enum_ {
             self.output.text.push_str("match (self, __other) {");
         }
@@ -463,16 +476,27 @@ impl Body<'_> {
                 if kind == Standard::PartialEq {
                     self.output.text.push_str("false,");
                 } else {
-                    self.compare_call(kind, name);
-                    self.discriminant("&", "self");
+                    self.compare_discriminants(kind, name);
                     self.output.text.push(',');
-                    self.discriminant("&", "__other");
-                    self.output.text.push_str("),");
                 }
             }
             self.output.text.push('}');
         }
         self.output.text.push('}');
+    }
+
+    fn compare_discriminants(&mut self, kind: Standard, name: &str) {
+        if kind == Standard::PartialEq {
+            self.discriminant("", "self");
+            self.output.text.push_str(" == ");
+            self.discriminant("", "__other");
+        } else {
+            self.compare_call(kind, name);
+            self.discriminant("&", "self");
+            self.output.text.push(',');
+            self.discriminant("&", "__other");
+            self.output.text.push(')');
+        }
     }
 
     fn compare_call(&mut self, kind: Standard, name: &str) {
@@ -531,7 +555,9 @@ impl Body<'_> {
     fn discriminant(&mut self, borrow: &str, value: &str) {
         self.output.text.push_str(borrow);
         self.output.library("intrinsics::discriminant_value");
-        write!(self.output.text, "({value})").unwrap();
+        self.output.text.push('(');
+        self.output.text.push_str(value);
+        self.output.text.push(')');
     }
 
     fn hash(&mut self, item: &Item) {

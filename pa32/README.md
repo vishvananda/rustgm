@@ -37,6 +37,11 @@ The first request succeeds. The second exits 1 with
 `this lint expectation is unfulfilled`. The full suite checks this separately
 from reproducibility and execution of all 18 consumers.
 
+The sorting consumer checks all pairs of a fieldless enum whose signed
+discriminants differ from declaration order. Derived ordering follows the
+discriminants. For variants that have fields, equality also compares their
+contents. Smaller source providers may lack the discriminant intrinsic.
+
 When a consumer exposes a layout problem, compare a default PA12 enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more

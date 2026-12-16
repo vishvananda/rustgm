@@ -170,9 +170,10 @@
       "features": [
         "sort_unstable family and select_nth_unstable",
         "Ord, PartialOrd and Reverse",
+        "derived equality and ordering for signed sparse tags and equality for payload variants",
         "generic sorts through closures"
       ],
-      "source_sha256": "8ca6c14ea0e5fe126da1c3c06ae4e92bae3c21db935d02626bbf30838fc085d3",
+      "source_sha256": "0f7b894334b87b20f4a4fe5f238147c1dc012ec703087da136d5272f242c9f18",
       "stdout_sha256": "9ea4556a8048904e58734de2e722f6cc91eaad2f51d15d496bd12da71a0785cd"
     },
     {
