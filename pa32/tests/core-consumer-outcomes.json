@@ -28,9 +28,10 @@
       "features": [
         "Option and Result combinators",
         "the ? operator",
-        "derived Debug"
+        "derived Debug",
+        "qualified core prelude test attribute removal"
       ],
-      "source_sha256": "d2a53a8e454ba17e1534850db4e2e6594252acb340ea4fb411b61ddcfd23aca0",
+      "source_sha256": "aaa69565313c8760a0f41b8e8abe843881b9d3c4bce375a5d853f463e5e2515a",
       "stdout_sha256": "157ad6a64ae95be6fadc3c555ecd95e83df0af3f4eeb84422866b0c9969bd234"
     },
     {
@@ -209,9 +210,10 @@
         "operator traits",
         "Hash and Hasher",
         "closures, fn pointers and impl Trait",
-        "drop order"
+        "drop order",
+        "test attribute removal through a core prelude import alias"
       ],
-      "source_sha256": "31411e3c972db93beac8c974b13bf039887ce63eefdbc97815955fb0c47a3bf8",
+      "source_sha256": "3a5e0d8b60936cca2d398945380974a9a2b5bc56d6726d9d86602792b5bda77d",
       "stdout_sha256": "de73b16626f521fb0347be7b5f1b63cbbad12abe07cb7643229de78600cb69a9"
     },
     {

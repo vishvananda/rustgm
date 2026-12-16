@@ -73,6 +73,7 @@ pub(crate) struct Generic {
 
 #[derive(Clone, Default)]
 pub(crate) struct FunctionQualifiers {
+    pub(crate) associated: bool,
     pub(crate) constant: bool,
     pub(crate) asynchronous: bool,
     pub(crate) unsafe_: bool,

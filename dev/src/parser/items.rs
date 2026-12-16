@@ -326,7 +326,10 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     self.check_definition(owner, body.is_some())?;
                 }
                 ItemKind::Function {
-                    qualifiers,
+                    qualifiers: FunctionQualifiers {
+                        associated: matches!(owner, Owner::Trait | Owner::Impl),
+                        ..qualifiers
+                    },
                     parameters,
                     result,
                     body,

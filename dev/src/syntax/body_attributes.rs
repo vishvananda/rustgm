@@ -48,6 +48,11 @@ pub(crate) enum Directive {
 
 #[derive(Clone, Copy)]
 pub(crate) enum BodyAttributeKind {
+    Test {
+        word: bool,
+    },
+    Bench,
+    TestCase,
     Inline(Inline),
     MustUse(MustUse),
     TrackCaller {
@@ -111,6 +116,17 @@ impl BodyAttribute {
         };
         let kind = match path.end - path.start {
             1 => match word(path.start) {
+                "test"
+                    if record.unsafe_wrapped
+                        || !matches!(input, Input::Word)
+                        || !free_function(arena, attachment.owner) =>
+                {
+                    Test {
+                        word: matches!(input, Input::Word),
+                    }
+                }
+                "bench" => Bench,
+                "test_case" => TestCase,
                 "inline" => Inline(match input {
                     Input::Word => self::Inline::Hint,
                     Input::Group(group) if paren(arena, *group) => {
@@ -298,15 +314,25 @@ fn paren(arena: &Arena, group: TreeId) -> bool {
     )
 }
 
-fn function_owner(arena: &Arena, mut owner: NodeId) -> bool {
+fn function_qualifiers(
+    arena: &Arena,
+    mut owner: NodeId,
+) -> Option<&crate::syntax::items::FunctionQualifiers> {
     while let Node::Attributed(_, _, inner) = arena.node(owner).kind {
         owner = inner;
     }
-    match arena.node(owner).kind {
-        Node::Item(id, _) => matches!(
-            arena.items.records[id.0 as usize].kind,
-            ItemKind::Function { .. }
-        ),
-        _ => false,
+    if let Node::Item(id, _) = arena.node(owner).kind
+        && let ItemKind::Function { qualifiers, .. } = &arena.items.records[id.0 as usize].kind
+    {
+        return Some(qualifiers);
     }
+    None
+}
+
+fn free_function(arena: &Arena, owner: NodeId) -> bool {
+    function_qualifiers(arena, owner).is_some_and(|f| !f.associated)
+}
+
+fn function_owner(arena: &Arena, owner: NodeId) -> bool {
+    function_qualifiers(arena, owner).is_some()
 }

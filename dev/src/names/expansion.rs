@@ -893,6 +893,14 @@ impl Session<'_> {
         }
         self.expand_derives()?;
         self.unresolved_item_attribute()?;
+        if let Some((file, offset)) = self.tests.unresolved_before_test {
+            return Err(self.error(
+                file,
+                offset,
+                "unresolved attribute macro is not in path scope",
+                None,
+            ));
+        }
         self.expand_allocator_attributes()?;
         if let Some(task) = self
             .paths

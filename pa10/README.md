@@ -155,6 +155,22 @@ End each body with `end-body`. The footer is
 `eof bodies=N locals=N values=N statements=N blocks=N`, summing its arenas.
 An empty crate produces a footer with zero bodies and zero counts.
 
+## Which functions reach the body view
+
+The normal course invocation builds without test configuration. Apply
+configuration first, then process active attributes in source order.
+`#[test]` removes a free function before its signature or body needs
+checking. A definition in an `extern "C"` ABI can still be a free function.
+A method in an impl or trait cannot. Reject list, name-value and unsafe
+spellings of the attribute. A test attribute on a macro invocation leaves
+the invocation to expand.
+
+Try putting an unknown attribute before and after `#[test]`. Only the
+first order should require resolving it. Then move the test attribute
+onto a struct and disable the struct with `#[cfg(any())]`. The disabled
+item contributes no body or diagnostic. The separate `bench` and
+`test_case` attributes require their respective feature gates.
+
 ## Run the tests
 
 Run the PA10 test target from the repository root.

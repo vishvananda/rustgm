@@ -3,6 +3,12 @@
 
 use core::fmt::{self, Write};
 
+// The qualified attribute removes this function before body checking.
+#[core::prelude::v1::test]
+fn only_in_a_test_build() {
+    let _: u32 = "removed";
+}
+
 #[link(name = "c")]
 unsafe extern "C" {
     fn write(fd: i32, buf: *const u8, count: usize) -> isize;

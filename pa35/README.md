@@ -38,6 +38,16 @@ Build every target crate (and its build script) in strict mode with zero
 bring-up records, link through CPPGM, and verify byte-identical LowIR
 reproducibility across clean builds.
 
+## Reducing a lifetime failure in a dependency
+
+If `serde` fails at `.map(Cow::Owned)`, reduce the call outside the vendor
+tree. Give `call` the bound `F: FnOnce(A) -> B` and pass it a function item
+`mk::<'a, T>` of type `fn mk<'b, U: 'b>(_: U) -> Option<&'b U>`. Compare
+`call(x, mk::<'a, T>)` with a closure and a coerced function pointer. Track
+the item's own early-bound lifetimes in PA15 order through normalization of
+`F::Output`. Check that two distinct lifetimes stay in order and that making
+the caller promise an unrelated, longer lifetime still fails.
+
 ## Grading suite
 
 Run the grading suite from the repository root:

@@ -353,6 +353,7 @@ impl CopySyntax<'_> {
                 body,
             } => Function {
                 qualifiers: FunctionQualifiers {
+                    associated: qualifiers.associated,
                     abi: opt(qualifiers.abi),
                     constant: qualifiers.constant,
                     asynchronous: qualifiers.asynchronous,

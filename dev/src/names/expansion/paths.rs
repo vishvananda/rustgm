@@ -394,6 +394,7 @@ impl Paths {
     pub(super) fn test_attribute(
         &self,
         graph: &Graph,
+        expanded: &Expanded,
         module: ModuleId,
         names: &[NameId],
         scopes: impl Iterator<Item = u32>,
@@ -420,7 +421,7 @@ impl Paths {
             self.macro_member(graph, module, target, name)
         };
         match selected {
-            Resolved::Macro(id) => Some(id == super::test_attributes::BUILTIN_TEST),
+            Resolved::Macro(id) => Some(expanded.is_test_attribute(id)),
             Resolved::Ambiguous(_) => Some(false),
             Resolved::Pending(_) | Resolved::Unresolved => None,
         }
@@ -917,6 +918,22 @@ impl Session<'_> {
             ModulePath::Ambiguous(name) => Resolved::Ambiguous(name),
         };
         self.path_result(task, selected)
+    }
+
+    pub(super) fn imported_test_attribute(&mut self, module: ModuleId, names: &[NameId]) -> bool {
+        let Some((&name, prefixes)) = names.split_last() else {
+            return false;
+        };
+        if prefixes.is_empty() || !self.graph.has_source_sysroot() {
+            return false;
+        }
+        let ModulePath::Imported(owner) =
+            self.expansion_module_path(module, self.scope.snapshot(), prefixes, false)
+        else {
+            return false;
+        };
+        self.metadata_module_macro(owner, name)
+            .is_some_and(|id| self.expansion.is_test_attribute(id))
     }
 
     fn expansion_module_path(

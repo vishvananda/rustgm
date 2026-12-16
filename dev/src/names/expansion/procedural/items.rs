@@ -938,7 +938,10 @@ fn inert(file: &load::File, attribute: &Attribute) -> bool {
             "clippy" | "rustfmt" | "diagnostic" | "miri" | "rust_analyzer"
         );
     }
-    let name = word(file, attribute.path.start);
+    inert_word(word(file, attribute.path.start))
+}
+
+pub(in crate::names::expansion) fn inert_word(name: &str) -> bool {
     name.starts_with("rustc_")
         || matches!(
             name,

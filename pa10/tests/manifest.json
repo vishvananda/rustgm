@@ -1121,6 +1121,201 @@
       "maintainer_origin": "dev/tests/attribute_contracts.rs"
     },
     {
+      "path": "tests/spec/test-removal/impl-member.rs",
+      "source_sha256": "04d307f2d316f148e62e74234adf856c771a9b4cd82049744e264920a63283dc",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/trait-member.rs",
+      "source_sha256": "a3e68b446a32583a35b8c8881c7052fa94fdb8bd42ee87c96ea6edc7b139aae5",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/struct-owner.rs",
+      "source_sha256": "e1f00b1baf6caa957f408e8583c2c8ecf4a6cc1053c85b403cf157d2f7536198",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/statement-owner.rs",
+      "source_sha256": "768aea4344f654416bc6d6aa7163fd4b1d14a0b34f0c21a0396dbff9ff6fb8d3",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/module-owner.rs",
+      "source_sha256": "d6188e4a938d9e5e2a7c1f0a4e5c80dc33fecb0533c81235b74a329ae2517c87",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/list-form.rs",
+      "source_sha256": "5864e8534025ff6736a49f3c17c591dad2bf518e0c46a9e46b38b90a54f4b40f",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/value-form.rs",
+      "source_sha256": "3fdb8de3d4e971f17f3f2d420c83da9d8506a2c00deab2111ae732dcba09322f",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/unsafe-form.rs",
+      "source_sha256": "1aa88e3d33a4925442efa5c37be3032672e6c94f456a17041d6eb262a496a7a1",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/bench-gate.rs",
+      "source_sha256": "4f325a7ce584a6cfe00ef8a77e525c266c6449c004637753a0a45c41b570f890",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/custom-framework-gate.rs",
+      "source_sha256": "1f0cf28a41fd50bc07dfb93426506d125901aafc2d00f5c8a39c8212e4959d0f",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/attribute-before-test.rs",
+      "source_sha256": "0ab9a0c3df9ed8f025557f4b0befedfae88862d6bb6542f233891853d1d1bb87",
+      "exit_status": 1,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/attribute-after-test.rs",
+      "source_sha256": "623f9f044d985cffcba072e4112cca8af091f4adc8f3f4d33f92ab44ee0b0f95",
+      "exit_status": 0,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/cfg-disabled-owner.rs",
+      "source_sha256": "5a49cfcf32abcac07b1478d3d01e92680ed3a775488186aa29f4ca3c3205ef87",
+      "exit_status": 0,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/extern-definition.rs",
+      "source_sha256": "6e7c7a01b54b65fdfa49a20f3400735750f0b1da6ec30d34f497436380c60d87",
+      "exit_status": 0,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/test-removal/macro-invocation.rs",
+      "source_sha256": "c24930efaf6b8dc6024a93ee78362ec25a67eeb1c9d2cf72c9dfb8158de54bc7",
+      "exit_status": 0,
+      "features": [
+        "pa10.attribute-contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/test-removal/bootstrap-import-alias.rs",
       "source_sha256": "153b999ebcaf1810c0dc55de1a7cc8315824746aeec0b1a68d310cedd0e0767f",
       "exit_status": 0,

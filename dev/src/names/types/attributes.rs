@@ -730,6 +730,20 @@ impl Attributes {
         };
         use BodyAttributeKind::*;
         match attr.kind {
+            Test { .. } if attr.unsafe_wrapped => Err(fail("test is not an unsafe attribute")),
+            Test { word: false } => Err(fail("test attribute requires word syntax")),
+            Test { .. } if matches!(item, Some(ItemKind::MacroInvocation(_))) => lint(
+                self,
+                LintKind::UnusedAttributes,
+                "test attribute is unused on a macro invocation",
+            ),
+            Test { .. } => Err(fail("test attribute requires a free function")),
+            Bench if !graph.requests_feature("test") => {
+                Err(fail("bench requires the test feature"))
+            }
+            TestCase if !graph.requests_feature("custom_test_frameworks") => Err(fail(
+                "test_case requires the custom_test_frameworks feature",
+            )),
             Naked { word } => {
                 if !word
                     || !attr.unsafe_wrapped

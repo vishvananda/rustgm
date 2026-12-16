@@ -5,11 +5,21 @@ use super::*;
 
 pub(super) const BUILTIN_TEST: MacroId = u32::MAX;
 
+impl Expanded {
+    pub(super) fn is_test_attribute(&self, id: MacroId) -> bool {
+        id == BUILTIN_TEST
+            || self
+                .source_builtin(id)
+                .is_some_and(|builtin| builtin.name() == "test")
+    }
+}
+
 #[derive(Default)]
 pub(super) struct TestAttributes {
     lookup: Option<Box<paths::Paths>>,
     pending: HashMap<Site, Vec<TestAttribute>>,
     path: Vec<NameId>,
+    pub(super) unresolved_before_test: Option<(FileId, Offset)>,
 }
 
 struct TestAttribute {
@@ -305,6 +315,7 @@ impl Session<'_> {
         let can_alias = self.graph.names.find("test").is_some();
         let mut removed = Vec::new();
         let mut seen = HashSet::default();
+        let mut preceding = None;
         for &(owner, attr) in &file.configuration.body_attributes[start..] {
             let Some((node, attr)) = TestAttribute::new(file, owner, attr) else {
                 continue;
@@ -319,6 +330,7 @@ impl Session<'_> {
                         .is_some()
                         && self.paths.test_attribute(
                             self.graph,
+                            self.expansion,
                             module,
                             &self.tests.path,
                             self.scope.local_scopes(),
@@ -326,14 +338,33 @@ impl Session<'_> {
                 })
             {
                 if seen.insert(site) {
+                    if let Some((prior, offset)) = preceding
+                        && prior == site
+                    {
+                        self.tests
+                            .unresolved_before_test
+                            .get_or_insert((file_id, offset));
+                    }
                     removed.push((attr.first, attr.owner));
                 } else {
                     self.expansion
                         .duplicate_test_attributes
                         .push((file_id, attr.offset));
                 }
-            } else if can_alias {
-                self.tests.pending.entry(site).or_default().push(attr);
+            } else {
+                // An unresolved active attribute before #[test] must be expanded
+                // first. Attributes following a removed item are never reached.
+                if self.proc_items.is_none()
+                    && attr.end == attr.start + 1
+                    && !procedural::items::inert_word(attribute_word(file, attr.start))
+                {
+                    preceding = Some((site, attr.offset));
+                }
+                if can_alias
+                    || (attr.end > attr.start + 1 && attribute_word(file, attr.end - 1) == "test")
+                {
+                    self.tests.pending.entry(site).or_default().push(attr);
+                }
             }
         }
         self.expansion.test_attribute_used |= !removed.is_empty();
@@ -347,28 +378,46 @@ impl Session<'_> {
         let Some(attrs) = self.tests.pending.remove(&site) else {
             return;
         };
-        let path = &mut self.tests.path;
-        let file = self.graph.modules.file(site.file);
-        if !file.configuration.is_active(site.node) {
+        if !self
+            .graph
+            .modules
+            .file(site.file)
+            .configuration
+            .is_active(site.node)
+        {
             return;
         }
+        let mut path = std::mem::take(&mut self.tests.path);
         let mut removed = None;
         for attr in attrs {
-            if attr.path(file, &self.graph.names, path).is_none() {
+            let file = self.graph.modules.file(site.file);
+            // A qualified attribute may be the only mention of any of these
+            // names in the crate. The parser does not intern attribute tokens.
+            if attr.end > attr.start + 1 && attribute_word(file, attr.end - 1) == "test" {
+                path.clear();
+                for token in (attr.start..attr.end).step_by(2) {
+                    path.push(self.graph.names.intern(attribute_word(file, token)));
+                }
+            } else if attr.path(file, &self.graph.names, &mut path).is_none() {
                 continue;
             }
-            let selected =
-                self.paths
-                    .test_attribute(self.graph, module, path, self.scope.local_scopes());
+            let selected = self.paths.test_attribute(
+                self.graph,
+                self.expansion,
+                module,
+                &path,
+                self.scope.local_scopes(),
+            );
             let selected = selected.or_else(|| {
                 self.tests.lookup.as_ref()?.test_attribute(
                     self.graph,
+                    self.expansion,
                     module,
-                    path,
+                    &path,
                     std::iter::empty(),
                 )
             });
-            if selected == Some(true) {
+            if selected.unwrap_or_else(|| self.imported_test_attribute(module, &path)) {
                 if removed.is_some() {
                     self.expansion
                         .duplicate_test_attributes
@@ -378,6 +427,7 @@ impl Session<'_> {
                 }
             }
         }
+        self.tests.path = path;
         if let Some((first, owner)) = removed {
             self.expansion.test_attribute_used = true;
             let file = &mut self.graph.modules.files[site.file.index()];

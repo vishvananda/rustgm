@@ -2,6 +2,12 @@
 #![no_main]
 
 use core::fmt::{self, Write};
+use core::prelude::v1::test as unit_test;
+
+#[unit_test]
+fn only_in_a_test_build() {
+    let _: u32 = "removed";
+}
 
 #[link(name = "c")]
 unsafe extern "C" {

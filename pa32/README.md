@@ -47,6 +47,11 @@ in a constant expression. For `Option<Entry>` the pointer used to select the
 variant occupies only the first word. Check both variants and preserve the
 separate integer field when reading a present entry.
 
+Follow the test attribute through the original core prelude. The option
+consumer uses a qualified path and the traits consumer imports an alias.
+In an ordinary build, both remove the annotated function before its body
+is checked. Resolve the identity through the provider's exported macros.
+
 When a consumer exposes a layout problem, compare a default PA12 enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more
