@@ -29,7 +29,7 @@ pub(in crate::names::expansion) struct ItemInput {
 
 struct Attribute {
     capture: u32,
-    replacement: Option<Range<TreeId>>,
+    replacement: Option<(TreeId, Range<TreeId>)>,
     path: Range<TreeId>,
     arguments: AttributeInput,
 }
@@ -37,7 +37,11 @@ struct Attribute {
 #[derive(Clone)]
 enum Part {
     Source(Span),
-    Selected { capture: u32, tokens: Range<TreeId> },
+    Selected {
+        capture: u32,
+        bracket: TreeId,
+        tokens: Range<TreeId>,
+    },
 }
 
 impl Items {
@@ -49,7 +53,7 @@ impl Items {
         self.forwarded_helpers.insert((file, offset), name);
     }
 
-    fn attributes(&mut self, graph: &Graph, site: Site) -> Vec<Attribute> {
+    fn attributes(&mut self, graph: &Graph, site: Site) -> ExpandResult<Vec<Attribute>> {
         let file = graph.modules.file(site.file);
         let rows = &file.configuration.owners;
         let indexed = self.indexed.entry(site.file).or_default();
@@ -102,51 +106,65 @@ impl Items {
     }
 }
 
-fn effective_attributes(file: &load::File, effects: Range<u32>, keep_cfg: bool) -> Vec<Attribute> {
+fn effective_attributes(
+    file: &load::File,
+    effects: Range<u32>,
+    keep_cfg: bool,
+) -> ExpandResult<Vec<Attribute>> {
     let forest = &file.arena.forest;
-    effects
-        .filter_map(|effect| {
-            let row = &file.configuration.effects[effect as usize];
-            if !matches!(row.effect, Effect::Keep)
-                && !(keep_cfg && matches!(row.effect, Effect::Cfg(true)))
-            {
-                return None;
-            }
-            let capture = &file.arena.attributes[row.capture as usize];
-            let replacement = file.configuration.selected_attribute(effect);
-            let (path, arguments) = if let Some(bracket) = capture.bracket {
-                let tokens = if let Some(range) = &replacement {
-                    forest.siblings(range.clone())
-                } else {
-                    forest.group_contents(bracket)
-                };
-                attribute::meta_syntax(&file.source, tokens, capture.span, capture.style)
-                    .expect("configured attribute syntax")
+    let mut attributes = Vec::new();
+    for effect in effects {
+        let row = &file.configuration.effects[effect as usize];
+        if !(matches!(row.effect, Effect::Keep)
+            || keep_cfg && matches!(row.effect, Effect::Cfg(true)))
+        {
+            continue;
+        }
+        let capture = &file.arena.attributes[row.capture as usize];
+        let replacement = file.configuration.selected_attribute(effect);
+        let (path, arguments) = if let Some(bracket) = capture.bracket {
+            let tokens = if let Some(range) = &replacement {
+                forest.siblings(range.clone())
             } else {
-                (0..0, AttributeInput::Word)
+                forest.group_contents(bracket)
             };
-            Some(Attribute {
-                capture: row.capture,
-                replacement,
-                path,
-                arguments,
-            })
-        })
-        .collect()
+            attribute::meta_syntax(&file.source, tokens, capture.span, capture.style)
+                .map_err(|_| Missing("configured attribute syntax"))?
+        } else {
+            (0..0, AttributeInput::Word)
+        };
+        let replacement = match replacement {
+            Some(tokens) => Some((
+                capture
+                    .bracket
+                    .ok_or(Missing("selected attribute brackets"))?,
+                tokens,
+            )),
+            None => None,
+        };
+        attributes.push(Attribute {
+            capture: row.capture,
+            replacement,
+            path,
+            arguments,
+        });
+    }
+    Ok(attributes)
 }
 
 impl Attribute {
     fn span(&self, file: &load::File) -> Span {
         self.replacement.as_ref().map_or(
             file.arena.attributes[self.capture as usize].span,
-            |tokens| file.arena.forest.nodes[tokens.start as usize].span,
+            |(_, tokens)| file.arena.forest.nodes[tokens.start as usize].span,
         )
     }
 
     fn part(&self, file: &load::File) -> Part {
         self.replacement.clone().map_or_else(
             || Part::Source(file.arena.attributes[self.capture as usize].span),
-            |tokens| Part::Selected {
+            |(bracket, tokens)| Part::Selected {
+                bracket,
                 capture: self.capture,
                 tokens,
             },
@@ -159,22 +177,25 @@ impl Attribute {
 }
 
 impl Session<'_> {
-    fn configured_attributes(&mut self, site: Site) -> Vec<Attribute> {
+    fn configured_attributes(&mut self, site: Site) -> ExpandResult<Vec<Attribute>> {
         self.proc_items
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("procedural item state"))?
             .attributes(self.graph, site)
     }
 
-    pub(in crate::names::expansion) fn may_replace_item(&mut self, site: Site) -> bool {
+    pub(in crate::names::expansion) fn may_replace_item(
+        &mut self,
+        site: Site,
+    ) -> ExpandResult<bool> {
         if self.proc_items.is_none() {
-            return false;
+            return Ok(false);
         }
-        let attributes = self.configured_attributes(site);
+        let attributes = self.configured_attributes(site)?;
         let file = self.graph.modules.file(site.file);
-        attributes.iter().any(|attribute| {
+        Ok(attributes.iter().any(|attribute| {
             !inert(file, attribute) || derive_attribute(file, attribute) && attribute.path.len() > 1
-        })
+        }))
     }
 
     pub(in crate::names::expansion) fn expand_attributed_item(
@@ -193,7 +214,7 @@ impl Session<'_> {
             node: subject,
             ..owner
         };
-        let attributes = self.configured_attributes(owner);
+        let attributes = self.configured_attributes(owner)?;
         let mut names = Vec::new();
         let mut helpers = HashSet::default();
         let mut consumed = Vec::new();
@@ -334,7 +355,7 @@ impl Session<'_> {
             return Err(error);
         }
         let mut events = Vec::new();
-        self.consume_item_events(task, Some(&mut events));
+        self.consume_item_events(task, Some(&mut events))?;
         events.reverse();
         self.proc_items
             .as_mut()
@@ -466,7 +487,7 @@ impl Session<'_> {
             {
                 continue;
             }
-            let attributes = self.configured_attributes(site);
+            let attributes = self.configured_attributes(site)?;
             self.validate_non_item_attributes(task, &attributes, helpers)?;
         }
         Ok(())
@@ -486,7 +507,7 @@ impl Session<'_> {
         {
             return Ok(());
         }
-        let attributes = self.configured_attributes(task.site);
+        let attributes = self.configured_attributes(task.site)?;
         self.validate_non_item_attributes(task, &attributes, &HashSet::default())
     }
 
@@ -561,9 +582,7 @@ impl Session<'_> {
             || self
                 .proc_items
                 .as_ref()
-                .unwrap()
-                .forwarded_helpers
-                .get(&(file, offset))
+                .and_then(|items| items.forwarded_helper(file, offset))
                 == Some(&name))
         .then_some((offset, name))
     }
@@ -620,7 +639,7 @@ impl Session<'_> {
         {
             let members = member_sites(file, &file.arena.items.records[item.0 as usize]);
             for node in members {
-                let attributes = self.configured_attributes(Site { node, ..site });
+                let attributes = self.configured_attributes(Site { node, ..site })?;
                 retained_helpers.extend(
                     attributes.iter().filter_map(|attribute| {
                         self.attribute_helper(site.file, attribute, helpers)
@@ -639,7 +658,7 @@ impl Session<'_> {
             Some(arguments),
         )?;
         self.intern_procedural_items(task, root, &marks)?;
-        let first = self.consume_item_events(task, None);
+        let first = self.consume_item_events(task, None)?;
 
         // The surrounding item list still references this slot. It now contains
         // the same splice used by an item-position function-like macro.
@@ -670,12 +689,16 @@ impl Session<'_> {
         &mut self,
         site: Site,
         group: TreeId,
-    ) -> ItemInput {
-        let owner = self.proc_items.as_ref().unwrap().derive_owners[&site];
+    ) -> ExpandResult<ItemInput> {
+        let owner = *self
+            .proc_items
+            .as_ref()
+            .and_then(|items| items.derive_owners.get(&site))
+            .ok_or(Missing("derive owner"))?;
         let attributes = self.configured_attributes(Site {
             node: owner,
             ..site
-        });
+        })?;
         let file = self.graph.modules.file(site.file);
         let mut parts = Vec::new();
         let mut consumed = false;
@@ -686,14 +709,14 @@ impl Session<'_> {
                 consumed = true;
             }
         }
-        self.configured_item_body(site, &mut parts);
-        ItemInput {
+        self.configured_item_body(site, &mut parts)?;
+        Ok(ItemInput {
             parts,
             helpers: HashMap::default(),
-        }
+        })
     }
 
-    fn configured_item_body(&mut self, site: Site, parts: &mut Vec<Part>) {
+    fn configured_item_body(&self, site: Site, parts: &mut Vec<Part>) -> ExpandResult<()> {
         let file = self.graph.modules.file(site.file);
         let Syntax::Item(item, _) = file.arena.node(site.node).kind else {
             unreachable!();
@@ -726,12 +749,12 @@ impl Session<'_> {
                 let effects = self
                     .proc_items
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("procedural item state"))?
                     .owners
                     .get(&member)
                     .cloned()
                     .unwrap_or_default();
-                let attributes = effective_attributes(file, effects, true);
+                let attributes = effective_attributes(file, effects, true)?;
                 parts.extend(attributes.iter().map(|attribute| attribute.part(file)));
             } else {
                 let mut lexer = Lexer::from_offset(&file.source, span.end);
@@ -747,6 +770,7 @@ impl Session<'_> {
             start,
             end: subject.end,
         }));
+        Ok(())
     }
 
     fn intern_procedural_items(
@@ -787,7 +811,7 @@ impl Session<'_> {
             .entry(task.site)
             .or_default()
             .extend(file.arena.children(items));
-        self.enter_deferred(task);
+        self.enter_deferred(task)?;
         self.push_procedural_events(task, context, events);
         self.walk()
     }
@@ -821,10 +845,11 @@ impl Input<'_> {
                     Part::Source(_) => return None,
                     Part::Selected {
                         capture,
+                        bracket,
                         tokens: contents,
                     } => {
                         let capture = &unit.arena.attributes[*capture as usize];
-                        let bracket = forest.nodes[capture.bracket.unwrap() as usize].span;
+                        let bracket = forest.nodes[*bracket as usize].span;
                         PartTokens::Selected {
                             open: [punct(capture.span.start), punct(bracket.start)].into_iter(),
                             contents: forest.classified(contents.clone()),
@@ -855,9 +880,8 @@ impl Iterator for PartTokens<'_> {
         match self {
             Self::Source(lexer, end) => match lexer.next_significant() {
                 Ok(Some(token)) if token.token.span.start < *end => Some(Ok(token)),
-                Ok(_) => None,
                 Err(error) if error.offset < *end => Some(Err(error)),
-                Err(_) => None,
+                Ok(_) | Err(_) => None,
             },
             Self::Retained(tokens) => tokens.next().copied().map(Ok),
             Self::Selected {

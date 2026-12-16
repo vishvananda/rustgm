@@ -68,10 +68,15 @@ struct Operand {
 }
 
 impl Descriptor {
-    fn index(self, operands: &[Operand]) -> u16 {
+    fn index(self, operands: &[Operand]) -> Result<u16> {
         let operand = &operands[self.operand as usize];
         let preceding = operand.formatters & (self.formatter.bit() - 1);
-        operand.first_descriptor + preceding.count_ones() as u16
+        let preceding =
+            u16::try_from(preceding.count_ones()).map_err(|_| "too many format descriptors")?;
+        operand
+            .first_descriptor
+            .checked_add(preceding)
+            .ok_or("too many format descriptors")
     }
 }
 
@@ -344,7 +349,7 @@ impl Planner<'_> {
                 .filter(|formatter| operand.formatters & formatter.bit() != 0)
             {
                 descriptors.push(Descriptor {
-                    operand: index as u16,
+                    operand: u16::try_from(index).map_err(|_| "too many format operands")?,
                     formatter,
                 });
             }
@@ -356,9 +361,9 @@ impl Planner<'_> {
         let mut next = 0;
         for piece in pieces {
             match piece {
-                Piece::Literal(range) => encode_literal(&literal[range], &mut bytes),
+                Piece::Literal(range) => encode_literal(&literal[range], &mut bytes)?,
                 Piece::Placeholder(placeholder) => {
-                    placeholder.encode(&self.operands, &mut bytes, &mut next);
+                    placeholder.encode(&self.operands, &mut bytes, &mut next)?;
                 }
             }
         }
@@ -419,23 +424,26 @@ fn alignment(input: &str) -> (&str, u32) {
     (input, DEFAULT_FLAGS)
 }
 
-fn encode_literal(mut literal: &str, bytes: &mut Vec<u8>) {
+fn encode_literal(mut literal: &str, bytes: &mut Vec<u8>) -> Result<()> {
     while !literal.is_empty() {
         let end = literal.floor_char_boundary(literal.len().min(u16::MAX as usize));
         let (piece, rest) = literal.split_at(end);
+        let [lo, hi] = u16::try_from(end)
+            .map_err(|_| "format literal chunk exceeds 16 bits")?
+            .to_le_bytes();
         if end < 128 {
-            bytes.push(end as u8);
+            bytes.push(lo);
         } else {
-            bytes.push(0x80);
-            bytes.extend((end as u16).to_le_bytes());
+            bytes.extend([0x80, lo, hi]);
         }
         bytes.extend(piece.as_bytes());
         literal = rest;
     }
+    Ok(())
 }
 
 impl Placeholder {
-    fn encode(self, operands: &[Operand], bytes: &mut Vec<u8>, next: &mut usize) {
+    fn encode(self, operands: &[Operand], bytes: &mut Vec<u8>, next: &mut usize) -> Result<()> {
         // The encoding is documented by the producer's fmt::Arguments lang item.
         let position = bytes.len();
         bytes.push(0xC0);
@@ -454,18 +462,19 @@ impl Placeholder {
                         operand,
                         formatter: Formatter::Count,
                     }
-                    .index(operands)
+                    .index(operands)?
                 }
             };
             header |= flags.0;
             bytes.extend(value.to_le_bytes());
         }
-        let index = self.value.index(operands);
+        let index = self.value.index(operands)?;
         if index as usize != *next {
             header |= 8;
             bytes.extend(index.to_le_bytes());
         }
         *next = index as usize + 1;
         bytes[position] = header;
+        Ok(())
     }
 }

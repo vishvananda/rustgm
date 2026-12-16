@@ -156,12 +156,17 @@ pub(super) struct MacroAttributes {
     pub(super) exported: bool,
     local_inner: bool,
     pub(super) macro_use: bool,
-    allow_atomic: bool,
-    allow_wide_float: u8,
-    allow_trait_alias: bool,
-    allow_callable_abis: u8,
+    permissions: MacroPermissions,
     builtin: Option<source_builtins::SourceBuiltin>,
     opaque_items: Option<bool>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct MacroPermissions {
+    atomic: bool,
+    wide_float: u8,
+    trait_alias: bool,
+    callable_abis: u8,
 }
 
 struct MacroRecord {
@@ -219,8 +224,7 @@ pub(super) struct Expanded {
     pub(super) assignment_patterns: Option<Box<HashSet<Site>>>,
     pub(super) language_names: HashMap<(FileId, Offset), super::source_bindings::Role>,
     pub(super) format_constructors: HashMap<(FileId, Offset), crate::syntax::Children>,
-    pub(super) inline_assembly:
-        Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
+    pub(super) inline_assembly: Vec<std::sync::Arc<crate::assembly::template::Template>>,
     imported_features: HashMap<u32, Box<[Box<str>]>>,
     imported_item_scopes: Vec<Box<[u32]>>,
     module_intervals: Vec<(u32, u32)>,
@@ -307,12 +311,15 @@ impl Expanded {
         (start..end).contains(&self.module_intervals[descendant.index()].0)
     }
 
-    fn index_modules(&mut self, modules: &Modules) {
+    fn index_modules(&mut self, modules: &Modules) -> ExpandResult<()> {
         let count = modules.records.len();
         let mut first = vec![None; count];
         let mut next = vec![None; count];
         for index in (1..count).rev() {
-            let parent = modules.records[index].parent.unwrap().index();
+            let parent = modules.records[index]
+                .parent
+                .ok_or(Missing("enclosing module"))?
+                .index();
             next[index] = first[parent].replace(index);
         }
         self.module_intervals.resize(count, (0, 0));
@@ -333,6 +340,7 @@ impl Expanded {
                 }
             }
         }
+        Ok(())
     }
 
     pub(super) fn macro_count(&self) -> usize {
@@ -419,22 +427,22 @@ impl Expanded {
 
     fn allows_atomic_at(&self, file: FileId, offset: Offset) -> bool {
         self.allowance_at(file, offset)
-            .is_some_and(|attrs| attrs.allow_atomic)
+            .is_some_and(|attrs| attrs.permissions.atomic)
     }
 
     pub(super) fn allows_wide_float_at(&self, file: FileId, offset: Offset, flag: u8) -> bool {
         self.allowance_at(file, offset)
-            .is_some_and(|attrs| attrs.allow_wide_float & flag != 0)
+            .is_some_and(|attrs| attrs.permissions.wide_float & flag != 0)
     }
 
     pub(super) fn allows_trait_alias_at(&self, file: FileId, offset: Offset) -> bool {
         self.allowance_at(file, offset)
-            .is_some_and(|attrs| attrs.allow_trait_alias)
+            .is_some_and(|attrs| attrs.permissions.trait_alias)
     }
 
     pub(super) fn allows_callable_abi_at(&self, file: FileId, offset: Offset, flag: u8) -> bool {
         self.allowance_at(file, offset)
-            .is_some_and(|attrs| attrs.allow_callable_abis & flag != 0)
+            .is_some_and(|attrs| attrs.permissions.callable_abis & flag != 0)
     }
 
     fn allowance_at(&self, file: FileId, offset: Offset) -> Option<MacroAttributes> {
@@ -505,7 +513,13 @@ impl Expanded {
                     at.file, at.offset
                 ),
                 MacroKind::Procedural(entry) => {
-                    let (path, span) = &self.proc_macros.as_ref().unwrap().definitions[entry];
+                    let Some((path, span)) = self
+                        .proc_macros
+                        .as_ref()
+                        .and_then(|macros| macros.definitions.get(entry))
+                    else {
+                        return Missing("procedural macro definition for diagnostic").into();
+                    };
                     format!(
                         "in macro {name} at file {}: {}; defined at {}: {}",
                         at.file,
@@ -719,7 +733,7 @@ pub(crate) fn expand(
         line_indices: HashMap::default(),
     };
     if options.body_attributes() || session.proc_items.is_some() {
-        session.bootstrap_test_attributes();
+        session.bootstrap_test_attributes()?;
     }
     session.run()?;
     session.check_diagnostic_values()?;
@@ -733,7 +747,7 @@ pub(crate) fn expand(
         provenance.finish();
     }
     graph.modules.finish_expansion()?;
-    expansion.index_modules(&graph.modules);
+    expansion.index_modules(&graph.modules)?;
     graph.expansion = Some(expansion);
     let mut resolver = collect::Resolver::new(graph);
     resolver.metadata = metadata;
@@ -753,7 +767,7 @@ struct Event {
     file: FileId,
     context: Context,
     depth: u32,
-    event: MacroEvent,
+    action: MacroEvent,
     waiting: Option<NonZeroU32>,
     literal_metadata: bool,
 }
@@ -801,17 +815,17 @@ struct OutputMarks {
     first_node: usize,
 }
 
-fn skip_attributed(events: &mut impl Iterator<Item = MacroEvent>) -> NodeId {
+fn skip_attributed(events: &mut impl Iterator<Item = MacroEvent>) -> ExpandResult<NodeId> {
     let mut depth = 0;
     for event in events {
         match event {
             MacroEvent::EnterAttributed(..) => depth += 1,
-            MacroEvent::ExitAttributed(first) if depth == 0 => return first,
+            MacroEvent::ExitAttributed(first) if depth == 0 => return Ok(first),
             MacroEvent::ExitAttributed(_) => depth -= 1,
             _ => {}
         }
     }
-    unreachable!("attributed item events have a matching exit")
+    Err(Missing("matching exit for attributed item").into())
 }
 
 impl OutputMarks {
@@ -1046,7 +1060,7 @@ impl Session<'_> {
                     if self.may_replace_item(Site {
                         file: *file,
                         node: owner,
-                    }) {
+                    })? {
                         let events = &self
                             .graph
                             .modules
@@ -1056,7 +1070,7 @@ impl Session<'_> {
                             .ok_or(Missing("expansion state"))?
                             .events;
                         let mut remaining = events[*index..].iter().copied();
-                        skip_attributed(&mut remaining);
+                        skip_attributed(&mut remaining)?;
                         *index = events.len() - remaining.len();
                     }
                 }
@@ -1102,7 +1116,11 @@ impl Session<'_> {
         });
     }
 
-    fn consume_item_events(&mut self, task: Task, mut saved: Option<&mut Vec<Event>>) -> NodeId {
+    fn consume_item_events(
+        &mut self,
+        task: Task,
+        mut saved: Option<&mut Vec<Event>>,
+    ) -> ExpandResult<NodeId> {
         if let Some(Work::SourceEvent { file, index, .. }) = self.work.last_mut() {
             let events = &self
                 .graph
@@ -1110,30 +1128,30 @@ impl Session<'_> {
                 .file(*file)
                 .expansion
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("source expansion events"))?
                 .events;
             let mut remaining = events[*index..].iter().copied();
-            let first = skip_attributed(&mut remaining);
+            let first = skip_attributed(&mut remaining)?;
             let end = events.len() - remaining.len();
             if let Some(saved) = saved {
                 saved.extend(events[*index..end].iter().copied().map(|event| Event {
                     file: *file,
                     context: task.parent,
                     depth: task.depth,
-                    event,
+                    action: event,
                     waiting: task.waiting,
                     literal_metadata: task.literal_metadata,
                 }));
             }
             *index = end;
-            first
+            Ok(first)
         } else {
             skip_attributed(&mut std::iter::from_fn(|| match self.work.pop() {
                 Some(Work::Event(event)) => {
                     if let Some(saved) = &mut saved {
                         saved.push(event);
                     }
-                    Some(event.event)
+                    Some(event.action)
                 }
                 _ => None,
             }))
@@ -1146,7 +1164,7 @@ impl Session<'_> {
                 file: task.site.file,
                 context,
                 depth: task.depth + 1,
-                event,
+                action: event,
                 waiting: task.waiting,
                 literal_metadata: false,
             })
@@ -1160,7 +1178,7 @@ impl Session<'_> {
                     file,
                     context,
                     depth,
-                    event,
+                    action: event,
                     waiting,
                     literal_metadata,
                 }) => (file, context, depth, event, waiting, literal_metadata),
@@ -1193,12 +1211,12 @@ impl Session<'_> {
                 }
                 Work::Resume(context) => {
                     let task = self.eager[&context].task;
-                    self.enter_deferred(task);
+                    self.enter_deferred(task)?;
                     self.finish_eager(context)?;
                     continue;
                 }
                 Work::Deferred(task) => {
-                    self.enter_deferred(task);
+                    self.enter_deferred(task)?;
                     if self.resume_attributed_item(task)? {
                         continue;
                     }
@@ -1216,7 +1234,7 @@ impl Session<'_> {
                     continue;
                 }
                 Work::Batch(task, events) => {
-                    self.enter_deferred(task);
+                    self.enter_deferred(task)?;
                     self.work.extend(events.into_iter().map(Work::Event));
                     continue;
                 }
@@ -1227,7 +1245,7 @@ impl Session<'_> {
                 }
                 Work::LeaveModule => {
                     self.modules.pop();
-                    self.leave_scope();
+                    self.leave_scope()?;
                     continue;
                 }
             };
@@ -1264,19 +1282,17 @@ impl Session<'_> {
                         lexical: self.scope.snapshot(),
                     })?;
                 }
-                MacroEvent::EnterScope => self.scope.enter(true, false),
                 MacroEvent::EnterFunction(node) => {
                     self.remove_test_function(module, Site { file, node });
-                    self.scope.enter(true, false);
+                    self.scope.enter(true, false)?;
                 }
-                MacroEvent::ExitScope => self.leave_scope(),
                 MacroEvent::EnterModule(node) if active(node) => {
                     let child = self.module_child(module, Site { file, node }, context)?;
                     let import = self
                         .expansion
                         .macro_attributes(Site { file, node })
                         .is_some_and(|attrs| attrs.macro_use);
-                    self.scope.enter(false, import);
+                    self.scope.enter(false, import)?;
                     self.modules.push(child);
                 }
                 MacroEvent::ExitModule(node)
@@ -1286,10 +1302,12 @@ impl Session<'_> {
                             == Some(Site { file, node }) =>
                 {
                     self.modules.pop();
-                    self.leave_scope();
+                    self.leave_scope()?;
                 }
-                MacroEvent::ExitModule(_) => self.leave_scope(),
-                MacroEvent::EnterModule(_) => self.scope.enter(true, false),
+                MacroEvent::ExitScope | MacroEvent::ExitModule(_) => self.leave_scope()?,
+                MacroEvent::EnterScope | MacroEvent::EnterModule(_) => {
+                    self.scope.enter(true, false)?;
+                }
                 MacroEvent::FileModule(node) if active(node) => {
                     let site = Site { file, node };
                     let child = self.module_child(module, site, context)?;
@@ -1300,7 +1318,7 @@ impl Session<'_> {
                             .macro_attributes(site)
                             .is_some_and(|attrs| attrs.macro_use);
                         let receiving_file = self.graph.modules.get(child).file;
-                        self.scope.enter(false, import);
+                        self.scope.enter(false, import)?;
                         self.modules.push(child);
                         self.work.push(Work::LeaveModule);
                         self.file_events(receiving_file, context, depth);
@@ -1324,7 +1342,7 @@ impl Session<'_> {
                             lexical: self.scope.snapshot(),
                         })?;
                     }
-                    self.item_event(module, site, (context, depth));
+                    self.item_event(module, site, (context, depth))?;
                     let unit = self.graph.modules.file(file);
                     let Syntax::Item(id, _) = unit.arena.node(node).kind else {
                         unreachable!()
@@ -1369,10 +1387,15 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn item_event(&mut self, module: ModuleId, site: Site, origin: (Context, u32)) {
+    fn item_event(
+        &mut self,
+        module: ModuleId,
+        site: Site,
+        origin: (Context, u32),
+    ) -> ExpandResult<()> {
         let file = self.graph.modules.file(site.file);
         let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
-            return;
+            return Ok(());
         };
         let item = &file.arena.items.records[id.0 as usize];
         if self.graph.has_source_sysroot() || self.proc_items.is_some() {
@@ -1386,10 +1409,10 @@ impl Session<'_> {
         }
         if let ItemKind::Use(tree) = item.kind {
             self.macro_imports(module, site, tree, item.visibility);
-            return;
+            return Ok(());
         }
         if let ItemKind::ExternCrate(alias) = item.kind {
-            let original = item.name.unwrap();
+            let original = item.name.ok_or(Missing("extern crate name"))?;
             let crate_name = file.source.spelling(original);
             if crate_name == "self" {
                 if let Some(alias) = alias
@@ -1413,7 +1436,7 @@ impl Session<'_> {
                 }
             }
             self.intern_item_name(site);
-            return;
+            return Ok(());
         }
         if matches!(item.kind, ItemKind::Trait { .. } | ItemKind::Impl { .. }) {
             self.graph.names.intern("Self");
@@ -1449,6 +1472,7 @@ impl Session<'_> {
                 self.graph.names.intern(file.source.spelling(variant.name));
             }
         }
+        Ok(())
     }
 
     fn intern_item_name(&mut self, site: Site) {
@@ -1471,10 +1495,11 @@ impl Session<'_> {
         }
     }
 
-    fn enter_deferred(&mut self, task: Task) {
-        let head = self.scope.enter_at(task.lexical);
+    fn enter_deferred(&mut self, task: Task) -> ExpandResult<()> {
+        let head = self.scope.enter_at(task.lexical)?;
         self.modules.push(task.module);
         self.work.push(Work::LeaveDeferred(head));
+        Ok(())
     }
 
     fn module_child(
@@ -1742,10 +1767,10 @@ impl Session<'_> {
                         trait_alias,
                         callable_abis,
                     } => {
-                        entry.allow_atomic |= atomic;
-                        entry.allow_wide_float |= wide_float;
-                        entry.allow_trait_alias |= trait_alias;
-                        entry.allow_callable_abis |= callable_abis;
+                        entry.permissions.atomic |= atomic;
+                        entry.permissions.wide_float |= wide_float;
+                        entry.permissions.trait_alias |= trait_alias;
+                        entry.permissions.callable_abis |= callable_abis;
                         if self.internal_features {
                             let names = unit
                                 .arena
@@ -1787,15 +1812,14 @@ impl Session<'_> {
         self.scope.insert(name, id, |scope, name| {
             self.paths
                 .wake(paths::Key::Textual(scope, name), &mut self.ready);
-        });
-        Ok(())
+        })
     }
 
-    fn leave_scope(&mut self) {
+    fn leave_scope(&mut self) -> ExpandResult<()> {
         self.scope.exit(|scope, name| {
             self.paths
                 .wake(paths::Key::Textual(scope, name), &mut self.ready);
-        });
+        })
     }
 
     fn register(
@@ -2029,24 +2053,20 @@ impl Session<'_> {
                 Some(task.parent),
             ));
         }
-        let parent = if self
-            .expansion
-            .origin(Location {
-                file: task.site.file,
-                offset: original.start,
-            })
-            .is_some_and(|origin| {
-                origin.context.is_none()
-                    && self
-                        .graph
-                        .modules
-                        .file(origin.file)
-                        .expansion
-                        .as_ref()
-                        .unwrap()
-                        .template
-                        .is_none()
-            }) {
+        let parent = if let Some(origin) = self.expansion.origin(Location {
+            file: task.site.file,
+            offset: original.start,
+        }) && origin.context.is_none()
+            && self
+                .graph
+                .modules
+                .file(origin.file)
+                .expansion
+                .as_ref()
+                .ok_or(Missing("macro origin expansion"))?
+                .template
+                .is_none()
+        {
             self.expansion
                 .physical(Location {
                     file: task.site.file,
@@ -2105,7 +2125,7 @@ impl Session<'_> {
                 );
             }
             let (root, events) = self.builtin(task, context, capture, builtin)?;
-            return self.install_output(task, context, path, root, events, marks);
+            return self.install_output(task, context, path, root, events, &marks);
         }
         let (root, events) = match self.expansion.records[selected as usize].kind {
             MacroKind::Builtin(_) => unreachable!(),
@@ -2120,7 +2140,7 @@ impl Session<'_> {
                 self.expand_imported(task, context, capture, selected, index)?
             }
         };
-        self.install_output(task, context, path, root, events, marks)
+        self.install_output(task, context, path, root, events, &marks)
     }
 
     fn install_output(
@@ -2130,7 +2150,7 @@ impl Session<'_> {
         path: NodeId,
         root: NodeId,
         events: Vec<MacroEvent>,
-        marks: OutputMarks,
+        marks: &OutputMarks,
     ) -> ExpandResult<()> {
         if task.literal_metadata {
             self.require_metadata(task.site.file, root, Some(context))?;
@@ -2211,7 +2231,7 @@ impl Session<'_> {
                 file: task.site.file,
                 context,
                 depth: task.depth + 1,
-                event,
+                action: event,
                 waiting: task.waiting,
                 literal_metadata: task.literal_metadata,
             }
@@ -2430,7 +2450,7 @@ impl Session<'_> {
                     definition_file,
                     selected,
                     marker,
-                );
+                )?;
             }
         }
         let end = self.graph.modules.file(file_id).source.len();

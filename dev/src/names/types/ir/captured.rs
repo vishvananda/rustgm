@@ -17,7 +17,7 @@ impl CapturedCfg {
                 matches!(typed.types.get(signature), Shape::Function { abi, .. } if abi.is_ffi_unwind())
             }
             Rvalue::InlineAssembly(template, _) => {
-                typed.inline_assembly.as_ref().unwrap()[template as usize].may_unwind()
+                typed.inline_assembly[template as usize].may_unwind()
             }
             _ => false,
         })

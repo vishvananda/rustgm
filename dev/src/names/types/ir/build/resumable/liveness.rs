@@ -563,7 +563,7 @@ impl Uses<'_> {
                 }
             }
             Rvalue::InlineAssembly(template, first) => {
-                let template = &self.typed.inline_assembly.as_ref().unwrap()[template as usize];
+                let template = &self.typed.inline_assembly[template as usize];
                 let count = usize::from(template.inputs);
                 for &value in &self.model.arguments[first as usize..first as usize + count] {
                     self.value(value);

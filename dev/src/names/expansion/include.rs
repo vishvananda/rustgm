@@ -1,5 +1,13 @@
 use crate::source::Missing;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+#[expect(
+    clippy::unnecessary_debug_formatting,
+    reason = "include diagnostics quote and escape paths including non-UTF-8 bytes"
+)]
+pub(super) fn quoted_path(path: &Path) -> String {
+    format!("{path:?}")
+}
 
 use crate::parser::ItemOwner;
 use crate::source::Source;
@@ -44,7 +52,10 @@ impl Session<'_> {
                     self.error(
                         template_id,
                         0,
-                        format!("locating included source {requested:?}: {cause}"),
+                        format!(
+                            "locating included source {}: {cause}",
+                            quoted_path(&requested)
+                        ),
                         Some(context),
                     )
                 })?
@@ -52,7 +63,7 @@ impl Session<'_> {
                     self.error(
                         template_id,
                         0,
-                        format!("included source {requested:?} does not exist"),
+                        format!("included source {} does not exist", quoted_path(&requested)),
                         Some(context),
                     )
                 })?;
@@ -68,7 +79,10 @@ impl Session<'_> {
                 self.error(
                     template_id,
                     0,
-                    format!("reading included source {requested:?}: {cause}"),
+                    format!(
+                        "reading included source {}: {cause}",
+                        quoted_path(&requested)
+                    ),
                     Some(context),
                 )
             })?;
@@ -147,7 +161,7 @@ impl Session<'_> {
             .iter()
             .map(|event| event.relocated(|node| installed.node(node)))
             .collect();
-        self.install_output(task, context, path, output, events, marks)
+        self.install_output(task, context, path, output, events, &marks)
     }
 
     pub(super) fn include_request_at(

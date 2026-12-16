@@ -30,6 +30,7 @@ pub(super) enum Key {
     Host(AliasScope, NameId, ProcKind),
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum Resolved {
     Macro(MacroId),
     Pending(Key),
@@ -47,7 +48,7 @@ enum ModulePath {
 
 #[derive(Clone, Copy)]
 enum ImportKind {
-    Macro(NameId),
+    Macro { name: NameId, alias: NameId },
     Module(NameId),
     Glob,
     Prelude,
@@ -95,7 +96,7 @@ struct HostBinding {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ModuleTarget {
     Local(ModuleId),
-    Imported(u32),
+    Imported(usize),
 }
 
 #[derive(Default)]
@@ -105,7 +106,7 @@ pub(super) struct Paths {
     modules: HashMap<(AliasScope, NameId), ModuleBinding>,
     module_globs: HashMap<(AliasScope, NameId), ModuleBinding>,
     imported_modules: Vec<MacroKey>,
-    imported_module_ids: HashMap<MacroKey, u32>,
+    imported_module_ids: HashMap<MacroKey, usize>,
     host_aliases: HashMap<(AliasScope, NameId, ProcKind, bool), HostBinding>,
     aliases: HashMap<(ModuleId, NameId), Option<MacroId>>,
     locals: HashMap<(u32, NameId), Option<MacroId>>,
@@ -118,7 +119,7 @@ pub(super) struct Paths {
     subscriptions: HashMap<ModuleId, Vec<Subscription>>,
     subscribed: HashSet<(ModuleId, Subscription)>,
     waiting: Vec<Option<Task>>,
-    tasks: HashMap<Key, Vec<u32>>,
+    tasks: HashMap<Key, Vec<usize>>,
     imports: HashMap<Key, Vec<Import>>,
 }
 
@@ -199,7 +200,7 @@ impl Paths {
 
     fn imported_module(&mut self, target: MacroKey) -> ModuleTarget {
         let id = *self.imported_module_ids.entry(target).or_insert_with(|| {
-            let id = self.imported_modules.len() as u32;
+            let id = self.imported_modules.len();
             self.imported_modules.push(target);
             id
         });
@@ -307,7 +308,7 @@ impl Paths {
         }
     }
 
-    fn glob(&mut self, source: ModuleId, import: Import, ready: &mut VecDeque<Work>) {
+    fn glob(&mut self, source: ModuleId, import: &Import, ready: &mut VecDeque<Work>) {
         if import.scope == AliasScope::Module(source) {
             return;
         }
@@ -340,14 +341,14 @@ impl Paths {
             ready.extend(
                 tasks
                     .into_iter()
-                    .filter_map(|id| self.waiting[id as usize].take())
+                    .filter_map(|id| self.waiting[id].take())
                     .map(Work::Deferred),
             );
         }
     }
 
     pub(super) fn delay(&mut self, task: Task, keys: impl IntoIterator<Item = Key>) {
-        let id = u32::try_from(self.waiting.len()).expect("pending macro invocation index");
+        let id = self.waiting.len();
         self.waiting.push(Some(task));
         for key in keys {
             self.tasks.entry(key).or_default().push(id);
@@ -564,7 +565,7 @@ impl Paths {
             module = match target {
                 ModuleTarget::Local(target) => target,
                 ModuleTarget::Imported(target) => {
-                    return imported(self.imported_modules[target as usize], &rest[index + 1..])
+                    return imported(self.imported_modules[target], &rest[index + 1..])
                         .map_or(ModulePath::Unresolved, ModulePath::Imported);
                 }
             };
@@ -782,8 +783,8 @@ impl Session<'_> {
                 .and_then(|binding| binding.target);
         }
         let path = self.expansion_module_path(module, lexical, prefixes, absolute);
-        let path = match path {
-            ModulePath::Pending(..) if preview.is_some() => preview.unwrap().module_path(
+        let path = match (path, preview) {
+            (ModulePath::Pending(..), Some(preview)) => preview.module_path(
                 self.graph,
                 module,
                 prefixes,
@@ -791,7 +792,7 @@ impl Session<'_> {
                 (self.uses_source_prelude(module), absolute),
                 |owner, names| self.imported_module_path(owner, names),
             ),
-            path => path,
+            (path, _) => path,
         };
         match path {
             ModulePath::Found(target) => lookup(AliasScope::Module(target))
@@ -1064,13 +1065,12 @@ impl Session<'_> {
         for (leaf, mut alias, mut names, absolute) in bindings {
             let type_only = alias.is_some()
                 && names.len() > 1
-                && self.graph.names.get(*names.last().unwrap()) == "self";
-            if type_only {
-                let last = names.pop().unwrap();
-                if alias == Some(last) {
-                    // A bare `self` leaf imports the enclosing path's final name.
-                    alias = names.last().copied();
-                }
+                && names
+                    .last()
+                    .is_some_and(|&name| self.graph.names.get(name) == "self");
+            // Strip the `self` leaf even when it has a different alias.
+            if type_only && alias == names.pop() {
+                alias = names.last().copied();
             }
             if alias.is_some_and(|name| self.graph.names.get(name) == "_") {
                 continue;
@@ -1113,9 +1113,10 @@ impl Session<'_> {
             if let Some(alias) = alias
                 && !type_only
                 && !textual
+                && let Some(&name) = import.names.last()
             {
                 let macro_import = Import {
-                    kind: ImportKind::Macro(alias),
+                    kind: ImportKind::Macro { name, alias },
                     ..import.clone()
                 };
                 self.solve_macro_import(macro_import);
@@ -1126,7 +1127,7 @@ impl Session<'_> {
 
     pub(super) fn solve_macro_import(&mut self, import: Import) {
         let prefixes = match import.kind {
-            ImportKind::Macro(_) => &import.names[..import.names.len() - 1],
+            ImportKind::Macro { .. } => &import.names[..import.names.len() - 1],
             ImportKind::Module(_) | ImportKind::Glob | ImportKind::Prelude => &import.names,
         };
         let target = match self.expansion_module_path(
@@ -1145,8 +1146,7 @@ impl Session<'_> {
                         import.access,
                         &mut self.ready,
                     ),
-                    ImportKind::Macro(alias) => {
-                        let name = *import.names.last().unwrap();
+                    ImportKind::Macro { name, alias } => {
                         if let Some(selected) = self.metadata_module_macro(owner, name) {
                             self.paths.bind(
                                 import.scope,
@@ -1183,8 +1183,7 @@ impl Session<'_> {
                 if self.import_procedural_root(&import, prefixes) {
                     return;
                 }
-                if let ImportKind::Macro(alias) = import.kind {
-                    let name = *import.names.last().unwrap();
+                if let ImportKind::Macro { name, alias } = import.kind {
                     for kind in [ProcKind::Attribute, ProcKind::Derive] {
                         if let Some(entry) = self.external_host(
                             import.module,
@@ -1209,12 +1208,12 @@ impl Session<'_> {
                         }
                     }
                 }
-                if let ImportKind::Macro(alias) = import.kind
+                if let ImportKind::Macro { name, alias } = import.kind
                     && let Some(builtin) = self.external_macro(
                         import.module,
                         import.lexical,
                         prefixes,
-                        *import.names.last().unwrap(),
+                        name,
                         import.absolute,
                     )
                 {
@@ -1257,8 +1256,7 @@ impl Session<'_> {
             ModulePath::Unresolved | ModulePath::Ambiguous(_) => return,
         };
         match import.kind {
-            ImportKind::Macro(alias) => {
-                let name = *import.names.last().unwrap();
+            ImportKind::Macro { name, alias } => {
                 if self.proc_items.is_some() {
                     self.import_host_members(&import, target, name, alias);
                 }
@@ -1315,12 +1313,12 @@ impl Session<'_> {
                 (target, import.access),
                 &mut self.ready,
             ),
-            ImportKind::Glob => self.paths.glob(target, import, &mut self.ready),
+            ImportKind::Glob => self.paths.glob(target, &import, &mut self.ready),
             ImportKind::Prelude => {
                 if let Some((_, selected)) = &mut self.expansion.source_prelude {
                     *selected = Some(target);
                 }
-                self.paths.glob(target, import, &mut self.ready);
+                self.paths.glob(target, &import, &mut self.ready);
             }
         }
     }
@@ -1472,7 +1470,7 @@ impl Session<'_> {
         let &[crate_name] = prefixes else {
             return false;
         };
-        if matches!(import.kind, ImportKind::Macro(_) | ImportKind::Prelude) {
+        if matches!(import.kind, ImportKind::Macro { .. } | ImportKind::Prelude) {
             return false;
         }
         let (original, explicit, implicit) =
@@ -1498,9 +1496,10 @@ impl Session<'_> {
                 }
             }
             ImportKind::Glob => {
-                let entries: Vec<_> = hosts
-                    .exports(spelling)
-                    .unwrap()
+                let Some(exports) = hosts.exports(spelling) else {
+                    return false;
+                };
+                let entries: Vec<_> = exports
                     .into_iter()
                     .map(|(name, kind, entry)| (self.graph.names.intern(name), kind, entry))
                     .collect();

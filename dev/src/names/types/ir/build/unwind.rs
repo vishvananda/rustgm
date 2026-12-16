@@ -48,7 +48,7 @@ impl Builder<'_> {
                 return self.call_unwind_edge(source, signature, value);
             }
             Rvalue::InlineAssembly(template, _)
-                if self.typed.inline_assembly.as_ref().unwrap()[template as usize].may_unwind() =>
+                if self.typed.inline_assembly[template as usize].may_unwind() =>
             {
                 return self.effect_unwind_edge(source, value);
             }

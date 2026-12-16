@@ -4,6 +4,7 @@ use super::{
     MacroRecord, ModuleId, NameId, Namespace, Offset, ScopeFlags, ScopeId, Site, Syntax, imported,
     metadata,
 };
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 struct Anchor {
@@ -215,10 +216,24 @@ impl Graph {
         std::iter::successors(Some(module), |&module| self.modules.get(module).parent)
     }
 
-    pub(in crate::names) fn bind_hygienic(&mut self, def: DefId, offset: Offset) {
+    pub(in crate::names) fn bind_hygienic(
+        &mut self,
+        def: DefId,
+        offset: Offset,
+    ) -> Result<(), Missing> {
         let declaration = self.def(def);
-        let context = self.syntax_context(declaration.site.unwrap().file, offset);
-        let hygiene = &mut self.expansion.as_mut().unwrap().hygiene;
+        let context = self.syntax_context(
+            declaration
+                .site
+                .ok_or(Missing("binding declaration site"))?
+                .file,
+            offset,
+        );
+        let hygiene = &mut self
+            .expansion
+            .as_mut()
+            .ok_or(Missing("binding expansion state"))?
+            .hygiene;
         hygiene.revisions += 1;
         hygiene
             .by_name
@@ -230,6 +245,7 @@ impl Graph {
             })
             .and_modify(|history| history.append(hygiene.revisions, def))
             .or_insert(History::First(hygiene.revisions, def));
+        Ok(())
     }
 
     pub(in crate::names) fn hygienic_name(

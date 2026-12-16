@@ -156,7 +156,7 @@ impl Output<'_, '_> {
                                 part.span,
                             )?;
                         }
-                        self.push_token(TokenKind::Punctuation, start)?;
+                        self.push_token(TokenKind::Punctuation, start);
                         if joint {
                             let end = self
                                 .session
@@ -204,10 +204,7 @@ impl Output<'_, '_> {
                     literal.spelling(&mut self.text);
                     self.literal(
                         tree.span,
-                        literal
-                            .suffix
-                            .as_ref()
-                            .map_or(0, |suffix| suffix.len() as u32),
+                        u32::try_from(literal.suffix.as_ref().map_or(0, |suffix| suffix.len()))?,
                     )?;
                 }
             }
@@ -255,17 +252,19 @@ impl Output<'_, '_> {
 
     fn punctuation(&mut self, text: &str, handle: u32) -> ExpandResult<()> {
         let span = self.append(text, handle)?;
-        self.push_token(TokenKind::Punctuation, span.start)
+        self.push_token(TokenKind::Punctuation, span.start);
+        Ok(())
     }
 
     fn leaf(&mut self, handle: u32, kind: TokenKind) -> ExpandResult<()> {
         let text = std::mem::take(&mut self.text);
         let span = self.append(&text, handle)?;
         self.text = text;
-        self.push_token(kind, span.start)
+        self.push_token(kind, span.start);
+        Ok(())
     }
 
-    fn push_token(&mut self, kind: TokenKind, start: Offset) -> ExpandResult<()> {
+    fn push_token(&mut self, kind: TokenKind, start: Offset) {
         let file = self.session.graph.modules.file(self.task.site.file);
         let end = file.source.len();
         self.session.tokens.push(Lexed {
@@ -275,7 +274,6 @@ impl Output<'_, '_> {
             },
             suffix_start: end,
         });
-        Ok(())
     }
 
     fn append(&mut self, text: &str, handle: u32) -> ExpandResult<Span> {
@@ -298,7 +296,7 @@ impl Output<'_, '_> {
                 .ok_or(Missing("procedural item state"))?
                 .forward_helper(file, span.start, name);
         }
-        let expansion = &mut self.session.expansion;
+        let expansion = &mut *self.session.expansion;
         let context = match place.hygiene {
             Hygiene::Inherited(context) => context,
             Hygiene::Mixed => self.context,

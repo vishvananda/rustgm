@@ -67,10 +67,10 @@ impl<'a> Imports<'a> {
 
 impl MacroAttributes {
     fn permissions(self) -> u8 {
-        u8::from(self.allow_atomic)
-            | (self.allow_wide_float << 1)
-            | (u8::from(self.allow_trait_alias) << 3)
-            | (self.allow_callable_abis << 4)
+        u8::from(self.permissions.atomic)
+            | (self.permissions.wide_float << 1)
+            | (u8::from(self.permissions.trait_alias) << 3)
+            | (self.permissions.callable_abis << 4)
             | (u8::from(self.local_inner) << 6)
     }
 
@@ -79,10 +79,12 @@ impl MacroAttributes {
             exported: true,
             local_inner: bits & (1 << 6) != 0,
             macro_use: false,
-            allow_atomic: bits & 1 != 0,
-            allow_wide_float: (bits >> 1) & 3,
-            allow_trait_alias: bits & (1 << 3) != 0,
-            allow_callable_abis: (bits >> 4) & 3,
+            permissions: super::MacroPermissions {
+                atomic: bits & 1 != 0,
+                wide_float: (bits >> 1) & 3,
+                trait_alias: bits & (1 << 3) != 0,
+                callable_abis: (bits >> 4) & 3,
+            },
             builtin: None,
             opaque_items: None,
         }
@@ -384,10 +386,9 @@ impl Session<'_> {
 
     pub(super) fn imported_builtin_authorized(&self, index: u32) -> bool {
         let key = self.expansion.imported_definitions[index as usize].key;
-        self.imported
-            .inputs
-            .unwrap()
-            .macro_source_provider(key, &self.graph.source_options.sysroot)
+        self.imported.inputs.is_some_and(|inputs| {
+            inputs.macro_source_provider(key, &self.graph.source_options.sysroot)
+        })
     }
 
     pub(super) fn imported_derive(
@@ -429,16 +430,17 @@ impl Session<'_> {
         let (name, frame) = self.imported.inputs?.macro_frame(key).ok()?;
         let name = self.graph.names.intern(name);
         let root = self.graph.names.intern(&format!("$crate#{}", key.krate));
-        let id = self.expansion.records.len() as MacroId;
-        let index = self.expansion.imported_definitions.len() as u32;
+        let id = MacroId::try_from(self.expansion.records.len()).ok()?;
+        let index = u32::try_from(self.expansion.imported_definitions.len()).ok()?;
         let mut attributes = MacroAttributes::from_permissions(frame.permissions);
         attributes.builtin = source_builtins::SourceBuiltin::from_wire(frame.builtin);
         let scopes: Box<_> = frame.item_scopes().collect();
         let item_scopes = if scopes.is_empty() {
             None
         } else {
+            let group = u32::try_from(self.expansion.imported_item_scopes.len() + 1).ok()?;
             self.expansion.imported_item_scopes.push(scopes);
-            NonZeroU32::new(self.expansion.imported_item_scopes.len() as u32)
+            NonZeroU32::new(group)
         };
         self.expansion.imported_definitions.push(Definition {
             key,

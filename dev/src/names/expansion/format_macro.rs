@@ -317,7 +317,9 @@ fn append_display_literal(
             {
                 if let Some(text) = output {
                     let start = text.len();
-                    write!(text, "{}", integer.magnitude()).unwrap();
+                    if write!(text, "{}", integer.magnitude()).is_err() {
+                        return false;
+                    }
                     if let Some(left) = remaining.checked_sub(text.len() - start) {
                         *remaining = left;
                     } else {

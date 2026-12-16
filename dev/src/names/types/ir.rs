@@ -84,7 +84,7 @@ pub(crate) struct BodyCrate {
     model: Model,
     naked_assembly: Option<Box<crate::fasthash::HashMap<DefId, Site>>>,
     global_assembly: Box<[DefId]>,
-    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
+    inline_assembly: Vec<std::sync::Arc<crate::assembly::template::Template>>,
     intrinsics: Vec<super::instances::Intrinsic>,
     target_features:
         Option<Box<crate::fasthash::HashMap<DefId, super::x86_features::TargetFeatures>>>,

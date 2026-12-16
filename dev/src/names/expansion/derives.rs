@@ -253,7 +253,7 @@ impl Session<'_> {
                         .is_none_or(|(last, _)| *last != group)
                     {
                         procedural_input =
-                            Some((group, self.procedural_derive_input(derive.site, group)));
+                            Some((group, self.procedural_derive_input(derive.site, group)?));
                     }
                     let input = &procedural_input
                         .as_ref()
@@ -612,7 +612,7 @@ impl Session<'_> {
                 file: site.file,
                 context,
                 depth: 1,
-                event,
+                action: event,
                 waiting: None,
                 literal_metadata: false,
             }));

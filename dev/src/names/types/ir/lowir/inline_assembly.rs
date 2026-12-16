@@ -338,7 +338,7 @@ impl Lower<'_> {
                 _ => None,
             })
             .expect("checked assembly body");
-        let template = self.source.inline_assembly.as_ref().unwrap()[template as usize].clone();
+        let template = self.source.inline_assembly[template as usize].clone();
         let inputs = &model.arguments[operands as usize..][..usize::from(template.inputs)];
         let first = self.program.inline_arguments.len() as u32;
         let mut carriers = Vec::with_capacity(inputs.len());
@@ -378,7 +378,7 @@ impl Lower<'_> {
         (template, first): (u32, u32),
         build: &mut Builder,
     ) {
-        let asm = self.source.inline_assembly.as_ref().unwrap()[template as usize].clone();
+        let asm = self.source.inline_assembly[template as usize].clone();
         let model = &self.source.model;
         let mut inputs = model.arguments[first as usize..first as usize + usize::from(asm.inputs)]
             .iter()

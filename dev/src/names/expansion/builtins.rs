@@ -1,4 +1,4 @@
-use crate::source::Missing;
+use crate::source::{Missing, output_index};
 use std::path::PathBuf;
 
 use crate::literal::{self, Literal, StringKind};
@@ -161,12 +161,13 @@ impl LineIndex {
     pub(super) fn new(text: &str) -> Self {
         let mut newlines = Vec::new();
         let mut continuation_bytes = Vec::new();
-        for (index, byte) in text.bytes().enumerate() {
+        // Both callers pass a source slice bounded by its 32-bit physical end.
+        for (index, byte) in (0..Offset::MAX).zip(text.bytes()) {
             if byte == b'\n' {
-                newlines.push(index as u32);
+                newlines.push(index);
             }
             if byte & 0xc0 == 0x80 {
-                continuation_bytes.push(index as u32);
+                continuation_bytes.push(index);
             }
         }
         Self {
@@ -175,7 +176,7 @@ impl LineIndex {
         }
     }
 
-    pub(super) fn at(&self, offset: Offset) -> (u32, u32) {
+    pub(super) fn at(&self, offset: Offset) -> std::result::Result<(u32, u32), Missing> {
         let lines = self.newlines.partition_point(|&newline| newline < offset);
         let start = if lines == 0 {
             0
@@ -188,10 +189,9 @@ impl LineIndex {
         let noninitial_start = self
             .continuation_bytes
             .partition_point(|&byte| byte < start);
-        (
-            lines as u32 + 1,
-            offset - start + 1 - (noninitial_end - noninitial_start) as u32,
-        )
+        let continuation = noninitial_end - noninitial_start;
+        let column = (offset - start) as usize - continuation;
+        Ok((output_index(lines + 1)?, output_index(column + 1)?))
     }
 }
 
@@ -267,7 +267,7 @@ impl Session<'_> {
                             .line_indices
                             .entry(metadata.physical_file(cause.file))
                             .or_insert_with(|| LineIndex::new(source));
-                        let (line, column) = index.at(cause.offset);
+                        let (line, column) = index.at(cause.offset)?;
                         Value::Uint(if builtin == Builtin::Line {
                             line
                         } else {
@@ -278,7 +278,7 @@ impl Session<'_> {
                         self.include_request_at(context, cause.file)
                             .unwrap_or(&metadata.requested),
                     )),
-                    Builtin::ModulePath => Value::String(self.module_path(task.module)),
+                    Builtin::ModulePath => Value::String(self.module_path(task.module)?),
                     _ => unreachable!(),
                 }
             }
@@ -330,19 +330,19 @@ impl Session<'_> {
         }
     }
 
-    fn module_path(&self, mut module: ModuleId) -> String {
+    fn module_path(&self, mut module: ModuleId) -> ExpandResult<String> {
         let mut components = Vec::new();
         while module != ROOT {
             let record = self.graph.modules.get(module);
             components.push(self.graph.names.get(record.name));
-            module = record.parent.unwrap();
+            module = record.parent.ok_or(Missing("enclosing module"))?;
         }
         let mut path = self.crate_name.clone();
         for component in components.into_iter().rev() {
             path.push_str("::");
             path.push_str(component);
         }
-        path
+        Ok(path)
     }
 
     fn install_value(
@@ -692,7 +692,7 @@ impl Session<'_> {
             let output = self.assembly_output(task, context, arguments, action)?;
             self.retire_eager(id, retire);
             let marks = OutputMarks::new(self.graph.modules.file(id));
-            return self.install_output(task, context, path, output, events, marks);
+            return self.install_output(task, context, path, output, events, &marks);
         }
         let Syntax::Expansion(arguments, _) = file.arena.node(arguments).kind else {
             unreachable!()
@@ -725,7 +725,7 @@ impl Session<'_> {
             let output = self.format_output(task, context, mode, arguments, &format)?;
             self.retire_eager(id, retire);
             let marks = OutputMarks::new(self.graph.modules.file(id));
-            self.install_output(task, context, path, output, format.events, marks)?;
+            self.install_output(task, context, path, output, format.events, &marks)?;
             for site in names {
                 self.intern_item_name(site);
             }
@@ -749,7 +749,7 @@ impl Session<'_> {
         self.retire_eager(id, retire);
         let marks = OutputMarks::new(self.graph.modules.file(id));
         let output = self.install_value(id, task.grammar, context, root, value)?;
-        self.install_output(task, context, path, output, Vec::new(), marks)?;
+        self.install_output(task, context, path, output, Vec::new(), &marks)?;
         for site in names {
             self.intern_item_name(site);
         }
@@ -806,14 +806,18 @@ impl Session<'_> {
                             value.push('-');
                         }
                         match literal {
-                            Literal::Integer(n) => write!(value, "{}", n.magnitude()).unwrap(),
+                            Literal::Integer(n) => write!(value, "{}", n.magnitude())
+                                .map_err(|_| Missing("concatenated integer spelling"))?,
                             Literal::Float { decimal, .. } => value.push_str(decimal.spelling()),
                             Literal::Character(ch) => value.push(*ch),
                             Literal::Boolean(flag) => {
                                 value.push_str(if *flag { "true" } else { "false" });
                             }
                             Literal::String(StringKind::Utf8, bytes) => {
-                                value.push_str(std::str::from_utf8(bytes).unwrap());
+                                value.push_str(
+                                    std::str::from_utf8(bytes)
+                                        .map_err(|_| Missing("UTF-8 string literal"))?,
+                                );
                             }
                             _ => {
                                 return Err(error(
@@ -920,7 +924,10 @@ impl Session<'_> {
                         self.error(
                             id,
                             lead,
-                            format!("reading included resource {requested:?}: {error}"),
+                            format!(
+                                "reading included resource {}: {error}",
+                                super::include::quoted_path(&requested)
+                            ),
                             Some(context),
                         )
                     })?;
@@ -992,7 +999,7 @@ pub(super) fn string_arg(file: &load::File, node: NodeId) -> Option<String> {
 }
 
 fn byte_spelling(value: &[u8]) -> String {
-    use std::fmt::Write as _;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut spelling = String::from("b\"");
     for &byte in value {
         match byte {
@@ -1002,7 +1009,11 @@ fn byte_spelling(value: &[u8]) -> String {
             b'"' => spelling.push_str("\\\""),
             b'\\' => spelling.push_str("\\\\"),
             b' '..=b'~' => spelling.push(char::from(byte)),
-            _ => write!(spelling, "\\x{byte:02x}").unwrap(),
+            _ => {
+                spelling.push_str("\\x");
+                spelling.push(char::from(HEX[usize::from(byte >> 4)]));
+                spelling.push(char::from(HEX[usize::from(byte & 15)]));
+            }
         }
     }
     spelling.push('"');

@@ -1,5 +1,7 @@
+use super::ExpandResult;
 use super::history::History;
 use super::{HashMap, MacroId, NameId};
+use crate::source::Missing;
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Snapshot {
@@ -62,7 +64,7 @@ impl Textual {
         })
     }
 
-    pub(super) fn enter(&mut self, block: bool, imported: bool) {
+    pub(super) fn enter(&mut self, block: bool, imported: bool) -> ExpandResult<()> {
         self.push(
             Snapshot {
                 scope: self.head,
@@ -70,26 +72,27 @@ impl Textual {
             },
             block,
             imported,
-        );
+        )?;
+        Ok(())
     }
 
-    pub(super) fn enter_at(&mut self, parent: Snapshot) -> u32 {
+    pub(super) fn enter_at(&mut self, parent: Snapshot) -> ExpandResult<u32> {
         let block = self.scopes[parent.scope as usize].block;
-        let previous = self.push(parent, block, false);
+        let previous = self.push(parent, block, false)?;
         self.scopes[self.head as usize].temporary = true;
-        previous
+        Ok(previous)
     }
 
-    fn push(&mut self, parent: Snapshot, block: bool, imported: bool) -> u32 {
+    fn push(&mut self, parent: Snapshot, block: bool, imported: bool) -> ExpandResult<u32> {
         let previous = self.head;
-        self.head = self.scopes.len() as u32;
+        self.head = u32::try_from(self.scopes.len())?;
         self.scopes.push(Region {
             parent,
             imported: imported.then(Box::default),
             block,
             temporary: false,
         });
-        previous
+        Ok(previous)
     }
 
     pub(super) fn local_scopes(&self) -> impl Iterator<Item = u32> + '_ {
@@ -111,7 +114,7 @@ impl Textual {
         self.head = head;
     }
 
-    pub(super) fn exit(&mut self, mut wake: impl FnMut(u32, NameId)) {
+    pub(super) fn exit(&mut self, mut wake: impl FnMut(u32, NameId)) -> ExpandResult<()> {
         let scope = self.head;
         let region = &mut self.scopes[self.head as usize];
         self.head = region.parent.scope;
@@ -119,15 +122,25 @@ impl Textual {
             self.time += 1;
             imports.exit = Some(self.time);
             for name in std::mem::take(&mut imports.names) {
-                let selected = self.bindings[&(scope, name)].at(u32::MAX).unwrap();
-                self.bind(self.head, self.time, name, selected, &mut wake);
+                let selected = self
+                    .bindings
+                    .get(&(scope, name))
+                    .and_then(|history| history.at(u32::MAX))
+                    .ok_or(Missing("imported textual macro binding"))?;
+                self.bind(self.head, self.time, name, selected, &mut wake)?;
             }
         }
+        Ok(())
     }
 
-    pub(super) fn insert(&mut self, name: NameId, id: MacroId, mut wake: impl FnMut(u32, NameId)) {
+    pub(super) fn insert(
+        &mut self,
+        name: NameId,
+        id: MacroId,
+        mut wake: impl FnMut(u32, NameId),
+    ) -> ExpandResult<()> {
         self.time += 1;
-        self.bind(self.head, self.time, name, id, &mut wake);
+        self.bind(self.head, self.time, name, id, &mut wake)
     }
 
     fn bind(
@@ -137,7 +150,7 @@ impl Textual {
         name: NameId,
         mut selected: MacroId,
         wake: &mut impl FnMut(u32, NameId),
-    ) {
+    ) -> ExpandResult<()> {
         use std::collections::hash_map::Entry;
         loop {
             let region = &mut self.scopes[scope as usize];
@@ -170,11 +183,13 @@ impl Textual {
                 at = original.at;
             } else if let Some(exit) = region.imported.as_ref().and_then(|import| import.exit) {
                 // A deferred definition escapes at the module's lexical exit.
-                selected = history.at(u32::MAX).unwrap();
+                selected = history
+                    .at(u32::MAX)
+                    .ok_or(Missing("deferred textual macro binding"))?;
                 scope = region.parent.scope;
                 at = exit;
             } else {
-                break;
+                return Ok(());
             }
         }
     }

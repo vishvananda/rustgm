@@ -12,6 +12,7 @@ pub(super) struct Attributes {
     duplicate: Option<(Site, Offset)>,
 }
 
+#[derive(Clone, Copy)]
 struct Provider {
     site: Site,
     module: ModuleId,
@@ -137,7 +138,7 @@ impl Session<'_> {
         let text = if handler {
             error_handler(name)
         } else {
-            allocator_hooks(name)
+            allocator_hooks(name)?
         };
         let original = file.span(site.node);
         self.parse_generated_items(
@@ -149,7 +150,7 @@ impl Session<'_> {
     }
 }
 
-fn allocator_hooks(name: &str) -> String {
+fn allocator_hooks(name: &str) -> ExpandResult<String> {
     let mut text = String::from("const _: () = {");
     let layout = "::core::alloc::Layout::from_size_alignment_unchecked($size, $align)";
     let alignment = "::core::mem::Alignment";
@@ -185,10 +186,10 @@ fn allocator_hooks(name: &str) -> String {
     ] {
         writeln!(text, "#[unsafe(export_name = \"__rust_{method}\")] unsafe fn $hook_{method}({parameters}){result} {{
             unsafe {{ {trait_path}::{method}(&*(&raw const {name}), {arguments}) }}
-        }}").unwrap();
+        }}").map_err(|_| Missing("allocator hook spelling"))?;
     }
-    writeln!(text, "#[unsafe(export_name = \"__rust_no_alloc_shim_is_unstable_v2\")] fn $hook_marker() {{}}\n}};").unwrap();
-    text
+    writeln!(text, "#[unsafe(export_name = \"__rust_no_alloc_shim_is_unstable_v2\")] fn $hook_marker() {{}}\n}};").map_err(|_| Missing("allocator marker spelling"))?;
+    Ok(text)
 }
 
 fn error_handler(name: &str) -> String {

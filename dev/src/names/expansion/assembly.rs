@@ -73,6 +73,21 @@ fn validate_assembly_operands(
     Ok(())
 }
 
+fn take_operands<'a, const N: usize>(
+    operands: &mut impl Iterator<Item = Operand<'a>>,
+) -> Result<[Operand<'a>; N], &'static str> {
+    let mut next = || operands.next().ok_or("missing assembly operand");
+    let mut inputs = [next()?; N];
+    for input in inputs.iter_mut().skip(1) {
+        *input = next()?;
+    }
+    Ok(inputs)
+}
+
+fn operand_number(index: usize) -> Result<u8, &'static str> {
+    u8::try_from(index).map_err(|_| "assembly operand limit exceeded")
+}
+
 struct Expansion {
     expression: Syntax,
     outputs: Outputs,
@@ -168,32 +183,25 @@ impl Session<'_> {
         });
         let template_count = templates.len();
         let mut template = || {
-            super::builtins::string_arg(file, templates.next().unwrap())
+            super::builtins::string_arg(file, templates.next().ok_or("missing assembly template")?)
                 .ok_or("assembly template must expand to a string literal")
         };
         let expansion = match (template_count, operands.len()) {
-            (11, 5) => repeated_backward(
-                &mut template,
-                std::array::from_fn(|_| operands.next().unwrap()),
-                options,
-                file,
-                operand_list,
-            ),
+            (11, 5) => take_operands(&mut operands).and_then(|inputs| {
+                repeated_backward(&mut template, inputs, options, file, operand_list)
+            }),
             (1, 1 | 2) if options == 0 => template().and_then(|text| {
                 let inputs = [operands.next(), operands.next()];
                 register_barrier(&text, inputs, file)
             }),
-            (1, 1) => template()
-                .and_then(|text| float_assembly(&text, [operands.next().unwrap()], options)),
-            (1, 2) => template().and_then(|text| {
-                streaming(
-                    &text,
-                    [operands.next().unwrap(), operands.next().unwrap()],
-                    options,
-                )
+            (1, 1) => template().and_then(|text| {
+                float_assembly(&text, take_operands::<1>(&mut operands)?, options)
             }),
+            (1, 2) => {
+                template().and_then(|text| streaming(&text, take_operands(&mut operands)?, options))
+            }
             (1, 3) => template().and_then(|text| {
-                let operands = std::array::from_fn(|_| operands.next().unwrap());
+                let operands = take_operands(&mut operands)?;
                 if text.trim_start().starts_with("div ") {
                     divide_wide(&text, operands, options)
                 } else if text.trim_start().starts_with("vfmadd") {
@@ -204,20 +212,21 @@ impl Session<'_> {
                     masked(&text, operands, options)
                 }
             }),
-            (2, 1) => template()
-                .and_then(|first| flags(&first, &template()?, operands.next().unwrap(), options)),
-            (2, 3) => template().and_then(|first| {
-                bit(
+            (2, 1) => template().and_then(|first| {
+                flags(
                     &first,
                     &template()?,
-                    std::array::from_fn(|_| operands.next().unwrap()),
+                    operands.next().ok_or("missing flags operand")?,
                     options,
                 )
+            }),
+            (2, 3) => template().and_then(|first| {
+                bit(&first, &template()?, take_operands(&mut operands)?, options)
             }),
             (3, 4) => template().and_then(|first| {
                 cpuid(
                     [&first, &template()?, &template()?],
-                    std::array::from_fn(|_| operands.next().unwrap()),
+                    take_operands(&mut operands)?,
                     options,
                 )
             }),
@@ -371,7 +380,7 @@ fn register_barrier(
             return Err("assembly comment requires tied register operands");
         }
         inputs[index] = Some(input);
-        places[index] = (index as u8, output);
+        places[index] = (operand_number(index)?, output);
     }
     Ok(Expansion {
         expression: Syntax::ScalarAssembly(
@@ -381,7 +390,7 @@ fn register_barrier(
         ),
         outputs: Outputs::Registers {
             places,
-            count: args as u8,
+            count: operand_number(args)?,
         },
     })
 }
@@ -439,10 +448,14 @@ fn streaming(template: &str, [first, second]: [Operand<'_>; 2], options: u16) ->
             expression: Syntax::StreamingLoad(opcode, address),
             outputs: Outputs::Single(place),
         }),
-        (false, Some(_), None, Some(_), None) => Ok(Expansion {
+        (false, Some(pointer), None, Some(data), None) => Ok(Expansion {
             expression: Syntax::StreamingStore(
                 opcode,
-                [first.input.unwrap(), second.input.unwrap()],
+                if address_first {
+                    [pointer, data]
+                } else {
+                    [data, pointer]
+                },
                 address_first,
             ),
             outputs: Outputs::None,
@@ -527,7 +540,7 @@ fn masked(template: &str, operands: [Operand<'_>; 3], options: u16) -> AssemblyR
         }
         if let Some(input) = operand.input {
             inputs[count] = Some(input);
-            order |= (role as u8) << (2 * count);
+            order |= operand_number(role)? << (2 * count);
             count += 1;
         }
         if let Some(output) = operand.output {
@@ -615,6 +628,9 @@ fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> Ass
             .ok_or("bit test assembly must reference each named operand")?;
     }
     let [address, index, output] = indices;
+    let invalid =
+        "bit test assembly requires matching memory effects, reg inputs and a reg_byte output";
+    let place = operands[output].output.ok_or(invalid)?;
     let memory_options = if action == Test {
         ASM_PURE | ASM_READONLY
     } else {
@@ -622,7 +638,6 @@ fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> Ass
     };
     if options != ASM_ATT | ASM_NOSTACK | memory_options
         || address == index
-        || operands[output].output.is_none()
         || operands[output].input.is_some()
         || operands[output].class != AssemblyRegister::Byte
         || [address, index].into_iter().any(|i| {
@@ -632,9 +647,7 @@ fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> Ass
                 || operand.class != AssemblyRegister::General
         })
     {
-        return Err(
-            "bit test assembly requires matching memory effects, reg inputs and a reg_byte output",
-        );
+        return Err(invalid);
     }
     let invert = index < address;
     let input_order = if invert {
@@ -645,7 +658,7 @@ fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> Ass
     let inputs = input_order.map(|i| operands[i].input);
     Ok(Expansion {
         expression: Syntax::ScalarAssembly(ScalarAssembly::Bit(action, wide), inputs, invert),
-        outputs: Outputs::Single(operands[output].output.unwrap()),
+        outputs: Outputs::Single(place),
     })
 }
 
@@ -718,7 +731,9 @@ fn divide_wide(template: &str, operands: [Operand<'_>; 3], options: u16) -> Asse
     }
     let mut order = 0;
     let mut seen = 0;
-    let mut places = [(0, operands[0].input.ok_or("wide division requires inputs")?); 4];
+    let first = operands[0].input.ok_or("wide division requires inputs")?;
+    let mut inputs = [first; 3];
+    let mut places = [(0, first); 4];
     let mut count = 0;
     for (index, operand) in operands.iter().enumerate() {
         let role = match (operand.class, operand.output, operand.name) {
@@ -735,14 +750,17 @@ fn divide_wide(template: &str, operands: [Operand<'_>; 3], options: u16) -> Asse
             }
             _ => return Err("wide division requires fixed rax and rdx input-output operands"),
         };
-        if seen & (1 << role) != 0 || operand.input.is_none() {
+        if seen & (1 << role) != 0 {
             return Err("wide division requires one input in each register");
         }
+        inputs[index] = operand
+            .input
+            .ok_or("wide division requires one input in each register")?;
         seen |= 1 << role;
         order |= role << (2 * index);
     }
     Ok(Expansion {
-        expression: Syntax::DivideWide(operands.map(|operand| operand.input.unwrap()), order),
+        expression: Syntax::DivideWide(inputs, order),
         outputs: Outputs::Words {
             places,
             count: 2,
@@ -804,12 +822,12 @@ fn float_assembly<const N: usize>(
         }
         seen |= 1 << role;
         inputs[index] = operand.input;
-        order |= (role as u8) << (2 * index);
+        order |= operand_number(role)? << (2 * index);
         output = output.or(operand.output);
     }
     Ok(Expansion {
         expression: Syntax::FloatAssembly(op, inputs, order),
-        outputs: Outputs::Single(output.unwrap()),
+        outputs: Outputs::Single(output.ok_or("floating-point assembly requires a tied output")?),
     })
 }
 

@@ -54,16 +54,17 @@ impl Session<'_> {
         definition: FileId,
         selected: MacroId,
         marker: u32,
-    ) {
+    ) -> ExpandResult<()> {
         if let Some(provenance) = &mut self.expansion.proc_macros {
             let span = self.rules[selected as usize]
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("captured macro rule"))?
                 .substitution_span(marker);
             provenance
                 .capture_sites
                 .insert((file, offset), (definition, span));
         }
+        Ok(())
     }
 
     pub(super) fn procedural_id(&mut self, name: NameId, key: EntryKey) -> MacroId {
@@ -153,21 +154,20 @@ impl Session<'_> {
             .as_ref()
             .ok_or(Missing("procedural macro provenance"))?
             .definitions[&entry];
+        let items = self
+            .proc_items
+            .as_ref()
+            .ok_or(Missing("procedural item state"))?;
         let mut input = Input {
             graph: self.graph,
             expansion: self.expansion,
             opaque: &self.opaque,
             spans: SpanTable::new(self.expansion, task.site.file, original, definition.1),
             captures: Vec::new(),
-            item_helpers: Some((
-                self.proc_items
-                    .as_ref()
-                    .ok_or(Missing("procedural item state"))?,
-                &item.helpers,
-            )),
+            item_helpers: Some((items, &item.helpers)),
         };
         let result = (|| {
-            let trees = input.item(task.site.file, item, self.proc_items.as_ref().unwrap())?;
+            let trees = input.item(task.site.file, item, items)?;
             let attribute = arguments
                 .map(|range| input.forest(task.site.file, range, 0))
                 .transpose()?;
@@ -337,7 +337,10 @@ impl Input<'_> {
                 message: "procedural macro capture nesting limit exceeded",
             });
         }
-        let index = self.captures.len() as u32;
+        let index = u32::try_from(self.captures.len()).map_err(|_| Diagnostic {
+            offset: token.token.span.start,
+            message: "procedural macro capture limit exceeded",
+        })?;
         self.captures.push((file, token));
         if token.token.kind != TokenKind::OpaqueFragment {
             let source = &self.graph.modules.file(file).source;
@@ -357,17 +360,20 @@ impl Input<'_> {
                     0
                 };
                 let position = macros::Position { index, byte: first };
-                let input = input.token(position).unwrap();
+                let input = input.token(position).ok_or(Diagnostic {
+                    offset: token.token.span.start,
+                    message: "missing token in procedural macro capture",
+                })?;
                 let mut lexed = input.lexed(first);
                 if index == capture.end.index {
                     lexed.token.span.end = input.origin.start + u32::from(capture.end.byte);
                 }
-                lexed
+                Ok(lexed)
             });
         let following = input
             .token(capture.end)
             .map(|token| token.lexed(capture.end.byte));
-        let inner = self.tokens(file, source, tokens.map(Ok), depth, following)?;
+        let inner = self.tokens(file, source, tokens, depth, following)?;
         Ok((index, inner))
     }
 }

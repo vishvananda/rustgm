@@ -1,9 +1,10 @@
+use crate::source::Missing;
 use crate::syntax::configuration::{BodyAttribute, BodyAttributeKind};
 use crate::token_tree::TreeId;
 
 use super::{
-    Expanded, FileId, HashMap, HashSet, ItemKind, MacroId, MacroSite, ModuleId, NameId, Names,
-    NodeId, Offset, Session, Site, Syntax, Task, Work, load, paths, procedural,
+    ExpandResult, Expanded, FileId, HashMap, HashSet, ItemKind, MacroId, MacroSite, ModuleId,
+    NameId, Names, NodeId, Offset, Session, Site, Syntax, Task, Work, load, paths, procedural,
 };
 
 pub(super) const BUILTIN_TEST: MacroId = u32::MAX;
@@ -73,24 +74,24 @@ impl TestAttribute {
 }
 
 impl Session<'_> {
-    pub(super) fn bootstrap_test_attributes(&mut self) {
+    pub(super) fn bootstrap_test_attributes(&mut self) -> ExpandResult<()> {
         let procedural = self.proc_items.is_some();
         if self.options.test_enabled() && !procedural {
-            return;
+            return Ok(());
         }
         let test = self.graph.names.find("test");
         let mut owners = HashMap::default();
         if test.is_some() || procedural {
             // Source-level imports can declare an attribute alias after its
             // use. Close their dependencies before traversing any bodies.
-            let replaced_modules = self.attribute_module_candidates();
+            let replaced_modules = self.attribute_module_candidates()?;
             let mut hidden = HashSet::default();
             for index in 1..self.graph.modules.records.len() {
                 let child = ModuleId::new(index);
                 let module = self.graph.modules.get(child);
                 if let Some(site) = module.declaration {
-                    if replaced_modules.contains(&site) || hidden.contains(&module.parent.unwrap())
-                    {
+                    let parent = module.parent.ok_or(Missing("parent of declared module"))?;
+                    if replaced_modules.contains(&site) || hidden.contains(&parent) {
                         hidden.insert(child);
                         continue;
                     }
@@ -98,9 +99,11 @@ impl Session<'_> {
                     let Syntax::Item(item, _) = file.arena.node(site.node).kind else {
                         unreachable!()
                     };
-                    let span = file.arena.items.records[item.0 as usize].name.unwrap();
+                    let span = file.arena.items.records[item.0 as usize]
+                        .name
+                        .ok_or(Missing("declared module name"))?;
                     let name = self.graph.names.intern(file.source.spelling(span));
-                    self.module_member(module.parent.unwrap(), child, site, name);
+                    self.module_member(parent, child, site, name);
                 }
             }
             for (index, file) in self.graph.modules.files.iter().enumerate() {
@@ -154,7 +157,7 @@ impl Session<'_> {
                     && self.may_replace_item(Site {
                         node: attributed,
                         ..site
-                    })
+                    })?
                 {
                     continue;
                 }
@@ -174,15 +177,16 @@ impl Session<'_> {
         if self.expansion.test_import.is_some() || procedural {
             self.tests.lookup = Some(Box::new(preview.into_test_lookup()));
         }
+        Ok(())
     }
 
     pub(super) fn source_attribute_paths(&self) -> Option<&paths::Paths> {
         self.tests.lookup.as_deref()
     }
 
-    fn attribute_module_candidates(&mut self) -> HashSet<Site> {
+    fn attribute_module_candidates(&mut self) -> ExpandResult<HashSet<Site>> {
         if self.proc_items.is_none() {
-            return HashSet::default();
+            return Ok(HashSet::default());
         }
         let mut candidates = HashSet::default();
         for index in 0..self.graph.modules.files.len() {
@@ -205,12 +209,12 @@ impl Session<'_> {
                 })
                 .collect();
             for (owner, node) in modules {
-                if self.may_replace_item(Site { file, node: owner }) {
+                if self.may_replace_item(Site { file, node: owner })? {
                     candidates.insert(Site { file, node });
                 }
             }
         }
-        candidates
+        Ok(candidates)
     }
 
     pub(super) fn index_test_attributes(&mut self, file: FileId, start: usize) {
@@ -242,7 +246,7 @@ impl Session<'_> {
         let immediate = items.and_then(|items| {
             let mut items = file.arena.children(items);
             if items.len() == 1 {
-                file.unwrap(items.next().unwrap())
+                file.unwrap(items.next()?)
             } else {
                 None
             }

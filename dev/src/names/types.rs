@@ -590,7 +590,7 @@ pub(crate) struct TypedCrate {
     autoderefs: HashMap<Site, u32>,
     functions: Vec<Function>,
     naked_assembly: Option<Box<HashMap<DefId, Site>>>,
-    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
+    inline_assembly: Vec<std::sync::Arc<crate::assembly::template::Template>>,
     closures: Vec<Function>,
     closure_count: u32,
     closure_signature_owners: Option<Box<HashMap<ClosureId, body::closure::SignatureOwner>>>,
@@ -1545,7 +1545,7 @@ impl Graph {
             inline_assembly: self
                 .expansion
                 .as_ref()
-                .and_then(|expanded| expanded.inline_assembly.clone()),
+                .map_or_else(Vec::new, |expanded| expanded.inline_assembly.clone()),
             closures: Vec::new(),
             closure_count: 0,
             closure_signature_owners: None,

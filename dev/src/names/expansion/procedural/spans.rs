@@ -150,7 +150,7 @@ impl Bridge<'_> {
                 reply.wide(place.span.end.into());
             }
             LINE | COLUMN => {
-                let (line, column) = self.line_column(place);
+                let (line, column) = self.line_column(place)?;
                 reply.wide(if method == LINE { line } else { column }.into());
             }
             FILE | LOCAL_FILE => {
@@ -222,12 +222,15 @@ impl Bridge<'_> {
             .get(place.span.start as usize..place.span.end as usize)
     }
 
-    fn line_column(&mut self, place: Place) -> (u32, u32) {
+    fn line_column(&mut self, place: Place) -> io::Result<(u32, u32)> {
         let Some(file_id) = place.file else {
-            return (1, 1);
+            return Ok((1, 1));
         };
         let file = self.graph.modules.file(file_id);
-        let info = file.expansion.as_ref().unwrap();
+        let info = file
+            .expansion
+            .as_ref()
+            .ok_or(crate::source::Missing("procedural macro source"))?;
         let index = self
             .lines
             .entry(info.physical_file(file_id))
@@ -237,7 +240,7 @@ impl Bridge<'_> {
                     end: info.physical_end,
                 }))
             });
-        index.at(place.span.start)
+        Ok(index.at(place.span.start)?)
     }
 }
 

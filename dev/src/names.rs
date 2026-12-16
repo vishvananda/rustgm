@@ -733,7 +733,7 @@ impl Graph {
             && matches!(definition.kind, Kind::Local | Kind::Parameter | Kind::Label)
         {
             let def = self.new_def(definition);
-            self.bind_hygienic(def, offset);
+            self.bind_hygienic(def, offset)?;
             return Ok(def);
         }
         if bind

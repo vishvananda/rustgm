@@ -72,8 +72,8 @@ impl Body<'_, '_> {
             .checker
             .typed
             .inline_assembly
-            .as_ref()
-            .ok_or(Missing("inline assembly"))?[template as usize]
+            .get(template as usize)
+            .ok_or(Missing("inline assembly"))?
             .clone();
         self.checker.typed.requires_unwind |= spec.may_unwind();
         let arena = &self.checker.graph.modules.file(site.file).arena;
@@ -179,8 +179,8 @@ impl Body<'_, '_> {
             .checker
             .typed
             .inline_assembly
-            .as_ref()
-            .ok_or(Missing("inline assembly"))?[template as usize]
+            .get(template as usize)
+            .ok_or(Missing("inline assembly"))?
             .clone();
         let mut types = types.into_iter();
         let labelled = spec.labels != 0;

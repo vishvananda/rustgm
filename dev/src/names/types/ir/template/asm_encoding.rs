@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 impl Encode<'_> {
     pub(super) fn write_inline_assembly(&mut self, template: u32) {
-        let asm = &self.typed.inline_assembly.as_ref().unwrap()[template as usize];
-        self.row.byte(asm.options as u8);
+        let asm = &self.typed.inline_assembly[template as usize];
+        self.row.byte(asm.options.to_le_bytes()[0]);
         // The high bit of the ABI byte carries the first extended option.
         self.row
             .byte(asm.clobber_abis.wire() | (u8::from(asm.may_unwind()) << 7));
@@ -111,7 +111,7 @@ impl Decode<'_, '_, '_> {
             labels,
         };
         asm.validate()?;
-        let table = self.typed.inline_assembly.get_or_insert_with(Box::default);
+        let table = &mut self.typed.inline_assembly;
         let id = wire_index(table.len())?;
         table.push(Arc::new(asm));
         Ok(id)
@@ -124,11 +124,11 @@ impl Decode<'_, '_, '_> {
         first: usize,
         (index, model): (usize, &Model),
     ) -> WireResult<()> {
-        let asm = &self
+        let asm = self
             .typed
             .inline_assembly
-            .as_ref()
-            .ok_or("missing inline assembly templates")?[id as usize];
+            .get(id as usize)
+            .ok_or("missing inline assembly templates")?;
         let inputs = model
             .arguments
             .get(first..first + usize::from(asm.inputs))

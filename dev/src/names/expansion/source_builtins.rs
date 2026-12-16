@@ -262,7 +262,8 @@ impl Session<'_> {
                         ADDITIONAL_BUILTINS
                             .iter()
                             .position(|&name| name == spelling)
-                            .map(|index| SourceBuiltin::Declared(index as u8))
+                            .and_then(|index| u8::try_from(index).ok())
+                            .map(SourceBuiltin::Declared)
                     })
                     .ok_or_else(|| {
                         self.error(

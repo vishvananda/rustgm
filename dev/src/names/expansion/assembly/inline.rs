@@ -132,10 +132,7 @@ impl Session<'_> {
                 "assembly labels with outputs require feature asm_goto_with_outputs",
             ));
         }
-        let templates = self
-            .expansion
-            .inline_assembly
-            .get_or_insert_with(Box::default);
+        let templates = &mut self.expansion.inline_assembly;
         let index = u32::try_from(templates.len())?;
         templates.push(Arc::new(template));
 
@@ -161,7 +158,7 @@ impl Session<'_> {
         if blocks.is_empty() {
             Ok(outputs)
         } else {
-            Ok(label_dispatch(arena, span, outputs, &blocks, options))
+            label_dispatch(arena, span, outputs, &blocks, options)
         }
     }
 }
@@ -172,13 +169,13 @@ fn label_dispatch(
     packet: NodeId,
     blocks: &[NodeId],
     options: u16,
-) -> NodeId {
+) -> ExpandResult<NodeId> {
     use crate::assembly::ASM_NORETURN;
     use crate::syntax::BlockFlavor;
 
     let mut arms = Vec::with_capacity(blocks.len() + 1);
     for (index, &block) in blocks.iter().enumerate() {
-        let tag = arena.literals.push_u32(index as u32 + 1);
+        let tag = arena.literals.push_u32(u32::try_from(index + 1)?);
         let pattern = arena.push(span, Syntax::Literal(tag));
         let value = arena.push(span, Syntax::Statement(block, false));
         arms.push(arena.push(span, Syntax::Arm(pattern, None, value)));
@@ -192,7 +189,7 @@ fn label_dispatch(
     let default = arena.push(span, Syntax::Block(flavor, Children::default(), None));
     arms.push(arena.push(span, Syntax::Arm(wildcard, None, default)));
     let arms = arena.list(&arms);
-    arena.push(span, Syntax::Match(packet, arms))
+    Ok(arena.push(span, Syntax::Match(packet, arms)))
 }
 
 // The established streaming and runtime operations have stricter source

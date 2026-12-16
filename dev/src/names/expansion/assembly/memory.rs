@@ -89,7 +89,7 @@ fn repeated_operands<const N: usize>(
     let mut count = 0;
     let mut retained = 0u8;
     for (index, operand) in operands.iter().enumerate() {
-        let role = match (operand.class, operand.name) {
+        let role: u8 = match (operand.class, operand.name) {
             (Ecx | Rcx, "") => 0,
             (Rdi, "") => 1,
             (Rsi, "") if op.output_mask() != 1 => 2,
@@ -102,7 +102,7 @@ fn repeated_operands<const N: usize>(
             return Err("repeat assembly requires one input for each operand");
         }
         seen |= 1 << role;
-        order |= (role as u16) << (3 * index);
+        order |= u16::from(role) << (3 * index);
         let pointer = matches!(operand.class, Rdi | Rsi);
         let discard = operand
             .output
@@ -112,7 +112,7 @@ fn repeated_operands<const N: usize>(
             | (false, Ecx | Rcx | Al, Some(_), true)
             | (false, Rax | General, None, false) => {}
             (true, _, Some(place), false) if op.output_mask() != 0 => {
-                places[count] = ((role - 1) as u8, place);
+                places[count] = (role - 1, place);
                 retained |= 1 << (role - 1);
                 count += 1;
             }
@@ -132,7 +132,7 @@ fn repeated_operands<const N: usize>(
         } else {
             Outputs::Pointers {
                 places,
-                count: count as u8,
+                count: super::operand_number(count)?,
             }
         },
     })
