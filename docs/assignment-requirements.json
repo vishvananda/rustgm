@@ -794,7 +794,7 @@
       "remaining": "None in the released contract.",
       "source": [
         "dev/src/names/types/declarations/intrinsic.rs",
-        "dev/src/names/types/body/call/memory.rs",
+        "dev/src/names/types/body/call/buffer_operations.rs",
         "dev/src/names/types/ir/lowir/memory.rs"
       ],
       "tests": [
@@ -847,7 +847,7 @@
       "implemented": "new/load/store/swap/add/sub/CAS/weak/bitwise/minmax with ordering rules and selected retry evidence",
       "remaining": "This is not the full U32 accessor/update API or a concurrency proof",
       "source": [
-        "dev/src/names/types/body/call/atomic.rs",
+        "dev/src/names/types/body/call/ordering_checks.rs",
         "dev/src/names/types/ir/lowir/atomic.rs"
       ],
       "tests": [

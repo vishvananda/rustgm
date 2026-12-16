@@ -11,6 +11,7 @@ pub(super) use destruction::RecipeId;
 mod facts;
 mod flow;
 pub(crate) use flow::Ownership;
+mod loan_inputs;
 mod loans;
 pub(crate) use loans::LoanInspection;
 pub(super) mod lowir;

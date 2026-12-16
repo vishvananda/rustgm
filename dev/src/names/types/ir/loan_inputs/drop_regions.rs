@@ -3,11 +3,11 @@ use std::ops::Range;
 
 use super::*;
 use crate::names::types::declarations::generics::Argument;
+use crate::names::types::layout::dependency;
 use crate::names::types::store::{List, Lists};
-use crate::names::types::{Region, layout::dependency, regions::types::Walk};
 
 #[derive(Default)]
-pub(super) struct DropRegions {
+pub(in crate::names::types::ir) struct DropRegions {
     ranges: HashMap<TypeId, Range<u32>>,
     regions: Vec<Region>,
     pending: Vec<(TypeId, usize)>,
@@ -25,14 +25,14 @@ struct Ownership {
 }
 
 impl DropRegions {
-    pub(super) fn reset(&mut self) {
+    pub(in crate::names::types::ir) fn reset(&mut self) {
         self.ranges.clear();
         self.regions.clear();
         self.pending.clear();
         self.inputs.clear();
     }
 
-    pub(super) fn required(
+    pub(in crate::names::types::ir) fn required(
         &mut self,
         typed: &TypedCrate,
         ty: TypeId,

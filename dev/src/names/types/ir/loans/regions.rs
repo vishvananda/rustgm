@@ -2,7 +2,6 @@ use crate::fasthash::HashMap;
 
 use super::drop_origins::DropFacts;
 use super::*;
-use crate::names::types::regions::{Equivalence, Proof};
 
 const MAX_WORDS: usize = 500_000;
 const BUDGET: &str = "runtime region state exceeds 500000 words";
@@ -18,7 +17,7 @@ pub(super) struct Regions {
     versioned: bool,
     opaque: Vec<bool>,
     components: Vec<i32>,
-    equivalence: Option<Box<Equivalence>>,
+    equivalence: Option<Box<RuntimeClasses>>,
     compacted: bool,
     inherited_rows: Option<Box<InheritedRows>>,
     inherit: bool,
@@ -41,7 +40,12 @@ struct Word {
 }
 
 impl Regions {
-    pub(super) fn start(&mut self, proof: &Proof, versioned: bool, inspect: bool) -> Check<()> {
+    pub(super) fn start(
+        &mut self,
+        proof: &LoanFacts<'_>,
+        versioned: bool,
+        inspect: bool,
+    ) -> Check<()> {
         let (nodes, external) = proof.runtime_nodes();
         self.words.clear();
         self.pending.clear();
@@ -57,8 +61,7 @@ impl Regions {
         // graphs. Reaching-definition analysis continues to use source IDs.
         if !versioned && self.edges.len() >= MIN_EQUIVALENCE_EDGES {
             let equivalence = self.equivalence.get_or_insert_with(Box::default);
-            proof.runtime_equivalence(equivalence);
-            let representatives = equivalence.representatives();
+            let representatives = equivalence.prepare(proof);
             self.compacted = representatives
                 .iter()
                 .enumerate()
@@ -293,7 +296,9 @@ impl Regions {
 
     fn representative(&self, region: u32) -> u32 {
         if self.compacted {
-            self.equivalence.as_ref().unwrap().representatives()[region as usize]
+            self.equivalence
+                .as_ref()
+                .map_or(region, |classes| classes.representative(region))
         } else {
             region
         }

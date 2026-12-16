@@ -1,11 +1,9 @@
 use super::drop_origins::{Demand, DropFacts, Origins};
-use super::drop_regions::DropRegions;
 use super::points::Points;
 use super::provenance::Location;
 use super::regions::Regions;
 use super::*;
 use crate::fasthash::{HashMap, HashSet};
-use crate::names::types::regions::{Proof, types::Walk};
 
 #[derive(Clone, Copy)]
 struct DropUse {
@@ -25,7 +23,7 @@ pub(super) struct Liveness {
     visited: Vec<u32>,
     pending: Vec<(u32, BlockId)>,
     required: Vec<u32>,
-    walk: Walk,
+    walk: RegionWalk,
     drop_uses: Vec<DropUse>,
     move_kills: HashMap<u32, u32>,
     drop_regions: DropRegions,
@@ -44,7 +42,7 @@ impl Default for Liveness {
             visited: Vec::new(),
             pending: Vec::new(),
             required: Vec::new(),
-            walk: Walk::loan_use(),
+            walk: RegionWalk::loan_use(),
             drop_uses: Vec::new(),
             move_kills: HashMap::default(),
             drop_regions: DropRegions::default(),
@@ -62,7 +60,7 @@ impl Liveness {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         points: &Points,
         regions: &mut Regions,
         places: &Places,
@@ -190,14 +188,14 @@ impl Liveness {
     fn mark_opaque(
         &mut self,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         regions: &mut Regions,
         opaque_writes: &HashSet<TypeId>,
         budget: &mut Budget,
     ) -> Check<()> {
         self.required.clear();
         for &ty in opaque_writes {
-            let free = &self.walk.summary(typed, ty).free;
+            let free = self.walk.free(typed, ty);
             budget.charge(1 + free.len())?;
             self.required
                 .extend(free.iter().filter_map(|&region| proof.resolve(region)));
@@ -213,7 +211,7 @@ impl Liveness {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         regions: &mut Regions,
         point: u32,
         value: &Value,
@@ -232,7 +230,7 @@ impl Liveness {
             },
             _ => return Ok(()),
         };
-        let free = &self.walk.summary(typed, ty).free;
+        let free = self.walk.free(typed, ty);
         collect_regions(&mut self.required, regions, proof, free, false, budget)?;
         seed(regions, &self.required, point, budget)
     }
@@ -241,14 +239,14 @@ impl Liveness {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         regions: &Regions,
         budget: &mut Budget,
     ) -> Check<()> {
         let locals = cx.model.locals(cx.body);
         for &(entity, point, block) in &self.uses {
             let ty = entity_type(cx, locals, entity);
-            let free = &self.walk.summary(typed, ty).free;
+            let free = self.walk.free(typed, ty);
             collect_regions(&mut self.required, regions, proof, free, true, budget)?;
             for &region in &self.required {
                 self.origins.require(
@@ -261,9 +259,8 @@ impl Liveness {
                 );
             }
         }
-        if self.walk.exhausted {
-            return Err("runtime region type walk budget exhausted");
-        }
+        self.walk
+            .check_budget("runtime region type walk budget exhausted")?;
         for &DropUse {
             entity,
             ty,
@@ -291,7 +288,7 @@ impl Liveness {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         points: &Points,
         regions: &mut Regions,
         budget: &mut Budget,
@@ -328,7 +325,7 @@ impl Liveness {
         for group in self.uses.chunk_by(|a, b| a.0 == b.0) {
             let entity = group[0].0;
             let ty = entity_type(cx, locals, entity);
-            let free = &self.walk.summary(typed, ty).free;
+            let free = self.walk.free(typed, ty);
             collect_regions(&mut self.required, regions, proof, free, false, budget)?;
             if self.required.is_empty() {
                 continue;
@@ -381,9 +378,8 @@ impl Liveness {
                 }
             }
         }
-        if self.walk.exhausted {
-            return Err("runtime region type walk budget exhausted");
-        }
+        self.walk
+            .check_budget("runtime region type walk budget exhausted")?;
         self.seed_intervals(regions, budget)
     }
 
@@ -408,7 +404,7 @@ impl Liveness {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         points: &Points,
         regions: &mut Regions,
         budget: &mut Budget,
@@ -527,8 +523,8 @@ fn entity_type(cx: &Context<'_>, locals: &[Local], entity: u32) -> TypeId {
 fn collect_regions(
     required: &mut Vec<u32>,
     regions: &Regions,
-    proof: &Proof,
-    free: &[crate::names::types::Region],
+    proof: &LoanFacts<'_>,
+    free: &[crate::names::types::store::Region],
     origins: bool,
     budget: &mut Budget,
 ) -> Check<()> {

@@ -1,6 +1,6 @@
 //! Raw addresses check the selected place without acquiring a lasting loan.
+use crate::differential_cases as source;
 use crate::native_references as native;
-use crate::source_cases as source;
 
 const CASES: &[(&str, bool, &str)] = &[
     (

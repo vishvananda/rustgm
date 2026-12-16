@@ -1,6 +1,6 @@
 //! Pointer constants retain storage identity and reject CTFE address observation.
+use crate::differential_cases as source;
 use crate::native_references as native;
-use crate::source_cases as source;
 const CASES: &[(&str, bool, &str)] = &[
     (
         "absolute-unsize",

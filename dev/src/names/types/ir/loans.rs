@@ -1,6 +1,5 @@
 mod coexistence;
 mod drop_origins;
-mod drop_regions;
 mod guards;
 mod liveness;
 mod output;
@@ -12,30 +11,19 @@ mod state;
 
 use crate::fasthash::HashSet;
 
-use super::super::{Result, TypedCrate, regions::Proof, store::Shape};
+use super::super::{Result, TypedCrate, store::Shape};
+use super::loan_inputs::{
+    Budget, Check, LoanFacts, RegionWalk, RuntimeClasses, drop_regions::DropRegions,
+};
 use super::*;
-use crate::names::Graph;
 use places::{Places, Root};
 
 pub(super) use guards::BorrowedGuards;
 pub(crate) use output::LoanInspection;
 
-type Check<T> = std::result::Result<T, &'static str>;
 type RegionWord = (u32, u32, u64);
 type StateWord = (u32, u32, u64, u64);
 const MAX_INSPECTION_WORDS: usize = 2_000_000;
-
-struct Budget(usize);
-
-impl Budget {
-    fn charge(&mut self, work: usize) -> Check<()> {
-        self.0 = self
-            .0
-            .checked_sub(work)
-            .ok_or("loan work budget exhausted")?;
-        Ok(())
-    }
-}
 
 pub(super) struct Context<'a> {
     pub(super) types: &'a Types,
@@ -53,7 +41,7 @@ impl Context<'_> {
         self.model.value(self.body, id)
     }
 
-    fn reference_region(&self, id: ValueId, proof: &Proof) -> Option<u32> {
+    fn reference_region(&self, id: ValueId, proof: &LoanFacts<'_>) -> Option<u32> {
         match self.types.get(self.value(id).ty) {
             Shape::Reference(_, region, _) => proof.resolve(region),
             _ => None,
@@ -77,12 +65,11 @@ pub(super) struct Verifier {
 }
 
 impl Verifier {
-    pub(super) fn body(
+    pub(super) fn verify_body(
         &mut self,
-        graph: &Graph,
         typed: &TypedCrate,
         model: &Model,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         inspection: Option<&mut LoanInspection>,
     ) -> Result<()> {
         let body = model.bodies.last().unwrap();
@@ -99,12 +86,12 @@ impl Verifier {
             body,
         };
         let mut budget = Budget(32_000_000);
-        let report = |message| graph.type_diagnostic(body.source, message);
+        let report = |message| proof.error(body.source, message);
         self.places.build(&cx, proof, &mut budget).map_err(report)?;
         let versioned = body.has(Body::REPLACEMENT_DROP);
         self.opaque_writes.clear();
         permissions(
-            graph,
+            proof,
             &cx,
             &self.places,
             versioned.then_some(&mut self.opaque_writes),
@@ -134,7 +121,6 @@ impl Verifier {
             .map_err(report)?;
         self.regions.solve(&mut budget).map_err(report)?;
         self.state.verify(
-            graph,
             &cx,
             (typed, proof),
             &self.points,
@@ -154,7 +140,7 @@ impl Verifier {
 }
 
 fn permissions(
-    graph: &Graph,
+    proof: &LoanFacts<'_>,
     cx: &Context<'_>,
     places: &Places,
     mut opaque_writes: Option<&mut HashSet<TypeId>>,
@@ -172,14 +158,14 @@ fn permissions(
                         && borrow.mutable()
                     {
                         let Some(path) = places.existing(place) else {
-                            return Err(graph.type_diagnostic(
+                            return Err(proof.error(
                                 cx.body.source.child(statement.source),
                                 "cannot mutably borrow a guard binding",
                             ));
                         };
                         let path = &places[path];
                         if path.shared
-                            || matches!(path.root, Root::Static(def) if !graph.mutable_static(def))
+                            || matches!(path.root, Root::Static(def) if !proof.mutable_static(def))
                                 && !path.dereference
                         {
                             Some("cannot mutably borrow shared or static storage")
@@ -203,7 +189,7 @@ fn permissions(
                 _ => None,
             };
             if let Some(problem) = problem {
-                return Err(graph.type_diagnostic(cx.body.source.child(statement.source), problem));
+                return Err(proof.error(cx.body.source.child(statement.source), problem));
             }
         }
     }

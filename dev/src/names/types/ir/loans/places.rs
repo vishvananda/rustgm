@@ -146,7 +146,7 @@ impl Places {
     pub(super) fn build(
         &mut self,
         cx: &Context<'_>,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         budget: &mut Budget,
     ) -> Check<()> {
         self.projections(cx, budget)?;

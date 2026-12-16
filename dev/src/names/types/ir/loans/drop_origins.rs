@@ -6,7 +6,6 @@ use super::points::Points;
 use super::provenance::Location;
 use super::regions::Regions;
 use super::*;
-use crate::names::types::regions::types::Walk;
 
 const MAX_WORDS: usize = 500_000;
 
@@ -69,7 +68,7 @@ pub(super) struct Origins {
     visited: HashSet<(u32, u32)>,
     related: Vec<u32>,
     region_work: Vec<u32>,
-    walk: Walk,
+    walk: RegionWalk,
 }
 
 impl Origins {
@@ -112,7 +111,7 @@ impl Origins {
         &mut self,
         cx: &Context<'_>,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         points: &Points,
         places: &Places,
         regions: &Regions,
@@ -164,9 +163,8 @@ impl Origins {
             self.record(facts, budget)?;
             first = end;
         }
-        if self.walk.exhausted {
-            return Err("destructor origin type walk budget exhausted");
-        }
+        self.walk
+            .check_budget("destructor origin type walk budget exhausted")?;
         Ok(())
     }
 
@@ -356,7 +354,7 @@ impl Origins {
         if !query.cx.types.has_regions(ty) {
             return Ok(false);
         }
-        let free = &self.walk.summary(query.typed, ty).free;
+        let free = self.walk.free(query.typed, ty);
         budget.charge(free.len())?;
         Ok(free
             .iter()
@@ -411,7 +409,7 @@ fn key(&(entity, block, point): &(u32, BlockId, u32)) -> (u32, usize, u32) {
 struct Query<'a> {
     cx: &'a Context<'a>,
     typed: &'a TypedCrate,
-    proof: &'a Proof,
+    proof: &'a LoanFacts<'a>,
     points: &'a Points,
     places: &'a Places,
     epoch: u32,

@@ -3,6 +3,8 @@
 mod const_functions;
 #[path = "../../constant_storage.rs"]
 mod constant_storage;
+#[path = "../../helpers/differential_cases.rs"]
+pub(crate) mod differential_cases;
 #[path = "../../discriminant_readiness.rs"]
 mod discriminant_readiness;
 #[path = "../../nan_constants.rs"]
@@ -15,7 +17,5 @@ mod nominal_constants;
 mod product_constants;
 #[path = "../../helpers/qualify.rs"]
 pub(crate) mod qualify;
-#[path = "../../helpers/source_cases.rs"]
-pub(crate) mod source_cases;
 #[path = "../../harness/warning_contracts.rs"]
 pub(crate) mod warning_contracts;

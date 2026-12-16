@@ -7,6 +7,8 @@ mod c_enum_bytes;
 mod captured_values;
 #[path = "../../harness/checked_sources.rs"]
 pub(crate) mod checked_sources;
+#[path = "../../helpers/differential_cases.rs"]
+pub(crate) mod differential_cases;
 #[path = "../../enum_bytes.rs"]
 mod enum_bytes;
 #[path = "../../fragment_ranges.rs"]
@@ -41,8 +43,6 @@ mod reference_alignment;
 mod relocation_transport;
 #[path = "../../rust_enum_storage.rs"]
 mod rust_enum_storage;
-#[path = "../../helpers/source_cases.rs"]
-pub(crate) mod source_cases;
 #[path = "../../tagless_enum_bytes.rs"]
 mod tagless_enum_bytes;
 #[path = "../../wide_enum_bytes.rs"]

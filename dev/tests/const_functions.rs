@@ -1,5 +1,5 @@
 //! Const permission follows selected declarations, even in unused and dead code.
-use crate::source_cases;
+use crate::differential_cases;
 
 const CASES: &[(&str, bool, &str)] = &[
     ("scalar", true, "const fn f(x:u32)->u32{x+1}"),
@@ -157,7 +157,7 @@ const CASES: &[(&str, bool, &str)] = &[
 
 #[test]
 fn declared_const_operations_match_rustc() -> Result<(), Box<dyn std::error::Error>> {
-    source_cases::check("const-functions-eligibility", CASES)
+    differential_cases::check("const-functions-eligibility", CASES)
 }
 
 const DESTRUCTION: &[(&str, bool, &str)] = &[
@@ -228,7 +228,7 @@ const DESTRUCTION: &[(&str, bool, &str)] = &[
 
 #[test]
 fn const_destruction_uses_selected_cleanup() -> Result<(), Box<dyn std::error::Error>> {
-    source_cases::check("const-functions-destruction", DESTRUCTION)
+    differential_cases::check("const-functions-destruction", DESTRUCTION)
 }
 
 use crate::native_references as native;

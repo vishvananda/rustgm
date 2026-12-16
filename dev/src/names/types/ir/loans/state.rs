@@ -8,7 +8,6 @@ use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, Visit};
 use super::regions::Regions;
 use super::*;
-use crate::names::types::regions::{Proof, types::Walk};
 
 mod expiration;
 use expiration::Expirations;
@@ -142,9 +141,8 @@ impl State {
     )]
     pub(super) fn verify(
         &mut self,
-        graph: &Graph,
         cx: &Context<'_>,
-        (typed, proof): (&TypedCrate, &Proof),
+        (typed, proof): (&TypedCrate, &LoanFacts<'_>),
         points: &Points,
         regions: &Regions,
         drop_facts: &DropFacts,
@@ -203,7 +201,7 @@ impl State {
         }
         self.provenance
             .build(cx, points, places, budget)
-            .map_err(|msg| graph.type_diagnostic(cx.body.source, msg))?;
+            .map_err(|msg| proof.error(cx.body.source, msg))?;
         self.storage_ends.clear();
         for (&value, end) in &cx.model.temporary_ends {
             if !points.reached[end.block.index()] {
@@ -214,7 +212,7 @@ impl State {
             for loan in self.provenance.in_root(Root::Value(value)) {
                 budget
                     .charge(1)
-                    .map_err(|msg| graph.type_diagnostic(cx.body.source, msg))?;
+                    .map_err(|msg| proof.error(cx.body.source, msg))?;
                 let region = places.loans[loan as usize].region;
                 if regions.loan_at(drop_facts, loan, region, point) {
                     self.storage_ends.push((point, value));
@@ -250,7 +248,7 @@ impl State {
             self.row.extend(self.entries[index].iter());
             transfer
                 .block(block, &mut self.row, false, None)
-                .map_err(|(node, msg)| graph.type_diagnostic(cx.body.source.child(node), msg))?;
+                .map_err(|(node, msg)| proof.error(cx.body.source.child(node), msg))?;
             if self.row.is_empty() {
                 continue;
             }
@@ -260,14 +258,13 @@ impl State {
                 transfer
                     .budget
                     .charge(prior + self.row.len())
-                    .map_err(|msg| graph.type_diagnostic(cx.body.source, msg))?;
+                    .map_err(|msg| proof.error(cx.body.source, msg))?;
                 if merge(entry, &self.row, &mut self.merge) {
                     words = words + self.merge.len() - prior;
                     if words > MAX_BLOCK_WORDS {
-                        return Err(graph.type_diagnostic(
-                            cx.body.source,
-                            "loan block state exceeds 4000000 words",
-                        ));
+                        return Err(
+                            proof.error(cx.body.source, "loan block state exceeds 4000000 words")
+                        );
                     }
                     entry.replace(&self.merge);
                     if !std::mem::replace(&mut self.queued[next.index()], true) {
@@ -293,7 +290,7 @@ impl State {
                         } else {
                             cx.body.source.child(node)
                         };
-                    graph.type_diagnostic(source, msg)
+                    proof.error(source, msg)
                 })?;
         }
         if let Some((value, loan)) = transfer.expired_temporary
@@ -302,7 +299,7 @@ impl State {
             let source = transfer
                 .expired_closure_call(typed, proof, &self.replay, (value, loan))
                 .unwrap_or(source);
-            return Err(graph.type_diagnostic(cx.body.source.child(source), EXPIRED));
+            return Err(proof.error(cx.body.source.child(source), EXPIRED));
         }
         self.trace
             .sort_unstable_by_key(|&(point, word, _, _)| (point, word));
@@ -312,7 +309,7 @@ impl State {
 
 // Follow only the lifetime requirements that could keep this loan alive.
 // The proof stores propagation edges from shorter regions to longer ones.
-fn shorter_regions(proof: &Proof, region: u32) -> HashSet<u32> {
+fn shorter_regions(proof: &LoanFacts<'_>, region: u32) -> HashSet<u32> {
     let mut edges: Vec<_> = proof
         .runtime_edges()
         .map(|(short, long)| (long, short))
@@ -802,14 +799,14 @@ impl Transfer<'_, '_> {
     fn expired_closure_call(
         &mut self,
         typed: &TypedCrate,
-        proof: &Proof,
+        proof: &LoanFacts<'_>,
         replay: &[BlockId],
         (value, loan): (ValueId, u32),
     ) -> Option<NodeId> {
         let cx = self.cx;
         let region = self.places.loans[loan as usize].region;
         let mut causes = None;
-        let mut walk = Walk::signature_export();
+        let mut walk = RegionWalk::signature_export();
         for &block in replay {
             let start = self.points.block(block).start;
             for (offset, statement) in cx
