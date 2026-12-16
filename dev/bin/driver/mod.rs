@@ -163,6 +163,17 @@ enum Failure {
     TargetCensus(PathBuf),
 }
 
+impl Failure {
+    fn macro_analysis(error: macros::AnalysisError) -> Self {
+        match error {
+            macros::AnalysisError::Source(error) => Self::Diagnostic(error),
+            macros::AnalysisError::Missing(fact) => {
+                Self::Names(crate::source::Missing(fact).into())
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 enum Render {
     #[default]
@@ -540,7 +551,7 @@ impl Invocation {
         }
         let write_error = |error| Failure::Write(self.mode.name(), error);
         if let Mode::Expanded(options) = &self.mode {
-            let expanded = macros::analyze(&source, options).map_err(Failure::Diagnostic)?;
+            let expanded = macros::analyze(&source, options).map_err(Failure::macro_analysis)?;
             return match self.output {
                 Some(path) => expanded.write(&source, File::create(path).map_err(write_error)?),
                 None => expanded.write(&source, io::stdout().lock()),

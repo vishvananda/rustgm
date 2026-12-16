@@ -25,16 +25,16 @@ impl SourceProvider for Provider {
     }
 }
 
-fn input(text: &str) -> Input {
-    Input {
+fn input(text: &str) -> std::result::Result<Input, String> {
+    Ok(Input {
         requested: PathBuf::from("lib.rs"),
         canonical: Some(PathBuf::from("lib.rs")),
-        source: Source::from_bytes(text.as_bytes().to_vec()).unwrap(),
-    }
+        source: Source::from_bytes(text.as_bytes().to_vec()).map_err(|err| format!("{err:?}"))?,
+    })
 }
 
 #[test]
-fn shared_source_keeps_requested_children_and_literal_ranges() {
+fn shared_source_keeps_requested_children_and_literal_ranges() -> std::result::Result<(), String> {
     let mut provider = Provider {
         paths: [
             ("a/shared.rs", "physical/shared.rs"),
@@ -71,11 +71,11 @@ fn shared_source_keeps_requested_children_and_literal_ranges() {
             #[path="b/shared.rs"] mod b;
             fn paths() { a::nested::END; b::nested::END; }
         "#,
-        ),
+        )?,
         &mut provider,
         &Options::default(),
     )
-    .unwrap();
+    .map_err(|err| err.message)?;
     assert_eq!(
         provider.reads,
         [
@@ -118,34 +118,38 @@ fn shared_source_keeps_requested_children_and_literal_ranges() {
     for (id, expected) in [(0, &b"plain"[..]), (1, &b"a\n"[..])] {
         literals.with(&shared.source, id, |literal| {
             let crate::literal::Literal::String(_, bytes) = literal else {
-                panic!()
+                return Err("expected a shared string literal");
             };
             assert_eq!(&**bytes, expected);
-        });
+            Ok(())
+        })?;
     }
     literals.with(&shared.source, 2, |literal| {
         let crate::literal::Literal::Float { decimal, .. } = literal else {
-            panic!()
+            return Err("expected a shared float literal");
         };
         assert_eq!(decimal.spelling(), "10.25");
-    });
+        Ok(())
+    })?;
+    Ok(())
 }
 
 #[test]
-fn foreign_type_owns_no_members_and_reexports_keep_identity() {
+fn foreign_type_owns_no_members_and_reexports_keep_identity() -> std::result::Result<(), String> {
     let text = r#"
         pub mod ffi { unsafe extern "C" { pub type Opaque; pub type Other; } }
         pub use ffi::Opaque as Buffer;
         fn use_type(_: *const Buffer, _: *const ffi::Opaque) {}
     "#;
-    let graph = resolve(input(text), &mut Provider::default(), &Options::default()).unwrap();
-    let name = graph.names.find("Opaque").unwrap();
+    let graph = resolve(input(text)?, &mut Provider::default(), &Options::default())
+        .map_err(|err| err.message)?;
+    let name = graph.names.find("Opaque").ok_or("missing Opaque name")?;
     let (index, foreign) = graph
         .definitions
         .iter()
         .enumerate()
         .find(|(_, def)| def.name == name)
-        .unwrap();
+        .ok_or("missing foreign type definition")?;
     assert_eq!(foreign.kind, Kind::ForeignType);
     assert!(foreign.members.is_none());
     assert!(graph.scope(foreign.scope).flags.has(ScopeFlags::EXTERN));
@@ -160,20 +164,23 @@ fn foreign_type_owns_no_members_and_reexports_keep_identity() {
     assert_eq!(graph.references.len(), 2);
     let duplicate = "unsafe extern \"C\" { type X; } type X = u8;";
     assert!(matches!(
-        resolve(input(duplicate), &mut Provider::default(), &Options::default()),
+        resolve(input(duplicate)?, &mut Provider::default(), &Options::default()),
         Err(error) if error.message == "duplicate type name `X`"
     ));
+    Ok(())
 }
 
 #[test]
-fn missing_module_member_waits_on_its_expansion_owner() {
+fn missing_module_member_waits_on_its_expansion_owner() -> std::result::Result<(), String> {
     let text = "mod generated { make_items!(); } fn f() { generated::f(); }";
-    let graph = resolve(input(text), &mut Provider::default(), &Options::default()).unwrap();
+    let graph = resolve(input(text)?, &mut Provider::default(), &Options::default())
+        .map_err(|err| err.message)?;
     assert_eq!(graph.expansions.len(), 1);
     assert_eq!(graph.references.len(), 1);
     assert!(
         matches!(graph.references[0].target, Target::PendingExpansion(scope) if scope == graph.expansions[0].scope)
     );
+    Ok(())
 }
 
 #[test]

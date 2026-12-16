@@ -69,7 +69,7 @@ impl Invocation {
             }
             Mode::Expanded(options) => {
                 let expansion =
-                    crate::macros::analyze(source, options).map_err(Failure::Diagnostic)?;
+                    crate::macros::analyze(source, options).map_err(Failure::macro_analysis)?;
                 let mut captures = 0usize;
                 let mut pieces = 0usize;
                 for call in &expansion.invocations {

@@ -139,11 +139,26 @@ impl Checker<'_> {
         };
         let mut candidates = CoherenceCandidates::new(&self.typed.traits, self.graph);
         let mut headers = HeaderChecks::default();
+        let minimal = self.graph.requests_feature("min_specialization");
         for index in 0..self.typed.traits.implementations.len() {
             let implementation = self.typed.traits.implementations[index];
             let Some(source) = self.graph.def(implementation.owner).site else {
                 continue;
             };
+            // An always-applicable trait promises that every impl applies
+            // to all well-formed inputs, even without a parent impl.
+            if minimal
+                && self
+                    .graph
+                    .policy_flag(implementation.application.definition, SPECIALIZATION_TRAIT)
+                && !self.graph.policy_flag(
+                    implementation.application.definition,
+                    UNSAFE_SPECIALIZATION_MARKER,
+                )
+            {
+                let proof = headers.specialization.get_or_insert_with(Box::default);
+                proof.check_trait_impl(self, source, implementation)?;
+            }
             headers.overlap(self, index, source, &mut candidates, Some(mode))?;
         }
         Ok(())
@@ -579,7 +594,7 @@ impl HeaderProof {
         {
             return Ok(None);
         }
-        if mode == Mode::Minimal && !self.minimal_premises_hold(checker, source, child)? {
+        if mode == Mode::Minimal && !self.minimal_premises_hold(checker, source, child, &[])? {
             return Ok(None);
         }
         if !self.parent_premises_hold(checker, source, terms, child, assumptions_ready)? {
@@ -588,18 +603,74 @@ impl HeaderProof {
         Ok(Some(selection))
     }
 
+    fn check_trait_impl(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        child: Implementation,
+    ) -> Result<()> {
+        use crate::names::source_bindings::Role;
+        let application = child.application;
+        let types = &checker.typed.types;
+        let mut inputs = vec![(application.subject.into(), 0)];
+        inputs.extend(
+            types
+                .arguments
+                .get(application.arguments)
+                .iter()
+                .map(|&arg| (arg, 0)),
+        );
+        if !distinct_arguments(
+            checker,
+            inputs,
+            types.region_lists.get(application.lifetimes),
+            &Parameters::default(),
+        ) {
+            return Err(checker.error(source,
+                "an always-applicable trait impl cannot repeat a parameter or specialize on a lifetime"));
+        }
+
+        // A concrete parent can supply predicates for ordinary specialization.
+        // Here the only assumptions come from the input types themselves.
+        self.translated.clear();
+        let mut required = Vec::new();
+        if !checker.graph.role(Role::Sized).is_some_and(|id| {
+            checker
+                .graph
+                .policy_flag(id, SPECIALIZATION_TRAIT | UNSAFE_SPECIALIZATION_MARKER)
+        }) {
+            for parameter in &checker.generics.parameters[checker.generics.range(child.owner)] {
+                if parameter.sized && matches!(parameter.kind, GenericKind::Type) {
+                    required.push(Predicate::Capability(
+                        checker.typed.definition_type(parameter.def)?,
+                        regions::Capability::Sized,
+                        regions::CapabilityCause::Argument,
+                    ));
+                }
+            }
+        }
+        if !self.minimal_premises_hold(checker, source, child, &required)? {
+            return Err(checker.error(
+                source,
+                "an always-applicable trait impl adds a conditional bound",
+            ));
+        }
+        Ok(())
+    }
+
     fn minimal_premises_hold(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
         child: Implementation,
+        required: &[Predicate],
     ) -> Result<bool> {
-        let mut missing = checker.owner_predicates(child.owner).iter().filter_map(|&(_, predicate)| {
+        let mut missing = required.iter().copied().chain(checker.owner_predicates(child.owner).iter().filter_map(|&(_, predicate)| {
             let permitted = self.translated.iter().any(|&found| same_premise(predicate, found))
                 || matches!(predicate, Predicate::Trait(goal)
                     if checker.graph.policy_flag(goal.definition, SPECIALIZATION_TRAIT | UNSAFE_SPECIALIZATION_MARKER));
             (!permitted).then_some(predicate)
-        });
+        }));
         let Some(first) = missing.next() else {
             return Ok(true);
         };
@@ -625,7 +696,7 @@ impl HeaderProof {
                 continue;
             }
             let Shape::Aggregate(def, nominal, ..) = checker.typed.types.get(ty) else {
-                unreachable!()
+                return Err(Missing("nominal input for specialization").into());
             };
             checker.require_nominal_predicates(def, nominal)?;
             for implied in checker.nominal_requirements(source, ty, true)? {
@@ -835,17 +906,6 @@ fn distinct_inputs(
     }
     let types = &checker.typed.types;
     let determined = projection_outputs(checker, parent);
-    let mut parameters = Parameters::default();
-    let mut add_region = |region, nesting| match region {
-        Region::Bound { depth, index } if depth == nesting => parameters.regions.insert(index),
-        Region::Bound { depth, .. } => depth < nesting,
-        _ => false,
-    };
-    for (index, &region) in lifetimes.iter().enumerate() {
-        if !determined.regions.contains(&(index as u32)) && !add_region(region, 0) {
-            return false;
-        }
-    }
     let mut work = Vec::new();
     for (&argument, parameter) in types
         .arguments
@@ -855,6 +915,30 @@ fn distinct_inputs(
     {
         if !determined.generic.contains(&parameter.def) {
             work.push((argument, 0));
+        }
+    }
+    distinct_arguments(checker, work, lifetimes, &determined)
+}
+
+fn distinct_arguments(
+    checker: &Checker<'_>,
+    mut work: Vec<(Argument, u32)>,
+    lifetimes: &[Region],
+    determined: &Parameters,
+) -> bool {
+    let types = &checker.typed.types;
+    let mut parameters = Parameters::default();
+    let mut add_region = |region, nesting| match region {
+        Region::Bound { depth, index } if depth == nesting => parameters.regions.insert(index),
+        Region::Bound { depth, .. } => depth < nesting,
+        _ => false,
+    };
+    for (index, &region) in lifetimes.iter().enumerate() {
+        let Ok(index) = u32::try_from(index) else {
+            return false;
+        };
+        if !determined.regions.contains(&index) && !add_region(region, 0) {
+            return false;
         }
     }
     let mut seen = HashSet::default();
@@ -868,7 +952,9 @@ fn distinct_inputs(
             }
             continue;
         };
-        let ty = term.concrete().unwrap();
+        let Some(ty) = term.concrete() else {
+            return false;
+        };
         if !seen.insert((ty, depth)) {
             if types.has_parameters(ty)
                 || regions.any_free_region(

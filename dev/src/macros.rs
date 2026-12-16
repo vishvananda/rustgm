@@ -123,8 +123,11 @@ impl Scope {
         self.marks.push(self.undo.len());
     }
 
-    fn exit(&mut self) {
-        let mark = self.marks.pop().expect("a matching scope entry");
+    fn exit(&mut self) -> std::result::Result<(), AnalysisError> {
+        let mark = self
+            .marks
+            .pop()
+            .ok_or(AnalysisError::Missing("matching macro scope"))?;
         for (name, previous) in self.undo.drain(mark..).rev() {
             if let Some(previous) = previous {
                 self.visible.insert(name, previous);
@@ -132,10 +135,26 @@ impl Scope {
                 self.visible.remove(&name);
             }
         }
+        Ok(())
     }
 }
 
-pub(crate) fn analyze(source: &Source, options: &Options) -> Result<Expansion> {
+#[derive(Debug)]
+pub(crate) enum AnalysisError {
+    Source(Diagnostic),
+    Missing(&'static str),
+}
+
+impl From<Diagnostic> for AnalysisError {
+    fn from(error: Diagnostic) -> Self {
+        Self::Source(error)
+    }
+}
+
+pub(crate) fn analyze(
+    source: &Source,
+    options: &Options,
+) -> std::result::Result<Expansion, AnalysisError> {
     let (arena, configuration, events) = parse_macro_crate(source, options)?;
     let mut expansion = Expansion::default();
     let mut scope = Scope::default();
@@ -145,20 +164,26 @@ pub(crate) fn analyze(source: &Source, options: &Options) -> Result<Expansion> {
             MacroEvent::EnterScope | MacroEvent::EnterFunction(_) | MacroEvent::EnterModule(_) => {
                 scope.enter();
             }
-            MacroEvent::ExitScope | MacroEvent::ExitModule(_) => scope.exit(),
+            MacroEvent::ExitScope | MacroEvent::ExitModule(_) => scope.exit()?,
             MacroEvent::Definition(node) if configuration.is_active(node) => {
                 let data = arena.node(node);
                 let Syntax::Item(id, _) = data.kind else {
-                    unreachable!()
+                    return Err(AnalysisError::Missing("macro definition item"));
                 };
                 let item = &arena.items.records[id.0 as usize];
                 let ItemKind::MacroRules(capture) = item.kind else {
                     return Err(error(
                         data.span.start,
                         "macro declarations require crate expansion",
-                    ));
+                    )
+                    .into());
                 };
-                let name = expansion.names.intern(source.spelling(item.name.unwrap()));
+                let name = expansion.names.intern(
+                    source.spelling(
+                        item.name
+                            .ok_or(AnalysisError::Missing("macro definition name"))?,
+                    ),
+                );
                 let group = arena.captures[capture as usize].start;
                 let (compiled, _) = Definition::compile(
                     source,
@@ -168,24 +193,27 @@ pub(crate) fn analyze(source: &Source, options: &Options) -> Result<Expansion> {
                     name,
                     &mut expansion.names,
                 )?;
-                scope.insert(name, expansion.definitions.len() as u32);
+                let id = u32::try_from(expansion.definitions.len())
+                    .map_err(|_| error(data.span.start, "too many macro definitions"))?;
+                scope.insert(name, id);
                 expansion.definitions.push(compiled);
             }
             MacroEvent::Invocation(node, _) if configuration.is_active(node) => {
                 let data = arena.node(node);
                 let Syntax::Macro(path, capture) = data.kind else {
-                    unreachable!()
+                    return Err(AnalysisError::Missing("macro invocation path"));
                 };
                 let path = arena.node(path);
                 if !matches!(path.kind, Syntax::Name) {
                     return Err(error(
                         data.span.start,
                         "qualified macro invocation is not supported",
-                    ));
+                    )
+                    .into());
                 }
                 let name = expansion.names.intern(source.spelling(path.span));
                 let Some(&definition) = scope.visible.get(&name) else {
-                    return Err(error(data.span.start, "macro is not in textual scope"));
+                    return Err(error(data.span.start, "macro is not in textual scope").into());
                 };
                 let compiled = &expansion.definitions[definition as usize];
                 let input = Input::collect(
@@ -234,26 +262,36 @@ mod tests {
     use crate::parser::fragment::FragmentRoot;
 
     #[test]
-    fn typed_transcription_keeps_the_fragment_root_and_origins() {
+    fn typed_transcription_keeps_the_fragment_root_and_origins() -> std::result::Result<(), String>
+    {
         let source = Source::from_bytes(
             b"macro_rules! m {(# $e:expr) => { $e $e $crate }} m!(/// x\n+ 1);".to_vec(),
         )
-        .unwrap();
-        let result = analyze(&source, &Options::default()).unwrap();
-        let invocation = &result.invocations[0];
-        let (fragment, arena, spelling) = invocation.matched.syntax(0, &source).unwrap();
+        .map_err(|err| format!("{err:?}"))?;
+        let result = analyze(&source, &Options::default()).map_err(|err| format!("{err:?}"))?;
+        let invocation = result
+            .invocations
+            .first()
+            .ok_or("missing macro invocation")?;
+        let (fragment, arena, spelling) = invocation
+            .matched
+            .syntax(0, &source)
+            .ok_or("missing fragment syntax")?;
         let FragmentRoot::Syntax(root) = fragment.root else {
-            panic!("expected expression")
+            return Err("expected expression".into());
         };
         let Syntax::Binary(_, lhs, rhs) = arena.node(root).kind else {
-            panic!("expected addition")
+            return Err("expected addition".into());
         };
         let Syntax::Array(children) = arena.node(lhs).kind else {
-            panic!("expected generated bracket tokens")
+            return Err("expected generated bracket tokens".into());
         };
-        let value = arena.children(children).next().unwrap();
+        let value = arena
+            .children(children)
+            .next()
+            .ok_or("empty doc attribute")?;
         let Syntax::Binary(_, _, doc) = arena.node(value).kind else {
-            panic!("expected doc value")
+            return Err("expected doc value".into());
         };
         assert_eq!(spelling.spelling(arena.node(doc).span), "r\" x\"");
         assert_eq!(spelling.spelling(arena.node(rhs).span), "1");
@@ -274,8 +312,9 @@ mod tests {
             [Piece::Opaque(0, _), Piece::Opaque(0, _), Piece::Crate(_)]
         ));
         let Piece::Crate(origin) = invocation.pieces[2] else {
-            unreachable!()
+            return Err("missing crate origin".into());
         };
         assert_eq!(source.spelling(origin), "$crate");
+        Ok(())
     }
 }
