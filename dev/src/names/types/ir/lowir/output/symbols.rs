@@ -138,7 +138,7 @@ impl Program {
     pub(in crate::names::types) fn select_object_spellings(&mut self) -> Result<(), Missing> {
         const HEX_PREFIX: &str = "rg.elf.";
         let portable = self.library_prefix.is_some()
-            || self.has_dependency_metadata
+            || self.linkage.has_dependency_metadata
             || self.weak_globals.is_some();
         let needs_alias =
             |name: &str| !lowir_token(name) || portable && name.starts_with(HEX_PREFIX);

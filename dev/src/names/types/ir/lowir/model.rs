@@ -1,5 +1,6 @@
 use crate::fasthash::HashMap;
 use crate::on_demand::OnDemand;
+use crate::source::{Missing, output_index};
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -116,6 +117,13 @@ const _: () = assert!(std::mem::size_of::<ObjectAbi>() == 16);
 const _: () = assert!(std::mem::size_of::<(u32, ObjectClasses)>() == 8);
 
 #[derive(Default)]
+pub(in crate::names::types) struct Linkage {
+    pub(super) joined: bool,
+    pub(in crate::names::types) alloc_runtime: bool,
+    pub(in crate::names::types) has_dependency_metadata: bool,
+}
+
+#[derive(Default)]
 pub(crate) struct Program {
     pub(super) closure_count: u32,
     pub(super) caller_shim_count: usize,
@@ -131,8 +139,7 @@ pub(crate) struct Program {
     pub(super) naked_assembly: Option<Box<HashMap<DefId, u32>>>,
     pub(super) masked_assembly: u16,
     pub(super) library_prefix: Option<Box<str>>,
-    pub(super) joined: bool,
-    pub(in crate::names::types) alloc_runtime: bool,
+    pub(in crate::names::types) linkage: Linkage,
     pub(super) omitted_declarations: Vec<DefId>,
     pub(super) library_declarations: Vec<(DefId, usize)>,
     pub(super) source_ordinals: Option<(usize, usize)>,
@@ -140,7 +147,6 @@ pub(crate) struct Program {
     pub(super) intrinsics: Vec<super::Intrinsic>,
     pub(super) intrinsic_ordinals: HashMap<DefId, usize>,
     pub(super) slice_read_ordinal: Option<usize>,
-    pub(in crate::names::types) has_dependency_metadata: bool,
     pub(super) instance_names: HashMap<DefId, (DefId, usize)>,
     pub(super) imported_closures: Box<[DefId]>,
     pub(super) virtual_names: HashMap<DefId, (u32, u32)>,
@@ -325,12 +331,25 @@ impl Program {
         params: impl IntoIterator<Item = Ty>,
         result: Ty,
         never: bool,
-    ) -> SignatureId {
-        let start = self.parameters.len().try_into().unwrap();
-        self.parameters.extend(params);
-        let end = self.parameters.len().try_into().unwrap();
-        let id =
-            SignatureId(NonZeroU32::new((self.signatures.len() + 1).try_into().unwrap()).unwrap());
+    ) -> Result<SignatureId, Missing> {
+        self.try_signature(params.into_iter().map(Ok), result, never)
+    }
+
+    pub(super) fn try_signature(
+        &mut self,
+        params: impl IntoIterator<Item = Result<Ty, Missing>>,
+        result: Ty,
+        never: bool,
+    ) -> Result<SignatureId, Missing> {
+        let start = output_index(self.parameters.len())?;
+        for param in params {
+            self.parameters.push(param?);
+        }
+        let end = output_index(self.parameters.len())?;
+        let id = SignatureId(
+            NonZeroU32::new(output_index(self.signatures.len() + 1)?)
+                .ok_or(Missing("signature ID"))?,
+        );
         self.signatures.push(Signature {
             params: start..end,
             result,
@@ -338,7 +357,7 @@ impl Program {
             variadic: false,
             foreign_wide_float: false,
         });
-        id
+        Ok(id)
     }
 
     pub(super) fn params(&self, signature: &Signature) -> &[Ty] {
@@ -782,15 +801,6 @@ impl Builder {
         }
     }
 
-    pub(super) fn float(&mut self, ty: Ty, number: f64) -> Operand {
-        let bits = if ty == Ty::F32 {
-            u128::from((number as f32).to_bits())
-        } else {
-            u128::from(number.to_bits())
-        };
-        self.literal(ty, bits)
-    }
-
     pub(super) fn literal(&mut self, ty: Ty, bits: u128) -> Operand {
         let operand = Operand::tagged(self.body.literals.len().try_into().unwrap(), 3);
         self.body.literals.push(Literal {
@@ -895,11 +905,11 @@ impl Builder {
     pub(super) fn assembly_arguments(
         &mut self,
         arguments: impl IntoIterator<Item = Operand>,
-    ) -> u32 {
+    ) -> Result<u32, Missing> {
         let target = self.body.target.get_or_insert_with(Box::default);
-        let first = u32::try_from(target.arguments.len()).unwrap();
+        let first = output_index(target.arguments.len())?;
         target.arguments.extend(arguments);
-        first
+        Ok(first)
     }
 
     pub(super) fn call(
@@ -939,10 +949,15 @@ impl Builder {
         }
     }
 
-    pub(super) fn classify_variadic_operand(&mut self, position: usize, classes: ObjectClasses) {
-        let index = (self.body.args.len() + position) as u32;
+    pub(super) fn classify_variadic_operand(
+        &mut self,
+        position: usize,
+        classes: ObjectClasses,
+    ) -> Result<(), Missing> {
+        let index = output_index(self.body.args.len() + position)?;
         let rows = self.body.variadic_classes.ensure();
         debug_assert!(rows.last().is_none_or(|&(last, _)| last < index));
         rows.push((index, classes));
+        Ok(())
     }
 }

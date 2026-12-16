@@ -94,7 +94,7 @@ impl Lower<'_> {
         build.end(End::Return(Some(result)));
         Ok(super::Procedure {
             symbol,
-            signature: self.signature(signature),
+            signature: self.signature(signature)?,
             body: Some(build.body),
         })
     }
@@ -165,8 +165,8 @@ impl Lower<'_> {
             let slot = build.object(16, 8);
             super::references::store_wide(slot, address, length, build);
             let argument = build.memory_address(Memory::Slot(slot));
-            let signature = self.signature(signature);
-            let panic = self.demand_rust(panic);
+            let signature = self.signature(signature)?;
+            let panic = self.demand_rust(panic)?;
             build.call(
                 Callee::Direct(Symbol::Rust(panic)),
                 signature,
@@ -174,7 +174,7 @@ impl Lower<'_> {
                 [argument],
             );
         } else {
-            let signature = self.demand_abort();
+            let signature = self.demand_abort()?;
             build.call(Callee::Direct(Symbol::Abort), signature, Ty::Void, []);
         }
         Ok(())
@@ -213,7 +213,7 @@ impl Lower<'_> {
                         ty.float_kind()
                             .ok_or(Missing("floating-point intrinsic type"))?,
                         &[value],
-                    ),
+                    )?,
                 )
             }
             operation if let Some((math, kind)) = operation.float_math() => {
@@ -221,12 +221,12 @@ impl Lower<'_> {
                 for (target, input) in args.iter_mut().zip(inputs) {
                     *target = self.operand(*input)?;
                 }
-                Some(self.float_math(math, kind, &args[..inputs.len()], build))
+                Some(self.float_math(math, kind, &args[..inputs.len()], build)?)
             }
             operation if let Some(operator) = operation.float_binary() => {
                 let a = self.operand(inputs[0])?;
                 let b = self.operand(inputs[1])?;
-                Some(self.float_binary(operator, self.ty(result).0, a, b, build))
+                Some(self.float_binary(operator, self.ty(result).0, a, b, build)?)
             }
             FloatToIntUnchecked => {
                 let value = self.operand(inputs[0])?;
@@ -236,19 +236,19 @@ impl Lower<'_> {
                     value,
                     true,
                     build,
-                ))
+                )?)
             }
             Abort => {
-                let signature = self.demand_abort();
+                let signature = self.demand_abort()?;
                 build.call(Callee::Direct(Symbol::Abort), signature, Ty::Void, []);
                 None
             }
             CatchUnwind => {
-                let signature = self.signature(parameters[0]);
+                let signature = self.signature(parameters[0])?;
                 let callback = Callee::Indirect(self.operand(inputs[0])?);
                 let data = self.operand(inputs[1])?;
                 if self.unwind {
-                    let catch_signature = self.signature(parameters[2]);
+                    let catch_signature = self.signature(parameters[2])?;
                     let catch = Callee::Indirect(self.operand(inputs[2])?);
                     return Ok(Some(Self::catch_unwind(
                         (callback, signature),

@@ -120,25 +120,33 @@ impl Lower<'_> {
         build.body.insts.push(Inst::AssemblyPause);
     }
 
-    pub(super) fn pause_procedure(&mut self, symbol: Symbol, signature: TypeId) -> Procedure {
-        let signature = self.signature(signature);
+    pub(super) fn pause_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+    ) -> LowerResult<Procedure> {
+        let signature = self.signature(signature)?;
         let mut build = Builder::new(1);
         self.pause(&mut build);
         build.end(End::Return(None));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
-    pub(super) fn xgetbv_procedure(&mut self, symbol: Symbol, signature: TypeId) -> Procedure {
-        let signature = self.signature(signature);
+    pub(super) fn xgetbv_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+    ) -> LowerResult<Procedure> {
+        let signature = self.signature(signature)?;
         let mut build = Builder::new(1);
         let register = build.copy(Ty::I32, Operand::parameter(0));
         let slots = [build.slot(Ty::I32), build.slot(Ty::I32)];
         let outputs = slots.map(|slot| build.memory_address(Memory::Slot(slot)));
-        let first = build.assembly_arguments(std::iter::once(register).chain(outputs));
+        let first = build.assembly_arguments(std::iter::once(register).chain(outputs))?;
         build.body.insts.push(Inst::AssemblyXgetbv(first));
         self.program.scalar_assembly |= XGETBV;
         let [low, high] = slots.map(|slot| {
@@ -149,11 +157,11 @@ impl Lower<'_> {
         let high = build.binary(Binary::Shl, Ty::I64, high, shift);
         let result = build.binary(Binary::Or, Ty::I64, high, low);
         build.end(End::Return(Some(result)));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn breakpoint(&mut self, build: &mut Builder) {
@@ -175,7 +183,7 @@ impl Lower<'_> {
             }
         });
         let outputs = self.assembly_packet::<4>((id, ty), build)?;
-        let first = build.assembly_arguments(inputs.into_iter().chain(outputs));
+        let first = build.assembly_arguments(inputs.into_iter().chain(outputs))?;
         build.body.insts.push(Inst::AssemblyCpuId(first));
         self.program.scalar_assembly |= CPUID;
         Ok(())
@@ -195,7 +203,7 @@ impl Lower<'_> {
             }
         });
         let outputs = self.assembly_packet::<2>(result, build)?;
-        let first = build.assembly_arguments(inputs.into_iter().chain(outputs));
+        let first = build.assembly_arguments(inputs.into_iter().chain(outputs))?;
         build.body.insts.push(Inst::AssemblyDivideWide(first));
         self.program.scalar_assembly |= DIVIDE_WIDE;
         Ok(())

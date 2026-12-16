@@ -27,7 +27,10 @@ impl Model {
         }
         let mut files = HashMap::default();
         let mut site = |source| -> WireResult<PortableSite> {
-            let (file, position) = wire.graph.caller_position(source);
+            let (file, position) = wire
+                .graph
+                .caller_position(source)
+                .map_err(|missing| missing.0)?;
             let index = wire_index(calls.files.len())?;
             let file = *files.entry(file).or_insert_with(|| {
                 calls.files.push(file);
@@ -70,8 +73,12 @@ impl CallSites {
         }
         wire.row.compact_count(self.files.len())?;
         for file in self.files {
-            wire.row
-                .bytes(wire.graph.caller_filename(file).as_bytes())?;
+            wire.row.bytes(
+                wire.graph
+                    .caller_filename(file)
+                    .map_err(|missing| missing.0)?
+                    .as_bytes(),
+            )?;
         }
         wire.row.byte(self.definition.is_some().into());
         if let Some(site) = self.definition {

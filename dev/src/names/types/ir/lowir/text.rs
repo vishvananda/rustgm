@@ -74,7 +74,7 @@ impl Lower<'_> {
         build: &mut Builder,
     ) -> LowerResult<Operand> {
         let source = self
-            .address(body, place, build)
+            .address(body, place, build)?
             .ok_or(Missing("addressable place"))?;
         let (data, length) = self.text_object(text)?;
         let size = build.int(length as u128);

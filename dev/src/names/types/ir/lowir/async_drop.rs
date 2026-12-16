@@ -12,7 +12,7 @@ use crate::source::Missing;
 mod components;
 
 impl BodyCrate {
-    pub(super) fn async_drop_receiver(&self, signature: TypeId) -> TypeId {
+    pub(super) fn async_drop_receiver(&self, signature: TypeId) -> LowerResult<TypeId> {
         let types = &self.types;
         let Shape::Function { parameters, .. } = types.get(signature) else {
             unreachable!()
@@ -23,18 +23,14 @@ impl BodyCrate {
         let [Argument::Type(reference)] = types.arguments.get(arguments) else {
             unreachable!()
         };
-        let Shape::Reference(true, _, frame) = types.get(reference.concrete().unwrap()) else {
+        let Shape::Reference(true, _, frame) = types.get(reference.resolved_type()?) else {
             unreachable!()
         };
-        types.revealed(frame).unwrap_or(frame)
+        Ok(types.revealed(frame).unwrap_or(frame))
     }
 
-    pub(super) fn async_drop_body(&self, signature: TypeId) -> Option<AsyncDropBody> {
-        self.types
-            .async_drop_bodies
-            .as_ref()?
-            .get(&self.async_drop_receiver(signature))
-            .copied()
+    pub(super) fn async_drop_body(&self, frame: TypeId) -> Option<AsyncDropBody> {
+        self.types.async_drop_bodies.as_ref()?.get(&frame).copied()
     }
 }
 
@@ -49,7 +45,7 @@ impl Lower<'_> {
             unreachable!()
         };
         let reference = self.source.types.lists.get(parameters)[0];
-        let signature = self.call_signature(signature, false);
+        let signature = self.call_signature(signature, false)?;
         let storage = self
             .source
             .types
@@ -105,15 +101,15 @@ impl Lower<'_> {
         let Shape::Function { result, .. } = self.source.types.get(signature) else {
             unreachable!()
         };
-        let frame = self.source.async_drop_receiver(signature);
-        let body = self.source.async_drop_body(signature);
+        let frame = self.source.async_drop_receiver(signature)?;
+        let body = self.source.async_drop_body(frame);
         let components = self
             .source
             .types
             .async_drop_components
             .as_ref()
             .and_then(|plans| plans.get(&frame));
-        let signature = self.call_signature(signature, false);
+        let signature = self.call_signature(signature, false)?;
         let storage = self
             .source
             .types
@@ -184,7 +180,7 @@ impl Lower<'_> {
                     align: plan.layout.align(),
                     metadata,
                 },
-            );
+            )?;
             build.end(End::Jump(finish));
             build.current = finish;
         }
@@ -271,7 +267,7 @@ impl Lower<'_> {
             child,
             &[target],
             landing,
-        );
+        )?;
         build.end(End::Jump(resume));
         build.current = resume;
         let context = Operand::parameter(receiver + 1);
@@ -289,7 +285,7 @@ impl Lower<'_> {
             output_address,
             &[child_pointer, context],
             landing,
-        );
+        )?;
         let done = self.initialized_variant(build, output_address, poll, ready);
         build.end(End::Branch(done, clean, returned));
         if let Some(landing) = landing {
@@ -314,11 +310,11 @@ impl Lower<'_> {
             };
             self.drop_contents(build, &plan.kind, address)?;
         }
-        if let Some((exception, pending)) = build.end_drop_sequence() {
+        if let Some((exception, pending)) = build.end_drop_sequence()? {
             let propagate = build.allocate_block();
             build.end(End::Branch(pending, propagate, finish));
             build.current = propagate;
-            self.resume_unwind(build, exception);
+            self.resume_unwind(build, exception)?;
             build.end(End::Unreachable);
             self.finish_drop_handlers(build, true)?;
         } else {
@@ -336,9 +332,9 @@ impl Lower<'_> {
         output: Address,
         operands: &[Operand],
         landing: Option<BlockId>,
-    ) {
-        let signature = self.call_signature(signature, false);
-        let target = self.addressable_callable(target);
+    ) -> LowerResult<()> {
+        let signature = self.call_signature(signature, false)?;
+        let target = self.addressable_callable(target)?;
         let symbol = Symbol::Rust(target);
         if let Some(landing) = landing {
             build.body.insts.push(Inst::EhCleanup(landing));
@@ -366,5 +362,6 @@ impl Lower<'_> {
         if landing.is_some() {
             build.end_unwind_region();
         }
+        Ok(())
     }
 }

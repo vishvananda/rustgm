@@ -70,10 +70,12 @@ impl Lower<'_> {
             self.source
                 .tracks_caller(self.exact_aliases.get(&def).copied().unwrap_or(def))
         });
-        let signature = self.call_signature(signature, tracked);
+        let signature = self.call_signature(signature, tracked)?;
         let abi = self.program.signatures[signature.index()].result;
         let foreign_wide = self.program.signatures[signature.index()].foreign_wide_float;
-        let caller = tracked.then(|| self.caller_operand(body, source, id, build));
+        let caller = tracked
+            .then(|| self.caller_operand(body, source, id, build))
+            .transpose()?;
         let call_target = match (target, intrinsic) {
             (
                 Some(_),
@@ -91,7 +93,7 @@ impl Lower<'_> {
                 };
                 Callee::Direct(self.demand_x86_immediate(operation, signature, immediates)?)
             }
-            (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def))),
+            (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def)?)),
             (None, _) => {
                 let mut pointer = self.operand(call_target)?;
                 let mut ty = callee_type;
@@ -156,7 +158,7 @@ impl Lower<'_> {
                             model::ObjectClasses::Integer | model::ObjectClasses::IntegerInteger
                         )
                     {
-                        build.classify_variadic_operand(self.call_args.len(), classes);
+                        build.classify_variadic_operand(self.call_args.len(), classes)?;
                     }
                     Operand::slot(slot)
                 } else if let Some(tag) = argument_abi
@@ -356,7 +358,7 @@ impl Lower<'_> {
         {
             if operation == SourceIntrinsic::CallerLocation {
                 return Ok(IntrinsicCall::Lowered(Some(
-                    self.caller_operand(body, source, id, build),
+                    self.caller_operand(body, source, id, build)?,
                 )));
             }
             let inputs = model.call_operands(args);
@@ -574,10 +576,12 @@ impl Lower<'_> {
             .source
             .callable_in(body.def, runtime)
             .ok_or(Missing("runtime selection target"))?;
-        let target = self.demand_rust(target);
+        let target = self.demand_rust(target)?;
         let tracked = self.source.tracks_caller(target);
-        let caller = tracked.then(|| self.caller_operand(body, site, output, build));
-        let signature = self.call_signature(callback, tracked);
+        let caller = tracked
+            .then(|| self.caller_operand(body, site, output, build))
+            .transpose()?;
+        let signature = self.call_signature(callback, tracked)?;
         let abi = self.program.signatures[signature.index()].result;
         self.call_args.clear();
         let slot = self.object_layout(result).map(|layout| {

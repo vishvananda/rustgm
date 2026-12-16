@@ -173,7 +173,7 @@ impl GeneratorDispatch {
         {
             // Both invalid states report the generated body's origin. Reuse
             // that location and materialize the address on the failing edge.
-            self.caller = Some(lower.locate_frame_caller(body));
+            self.caller = Some(lower.locate_frame_caller(body)?);
         }
         let first = self.dispatch.index();
         build.current = self.dispatch;
@@ -390,7 +390,7 @@ impl GeneratorDispatch {
         if build.panic != Some(self.invalid) && frame.kind.poisoned_panic(lower.unwind).is_some() {
             self.panic_on_resume(lower, build, self.panics[1])?;
         }
-        lower.finish_panic_block(build);
+        lower.finish_panic_block(build)?;
         build.number_source_blocks(&self.numbers);
         Ok(())
     }
@@ -411,7 +411,7 @@ impl GeneratorDispatch {
             } else {
                 None
             };
-            lower.panic_call(target, caller).emit(build, []);
+            lower.panic_call(target, caller)?.emit(build, []);
             End::Unreachable
         } else {
             End::Jump(build.panic_block())
@@ -518,7 +518,7 @@ impl Lower<'_> {
                     self.drop_parts(build, owner, &parts.steps, range.start, range.end, false)?;
                 }
             } else {
-                self.drop_fields(build, address, steps.clone());
+                self.drop_fields(build, address, steps.clone())?;
             }
             build.end(End::Jump(finish));
             build.current = next;

@@ -5,7 +5,10 @@ use crate::names::load::File;
 use crate::syntax::configuration::BodyAttribute;
 use crate::token_tree::{Delimiter, TreeKind};
 
-use super::*;
+use super::{
+    BodyAttributeKind, FileId, Graph, HashSet, ItemKind, LinkageAttribute, Literal, Result, Site,
+    StringKind,
+};
 
 #[derive(Default)]
 pub(crate) struct NativeLinks {

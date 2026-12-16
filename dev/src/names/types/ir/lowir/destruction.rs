@@ -73,19 +73,19 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn destroy(&mut self, body: &Body, index: u32, build: &mut Builder) {
+    pub(super) fn destroy(
+        &mut self,
+        body: &Body,
+        index: u32,
+        build: &mut Builder,
+    ) -> LowerResult<()> {
         let Model { destruction, .. } = &self.source.model;
         let operation = destruction.operations[index as usize];
         let next = self.begin_drop_if(build, operation.flag);
-        let address = self
-            .address(body, operation.place, build)
-            .unwrap_or_else(|| {
-                // An otherwise unobserved zero-sized temporary needs backing only
-                // when the cleanup call takes its address.
-                self.require_address(body, operation.place, build)
-            });
-        self.call_drop(build, operation.recipe, address);
+        let address = self.require_address(body, operation.place, build)?;
+        self.call_drop(build, operation.recipe, address)?;
         Self::end_drop_if(build, next);
+        Ok(())
     }
 
     fn begin_drop_if(
@@ -118,9 +118,7 @@ impl Lower<'_> {
         build: &mut Builder,
     ) -> LowerResult<()> {
         let plan = self.source.model.destruction.partials[index as usize];
-        let address = self
-            .address(body, plan.place, build)
-            .unwrap_or_else(|| self.require_address(body, plan.place, build));
+        let address = self.require_address(body, plan.place, build)?;
         self.drop_parts(
             build,
             address,
@@ -150,7 +148,7 @@ impl Lower<'_> {
                     let next = self.begin_drop_if(build, flag);
                     let address = address.unwrap_or_else(|| root.offset(build, offset));
                     if let Some(recipe) = recipe {
-                        self.call_drop(build, recipe, address);
+                        self.call_drop(build, recipe, address)?;
                     }
                     Self::end_drop_if(build, next);
                 }
@@ -158,7 +156,7 @@ impl Lower<'_> {
                     let next = self.begin_drop_if(build, flag);
                     let address = root.offset(build, offset);
                     let end = build.int(last.into());
-                    self.drop_interval(build, address, recipe, first, end);
+                    self.drop_interval(build, address, recipe, first, end)?;
                     Self::end_drop_if(build, next);
                 }
                 PartialStep::Switch(offset, ty, flag, limit) => {
@@ -188,7 +186,7 @@ impl Lower<'_> {
                         self.drop_parts(build, address, steps, start, limit, false)?;
                     }
                     if let Some(shell) = shell {
-                        self.call_drop(build, shell, boxed);
+                        self.call_drop(build, shell, boxed)?;
                     }
                     Self::end_drop_if(build, next);
                     start = limit;
@@ -237,19 +235,25 @@ impl Lower<'_> {
         Ok(())
     }
 
-    pub(super) fn drop_signature(&mut self) -> SignatureId {
+    pub(super) fn drop_signature(&mut self) -> LowerResult<SignatureId> {
         if let Some(id) = self.drop_signature {
-            return id;
+            return Ok(id);
         }
-        let id = self.program.signature([Ty::Ptr], Ty::Void, false);
+        let id = self.program.signature([Ty::Ptr], Ty::Void, false)?;
         self.drop_signature = Some(id);
-        id
+        Ok(id)
     }
 
-    fn dynamic_drop_signature(&mut self, metadata: Ty) -> SignatureId {
+    fn dynamic_drop_signature(&mut self, metadata: Ty) -> LowerResult<SignatureId> {
         let signature = &mut self.dynamic_drop_signatures[usize::from(metadata == Ty::Ptr)];
-        *signature
-            .get_or_insert_with(|| self.program.signature([Ty::Ptr, metadata], Ty::Void, false))
+        if let Some(id) = *signature {
+            return Ok(id);
+        }
+        let id = self
+            .program
+            .signature([Ty::Ptr, metadata], Ty::Void, false)?;
+        *signature = Some(id);
+        Ok(id)
     }
 
     pub(super) fn call_drop(
@@ -257,22 +261,22 @@ impl Lower<'_> {
         build: &mut Builder,
         recipe: RecipeId,
         mut address: Address,
-    ) {
+    ) -> LowerResult<()> {
         let plan = self.source.recipes.get(recipe);
         if let Some(ty) = drop_metadata(&plan.kind) {
             self.demand_drop(recipe);
             let pointer = build.memory_address(address.memory);
             let metadata = address
                 .metadata
-                .expect("unsized destruction requires metadata");
-            let signature = self.dynamic_drop_signature(ty);
+                .ok_or(Missing("unsized destruction metadata"))?;
+            let signature = self.dynamic_drop_signature(ty)?;
             Self::drop_call(
                 build,
                 Callee::Direct(Symbol::Drop(recipe)),
                 signature,
                 [pointer, metadata],
-            );
-            return;
+            )?;
+            return Ok(());
         }
         let layout = plan.layout;
         if address.align < layout.align() {
@@ -289,13 +293,14 @@ impl Lower<'_> {
         }
         self.demand_drop(recipe);
         let pointer = build.memory_address(address.memory);
-        let signature = self.drop_signature();
+        let signature = self.drop_signature()?;
         Self::drop_call(
             build,
             Callee::Direct(Symbol::Drop(recipe)),
             signature,
             [pointer],
-        );
+        )?;
+        Ok(())
     }
 
     pub(super) fn demand_drop(&mut self, recipe: RecipeId) {
@@ -309,8 +314,8 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         recipe: Option<RecipeId>,
-    ) -> Procedure {
-        let signature = self.call_signature(signature, false);
+    ) -> LowerResult<Procedure> {
+        let signature = self.call_signature(signature, false)?;
         let mut build = Builder::new(1);
         if let Some(recipe) = recipe {
             let plan = self.source.recipes.get(recipe);
@@ -332,22 +337,22 @@ impl Lower<'_> {
                 align: plan.layout.align(),
                 metadata,
             };
-            self.call_drop(&mut build, recipe, address);
+            self.call_drop(&mut build, recipe, address)?;
         }
         build.end(End::Return(None));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn drop_procedure(&mut self, id: RecipeId) -> LowerResult<Procedure> {
         let recipe = self.source.recipes.get(id);
         let metadata = drop_metadata(&recipe.kind);
         let signature = match metadata {
-            Some(metadata) => self.dynamic_drop_signature(metadata),
-            None => self.drop_signature(),
+            Some(metadata) => self.dynamic_drop_signature(metadata)?,
+            None => self.drop_signature()?,
         };
         let mut build = Builder::new(1);
         let pointer = Operand::parameter(0);
@@ -370,14 +375,14 @@ impl Lower<'_> {
         {
             build.begin_drop_sequence(true);
         }
-        self.drop_method(&mut build, id, pointer, signature);
+        self.drop_method(&mut build, id, pointer, signature)?;
         self.drop_contents(&mut build, &recipe.kind, address)?;
-        if let Some((exception, pending)) = build.end_drop_sequence() {
+        if let Some((exception, pending)) = build.end_drop_sequence()? {
             let resume = build.allocate_block();
             let done = build.allocate_block();
             build.end(End::Branch(pending, resume, done));
             build.current = resume;
-            self.resume_unwind(&mut build, exception);
+            self.resume_unwind(&mut build, exception)?;
             build.end(End::Unreachable);
             self.finish_drop_handlers(&mut build, true)?;
             build.current = done;
@@ -396,20 +401,21 @@ impl Lower<'_> {
         recipe: RecipeId,
         pointer: Operand,
         signature: SignatureId,
-    ) {
+    ) -> LowerResult<()> {
         let recipe = self.source.recipes.get(recipe);
         if let Some(mut method) = recipe.method {
             if let Some(owner) = recipe.method_type {
                 method = self.source.drop_methods[&(method, owner)];
             }
-            let method = self.addressable_callable(method);
+            let method = self.addressable_callable(method)?;
             Self::drop_call(
                 build,
                 Callee::Direct(Symbol::Rust(method)),
                 signature,
                 [pointer],
-            );
+            )?;
         }
+        Ok(())
     }
 
     pub(super) fn drop_contents(
@@ -421,12 +427,12 @@ impl Lower<'_> {
         match kind {
             Kind::Deferred(_) | Kind::Slice(None) => {}
             Kind::Future(ty, states) => self.drop_future(build, address, *ty, states.clone())?,
-            Kind::Product(fields) => self.drop_fields(build, address, fields.clone()),
-            Kind::Sum(ty, variants) => self.drop_variants(build, address, *ty, variants.clone()),
-            &Kind::Array(element, 1) => self.call_drop(build, element, address),
+            Kind::Product(fields) => self.drop_fields(build, address, fields.clone())?,
+            Kind::Sum(ty, variants) => self.drop_variants(build, address, *ty, variants.clone())?,
+            &Kind::Array(element, 1) => self.call_drop(build, element, address)?,
             &Kind::Array(element, length) => {
                 let end = build.int(length.into());
-                self.drop_interval(build, address, element, 0, end);
+                self.drop_interval(build, address, element, 0, end)?;
             }
             &Kind::Slice(Some(element)) => {
                 self.drop_interval(
@@ -435,7 +441,7 @@ impl Lower<'_> {
                     element,
                     0,
                     address.metadata.ok_or(Missing("wide pointer metadata"))?,
-                );
+                )?;
             }
             Kind::Object => self.drop_object(build, address)?,
             &Kind::OwnedBox(owner, shell, payload) => {
@@ -445,8 +451,8 @@ impl Lower<'_> {
                     .box_storage(&self.source.types, owner)
                     .ok_or(Missing("box storage field"))?;
                 let pointee = self.box_payload(address, owner, field, target, build);
-                self.call_drop(build, payload.ok_or(Missing("boxed payload"))?, pointee);
-                self.call_drop(build, shell, address);
+                self.call_drop(build, payload.ok_or(Missing("boxed payload"))?, pointee)?;
+                self.call_drop(build, shell, address)?;
             }
         }
         Ok(())
@@ -477,7 +483,7 @@ impl Lower<'_> {
         let operand = build.memory_address(address.memory);
         build.call(
             Callee::Indirect(method),
-            self.drop_signature(),
+            self.drop_signature()?,
             Ty::Void,
             [operand],
         );
@@ -491,11 +497,12 @@ impl Lower<'_> {
         build: &mut Builder,
         address: Address,
         fields: std::ops::Range<u32>,
-    ) {
+    ) -> LowerResult<()> {
         for step in self.source.recipes.steps(fields) {
             let field = address.offset(build, step.offset);
-            self.call_drop(build, step.recipe, field);
+            self.call_drop(build, step.recipe, field)?;
         }
+        Ok(())
     }
 
     fn drop_variants(
@@ -504,13 +511,13 @@ impl Lower<'_> {
         address: Address,
         ty: TypeId,
         range: std::ops::Range<u32>,
-    ) {
+    ) -> LowerResult<()> {
         let variants = self.source.recipes.variants(range);
         let Some(tag) = self.load_drop_tag(build, address, ty) else {
             for (_, fields) in variants {
-                self.drop_fields(build, address, fields.clone());
+                self.drop_fields(build, address, fields.clone())?;
             }
-            return;
+            return Ok(());
         };
         let end = build.allocate_block();
         for (variant, fields) in variants {
@@ -519,12 +526,13 @@ impl Lower<'_> {
             let no = build.allocate_block();
             build.end(End::Branch(test, yes, no));
             build.current = yes;
-            self.drop_fields(build, address, fields.clone());
+            self.drop_fields(build, address, fields.clone())?;
             build.end(End::Jump(end));
             build.current = no;
         }
         build.end(End::Jump(end));
         build.current = end;
+        Ok(())
     }
 
     fn load_drop_tag(&self, build: &mut Builder, address: Address, ty: TypeId) -> Option<Tag> {
@@ -564,9 +572,10 @@ impl Lower<'_> {
         element: RecipeId,
         first: u64,
         end: Operand,
-    ) {
+    ) -> LowerResult<()> {
         let first = build.int(first.into());
-        self.drop_interval_from(build, address, element, first, end);
+        self.drop_interval_from(build, address, element, first, end)?;
+        Ok(())
     }
 
     pub(super) fn drop_interval_from(
@@ -576,7 +585,7 @@ impl Lower<'_> {
         element: RecipeId,
         first: Operand,
         end: Operand,
-    ) {
+    ) -> LowerResult<()> {
         let stride = self.source.recipes.get(element).layout.size;
         let stride_value = build.int(stride.into());
         let counter = build.slot(Ty::I64);
@@ -593,11 +602,12 @@ impl Lower<'_> {
         build.current = each;
         let offset = build.binary(Binary::Mul, Ty::I64, index, stride_value);
         let element_address = address.indexed(build, offset, stride);
-        self.call_drop(build, element, element_address);
+        self.call_drop(build, element, element_address)?;
         let next = build.binary(Binary::Add, Ty::I64, index, one);
         build.store(Ty::I64, next, counter);
         build.end(End::Jump(header));
         build.current = exit;
+        Ok(())
     }
 }
 

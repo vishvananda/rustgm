@@ -1,11 +1,12 @@
 use std::borrow::Cow;
 
 use super::{
-    Checker, DefId, FileId, Graph, Missing, Offset, Region, Result, Site, Syntax, TypeId,
-    declarations, patterns, store,
+    Checker, DefId, FactResult, FileId, Graph, Missing, Offset, Region, Result, Site, Syntax,
+    TypeId, declarations, patterns, store,
 };
 use crate::literal::number::IntType;
 use crate::names::source_bindings::{Role, SourceIntrinsic};
+use crate::source::output_index;
 use declarations::generics::Argument;
 use store::{List, Primitive, Shape};
 
@@ -32,17 +33,20 @@ impl CallSite {
         self,
         graph: &'a Graph,
         text: &'a patterns::Text,
-    ) -> (Cow<'a, str>, Position) {
-        match self {
+    ) -> FactResult<(Cow<'a, str>, Position)> {
+        Ok(match self {
             Self::Local(site) => {
-                let (file, position) = graph.caller_position(site);
-                (graph.caller_filename(file), position)
+                let (file, position) = graph.caller_position(site)?;
+                (graph.caller_filename(file)?, position)
             }
             Self::Imported(site) => (
-                Cow::Borrowed(std::str::from_utf8(text.get(site.file)).unwrap()),
+                Cow::Borrowed(
+                    std::str::from_utf8(text.get(site.file))
+                        .map_err(|_| Missing("UTF-8 caller filename"))?,
+                ),
                 site.position,
             ),
-        }
+        })
     }
 }
 
@@ -67,15 +71,17 @@ impl Lines {
         index
     }
 
-    fn position(&self, offset: u32) -> Position {
+    fn position(&self, offset: u32) -> FactResult<Position> {
         let line = self.starts.partition_point(|&start| start <= offset);
         let start = self.starts[line - 1];
         let continuation = |at| self.continuations.partition_point(|&byte| byte < at);
         let non_starts = continuation(offset) - continuation(start);
-        Position {
-            line: line as u32,
-            column: offset - start - non_starts as u32 + 1,
-        }
+        Ok(Position {
+            line: output_index(line)?,
+            column: (offset - start - output_index(non_starts)?)
+                .checked_add(1)
+                .ok_or(Missing("representable caller column"))?,
+        })
     }
 }
 
@@ -93,7 +99,7 @@ impl Graph {
         })
     }
 
-    pub(super) fn caller_position(&self, site: Site) -> (FileId, Position) {
+    pub(super) fn caller_position(&self, site: Site) -> FactResult<(FileId, Position)> {
         let arena = &self.modules.file(site.file).arena;
         let node = arena.node(site.node);
         let offset = match node.kind {
@@ -108,30 +114,31 @@ impl Graph {
         &self,
         file: FileId,
         offset: Offset,
-    ) -> (FileId, Position) {
+    ) -> FactResult<(FileId, Position)> {
         let (file, offset) = self
             .expansion
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("caller expansion"))?
             .outer_call_site(file, offset);
         let unit = self.modules.file(file);
-        let source = unit.expansion.as_ref().unwrap();
+        let source = unit.expansion.as_ref().ok_or(Missing("caller source"))?;
         let index = source.caller_lines.get_or_init(|| {
             Box::new(Lines::new(
                 &unit.source.text()[..source.physical_end as usize],
             ))
         });
-        (file, index.position(offset.min(source.physical_end)))
+        Ok((file, index.position(offset.min(source.physical_end))?))
     }
 
-    pub(super) fn caller_filename(&self, file: FileId) -> Cow<'_, str> {
-        self.modules
+    pub(super) fn caller_filename(&self, file: FileId) -> FactResult<Cow<'_, str>> {
+        Ok(self
+            .modules
             .file(file)
             .expansion
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("caller filename"))?
             .requested
-            .to_string_lossy()
+            .to_string_lossy())
     }
 }
 

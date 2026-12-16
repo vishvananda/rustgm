@@ -84,7 +84,7 @@ impl Lower<'_> {
             unreachable!();
         };
         let parameters = self.source.types.lists.get(parameters);
-        let signature = self.signature(signature);
+        let signature = self.signature(signature)?;
         let (template, clears_vectors) = match instruction.encoding {
             Encoding::Prefetch => {
                 let [write, locality, data, prfchw] = immediates;

@@ -1,4 +1,5 @@
-use super::*;
+use super::{ExternalKind, Symbols};
+use std::io::{self, Write};
 
 impl Symbols {
     pub(super) fn write_default_allocator(
@@ -55,8 +56,8 @@ impl Symbols {
             let signature = format!("({params}) -> {result}");
             let default_params =
                 params.replace(&format!("%p{align} : ptr"), &format!("%p{align} : i64"));
-            if symbol.kind != "function"
-                || default.kind != "function"
+            if symbol.kind != ExternalKind::Function
+                || default.kind != ExternalKind::Function
                 || symbol.signature != signature
                 || default.signature != format!("({default_params}) -> {result}")
             {
@@ -90,7 +91,7 @@ impl Symbols {
             .get_mut(MARKER)
             .filter(|symbol| !symbol.defined)
         {
-            if symbol.kind != "function" || symbol.signature != "() -> void" {
+            if symbol.kind != ExternalKind::Function || symbol.signature != "() -> void" {
                 return Err(io::Error::other(
                     "incompatible Rust allocator marker signature",
                 ));

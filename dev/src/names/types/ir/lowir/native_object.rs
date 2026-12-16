@@ -65,7 +65,7 @@ impl ObjectWriter {
         mut program: Program,
         identity: &LibraryIdentity,
     ) -> io::Result<()> {
-        program.joined = true;
+        program.linkage.joined = true;
         if program.library_prefix.is_none() {
             program.library_prefix = Some(identity.prefix().into());
         }

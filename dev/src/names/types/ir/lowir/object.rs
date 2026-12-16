@@ -225,7 +225,7 @@ impl Lower<'_> {
                 // metadata relocation is visited, before later data items.
                 for &method in table.methods.iter().flatten() {
                     if self.source.callable_target(method).is_some() {
-                        self.demand_rust(method);
+                        self.demand_rust(method)?;
                     }
                 }
             }
@@ -339,7 +339,7 @@ impl Lower<'_> {
                 }
                 let mut callable = false;
                 for &method in table.methods.iter().flatten() {
-                    self.addressable_callable(method);
+                    self.addressable_callable(method)?;
                     callable |= self.source.callable_target(method).is_some();
                 }
                 if callable && !self.demands.is_empty() {
@@ -436,7 +436,7 @@ impl Lower<'_> {
                 .virtual_names
                 .insert(symbol, (shape, method.slot));
         }
-        let signature = self.signature(method.signature);
+        let signature = self.signature(method.signature)?;
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(method.signature)
@@ -461,7 +461,9 @@ impl Lower<'_> {
                     .enumerate()
                     .filter_map(|(index, ty)| (index != receiver as usize + 1).then_some(ty)),
             );
-            let target = self.program.signature(parameters.drain(..), result, never);
+            let target = self
+                .program
+                .signature(parameters.drain(..), result, never)?;
             self.parameter_types = parameters;
             (
                 Operand::parameter(receiver),
@@ -509,7 +511,7 @@ impl Lower<'_> {
         symbol: DefId,
         target: &CallableTarget,
     ) -> LowerResult<Procedure> {
-        let inner = self.signature(target.signature);
+        let inner = self.signature(target.signature)?;
         let Shape::Function { result, .. } = self.source.types.get(target.signature) else {
             unreachable!()
         };
@@ -528,7 +530,7 @@ impl Lower<'_> {
         let mut params =
             self.program.parameters[abi.params.start as usize..abi.params.end as usize].to_vec();
         params.insert(receiver as usize, Ty::Ptr);
-        let body_signature = self.program.signature(params, result, never);
+        let body_signature = self.program.signature(params, result, never)?;
         let owned = match target.receiver {
             CallableReceiver::Owned { environment, .. } => Some(
                 self.layouts
@@ -570,7 +572,7 @@ impl Lower<'_> {
             let next = output_index(self.program.callable_target_names.len())?;
             self.program.callable_target_names.insert(symbol, next);
             let callee = if let Some(def) = target.callee {
-                Callee::Direct(Symbol::Rust(self.addressable_callable(def)))
+                Callee::Direct(Symbol::Rust(self.addressable_callable(def)?))
             } else {
                 let mut pointer = Operand::parameter(receiver);
                 let CallableReceiver::Borrowed(layers) = target.receiver else {
@@ -621,7 +623,9 @@ impl Lower<'_> {
             parameters[receiver as usize] = Ty::Ptr;
         }
         let arity = output_index(parameters.len())?;
-        let signature = self.program.signature(parameters.drain(..), result, never);
+        let signature = self
+            .program
+            .signature(parameters.drain(..), result, never)?;
         self.parameter_types = parameters;
         let mut build = Builder::new(1);
         let data = Operand::parameter(receiver);
@@ -639,7 +643,7 @@ impl Lower<'_> {
                 Some(Operand::parameter(index))
             }
         });
-        let target = Callee::Direct(Symbol::Rust(self.addressable_callable(target)));
+        let target = Callee::Direct(Symbol::Rust(self.addressable_callable(target)?));
         let value = build.call(target, inner, result, args);
         build.end(if never {
             End::Unreachable
@@ -665,7 +669,7 @@ impl Lower<'_> {
             Object(Slot),
             Scalar(Operand),
         }
-        let def = self.demand_rust(target.callee.ok_or(Missing("callable target"))?);
+        let def = self.demand_rust(target.callee.ok_or(Missing("callable target"))?)?;
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(target.signature)
@@ -783,7 +787,7 @@ impl Lower<'_> {
                 ..
             } = target.receiver
         {
-            self.call_drop(build, recipe, receiver_address);
+            self.call_drop(build, recipe, receiver_address)?;
         }
         if let Some((layout, slot, _)) = output {
             build.copy_object(
@@ -807,11 +811,15 @@ impl Lower<'_> {
         target: TypeId,
         prefix: u64,
         build: &mut Builder,
-    ) -> Address {
+    ) -> LowerResult<Address> {
         if prefix == 0 {
-            return address;
+            return Ok(address);
         }
-        let mut alignment = Self::vtable_layout_word(address.metadata.unwrap(), false, build);
+        let mut alignment = Self::vtable_layout_word(
+            address.metadata.ok_or(Missing("dynamic tail metadata"))?,
+            false,
+            build,
+        );
         if let Some(minimum) = self
             .layouts
             .unsized_alignment(target)
@@ -822,10 +830,10 @@ impl Lower<'_> {
         let prefix = build.int(prefix.into());
         let offset = super::value_layout::round_layout(prefix, alignment, build);
         let pointer = build.memory_address(address.memory);
-        Address {
+        Ok(Address {
             memory: Memory::Pointer(build.byte_index(pointer, offset)),
             ..address
-        }
+        })
     }
 
     pub(super) fn vtable_layout_word(table: Operand, size: bool, build: &mut Builder) -> Operand {

@@ -29,7 +29,7 @@ impl Lower<'_> {
     ) -> LowerResult<()> {
         let layout = self.object_layout(ty).ok_or(Missing("aggregate layout"))?;
         let source = self
-            .address(body, place, build)
+            .address(body, place, build)?
             .ok_or(Missing("addressable place"))?;
         debug_assert!(source.align >= layout.align());
         let target = build.object(layout.size, layout.align());
@@ -43,7 +43,9 @@ impl Lower<'_> {
             signature
         } else {
             // Every slice cursor stores a wide reference with the same ABI.
-            let signature = self.program.signature([Ty::Ptr, Ty::Ptr], Ty::Void, false);
+            let signature = self
+                .program
+                .signature([Ty::Ptr, Ty::Ptr], Ty::Void, false)?;
             self.slice_read = Some((signature, layout));
             self.program.slice_read_ordinal = Some(self.program.intrinsic_ordinals.len());
             self.demand(symbol);
@@ -94,17 +96,26 @@ impl Lower<'_> {
             if !self.source.types.thin_pointee(pointee))
     }
 
-    pub(super) fn place_type(&self, body: &Body, place: Place) -> TypeId {
+    pub(super) fn place_type(&self, body: &Body, place: Place) -> LowerResult<TypeId> {
         let model = &self.source.model;
-        match place {
+        Ok(match place {
             Place::Local(id) => model.locals(body)[id.index()].ty,
             Place::Temporary(id) => model.value(body, id).ty,
             Place::Projection(id) => model.projection(body, id).ty,
-            Place::Static(def) => self.statics.imports.get(&def).map_or_else(
-                || self.source.data.as_ref().unwrap().named(def).value.ty,
-                |info| info.ty,
-            ),
-        }
+            Place::Static(def) => {
+                if let Some(info) = self.statics.imports.get(&def) {
+                    info.ty
+                } else {
+                    self.source
+                        .data
+                        .as_ref()
+                        .ok_or(Missing("static data"))?
+                        .named(def)
+                        .value
+                        .ty
+                }
+            }
+        })
     }
 
     pub(super) fn demand_projections(&mut self, body: &Body, order: &[BlockId]) -> LowerResult<()> {
@@ -161,7 +172,7 @@ impl Lower<'_> {
                     Instruction::Probe(place) | Instruction::BindView(_, place) => place,
                     Instruction::Destroy(id) => model.destruction.operations[id as usize].place,
                     Instruction::ProbeValue(place)
-                        if self.native[self.place_type(body, place).index()]
+                        if self.native[self.place_type(body, place)?.index()]
                             .is_none_or(|(ty, _)| ty != Ty::Void) =>
                     {
                         place
@@ -657,13 +668,16 @@ impl Lower<'_> {
         body: &Body,
         place: Place,
         build: &mut Builder,
-    ) -> Address {
-        if let Some(address) = self.address(body, place, build) {
-            return address;
+    ) -> LowerResult<Address> {
+        if let Some(address) = self.address(body, place, build)? {
+            return Ok(address);
         }
         // A zero-sized value still needs a stable, aligned address.
         let model = &self.source.model;
-        match model.place_root(body, place).unwrap() {
+        match model
+            .place_root(body, place)
+            .ok_or(Missing("addressable place root"))?
+        {
             Place::Local(local) => {
                 let ty = model.locals(body)[local.index()].ty;
                 let align = self.slot_alignment(ty);
@@ -684,7 +698,8 @@ impl Lower<'_> {
             }
             _ => unreachable!(),
         }
-        self.address(body, place, build).unwrap()
+        self.address(body, place, build)?
+            .ok_or(Missing("addressable place"))
     }
 
     pub(super) fn dereference(
@@ -719,7 +734,7 @@ impl Lower<'_> {
             }
         } else {
             let address = self
-                .address(body, projection.base, build)
+                .address(body, projection.base, build)?
                 .ok_or(Missing("addressable place"))?;
             return Ok(self.load_pointee(address, projection.ty, build));
         };
@@ -781,7 +796,7 @@ impl Lower<'_> {
         id: ValueId,
         build: &mut Builder,
     ) -> LowerResult<Option<Operand>> {
-        let address = self.require_address(body, place, build);
+        let address = self.require_address(body, place, build)?;
         let pointer = build.memory_address(address.memory);
         Ok(if self.wide_pointer(ty) {
             let slot = self.wide_reference_slot(body, place, address, pointer, ty, build)?;
@@ -804,21 +819,21 @@ impl Lower<'_> {
         };
         let backing = self.guard_values.get(&local).copied();
         let address = if backing.is_some() {
-            self.require_address(body, place, build)
-        } else if let Some(address) = self.address(body, place, build) {
+            self.require_address(body, place, build)?
+        } else if let Some(address) = self.address(body, place, build)? {
             address
         } else {
             let Place::Temporary(id) = place else {
                 unreachable!()
             };
-            let ty = self.ty(self.place_type(body, place)).0;
+            let ty = self.ty(self.place_type(body, place)?).0;
             let backing = build.slot(ty);
             build.store(
                 ty,
                 self.values[id.index()].ok_or(Missing("scalar operand"))?,
                 backing,
             );
-            Address::slot(backing, self.slot_alignment(self.place_type(body, place)))
+            Address::slot(backing, self.slot_alignment(self.place_type(body, place)?))
         };
         let pointer = build.memory_address(address.memory);
         let pointer = if let Some(backing) = backing {
@@ -878,7 +893,7 @@ impl Lower<'_> {
             unreachable!()
         };
         if let Some((_, bounds)) = self.source.object_tail(target_type) {
-            let from = self.place_type(body, place);
+            let from = self.place_type(body, place)?;
             let mut metadata = address.metadata;
             if self
                 .source
@@ -906,7 +921,7 @@ impl Lower<'_> {
         let length = if let Some(metadata) = address.metadata {
             metadata
         } else {
-            let ty = self.place_type(body, place);
+            let ty = self.place_type(body, place)?;
             let length = self
                 .source
                 .aggregates
@@ -925,16 +940,20 @@ impl Lower<'_> {
         ty: TypeId,
         selection: SliceProjection,
         build: &mut Builder,
-    ) -> Address {
+    ) -> LowerResult<Address> {
         let (element, length) = match self.source.types.get(ty) {
             Shape::Array(element, length) => {
                 (element, build.int(super::array_length(length).into()))
             }
-            Shape::Slice(element) => (element, base.metadata.unwrap()),
+            Shape::Slice(element) => (element, base.metadata.ok_or(Missing("slice length"))?),
             _ => unreachable!(),
         };
-        let stride = self.layouts.get(element).unwrap().size;
-        match selection {
+        let stride = self
+            .layouts
+            .get(element)
+            .ok_or(Missing("slice element layout"))?
+            .size;
+        Ok(match selection {
             SliceProjection::Index(index) => {
                 let mut address = base.offset(build, stride * u64::from(index));
                 address.metadata = None;
@@ -955,8 +974,8 @@ impl Lower<'_> {
                 address
             }
             SliceProjection::Range(start, end) => {
-                let start = self.values[start.index()].unwrap();
-                let end = self.values[end.index()].unwrap();
+                let start = self.values[start.index()].ok_or(Missing("slice start"))?;
+                let end = self.values[end.index()].ok_or(Missing("slice end"))?;
                 let reversed = build.cmp(Cmp::UGt, Ty::I64, start, end);
                 let past_end = build.cmp(Cmp::UGt, Ty::I64, end, length);
                 let invalid = build.binary(Binary::Or, Ty::I1, reversed, past_end);
@@ -972,7 +991,7 @@ impl Lower<'_> {
                 address.metadata = Some(length);
                 address
             }
-        }
+        })
     }
 }
 

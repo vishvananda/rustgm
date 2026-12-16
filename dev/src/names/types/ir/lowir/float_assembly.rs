@@ -1,6 +1,7 @@
 use super::model::Inst;
 use super::{Builder, Lower, Memory, Operand, Ty};
 use crate::assembly::FloatAssembly;
+use crate::names::types::ir::lowir::LowerResult;
 use crate::numeric::FloatType;
 use std::{
     fmt,
@@ -70,13 +71,13 @@ impl Lower<'_> {
         op: FloatAssembly,
         inputs: [Option<Operand>; 3],
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let ty = scalar(op);
         let slot = build.slot(ty);
         let output = build.memory_address(Memory::Slot(slot));
-        let first = build.assembly_arguments(inputs.into_iter().flatten().chain([output]));
+        let first = build.assembly_arguments(inputs.into_iter().flatten().chain([output]))?;
         build.body.insts.push(Inst::AssemblyFloat(op, first));
         self.program.float_assembly |= 1 << op.tag();
-        build.load(ty, slot)
+        Ok(build.load(ty, slot))
     }
 }

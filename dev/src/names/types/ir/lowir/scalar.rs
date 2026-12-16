@@ -10,7 +10,7 @@ impl super::Lower<'_> {
         source: (&super::Body, super::super::NodeId, super::ValueId),
         operator: BinaryOp,
         build: &mut Builder,
-    ) -> [Option<super::unwind::RuntimeCall>; 2] {
+    ) -> super::LowerResult<[Option<super::unwind::RuntimeCall>; 2]> {
         let (primary, overflow) = match operator {
             BinaryOp::Add => (Role::PanicAddOverflow, None),
             BinaryOp::Sub => (Role::PanicSubOverflow, None),
@@ -19,13 +19,16 @@ impl super::Lower<'_> {
             BinaryOp::Rem => (Role::PanicRemZero, Some(Role::PanicRemOverflow)),
             BinaryOp::Shl => (Role::PanicShlOverflow, None),
             BinaryOp::Shr => (Role::PanicShrOverflow, None),
-            _ => return [None; 2],
+            _ => return Ok([None; 2]),
         };
         let source = Some((source.0, source.1, Some(source.2)));
-        [
-            self.runtime_panic(primary, source, build),
-            overflow.and_then(|role| self.runtime_panic(role, source, build)),
-        ]
+        Ok([
+            self.runtime_panic(primary, source, build)?,
+            overflow
+                .map(|role| self.runtime_panic(role, source, build))
+                .transpose()?
+                .flatten(),
+        ])
     }
 }
 
@@ -426,8 +429,19 @@ impl Builder {
         let done = self.allocate_block();
 
         let exponent = to.width() - u32::from(signed);
-        let ceiling = f64::from_bits((1023 + u64::from(exponent)) << 52);
-        let lower = if signed { -ceiling } else { 0.0 };
+        // Construct the exact power of two in the source format. For
+        // f32 to u128 the exclusive upper bound encodes positive infinity.
+        let (bias, fraction, sign) = match from {
+            Ty::F32 => (127, 23, 31),
+            Ty::F64 => (1023, 52, 63),
+            _ => unreachable!(),
+        };
+        let ceiling = u128::from(bias + exponent) << fraction;
+        let lower = if signed {
+            ceiling | (1_u128 << sign)
+        } else {
+            0
+        };
 
         let is_nan = self.cmp(Cmp::Ne, from, value, value);
         self.end(End::Branch(is_nan, nan, non_nan));
@@ -437,7 +451,7 @@ impl Builder {
         self.end(End::Jump(done));
 
         self.current = non_nan;
-        let ceiling = self.float(from, ceiling);
+        let ceiling = self.literal(from, ceiling);
         let overflow = self.cmp(Cmp::Ge, from, value, ceiling);
         self.end(End::Branch(overflow, high, below_high));
         self.current = high;
@@ -446,7 +460,7 @@ impl Builder {
         self.end(End::Jump(done));
 
         self.current = below_high;
-        let lower = self.float(from, lower);
+        let lower = self.literal(from, lower);
         let underflow = self.cmp(Cmp::Le, from, value, lower);
         self.end(End::Branch(underflow, low, in_range));
         self.current = low;

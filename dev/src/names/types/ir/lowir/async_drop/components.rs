@@ -30,8 +30,13 @@ struct Action {
 }
 
 impl Sequence {
-    fn action(&mut self, build: &mut Builder, resume: Option<BlockId>, unwind: BlockId) {
-        let state = self.actions.len() as u32 + 2;
+    fn action(
+        &mut self,
+        build: &mut Builder,
+        resume: Option<BlockId>,
+        unwind: BlockId,
+    ) -> LowerResult<()> {
+        let state = crate::source::output_index(self.actions.len() + 2)?;
         let code = build.int(state.into());
         build.store_memory(Ty::U32, code, self.state.memory);
         self.actions.push(Action {
@@ -39,6 +44,7 @@ impl Sequence {
             resume,
             unwind,
         });
+        Ok(())
     }
 
     fn slot(&self, lower: &Lower<'_>, build: &mut Builder, slot: u32) -> Address {
@@ -117,7 +123,7 @@ impl Lower<'_> {
         if let Some(body) = body {
             let child = sequence.slot(self, build, 2);
             let resume = build.allocate_block();
-            sequence.action(build, Some(resume), whole_suffix);
+            sequence.action(build, Some(resume), whole_suffix)?;
             let Shape::Item(method, signature, ..) = self.source.types.get(body.constructor) else {
                 unreachable!()
             };
@@ -135,7 +141,7 @@ impl Lower<'_> {
                 child,
                 &[target],
                 sequence.landing,
-            );
+            )?;
             build.end(End::Jump(resume));
             build.current = resume;
             let child = sequence.slot(self, build, 2);
@@ -144,18 +150,18 @@ impl Lower<'_> {
                 &sequence,
                 child,
                 body.resume.ok_or(Missing("drop resume block"))?,
-            );
+            )?;
         } else if !matches!(components.kind, ComponentsKind::Box)
             && let Some(recipe) = recipe
             && self.source.recipes.get(recipe).method.is_some()
         {
-            sequence.action(build, None, whole_suffix);
+            sequence.action(build, None, whole_suffix)?;
             let owner = build.memory_address(root.memory);
             if let Some(landing) = sequence.landing {
                 build.body.insts.push(Inst::EhCleanup(landing));
             }
-            let signature = self.drop_signature();
-            self.drop_method(build, recipe, owner, signature);
+            let signature = self.drop_signature()?;
+            self.drop_method(build, recipe, owner, signature)?;
             if sequence.landing.is_some() {
                 build.end_unwind_region();
             }
@@ -213,13 +219,13 @@ impl Lower<'_> {
                     unreachable!()
                 };
                 build.current = shell_normal;
-                sequence.action(build, None, exhausted);
-                self.call_sync_component(build, shell, root, sequence.landing);
+                sequence.action(build, None, exhausted)?;
+                self.call_sync_component(build, shell, root, sequence.landing)?;
                 build.end(End::Jump(complete));
                 build.current = shell_unwind;
                 if sequence.landing.is_some() {
                     let saved = build.drop_unwind.replace(true);
-                    self.call_drop(build, shell, root);
+                    self.call_drop(build, shell, root)?;
                     build.drop_unwind = saved;
                 }
                 build.end(End::Jump(exhausted));
@@ -265,8 +271,8 @@ impl Lower<'_> {
         }
         build.current = exhausted;
         build.store_memory(Ty::U32, done, state.memory);
-        if let Some((exception, _)) = build.end_drop_sequence() {
-            self.resume_unwind(build, exception);
+        if let Some((exception, _)) = build.end_drop_sequence()? {
+            self.resume_unwind(build, exception)?;
             build.end(End::Unreachable);
             self.finish_drop_handlers(build, true)?;
         } else {
@@ -309,7 +315,7 @@ impl Lower<'_> {
             {
                 let address = self.component_address(build, sequence.root, owner, field.place)?;
                 let saved = build.drop_unwind.replace(true);
-                self.call_drop(build, sync, address);
+                self.call_drop(build, sync, address)?;
                 build.drop_unwind = saved;
             }
             build.end(End::Jump(suffixes[index + 1]));
@@ -362,7 +368,7 @@ impl Lower<'_> {
             };
             let child = sequence.slot(self, build, field.slot);
             let resume = build.allocate_block();
-            sequence.action(build, Some(resume), suffix);
+            sequence.action(build, Some(resume), suffix)?;
             let state = child.offset(build, self.layouts.tuple_offset(child_storage, 0));
             let zero = build.int(0);
             build.store_memory(
@@ -390,10 +396,10 @@ impl Lower<'_> {
                 sequence,
                 child,
                 field.resume.ok_or(Missing("component resume block"))?,
-            );
+            )?;
         } else if let Some(sync) = field.sync {
-            sequence.action(build, None, suffix);
-            self.call_sync_component(build, sync, owner, sequence.landing);
+            sequence.action(build, None, suffix)?;
+            self.call_sync_component(build, sync, owner, sequence.landing)?;
         }
         Ok(())
     }
@@ -438,7 +444,7 @@ impl Lower<'_> {
             let index = build.load_memory(Ty::I64, cursor.memory);
             let next = build.binary(model::Binary::Add, Ty::I64, index, one);
             let saved = build.drop_unwind.replace(true);
-            self.drop_interval_from(build, sequence.root, sync, next, length);
+            self.drop_interval_from(build, sequence.root, sync, next, length)?;
             build.drop_unwind = saved;
         }
         build.end(End::Jump(unwind));
@@ -451,7 +457,7 @@ impl Lower<'_> {
         sequence: &Sequence,
         child: Address,
         resume: (DefId, TypeId),
-    ) {
+    ) -> LowerResult<()> {
         let pointer = build.memory_address(child.memory);
         self.call_async_drop_child(
             build,
@@ -460,11 +466,12 @@ impl Lower<'_> {
             sequence.output,
             &[pointer, sequence.context],
             sequence.landing,
-        );
+        )?;
         let next = build.allocate_block();
         let ready = self.initialized_variant(build, sequence.output, sequence.poll, sequence.ready);
         build.end(End::Branch(ready, next, sequence.returned));
         build.current = next;
+        Ok(())
     }
 
     fn call_sync_component(
@@ -473,14 +480,15 @@ impl Lower<'_> {
         recipe: RecipeId,
         address: Address,
         landing: Option<BlockId>,
-    ) {
+    ) -> LowerResult<()> {
         if let Some(landing) = landing {
             build.body.insts.push(Inst::EhCleanup(landing));
         }
-        self.call_drop(build, recipe, address);
+        self.call_drop(build, recipe, address)?;
         if landing.is_some() {
             build.end_unwind_region();
         }
+        Ok(())
     }
 }
 

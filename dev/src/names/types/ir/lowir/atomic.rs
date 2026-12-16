@@ -93,7 +93,7 @@ impl Lower<'_> {
         function: TypeId,
         op: AtomicOp,
     ) -> Result<Procedure> {
-        let signature = self.signature(function);
+        let signature = self.signature(function)?;
         let mut build = Builder::new(2);
         if op.exchange() {
             let Shape::Function { result, .. } = self.source.types.get(function) else {

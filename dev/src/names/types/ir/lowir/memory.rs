@@ -31,9 +31,9 @@ impl Runtime {
 }
 
 impl Lower<'_> {
-    fn memory_signature(&mut self, op: Runtime) -> SignatureId {
+    fn memory_signature(&mut self, op: Runtime) -> LowerResult<SignatureId> {
         if let Some(id) = self.memory_runtime[op as usize] {
-            return id;
+            return Ok(id);
         }
         let second = if op == Runtime::Set { Ty::I32 } else { Ty::Ptr };
         let result = if op == Runtime::Compare {
@@ -43,13 +43,18 @@ impl Lower<'_> {
         };
         let id = self
             .program
-            .signature([Ty::Ptr, second, Ty::I64], result, false);
+            .signature([Ty::Ptr, second, Ty::I64], result, false)?;
         self.memory_runtime[op as usize] = Some(id);
         self.demand(Symbol::Memory(op));
-        id
+        Ok(id)
     }
 
-    fn bulk_memory(&mut self, build: &mut Builder, layout: Layout, operation: MemoryOp) {
+    fn bulk_memory(
+        &mut self,
+        build: &mut Builder,
+        layout: Layout,
+        operation: MemoryOp,
+    ) -> LowerResult<()> {
         let count = Operand::parameter(2);
         let zero = build.int(0);
         let empty = build.cmp(Cmp::Eq, Ty::I64, count, zero);
@@ -73,13 +78,14 @@ impl Lower<'_> {
         let bytes = build.binary(Binary::Mul, Ty::I64, count, size);
         build.call(
             Callee::Direct(Symbol::Memory(runtime)),
-            self.memory_signature(runtime),
+            self.memory_signature(runtime)?,
             Ty::Ptr,
             [dest, src, bytes],
         );
         build.end(End::Jump(done));
         build.current = done;
         build.end(End::Return(None));
+        Ok(())
     }
 
     pub(super) fn inline_memory_comparison(
@@ -108,7 +114,7 @@ impl Lower<'_> {
         } else {
             self.operand(inputs[2])?
         };
-        let signature = self.memory_signature(Runtime::Compare);
+        let signature = self.memory_signature(Runtime::Compare)?;
         let ordering = build
             .call(
                 Callee::Direct(Symbol::Memory(Runtime::Compare)),
@@ -142,7 +148,7 @@ impl Lower<'_> {
             .get(element)
             .ok_or(Missing("native type layout"))?
             .size;
-        let signature = self.signature(function);
+        let signature = self.signature(function)?;
         let mut build = Builder::new(1);
         let first = Operand::parameter(0);
         let second = Operand::parameter(1);
@@ -243,7 +249,7 @@ impl Lower<'_> {
         build.end(End::Return(output));
         Ok(Procedure {
             symbol,
-            signature: self.signature(signature),
+            signature: self.signature(signature)?,
             body: Some(build.body),
         })
     }
@@ -292,7 +298,7 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         op: MemoryOp,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
             unreachable!()
         };
@@ -312,7 +318,7 @@ impl Lower<'_> {
             });
         let scalar = (!self.indirect(element)).then(|| self.abi_type(element));
         let mut build = Builder::new(1);
-        let signature = self.signature(signature);
+        let signature = self.signature(signature)?;
         if layout.size == 0 {
             build.end(End::Return(None));
         } else {
@@ -321,9 +327,9 @@ impl Lower<'_> {
             }
             match op {
                 MemoryOp::Copy | MemoryOp::CopyNonoverlapping | MemoryOp::WriteBytes
-                    if self.libc =>
+                    if self.statics.libc =>
                 {
-                    self.bulk_memory(&mut build, layout, op);
+                    self.bulk_memory(&mut build, layout, op)?;
                 }
                 MemoryOp::Copy => copy(&mut build, layout.size),
                 MemoryOp::CopyNonoverlapping => copy_nonoverlapping(&mut build, layout, scalar),
@@ -334,11 +340,11 @@ impl Lower<'_> {
                 _ => transfer(&mut build, op, layout, scalar),
             }
         }
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 }
 

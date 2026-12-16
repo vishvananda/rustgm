@@ -25,7 +25,7 @@ impl<W: Write> UnitWriter<W> {
         mut program: Program,
         identity: &LibraryIdentity,
     ) -> io::Result<()> {
-        program.joined = true;
+        program.linkage.joined = true;
         if program.library_prefix.is_none() {
             program.library_prefix = Some(identity.prefix().into());
         }
@@ -46,13 +46,28 @@ pub(super) struct Symbols {
     entries: BTreeMap<String, External>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExternalKind {
+    Function,
+    Global,
+    WeakAddress,
+}
+
+impl ExternalKind {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Global | Self::WeakAddress => "global",
+        }
+    }
+}
+
 struct External {
-    kind: &'static str,
+    kind: ExternalKind,
     signature: String,
     defined: bool,
     never: bool,
     may_return: bool,
-    weak_address: bool,
 }
 
 impl External {
@@ -88,7 +103,13 @@ impl Symbols {
     pub(super) fn write_declarations(self, out: &mut impl Write) -> io::Result<()> {
         for (name, entry) in self.entries {
             if !entry.defined {
-                writeln!(out, "declare {} {}{}", entry.kind, name, entry.signature)?;
+                writeln!(
+                    out,
+                    "declare {} {}{}",
+                    entry.kind.name(),
+                    name,
+                    entry.signature
+                )?;
             }
         }
         Ok(())
@@ -105,8 +126,8 @@ impl Symbols {
         if let Some(fallback) = self.entries.get(DEFAULT).filter(|symbol| symbol.defined)
             && let Some(handler) = self.entries.get(HANDLER).filter(|symbol| !symbol.defined)
         {
-            if fallback.kind != "function"
-                || handler.kind != "function"
+            if fallback.kind != ExternalKind::Function
+                || handler.kind != ExternalKind::Function
                 || fallback.signature != SIGNATURE
                 || handler.signature != SIGNATURE
             {
@@ -172,13 +193,12 @@ impl Symbols {
         self.merge(
             SymbolName(program, symbol).to_string(),
             External {
-                kind: "function",
+                kind: ExternalKind::Function,
                 signature: String::from_utf8(signature)
                     .map_err(|_| crate::source::Missing("UTF-8 symbol signature"))?,
                 defined,
                 never: ty.never,
                 may_return,
-                weak_address: false,
             },
         )
     }
@@ -195,16 +215,20 @@ impl Symbols {
         self.merge(
             GlobalName(program, index).to_string(),
             External {
-                kind: "global",
                 signature: String::from_utf8(signature)
                     .map_err(|_| crate::source::Missing("UTF-8 symbol signature"))?,
                 defined: !imported,
                 never: false,
                 may_return: false,
-                weak_address: program
+                kind: if program
                     .weak_globals
                     .as_ref()
-                    .is_some_and(|globals| globals.contains(&index)),
+                    .is_some_and(|globals| globals.contains(&index))
+                {
+                    ExternalKind::WeakAddress
+                } else {
+                    ExternalKind::Global
+                },
             },
         )
     }
@@ -217,10 +241,12 @@ impl Symbols {
                 entry.insert(symbol);
             }
             Entry::Occupied(mut entry) => {
-                if entry.get().weak_address != symbol.weak_address {
+                if (entry.get().kind == ExternalKind::WeakAddress)
+                    != (symbol.kind == ExternalKind::WeakAddress)
+                {
                     // An address relocation also works against a definition
                     // or a typed declaration for the same native symbol.
-                    if !symbol.weak_address {
+                    if symbol.kind != ExternalKind::WeakAddress {
                         entry.insert(symbol);
                     }
                     return Ok(defined);

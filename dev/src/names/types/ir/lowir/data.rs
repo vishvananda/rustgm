@@ -1,4 +1,5 @@
 use crate::names::types::ir::lowir::LowerResult;
+use std::collections::hash_map::Entry;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -84,38 +85,43 @@ impl Lower<'_> {
         }))
     }
 
-    pub(super) fn static_address(&mut self, def: DefId) -> Address {
+    pub(super) fn static_address(&mut self, def: DefId) -> LowerResult<Address> {
         let def = self.exact_aliases.get(&def).copied().unwrap_or(def);
         if let Some(info) = self.statics.imports.get(&def) {
             return self.imported_static(def, *info);
         }
-        let data = self.source.data.as_ref().unwrap().named(def);
+        let data = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant data"))?
+            .named(def);
         let owner = match data.kind {
             InitializerKind::Static => Owner::Name(def),
             InitializerKind::StaticMut => Owner::MutableStatic(def),
             InitializerKind::Const => unreachable!(),
         };
-        let address = self.data_address(owner, data.value);
+        let address = self.data_address(owner, data.value)?;
         if self.statics.exports.binary_search(&def).is_ok()
             && let Memory::Global(index) = address.memory
         {
             self.program.named_globals.insert(index, (def, false));
         }
-        address
+        Ok(address)
     }
 
     fn imported_static(
         &mut self,
         def: DefId,
         info: super::super::super::constants::ImportedStatic,
-    ) -> Address {
+    ) -> LowerResult<Address> {
         let ty = info.ty;
         let owner = if info.mutable {
             Owner::MutableStatic(def)
         } else {
             Owner::Name(def)
         };
-        let layout = self.layouts.get(ty).unwrap();
+        let layout = self.layouts.get(ty).ok_or(Missing("native type layout"))?;
         let align = if self.byte_array(ty) {
             8
         } else {
@@ -125,7 +131,7 @@ impl Lower<'_> {
             index
         } else {
             let mutable = info.mutable || self.interior_mutable_storage(ty);
-            let index = self.program.constants.len() as u32;
+            let index = output_index(self.program.constants.len())?;
             self.program.constants.push(ConstantObject {
                 size: if layout.size == 0 {
                     u64::from(align)
@@ -139,21 +145,21 @@ impl Lower<'_> {
             });
             self.program.named_globals.insert(index, (def, true));
             let index = if info.weak {
-                self.weak_static_cell(index)
+                self.weak_static_cell(index)?
             } else {
                 index
             };
             self.data.indices.insert(owner, index);
             index
         };
-        Address {
+        Ok(Address {
             memory: Memory::Global(index),
             align,
             metadata: None,
-        }
+        })
     }
 
-    fn weak_static_cell(&mut self, target: u32) -> u32 {
+    fn weak_static_cell(&mut self, target: u32) -> LowerResult<u32> {
         // Rust's extern_weak static holds the address of the optional ELF
         // symbol. Keep the private relocation cell opaque to LowIR's
         // readonly folding, which can turn an indirect call through a weak
@@ -168,8 +174,8 @@ impl Lower<'_> {
                 offset: 0,
                 kind: DataKind::Address(Relocation::Global(target, 0), false),
             }),
-        );
-        let cell = self.program.constants.len() as u32;
+        )?;
+        let cell = output_index(self.program.constants.len())?;
         self.program.constants.push(ConstantObject {
             size: 8,
             align: 8,
@@ -177,7 +183,7 @@ impl Lower<'_> {
             data: ConstantData::Parts(parts),
             needs_fixup: false,
         });
-        cell
+        Ok(cell)
     }
 
     fn interior_mutable_storage(&mut self, ty: TypeId) -> bool {
@@ -188,7 +194,17 @@ impl Lower<'_> {
                 .contains(&self.source.types, &self.source.aggregates, ty)
     }
 
-    pub(super) fn promoted_address(&mut self, body: &Body, id: ValueId) -> Option<Address> {
+    pub(super) fn promoted_address(
+        &mut self,
+        body: &Body,
+        id: ValueId,
+    ) -> LowerResult<Option<Address>> {
+        self.promotion(body, id)
+            .map(|(owner, value)| self.data_address(owner, value))
+            .transpose()
+    }
+
+    fn promotion(&self, body: &Body, id: ValueId) -> Option<(Owner, TypedValue)> {
         let backing = *self
             .source
             .model
@@ -211,7 +227,7 @@ impl Lower<'_> {
                 }
             }
         };
-        Some(self.data_address(owner, value))
+        Some((owner, value))
     }
 
     pub(super) fn constant_value(
@@ -338,13 +354,13 @@ impl Lower<'_> {
                     .source
                     .callable(item)
                     .ok_or(Missing("constant callable"))?;
-                Some(build.addr(self.addressable_callable(target)))
+                Some(build.addr(self.addressable_callable(target)?))
             }
             Value::Function(target) | Value::Constructor(_, target) => {
-                Some(build.addr(self.addressable_callable(target)))
+                Some(build.addr(self.addressable_callable(target)?))
             }
             _ => {
-                let address = self.data_address(owner, value);
+                let address = self.data_address(owner, value)?;
                 if let Some(layout) = self.object_layout(value.ty) {
                     let slot = build.object(layout.size, layout.align());
                     self.objects.insert(id, slot);
@@ -362,9 +378,12 @@ impl Lower<'_> {
         })
     }
 
-    fn data_address(&mut self, owner: Owner, value: TypedValue) -> Address {
-        let layout = self.layouts.get(value.ty).unwrap();
-        let data = self.source.data.as_ref().unwrap();
+    fn data_address(&mut self, owner: Owner, value: TypedValue) -> LowerResult<Address> {
+        let layout = self
+            .layouts
+            .get(value.ty)
+            .ok_or(Missing("native type layout"))?;
+        let data = self.source.data.as_ref().ok_or(Missing("constant data"))?;
         let heap_align = match owner {
             Owner::Referent(id) => data.heap_alignment(id),
             _ => None,
@@ -381,7 +400,7 @@ impl Lower<'_> {
         } else {
             let mutable =
                 matches!(owner, Owner::MutableStatic(_)) || self.interior_mutable_storage(value.ty);
-            let index = self.program.constants.len() as u32;
+            let index = output_index(self.program.constants.len())?;
             let size = match value.value {
                 Value::Image(id) if heap_align.is_some() => {
                     let align = u64::from(align);
@@ -408,11 +427,11 @@ impl Lower<'_> {
             self.data.indices.insert(owner, index);
             index
         };
-        Address {
+        Ok(Address {
             memory: Memory::Global(index),
             align,
             metadata: None,
-        }
+        })
     }
 
     // Charge compact byte encodings before materialization. Images with
@@ -505,7 +524,7 @@ impl Lower<'_> {
                             let parts = append_parts(
                                 &mut self.program.data_parts,
                                 plan.parts.drain(first_part..),
-                            );
+                            )?;
                             plan.parts.push(DataPart {
                                 offset,
                                 kind: DataKind::Repeat {
@@ -518,7 +537,7 @@ impl Lower<'_> {
                     }
                 }
             }
-            let parts = append_parts(&mut self.program.data_parts, plan.parts.drain(..));
+            let parts = append_parts(&mut self.program.data_parts, plan.parts.drain(..))?;
             let object = &mut self.program.constants[index as usize];
             object.data = ConstantData::Parts(parts);
             object.needs_fixup = plan.needs_fixup;
@@ -527,24 +546,34 @@ impl Lower<'_> {
         Ok(())
     }
 
-    pub(super) fn reserve_caller(&mut self, path: &str, position: Position) -> u32 {
+    pub(super) fn reserve_caller(&mut self, path: &str, position: Position) -> LowerResult<u32> {
         let data = self.data.callers.get_or_insert_with(Box::default);
         let file = data.files.intern(path.as_bytes());
-        *data.locations.entry((file, position)).or_insert_with(|| {
-            let binding = self.source.caller_layout.as_ref().unwrap();
-            let layout = self.layouts.get(binding.location).unwrap();
-            let index = self.program.constants.len() as u32;
-            self.program.constants.push(ConstantObject {
-                size: layout.size,
-                align: layout.align(),
-                mutable: false,
-                data: ConstantData::Parts(0..0),
-                needs_fixup: false,
-            });
-            data.pending
-                .push_back((index, PortableSite { file, position }));
-            index
-        })
+        let vacant = match data.locations.entry((file, position)) {
+            Entry::Occupied(entry) => return Ok(*entry.get()),
+            Entry::Vacant(entry) => entry,
+        };
+        let binding = self
+            .source
+            .caller_layout
+            .as_ref()
+            .ok_or(Missing("caller location layout"))?;
+        let layout = self
+            .layouts
+            .get(binding.location)
+            .ok_or(Missing("native type layout"))?;
+        let index = output_index(self.program.constants.len())?;
+        self.program.constants.push(ConstantObject {
+            size: layout.size,
+            align: layout.align(),
+            mutable: false,
+            data: ConstantData::Parts(0..0),
+            needs_fixup: false,
+        });
+        data.pending
+            .push_back((index, PortableSite { file, position }));
+        vacant.insert(index);
+        Ok(index)
     }
 
     fn emit_caller(
@@ -596,7 +625,7 @@ impl Lower<'_> {
         object.data = ConstantData::Parts(append_parts(
             &mut self.program.data_parts,
             plan.parts.drain(..),
-        ));
+        )?);
         object.needs_fixup = plan.needs_fixup;
         Ok(())
     }
@@ -639,11 +668,11 @@ impl Lower<'_> {
                     .source
                     .callable(item)
                     .ok_or(Missing("constant callable"))?;
-                let def = self.addressable_callable(def);
+                let def = self.addressable_callable(def)?;
                 plan.relocate(offset, align, Relocation::Rust(def));
             }
             Value::Function(def) | Value::Constructor(_, def) => {
-                let def = self.addressable_callable(def);
+                let def = self.addressable_callable(def)?;
                 plan.relocate(offset, align, Relocation::Rust(def));
             }
             Value::Reference(id) => {
@@ -953,10 +982,10 @@ impl Lower<'_> {
                 match root {
                     LocationRoot::Static(index) => {
                         let def = data.initializer_definition(index as usize);
-                        (self.static_address(def).memory, offset, ty)
+                        (self.static_address(def)?.memory, offset, ty)
                     }
                     LocationRoot::ImportedStatic(def) => {
-                        (self.static_address(def).memory, offset, ty)
+                        (self.static_address(def)?.memory, offset, ty)
                     }
                     LocationRoot::Local(_) => unreachable!("constant local escaped evaluation"),
                     LocationRoot::Referent(root) => {
@@ -978,7 +1007,7 @@ impl Lower<'_> {
             }
             Reference::Owned { ty, value } => {
                 let ty = ty.ok_or(Missing("constant referent type"))?;
-                let address = self.data_address(Owner::Referent(id), TypedValue { ty, value });
+                let address = self.data_address(Owner::Referent(id), TypedValue { ty, value })?;
                 (address.memory, 0, ty)
             }
         };
@@ -1156,8 +1185,11 @@ impl DataBuilder {
     }
 }
 
-fn append_parts(parts: &mut Vec<DataPart>, values: impl Iterator<Item = DataPart>) -> Range<u32> {
-    let first = u32::try_from(parts.len()).unwrap();
+fn append_parts(
+    parts: &mut Vec<DataPart>,
+    values: impl Iterator<Item = DataPart>,
+) -> LowerResult<Range<u32>> {
+    let first = output_index(parts.len())?;
     parts.extend(values);
     // The writer emits each run in address order, even when field IDs
     // follow declaration order. Keep already ordered runs on the fast path.
@@ -1165,7 +1197,7 @@ fn append_parts(parts: &mut Vec<DataPart>, values: impl Iterator<Item = DataPart
     if run.windows(2).any(|pair| pair[0].offset > pair[1].offset) {
         run.sort_unstable_by_key(|part| part.offset);
     }
-    first..u32::try_from(parts.len()).unwrap()
+    Ok(first..output_index(parts.len())?)
 }
 
 fn global_offset(build: &mut Builder, index: u32, offset: u64) -> Memory {

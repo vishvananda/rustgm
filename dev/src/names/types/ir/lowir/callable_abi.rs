@@ -158,7 +158,11 @@ impl Lower<'_> {
         })
     }
 
-    pub(super) fn c_signature(&mut self, parameters: &[TypeId], result: TypeId) -> SignatureId {
+    pub(super) fn c_signature(
+        &mut self,
+        parameters: &[TypeId],
+        result: TypeId,
+    ) -> LowerResult<SignatureId> {
         let result_abi = self.c_aggregate(result);
         let direct_result = match result_abi {
             AggregateAbi::Object(object) => Some(object),
@@ -171,14 +175,14 @@ impl Lower<'_> {
         if hidden_result {
             params.push(Ty::Ptr);
         }
-        let start = self.program.parameters.len() as u32;
+        let start = self.program.parameters.len();
         let mut foreign_wide = false;
         for &param in parameters {
             let abi = self.c_aggregate(param);
             if let AggregateAbi::Object(object) = abi {
                 self.program
                     .object_params
-                    .insert(start + params.len() as u32, object);
+                    .insert(output_index(start + params.len())?, object);
                 params.push(Ty::Object);
             } else {
                 let ty = abi.scalar().unwrap_or_else(|| self.abi_type(param));
@@ -199,14 +203,14 @@ impl Lower<'_> {
             params.drain(..),
             result_ty.foreign_scalar(),
             result == NEVER,
-        );
+        )?;
         self.program.signatures[id.index()].foreign_wide_float =
             foreign_wide || result_ty.wide_float();
         self.parameter_types = params;
         if let Some(object) = direct_result {
             self.program.object_results.insert(id, object);
         }
-        id
+        Ok(id)
     }
 }
 
@@ -400,7 +404,13 @@ impl Classification<'_> {
             return false;
         }
         for byte in offset / 8..=(offset + size - 1) / 8 {
-            classes[byte as usize] = classes[byte as usize].max(class);
+            let Ok(index) = usize::try_from(byte) else {
+                return false;
+            };
+            let Some(current) = classes.get_mut(index) else {
+                return false;
+            };
+            *current = (*current).max(class);
         }
         true
     }

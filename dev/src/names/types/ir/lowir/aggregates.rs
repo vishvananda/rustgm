@@ -178,7 +178,7 @@ impl Lower<'_> {
         body: &Body,
         mut place: Place,
         build: &mut Builder,
-    ) -> Option<Address> {
+    ) -> LowerResult<Option<Address>> {
         let model = &self.source.model;
         let mut result = loop {
             match place {
@@ -210,7 +210,7 @@ impl Lower<'_> {
                         .map(|slot| Address::slot(slot, self.slot_alignment(ty)));
                 }
                 Place::Temporary(id) => {
-                    if let Some(address) = self.promoted_address(body, id) {
+                    if let Some(address) = self.promoted_address(body, id)? {
                         break Some(address);
                     }
                     if let Some(address) = self.pinned_value(id, build) {
@@ -269,7 +269,7 @@ impl Lower<'_> {
                         }
                     }
                 }
-                Place::Static(def) => break Some(self.static_address(def)),
+                Place::Static(def) => break Some(self.static_address(def)?),
             }
         };
         let mut reload = false;
@@ -279,44 +279,52 @@ impl Lower<'_> {
             } else {
                 let projection = model.projection(body, id);
                 reload |= self.resume_capture_projection(id);
-                result = result.map(|address| match projection.kind {
-                    ProjectionKind::Dereference { .. } => {
-                        self.load_pointee(address, projection.ty, build)
-                    }
-                    ProjectionKind::Slice(selection) => {
-                        let ty = self.place_type(body, projection.base);
-                        self.slice_projection(address, ty, selection, build)
-                    }
-                    ProjectionKind::Index { .. } => {
-                        // The authored check already validated this coordinate.
-                        // Derive its address from the current frame after a move.
-                        let (index, stride) = self.saved_array_index(projection.kind).unwrap();
-                        let index = self.values[index.index()].unwrap();
-                        let scale = build.int(stride.into());
-                        let offset = build.binary(Binary::Mul, Ty::I64, index, scale);
-                        address.indexed(build, offset, stride.max(1))
-                    }
-                    _ => {
-                        let offset = self.projection_offset(projection.kind).unwrap();
-                        let mut projected = if self.source.object_tail(projection.ty).is_some() {
-                            let owner = self.place_type(body, projection.base);
-                            let prefix = self.layouts.object_prefix_size(owner, offset);
-                            self.dynamic_tail_address(address, projection.ty, prefix, build)
-                        } else {
-                            address.offset(build, offset)
-                        };
-                        if self.source.types.sized(projection.ty) {
-                            projected.metadata = None;
+                if let Some(address) = result {
+                    result = Some(match projection.kind {
+                        ProjectionKind::Dereference { .. } => {
+                            self.load_pointee(address, projection.ty, build)
                         }
-                        projected
-                    }
-                });
+                        ProjectionKind::Slice(selection) => {
+                            let ty = self.place_type(body, projection.base)?;
+                            self.slice_projection(address, ty, selection, build)?
+                        }
+                        ProjectionKind::Index { .. } => {
+                            // The authored check already validated this coordinate.
+                            // Derive its address from the current frame after a move.
+                            let (index, stride) = self
+                                .saved_array_index(projection.kind)
+                                .ok_or(Missing("saved array index"))?;
+                            let index =
+                                self.values[index.index()].ok_or(Missing("array index operand"))?;
+                            let scale = build.int(stride.into());
+                            let offset = build.binary(Binary::Mul, Ty::I64, index, scale);
+                            address.indexed(build, offset, stride.max(1))
+                        }
+                        _ => {
+                            let offset = self
+                                .projection_offset(projection.kind)
+                                .ok_or(Missing("projection offset"))?;
+                            let mut projected = if self.source.object_tail(projection.ty).is_some()
+                            {
+                                let owner = self.place_type(body, projection.base)?;
+                                let prefix = self.layouts.object_prefix_size(owner, offset);
+                                self.dynamic_tail_address(address, projection.ty, prefix, build)?
+                            } else {
+                                address.offset(build, offset)
+                            };
+                            if self.source.types.sized(projection.ty) {
+                                projected.metadata = None;
+                            }
+                            projected
+                        }
+                    });
+                }
                 if !reload {
                     self.projections[id.index()] = result;
                 }
             }
         }
-        result
+        Ok(result)
     }
 
     pub(super) fn prepare_selections(&mut self, body: &Body) -> Result<()> {
@@ -405,7 +413,7 @@ impl Lower<'_> {
                         .aggregates
                         .box_storage(&self.source.types, owner)
                         .ok_or(Missing("box storage"))?;
-                    let base = self.require_address(body, projection.base, build);
+                    let base = self.require_address(body, projection.base, build)?;
                     self.box_payload(base, owner, field, payload, build)
                 } else {
                     self.dereference(body, projection, build)?
@@ -415,15 +423,15 @@ impl Lower<'_> {
             return Ok(());
         }
         if let ProjectionKind::Slice(selection) = projection.kind {
-            let base = self.require_address(body, projection.base, build);
-            let ty = self.place_type(body, projection.base);
-            self.projections[id.index()] = Some(self.slice_projection(base, ty, selection, build));
+            let base = self.require_address(body, projection.base, build)?;
+            let ty = self.place_type(body, projection.base)?;
+            self.projections[id.index()] = Some(self.slice_projection(base, ty, selection, build)?);
             return Ok(());
         }
         // The hidden receiver's field addresses dominate the source uses,
         // including reads and cleanup after a partial move.
         if self.capture_field(body, projection) {
-            self.address(body, Place::Projection(id), build);
+            self.address(body, Place::Projection(id), build)?;
             return Ok(());
         }
         self.checked_index(body, source, id, build)
@@ -456,7 +464,7 @@ impl Lower<'_> {
             ),
             Shape::Slice(element) => {
                 let base = self
-                    .address(body, projection.base, build)
+                    .address(body, projection.base, build)?
                     .ok_or(Missing("indexed slice address"))?;
                 (
                     element,
@@ -467,7 +475,7 @@ impl Lower<'_> {
             }
             Shape::Primitive(Primitive::Str) => {
                 let base = self
-                    .address(body, projection.base, build)
+                    .address(body, projection.base, build)?
                     .ok_or(Missing("indexed slice address"))?;
                 let byte = Primitive::Integer(crate::numeric::IntType::U8).ty();
                 (
@@ -501,15 +509,16 @@ impl Lower<'_> {
             && (projected_base
                 || body.guard_index.is_some() && self.unformed_guard_view(body, projection.base)))
         .then(|| self.address(body, projection.base, build))
+        .transpose()?
         .flatten();
         let out_of_bounds = build.cmp(Cmp::UGe, Ty::I64, index, length);
-        self.guard_index_bounds(build, (body, source), out_of_bounds, [index, length]);
+        self.guard_index_bounds(build, (body, source), out_of_bounds, [index, length])?;
         if self.saved_array_index(projection.kind).is_some() {
             return Ok(());
         }
         if stride == 0 && !(address_used && (slice.is_some() || borrowed_base)) {
             if let Some(Place::Static(def)) = self.source.model.place_root(body, projection.base) {
-                self.static_address(def);
+                self.static_address(def)?;
             }
             return Ok(());
         }
@@ -517,16 +526,14 @@ impl Lower<'_> {
         let offset = build.binary(Binary::Mul, Ty::I64, index, stride_operand);
         // When the whole allocation is zero-sized, the success edge can never
         // run. Give its typed continuation a fresh, nonaliasing backing slot.
-        let address = slice
-            .or(early_address)
-            .or_else(|| {
-                (!empty)
-                    .then(|| self.address(body, projection.base, build))
-                    .flatten()
-            })
-            .unwrap_or_else(|| {
-                Address::slot(build.object(layout.size, layout.align()), layout.align())
-            });
+        let address = match slice.or(early_address) {
+            Some(address) => Some(address),
+            None if empty => None,
+            None => self.address(body, projection.base, build)?,
+        }
+        .unwrap_or_else(|| {
+            Address::slot(build.object(layout.size, layout.align()), layout.align())
+        });
         self.projections[id.index()] = Some(address.indexed(build, offset, stride));
 
         Ok(())
@@ -784,7 +791,7 @@ impl Lower<'_> {
     ) -> Result<Operand> {
         use crate::names::types::patterns::ranks;
 
-        let input = self.place_type(body, place);
+        let input = self.place_type(body, place)?;
         let (storage, primitive) = self
             .source
             .types
@@ -796,7 +803,7 @@ impl Lower<'_> {
             self.operand(value)?
         } else {
             let address = self
-                .address(body, place, build)
+                .address(body, place, build)?
                 .ok_or(Missing("pattern input address"))?;
             build.load_memory(ty.0, address.memory)
         };
@@ -820,11 +827,11 @@ impl Lower<'_> {
         variant: u32,
         build: &mut Builder,
     ) -> Result<Operand> {
-        let ty = self.place_type(body, place);
+        let ty = self.place_type(body, place)?;
         let layout = self.layouts.get(ty).ok_or(Missing("value layout"))?;
         if let Some(nullable) = self.layouts.nullable.get(&ty) {
             let address = self
-                .address(body, place, build)
+                .address(body, place, build)?
                 .ok_or(Missing("pattern input address"))?;
             let native = self.carrier_type(nullable.carrier.base);
             let value = build.load_memory(native, address.memory);
@@ -834,7 +841,7 @@ impl Lower<'_> {
             return Ok(build.int(1));
         };
         let address = self
-            .address(body, place, build)
+            .address(body, place, build)?
             .ok_or(Missing("pattern input address"))?;
         let native = super::integer(tag).0;
         let value = build.load_memory(native, address.memory);

@@ -206,7 +206,7 @@ impl Builder {
         operation: FloatBits,
         kind: FloatType,
         inputs: &[Operand],
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let float = Ty::float(kind);
         let integer = match kind {
             FloatType::F16 => Ty::I16,
@@ -228,7 +228,12 @@ impl Builder {
         let bits = match operation {
             FloatBits::Absolute => a_magnitude,
             FloatBits::CopySign => {
-                let b_sign = self.binary(Binary::And, integer, b.unwrap(), sign);
+                let b_sign = self.binary(
+                    Binary::And,
+                    integer,
+                    b.ok_or(Missing("second floating-point operand"))?,
+                    sign,
+                );
                 self.binary(Binary::Or, integer, a_magnitude, b_sign)
             }
             FloatBits::Extremum {
@@ -236,14 +241,14 @@ impl Builder {
                 propagate_nan,
             } => self.float_extremum_bits(
                 integer,
-                (a, b.unwrap()),
+                (a, b.ok_or(Missing("second floating-point operand"))?),
                 (maximum, propagate_nan),
                 &encoding,
                 a_magnitude,
             ),
         };
         self.store(integer, bits, slot);
-        self.load(float, slot)
+        Ok(self.load(float, slot))
     }
 
     fn float_extremum_bits(
@@ -311,29 +316,32 @@ impl Lower<'_> {
             math.bits().ok_or(Missing("floating-point width"))?,
             format,
             &inputs,
-        );
+        )?;
         build.end(End::Return(Some(value)));
         Ok(Procedure {
             symbol,
-            signature: self.signature(signature),
+            signature: self.signature(signature)?,
             body: Some(build.body),
         })
     }
 
-    pub(super) fn float_runtime_signature(&mut self, operation: Runtime) -> SignatureId {
+    pub(super) fn float_runtime_signature(
+        &mut self,
+        operation: Runtime,
+    ) -> LowerResult<SignatureId> {
         let signatures = self.float_runtime.get_or_insert_with(Box::default);
         if let Some(&signature) = signatures.get(&operation) {
-            return signature;
+            return Ok(signature);
         }
         let (inputs, count, result) = operation.shape();
         let signature = self.program.signature(
             inputs[..count].iter().copied().map(Ty::foreign_scalar),
             result.foreign_scalar(),
             false,
-        );
+        )?;
         signatures.insert(operation, signature);
         self.demand(Symbol::FloatRuntime(operation));
-        signature
+        Ok(signature)
     }
 
     fn float_runtime_call(
@@ -341,8 +349,8 @@ impl Lower<'_> {
         operation: Runtime,
         inputs: &[Operand],
         build: &mut Builder,
-    ) -> Operand {
-        let signature = self.float_runtime_signature(operation);
+    ) -> LowerResult<Operand> {
+        let signature = self.float_runtime_signature(operation)?;
         let (types, count, result) = operation.shape();
         let mut arguments = [inputs[0]; 3];
         for ((target, &ty), &value) in arguments.iter_mut().zip(&types[..count]).zip(inputs) {
@@ -355,8 +363,8 @@ impl Lower<'_> {
                 result.foreign_scalar(),
                 arguments[..count].iter().copied(),
             )
-            .unwrap();
-        build.unpack_float(result, result_value)
+            .ok_or(Missing("floating-point runtime result"))?;
+        Ok(build.unpack_float(result, result_value))
     }
 
     pub(super) fn float_math(
@@ -365,7 +373,7 @@ impl Lower<'_> {
         kind: FloatType,
         inputs: &[Operand],
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         if let Some(bits) = operation.bits() {
             return build.float_bits(bits, kind, inputs);
         }
@@ -384,11 +392,11 @@ impl Lower<'_> {
             *slot = if index == 1 && operation == FloatMath::PowI {
                 input
             } else {
-                self.float_runtime_call(Runtime::Convert(kind, wide), &[input], build)
+                self.float_runtime_call(Runtime::Convert(kind, wide), &[input], build)?
             };
         }
         let value =
-            self.float_runtime_call(Runtime::Math(operation, wide), &args[..inputs.len()], build);
+            self.float_runtime_call(Runtime::Math(operation, wide), &args[..inputs.len()], build)?;
         self.float_runtime_call(Runtime::Convert(wide, kind), &[value], build)
     }
 
@@ -399,30 +407,30 @@ impl Lower<'_> {
         a: Operand,
         b: Operand,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         use BinaryOp::{Add, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Rem, Sub};
         let half = ty == Ty::F16;
         let (ty, a, b) = if half {
-            let a = self.float_convert(Ty::F16, Ty::F32, a, build);
-            let b = self.float_convert(Ty::F16, Ty::F32, b, build);
+            let a = self.float_convert(Ty::F16, Ty::F32, a, build)?;
+            let b = self.float_convert(Ty::F16, Ty::F32, b, build)?;
             (Ty::F32, a, b)
         } else {
             (ty, a, b)
         };
         if ty != Ty::F128 {
             let result = if op == Rem {
-                let (symbol, signature) = self.remainder(ty);
+                let (symbol, signature) = self.remainder(ty)?;
                 build
                     .call(Callee::Direct(symbol), signature, ty, [a, b])
-                    .unwrap()
+                    .ok_or(Missing("remainder result"))?
             } else {
                 build.scalar_binary(op, (ty, true), ty, a, b)
             };
-            return if half && !matches!(op, Eq | Ne | Lt | Le | Gt | Ge) {
-                self.float_convert(Ty::F32, Ty::F16, result, build)
+            return Ok(if half && !matches!(op, Eq | Ne | Lt | Le | Gt | Ge) {
+                self.float_convert(Ty::F32, Ty::F16, result, build)?
             } else {
                 result
-            };
+            });
         }
         if let Some(cmp) = super::scalar::comparison(op, true) {
             let kind = match op {
@@ -431,10 +439,10 @@ impl Lower<'_> {
                 Gt | Ge => QuadCompare::Greater,
                 _ => unreachable!(),
             };
-            let order = self.float_runtime_call(Runtime::QuadCompare(kind), &[a, b], build);
+            let order = self.float_runtime_call(Runtime::QuadCompare(kind), &[a, b], build)?;
             let zero = build.int(0);
             let flag = build.cmp(cmp, Ty::I32, order, zero);
-            return build.convert(Convert::Trunc, Ty::I1, Ty::I64, flag);
+            return Ok(build.convert(Convert::Trunc, Ty::I1, Ty::I64, flag));
         }
         let kind = match op {
             Add => QuadBinary::Add,
@@ -454,30 +462,41 @@ impl Lower<'_> {
         to: ScalarType,
         value: Operand,
         build: &mut Builder,
-    ) -> Operand {
-        match cast {
-            Cast::FloatToFloat => self.float_convert(from.0, to.0, value, build),
+    ) -> LowerResult<Operand> {
+        Ok(match cast {
+            Cast::FloatToFloat => self.float_convert(from.0, to.0, value, build)?,
             Cast::IntegerToFloat if to.0 == Ty::F16 => {
                 let exact = build.scalar_cast(cast, (Ty::F64, true), from, value);
-                self.float_convert(Ty::F64, Ty::F16, exact, build)
+                self.float_convert(Ty::F64, Ty::F16, exact, build)?
             }
             Cast::IntegerToFloat => {
                 let signed = from.1;
                 let ty = integer_runtime_type(from.0, signed);
                 let value = build.scalar_cast(Cast::IntegerToInteger, (ty, signed), from, value);
-                self.float_runtime_call(Runtime::IntToQuad(ty, signed), &[value], build)
+                self.float_runtime_call(Runtime::IntToQuad(ty, signed), &[value], build)?
             }
-            Cast::FloatToInteger => self.float_to_integer(from.0, to, value, false, build),
+            Cast::FloatToInteger => self.float_to_integer(from.0, to, value, false, build)?,
             _ => unreachable!("wide-float cast requires a float conversion"),
-        }
+        })
     }
 
-    fn float_convert(&mut self, from: Ty, to: Ty, value: Operand, build: &mut Builder) -> Operand {
+    fn float_convert(
+        &mut self,
+        from: Ty,
+        to: Ty,
+        value: Operand,
+        build: &mut Builder,
+    ) -> LowerResult<Operand> {
         if from == to {
-            return value;
+            return Ok(value);
         }
         self.float_runtime_call(
-            Runtime::Convert(from.float_kind().unwrap(), to.float_kind().unwrap()),
+            Runtime::Convert(
+                from.float_kind()
+                    .ok_or(Missing("floating-point conversion type"))?,
+                to.float_kind()
+                    .ok_or(Missing("floating-point conversion type"))?,
+            ),
             &[value],
             build,
         )
@@ -490,9 +509,9 @@ impl Lower<'_> {
         value: Operand,
         unchecked: bool,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let (from, value) = if from == Ty::F16 {
-            (Ty::F32, self.float_convert(Ty::F16, Ty::F32, value, build))
+            (Ty::F32, self.float_convert(Ty::F16, Ty::F32, value, build)?)
         } else {
             (from, value)
         };
@@ -503,20 +522,20 @@ impl Lower<'_> {
                 } else {
                     Convert::FPToUI
                 };
-                return build.convert(how, to, from, value);
+                return Ok(build.convert(how, to, from, value));
             }
-            return build.scalar_cast(Cast::FloatToInteger, (to, signed), (from, true), value);
+            return Ok(build.scalar_cast(Cast::FloatToInteger, (to, signed), (from, true), value));
         }
         let runtime_ty = integer_runtime_type(to, signed);
         if unchecked {
             let raw =
-                self.float_runtime_call(Runtime::QuadToInt(runtime_ty, signed), &[value], build);
-            return build.scalar_cast(
+                self.float_runtime_call(Runtime::QuadToInt(runtime_ty, signed), &[value], build)?;
+            return Ok(build.scalar_cast(
                 Cast::IntegerToInteger,
                 (to, signed),
                 (runtime_ty, signed),
                 raw,
-            );
+            ));
         }
         self.saturating_quad_cast((to, signed), runtime_ty, value, build)
     }
@@ -527,7 +546,7 @@ impl Lower<'_> {
         runtime_ty: Ty,
         value: Operand,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let zero = build.int(0);
         let magnitude_mask = build.int(u128::MAX >> 1);
         let magnitude = build.binary(Binary::And, Ty::I128, value, magnitude_mask);
@@ -563,7 +582,8 @@ impl Lower<'_> {
         build.store(to, limit, slot);
         build.end(End::Jump(done));
         build.current = convert;
-        let raw = self.float_runtime_call(Runtime::QuadToInt(runtime_ty, signed), &[value], build);
+        let raw =
+            self.float_runtime_call(Runtime::QuadToInt(runtime_ty, signed), &[value], build)?;
         let value = build.scalar_cast(
             Cast::IntegerToInteger,
             (to, signed),
@@ -573,7 +593,7 @@ impl Lower<'_> {
         build.store(to, value, slot);
         build.end(End::Jump(done));
         build.current = done;
-        build.load(to, slot)
+        Ok(build.load(to, slot))
     }
 }
 

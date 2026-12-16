@@ -2,9 +2,9 @@ use super::BlockId;
 use super::model::{Binary, Builder, Cmp, Convert, End, Function, Operand, Slot, Ty, Unary};
 
 pub(super) fn build(float: Ty) -> Function {
-    let (fraction_bits, exponent_bits, integer) = match float {
-        Ty::F32 => (23, 8, Ty::U32),
-        Ty::F64 => (52, 11, Ty::I64),
+    let (fraction_bits, exponent_bits, integer, quiet_nan) = match float {
+        Ty::F32 => (23, 8, Ty::U32, u128::from(f32::NAN.to_bits())),
+        Ty::F64 => (52, 11, Ty::I64, u128::from(f64::NAN.to_bits())),
         _ => unreachable!(),
     };
     let word = Ty::I64;
@@ -49,7 +49,7 @@ pub(super) fn build(float: Ty) -> Function {
     ir.end(End::Branch(invalid_operands, invalid, compare));
 
     ir.current = invalid;
-    let nan = ir.float(float, f64::NAN);
+    let nan = ir.literal(float, quiet_nan);
     ir.end(End::Return(Some(nan)));
 
     ir.current = compare;

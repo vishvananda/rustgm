@@ -115,7 +115,7 @@ impl Lower<'_> {
             [Some(address), Some(mask), input, output]
                 .into_iter()
                 .flatten(),
-        );
+        )?;
         build.body.insts.push(Inst::AssemblyMasked(op, first));
         self.program.masked_assembly |= 1 << op.tag();
         Ok(())

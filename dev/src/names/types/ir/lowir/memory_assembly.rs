@@ -140,7 +140,7 @@ impl Lower<'_> {
                 *argument = Some(build.memory_address(pointer.memory));
             }
         }
-        let first = build.assembly_arguments(arguments.into_iter().flatten());
+        let first = build.assembly_arguments(arguments.into_iter().flatten())?;
         build.body.insts.push(Inst::AssemblyMemory(op, first));
         self.program.memory_assembly |= 1 << op.tag();
         Ok(())

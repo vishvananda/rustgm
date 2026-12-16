@@ -350,7 +350,7 @@ impl Lower<'_> {
             let carrier = self.inline_carrier(constraint.class, Some(value.ty));
             carriers.push(carrier);
             let argument = match constraint.class {
-                OperandClass::Symbol => self.assembly_symbol(body, input),
+                OperandClass::Symbol => self.assembly_symbol(body, input)?,
                 OperandClass::Constant => {
                     let Some(Constant::Scalar(bits)) = self.source.evaluated_operand(body, input)
                     else {
@@ -469,7 +469,7 @@ impl Lower<'_> {
     ) -> LowerResult<Argument> {
         let value = self.source.model.value(body, input);
         if class == OperandClass::Symbol {
-            return Ok(self.assembly_symbol(body, input));
+            return self.assembly_symbol(body, input);
         }
         if let Some(layout) = carrier.storage {
             let slot = if let Some(&slot) = self.objects.get(&input) {
@@ -510,20 +510,22 @@ impl Lower<'_> {
         Ok(Argument::Value(value))
     }
 
-    fn assembly_symbol(&mut self, body: &Body, input: ValueId) -> Argument {
+    fn assembly_symbol(&mut self, body: &Body, input: ValueId) -> LowerResult<Argument> {
         let value = self.source.model.value(body, input);
         let Rvalue::AssemblySymbol(def) = value.kind else {
             unreachable!()
         };
-        if matches!(self.source.types.get(value.ty), Shape::Item(..)) {
-            let target = self.source.callable_in(body.def, value.ty).unwrap_or(def);
-            Argument::Function(self.addressable_callable(target))
-        } else {
-            let Memory::Global(index) = self.static_address(def).memory else {
-                unreachable!()
-            };
-            Argument::Static(index)
-        }
+        Ok(
+            if matches!(self.source.types.get(value.ty), Shape::Item(..)) {
+                let target = self.source.callable_in(body.def, value.ty).unwrap_or(def);
+                Argument::Function(self.addressable_callable(target)?)
+            } else {
+                let Memory::Global(index) = self.static_address(def)?.memory else {
+                    unreachable!()
+                };
+                Argument::Static(index)
+            },
+        )
     }
 
     fn assembly_constant(&self, ty: TypeId, bits: u128) -> u128 {

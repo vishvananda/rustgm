@@ -45,12 +45,13 @@ impl Lower<'_> {
         value: ValueId,
         place: Place,
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         // Keep the address evaluated at the move site so later arguments
         // cannot change the base or the metadata used by the call.
-        let source = self.require_address(body, place, build);
+        let source = self.require_address(body, place, build)?;
         let operands = self.unsized_operands.get_or_insert_with(Box::default);
         operands.moves.insert(value, source);
+        Ok(())
     }
 
     pub(super) fn moved_unsized_address(&self, value: ValueId) -> Option<Address> {

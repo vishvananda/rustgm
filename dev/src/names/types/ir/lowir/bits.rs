@@ -2,6 +2,7 @@ use super::model::{Binary, Cmp, Convert, Unary};
 use super::simd::choose_lane;
 use super::{Builder, Cast, End, Lower, Operand, Procedure, Symbol, Ty, TypeId};
 use crate::names::source_bindings::IntBits;
+use crate::names::types::ir::lowir::LowerResult;
 
 impl Lower<'_> {
     pub(super) fn integer_bits_procedure(
@@ -9,8 +10,8 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         operation: IntBits,
-    ) -> Procedure {
-        let signature = self.signature(signature);
+    ) -> LowerResult<Procedure> {
+        let signature = self.signature(signature)?;
         let abi = &self.program.signatures[signature.index()];
         let input = self.program.params(abi)[0];
         let mut build = Builder::new(1);
@@ -23,11 +24,11 @@ impl Lower<'_> {
             build.copy(abi.result, result)
         };
         build.end(End::Return(Some(result)));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 }
 

@@ -99,7 +99,7 @@ impl Display for SymbolName<'_> {
                 } else if let Some(ordinal) = self.0.source_specialization_number(declaration) {
                     write!(out, "@{prefix}rg.{ordinal}.i{index}")
                 } else if let Some(name) = self.0.linkage_symbols.get(&declaration) {
-                    let prefix = if self.0.joined { prefix } else { "" };
+                    let prefix = if self.0.linkage.joined { prefix } else { "" };
                     write!(out, "@{prefix}{name}.i{index}")
                 } else {
                     write!(
@@ -119,7 +119,7 @@ impl Display for SymbolName<'_> {
                 if let Some(intrinsic) = super::Intrinsic::get(&self.0.intrinsics, def) =>
             {
                 let operation = intrinsic.operation.name();
-                if self.0.has_dependency_metadata {
+                if self.0.linkage.has_dependency_metadata {
                     let ordinal = super::Intrinsic::ordinal(def).ok_or(fmt::Error)?;
                     write!(out, "@{prefix}rg.intrinsic.{operation}.i{ordinal}")
                 } else {
@@ -268,7 +268,11 @@ impl Program {
         index: u32,
     ) -> io::Result<()> {
         use super::inline_assembly::Argument;
-        let prefix = if self.joined { self.prefix() } else { "" };
+        let prefix = if self.linkage.joined {
+            self.prefix()
+        } else {
+            ""
+        };
         let assembly = &self.inline_assembly[index as usize];
         let opcode = if (index as usize) < self.global_assembly_count {
             "assembly_global"
@@ -327,8 +331,8 @@ impl Program {
     pub(crate) fn write(&self, out: impl Write) -> io::Result<()> {
         let mut out = BufWriter::new(out);
         units::Templates::from(self).write(&mut out)?;
-        let runtime = self.alloc_runtime || self.weak_globals.is_some();
-        if runtime || self.has_dependency_metadata && self.has_repeated_native_names() {
+        let runtime = self.linkage.alloc_runtime || self.weak_globals.is_some();
+        if runtime || self.linkage.has_dependency_metadata && self.has_repeated_native_names() {
             let mut symbols = units::Symbols::default();
             self.write_unit(&mut out, Some(&mut symbols))?;
             if runtime {
@@ -396,7 +400,11 @@ impl Program {
                 }
             }
         }
-        let asm_prefix = if self.joined { self.prefix() } else { "" };
+        let asm_prefix = if self.linkage.joined {
+            self.prefix()
+        } else {
+            ""
+        };
         for (index, assembly) in self.inline_assembly.iter().enumerate() {
             assembly.write(out, asm_prefix, index, index < self.global_assembly_count)?;
         }

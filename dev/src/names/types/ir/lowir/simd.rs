@@ -170,41 +170,43 @@ impl Lower<'_> {
         };
         let first = u16::from(initial.is_none());
         let bytes = simd_width(ty.width())?;
-        let mut apply = |build: &mut Builder, acc, value| match reduction {
-            SimdReduction::Binary { operator, .. } if ty.wide_float() => {
-                self.float_binary(operator, ty, acc, value, build)
-            }
-            SimdReduction::Binary { operator, .. } => {
-                build.binary(simd_binary(operator, signed), ty, acc, value)
-            }
-            SimdReduction::Mask { all } => {
-                let zero = build.int(0);
-                let enabled = build.cmp(Cmp::Lt, lane_storage_type(bytes), value, zero);
-                build.binary(
-                    if all { Binary::And } else { Binary::Or },
-                    Ty::I64,
-                    acc,
-                    enabled,
-                )
-            }
-            SimdReduction::Extremum { maximum } => {
-                let compare = match (maximum, signed) {
-                    (true, true) => Cmp::Gt,
-                    (true, false) => Cmp::UGt,
-                    (false, true) => Cmp::Lt,
-                    (false, false) => Cmp::ULt,
-                };
-                let keep = build.cmp(compare, ty, value, acc);
-                let mask = lane_mask(build, ty, keep);
-                select_lane_bits(build, ty, mask, value, acc)
-            }
+        let mut apply = |build: &mut Builder, acc, value| -> Result<Operand> {
+            Ok(match reduction {
+                SimdReduction::Binary { operator, .. } if ty.wide_float() => {
+                    self.float_binary(operator, ty, acc, value, build)?
+                }
+                SimdReduction::Binary { operator, .. } => {
+                    build.binary(simd_binary(operator, signed), ty, acc, value)
+                }
+                SimdReduction::Mask { all } => {
+                    let zero = build.int(0);
+                    let enabled = build.cmp(Cmp::Lt, lane_storage_type(bytes), value, zero);
+                    build.binary(
+                        if all { Binary::And } else { Binary::Or },
+                        Ty::I64,
+                        acc,
+                        enabled,
+                    )
+                }
+                SimdReduction::Extremum { maximum } => {
+                    let compare = match (maximum, signed) {
+                        (true, true) => Cmp::Gt,
+                        (true, false) => Cmp::UGt,
+                        (false, true) => Cmp::Lt,
+                        (false, false) => Cmp::ULt,
+                    };
+                    let keep = build.cmp(compare, ty, value, acc);
+                    let mask = lane_mask(build, ty, keep);
+                    select_lane_bits(build, ty, mask, value, acc)
+                }
+            })
         };
         let value = if count <= MAX_UNROLLED_LANES {
             let mut acc = initial.unwrap_or_else(|| build.load(ty, input));
             for index in first..count {
                 let address = LaneStorage::Slot(input).lane(build, ty, LaneIndex::Immediate(index));
                 let value = build.load_memory(ty, address);
-                acc = apply(build, acc, value);
+                acc = apply(build, acc, value)?;
             }
             acc
         } else {
@@ -221,7 +223,7 @@ impl Lower<'_> {
                 let addr = build.index(ty, base, index);
                 let value = build.load_memory(ty, Memory::Pointer(addr));
                 let current = build.load(acc_ty, acc);
-                let next = apply(build, current, value);
+                let next = apply(build, current, value)?;
                 build.store(acc_ty, next, acc);
                 Ok(())
             })?;
@@ -472,10 +474,10 @@ impl Lower<'_> {
         let b = b.ok_or(Missing("second SIMD operand"));
         Ok(match operation {
             SimdArithmetic::Binary(op) if ty.wide_float() => {
-                self.float_binary(op, ty, a, b?, build)
+                self.float_binary(op, ty, a, b?, build)?
             }
             SimdArithmetic::Binary(BinaryOp::Rem) if ty.is_float() => {
-                let (symbol, signature) = self.remainder(ty);
+                let (symbol, signature) = self.remainder(ty)?;
                 build
                     .call(Callee::Direct(symbol), signature, ty, [a, b?])
                     .ok_or(Missing("SIMD remainder result"))?
@@ -499,16 +501,16 @@ impl Lower<'_> {
                 },
                 ty.float_kind().ok_or(Missing("SIMD floating point lane"))?,
                 &[a, b?],
-            ),
+            )?,
             SimdArithmetic::Extremum { maximum } => float_extremum(build, ty, maximum, a, b?),
             SimdArithmetic::Saturating { add } => saturating_lane(build, add, ty, signed, a, b?),
             SimdArithmetic::Bits(operation) => bits::lower_simd(build, operation, ty, a),
             SimdArithmetic::Float(operation) => {
                 let kind = ty.float_kind().ok_or(Missing("SIMD floating point lane"))?;
                 if let Some(c) = c {
-                    self.float_math(operation, kind, &[a, b?, c], build)
+                    self.float_math(operation, kind, &[a, b?, c], build)?
                 } else {
-                    self.float_math(operation, kind, &[a], build)
+                    self.float_math(operation, kind, &[a], build)?
                 }
             }
             SimdArithmetic::Funnel { left } => funnel_shift(
@@ -561,7 +563,7 @@ impl Lower<'_> {
             let a = build.load_memory(from, left);
             let b = build.load_memory(from, right);
             let flag = if from.wide_float() {
-                let flag = self.float_binary(operation, from, a, b, build);
+                let flag = self.float_binary(operation, from, a, b, build)?;
                 build.convert(Convert::ZExt, Ty::I64, Ty::I1, flag)
             } else {
                 build.cmp(compare, from, a, b)
@@ -605,9 +607,9 @@ impl Lower<'_> {
                     value,
                     operation == SourceIntrinsic::SimdCast,
                     build,
-                )
+                )?
             } else if from.0.wide_float() || to.0.wide_float() {
-                self.float_cast(kind, from, to, value, build)
+                self.float_cast(kind, from, to, value, build)?
             } else if matches!(kind, Cast::IntegerToInteger)
                 && from.0 != to.0
                 && from.0.width() == to.0.width()

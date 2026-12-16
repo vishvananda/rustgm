@@ -1096,9 +1096,9 @@ impl Graph {
             (caller_graph.as_ref(), unwind),
         )?;
         drop(caller_graph);
-        program.alloc_runtime = alloc_runtime;
+        program.linkage.alloc_runtime = alloc_runtime;
         program.weak_definitions = library.weak_definitions.take();
-        program.has_dependency_metadata = has_dependency_metadata;
+        program.linkage.has_dependency_metadata = has_dependency_metadata;
         if program.missing_object_metadata {
             return Err(Error::new(
                 FileId::new(0),

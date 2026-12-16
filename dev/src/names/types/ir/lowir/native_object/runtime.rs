@@ -27,9 +27,10 @@ struct RuntimeFunction {
 
 impl Runtime {
     pub(super) fn select(&mut self, program: &Program) {
-        if program.joined || program.alloc_runtime || program.weak_globals.is_some() {
+        if program.linkage.joined || program.linkage.alloc_runtime || program.weak_globals.is_some()
+        {
             self.enabled = true;
-            self.weak |= !program.joined;
+            self.weak |= !program.linkage.joined;
         }
     }
 

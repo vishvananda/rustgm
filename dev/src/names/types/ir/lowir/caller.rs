@@ -6,6 +6,7 @@ use crate::names::types::caller::{CallSite, Position};
 use crate::names::types::ir::lowir::LowerResult;
 use crate::source::Missing;
 use crate::source::output_index;
+use std::collections::hash_map::Entry;
 
 // Synthetic native-only declarations start below the intrinsic symbol range.
 const FIRST_SHIM: usize = 1 << 28;
@@ -37,20 +38,20 @@ pub(super) fn shim_ordinal(def: DefId, count: usize) -> Option<usize> {
 }
 
 impl Lower<'_> {
-    pub(super) fn addressable_callable(&mut self, def: DefId) -> DefId {
-        let target = self.demand_rust(def);
+    pub(super) fn addressable_callable(&mut self, def: DefId) -> LowerResult<DefId> {
+        let target = self.demand_rust(def)?;
         if !self.source.tracks_caller(target) {
-            return target;
+            return Ok(target);
         }
         let shims = self.caller_shims.get_or_insert_with(Box::default);
         if let Some(&shim) = shims.symbols.get(&target) {
-            return shim;
+            return Ok(shim);
         }
         let shim = DefId::new(FIRST_SHIM + shims.targets.len());
         shims.targets.push(target);
         shims.symbols.insert(target, shim);
         self.demand(Symbol::Rust(shim));
-        shim
+        Ok(shim)
     }
 
     pub(super) fn caller_shim_target(&self, def: DefId) -> Option<DefId> {
@@ -71,8 +72,8 @@ impl Lower<'_> {
         } else {
             self.imports[&target]
         };
-        let signature = self.signature(ty);
-        let tracked = self.call_signature(ty, true);
+        let signature = self.signature(ty)?;
+        let tracked = self.call_signature(ty, true)?;
         let native = &self.program.signatures[signature.index()];
         let (arity, result, never) = (
             output_index(native.params.len())?,
@@ -96,10 +97,10 @@ impl Lower<'_> {
             .map(CallSite::Imported)
             .or_else(|| graph.def(definition).site.map(CallSite::Local));
         let location = if let Some(site) = site {
-            let (file, position) = site.resolve(graph, &self.source.text);
-            self.reserve_caller(&file, position)
+            let (file, position) = site.resolve(graph, &self.source.text)?;
+            self.reserve_caller(&file, position)?
         } else {
-            self.reserve_caller("<unknown>", Position { line: 1, column: 1 })
+            self.reserve_caller("<unknown>", Position { line: 1, column: 1 })?
         };
         let caller = build.global_address(location);
         let args = (0..arity)
@@ -124,7 +125,7 @@ impl Lower<'_> {
         source: super::super::NodeId,
         id: ValueId,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         self.caller_at(body, source, Some(id), build)
     }
 
@@ -134,8 +135,8 @@ impl Lower<'_> {
         source: super::super::NodeId,
         id: Option<ValueId>,
         build: &mut Builder,
-    ) -> Operand {
-        self.locate_caller(body, source, id).emit(build)
+    ) -> LowerResult<Operand> {
+        Ok(self.locate_caller(body, source, id)?.emit(build))
     }
 
     pub(super) fn locate_caller(
@@ -143,9 +144,9 @@ impl Lower<'_> {
         body: &Body,
         source: super::super::NodeId,
         id: Option<ValueId>,
-    ) -> CallerOperand {
+    ) -> LowerResult<CallerOperand> {
         if let Some(caller) = self.caller_parameter {
-            return CallerOperand::Parameter(caller);
+            return Ok(CallerOperand::Parameter(caller));
         }
         let model = &self.source.model;
         let site = id
@@ -157,7 +158,7 @@ impl Lower<'_> {
         self.reserve_call_site(site)
     }
 
-    pub(super) fn locate_frame_caller(&mut self, body: &Body) -> CallerOperand {
+    pub(super) fn locate_frame_caller(&mut self, body: &Body) -> LowerResult<CallerOperand> {
         let imported = self
             .source
             .model
@@ -172,27 +173,36 @@ impl Lower<'_> {
         }
     }
 
-    fn reserve_call_site(&mut self, site: CallSite) -> CallerOperand {
-        let (path, position) = site.resolve(self.caller_graph.unwrap(), &self.source.text);
-        CallerOperand::Location(self.reserve_caller(&path, position))
+    fn reserve_call_site(&mut self, site: CallSite) -> LowerResult<CallerOperand> {
+        let (path, position) = site.resolve(
+            self.caller_graph.ok_or(Missing("caller location graph"))?,
+            &self.source.text,
+        )?;
+        Ok(CallerOperand::Location(
+            self.reserve_caller(&path, position)?,
+        ))
     }
 
-    pub(super) fn call_signature(&mut self, ty: TypeId, tracked: bool) -> SignatureId {
-        let ordinary = self.signature(ty);
+    pub(super) fn call_signature(&mut self, ty: TypeId, tracked: bool) -> LowerResult<SignatureId> {
+        let ordinary = self.signature(ty)?;
         if !tracked {
-            return ordinary;
+            return Ok(ordinary);
         }
         let signatures = self.tracked_signatures.get_or_insert_with(Box::default);
-        *signatures.entry(ty).or_insert_with(|| {
-            let signature = &self.program.signatures[ordinary.index()];
-            self.parameter_types
-                .extend_from_slice(self.program.params(signature));
-            self.parameter_types.push(Ty::Ptr);
-            self.program.signature(
-                self.parameter_types.drain(..),
-                signature.result,
-                signature.never,
-            )
-        })
+        let vacant = match signatures.entry(ty) {
+            Entry::Occupied(entry) => return Ok(*entry.get()),
+            Entry::Vacant(entry) => entry,
+        };
+        let signature = &self.program.signatures[ordinary.index()];
+        self.parameter_types
+            .extend_from_slice(self.program.params(signature));
+        self.parameter_types.push(Ty::Ptr);
+        let id = self.program.signature(
+            self.parameter_types.drain(..),
+            signature.result,
+            signature.never,
+        )?;
+        vacant.insert(id);
+        Ok(id)
     }
 }

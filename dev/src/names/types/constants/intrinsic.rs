@@ -620,7 +620,7 @@ impl Evaluation<'_, '_> {
             .caller_layout
             .as_ref()
             .ok_or(Missing("caller location layout"))?;
-        let (path, position) = origin.resolve(self.checker.graph, &typed.patterns.text);
+        let (path, position) = origin.resolve(self.checker.graph, &typed.patterns.text)?;
         let length = path.len() as u64;
         let mut bytes = path.into_owned().into_bytes();
         bytes.push(0);
