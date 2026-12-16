@@ -16,7 +16,7 @@ impl Evaluation<'_, '_> {
             StorageProjection::Field(owner, AggregateOp::TupleField(index)) => {
                 (owner, None, index as usize)
             }
-            StorageProjection::Index(owner, index) => (owner, None, index as usize),
+            StorageProjection::Index(owner, index) => (owner, None, usize::try_from(index)?),
             StorageProjection::Field(owner, AggregateOp::Field(field)) => {
                 self.transfer_layout(owner)?;
                 let offset = self
@@ -26,7 +26,7 @@ impl Evaluation<'_, '_> {
                     .layouts
                     .field_offset(owner, field);
                 let ty = self.checker.typed.aggregates.field_type(owner, field);
-                return self.decode_saved_image(id, offset as usize, ty, source);
+                return self.decode_saved_image(id, usize::try_from(offset)?, ty, source);
             }
             _ => unreachable!(),
         };
@@ -99,7 +99,7 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "constant execution storage limit exceeded"));
         }
-        Ok(Image::new(size as usize))
+        Ok(Image::new(usize::try_from(size)?))
     }
 
     pub(super) fn edit_image(
@@ -122,7 +122,7 @@ impl Evaluation<'_, '_> {
                 self.image_with_value(extent.size, value, extent.ty, source)?,
             )
         };
-        edit(self, &mut image, extent.offset as usize)?;
+        edit(self, &mut image, usize::try_from(extent.offset)?)?;
         let value = self.products.save_image(
             reuse,
             image,
@@ -144,8 +144,8 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "constant swap requires addressable storage"));
         };
-        let offsets = (a.offset as usize, b.offset as usize);
-        let size = size as usize;
+        let offsets = (usize::try_from(a.offset)?, usize::try_from(b.offset)?);
+        let size = usize::try_from(size)?;
         let temporary = self.active.is_empty() && !self.retaining_promotion;
         let a_encoded = if matches!(left, Value::Image(_)) {
             None
@@ -196,20 +196,17 @@ impl Evaluation<'_, '_> {
         let value = self.image_root_value(from, source_place, source)?;
         // Snapshot the range before updating its potentially identical
         // allocation. The snapshot carries uninitialized bytes and provenance.
-        let mut bytes = self.image_with_value(size, Value::Unfilled, from.ty, source)?;
+        let mut bytes = self.new_uninitialized_image(size, source)?;
+        let start = usize::try_from(from.offset)?;
+        let length = usize::try_from(size)?;
         if let Value::Image(id) = value {
-            bytes.copy_from(
-                0,
-                self.products.image(id),
-                from.offset as usize,
-                size as usize,
-            );
+            bytes.copy_from(0, self.products.image(id), start, length);
         } else {
             let image = self.image_with_value(from.size, value, from.ty, source)?;
-            bytes.copy_from(0, &image, from.offset as usize, size as usize);
+            bytes.copy_from(0, &image, start, length);
         }
         self.edit_image(to, target_place, source, |_, image, offset| {
-            image.copy_from(offset, &bytes, 0, size as usize);
+            image.copy_from(offset, &bytes, 0, length);
             Ok(())
         })
     }
@@ -227,7 +224,8 @@ impl Evaluation<'_, '_> {
             return Ok(());
         }
         let layout = self.image_layout(ty, source, depth)?;
-        let size = layout.size as usize;
+        let ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
+        let size = usize::try_from(layout.size)?;
         if size == 0 {
             return Ok(());
         }
@@ -284,7 +282,7 @@ impl Evaluation<'_, '_> {
                         let ty = self.checker.typed.aggregates.field_type(ty, field);
                         return self.encode_image(
                             image,
-                            offset + field_offset as usize,
+                            offset + usize::try_from(field_offset)?,
                             value,
                             ty,
                             source,
@@ -296,7 +294,8 @@ impl Evaluation<'_, '_> {
                     self.image_tag(image, offset, ty, layout, variant, source)?;
                 }
                 for index in 0..length {
-                    let (child, base) = self.image_field(ty, variant, index as usize, source)?;
+                    let (child, base) =
+                        self.image_field(ty, variant, usize::try_from(index)?, source)?;
                     let Some(element) = self.products.element(value, index) else {
                         unreachable!()
                     };
@@ -322,7 +321,8 @@ impl Evaluation<'_, '_> {
         depth: usize,
     ) -> Result<Value> {
         let layout = self.image_read_layout(ty, source, depth)?;
-        let size = layout.size as usize;
+        let ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
+        let size = usize::try_from(layout.size)?;
         let error = |s| self.checker.error(source, s);
         let scalar = || image.scalar(offset, size);
         let same = |left, right| self.same_provenance(left, right);
@@ -380,7 +380,9 @@ impl Evaluation<'_, '_> {
                     Primitive::Bool if bits > 1 => {
                         Some("constant union scalar read has invalid bool representation")
                     }
-                    Primitive::Char if char::from_u32(bits as u32).is_none() => {
+                    Primitive::Char
+                        if u32::try_from(bits).ok().and_then(char::from_u32).is_none() =>
+                    {
                         Some("constant union scalar read has invalid char representation")
                     }
                     _ => None,
@@ -406,7 +408,7 @@ impl Evaluation<'_, '_> {
                     }
                     _ => return Err(error("constant typed load requires pointer provenance")),
                 };
-                let address = scalar().map_err(error)? as u64;
+                let address = u64::try_from(scalar().map_err(error)?)?;
                 if let Some(target) = target {
                     let layout = self.image_read_layout(target, source, 0)?;
                     let issue = if address == 0 {
@@ -504,7 +506,7 @@ impl Evaluation<'_, '_> {
             Shape::Array(_, length) => self.decode_image_fields(
                 image,
                 (offset, ty, None),
-                store::array_length(length) as usize,
+                usize::try_from(store::array_length(length))?,
                 source,
                 depth,
             ),
@@ -575,6 +577,7 @@ impl Evaluation<'_, '_> {
         let mut products = HashSet::default();
         let mut views = HashSet::default();
         while let Some((ty, value)) = next.take().or_else(|| pending.pop()) {
+            let ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
             if let Value::Product(id) = value {
                 if !products.insert((ty, id)) {
                     continue;

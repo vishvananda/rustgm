@@ -28,7 +28,7 @@ enum MethodSelection {
     },
     Trait(LexicalSelection),
     Bound(super::traits::BoundChoice),
-    SliceInherent(Term, DefId),
+    BuiltinInherent(Term, DefId),
 }
 
 pub(super) enum ReceiverMatch<'a> {
@@ -1904,8 +1904,8 @@ impl Body<'_, '_> {
                 value.diverges = actual.diverges;
                 value
             }
-            MethodSelection::SliceInherent(slice, method) => Value {
-                term: self.slice_method_item(site, slice, method)?,
+            MethodSelection::BuiltinInherent(subject, method) => Value {
+                term: self.builtin_method_item(site, subject, method)?,
                 ..actual
             },
         })
@@ -1916,7 +1916,7 @@ impl Body<'_, '_> {
             MethodSelection::Inherent { .. } => return true,
             MethodSelection::Trait(choice) => choice.origin().0,
             MethodSelection::Bound(choice) => choice.declaration,
-            MethodSelection::SliceInherent(..) => return false,
+            MethodSelection::BuiltinInherent(..) => return false,
         };
         self.method_receiver_shape(declaration)
             .is_some_and(|(_, depth)| depth != 0)
@@ -2200,6 +2200,34 @@ impl Body<'_, '_> {
                 })
     }
 
+    fn inherent_receiver_key(
+        &mut self,
+        site: Site,
+        name: crate::names::NameId,
+        shape: Option<Shape<Term>>,
+    ) -> Result<Option<(DefId, crate::names::NameId)>> {
+        let Some(nominal) = shape.and_then(|shape| {
+            declarations::receivers::inherent_head(
+                self.checker.graph,
+                &self.checker.typed.types,
+                shape,
+            )
+        }) else {
+            return Ok(None);
+        };
+        self.checker.demand_inherent_member(site, nominal, name)?;
+        let key = (nominal, name);
+        if self.const_query {
+            self.checker.require_early_methods(site, key)?;
+        }
+        Ok(self
+            .checker
+            .inherent
+            .names
+            .contains_key(&key)
+            .then_some(key))
+    }
+
     fn dot_selection(
         &mut self,
         site: Site,
@@ -2217,26 +2245,8 @@ impl Body<'_, '_> {
             self.prepare_local_result_contract(site, ty, member)?;
         }
         let end = self.extend_wrapped_receiver(site, count, &mut layers, &mut referents)?;
-        let key = if let Some(nominal) = target_shape.and_then(|shape| {
-            declarations::receivers::inherent_head(
-                self.checker.graph,
-                &self.checker.typed.types,
-                shape,
-            )
-        }) {
-            self.checker.demand_inherent_member(site, nominal, name)?;
-            let key = (nominal, name);
-            if self.const_query {
-                self.checker.require_early_methods(site, key)?;
-            }
-            self.checker
-                .inherent
-                .names
-                .contains_key(&key)
-                .then_some(key)
-        } else {
-            None
-        };
+        let key = self.inherent_receiver_key(site, name, target_shape)?;
+        let pointer_method = self.pointer_method(name, target_shape);
         let slice_method = self.slice_inherent(name);
         let mut lexical = None;
         let mut unavailable = None;
@@ -2264,11 +2274,15 @@ impl Body<'_, '_> {
                     dereferences + 1
                 };
                 let candidate_layers = &layers[start..=count];
-                let mut selected = if let Some((method, mutable)) = slice_method
+                let mut selected = if let Some(method) = pointer_method
+                    && candidate_layers.is_empty()
+                {
+                    MethodSelection::BuiltinInherent(target, method)
+                } else if let Some((method, mutable)) = slice_method
                     && matches!(target_shape, Some(Shape::Slice(_)))
                     && candidate_layers == [ReceiverLayer::reference(mutable)]
                 {
-                    MethodSelection::SliceInherent(target, method)
+                    MethodSelection::BuiltinInherent(target, method)
                 } else if let Some(key) = key
                     && let (Some(method), _) =
                         self.pick_inherent(site, Some(target), key, Some(candidate_layers), false)?
@@ -2386,7 +2400,7 @@ impl Body<'_, '_> {
                         || self.checker.inspect_semantics
                             && matches!(selected, MethodSelection::Bound(_))
                         || matches!(target_shape, Some(Shape::Object(..)))
-                        || matches!(selected, MethodSelection::SliceInherent(..))
+                        || matches!(selected, MethodSelection::BuiltinInherent(..))
                         || self.checker.type_table
                             && matches!(selected, MethodSelection::Inherent { method, .. }
                                 if self.checker.graph.atomic_op(method).is_some())

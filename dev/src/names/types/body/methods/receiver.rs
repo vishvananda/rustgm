@@ -228,7 +228,7 @@ impl Body<'_, '_> {
             let selected = if let Some((method, wants_mutable)) = slice_method
                 && wants_mutable == mutable
             {
-                Some(MethodSelection::SliceInherent(slice, method))
+                Some(MethodSelection::BuiltinInherent(slice, method))
             } else if let Some(key) = source_key
                 && let (Some(method), _) = self.pick_inherent(
                     site,
@@ -307,38 +307,42 @@ impl Body<'_, '_> {
             .map(|(index, header)| (header.inherent, index != 0))
     }
 
-    pub(in crate::names::types::body) fn slice_inherent_value(
+    pub(in crate::names::types::body) fn builtin_inherent_value(
         &mut self,
         site: Site,
         member: Site,
         subject: Term,
     ) -> Result<Option<Value>> {
-        let Some((method, _)) = self
-            .method_name(member)
-            .and_then(|name| self.slice_inherent(name))
-        else {
+        let Some(name) = self.method_name(member) else {
             return Ok(None);
         };
-        if !matches!(self.shape(subject).1, Some(Shape::Slice(_))) {
+        let shape = self.shape(subject).1;
+        let method = if let Some(method) = self.pointer_method(name, shape) {
+            method
+        } else if let Some(Shape::Slice(_)) = shape
+            && let Some((method, _)) = self.slice_inherent(name)
+        {
+            method
+        } else {
             return Ok(None);
-        }
+        };
         let (_, explicit) = split_arguments(self.checker, member)?;
         if !explicit.is_empty() {
             return Err(self
                 .checker
                 .error(member, "incorrect number of type and const arguments"));
         }
-        let item = self.slice_method_item(site, subject, method)?;
+        let item = self.builtin_method_item(site, subject, method)?;
         self.checker.references.insert(site, method);
         self.record_path_binding(site, method);
         self.scratch.generic_items.push((site, item));
         Ok(Some(Value::new(item)))
     }
 
-    pub(super) fn slice_method_item(
+    pub(super) fn builtin_method_item(
         &mut self,
         site: Site,
-        slice: Term,
+        subject: Term,
         method: DefId,
     ) -> Result<Term> {
         let (_, explicit) = self.method_arguments(site)?.unwrap_or_default();
@@ -347,20 +351,39 @@ impl Body<'_, '_> {
                 .checker
                 .error(site, "incorrect number of type and const arguments"));
         }
-        let Some(Shape::Slice(element)) = self.shape(slice).1 else {
-            return Err(self.checker.error(site, "expected a slice receiver"));
+        let (element, parameter) = match self.shape(subject).1 {
+            Some(Shape::Slice(element)) => {
+                let parameter =
+                    if let Some((header, _)) = self.checker.graph.slice_cursor_method(method) {
+                        header.inherent_element
+                    } else {
+                        self.reserve_slice_length(site, method)?
+                    };
+                (element, parameter)
+            }
+            Some(Shape::Pointer(mutable, element)) => {
+                if element
+                    .concrete()
+                    .is_some_and(|ty| !self.checker.typed.types.sized(ty))
+                {
+                    return Err(self
+                        .checker
+                        .error(site, "pointer addition requires a Sized pointee"));
+                }
+                (element, self.reserve_pointer_add(mutable, method)?)
+            }
+            _ => {
+                return Err(self
+                    .checker
+                    .error(site, "expected a slice or pointer receiver"));
+            }
         };
-        let parameter = if let Some((header, _)) = self.checker.graph.slice_cursor_method(method) {
-            header.inherent_element
-        } else {
-            self.reserve_slice_length(site, method)?
-        };
-        let typed = &mut self.checker.typed;
-        let types = &mut typed.types;
+        let facts = &mut self.checker.typed;
+        let types = &mut facts.types;
         let Some(Shape::Item(_, template, ..)) =
-            typed.definitions[method.index()].map(|ty| types.get(ty))
+            facts.definitions[method.index()].map(|ty| types.get(ty))
         else {
-            return Err(self.checker.error(site, "missing slice method signature"));
+            return Err(self.checker.error(site, "missing builtin method signature"));
         };
         let terms = &mut self.scratch.terms;
         let element = terms.root(element);
@@ -382,6 +405,57 @@ impl Body<'_, '_> {
         Ok(terms.item(method, signature, List::EMPTY, &[argument]))
     }
 
+    pub(super) fn pointer_method(
+        &self,
+        name: crate::names::NameId,
+        shape: Option<Shape<Term>>,
+    ) -> Option<DefId> {
+        let Shape::Pointer(mutable, _) = shape? else {
+            return None;
+        };
+        let graph = self.checker.graph;
+        let method = graph.pointer_add?[usize::from(mutable)].method;
+        (graph.def(method).name == name).then_some(method)
+    }
+
+    fn reserve_pointer_add(&mut self, mutable: bool, method: DefId) -> Result<DefId> {
+        let decl = self
+            .checker
+            .graph
+            .pointer_add
+            .map(|pair| pair[usize::from(mutable)])
+            .filter(|decl| decl.method == method)
+            .ok_or(Missing("pointer addition declaration"))?;
+        let facts = &mut self.checker.typed;
+        if facts.definitions[method.index()].is_none() {
+            let types = &mut facts.types;
+            let parameter = types.parameter(decl.element, false, false, false);
+            types
+                .parameter_origins
+                .insert(decl.element, (decl.owner, 0));
+            let pointer = types.intern(Shape::Pointer(mutable, parameter));
+            let count = Primitive::Integer(IntType::Usize).ty();
+            let parameters = types.lists.intern(&[pointer, count]);
+            let signature = types.intern(Shape::Function {
+                parameters,
+                result: pointer,
+                binders: 0,
+                unsafe_: true,
+                abi: store::Abi::Rust,
+                variadic: false,
+            });
+            let item = types.intern(Shape::Item(method, signature, List::EMPTY, List::EMPTY));
+            facts.definitions[decl.owner.index()] = Some(pointer);
+            facts.definitions[decl.element.index()] = Some(parameter);
+            facts.definitions[method.index()] = Some(item);
+            facts.templates.insert(
+                method,
+                crate::names::types::instances::Template::new(std::iter::once(decl.element)),
+            );
+        }
+        Ok(decl.element)
+    }
+
     fn reserve_slice_length(&mut self, site: Site, method: DefId) -> Result<DefId> {
         let Some(decl) = self
             .checker
@@ -391,11 +465,11 @@ impl Body<'_, '_> {
         else {
             return Err(self.checker.error(site, "missing slice length declaration"));
         };
-        let typed = &mut self.checker.typed;
-        let types = &mut typed.types;
+        let facts = &mut self.checker.typed;
+        let types = &mut facts.types;
         let region = Region::Bound { depth: 0, index: 0 };
         let result = Primitive::Integer(IntType::Usize).ty();
-        if typed.definitions[method.index()].is_none() {
+        if facts.definitions[method.index()].is_none() {
             let parameter = types.parameter(decl.element, true, false, false);
             types
                 .parameter_origins
@@ -417,10 +491,10 @@ impl Body<'_, '_> {
                 List::EMPTY,
                 List::EMPTY,
             ));
-            typed.definitions[decl.owner.index()] = Some(subject);
-            typed.definitions[decl.element.index()] = Some(parameter);
-            typed.definitions[decl.method.index()] = Some(item);
-            typed.templates.insert(
+            facts.definitions[decl.owner.index()] = Some(subject);
+            facts.definitions[decl.element.index()] = Some(parameter);
+            facts.definitions[decl.method.index()] = Some(item);
+            facts.templates.insert(
                 decl.method,
                 crate::names::types::instances::Template::new([decl.element].into_iter()),
             );

@@ -37,6 +37,11 @@ impl Body<'_, '_> {
             .graph
             .source_intrinsic(def)
             .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct)
+            // The standalone pointer methods have an ordinary Rust ABI.
+            // Their backing intrinsic itself remains direct-call only.
+            && !self.checker.graph.pointer_add.is_some_and(|methods| {
+                methods.iter().any(|entry| entry.method == def)
+            })
         {
             return Err(self.checker.error(
                 site,

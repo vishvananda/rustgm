@@ -66,6 +66,39 @@ impl Lower<'_> {
             self.values[inputs[0].index()].unwrap()
         };
         let amount = self.values[inputs[1].index()].unwrap();
+        self.pointer_operation(operation, pointee, base, amount, build)
+    }
+
+    pub(super) fn pointer_add_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+        pointee: TypeId,
+    ) -> super::Procedure {
+        let mut build = Builder::new(1);
+        let result = self.pointer_operation(
+            SourceIntrinsic::Offset,
+            pointee,
+            Operand::parameter(0),
+            Operand::parameter(1),
+            &mut build,
+        );
+        build.end(End::Return(Some(result)));
+        super::Procedure {
+            symbol,
+            signature: self.signature(signature),
+            body: Some(build.body),
+        }
+    }
+
+    fn pointer_operation(
+        &self,
+        operation: SourceIntrinsic,
+        pointee: TypeId,
+        base: Operand,
+        amount: Operand,
+        build: &mut Builder,
+    ) -> Operand {
         if operation == SourceIntrinsic::PtrMask {
             let address = build.copy(Ty::I64, base);
             let masked = build.binary(Binary::And, Ty::I64, address, amount);

@@ -232,7 +232,7 @@ impl Evaluation<'_, '_> {
         let receiver = self.pop_place()?;
         let subject = self.specialize_call_type(call.source, call.subject)?;
         let subject = self.specialize_associated_type(call.source, subject)?;
-        let subject = self.reveal_const_callable(call.source, subject)?;
+        let subject = self.reveal_const_storage(call.source, subject)?;
         match self.checker.typed.types.get(subject) {
             Shape::Closure(id, _, _, env) => {
                 let mut receiver = receiver;
@@ -339,7 +339,7 @@ impl Evaluation<'_, '_> {
         result
     }
 
-    pub(in crate::names::types) fn reveal_const_callable(
+    pub(in crate::names::types) fn reveal_const_storage(
         &mut self,
         source: Site,
         subject: TypeId,

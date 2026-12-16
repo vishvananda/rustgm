@@ -21,6 +21,8 @@ mod image_storage;
 mod intrinsic_backend;
 #[path = "../../harness/native_references.rs"]
 pub(crate) mod native_references;
+#[path = "../../offset_intrinsics.rs"]
+mod offset_intrinsics;
 #[path = "../../option_storage.rs"]
 mod option_storage;
 #[path = "../../owned_transfers.rs"]

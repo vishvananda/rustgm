@@ -693,6 +693,19 @@ impl Evaluation<'_, '_> {
             self.require_facts(key)?;
             self.index_facts(key);
         }
+        // A value returned through impl Trait can immediately become a
+        // field of a wrapper. Resolve its storage before laying out that
+        // wrapper, without substituting the hidden type in the signature.
+        let table = &self.checker.typed.types;
+        if let Shape::Item(_, signature, ..) = table.get(item)
+            && let Shape::Function { result, .. } = table.get(signature)
+            && matches!(table.get(result), Shape::Opaque(..))
+            && !table.has_parameters(result)
+            && table.revealed(result).is_none()
+            && !matches!(self.checker, super::query::Access::Read(_))
+        {
+            self.reveal_const_storage(source, result)?;
+        }
         let typed = &self.checker.typed;
         let caller = self.tracked_call_origin(def, CallSite::Local(source));
         let control = self.control.get_or_insert_with(Box::default);

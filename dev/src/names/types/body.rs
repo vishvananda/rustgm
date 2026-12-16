@@ -533,6 +533,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 || checker.has_pending_methods()
                 || checker.graph.has_comparison_methods()
                 || checker.graph.slice_length.is_some()
+                || checker.graph.pointer_add.is_some()
                 || !checker.graph.assignments.is_empty()
                 || checker.typed.has_direct_source_call
                 || checker.typed.traits.constants.is_some()

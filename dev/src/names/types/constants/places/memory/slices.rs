@@ -33,11 +33,13 @@ impl Evaluation<'_, '_> {
         let word = image
             .pointer(offset, 8, |a, b| self.same_provenance(a, b))
             .map_err(error)?;
-        let metadata = image.scalar(offset + 8, 8).map_err(error)? as u64;
+        let metadata = u64::try_from(image.scalar(offset + 8, 8).map_err(error)?)?;
         let mut address = match word {
             Some(Value::Pointer(id)) => self.products.pointer(id).address,
             Some(Value::Reference(id)) => PointerAddress::Referent(id),
-            None => PointerAddress::Absolute(image.scalar(offset, 8).map_err(error)? as u64),
+            None => {
+                PointerAddress::Absolute(u64::try_from(image.scalar(offset, 8).map_err(error)?)?)
+            }
             _ => return Err(error("constant typed load requires pointer provenance")),
         };
         let reference = match self.checker.typed.types.get(ty) {
@@ -63,7 +65,7 @@ impl Evaluation<'_, '_> {
         };
         if let Some(mutable) = reference {
             let place = self.dereference_place(source, value)?;
-            let place = self.raw_slice_place(place, value);
+            let place = Self::raw_slice_place(place, value);
             self.check_slice_reference(place, element, metadata, mutable, source)?;
             let borrowed = self.borrow_const_place(source, place, mutable)?;
             return Ok(self.reborrow_pointer_metadata(value, borrowed));
@@ -72,7 +74,6 @@ impl Evaluation<'_, '_> {
     }
 
     pub(in crate::names::types::constants) fn raw_slice_place(
-        &self,
         mut place: Place,
         value: Value,
     ) -> Place {

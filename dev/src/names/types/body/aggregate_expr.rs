@@ -1654,7 +1654,7 @@ impl Body<'_, '_> {
         owner: Term,
         (annotation, place, reachable): (bool, bool, bool),
     ) -> Result<Value> {
-        if let Some(value) = self.slice_inherent_value(site, path, owner)? {
+        if let Some(value) = self.builtin_inherent_value(site, path, owner)? {
             return Ok(value);
         }
         let applied = matches!(self.checker.syntax(path), Syntax::Applied(..))
@@ -1744,7 +1744,7 @@ impl Body<'_, '_> {
         if let Some(value) = self.primitive_associated_value(site, path, subject)? {
             return Ok(value);
         }
-        if let Some(value) = self.slice_inherent_value(site, path, subject)? {
+        if let Some(value) = self.builtin_inherent_value(site, path, subject)? {
             return Ok(value);
         }
         if let Some(value) = self.manually_drop_method(site, path, subject)? {

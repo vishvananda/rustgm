@@ -638,6 +638,10 @@ impl BodyCrate {
                     if let Some(intrinsic) = Intrinsic::get(&self.intrinsics, def) =>
                 {
                     match intrinsic.operation {
+                        IntrinsicOp::Pointer(
+                            crate::names::source_bindings::SourceIntrinsic::Offset,
+                            pointee,
+                        ) => lower.pointer_add_procedure(symbol, intrinsic.signature, pointee),
                         IntrinsicOp::Memory(op) => {
                             lower.memory_procedure(symbol, intrinsic.signature, op)
                         }

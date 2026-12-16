@@ -1505,7 +1505,7 @@ impl Evaluation<'_, '_> {
                             RawPlace::Derived
                         };
                         if matches!(self.checker.typed.types.get(ty), Shape::Slice(_)) {
-                            place = self.raw_slice_place(place, value);
+                            place = Self::raw_slice_place(place, value);
                         }
                     }
                 }
@@ -1564,7 +1564,7 @@ impl Evaluation<'_, '_> {
                     let Syntax::Field(base, _) = self.checker.syntax(site) else {
                         unreachable!()
                     };
-                    let owner = self.constant_type(site.child(base));
+                    let owner = self.specialized_constant_type(site.child(base))?;
                     place.value = self
                         .project_const_value(
                             place.value,
@@ -1837,6 +1837,12 @@ impl Evaluation<'_, '_> {
             StorageProjection::Field(owner, AggregateOp::Field(field))
                 if typed.aggregates.is_union(&typed.types, owner) =>
             {
+                if let query::Access::Query(checker) | query::Access::Complete(checker) =
+                    &mut self.checker
+                {
+                    checker.prepare_const_value_fields(owner)?;
+                }
+                let typed = &self.checker.typed;
                 match self.products.read_union_field(typed, owner, field, value) {
                     Ok(Some(value)) => Some(value),
                     Ok(None) => {

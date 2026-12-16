@@ -3,6 +3,11 @@ use super::{
     Result, Shape, Site, StorageProjection, TypeId, Value, store,
 };
 
+enum Displacement {
+    InBounds(i64),
+    Wrapping(u64),
+}
+
 enum PointerLocation {
     Absolute(u64),
     Allocation(Extent),
@@ -59,9 +64,10 @@ impl Evaluation<'_, '_> {
                 "constant pointer distance is not an exact isize-sized element distance",
             ));
         }
-        Ok(Value::scalar(u128::from(
-            (distance / i128::from(stride)) as u64,
-        )))
+        let elements = i64::try_from(distance / i128::from(stride))?;
+        Ok(Value::scalar(u128::from(u64::from_ne_bytes(
+            elements.to_ne_bytes(),
+        ))))
     }
 
     pub(in crate::names::types::constants) fn const_pointer_comparison(
@@ -126,36 +132,49 @@ impl Evaluation<'_, '_> {
 
     pub(in crate::names::types::constants) fn const_offset_stride(
         &mut self,
-        pointee: TypeId,
+        element_ty: TypeId,
     ) -> Result<u64> {
-        Ok(self.transfer_layout(pointee)?.size)
+        Ok(self.transfer_layout(element_ty)?.size)
     }
 
     pub(in crate::names::types::constants) fn const_offset_pointer(
         &mut self,
         source: Site,
         pointer: Value,
-        pointee: TypeId,
+        element_ty: TypeId,
         displacement: u64,
     ) -> Result<Value> {
-        self.displace_pointer(source, pointer, pointee, displacement, false)
+        self.displace_pointer(
+            source,
+            pointer,
+            element_ty,
+            Displacement::Wrapping(displacement),
+        )
     }
 
     pub(in crate::names::types::constants) fn const_checked_offset(
         &mut self,
         source: Site,
         pointer: Value,
-        pointee: TypeId,
+        element_ty: TypeId,
         (count, stride): (i128, u64),
     ) -> Result<Value> {
-        let displacement = i64::try_from(count * i128::from(stride)).map_err(|_| {
-            self.checker
-                .error(source, "constant pointer offset exceeds isize")
-        })?;
+        let displacement = count
+            .checked_mul(i128::from(stride))
+            .and_then(|bytes| i64::try_from(bytes).ok())
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "constant pointer offset exceeds isize")
+            })?;
         if displacement == 0 {
             return Ok(pointer);
         }
-        self.displace_pointer(source, pointer, pointee, displacement as u64, true)
+        self.displace_pointer(
+            source,
+            pointer,
+            element_ty,
+            Displacement::InBounds(displacement),
+        )
     }
 
     pub(in crate::names::types::constants) fn const_slice_element(
@@ -163,7 +182,7 @@ impl Evaluation<'_, '_> {
         source: Site,
         slice: Value,
         index: u64,
-        pointee: TypeId,
+        element_ty: TypeId,
         result: TypeId,
     ) -> Result<Value> {
         let length = if let Value::Pointer(id) = slice {
@@ -177,7 +196,7 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "constant unchecked slice index is out of bounds"));
         }
-        let layout = self.transfer_layout(pointee)?;
+        let layout = self.transfer_layout(element_ty)?;
         if layout.size == 0
             && let Value::Pointer(id) = slice
             && let PointerAddress::Absolute(address) = self.products.pointer(id).address
@@ -192,14 +211,19 @@ impl Evaluation<'_, '_> {
         }
         let displacement = index
             .checked_mul(layout.size)
-            .filter(|&delta| delta <= i64::MAX as u64)
+            .and_then(|delta| i64::try_from(delta).ok())
             .ok_or_else(|| {
                 self.checker
                     .error(source, "constant slice displacement exceeds isize")
             })?;
-        let pointer = self.displace_pointer(source, slice, pointee, displacement, true)?;
+        let pointer = self.displace_pointer(
+            source,
+            slice,
+            element_ty,
+            Displacement::InBounds(displacement),
+        )?;
         let place = self.dereference_place(source, pointer)?;
-        let extent = self.transfer_extent(place, pointee)?;
+        let extent = self.transfer_extent(place, element_ty)?;
         self.check_transfer_lifetime(extent, source)?;
         self.check_transfer_range(extent, layout.size, source)?;
         if let Shape::Reference(mutable, ..) = self.checker.typed.types.get(result) {
@@ -218,52 +242,52 @@ impl Evaluation<'_, '_> {
         &mut self,
         source: Site,
         pointer: Value,
-        pointee: TypeId,
-        displacement: u64,
-        checked: bool,
+        element_ty: TypeId,
+        displacement: Displacement,
     ) -> Result<Value> {
         if let Value::Pointer(id) = pointer
             && let PointerAddress::Absolute(address) = self.products.pointer(id).address
         {
-            if checked {
+            let Displacement::Wrapping(displacement) = displacement else {
                 return Err(self.checker.error(
                     source,
                     "constant in-bounds pointer requires a backing allocation",
                 ));
-            }
+            };
             return Ok(self.constant_pointer(ConstantPointer {
                 address: PointerAddress::Absolute(address.wrapping_add(displacement)),
                 metadata: 0,
             }));
         }
         let place = self.dereference_place(source, pointer)?;
-        let extent = self.pointer_extent(place, pointee)?;
+        let extent = self.pointer_extent(place, element_ty)?;
         let root = extent.root.ok_or_else(|| {
             self.checker
                 .error(source, "constant pointer has no backing allocation")
         })?;
         let start = extent.offset;
-        let bytes = if checked {
-            self.check_transfer_lifetime(extent, source)?;
-            start
-                .checked_add_signed(displacement as i64)
-                .filter(|&end| start <= extent.size && end <= extent.size)
-                .ok_or_else(|| {
-                    self.checker
-                        .error(source, "constant pointer offset is out of bounds")
-                })?
-        } else {
-            start.wrapping_add(displacement)
+        let bytes = match displacement {
+            Displacement::InBounds(delta) => {
+                self.check_transfer_lifetime(extent, source)?;
+                start
+                    .checked_add_signed(delta)
+                    .filter(|&end| start <= extent.size && end <= extent.size)
+                    .ok_or_else(|| {
+                        self.checker
+                            .error(source, "constant pointer offset is out of bounds")
+                    })?
+            }
+            Displacement::Wrapping(delta) => start.wrapping_add(delta),
         };
         let heap = self
             .products
             .heap_allocation(self.products.location(root).root)
             .is_some();
-        let (origin, byte_addressed) = if bytes == 0 && extent.ty == pointee && !heap {
+        let (origin, byte_addressed) = if bytes == 0 && extent.ty == element_ty && !heap {
             (root, false)
         } else if let Shape::Array(element, len) = self.checker.typed.types.get(extent.ty)
-            && element == pointee
-            && let size = self.transfer_layout(pointee)?.size
+            && element == element_ty
+            && let size = self.transfer_layout(element_ty)?.size
             && size != 0
             && bytes % size == 0
             && bytes / size < store::array_length(len)
@@ -283,7 +307,7 @@ impl Evaluation<'_, '_> {
         let writable = place.writable;
         let place = Place {
             origin: Some(origin),
-            ty: Some(pointee),
+            ty: Some(element_ty),
             byte_addressed,
             writable,
             ..Place::owned(Value::Unfilled)
@@ -332,7 +356,7 @@ impl Evaluation<'_, '_> {
         place: Place,
         source: Site,
     ) -> Result<Value> {
-        let ty = self.byte_place_type(place);
+        let ty = self.byte_place_type(place)?;
         let extent = self.transfer_extent(place, ty)?;
         let width = self.transfer_layout(ty)?.size;
         self.check_transfer_storage(place, extent, width, source, false)?;
@@ -346,7 +370,7 @@ impl Evaluation<'_, '_> {
         value: Value,
         source: Site,
     ) -> Result<()> {
-        let ty = self.byte_place_type(place);
+        let ty = self.byte_place_type(place)?;
         let extent = self.transfer_extent(place, ty)?;
         let width = self.transfer_layout(ty)?.size;
         self.check_transfer_storage(place, extent, width, source, true)?;
@@ -354,15 +378,15 @@ impl Evaluation<'_, '_> {
         self.write_image_place(place, value, source)
     }
 
-    fn byte_place_type(&self, place: Place) -> TypeId {
-        let owner = place.ty.unwrap();
+    pub(super) fn byte_place_type(&self, place: Place) -> Result<TypeId> {
+        let owner = place.ty.ok_or(Missing("type of a constant place"))?;
         if place.inline_index == u64::MAX {
-            return owner;
+            return Ok(owner);
         }
         let Shape::Array(element, _) = self.checker.typed.types.get(owner) else {
-            unreachable!()
+            return Err(Missing("array type of an indexed constant place").into());
         };
-        element
+        Ok(element)
     }
 
     pub(super) fn decode_transfer(
@@ -383,7 +407,7 @@ impl Evaluation<'_, '_> {
         ty: TypeId,
         source: Site,
     ) -> Result<Value> {
-        let offset = extent.offset as usize;
+        let offset = usize::try_from(extent.offset)?;
         if let Value::Image(id) = value {
             self.decode_saved_image(id, offset, ty, source)
         } else {

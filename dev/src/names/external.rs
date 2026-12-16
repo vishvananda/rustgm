@@ -49,7 +49,7 @@ pub(super) struct External {
     pub(super) has_closures: bool,
     pub(super) track_option_ordinal: bool,
     pub(super) track_slice_ordinal: bool,
-    pointer_add_members: bool,
+    pub(super) pointer_add_demand: bool,
     option: Option<OptionHeader>,
     result: Option<ResultHeader>,
 }
@@ -1287,18 +1287,28 @@ impl Resolver {
     }
 
     pub(super) fn reserve_pointer_add_members(&mut self) {
-        if self.external.pointer_add_members {
+        if self.graph.pointer_add.is_some()
+            || !self.graph.bootstrap_library()
+            || self.graph.requests_feature("no_core")
+        {
             return;
         }
-        self.external.pointer_add_members = true;
         // The const and mutable raw-pointer inherent declarations precede
         // trait qualification of the same member in the library prelude.
-        for _ in 0..2 {
+        self.graph.pointer_add = Some([false, true].map(|_| {
             let scope = self.synthetic_scope();
-            self.synthetic(scope, Namespace::Type, Kind::SelfType, "Self", None);
-            self.synthetic(scope, Namespace::Value, Kind::Function, "add", None);
-            self.synthetic(scope, Namespace::Type, Kind::Generic, "T", None);
-        }
+            let owner = self.synthetic(scope, Namespace::Type, Kind::SelfType, "Self", None);
+            let method = self.synthetic(scope, Namespace::Value, Kind::Function, "add", None);
+            let element = self.synthetic(scope, Namespace::Type, Kind::Generic, "T", None);
+            self.graph
+                .source_intrinsics
+                .push((method, super::source_bindings::SourceIntrinsic::Offset));
+            super::PointerAdd {
+                owner,
+                method,
+                element,
+            }
+        }));
     }
 
     fn prelude_declaration_number(&self, definition: DefId) -> usize {
@@ -1308,6 +1318,9 @@ impl Resolver {
     }
 
     pub(super) fn finish_external(&mut self) {
+        if self.external.pointer_add_demand {
+            self.reserve_pointer_add_members();
+        }
         if self.graph.bootstrap_library() && self.external.comparison != 0 {
             let root = self.graph.modules.get(ROOT);
             let arena = &self.graph.modules.file(root.file).arena;

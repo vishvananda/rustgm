@@ -595,6 +595,9 @@ impl Resolver {
         if matches!(word, "iter" | "iter_mut" | "r#iter" | "r#iter_mut") {
             self.external.slice_method_site.get_or_insert(site);
         }
+        if matches!(word, "add" | "r#add") {
+            self.external.pointer_add_demand = true;
+        }
         if matches!(word, "clone" | "r#clone") {
             self.external.clone_method_demand = true;
         }

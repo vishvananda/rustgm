@@ -79,7 +79,7 @@ impl Evaluation<'_, '_> {
                     return this.simd_value(source, values, index);
                 }
                 let lane = this.transfer_element(place, vector.lane, index, source)?;
-                this.load_transfer(lane, source)?;
+                this.load_transfer(lane, source);
                 this.evaluate_tasks_above(source, false, floor)
             });
         }

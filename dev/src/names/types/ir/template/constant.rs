@@ -440,7 +440,7 @@ impl Execution<'_> {
         let site = self.site;
         let callee_ty = eval.metadata_type(site, self.model.values[callee.index()].ty)?;
         let leaf = eval.metadata_types().callable_leaf(callee_ty);
-        let item = eval.reveal_const_callable(site, leaf)?;
+        let item = eval.reveal_const_storage(site, leaf)?;
         let signature = eval.metadata_type(site, signature)?;
         if !matches!(
             eval.metadata_types().get(signature),

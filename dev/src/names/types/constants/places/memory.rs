@@ -27,7 +27,7 @@ struct Extent {
 
 impl Extent {
     fn is_aligned(self, align: u32) -> bool {
-        self.align >= align && self.offset % u64::from(align) == 0
+        self.align >= align && self.offset.is_multiple_of(u64::from(align))
     }
 
     fn overlaps(self, other: Self, bytes: u64) -> bool {
@@ -93,22 +93,45 @@ impl Evaluation<'_, '_> {
         {
             return Ok(layout);
         }
+        // A const call can demand storage before instance selection opens
+        // the return type. Keep its identity and prepare the concrete fields
+        // of this application, including its particular generic arguments.
+        let storage = if let Shape::Opaque(id, ..) = self.checker.typed.types.get(ty) {
+            if let Some(hidden) = self.checker.typed.types.revealed(ty) {
+                hidden
+            } else {
+                let source = self
+                    .checker
+                    .typed
+                    .opaque_returns
+                    .as_ref()
+                    .ok_or(Missing("opaque return table"))?
+                    .get(id)
+                    .source;
+                self.reveal_const_storage(source, ty)?
+            }
+        } else {
+            ty
+        };
         match &mut self.checker {
             super::super::query::Access::Query(checker) => {
-                checker.require_const_type_properties(ty)?;
+                checker.require_const_type_properties(storage)?;
             }
-            super::super::query::Access::Complete(checker) => checker.prepare_storage_use(ty)?,
+            super::super::query::Access::Complete(checker) => {
+                checker.prepare_storage_use(storage)?;
+            }
             super::super::query::Access::Read(_) => {}
         }
         let work = self.memory_layout.get_or_insert_with(Box::default);
         work.prepare_roots(&self.checker.typed, self.checker.graph, std::iter::once(ty))?;
-        work.layouts.get(ty).ok_or_else(|| {
-            Error::layout(
-                ty.index() as u32,
+        let Some(layout) = work.layouts.get(ty) else {
+            return Err(Error::layout(
+                u32::try_from(ty.index())?,
                 "constant storage layout requires a closed sized type",
             )
-            .into()
-        })
+            .into());
+        };
+        Ok(layout)
     }
 
     fn transfer_extent(&mut self, place: Place, ty: TypeId) -> Result<Extent> {
@@ -156,7 +179,7 @@ impl Evaluation<'_, '_> {
                 }
                 StorageProjection::Index(_, index) => self.transfer_layout(owner)?.size * index,
                 StorageProjection::ByteOffset(_, bytes) => bytes,
-                _ => unreachable!(),
+                StorageProjection::Field(..) => unreachable!(),
             });
             owner = parent;
             root = location.parent;
@@ -232,18 +255,10 @@ impl Evaluation<'_, '_> {
         place: Place,
         source: Site,
     ) -> Result<Value> {
-        let owner = place.ty.ok_or(Missing("type of a constant place"))?;
-        let ty = if place.inline_index != u64::MAX {
-            let Shape::Array(element, _) = self.checker.typed.types.get(owner) else {
-                unreachable!()
-            };
-            element
-        } else {
-            owner
-        };
+        let ty = self.byte_place_type(place)?;
         self.storage_projections.clear();
         let extent = self.transfer_extent(place, ty)?;
-        self.decode_saved_image(id, extent.offset as usize, ty, source)
+        self.decode_saved_image(id, usize::try_from(extent.offset)?, ty, source)
     }
 
     pub(super) fn write_image_place(
@@ -253,23 +268,11 @@ impl Evaluation<'_, '_> {
         source: Site,
     ) -> Result<()> {
         self.storage_projections.clear();
-        let ty = if place.inline_index != u64::MAX {
-            let Shape::Array(element, _) = self
-                .checker
-                .typed
-                .types
-                .get(place.ty.ok_or(Missing("type of a constant place"))?)
-            else {
-                unreachable!()
-            };
-            element
-        } else {
-            place.ty.ok_or(Missing("type of a constant place"))?
-        };
+        let ty = self.byte_place_type(place)?;
         let extent = self.transfer_extent(place, ty)?;
         let size = self.transfer_layout(ty)?.size;
         self.edit_image(extent, place, source, |eval, image, offset| {
-            image.clear(offset, size as usize);
+            image.clear(offset, usize::try_from(size)?);
             eval.encode_image(image, offset, value, ty, source, 0)
         })
     }
@@ -343,7 +346,7 @@ impl Evaluation<'_, '_> {
                 ty,
                 pointer,
                 second.ok_or(Missing("second operand"))?,
-                count.bits() as u64,
+                u64::try_from(count.bits())?,
             );
         }
         self.scalar_memory(operation, source, ty, pointer, second)
@@ -410,17 +413,17 @@ impl Evaluation<'_, '_> {
                 self.write_const_place(source, place, value)?;
             } else {
                 self.edit_image(extent, place, source, |eval, image, offset| {
-                    image.clear(offset, layout.size as usize);
+                    image.clear(offset, usize::try_from(layout.size)?);
                     eval.encode_image(image, offset, value, ty, source, 0)
                 })?;
             }
             self.push_const_unit();
         } else if matching && !layout.references() {
-            self.load_transfer(place, source)?;
+            self.load_transfer(place, source);
         } else {
             let value = if matching {
                 let floor = self.tasks.len();
-                self.load_transfer(place, source)?;
+                self.load_transfer(place, source);
                 self.evaluate_tasks_above(source, false, floor)?
             } else {
                 self.decode_transfer(place, extent, ty, source)?
@@ -521,12 +524,11 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    fn load_transfer(&mut self, place: Place, source: Site) -> Result<()> {
+    fn load_transfer(&mut self, place: Place, source: Site) {
         self.tasks.extend([
             super::super::Task::Place(Task::Initialized(source)),
             super::super::Task::Place(Task::Load(place)),
         ]);
-        Ok(())
     }
 
     fn swap_nonoverlapping(
@@ -572,9 +574,9 @@ impl Evaluation<'_, '_> {
                 });
         if typed {
             let floor = self.tasks.len();
-            self.load_transfer(left, source)?;
+            self.load_transfer(left, source);
             let a_value = self.evaluate_tasks_above(source, false, floor)?;
-            self.load_transfer(right, source)?;
+            self.load_transfer(right, source);
             let b_value = self.evaluate_tasks_above(source, false, floor)?;
             self.write_const_place(source, left, b_value)?;
             self.write_const_place(source, right, a_value)?;
@@ -689,7 +691,7 @@ impl Evaluation<'_, '_> {
         let bytes = layout
             .size
             .checked_mul(count)
-            .filter(|&bytes| bytes <= i64::MAX as u64)
+            .filter(|&bytes| i64::try_from(bytes).is_ok())
             .ok_or_else(|| {
                 let message = if fill {
                     "constant fill byte count exceeds allocation size"
@@ -753,7 +755,7 @@ impl Evaluation<'_, '_> {
             }
         } else {
             self.check_transfer_storage(first, first_extent, bytes, source, true)?;
-            let byte = other.bits() as u8;
+            let byte = u8::try_from(other.bits())?;
             if matches!(
                 self.checker.typed.types.get(ty),
                 Shape::Primitive(Primitive::Integer(_))
@@ -764,14 +766,15 @@ impl Evaluation<'_, '_> {
                     Value::Image(_)
                 )
             {
-                let value = u128::from_le_bytes([byte; 16]) >> (128 - layout.size as u32 * 8);
+                let value =
+                    u128::from_le_bytes([byte; 16]) >> (128 - u32::try_from(layout.size)? * 8);
                 for index in 0..count {
                     let target = self.transfer_element(first, ty, index, source)?;
                     self.write_const_place(source, target, Value::scalar(value))?;
                 }
             } else {
                 self.edit_image(first_extent, first, source, |_, image, offset| {
-                    image.fill(offset, bytes as usize, byte);
+                    image.fill(offset, usize::try_from(bytes)?, byte);
                     Ok(())
                 })?;
             }

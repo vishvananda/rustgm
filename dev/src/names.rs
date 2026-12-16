@@ -358,6 +358,13 @@ struct Expansion {
 }
 
 #[derive(Clone, Copy)]
+struct PointerAdd {
+    owner: DefId,
+    method: DefId,
+    element: DefId,
+}
+
+#[derive(Clone, Copy)]
 struct SliceLength {
     ordinal: usize,
     owner: DefId,
@@ -408,6 +415,7 @@ pub(crate) struct Graph {
     source_inherent_members: Option<Box<SourceInherentMembers>>,
     call_traits: Option<Box<external::CallTraits>>,
     auto_markers: Option<Box<[Option<DefId>; 5]>>,
+    pointer_add: Option<[PointerAdd; 2]>,
     slice_length: Option<SliceLength>,
     external_option: Option<Box<(external::OptionHeader, Site)>>,
     external_result: Option<Box<(external::ResultHeader, Site)>>,
@@ -526,6 +534,7 @@ impl Graph {
             source_inherent_members: None,
             call_traits: None,
             auto_markers: None,
+            pointer_add: None,
             slice_length: None,
             external_option: None,
             external_result: None,
