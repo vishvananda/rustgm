@@ -220,6 +220,20 @@ impl Options {
         Ok(library_identity)
     }
 
+    /// The original unprofiled source-core transport only declares Rust 2024.
+    /// Ordinary mixed-edition libraries and whole-source graphs are separate.
+    pub(super) fn validate_export_edition(&self, edition: super::Edition) -> Result<(), Failure> {
+        if self.source_core.is_some()
+            && self.source_profile.is_none()
+            && edition != super::Edition::E2024
+        {
+            return Err(Failure::Metadata(
+                "source export requires defining Rust2024 edition".into(),
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_source_profile(
         profile: Option<&str>,
         source_core: bool,

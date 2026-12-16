@@ -17,6 +17,11 @@ the source bodies that use those declarations.
   kinds, feature permission, and duplicate or missing bindings. Transport
   the diagnostic-owned unwind-safety traits by their actual declarations so
   fresh clients retain the auto-trait roles.
+- Expand each active `rustc_diagnostic_item` value in the declaring module.
+  Check the feature permission on that attribute, then compare the decoded
+  strings within the crate. For example, `concat!("du", "p")` and `"dup"`
+  designate the same diagnostic item. A declaration removed by `cfg` reserves
+  no name.
 - Check every active `extern crate` against the supplied dependencies, even
   if its alias goes unused. A client inherits its provider's language items.
   Check duplicate declarations against those inherited bindings as well as

@@ -984,7 +984,7 @@ pub(super) fn string_arg(file: &load::File, node: NodeId) -> Option<String> {
         .literals
         .with(&file.source, id, |literal| match literal {
             Literal::String(StringKind::Utf8, bytes) => {
-                Some(std::str::from_utf8(bytes).unwrap().to_owned())
+                std::str::from_utf8(bytes).ok().map(str::to_owned)
             }
             _ => None,
         })

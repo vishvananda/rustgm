@@ -149,6 +149,7 @@ impl Mode {
 
 enum Failure {
     Usage(&'static str),
+    UnknownOption(String),
     Unimplemented,
     Read(io::Error),
     Metadata(String),
@@ -253,9 +254,12 @@ impl Arguments {
             {
                 // The owning option group consumed its operands.
             } else if let Some(value) = bytes.strip_prefix(b"--edition=") {
-                if self.edition.replace(parse_edition(value)?).is_some() {
-                    return Err(Failure::Usage("expected at most one --edition option"));
-                }
+                // The course CLI takes the last selection. Interpret all cfg
+                // arguments with that edition after parsing the full command.
+                self.edition =
+                    Some(Edition::parse(value).ok_or_else(|| {
+                        Failure::UnknownOption(arg.to_string_lossy().into_owned())
+                    })?);
             } else if bytes == b"-o" {
                 let path = args
                     .next()
@@ -363,6 +367,9 @@ impl Invocation {
         }
         source_graph.validate_macro_crate(procedural.crate_name.as_deref(), interface)?;
         metadata.validate(lowir || interface, crates.library)?;
+        if metadata.output.is_some() {
+            crates.validate_export_edition(edition)?;
+        }
         if no_text_fallback && !emit_object {
             return Err(Failure::Usage("--no-text-fallback requires --emit-object"));
         }
@@ -980,6 +987,10 @@ fn report(result: Result<(), Failure>) -> ExitCode {
     };
     match result {
         Ok(()) => return ExitCode::SUCCESS,
+        Err(Failure::UnknownOption(option)) => {
+            eprintln!("USAGE: unknown option: {option}");
+            return ExitCode::from(2);
+        }
         Err(Failure::Usage(message)) => {
             eprintln!("USAGE: {message}");
             return ExitCode::from(2);

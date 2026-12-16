@@ -671,6 +671,7 @@ pub(crate) fn expand(
         eager: HashMap::default(),
         name_barriers: HashMap::default(),
         value_demands: HashMap::default(),
+        diagnostic_values: Vec::new(),
         path_settings: HashMap::default(),
         environment: HashMap::default(),
         resources: HashMap::default(),
@@ -711,6 +712,7 @@ pub(crate) fn expand(
         session.bootstrap_test_attributes();
     }
     session.run()?;
+    session.check_diagnostic_values()?;
     session.finish_statement_outputs();
     if session.graph.has_source_sysroot() {
         session.graph.source_crate_name =
@@ -821,6 +823,7 @@ struct Session<'a> {
     eager: HashMap<Context, builtins::Eager>,
     name_barriers: HashMap<FileId, (Span, Context)>,
     value_demands: HashMap<Site, Vec<diagnostic_values::Demand>>,
+    diagnostic_values: Vec<(Site, NodeId)>,
     path_settings: HashMap<Site, load::Settings>,
     environment: HashMap<String, Environment>,
     resources: HashMap<std::path::PathBuf, Vec<u8>>,

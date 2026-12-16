@@ -43,6 +43,26 @@ impl Demand {
 }
 
 impl Session<'_> {
+    /// Attribute expressions can expand in a different order from their
+    /// declarations. Compare their decoded strings once expansion is complete.
+    pub(super) fn check_diagnostic_values(&self) -> ExpandResult<()> {
+        let mut names = crate::fasthash::HashSet::default();
+        for &(site, root) in &self.diagnostic_values {
+            let file = self.graph.modules.file(site.file);
+            let name = super::builtins::string_arg(file, root)
+                .ok_or(crate::source::Missing("expanded diagnostic item literal"))?;
+            if !names.insert(name) {
+                return Err(self.error(
+                    site.file,
+                    file.span(site.node).start,
+                    "duplicate diagnostic item",
+                    None,
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn demand_values(
         &mut self,
         site: Site,
@@ -60,12 +80,28 @@ impl Session<'_> {
             language,
         } in ranges
         {
+            let offset = self.graph.modules.file(file_id).arena.forest.nodes[start as usize]
+                .span
+                .start;
+            if !language
+                && !self.graph.requests_feature("rustc_attrs")
+                && !self
+                    .expansion
+                    .permits_feature(file_id, offset, "rustc_attrs")
+            {
+                return Err(self.error(
+                    file_id,
+                    offset,
+                    "rustc_diagnostic_item requires rustc_attrs",
+                    Some(parent),
+                ));
+            }
             let atomic = self.crate_atomic();
             let expansion = &*self.expansion;
             let allowance = |offset| expansion.allows_atomic_at(file_id, offset);
             let file = &mut self.graph.modules.files[file_id.index()];
             let span = Span {
-                start: file.arena.forest.nodes[start as usize].span.start,
+                start: offset,
                 end: file.arena.forest.nodes[end as usize - 1].span.end,
             };
             self.tokens.clear();
@@ -92,6 +128,8 @@ impl Session<'_> {
             let pending = self.require_metadata(file_id, root, None)?;
             if language {
                 self.expansion.language_values.insert((site, start), root);
+            } else {
+                self.diagnostic_values.push((site, root));
             }
             if pending {
                 let Syntax::Macro(path, _) = self.graph.modules.file(file_id).arena.node(root).kind

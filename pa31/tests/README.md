@@ -1,11 +1,16 @@
 # PA31 fixture ownership
 
-The active finite contract composes 47 `source-declarations` cases and 15
-`source-runtime` cases. The declaration cases cover 10 local declarations,
+The active finite contract composes 50 `source-declarations` cases and 15
+`source-runtime` cases. The declaration cases cover 13 local declarations,
 one capped lint case and 36 separate-compilation cases. The two negative
 clients in `grading/transport/client-identity/` use the same source provider
 as the local valid declaration case. They check an unavailable crate under
 an unused alias and a second declaration of the provider's `Sized` role.
+Three local cases from `spec/diagnostic-values/` check expansion through a
+renamed builtin, missing `rustc_attrs` permission, and duplicate names after
+expansion. The independent C observer calls the exported function from
+`native.rs` and expects 7.
+
 The [initial release](../../docs/pa31-source-declarations-release.md)
 describes the original scope.
 

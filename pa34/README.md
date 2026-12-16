@@ -50,8 +50,12 @@ its application code.
 ## Tool surface
 
 Accept explicit `--edition=2021` and `--edition=2024` on the compiler,
-keeping earlier input and output options. Preserve explicit configuration
-and runtime-check settings when selecting an edition. The driver builds
+keeping earlier input and output options. The last edition option selects
+the edition for the entire invocation. Preserve explicit configuration
+and runtime-check settings when selecting an edition. The original
+`--source-core` metadata export without a `--source-profile` still requires a
+2024 provider. Ordinary libraries and whole-source graphs can mix editions.
+The driver builds
 the selected graph and passes upstream metadata and generated inputs to
 each target unit.
 

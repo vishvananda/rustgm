@@ -5,7 +5,10 @@
  "edition": "2024",
  "target": "x86_64-unknown-linux-gnu",
  "discovery": [
-  "tests/grading"
+  "tests/grading",
+  "tests/spec/diagnostic-values/native.rs",
+  "tests/spec/diagnostic-values/missing-feature.rs",
+  "tests/spec/diagnostic-values/duplicate.rs"
  ],
  "cases": [
   {
@@ -1795,6 +1798,85 @@
     "kind": "library",
     "status": 1
    }
+  },
+  {
+   "path": "tests/spec/diagnostic-values/native.rs",
+   "source_sha256": "347b331deea4d70979c0d19ba8b17318d63c65b900f7311d490164a3773696e7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "default_lints": false
+   },
+   "library": {
+    "crate_name": "base",
+    "disambiguator": "pa31_diagnostic_native"
+   },
+   "source_provider": true,
+   "native": {
+    "kind": "object",
+    "reason": "Check the exported C function after expanding its diagnostic name."
+   }
+  },
+  {
+   "path": "tests/spec/diagnostic-values/missing-feature.rs",
+   "source_sha256": "1483f7337e98fa87985a39cb0e2b33586213fe1076e955a537c2fc695c9f9c28",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": false
+   },
+   "library": {
+    "crate_name": "base",
+    "disambiguator": "pa31_diagnostic_missing_feature"
+   },
+   "source_provider": true
+  },
+  {
+   "path": "tests/spec/diagnostic-values/duplicate.rs",
+   "source_sha256": "09a59b831b1bdadc0a0e7c99b55a3386202ee3d1da1a431d155968c8dff54042",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "default_lints": false
+   },
+   "library": {
+    "crate_name": "base",
+    "disambiguator": "pa31_diagnostic_duplicate"
+   },
+   "source_provider": true
   }
  ]
 }
