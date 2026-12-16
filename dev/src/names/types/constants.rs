@@ -257,6 +257,7 @@ pub(in crate::names::types) struct Evaluation<'a, 'g> {
     tasks: Vec<Task>,
     values: Vec<Value>,
     syntax: Vec<(Site, Use)>,
+    inline_validation_base: Option<usize>,
     eligibility: Vec<(Key, Site)>,
     pattern_index: Option<Box<control::PatternIndex>>,
     pattern_ranges: Option<Box<pattern_ranges::Ranges>>,
@@ -491,6 +492,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             tasks: Vec::new(),
             values: Vec::new(),
             syntax: Vec::new(),
+            inline_validation_base: None,
             eligibility: Vec::new(),
             pattern_index: None,
             pattern_ranges: None,
@@ -968,6 +970,29 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         Ok(!repeated)
     }
 
+    fn validation_syntax(&mut self, site: Site, usage: Use) -> (Syntax, Use) {
+        let syntax = self.checker.syntax(site);
+        // The worklist is depth first. An inline constant owns all
+        // children pushed above its pending siblings, including any
+        // nested constants, but never a sibling or a later callee.
+        let pending = self.syntax.len();
+        if self
+            .inline_validation_base
+            .is_some_and(|base| pending < base)
+        {
+            self.inline_validation_base = None;
+        }
+        if matches!(syntax, Syntax::Block(BlockFlavor::Const, ..)) {
+            self.inline_validation_base.get_or_insert(pending);
+        }
+        let usage = if usage == Use::Value && self.initial_reborrow(site).is_some() {
+            Use::Place
+        } else {
+            usage.at(syntax)
+        };
+        (syntax, usage)
+    }
+
     fn validate(&mut self, key: Key, root: Site) -> Result<()> {
         let mut promotion_no_drop = HashSet::default();
         self.eligibility.push((key, root));
@@ -991,16 +1016,12 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             let runtime = context == Some(BodyEvaluation::RuntimePromotion);
             let loan_runtime = runtime && self.checker.for_loans;
             let mut indexed_extensions = false;
+            self.inline_validation_base = None;
             self.syntax.push((root, Use::Value));
             while let Some((site, usage)) = self.syntax.pop() {
                 let child = |node| (site.child(node), Use::Value);
                 let place = |node| (site.child(node), Use::Place);
-                let syntax = self.checker.syntax(site);
-                let usage = if usage == Use::Value && self.initial_reborrow(site).is_some() {
-                    Use::Place
-                } else {
-                    usage.at(syntax)
-                };
+                let (syntax, usage) = self.validation_syntax(site, usage);
                 self.validate_deref_coercion_calls(site, root, key, promotion, context)?;
                 if promotion
                     && self.has_destructors

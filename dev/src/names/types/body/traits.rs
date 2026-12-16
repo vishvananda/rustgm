@@ -694,6 +694,7 @@ impl Body<'_, '_> {
         binders: u32,
         function: Option<Function>,
     ) -> Result<()> {
+        self.scratch.trait_work.assumptions.feature_owner = Some(owner);
         let has_environment = self.checker.has_trait_predicates()
             || self.checker.has_inherent_methods()
             || self.checker.typed.traits.constants.is_some();

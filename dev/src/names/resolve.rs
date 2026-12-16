@@ -616,7 +616,10 @@ impl Resolver {
         path: NodeId,
         constant: BoundConst,
     ) -> Result {
-        if self.gate_source_const_traits && constant != BoundConst::None {
+        if self.gate_source_const_traits
+            && constant != BoundConst::None
+            && !self.graph.const_trait_permission(site)
+        {
             return Err(self.graph.error(site, SOURCE_CONST_FEATURE_ERROR));
         }
         let inner = self.region(site, scope, ScopeFlags::quantified(binders.is_some()));

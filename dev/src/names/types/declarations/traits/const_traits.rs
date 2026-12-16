@@ -31,9 +31,7 @@ impl ConstQualifications {
 }
 
 pub(in crate::names::types) fn source_const_bound(graph: &Graph, site: Site) -> BoundConst {
-    if graph.has_source_sysroot()
-        && let Syntax::Bound(_, _, _, qualifier) = graph.syntax(site)
-    {
+    if let Syntax::Bound(_, _, _, qualifier) = graph.syntax(site) {
         return qualifier;
     }
     BoundConst::None
@@ -578,7 +576,7 @@ impl Checker<'_> {
         application: Application,
         supertrait: bool,
     ) -> Result<()> {
-        if matches!(qualifier, BoundConst::None) || !self.graph.has_source_sysroot() {
+        if matches!(qualifier, BoundConst::None) {
             return Ok(());
         }
         if !self.graph.policy_flag(application.definition, CONST_TRAIT) {
@@ -643,6 +641,14 @@ impl Checker<'_> {
             }
             _ => false,
         };
+        if constant
+            && matches!(self.graph.item_kind_at(source),Some(crate::syntax::items::ItemKind::Function {qualifiers,..}) if qualifiers.constant)
+        {
+            return Err(self.error(
+                source,
+                "a method of a const trait or const impl is already const",
+            ));
+        }
         if constant {
             self.typed
                 .const_methods

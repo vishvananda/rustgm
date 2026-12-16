@@ -11,6 +11,43 @@ use super::{
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::store::{List, ObjectBound};
 
+impl Checker<'_> {
+    pub(in crate::names::types) fn check_public_type_stability(&self) -> Result<()> {
+        if !self.graph.requests_feature("staged_api") {
+            return Ok(());
+        }
+        let mut reach = None;
+        for (index, definition) in self.graph.definitions.locals() {
+            let def = DefId::new(index);
+            if self.graph.needs_type_stability(def)
+                && reach
+                    .get_or_insert_with(|| Reach::collect(self.graph, &self.typed))
+                    .public[index]
+            {
+                return Err(self.error(
+                    definition.source_site()?,
+                    "public declaration has missing library stability attribute",
+                ));
+            }
+            if definition.kind == Kind::Function
+                && let Some(&owner) = self.inherent.methods.get(&def)
+                && self.graph.needs_impl_const_stability(def, owner)
+                && let Shape::Aggregate(def, ..) =
+                    self.typed.types.get(self.typed.definition_type(owner)?)
+                && reach
+                    .get_or_insert_with(|| Reach::collect(self.graph, &self.typed))
+                    .public[def.index()]
+            {
+                return Err(self.error(
+                    definition.source_site()?,
+                    "public const declaration has missing const library stability attribute",
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Attributes {
     pub(in crate::names::types) fn public_items(
         &mut self,

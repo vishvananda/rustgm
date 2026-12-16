@@ -450,6 +450,43 @@ impl Checker<'_> {
         Ok(())
     }
 
+    pub(super) fn permits_bound_features(&self, scope: Option<DefId>, required: DefId) -> bool {
+        let bounds = &self.graph.feature_bounds;
+        if bounds.is_empty() {
+            return true;
+        }
+        let Some(needed) = bounds.get(&required) else {
+            return true;
+        };
+        let inherited = scope.and_then(|def| self.typed.associated.method_predicate_owner(def));
+        needed.iter().all(|name| {
+            scope.into_iter().chain(inherited).any(|def| {
+                bounds
+                    .get(&def)
+                    .is_some_and(|provided| provided.contains(name))
+            })
+        })
+    }
+
+    fn validate_bound_features(&self, owner: DefId, members: &[(Site, Predicate)]) -> Result<()> {
+        for &(site, clause) in self.owner_predicates(owner).iter().chain(members) {
+            let predicate = if let Predicate::ForAll(id) = clause {
+                self.typed.quantified(id).predicate
+            } else {
+                clause
+            };
+            if let Predicate::Trait(goal) = predicate
+                && !self.permits_bound_features(Some(owner), goal.definition)
+            {
+                return Err(self.error(
+                    site,
+                    "trait argument does not satisfy its declaration requirements",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types) fn validate_trait_applications(&mut self) -> Result<()> {
         if !self.has_trait_predicates() {
             return Ok(());
@@ -516,6 +553,9 @@ impl Checker<'_> {
                     _ => None,
                 }
             }));
+            if !self.graph.feature_bounds.is_empty() {
+                self.validate_bound_features(owner, &written_bounds)?;
+            }
             let predicate_annotations = pending_annotations
                 .as_mut()
                 .and_then(|annotations| annotations.remove(&owner));

@@ -316,6 +316,7 @@ pub(in crate::names::types) struct TraitProof {
     pub(in crate::names::types) requirements: Vec<Predicate>,
     pub(in crate::names::types) equalities: Vec<(Region, Region)>,
     memo: HashMap<Application, (Implementation, List, List)>,
+    memo_feature_owner: Option<DefId>,
     next_witness: Option<NonZeroU32>,
     quantified_witnesses: Option<Box<quantified::Witnesses>>,
     annotation_premise: Option<Box<AnnotationPremise>>,
@@ -839,6 +840,14 @@ impl TraitProof {
             // An inferred input may contain a lifetime from the selected header.
             // Open it before unifying so it cannot escape as a bound slot.
             self.witness_mode = WitnessMode::Fresh;
+        }
+        if !checker.graph.feature_bounds.is_empty()
+            && self.memo_feature_owner != assumptions.feature_owner
+        {
+            // A closed type can select a different implementation when
+            // the surrounding declaration supplies a feature premise.
+            self.memo.clear();
+            self.memo_feature_owner = assumptions.feature_owner;
         }
         if let Some(&(implementation, arguments, lifetimes)) =
             key.and_then(|key| self.memo.get(&key))
@@ -2078,6 +2087,9 @@ impl TraitProof {
             }
             Candidate::Implementation(implementation) => implementation,
         };
+        if !checker.permits_bound_features(assumptions.feature_owner, implementation.owner) {
+            return Ok(Outcome::Missing);
+        }
         if self.depth == 1
             && matches!(goal.origin, Some(GoalOrigin::MethodProbe))
             && checker

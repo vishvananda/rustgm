@@ -14,6 +14,7 @@ use super::{
     ScopeFlags, Site, Syntax, Target, load,
 };
 
+mod const_groups;
 mod deprecation;
 mod language_features;
 
@@ -450,7 +451,8 @@ impl Graph {
             incoherent_owners,
             feature_bounds,
         } = self.collect_local_api_attributes(source, staged)?;
-        if attributes.is_empty() && deprecations.is_empty() && !source {
+        if attributes.is_empty() && deprecations.is_empty() && feature_bounds.is_empty() && !source
+        {
             return Ok(());
         }
         let all_declarations = staged
@@ -615,8 +617,52 @@ impl Graph {
                     }) && contents.next().is_none()
                 });
             }
-            self.check_declared_const_stability(def, site, &policy)?;
             self.api_policies.insert(def, policy);
+        }
+        if !feature_bounds.is_empty() {
+            self.collect_feature_bounds(&feature_bounds)?;
+        }
+        if staged {
+            self.collect_const_groups()?;
+        }
+        Ok(())
+    }
+
+    fn collect_feature_bounds(&mut self, groups: &HashMap<Site, Vec<TreeId>>) -> Result {
+        // A feature clause is a premise even on a private, unannotated impl.
+        // A crate-wide feature request never proves a staged caller's clause.
+        for (index, definition) in self.definitions.locals() {
+            let Some(site) = definition.site else {
+                continue;
+            };
+            let Some(written) = groups.get(&site) else {
+                continue;
+            };
+            let def = DefId::new(index);
+            if self
+                .policy(def)
+                .and_then(|p| p.availability.as_ref())
+                .is_some_and(|a| !a.unstable)
+            {
+                return Err(self.error(
+                    site,
+                    "unstable_feature_bound requires an actual regular unstable owner",
+                ));
+            }
+            let file = self.modules.file(site.file);
+            let mut names = Vec::with_capacity(written.len());
+            for &group in written {
+                let mut contents = file.arena.forest.group_contents(group);
+                let Some((_, token)) = contents.next() else {
+                    return Err(self.error(site, "expected feature name"));
+                };
+                let name = file.source.spelling(token.span);
+                if !feature_name(name) || contents.next().is_some() {
+                    return Err(self.error(site, "expected one feature name"));
+                }
+                names.push(Box::<str>::from(name));
+            }
+            self.feature_bounds.insert(def, names.into_boxed_slice());
         }
         Ok(())
     }
@@ -755,6 +801,24 @@ impl Graph {
             }
             Stable | Unstable | ConstStable | ConstUnstable => {
                 let owner = self.syntax(site);
+                if let Syntax::Generic(id) = owner {
+                    if !staged {
+                        return Err(error("library stability requires staged_api"));
+                    }
+                    if matches!(kind, ConstStable | ConstUnstable) {
+                        return Err(error(
+                            "const library stability is not supported on generic parameters",
+                        ));
+                    }
+                    let parameter = &self.modules.file(site.file).arena.items.generics[id as usize];
+                    if !matches!(parameter.kind, crate::syntax::items::GenericKind::Type)
+                        || parameter.default.is_none()
+                    {
+                        return Err(error(
+                            "library stability on a generic parameter requires a type parameter with a default",
+                        ));
+                    }
+                }
                 if matches!(owner, Syntax::Let { .. } | Syntax::Statement(..)) {
                     return Err(error("a statement cannot carry library stability"));
                 }
@@ -953,12 +1017,23 @@ impl Graph {
         Some(feature)
     }
 
-    pub(super) fn const_stable_body_can_call(&self, body: DefId, def: DefId, site: Site) -> bool {
+    // A const closure inherits recursive stability from the surrounding
+    // function. An explicit feature allowance only covers its own body.
+    pub(super) fn const_stable_body_can_call(
+        &self,
+        owner: DefId,
+        body: DefId,
+        def: DefId,
+        site: Site,
+    ) -> bool {
         if self
-            .policy(body)
+            .policy(owner)
             .and_then(|policy| policy.const_availability.as_ref())
-            .is_none_or(|availability| availability.unstable)
-            || def == body
+            .map_or_else(
+                || !self.requests_feature("staged_api"),
+                |availability| availability.unstable,
+            )
+            || def == owner
         {
             return true;
         }

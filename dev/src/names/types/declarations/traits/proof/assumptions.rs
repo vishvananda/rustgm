@@ -7,6 +7,7 @@ use super::{
 #[derive(Default)]
 pub(in crate::names::types) struct Assumptions {
     pub(in crate::names::types) source_body: bool,
+    pub(in crate::names::types) feature_owner: Option<DefId>,
     pub(super) applications: HashMap<DefId, Vec<Application>>,
     pub(super) subjects: HashMap<TypeId, Vec<Application>>,
     pub(super) self_view: Option<(TypeId, TypeId)>,
@@ -197,6 +198,7 @@ pub(in crate::names::types::declarations::traits) fn projected_trait_premise(
 impl Assumptions {
     pub(in crate::names::types) fn clear(&mut self) {
         self.source_body = false;
+        self.feature_owner = None;
         self.applications.clear();
         self.subjects.clear();
         self.self_view = None;
@@ -579,6 +581,7 @@ impl Assumptions {
         aliases: Option<(&[Region], &mut regions::substitute::Substituter)>,
     ) -> Result<()> {
         checker.require_trait_environment(owner)?;
+        self.feature_owner = Some(owner);
         if (checker.for_lowir || checker.inspect_traits)
             && let Some((def, scoped)) = checker.scoped_method_self(owner)
         {

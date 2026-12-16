@@ -1911,6 +1911,7 @@ impl Checker<'_> {
         drop_impls.validate_trait_coverage(self)?;
         self.check_equality_derives()?;
         self.record_private_nominals();
+        self.check_public_type_stability()?;
         if let Some(attributes) = &mut self.attributes {
             attributes.public_items(self.graph, &self.typed)?;
         }

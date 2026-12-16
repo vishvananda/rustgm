@@ -96,8 +96,7 @@ impl Resolver {
 
     pub(super) fn run(&mut self, proc_macros: Option<&dyn crate::procedural::Hosts>) -> Result {
         self.graph.index_coroutine_markers()?;
-        self.gate_source_const_traits =
-            self.graph.has_source_sysroot() && !self.graph.requests_feature("const_trait_impl");
+        self.gate_source_const_traits = !self.graph.requests_feature("const_trait_impl");
         self.module_scope(ROOT);
         if self.graph.expansion.is_some() {
             let name = self.graph.modules.get(ROOT).name;
@@ -456,6 +455,7 @@ impl Resolver {
                 item.kind,
                 ItemKind::Trait { constant: true, .. } | ItemKind::Impl { constant: true, .. }
             )
+            && !self.graph.const_trait_permission(site)
         {
             return Err(self.graph.error(site, SOURCE_CONST_FEATURE_ERROR));
         }

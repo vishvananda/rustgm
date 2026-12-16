@@ -482,6 +482,35 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
+    // Type inference may retain a comparison call when the RHS was
+    // initially unknown. Once both inputs resolve to the same primitive,
+    // the operator has the same stability as a directly typed comparison.
+    // An explicit call to the trait method still uses the library policy.
+    fn primitive_comparison(&self, site: Site) -> bool {
+        let Some(&Operation::ComparisonCall(_, signature)) = self.operations.get(&site) else {
+            return false;
+        };
+        let types = &self.checker.typed.types;
+        let Shape::Function { parameters, .. } = types.get(signature) else {
+            return false;
+        };
+        let &[left, right] = types.lists.get(parameters) else {
+            return false;
+        };
+        let (Shape::Reference(_, _, a), Shape::Reference(_, _, b)) =
+            (types.get(left), types.get(right))
+        else {
+            return false;
+        };
+        a == b
+            && matches!(
+                types.get(a),
+                Shape::Primitive(
+                    Primitive::Integer(_) | Primitive::Float(_) | Primitive::Bool | Primitive::Char
+                )
+            )
+    }
+
     pub(super) fn require_const_api(
         &self,
         source: Site,
@@ -495,7 +524,15 @@ impl Evaluation<'_, '_> {
                 format!("use of unstable library API requires feature `{feature}`"),
             ));
         }
-        if body.is_some_and(|body| !graph.const_stable_body_can_call(body, def, source)) {
+        // Inline constants must be const-evaluable and authorized at
+        // their definition. Their calls are resolved before the enclosing
+        // function is exposed to stable const callers.
+        if self.inline_validation_base.is_none()
+            && !self.primitive_comparison(source)
+            && let Some(body) = body
+            && let Some(owner) = self.checker.typed.const_call_scope(body)
+            && !graph.const_stable_body_can_call(owner, body, def, source)
+        {
             return Err(self.checker.error(
                 source,
                 "const-stable body calls a function without const-stable API policy",

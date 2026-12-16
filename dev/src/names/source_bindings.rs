@@ -770,7 +770,14 @@ impl Graph {
     }
 
     fn root_attributes(&self) -> impl Iterator<Item = NameAttribute> + '_ {
-        let file = self.modules.file(self.modules.get(ROOT).file);
+        self.module_file_attributes(ROOT)
+    }
+
+    pub(super) fn module_file_attributes(
+        &self,
+        module: ModuleId,
+    ) -> impl Iterator<Item = NameAttribute> + '_ {
+        let file = self.modules.file(self.modules.get(module).file);
         let root = file.expansion.as_ref().map(|expansion| expansion.root);
         file.configuration
             .name_attributes

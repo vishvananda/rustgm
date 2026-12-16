@@ -859,11 +859,15 @@ impl Checker<'_> {
         if self
             .graph
             .policy_flag(owner, crate::names::api_policy::CONST_IMPL)
-            && !self
+        {
+            if !self
                 .graph
                 .policy_flag(trait_def, crate::names::api_policy::CONST_TRAIT)
-        {
-            return Err(self.error(site, "const implementation requires a const trait"));
+            {
+                return Err(self.error(site, "const implementation requires a const trait"));
+            }
+            self.graph
+                .check_const_trait_stability(owner, trait_def, site)?;
         }
         if let Some(marker) = self
             .graph
