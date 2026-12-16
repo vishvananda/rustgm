@@ -1725,6 +1725,16 @@ impl Body<'_, '_> {
                 .shared_slot
                 .map(|slot| uses.dereference_regions[slot.get() as usize - 1]);
             let owned = moving || access == Access::Consume;
+            if owned
+                && let Some(ty) = ty.concrete()
+                && !self.checker.typed.types.sized(ty)
+                && self.checker.graph.requests_feature("unsized_fn_params")
+                && !self.checker.typed.types.contains_projection(ty)
+            {
+                return Err(self
+                    .checker
+                    .error(source, "owned closure captures must be sized"));
+            }
             // Keep the requested permission so formation checks the loan
             // against the original place, including its shared dereferences.
             let mutable = matches!(access, Access::Unique | Access::Mutable | Access::Transfer);

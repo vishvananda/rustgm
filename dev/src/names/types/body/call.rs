@@ -3002,6 +3002,25 @@ impl Body<'_, '_> {
         self.consuming_callback = previous_callback;
         self.call_operand = previous;
         let value = value?;
+        if !value.diverges
+            && let Some(ty) = self.scratch.terms.root(value.term).concrete()
+            && !self.checker.typed.types.sized(ty)
+            && self.checker.graph.requests_feature("unsized_fn_params")
+            && !self.checker.typed.types.contains_projection(ty)
+            && !matches!(
+                self.checker.syntax(self.transparent(site)),
+                Syntax::Name
+                    | Syntax::Path(..)
+                    | Syntax::Qualified(..)
+                    | Syntax::Field(..)
+                    | Syntax::Index(..)
+                    | Syntax::Unary(UnaryOp::Deref, _)
+            )
+        {
+            return Err(self
+                .checker
+                .error(site, "unsized argument requires a place"));
+        }
         if let Some(signature) = indirect_signature {
             self.retain_indirect_projection_scope(site, signature, value.term);
         }

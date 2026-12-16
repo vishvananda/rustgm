@@ -914,7 +914,7 @@ impl Checker<'_> {
             return Err(self.error(site.child(path), message));
         };
         if negative {
-            if !self.graph.has_source_sysroot() || !self.graph.requests_feature("negative_impls") {
+            if !self.graph.requests_feature("negative_impls") {
                 return Err(self.error(
                     site,
                     "negative trait implementations require trait coherence",
@@ -1311,6 +1311,32 @@ impl Checker<'_> {
                 .graph
                 .policy_flag(implementation.owner, crate::names::api_policy::NEGATIVE)
             {
+                let goal = implementation.application;
+                if self.is_auto_trait(goal.definition)
+                    && matches!(self.typed.types.get(goal.subject), Shape::Aggregate(..))
+                {
+                    // Negative auto impls must cover the whole nominal type.
+                    if self
+                        .schema_slots(implementation.owner, goal.subject)
+                        .is_err()
+                    {
+                        return Err(
+                            self.error(source, "negative auto impl cannot specialize its target")
+                        );
+                    }
+                    let declared = self.nominal_requirements(source, goal.subject, true)?;
+                    if self
+                        .owner_predicates(implementation.owner)
+                        .iter()
+                        .any(|(_, bound)| {
+                            matches!(bound, Predicate::Trait(_)) && !declared.contains(bound)
+                        })
+                    {
+                        return Err(
+                            self.error(source, "negative auto impl adds a trait requirement")
+                        );
+                    }
+                }
                 continue;
             }
             let item = self.item(source);

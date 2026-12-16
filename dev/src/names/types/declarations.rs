@@ -817,7 +817,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn permits_unsized_parameters(&self, signature: TypeId) -> bool {
-        if !self.graph.has_source_sysroot() || !self.graph.requests_feature("unsized_fn_params") {
+        if !self.graph.requests_feature("unsized_fn_params") {
             return false;
         }
         let types = &self.typed.types;

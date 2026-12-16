@@ -444,6 +444,8 @@ impl Graph {
 
     pub(super) fn collect_api_policy(&mut self) -> Result {
         let source = self.has_source_sysroot();
+        // Negative impls carry polarity in the header even without attributes.
+        let impl_headers = source || self.requests_feature("negative_impls");
         let staged = self.source_provider() || self.requests_feature("staged_api");
         let LocalAttributes {
             policies: attributes,
@@ -451,12 +453,15 @@ impl Graph {
             incoherent_owners,
             feature_bounds,
         } = self.collect_local_api_attributes(source, staged)?;
-        if attributes.is_empty() && deprecations.is_empty() && feature_bounds.is_empty() && !source
+        if attributes.is_empty()
+            && deprecations.is_empty()
+            && feature_bounds.is_empty()
+            && !impl_headers
         {
             return Ok(());
         }
         let all_declarations = staged
-            || source
+            || impl_headers
             || !deprecations.is_empty()
             || attributes
                 .values()
@@ -483,7 +488,8 @@ impl Graph {
             }
             let attrs = attributes.get(&site);
             let deprecated = deprecations.get(&site);
-            if !source && attrs.is_none() && deprecated.is_none() {
+            let inspect_header = source || (impl_headers && definition.kind == Kind::SelfType);
+            if !inspect_header && attrs.is_none() && deprecated.is_none() {
                 continue;
             }
             let file = self.modules.file(site.file);
