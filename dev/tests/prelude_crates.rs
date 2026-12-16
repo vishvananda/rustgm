@@ -8,17 +8,15 @@ fn run(name: &str, host: &str, guests: &str) -> Result<Output> {
     let inputs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join(PACKET);
-    let (folder, mut command) = crate::guest_crates::prepare(&format!("authored-{name}"), &[])?;
+    let (folder, mut command) =
+        crate::guest_crates::prepare_graph(&format!("authored-{name}"), &[], false)?;
     std::fs::copy(inputs.join(host), folder.join("core.rs"))?;
-    let skip = folder.join("skip.tsv");
-    std::fs::write(&skip, "")?;
-    command.arg("--bringup-skip-list").arg(skip);
     for (index, guest) in guests.split('|').enumerate() {
         let (identity, input) = guest.split_once('=').ok_or("invalid guest declaration")?;
         let root = folder.join(format!("guest-{index}.rs"));
         std::fs::copy(inputs.join(input), &root)?;
         command
-            .arg("--bringup-guest")
+            .arg("--source-guest")
             .arg(format!("{identity}={}", root.display()));
     }
     Ok(command.arg(folder.join("core.rs")).output()?)

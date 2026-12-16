@@ -440,10 +440,7 @@ pub extern "C" fn main() -> i32 {
 /// build script's `rustc-env` to the script's crate alone.
 const OWN_VARIABLE: &str = r#"#![feature(no_core, rustc_attrs)]
 #![no_core]
-#[rustc_builtin_macro]
-macro_rules! env {
-    ($name:expr $(,)?) => {{}};
-}
+use core::env;
 pub fn own() -> &'static str {
     env!("RUSTGM_GUEST_OWN")
 }
@@ -452,10 +449,7 @@ pub fn own() -> &'static str {
 const OTHER_VARIABLE: &str = r#"#![feature(no_core, rustc_attrs)]
 #![no_core]
 #![no_main]
-#[rustc_builtin_macro]
-macro_rules! env {
-    ($name:expr $(,)?) => {{}};
-}
+use core::env;
 fn checks() -> &'static str {
     first::own();
     env!("RUSTGM_GUEST_OWN")
@@ -554,17 +548,14 @@ pub fn current() -> u8 {
 
 const IDENTITY: &str = "guests_bringup";
 
-/// Compile `HOST` with the named guests, in order, as one bring-up session.
+/// Compile `HOST` with the named guests, in order, as one strict source graph.
 fn session(name: &str, guests: &[(&str, &str)]) -> Result<Output> {
     hosted_session(HOST, name, guests)
 }
 /// As [`session`], with `host` as the host's source.
 fn hosted_session(host: &str, name: &str, guests: &[(&str, &str)]) -> Result<Output> {
-    let (folder, mut command) = prepare(name, guests)?;
+    let (folder, mut command) = prepare_graph(name, guests, false)?;
     std::fs::write(folder.join("core.rs"), host)?;
-    let list = folder.join("skip.tsv");
-    std::fs::write(&list, "")?;
-    command.arg("--bringup-skip-list").arg(list);
     Ok(command.arg(folder.join("core.rs")).output()?)
 }
 pub(crate) fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
@@ -609,11 +600,10 @@ fn accepted(output: &Output) -> Result<&str> {
     );
     Ok(std::str::from_utf8(&output.stdout)?)
 }
-/// The session must stop at `construct` of its `file`th source (the host is
-/// file 0, the guests follow in order) with `message`.
+/// A source graph diagnoses a root as file zero in the named guest crate.
 fn rejected(
     output: &Output,
-    (file, source): (usize, &str),
+    (guest, source): (&str, &str),
     construct: &str,
     message: &str,
 ) -> Result {
@@ -622,7 +612,8 @@ fn rejected(
     let offset = source
         .find(construct)
         .ok_or_else(|| format!("the source has no `{construct}`"))?;
-    let expected = format!("ERROR: file {file}: {offset}: {message}");
+    let expected =
+        format!("error compiling source crate {guest}\nERROR: file 0: {offset}: {message}");
     assert!(stderr.contains(&expected), "{expected}\n{stderr}");
     Ok(())
 }
@@ -634,51 +625,32 @@ fn rejected(
 #[test]
 fn a_guest_with_cfg_options_of_its_own_never_sees_the_sessions() -> Result {
     let run = |name: &str, scoped: bool| -> Result<Output> {
-        let (folder, mut command) = prepare(name, &[("first", OWN_CFG), ("app", SESSION_CFG)])?;
-        let list = folder.join("skip.tsv");
-        std::fs::write(&list, "")?;
-        command.arg("--bringup-skip-list").arg(list);
+        let (folder, mut command) =
+            prepare_graph(name, &[("first", OWN_CFG), ("app", SESSION_CFG)], false)?;
         command.args(["--cfg", "feature=\"session\""]);
         if scoped {
-            command.args(["--bringup-guest-cfg", "first=feature=\"first\""]);
+            command.args(["--source-guest-cfg", "first=feature=\"first\""]);
         } else {
             command.args(["--cfg", "feature=\"first\""]);
         }
         Ok(command.arg(folder.join("core.rs")).output()?)
     };
-    accepted(&run("own-cfg", true)?)?;
-    let (folder, mut command) = prepare_graph(
-        "strict-own-cfg",
-        &[("first", OWN_CFG), ("app", SESSION_CFG)],
-        false,
-    )?;
-    let strict = command
-        .args([
-            "--cfg",
-            "feature=\"session\"",
-            "--source-guest-cfg",
-            "first=feature=\"first\"",
-        ])
-        .arg(folder.join("core.rs"))
-        .output()?;
+    let strict = run("strict-own-cfg", true)?;
     assert!(accepted(&strict)?.contains("function @main"));
     assert!(strict.stderr.is_empty());
     rejected(
         &run("session-cfg", false)?,
-        (1, OWN_CFG),
+        ("first", OWN_CFG),
         "missing_configured()",
         "unresolved value name",
     )?;
     for (option, message) in [
-        ("nobody", "no --bringup-guest names this crate"),
-        ("first=feature=", "--bringup-guest-cfg first:"),
+        ("nobody", "no --source-guest names this crate"),
+        ("first=feature=", "expected cfg string"),
     ] {
-        let (folder, mut command) = prepare("cfg-usage", &[("first", OWN_CFG)])?;
-        let list = folder.join("skip.tsv");
-        std::fs::write(&list, "")?;
-        command.arg("--bringup-skip-list").arg(list);
+        let (folder, mut command) = prepare_graph("cfg-usage", &[("first", OWN_CFG)], false)?;
         let output = command
-            .args(["--bringup-guest-cfg", option])
+            .args(["--source-guest-cfg", option])
             .arg(folder.join("core.rs"))
             .output()?;
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -698,6 +670,15 @@ fn a_guest_environment_variable_belongs_to_that_guest_alone() -> Result {
     let run = |name: &str, app: &str, options: &[&str]| -> Result<Output> {
         let (folder, mut command) =
             prepare_graph(name, &[("first", OWN_VARIABLE), ("app", app)], false)?;
+        // Only the selected source provider may declare a compiler builtin.
+        let builtin = r#"
+#[macro_export]
+#[rustc_builtin_macro]
+macro_rules! env {
+    ($name:expr $(,)?) => {{}};
+}
+"#;
+        std::fs::write(folder.join("core.rs"), format!("{HOST}{builtin}"))?;
         Ok(command.args(options).arg(folder.join("core.rs")).output()?)
     };
     let scoped = [
@@ -710,13 +691,13 @@ fn a_guest_environment_variable_belongs_to_that_guest_alone() -> Result {
     let undefined = "environment variable \"RUSTGM_GUEST_OWN\" is not defined";
     rejected(
         &run("undeclared-variable", NO_VARIABLE, &[])?,
-        (1, OWN_VARIABLE),
+        ("first", OWN_VARIABLE),
         "env!(",
         undefined,
     )?;
     rejected(
         &run("other-variable", OTHER_VARIABLE, &scoped)?,
-        (2, OTHER_VARIABLE),
+        ("app", OTHER_VARIABLE),
         "env!(",
         undefined,
     )?;
@@ -775,7 +756,7 @@ fn guest_constants_are_typed_in_their_own_crate() -> Result {
     ] {
         rejected(
             &session(name, &[("app", program)])?,
-            (1, program),
+            ("app", program),
             site,
             message,
         )?;
@@ -796,7 +777,7 @@ fn deprecations_follow_the_staged_rules_of_their_own_crate() -> Result {
             "staged-deprecations",
             &[("staged", STAGED_UNSPECIFIED)],
         )?,
-        (1, STAGED_UNSPECIFIED),
+        ("staged", STAGED_UNSPECIFIED),
         "#[deprecated(note",
         "staged deprecation requires its since field",
     )
@@ -829,13 +810,13 @@ fn the_root_attributes_select_the_prelude_and_macro_use_crate() -> Result {
     accepted(&session("no-std", &[("app", NO_STD)])?)?;
     rejected(
         &session("no-core-prelude", &[("app", NO_CORE_PRELUDE)])?,
-        (1, NO_CORE_PRELUDE),
+        ("app", NO_CORE_PRELUDE),
         "from_prelude()",
         "unresolved value name",
     )?;
     rejected(
         &session("no-core-macros", &[("app", NO_CORE_MACRO_USE)])?,
-        (1, NO_CORE_MACRO_USE),
+        ("app", NO_CORE_MACRO_USE),
         "host_seven!()",
         "unresolved macro",
     )
@@ -866,7 +847,7 @@ fn restricted_visibility_stops_at_the_crate_that_declares_it() -> Result {
     ] {
         rejected(
             &session(name, &[("first", FIRST), ("app", program)])?,
-            (2, program),
+            ("app", program),
             path,
             &format!("private value name `{item}`"),
         )?;
@@ -881,25 +862,25 @@ fn restricted_visibility_stops_at_the_crate_that_declares_it() -> Result {
 fn a_guest_names_only_its_own_root_the_host_and_earlier_guests() -> Result {
     rejected(
         &session("host-root", &[("app", HOST_ROOT_AS_CRATE)])?,
-        (1, HOST_ROOT_AS_CRATE),
+        ("app", HOST_ROOT_AS_CRATE),
         "crate::host_value()",
         "unresolved value name",
     )?;
     rejected(
         &session("unknown-extern", &[("app", UNKNOWN_EXTERN)])?,
-        (1, UNKNOWN_EXTERN),
+        ("app", UNKNOWN_EXTERN),
         "extern crate missing;",
         "can't find crate for `missing`",
     )?;
     rejected(
         &session("unknown-path", &[("app", UNKNOWN_PATH)])?,
-        (1, UNKNOWN_PATH),
+        ("app", UNKNOWN_PATH),
         "missing::value()",
         "unresolved value name",
     )?;
     rejected(
         &session("later-guest", &[("first", LATER_GUEST), ("app", LATER_APP)])?,
-        (1, LATER_GUEST),
+        ("first", LATER_GUEST),
         "app::same()",
         "unresolved value name",
     )
@@ -911,13 +892,13 @@ fn a_guest_names_only_its_own_root_the_host_and_earlier_guests() -> Result {
 fn macros_cross_a_crate_boundary_only_when_exported_and_named() -> Result {
     rejected(
         &session("textual", &[("first", FIRST), ("app", TEXTUAL_ACROSS)])?,
-        (2, TEXTUAL_ACROSS),
+        ("app", TEXTUAL_ACROSS),
         "first_marker!(3)",
         "unresolved macro",
     )?;
     rejected(
         &session("unexported", &[("app", UNEXPORTED_MACRO)])?,
-        (1, UNEXPORTED_MACRO),
+        ("app", UNEXPORTED_MACRO),
         "core::host_only!()",
         "unresolved macro",
     )
@@ -928,7 +909,7 @@ fn macros_cross_a_crate_boundary_only_when_exported_and_named() -> Result {
 fn lang_items_belong_to_the_session() -> Result {
     rejected(
         &session("duplicate-lang", &[("app", DUPLICATE_LANG)])?,
-        (1, DUPLICATE_LANG),
+        ("app", DUPLICATE_LANG),
         "pub trait AlsoSized",
         "duplicate source language item",
     )?;
@@ -946,7 +927,7 @@ fn a_guest_extends_a_primitive_only_through_the_incoherent_allowance() -> Result
     )?)?;
     rejected(
         &session("incoherent-plain", &[("app", INCOHERENT_PLAIN)])?,
-        (1, INCOHERENT_PLAIN),
+        ("app", INCOHERENT_PLAIN),
         "u8 {",
         "inherent impl requires a local nominal type",
     )
@@ -966,7 +947,7 @@ fn a_guest_program_that_needs_an_allocator_must_have_one() -> Result {
     assert!(stderr.contains(missing), "{stderr}");
     rejected(
         &session("ungated-allocator", &[("app", UNGATED_ALLOCATOR)])?,
-        (1, UNGATED_ALLOCATOR),
+        ("app", UNGATED_ALLOCATOR),
         "#![needs_allocator]",
         "`#![needs_allocator]` requires `#![feature(allocator_internals)]`",
     )
@@ -1230,7 +1211,7 @@ pub extern "C" fn main() -> i32 {
     let output = hosted_session(&host, "legacy-const-runtime", &[("app", runtime_arg)])?;
     rejected(
         &output,
-        (1, runtime_arg),
+        ("app", runtime_arg),
         "y)",
         "legacy const argument cannot use a runtime value",
     )?;
