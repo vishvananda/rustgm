@@ -29,6 +29,7 @@ pub(in crate::names::types) struct ExportPlan {
 
 #[derive(Default)]
 pub(super) struct ExportTraits {
+    hidden_constants: Vec<(DefId, DefId)>,
     pub(super) implementations: Vec<u32>,
     pub(super) members: HashMap<DefId, Vec<Member>>,
     pub(super) results: HashMap<DefId, Vec<DefId>>,
@@ -43,6 +44,21 @@ pub(super) struct ExportTraits {
 }
 
 impl ExportTraits {
+    pub(super) fn record_hidden_constants(
+        &self,
+        graph: &Graph,
+        exports: &Exports,
+    ) -> Vec<(usize, Box<str>)> {
+        self.hidden_constants
+            .iter()
+            .filter_map(|&(owner, member)| {
+                let ordinal = exports.ordinal(owner)?;
+                let name = graph.names.get(graph.def(member).name);
+                Some((ordinal as usize, name.into()))
+            })
+            .collect()
+    }
+
     fn publish_inherent(
         &self,
         graph: &Graph,
@@ -629,8 +645,7 @@ impl TypedCrate {
             } else if graph.def(member.def).kind == Kind::Const && owner.kind == OwnerKind::Inherent
             {
                 traits.inherent_owners.insert(owner.self_def);
-                if graph.def(member.def).access == Access::PUBLIC
-                    && let Some(ty) = self.definitions[owner.self_def.index()]
+                if let Some(ty) = self.definitions[owner.self_def.index()]
                     && matches!(
                         self.types.get(ty),
                         Shape::Aggregate(..) | Shape::Primitive(_)
@@ -641,11 +656,15 @@ impl TypedCrate {
                         self.types.get(ty),
                     )
                 {
-                    traits
-                        .inherent_constants
-                        .entry(nominal)
-                        .or_default()
-                        .push(member.def);
+                    if graph.def(member.def).access == Access::PUBLIC {
+                        traits
+                            .inherent_constants
+                            .entry(nominal)
+                            .or_default()
+                            .push(member.def);
+                    } else if graph.compact_layout() {
+                        traits.hidden_constants.push((nominal, member.def));
+                    }
                 }
             }
         }

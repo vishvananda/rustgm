@@ -298,13 +298,13 @@ impl Invocation {
             emit(writer, level, self.output.as_deref().map(Path::new))
                 .map_err(|error| Failure::Write("object", error))?;
             links
+        } else if let Some(path) = &self.output {
+            self.write_source_graph(files, cfg, File::create(path).map_err(write_error)?)?
         } else {
-            match &self.output {
-                Some(path) => {
-                    self.write_source_graph(files, cfg, File::create(path).map_err(write_error)?)?
-                }
-                None => self.write_source_graph(files, cfg, io::stdout().lock())?,
-            }
+            let mut pending = super::graph_stdout::GraphStdout::default();
+            let links = self.write_source_graph(files, cfg, &mut pending)?;
+            pending.publish().map_err(write_error)?;
+            links
         };
         if let Some(path) = &self.metadata.native_links {
             let error = |error| Failure::Write("native links", error);

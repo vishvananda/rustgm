@@ -309,7 +309,8 @@ impl<'a> MetadataWriter<'a> {
             indexed,
         );
         output.tail.count(index);
-        output.hidden_values = std::mem::take(&mut exports.hidden_values);
+        output.privacy = std::mem::take(&mut exports.privacy);
+        output.privacy.constants = self.plan.traits.record_hidden_constants(graph, exports);
         output.append_section(definitions);
         exports.write_bindings(graph, &mut output.tail)?;
         encoder.write(graph, typed, exports, &mut output.tail)?;

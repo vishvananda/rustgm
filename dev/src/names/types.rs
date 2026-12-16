@@ -1993,6 +1993,22 @@ impl Checker<'_> {
         file.configuration.is_active_syntax(&file.arena, site.node)
     }
 
+    /// Consult the producer only after ordinary value selection failed.
+    fn unresolved_value(&self, site: Site, fallback: &'static str) -> ExpansionError {
+        if let Some(&owner) = self.associated_values.get(&site)
+            && let Some(metadata) = &self.graph.metadata
+            && let Syntax::Path(_, segments) = self.syntax(site)
+            && let Some(member) = self.children(site, segments).next_back()
+            && matches!(self.syntax(member), Syntax::Name)
+            && let Some(ty) = self.typed.definitions[owner.index()]
+            && let store::Shape::Aggregate(head, ..) = self.typed.types.get(ty)
+            && metadata.hidden_constant(head, self.name(member))
+        {
+            return self.error(site, "inherent method is private");
+        }
+        self.error(site, fallback)
+    }
+
     fn error(&self, site: Site, message: impl Into<String>) -> ExpansionError {
         self.error_at(site, self.span(site).start, message)
     }

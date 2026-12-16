@@ -615,6 +615,7 @@ fn rejected(
     let expected =
         format!("error compiling source crate {guest}\nERROR: file 0: {offset}: {message}");
     assert!(stderr.contains(&expected), "{expected}\n{stderr}");
+    assert!(output.stdout.is_empty(), "published a partial source graph");
     Ok(())
 }
 
@@ -760,6 +761,63 @@ fn guest_constants_are_typed_in_their_own_crate() -> Result {
             site,
             message,
         )?;
+        let public = HOST
+            .replace("pub(crate) const HIDDEN", "pub const HIDDEN")
+            .replace("pub(crate) struct Hidden", "pub struct Hidden");
+        accepted(&hosted_session(&public, name, &[("app", program)])?)?;
+        if program != HIDDEN_TYPE {
+            // rustc E0599. A missing constant is distinct from a private one.
+            let absent = HOST.replace("const HIDDEN", "const ABSENT");
+            let output = hosted_session(&absent, name, &[("app", program)])?;
+            assert_eq!(output.status.code(), Some(1));
+            assert!(!String::from_utf8_lossy(&output.stderr).contains("private"));
+        }
+    }
+    Ok(())
+}
+
+/// rustc: no analog. The text transport must publish only complete graphs,
+/// including when the provider is too large for the stdout buffer.
+#[test]
+fn large_source_graphs_publish_stdout_only_after_the_last_guest() -> Result {
+    use std::fmt::Write;
+    let mut provider = HOST.to_owned();
+    for index in 0..1024 {
+        writeln!(provider, "pub fn value_{index}() -> u8 {{ 7 }}")?;
+    }
+    let prepare_output = |program| -> Result<_> {
+        let (folder, mut command) = prepare_graph("large-output", &[("app", program)], false)?;
+        std::fs::write(folder.join("core.rs"), &provider)?;
+        command.env("TMPDIR", &folder);
+        Ok((folder, command))
+    };
+    let (folder, mut direct) = prepare_output(LENGTHS)?;
+    let core = folder.join("core.rs");
+    let path = folder.join("graph.lowir");
+    accepted(&direct.arg("-o").arg(&path).arg(&core).output()?)?;
+    let expected = std::fs::read(&path)?;
+    assert!(expected.len() > 64 * 1024);
+    let (_, mut valid) = prepare_output(LENGTHS)?;
+    let output = valid.arg(&core).output()?;
+    accepted(&output)?;
+    assert!(
+        expected == output.stdout,
+        "LowIR differs across destinations"
+    );
+    let (_, mut invalid) = prepare_output(HIDDEN_FIELD)?;
+    rejected(
+        &invalid.arg(&core).output()?,
+        ("app", HIDDEN_FIELD),
+        "core::Marker::HIDDEN",
+        "inherent method is private",
+    )?;
+    for entry in std::fs::read_dir(folder)? {
+        assert!(
+            !entry?
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".rustgm-lowir-")
+        );
     }
     Ok(())
 }

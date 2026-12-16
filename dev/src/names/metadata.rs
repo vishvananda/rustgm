@@ -250,9 +250,17 @@ impl Deref for Artifact {
     }
 }
 
+/// Visibility in a whole source graph. No new bindings or bodies enter the
+/// metadata stream, including when an alias makes a private type reachable.
+#[derive(Default)]
+pub(super) struct SourcePrivacy {
+    pub(super) types: Vec<usize>,
+    pub(super) constants: Vec<(usize, Box<str>)>,
+    pub(super) values: Vec<(usize, Box<str>)>,
+}
+
 pub(super) struct ArtifactData {
-    // Source-session diagnostics only. Never read from the metadata stream.
-    hidden_values: Vec<(usize, Box<str>)>,
+    privacy: SourcePrivacy,
     bytes: Vec<u8>,
     payloads: Payloads,
     spellings: Option<Vec<Range<u32>>>,
@@ -588,7 +596,7 @@ impl Artifact {
         let panic = PanicProfile::read(&mut input)?;
         input.finish()?;
         let artifact = Self::from_data(Arc::new(ArtifactData {
-            hidden_values: Vec::new(),
+            privacy: SourcePrivacy::default(),
             bytes,
             payloads,
             spellings,
@@ -798,11 +806,21 @@ impl From<String> for MetadataLoadError {
 }
 
 impl MetadataInputs {
+    pub(super) fn hidden_constant(&self, head: DefId, name: &str) -> bool {
+        self.locate(head).is_some_and(|(krate, ordinal)| {
+            self.artifacts[krate]
+                .privacy
+                .constants
+                .iter()
+                .any(|(owner, value)| *owner == ordinal as usize && value.as_ref() == name)
+        })
+    }
+
     /// The successful lookup path never consults private spellings.
     pub(super) fn hidden_value(&self, graph: &Graph, scope: ScopeId, name: NameId) -> bool {
         let spelling = graph.names.get(name);
         self.artifacts.iter().any(|artifact| {
-            artifact.hidden_values.iter().any(|(owner, value)| {
+            artifact.privacy.values.iter().any(|(owner, value)| {
                 value.as_ref() == spelling && graph.def(artifact.def(*owner)).members == Some(scope)
             })
         })
@@ -1088,11 +1106,11 @@ impl SourceArtifacts {
         alias: &str,
         mut metadata: MetadataOutput,
     ) -> std::result::Result<(), String> {
-        let hidden = std::mem::take(&mut metadata.hidden_values);
+        let privacy = std::mem::take(&mut metadata.privacy);
         let mut artifact = metadata.into_artifact().map_err(str::to_owned)?;
         Arc::get_mut(&mut artifact.data)
             .ok_or("source metadata was already shared")?
-            .hidden_values = hidden;
+            .privacy = privacy;
         self.aliases.insert(alias.into(), artifact.identity.clone());
         self.artifacts
             .insert(artifact.identity.clone(), artifact.data);
@@ -1110,7 +1128,7 @@ impl SourceArtifacts {
 }
 
 pub(crate) struct MetadataOutput {
-    pub(super) hidden_values: Vec<(usize, Box<str>)>,
+    pub(super) privacy: SourcePrivacy,
     pub(super) tail: Writer,
     sections: Vec<Vec<u8>>,
     payloads: Option<(Vec<u8>, Vec<u8>)>,
@@ -1161,7 +1179,7 @@ impl MetadataOutput {
         }
         Self {
             tail: out,
-            hidden_values: Vec::new(),
+            privacy: SourcePrivacy::default(),
             sections: Vec::new(),
             payloads: indexed.then(|| (Vec::new(), Vec::new())),
         }

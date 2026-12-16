@@ -40,6 +40,9 @@ impl Graph {
         for artifact in &mut metadata.artifacts {
             let mut ids = vec![None; artifact.spellings.as_ref().map_or(0, |s| s.len() + 1)];
             self.install_metadata_declarations(artifact, &mut ids)?;
+            for &ordinal in &artifact.privacy.types {
+                self.definitions.header(artifact.def(ordinal)).private = true;
+            }
             names.push(ids);
         }
         for artifact in &mut metadata.artifacts {
@@ -638,7 +641,7 @@ pub(in crate::names) struct Exports {
     spellings: Option<Spellings>,
     pub(in crate::names) proofs: Option<super::proofs::Proofs>,
     bindings: Vec<(u32, NameId, ItemRef)>,
-    pub(in crate::names) hidden_values: Vec<(usize, Box<str>)>,
+    pub(in crate::names) privacy: super::SourcePrivacy,
     source_associated_owners: Vec<(u32, NameId, ItemRef)>,
     macro_scopes: Option<Box<HashSet<ScopeId>>>,
     pub(in crate::names) builtins: u16,
@@ -688,7 +691,7 @@ impl Exports {
                 && !graph.source_options.generated_bodies)
                 .then(Spellings::default),
             bindings: Vec::new(),
-            hidden_values: Vec::new(),
+            privacy: super::SourcePrivacy::default(),
             source_associated_owners: Vec::new(),
             macro_scopes: None,
             builtins: 0,
@@ -755,7 +758,8 @@ impl Exports {
                         // Only remember the spelling and owner for diagnostics.
                         // This must never cause the value or body to be exported.
                         table
-                            .hidden_values
+                            .privacy
+                            .values
                             .push((index, graph.names.get(entry.key.name).into()));
                     }
                 }
@@ -944,6 +948,17 @@ impl Exports {
         out: &mut Writer,
     ) -> WireResult<()> {
         let definition = graph.def(def);
+        // Synthetic closures and generated blocks have separate headers
+        // and may not have entries in the source definition table.
+        if graph.compact_layout()
+            && matches!(definition.kind, Kind::Struct | Kind::Enum)
+            && definition.access != Access::PUBLIC
+        {
+            let ordinal = self
+                .ordinal(def)
+                .ok_or("private type has no export ordinal")?;
+            self.privacy.types.push(ordinal as usize);
+        }
         out.byte(item_tag(definition.kind, definition.namespace)?);
         Spellings::write(&mut self.spellings, graph, definition.name, out);
         if matches!(definition.kind, Kind::Function | Kind::Static) {

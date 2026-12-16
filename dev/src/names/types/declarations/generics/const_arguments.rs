@@ -324,11 +324,11 @@ impl Checker<'_> {
                         {
                             break;
                         }
-                        return Err(self.error(site, "unsupported value declaration"));
+                        return Err(self.unresolved_value(site, "unsupported value declaration"));
                     };
                     let info = self.graph.def(def);
                     if info.namespace != Namespace::Value {
-                        return Err(self.error(site, "unsupported value declaration"));
+                        return Err(self.unresolved_value(site, "unsupported value declaration"));
                     }
                     if info.kind == Kind::Const {
                         if self.typed.traits.constant_owner(def).is_some() {

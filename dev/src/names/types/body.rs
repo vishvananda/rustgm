@@ -1673,7 +1673,9 @@ impl<'a, 'g> Body<'a, 'g> {
             }
             self.check_missing_trait_method(site)?;
             if self.checker.for_lowir && !self.checker.references.contains_key(&site) {
-                return Err(self.checker.error(site, "missing value resolution"));
+                return Err(self
+                    .checker
+                    .unresolved_value(site, "missing value resolution"));
             }
         }
         if self.checker.for_lowir || self.checker.inspect_semantics {

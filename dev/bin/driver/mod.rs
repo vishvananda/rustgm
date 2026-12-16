@@ -1,5 +1,6 @@
 mod counts;
 mod crate_options;
+mod graph_stdout;
 mod metadata_options;
 mod procedural;
 mod source_graph;
