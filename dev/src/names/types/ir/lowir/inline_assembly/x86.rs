@@ -5,7 +5,10 @@ use super::{
     TypeId, UNIT, model,
 };
 use crate::assembly::{ASM_RAW, ExplicitRegister};
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::{Encoding, OperandType, Operation};
+use crate::source::Missing;
+use crate::source::output_index;
 use model::{Binary, Cmp};
 
 mod encoded;
@@ -30,7 +33,7 @@ impl Lower<'_> {
         operation: Operation,
         signature: TypeId,
         bytes: [u8; 4],
-    ) -> Symbol {
+    ) -> LowerResult<Symbol> {
         let cache = self.x86_immediates.get_or_insert_with(Default::default);
         let instance = ImmediateInstance {
             operation,
@@ -40,25 +43,29 @@ impl Lower<'_> {
         let index = match cache.index.entry(instance) {
             std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
             std::collections::hash_map::Entry::Vacant(entry) => {
-                let index = cache.instances.len() as u32;
+                let index = output_index(cache.instances.len())?;
                 cache.instances.push(instance);
                 entry.insert(index);
                 self.demand(Symbol::X86Immediate(index));
                 index
             }
         };
-        Symbol::X86Immediate(index)
+        Ok(Symbol::X86Immediate(index))
     }
 
     pub(in crate::names::types::ir::lowir) fn x86_immediate_procedure(
         &mut self,
         index: u32,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let ImmediateInstance {
             operation,
             signature,
             bytes,
-        } = self.x86_immediates.as_ref().unwrap().instances[index as usize];
+        } = self
+            .x86_immediates
+            .as_ref()
+            .ok_or(Missing("x86 immediate table"))?
+            .instances[index as usize];
         self.x86_procedure(Symbol::X86Immediate(index), signature, operation, bytes)
     }
 
@@ -68,7 +75,7 @@ impl Lower<'_> {
         signature: TypeId,
         operation: Operation,
         immediates: [u8; 4],
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let instruction = operation.instruction();
         let Shape::Function {
             parameters, result, ..
@@ -100,11 +107,11 @@ impl Lower<'_> {
                 }
                 let mut build = Builder::new(1);
                 build.end(End::Return(None));
-                return Procedure {
+                return Ok(Procedure {
                     symbol,
                     signature,
                     body: Some(build.body),
-                };
+                });
             }
             Encoding::Assembly(template) => (template, false),
             Encoding::VectorClear(template) => (template, true),
@@ -117,7 +124,7 @@ impl Lower<'_> {
                     (parameters, result),
                 );
             }
-            Encoding::PackedTest(bytes) => return packed_test(symbol, signature, bytes),
+            Encoding::PackedTest(bytes) => return Ok(packed_test(symbol, signature, bytes)),
             Encoding::Encoded(operation) => {
                 return self.encoded_procedure(
                     symbol,
@@ -131,7 +138,7 @@ impl Lower<'_> {
         let mut build = Builder::new(1);
         let (mut constraints, mut carriers) = (Vec::new(), Vec::new());
         let vector_result = self.object_layout(result);
-        let first = self.program.inline_arguments.len() as u32;
+        let first = output_index(self.program.inline_arguments.len())?;
         let hidden = u32::from(vector_result.is_some());
         let mut reads_memory = false;
         let mut writes_memory = false;
@@ -149,14 +156,17 @@ impl Lower<'_> {
             carriers.push(self.inline_carrier(class, Some(ty)));
             self.program
                 .inline_arguments
-                .push(Argument::Value(Operand::parameter(hidden + index as u32)));
+                .push(Argument::Value(Operand::parameter(
+                    hidden + output_index(index)?,
+                )));
         }
         let mut status = None;
         match instruction.result {
             OperandType::Unit if clears_vectors => {
                 // Both hints destroy at least the upper half of all sixteen YMM registers.
                 for register in 0..16 {
-                    let register = ExplicitRegister::parse(&format!("ymm{register}")).unwrap();
+                    let register = ExplicitRegister::parse(&format!("ymm{register}"))
+                        .ok_or(Missing("x86 vector register"))?;
                     constraints.push(Constraint {
                         class: OperandClass::Register(AssemblyRegister::Explicit(register)),
                         input: false,
@@ -227,8 +237,8 @@ impl Lower<'_> {
             constraints.into_boxed_slice(),
             (options, crate::assembly::template::ClobberAbis::default()),
         )
-        .expect("checked x86 intrinsic template");
-        let index = self.program.inline_assembly.len() as u32;
+        .map_err(|_| Missing("generated assembly template"))?;
+        let index = output_index(self.program.inline_assembly.len())?;
         self.program.inline_assembly.push(Assembly {
             template: Arc::new(template),
             carriers: carriers.into_boxed_slice(),
@@ -240,11 +250,11 @@ impl Lower<'_> {
             build.convert(Convert::ZExt, Ty::I32, Ty::U8, byte)
         });
         build.end(End::Return(status));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 }
 

@@ -1,6 +1,8 @@
 use super::model::{Binary, Cmp, Convert};
 use super::references::{store_wide, store_wide_with};
 use super::{Address, BinaryOp, Builder, Lower, Operand, Shape, Slot, Ty, TypeId, ValueId};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 impl Lower<'_> {
     pub(super) fn raw_pointer_metadata(
@@ -32,20 +34,23 @@ impl Lower<'_> {
         result: TypeId,
         (data, metadata): (ValueId, ValueId),
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let data = self.values[data.index()].unwrap();
+    ) -> LowerResult<Option<Operand>> {
+        let data = self.values[data.index()].ok_or(Missing("scalar operand"))?;
         if !self.wide_pointer(result) {
-            return Some(data);
+            return Ok(Some(data));
         }
         let (word, ty) = if let Some(&slot) = self.objects.get(&metadata) {
             (build.load(Ty::Ptr, slot), Ty::Ptr)
         } else {
-            (self.values[metadata.index()].unwrap(), Ty::I64)
+            (
+                self.values[metadata.index()].ok_or(Missing("scalar operand"))?,
+                Ty::I64,
+            )
         };
         let slot = build.object(16, 8);
         store_wide_with(slot, data, word, ty, build);
         self.objects.insert(output, slot);
-        None
+        Ok(None)
     }
 
     pub(super) fn cast_raw_pointer(
@@ -55,12 +60,15 @@ impl Lower<'_> {
         input: ValueId,
         result: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> LowerResult<Option<Operand>> {
         let target_wide = self.wide_pointer(to);
         if let Some(to_target) = self.source.pointer_target(to)
             && let Some((_, bounds)) = self.source.object_tail(to_target)
         {
-            let from_target = self.source.pointer_target(from).unwrap();
+            let from_target = self
+                .source
+                .pointer_target(from)
+                .ok_or(Missing("raw pointer target"))?;
             let (address, previous) = if self.wide_pointer(from) {
                 let slot = self.objects[&input];
                 if self
@@ -69,32 +77,35 @@ impl Lower<'_> {
                     .is_some_and(|(_, source)| source == bounds)
                 {
                     self.objects.insert(result, slot);
-                    return None;
+                    return Ok(None);
                 }
                 let address = build.load(Ty::Ptr, slot);
                 let metadata = Address::slot(slot, 8).offset(build, 8);
                 (address, Some(build.load_memory(Ty::Ptr, metadata.memory)))
             } else {
-                (self.values[input.index()].unwrap(), None)
+                (
+                    self.values[input.index()].ok_or(Missing("scalar operand"))?,
+                    None,
+                )
             };
-            let table = self.object_metadata(from_target, to_target, bounds, previous, build);
+            let table = self.object_metadata(from_target, to_target, bounds, previous, build)?;
             let slot = build.object(16, 8);
             store_wide_with(slot, address, table, Ty::Ptr, build);
             self.objects.insert(result, slot);
-            return None;
+            return Ok(None);
         }
         if self.wide_pointer(from) {
             let slot = self.objects[&input];
             if target_wide {
                 self.objects.insert(result, slot);
-                return None;
+                return Ok(None);
             }
-            return Some(load_wide_pointer(build, slot).0);
+            return Ok(Some(load_wide_pointer(build, slot).0));
         }
 
-        let address = self.values[input.index()].unwrap();
+        let address = self.values[input.index()].ok_or(Missing("scalar operand"))?;
         if !target_wide {
-            return Some(address);
+            return Ok(Some(address));
         }
         let (Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee)) =
             self.source.types.get(from)
@@ -105,12 +116,12 @@ impl Lower<'_> {
             .source
             .aggregates
             .tail_array_length(&self.source.types, pointee)
-            .expect("selected pointer unsizing must supply a source array length");
+            .ok_or(Missing("unsized tail array length"))?;
         let slot = build.object(16, 8);
         let length = build.int(length.into());
         store_wide(slot, address, length, build);
         self.objects.insert(result, slot);
-        None
+        Ok(None)
     }
 
     pub(super) fn compare_wide_pointers(

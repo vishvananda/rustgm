@@ -1,5 +1,7 @@
 use super::super::LocalId;
 use super::{Address, Body, Builder, HashMap, Lower, Memory, Operand, Place, Ty, TypeId, ValueId};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 #[derive(Default)]
 pub(super) struct Operands {
@@ -59,13 +61,13 @@ impl Lower<'_> {
         &self,
         value: ValueId,
         build: &mut Builder,
-    ) -> [Operand; 2] {
+    ) -> LowerResult<[Operand; 2]> {
         let address = self
             .moved_unsized_address(value)
-            .expect("unsized argument must move from a place");
-        [
+            .ok_or(Missing("moved unsized argument address"))?;
+        Ok([
             build.memory_address(address.memory),
-            address.metadata.unwrap(),
-        ]
+            address.metadata.ok_or(Missing("wide pointer metadata"))?,
+        ])
     }
 }

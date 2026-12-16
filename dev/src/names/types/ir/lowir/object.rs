@@ -1,13 +1,17 @@
+use super::Slot;
 use super::aggregates::Address;
 use super::{
     BlockId, Body, BodyCrate, Builder, Callee, Cast, DefId, End, HashMap, Instruction, Lower,
     Memory, Operand, Place, Procedure, Rvalue, Shape, SignatureId, Symbol, Ty, TypeId, VecDeque,
 };
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::{
     instances::object::{CallableReceiver, CallableTarget, ObjectTable, VirtualMethod},
     ir::RecipeId,
     store::List,
 };
+use crate::source::Missing;
+use crate::source::output_index;
 use std::collections::hash_map::Entry;
 
 pub(super) struct Vtable {
@@ -186,14 +190,19 @@ impl BodyCrate {
 }
 
 impl Lower<'_> {
-    pub(super) fn reserve_vtable(&mut self, concrete: TypeId, bounds: List, in_data: bool) -> u32 {
+    pub(super) fn reserve_vtable(
+        &mut self,
+        concrete: TypeId,
+        bounds: List,
+        in_data: bool,
+    ) -> LowerResult<u32> {
         let concrete = self.source.types.object_runtime_concrete(concrete);
         let tables = self.vtables.get_or_insert_with(Box::default);
         let index = tables.reserve(concrete, bounds);
         if tables.direct.insert(index) {
             tables
                 .roots
-                .push((index, self.program.constants.len() as u32));
+                .push((index, output_index(self.program.constants.len())?));
             if in_data && let Some(table) = self.source.object_table(concrete, bounds) {
                 // A constant's callable entries are demanded when its
                 // metadata relocation is visited, before later data items.
@@ -204,7 +213,7 @@ impl Lower<'_> {
                 }
             }
         }
-        index
+        Ok(index)
     }
 
     pub(super) fn object_metadata(
@@ -214,17 +223,17 @@ impl Lower<'_> {
         to: List,
         previous: Option<Operand>,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let source = self
             .source
             .aggregates
             .object_storage_source(&self.source.types, from, target)
-            .unwrap();
+            .ok_or(Missing("object storage source"))?;
         if let Shape::Object(_, bounds) = self.source.types.get(source) {
             let bounds = self.source.types.object_runtime_key(bounds);
-            let previous = previous.unwrap();
+            let previous = previous.ok_or(Missing("previous virtual table entry"))?;
             if bounds == to {
-                return previous;
+                return Ok(previous);
             }
             if self.source.types.portable_objects {
                 let types = &self.source.types;
@@ -232,11 +241,11 @@ impl Lower<'_> {
                     || types.object_bound_list(bounds).first()
                         == types.object_bound_list(to).first()
                 {
-                    return previous;
+                    return Ok(previous);
                 }
                 let Some(slot) = types.object_upcast_slot(bounds, to) else {
                     self.program.missing_object_metadata = true;
-                    return previous;
+                    return Ok(previous);
                 };
                 let offset = 24 + u64::from(self.source.method_count(bounds) + slot) * 8;
                 let address = Address {
@@ -245,14 +254,14 @@ impl Lower<'_> {
                     metadata: None,
                 };
                 let field = address.offset(build, offset);
-                return build.load_memory(Ty::Ptr, field.memory);
+                return Ok(build.load_memory(Ty::Ptr, field.memory));
             }
             let tables = self.vtables.get_or_insert_with(Box::default);
             let slot = match tables.upcast_slots.entry((bounds, to)) {
                 Entry::Occupied(entry) => *entry.get(),
                 Entry::Vacant(entry) => {
                     let targets = tables.upcasts.entry(bounds).or_default();
-                    let slot = targets.len() as u32;
+                    let slot = output_index(targets.len())?;
                     targets.push(to);
                     entry.insert(slot);
                     // Pending tables will visit this edge when dequeued.
@@ -274,10 +283,10 @@ impl Lower<'_> {
                 build,
                 24 + u64::from(self.source.method_count(bounds) + slot) * 8,
             );
-            return build.load_memory(Ty::Ptr, field.memory);
+            return Ok(build.load_memory(Ty::Ptr, field.memory));
         }
-        let table = self.reserve_vtable(source, to, false);
-        build.vtable_address(table)
+        let table = self.reserve_vtable(source, to, false)?;
+        Ok(build.vtable_address(table))
     }
 
     pub(super) fn demand_table_dependencies(&mut self) {
@@ -324,12 +333,12 @@ impl Lower<'_> {
         self.vtables = Some(tables);
     }
 
-    pub(super) fn finish_vtables(&mut self) {
+    pub(super) fn finish_vtables(&mut self) -> LowerResult<()> {
         let Some(tables) = self.vtables.take() else {
-            return;
+            return Ok(());
         };
         self.program.vtable_numbers = tables.numbers();
-        let constants = self.program.constants.len() as u32;
+        let constants = output_index(self.program.constants.len())?;
         let mut positions = tables
             .roots
             .iter()
@@ -361,9 +370,9 @@ impl Lower<'_> {
                 || self.source.types.storage_needs_drop(storage) && recipe.is_none()
             {
                 self.program.missing_object_metadata = true;
-                return;
+                return Ok(());
             }
-            let layout = layout.unwrap();
+            let layout = layout.ok_or(Missing("virtual table layout"))?;
             let upcasts = tables
                 .upcasts
                 .get(&source)
@@ -391,14 +400,19 @@ impl Lower<'_> {
                 upcasts,
             });
         }
+        Ok(())
     }
 
-    pub(super) fn virtual_procedure(&mut self, symbol: DefId, method: VirtualMethod) -> Procedure {
+    pub(super) fn virtual_procedure(
+        &mut self,
+        symbol: DefId,
+        method: VirtualMethod,
+    ) -> LowerResult<Procedure> {
         if method.callable_layers.is_some() {
-            let next = self.program.callable_virtual_names.len() as u32;
+            let next = output_index(self.program.callable_virtual_names.len())?;
             self.program.callable_virtual_names.insert(symbol, next);
         } else {
-            let next = self.virtual_shapes.len() as u32;
+            let next = output_index(self.virtual_shapes.len())?;
             let shape = *self.virtual_shapes.entry(method.bounds).or_insert(next);
             self.program
                 .virtual_names
@@ -415,7 +429,7 @@ impl Lower<'_> {
         let receiver_type = self.source.types.lists.get(parameters)[0];
         let by_value = matches!(self.source.types.get(receiver_type), Shape::Object(..));
         let abi = &self.program.signatures[signature.index()];
-        let arity = abi.params.len() as u32;
+        let arity = output_index(abi.params.len())?;
         let (result, never) = (abi.result, abi.never);
         let mut build = Builder::new(1);
         let (data, table, target_signature) = if by_value {
@@ -427,7 +441,7 @@ impl Lower<'_> {
                     .iter()
                     .copied()
                     .enumerate()
-                    .filter_map(|(index, ty)| (index as u32 != receiver + 1).then_some(ty)),
+                    .filter_map(|(index, ty)| (index != receiver as usize + 1).then_some(ty)),
             );
             let target = self.program.signature(parameters.drain(..), result, never);
             self.parameter_types = parameters;
@@ -465,25 +479,25 @@ impl Lower<'_> {
         } else {
             End::Return(result)
         });
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::Rust(symbol),
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn callable_target_procedure(
         &mut self,
         symbol: DefId,
         target: &CallableTarget,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let inner = self.signature(target.signature);
         let Shape::Function { result, .. } = self.source.types.get(target.signature) else {
             unreachable!()
         };
         let receiver = u32::from(self.indirect(result));
         let abi = &self.program.signatures[inner.index()];
-        let arity = abi.params.len() as u32;
+        let arity = output_index(abi.params.len())?;
         let result = abi.result;
         let never = abi.never;
         if let CallableReceiver::Method {
@@ -498,9 +512,11 @@ impl Lower<'_> {
         params.insert(receiver as usize, Ty::Ptr);
         let body_signature = self.program.signature(params, result, never);
         let owned = match target.receiver {
-            CallableReceiver::Owned { environment, .. } => {
-                Some(self.layouts.get(environment).unwrap())
-            }
+            CallableReceiver::Owned { environment, .. } => Some(
+                self.layouts
+                    .get(environment)
+                    .ok_or(Missing("native type layout"))?,
+            ),
             CallableReceiver::Borrowed(_) => None,
             CallableReceiver::DirectOwned(_) | CallableReceiver::Method { .. } => unreachable!(),
         };
@@ -516,8 +532,12 @@ impl Lower<'_> {
         };
         let mut build = Builder::new(1);
         if let Some(closure) = &target.closure {
-            let ordinal =
-                self.source.callable_adapter_base + closure.ordinal.unwrap().get() as usize - 1;
+            let ordinal = self.source.callable_adapter_base
+                + closure
+                    .ordinal
+                    .ok_or(Missing("callable closure ordinal"))?
+                    .get() as usize
+                - 1;
             self.program
                 .callable_closure_names
                 .insert(symbol, (closure.kind.name(), ordinal));
@@ -527,9 +547,9 @@ impl Lower<'_> {
                 receiver,
                 (owned, passes_receiver),
                 &mut build,
-            );
+            )?;
         } else {
-            let next = self.program.callable_target_names.len() as u32;
+            let next = output_index(self.program.callable_target_names.len())?;
             self.program.callable_target_names.insert(symbol, next);
             let callee = if let Some(def) = target.callee {
                 Callee::Direct(Symbol::Rust(self.addressable_callable(def)))
@@ -553,11 +573,11 @@ impl Lower<'_> {
                 End::Return(result)
             });
         }
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::Rust(symbol),
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     fn consuming_method_procedure(
@@ -567,8 +587,8 @@ impl Lower<'_> {
         concrete: TypeId,
         inner: SignatureId,
         receiver: u32,
-    ) -> Procedure {
-        let next = self.program.callable_target_names.len() as u32;
+    ) -> LowerResult<Procedure> {
+        let next = output_index(self.program.callable_target_names.len())?;
         self.program.callable_target_names.insert(symbol, next);
         let abi = &self.program.signatures[inner.index()];
         let (result, never) = (abi.result, abi.never);
@@ -582,7 +602,7 @@ impl Lower<'_> {
         } else {
             parameters[receiver as usize] = Ty::Ptr;
         }
-        let arity = parameters.len() as u32;
+        let arity = output_index(parameters.len())?;
         let signature = self.program.signature(parameters.drain(..), result, never);
         self.parameter_types = parameters;
         let mut build = Builder::new(1);
@@ -608,11 +628,11 @@ impl Lower<'_> {
         } else {
             End::Return(value)
         });
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::Rust(symbol),
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     fn callable_closure_body(
@@ -622,8 +642,12 @@ impl Lower<'_> {
         receiver: u32,
         (owned, passes_receiver): (Option<crate::names::types::layout::Layout>, bool),
         build: &mut Builder,
-    ) {
-        let def = self.demand_rust(target.callee.unwrap());
+    ) -> LowerResult<()> {
+        enum Argument {
+            Object(Slot),
+            Scalar(Operand),
+        }
+        let def = self.demand_rust(target.callee.ok_or(Missing("callable target"))?);
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(target.signature)
@@ -639,7 +663,7 @@ impl Lower<'_> {
             // The caller retains the allocation and frees it afterwards.
             Address {
                 memory: Memory::Pointer(Operand::parameter(receiver)),
-                align: owned.unwrap().align(),
+                align: owned.ok_or(Missing("owned receiver"))?.align(),
                 metadata: None,
             }
         } else if let Some(layout) = owned {
@@ -665,7 +689,7 @@ impl Lower<'_> {
             if abi == Ty::Void {
                 continue;
             }
-            let index = first_argument + locals.len() as u32;
+            let index = first_argument + output_index(locals.len())?;
             let layout = self.object_layout(ty).filter(|_| self.indirect(ty));
             let slot = if let Some(layout) = layout {
                 let slot = build.object(layout.size, layout.align());
@@ -694,7 +718,7 @@ impl Lower<'_> {
             }
             CallableReceiver::DirectOwned(_) | CallableReceiver::Method { .. } => unreachable!(),
         };
-        let mut args = Vec::with_capacity(locals.len() + 1 + receiver as usize);
+        let mut args = Vec::with_capacity(locals.len());
         for (abi, layout, slot) in locals {
             let value = if let Some(layout) = layout {
                 let copy = build.object(layout.size, layout.align());
@@ -705,12 +729,12 @@ impl Lower<'_> {
                     Memory::Slot(copy),
                 );
                 // Take the argument addresses after allocating the result.
-                args.push((abi, Some(copy), None));
+                args.push(Argument::Object(copy));
                 continue;
             } else {
                 build.load(abi, slot)
             };
-            args.push((abi, None, Some(value)));
+            args.push(Argument::Scalar(value));
         }
         let output = self
             .object_layout(result)
@@ -724,8 +748,9 @@ impl Lower<'_> {
             .iter()
             .map(|&(_, _, address)| address)
             .chain(std::iter::once(data))
-            .chain(args.into_iter().map(|(_, slot, value)| {
-                value.unwrap_or_else(|| build.memory_address(Memory::Slot(slot.unwrap())))
+            .chain(args.into_iter().map(|argument| match argument {
+                Argument::Scalar(value) => value,
+                Argument::Object(slot) => build.memory_address(Memory::Slot(slot)),
             }))
             .collect::<Vec<_>>();
         let value = build.call(
@@ -755,6 +780,7 @@ impl Lower<'_> {
         } else {
             End::Return(value)
         });
+        Ok(())
     }
 
     pub(super) fn dynamic_tail_address(

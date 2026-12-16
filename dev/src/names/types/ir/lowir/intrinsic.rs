@@ -5,6 +5,7 @@ use super::{
 };
 use super::{Missing, Result};
 use crate::names::source_bindings::{IntArithmetic, SourceIntrinsic};
+use crate::names::types::ir::lowir::LowerResult;
 
 impl Lower<'_> {
     fn catch_unwind(
@@ -151,10 +152,14 @@ impl Lower<'_> {
         })
     }
 
-    pub(super) fn type_assertion_panic(&mut self, text: u32, build: &mut Builder) {
+    pub(super) fn type_assertion_panic(
+        &mut self,
+        text: u32,
+        build: &mut Builder,
+    ) -> LowerResult<()> {
         if let Some((panic, signature)) = self.source.validity_panic {
             let message = self.source.text.get(text);
-            let index = self.text_storage(message);
+            let index = self.text_storage(message)?;
             let address = build.global_address(index);
             let length = build.int(message.len() as u128);
             let slot = build.object(16, 8);
@@ -172,6 +177,7 @@ impl Lower<'_> {
             let signature = self.demand_abort();
             build.call(Callee::Direct(Symbol::Abort), signature, Ty::Void, []);
         }
+        Ok(())
     }
 
     pub(super) fn inline_source_intrinsic(
@@ -260,7 +266,7 @@ impl Lower<'_> {
                     return Err(Missing("discriminant referent").into());
                 };
                 let address = self.operand(inputs[0])?;
-                Some(self.discriminant_at(build, self.ty(result), ty, || Memory::Pointer(address)))
+                Some(self.discriminant_at(build, self.ty(result), ty, || Memory::Pointer(address))?)
             }
             RawEq | CompareBytes => {
                 Some(self.inline_memory_comparison(operation, parameters, inputs, build)?)
@@ -271,7 +277,7 @@ impl Lower<'_> {
             }
             PtrMetadata => self.raw_pointer_metadata(output, result, inputs[0], build),
             AggregateRawPtr => {
-                self.raw_pointer_from_parts(output, result, (inputs[0], inputs[1]), build)
+                self.raw_pointer_from_parts(output, result, (inputs[0], inputs[1]), build)?
             }
             RotateLeft | RotateRight => {
                 let ty = self.ty(result).0;

@@ -3,6 +3,9 @@ use super::{
     Symbol, Ty, TypeId, ValueId,
 };
 use crate::names::types::caller::{CallSite, Position};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 
 // Synthetic native-only declarations start below the intrinsic symbol range.
 const FIRST_SHIM: usize = 1 << 28;
@@ -58,7 +61,7 @@ impl Lower<'_> {
             .copied()
     }
 
-    pub(super) fn caller_shim(&mut self, shim: DefId, target: DefId) -> Procedure {
+    pub(super) fn caller_shim(&mut self, shim: DefId, target: DefId) -> LowerResult<Procedure> {
         let ty = if let Some(body) = self.index[&target].body {
             let BodyKind::Function(ty) = self.source.model.bodies[body.get() as usize - 1].kind
             else {
@@ -71,14 +74,18 @@ impl Lower<'_> {
         let signature = self.signature(ty);
         let tracked = self.call_signature(ty, true);
         let native = &self.program.signatures[signature.index()];
-        let (arity, result, never) = (native.params.len() as u32, native.result, native.never);
+        let (arity, result, never) = (
+            output_index(native.params.len())?,
+            native.result,
+            native.never,
+        );
         let mut build = Builder::new(1);
         let definition = self
             .source
             .instance_names
             .get(&target)
             .map_or(target, |&(def, _)| def);
-        let graph = self.caller_graph.unwrap();
+        let graph = self.caller_graph.ok_or(Missing("caller location graph"))?;
         let site = self
             .source
             .model
@@ -104,11 +111,11 @@ impl Lower<'_> {
         } else {
             End::Return(result)
         });
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::Rust(shim),
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn caller_operand(

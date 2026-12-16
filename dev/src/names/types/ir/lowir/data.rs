@@ -1,3 +1,4 @@
+use crate::names::types::ir::lowir::LowerResult;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -70,17 +71,17 @@ enum Task {
 }
 
 impl Lower<'_> {
-    pub(super) fn constant_points_to_imported_static(&self, def: DefId) -> bool {
-        let data = self.source.data.as_ref().unwrap();
+    pub(super) fn constant_points_to_imported_static(&self, def: DefId) -> LowerResult<bool> {
+        let data = self.source.data.as_ref().ok_or(Missing("constant data"))?;
         let referent = match data.named(def).value.value {
             Value::Pointer(pointer) => data.pointer(pointer).address.referent(),
             Value::Reference(referent) => Some(referent),
             _ => None,
         };
-        referent.is_some_and(|referent| {
+        Ok(referent.is_some_and(|referent| {
             matches!(data.reference(referent), Reference::Located(place, _)
                 if matches!(data.location(place).0, LocationRoot::ImportedStatic(_)))
-        })
+        }))
     }
 
     pub(super) fn static_address(&mut self, def: DefId) -> Address {
@@ -218,8 +219,14 @@ impl Lower<'_> {
         def: DefId,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let value = self.source.data.as_ref().unwrap().named(def).value;
+    ) -> LowerResult<Option<Operand>> {
+        let value = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant data"))?
+            .named(def)
+            .value;
         self.lower_constant(Owner::Name(def), value, id, build)
     }
 
@@ -229,8 +236,15 @@ impl Lower<'_> {
         operand: crate::names::types::declarations::traits::constants::ConstantOperand,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let (key, value) = self.source.data.as_ref()?.associated_value(body, operand)?;
+    ) -> LowerResult<Option<Operand>> {
+        let Some((key, value)) = self
+            .source
+            .data
+            .as_ref()
+            .and_then(|data| data.associated_value(body, operand))
+        else {
+            return Ok(None);
+        };
         self.lower_constant(Owner::Associated(key), value, id, build)
     }
 
@@ -240,14 +254,14 @@ impl Lower<'_> {
         site: Site,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> LowerResult<Option<Operand>> {
         let (instance, value) = self
             .source
             .data
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("constant data"))?
             .inline_value(body, site)
-            .expect("executable const block was evaluated");
+            .ok_or(Missing("inline constant value"))?;
         self.lower_constant(Owner::Inline(instance, site), value, id, build)
     }
 
@@ -257,16 +271,19 @@ impl Lower<'_> {
         inline: InlineId,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let data = self.source.data.as_ref().unwrap();
+    ) -> LowerResult<Option<Operand>> {
+        let data = self.source.data.as_ref().ok_or(Missing("constant data"))?;
         if data
             .imported_empty_repeats
             .as_ref()
             .is_some_and(|skipped| skipped.contains(&(body, inline)))
         {
-            return None;
+            return Ok(None);
         }
-        let value = data.imported_inline.as_ref().unwrap()[&(body, inline)];
+        let value = data
+            .imported_inline
+            .as_ref()
+            .ok_or(Missing("imported inline constants"))?[&(body, inline)];
         self.lower_constant(Owner::ImportedInline(body, inline), value, id, build)
     }
 
@@ -276,8 +293,13 @@ impl Lower<'_> {
         ty: TypeId,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let value = self.source.data.as_ref().unwrap().arguments[argument as usize];
+    ) -> LowerResult<Option<Operand>> {
+        let value = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant data"))?
+            .arguments[argument as usize];
         self.lower_constant(
             Owner::Argument(argument, ty),
             TypedValue { ty, value },
@@ -292,22 +314,30 @@ impl Lower<'_> {
         value: TypedValue,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> LowerResult<Option<Operand>> {
         let native = self.ty(value.ty).0;
         if native == Ty::Void {
-            return None;
+            return Ok(None);
         }
-        match value.value {
+        Ok(match value.value {
             Value::Scalar(bits) => Some(build.scalar_literal(native, u128::from_ne_bytes(bits))),
             Value::Pointer(id)
                 if !self.wide_pointer(value.ty)
-                    && let PointerAddress::Absolute(address) =
-                        self.source.data.as_ref().unwrap().pointer(id).address =>
+                    && let PointerAddress::Absolute(address) = self
+                        .source
+                        .data
+                        .as_ref()
+                        .ok_or(Missing("constant data"))?
+                        .pointer(id)
+                        .address =>
             {
                 Some(build.int(address.into()))
             }
             Value::SpecializedFunction(item) => {
-                let target = self.source.callable(item).unwrap();
+                let target = self
+                    .source
+                    .callable(item)
+                    .ok_or(Missing("constant callable"))?;
                 Some(build.addr(self.addressable_callable(target)))
             }
             Value::Function(target) | Value::Constructor(_, target) => {
@@ -329,7 +359,7 @@ impl Lower<'_> {
                     Some(build.load_memory(native, address.memory))
                 }
             }
-        }
+        })
     }
 
     fn data_address(&mut self, owner: Owner, value: TypedValue) -> Address {
@@ -536,7 +566,7 @@ impl Lower<'_> {
             let mut bytes = Vec::with_capacity(path.len() + 1);
             bytes.extend_from_slice(path);
             bytes.push(0);
-            let file = self.text_storage(&bytes);
+            let file = self.text_storage(&bytes)?;
             self.data
                 .callers
                 .as_mut()
@@ -639,7 +669,7 @@ impl Lower<'_> {
                         .aggregates
                         .object_storage_source(&self.source.types, from, referent)
                         .ok_or(Missing("concrete object type"))?;
-                    let table = self.reserve_vtable(concrete, bounds, true);
+                    let table = self.reserve_vtable(concrete, bounds, true)?;
                     plan.relocate(offset + 8, align, Relocation::Vtable(table));
                 } else if size == 16 && self.wide_pointer(ty) {
                     plan.scalar(
@@ -672,7 +702,7 @@ impl Lower<'_> {
                             concrete,
                             self.source.types.object_runtime_key(bounds),
                             true,
-                        );
+                        )?;
                         plan.relocate(offset, align, Relocation::Vtable(table));
                     }
                     PointerAddress::Referent(id) => {
@@ -729,7 +759,7 @@ impl Lower<'_> {
                         ),
                         bounds,
                         true,
-                    );
+                    )?;
                     plan.relocate(offset + 8, align, Relocation::Vtable(table));
                 } else if size == 16 && self.wide_pointer(ty) {
                     plan.scalar(offset + 8, align, Ty::I64, pointer.metadata.into());
@@ -943,7 +973,7 @@ impl Lower<'_> {
                 ..
             } => {
                 let bytes = data.bytes(text);
-                let index = self.text_storage(bytes);
+                let index = self.text_storage(bytes)?;
                 return Ok((Relocation::Global(index, 0), Some(bytes.len() as u64)));
             }
             Reference::Owned { ty, value } => {
@@ -1010,7 +1040,7 @@ impl Lower<'_> {
         Ok((def, offset))
     }
 
-    pub(super) fn initialize_fixups(&self, build: &mut Builder) {
+    pub(super) fn initialize_fixups(&self, build: &mut Builder) -> LowerResult<()> {
         let mut walk = DataWalk::default();
         for (index, object) in self.program.constants.iter().enumerate() {
             if !object.needs_fixup {
@@ -1032,10 +1062,11 @@ impl Lower<'_> {
                         build.memory_address(address)
                     }
                 };
-                let target = global_offset(build, index as u32, offset);
+                let target = global_offset(build, output_index(index)?, offset);
                 build.store_memory(Ty::Ptr, value, target);
             }
         }
+        Ok(())
     }
 }
 

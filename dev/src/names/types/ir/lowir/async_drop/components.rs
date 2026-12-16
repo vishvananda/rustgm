@@ -5,6 +5,8 @@ use super::{
 use crate::names::types::instances::{
     AsyncDropComponents, Component, ComponentPlace, ComponentsKind,
 };
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 struct Sequence {
     base: Address,
@@ -56,11 +58,15 @@ impl Lower<'_> {
         ),
         (poll, output, ready): (TypeId, Slot, u32),
         (storage, returned): (TypeId, BlockId),
-    ) {
+    ) -> LowerResult<()> {
         let receiver = u32::from(self.indirect(poll));
         let base = Address {
             memory: Memory::Pointer(Operand::parameter(receiver)),
-            align: self.layouts.get(storage).unwrap().align(),
+            align: self
+                .layouts
+                .get(storage)
+                .ok_or(Missing("native type layout"))?
+                .align(),
             metadata: None,
         };
         let state = base.offset(build, self.layouts.tuple_offset(storage, 0));
@@ -71,7 +77,13 @@ impl Lower<'_> {
             root,
             state,
             poll,
-            output: Address::slot(output, self.layouts.get(poll).unwrap().align()),
+            output: Address::slot(
+                output,
+                self.layouts
+                    .get(poll)
+                    .ok_or(Missing("native type layout"))?
+                    .align(),
+            ),
             ready,
             context: Operand::parameter(receiver + 1),
             storage,
@@ -82,7 +94,10 @@ impl Lower<'_> {
         };
         let array = match components.kind {
             ComponentsKind::Array { length, cursor } => {
-                let length = length.map_or_else(|| root.metadata.unwrap(), |n| build.int(n.into()));
+                let length = match length {
+                    Some(n) => build.int(n.into()),
+                    None => root.metadata.ok_or(Missing("drop slice length"))?,
+                };
                 Some((length, sequence.slot(self, build, cursor)))
             }
             _ => None,
@@ -124,7 +139,12 @@ impl Lower<'_> {
             build.end(End::Jump(resume));
             build.current = resume;
             let child = sequence.slot(self, build, 2);
-            self.poll_drop_component(build, &sequence, child, body.resume.unwrap());
+            self.poll_drop_component(
+                build,
+                &sequence,
+                child,
+                body.resume.ok_or(Missing("drop resume block"))?,
+            );
         } else if !matches!(components.kind, ComponentsKind::Box)
             && let Some(recipe) = recipe
             && self.source.recipes.get(recipe).method.is_some()
@@ -147,7 +167,7 @@ impl Lower<'_> {
                 &mut sequence,
                 &components.fields,
                 (complete, exhausted),
-            ),
+            )?,
             ComponentsKind::Sum(variants) => {
                 let owner = self.drop_owner(storage);
                 for (variant, fields) in variants {
@@ -161,7 +181,7 @@ impl Lower<'_> {
                         &mut sequence,
                         &components.fields[fields.clone()],
                         (complete, exhausted),
-                    );
+                    )?;
                     build.current = next;
                 }
                 build.end(End::Jump(complete));
@@ -171,9 +191,9 @@ impl Lower<'_> {
                     build,
                     &mut sequence,
                     components.fields[0],
-                    array.unwrap(),
+                    array.ok_or(Missing("drop array storage"))?,
                     (complete, exhausted),
-                );
+                )?;
             }
             ComponentsKind::Box => {
                 let shell_normal = build.allocate_block();
@@ -183,9 +203,12 @@ impl Lower<'_> {
                     &mut sequence,
                     &components.fields,
                     (shell_normal, shell_unwind),
-                );
-                let super::super::super::destruction::Kind::OwnedBox(_, shell, _) =
-                    self.source.recipes.get(recipe.unwrap()).kind
+                )?;
+                let super::super::super::destruction::Kind::OwnedBox(_, shell, _) = self
+                    .source
+                    .recipes
+                    .get(recipe.ok_or(Missing("drop recipe"))?)
+                    .kind
                 else {
                     unreachable!()
                 };
@@ -220,14 +243,18 @@ impl Lower<'_> {
         if exceptional.is_some()
             && let Some(recipe) = recipe
         {
-            self.drop_contents(build, &self.source.recipes.get(recipe).kind, root);
+            self.drop_contents(build, &self.source.recipes.get(recipe).kind, root)?;
         }
         build.end(End::Jump(exhausted));
         if let Some(landing) = sequence.landing {
             build.current = landing;
             let exception = build.exception();
             build.end_unwind_region();
-            build.store(Ty::Ptr, exception, build.pending_unwind.unwrap());
+            build.store(
+                Ty::Ptr,
+                exception,
+                build.pending_unwind.ok_or(Missing("pending unwind slot"))?,
+            );
             let code = build.load_memory(Ty::U32, state.memory);
             let entries: Vec<_> = sequence
                 .actions
@@ -241,11 +268,12 @@ impl Lower<'_> {
         if let Some((exception, _)) = build.end_drop_sequence() {
             self.resume_unwind(build, exception);
             build.end(End::Unreachable);
-            self.finish_drop_handlers(build, true);
+            self.finish_drop_handlers(build, true)?;
         } else {
             build.end(End::Unreachable);
         }
         build.current = sequence.finish;
+        Ok(())
     }
 
     fn drop_owner(&self, storage: TypeId) -> TypeId {
@@ -265,13 +293,13 @@ impl Lower<'_> {
         sequence: &mut Sequence,
         fields: &[Component],
         (normal, unwind): (BlockId, BlockId),
-    ) {
+    ) -> LowerResult<()> {
         let owner = self.drop_owner(sequence.storage);
         let mut suffixes: Vec<_> = fields.iter().map(|_| build.allocate_block()).collect();
         suffixes.push(unwind);
         for (index, field) in fields.iter().enumerate() {
-            let address = self.component_address(build, sequence.root, owner, field.place);
-            self.emit_drop_component(build, sequence, *field, address, suffixes[index + 1]);
+            let address = self.component_address(build, sequence.root, owner, field.place)?;
+            self.emit_drop_component(build, sequence, *field, address, suffixes[index + 1])?;
         }
         build.end(End::Jump(normal));
         for (index, field) in fields.iter().enumerate() {
@@ -279,13 +307,14 @@ impl Lower<'_> {
             if sequence.landing.is_some()
                 && let Some(sync) = field.sync
             {
-                let address = self.component_address(build, sequence.root, owner, field.place);
+                let address = self.component_address(build, sequence.root, owner, field.place)?;
                 let saved = build.drop_unwind.replace(true);
                 self.call_drop(build, sync, address);
                 build.drop_unwind = saved;
             }
             build.end(End::Jump(suffixes[index + 1]));
         }
+        Ok(())
     }
 
     fn component_address(
@@ -294,8 +323,8 @@ impl Lower<'_> {
         root: Address,
         owner: TypeId,
         place: ComponentPlace,
-    ) -> Address {
-        match place {
+    ) -> LowerResult<Address> {
+        Ok(match place {
             ComponentPlace::Tuple(index) => {
                 root.offset(build, self.layouts.tuple_offset(owner, index))
             }
@@ -307,11 +336,11 @@ impl Lower<'_> {
                     .source
                     .aggregates
                     .box_storage(&self.source.types, owner)
-                    .unwrap();
+                    .ok_or(Missing("box storage field"))?;
                 self.box_payload(root, owner, field, target, build)
             }
             ComponentPlace::Element => unreachable!(),
-        }
+        })
     }
 
     fn emit_drop_component(
@@ -321,9 +350,13 @@ impl Lower<'_> {
         field: Component,
         owner: Address,
         suffix: BlockId,
-    ) {
+    ) -> LowerResult<()> {
         if let Some(child) = field.child {
-            let child_storage = self.source.types.frame_storage(child).unwrap();
+            let child_storage = self
+                .source
+                .types
+                .frame_storage(child)
+                .ok_or(Missing("resumable frame storage"))?;
             let Shape::Tuple(fields) = self.source.types.get(child_storage) else {
                 unreachable!()
             };
@@ -352,11 +385,17 @@ impl Lower<'_> {
             build.end(End::Jump(resume));
             build.current = resume;
             let child = sequence.slot(self, build, field.slot);
-            self.poll_drop_component(build, sequence, child, field.resume.unwrap());
+            self.poll_drop_component(
+                build,
+                sequence,
+                child,
+                field.resume.ok_or(Missing("component resume block"))?,
+            );
         } else if let Some(sync) = field.sync {
             sequence.action(build, None, suffix);
             self.call_sync_component(build, sync, owner, sequence.landing);
         }
+        Ok(())
     }
 
     fn emit_drop_array(
@@ -366,13 +405,17 @@ impl Lower<'_> {
         field: Component,
         (length, cursor): (Operand, Address),
         (normal, unwind): (BlockId, BlockId),
-    ) {
+    ) -> LowerResult<()> {
         let zero = build.int(0);
         let one = build.int(1);
         let header = build.allocate_block();
         let each = build.allocate_block();
         let suffix = build.allocate_block();
-        let stride = self.layouts.get(field.target).unwrap().size;
+        let stride = self
+            .layouts
+            .get(field.target)
+            .ok_or(Missing("native type layout"))?
+            .size;
         build.store_memory(Ty::I64, zero, cursor.memory);
         build.end(End::Jump(header));
         build.current = header;
@@ -383,7 +426,7 @@ impl Lower<'_> {
         let element_size = build.int(stride.into());
         let offset = build.binary(model::Binary::Mul, Ty::I64, index, element_size);
         let address = sequence.root.indexed(build, offset, stride);
-        self.emit_drop_component(build, sequence, field, address, suffix);
+        self.emit_drop_component(build, sequence, field, address, suffix)?;
         let index = build.load_memory(Ty::I64, cursor.memory);
         let next = build.binary(model::Binary::Add, Ty::I64, index, one);
         build.store_memory(Ty::I64, next, cursor.memory);
@@ -399,6 +442,7 @@ impl Lower<'_> {
             build.drop_unwind = saved;
         }
         build.end(End::Jump(unwind));
+        Ok(())
     }
 
     fn poll_drop_component(

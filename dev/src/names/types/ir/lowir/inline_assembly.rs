@@ -8,6 +8,9 @@ use crate::assembly::{
     ExplicitRegister,
     template::{Constraint, Modifier, OperandClass, Piece, Template},
 };
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::io::{self, Write};
 use std::sync::Arc;
 
@@ -327,7 +330,7 @@ fn write_registers(out: &mut impl Write, register: AssemblyRegister) -> io::Resu
 }
 
 impl Lower<'_> {
-    pub(super) fn standalone_assembly(&mut self, body: &Body) -> u32 {
+    pub(super) fn standalone_assembly(&mut self, body: &Body) -> LowerResult<u32> {
         use crate::names::types::constants::Value as Constant;
 
         let model = &self.source.model;
@@ -337,10 +340,10 @@ impl Lower<'_> {
                 Rvalue::InlineAssembly(template, operands) => Some((template, operands)),
                 _ => None,
             })
-            .expect("checked assembly body");
+            .ok_or(Missing("standalone assembly template"))?;
         let template = self.source.inline_assembly[template as usize].clone();
         let inputs = &model.arguments[operands as usize..][..usize::from(template.inputs)];
-        let first = self.program.inline_arguments.len() as u32;
+        let first = output_index(self.program.inline_arguments.len())?;
         let mut carriers = Vec::with_capacity(inputs.len());
         for (&input, constraint) in inputs.iter().zip(&template.operands) {
             let value = model.value(body, input);
@@ -354,7 +357,7 @@ impl Lower<'_> {
                         unreachable!("checked assembly constant");
                     };
                     let bits = self.assembly_constant(value.ty, u128::from_ne_bytes(bits));
-                    let index = self.program.assembly_constants.len() as u32;
+                    let index = output_index(self.program.assembly_constants.len())?;
                     self.program.assembly_constants.push(bits.to_ne_bytes());
                     Argument::Constant(index)
                 }
@@ -362,13 +365,13 @@ impl Lower<'_> {
             };
             self.program.inline_arguments.push(argument);
         }
-        let index = self.program.inline_assembly.len() as u32;
+        let index = output_index(self.program.inline_assembly.len())?;
         self.program.inline_assembly.push(Assembly {
             template,
             carriers: carriers.into_boxed_slice(),
             first,
         });
-        index
+        Ok(index)
     }
 
     pub(super) fn inline_assembly(
@@ -377,7 +380,7 @@ impl Lower<'_> {
         (id, ty): (ValueId, TypeId),
         (template, first): (u32, u32),
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         let asm = self.source.inline_assembly[template as usize].clone();
         let model = &self.source.model;
         let mut inputs = model.arguments[first as usize..first as usize + usize::from(asm.inputs)]
@@ -389,7 +392,7 @@ impl Lower<'_> {
         };
         let mut outputs = output_types.iter().copied();
         let mut carriers = Vec::with_capacity(asm.operands.len());
-        let first = self.program.inline_arguments.len() as u32;
+        let first = output_index(self.program.inline_arguments.len())?;
 
         if !output_types.is_empty() {
             let results = self.inline_results.get_or_insert_with(Box::default);
@@ -398,14 +401,22 @@ impl Lower<'_> {
 
         let mut label = 0;
         for constraint in &asm.operands {
-            let input = constraint.input.then(|| inputs.next().unwrap());
-            let output =
-                (constraint.output && !constraint.discard).then(|| outputs.next().unwrap());
+            let input = if constraint.input {
+                Some(inputs.next().ok_or(Missing("assembly input"))?)
+            } else {
+                None
+            };
+            let output = if constraint.output && !constraint.discard {
+                Some(outputs.next().ok_or(Missing("assembly output"))?)
+            } else {
+                None
+            };
             let typed = input.map(|value| model.value(body, value).ty).or(output);
             let carrier = self.inline_carrier(constraint.class, typed);
             carriers.push(carrier);
             if let Some(input) = input {
-                let argument = self.inline_argument(body, input, constraint.class, carrier, build);
+                let argument =
+                    self.inline_argument(body, input, constraint.class, carrier, build)?;
                 self.program.inline_arguments.push(argument);
             }
             if constraint.class == OperandClass::Label {
@@ -422,7 +433,7 @@ impl Lower<'_> {
                 let address = build.memory_address(Memory::Slot(slot));
                 self.inline_results
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("assembly result table"))?
                     .locations
                     .push((slot, address));
                 self.program.inline_arguments.push(Argument::Value(address));
@@ -433,18 +444,19 @@ impl Lower<'_> {
             let address = build.memory_address(Memory::Slot(slot));
             self.inline_results
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("assembly result table"))?
                 .locations
                 .push((slot, address));
             self.program.inline_arguments.push(Argument::Value(address));
         }
-        let index = self.program.inline_assembly.len() as u32;
+        let index = output_index(self.program.inline_assembly.len())?;
         self.program.inline_assembly.push(Assembly {
             template: asm,
             carriers: carriers.into_boxed_slice(),
             first,
         });
         build.body.insts.push(Inst::InlineAssembly(index));
+        Ok(())
     }
 
     fn inline_argument(
@@ -454,16 +466,18 @@ impl Lower<'_> {
         class: OperandClass,
         carrier: Carrier,
         build: &mut Builder,
-    ) -> Argument {
+    ) -> LowerResult<Argument> {
         let value = self.source.model.value(body, input);
         if class == OperandClass::Symbol {
-            return self.assembly_symbol(body, input);
+            return Ok(self.assembly_symbol(body, input));
         }
         if carrier.storage.is_some() {
-            return Argument::Value(build.memory_address(Memory::Slot(self.objects[&input])));
+            return Ok(Argument::Value(
+                build.memory_address(Memory::Slot(self.objects[&input])),
+            ));
         }
         let original = self.ty(value.ty).0;
-        let value = self.values[input.index()].unwrap();
+        let value = self.values[input.index()].ok_or(Missing("scalar operand"))?;
         let value = if class == OperandClass::Constant {
             let bits = match value.kind() {
                 OperandKind::Small(bits) => u128::from(bits),
@@ -481,7 +495,7 @@ impl Lower<'_> {
         } else {
             value
         };
-        Argument::Value(value)
+        Ok(Argument::Value(value))
     }
 
     fn assembly_symbol(&mut self, body: &Body, input: ValueId) -> Argument {
@@ -573,15 +587,18 @@ impl Lower<'_> {
         (id, ty): (ValueId, TypeId),
         (packet, output): (ValueId, u8),
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let results = self.inline_results.as_ref().unwrap();
+    ) -> LowerResult<Option<Operand>> {
+        let results = self
+            .inline_results
+            .as_ref()
+            .ok_or(Missing("assembly result table"))?;
         let (slot, address) = results.locations[results.assemblies[&packet] + usize::from(output)];
-        if self.object_layout(ty).is_some() {
+        Ok(if self.object_layout(ty).is_some() {
             self.objects.insert(id, slot);
             None
         } else {
             Some(build.load_memory(self.ty(ty).0, Memory::Pointer(address)))
-        }
+        })
     }
 }
 

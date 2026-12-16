@@ -1,7 +1,9 @@
 use super::model::{Binary, Cmp, Convert, Unary};
 use super::{Address, Builder, Lower, Operand, Ty, TypeId, ValueId};
 use crate::names::source_bindings::SourceIntrinsic;
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::layout::{DynamicLayout, DynamicTail};
+use crate::source::Missing;
 
 impl Lower<'_> {
     pub(super) fn layout_query(
@@ -10,15 +12,15 @@ impl Lower<'_> {
         ty: TypeId,
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         use SourceIntrinsic::{SizeOf, SizeOfVal, VariantCount};
         if operation == VariantCount {
-            return build.int(
+            return Ok(build.int(
                 self.source
                     .aggregates
                     .variant_count(&self.source.types, ty)
                     .into(),
-            );
+            ));
         }
         let size = matches!(operation, SizeOf | SizeOfVal);
         if let Some(layout) = self.layouts.get(ty) {
@@ -27,14 +29,19 @@ impl Lower<'_> {
             } else {
                 u64::from(layout.align())
             };
-            return build.int(value.into());
+            return Ok(build.int(value.into()));
         }
-        let plan = self.layouts.dynamic_layout(ty).unwrap();
-        match plan.tail {
+        let plan = self
+            .layouts
+            .dynamic_layout(ty)
+            .ok_or(Missing("dynamic layout plan"))?;
+        Ok(match plan.tail {
             DynamicTail::Sequence(element) => {
                 if !size || element.size == 0 {
-                    let (bytes, align) = plan.extend(0, element.align()).unwrap();
-                    return build.int(if size { bytes.into() } else { align.into() });
+                    let (bytes, align) = plan
+                        .extend(0, element.align())
+                        .ok_or(Missing("aligned tail layout"))?;
+                    return Ok(build.int(if size { bytes.into() } else { align.into() }));
                 }
                 let length = self.layout_metadata(inputs[0], Ty::I64, build);
                 let mut bytes = if element.size == 1 {
@@ -47,7 +54,10 @@ impl Lower<'_> {
                 for prefix in plan.prefixes.iter().rev() {
                     let tail_align = u64::from(align.min(prefix.pack));
                     let offset = prefix.offset.next_multiple_of(tail_align);
-                    align = prefix.align.max(tail_align as u32);
+                    align = prefix.align.max(
+                        u32::try_from(tail_align)
+                            .map_err(|_| Missing("representable native alignment"))?,
+                    );
                     if offset != 0 {
                         let head = build.int(offset.into());
                         bytes = build.binary(Binary::Add, Ty::I64, head, bytes);
@@ -63,7 +73,7 @@ impl Lower<'_> {
                 let table = self.layout_metadata(inputs[0], Ty::Ptr, build);
                 self.layout_from_vtable(plan, size, table, build)
             }
-        }
+        })
     }
 
     fn layout_metadata(&self, input: ValueId, ty: Ty, build: &mut Builder) -> Operand {

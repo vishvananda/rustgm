@@ -1,6 +1,9 @@
 use super::model::Inst;
 use super::{Address, Builder, Cast, Lower, Operand, Ty, TypeId, ValueId};
 use crate::assembly::{MemoryAssembly, MemoryInstruction, MemoryOperand};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::{
     fmt,
     io::{self, Write},
@@ -99,7 +102,7 @@ impl Lower<'_> {
         (id, ty): (ValueId, TypeId),
         inputs: impl Iterator<Item = (Operand, Ty)>,
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         let mut arguments = [None; 5];
         let input_count = op.operands().len();
         for (slot, ((operand, actual), role)) in arguments.iter_mut().zip(inputs.zip(op.operands()))
@@ -121,7 +124,7 @@ impl Lower<'_> {
             });
         }
         if op.outputs() != 0 {
-            let layout = self.layouts.get(ty).unwrap();
+            let layout = self.layouts.get(ty).ok_or(Missing("native type layout"))?;
             let slot = build.object(layout.size, layout.align());
             self.objects.insert(id, slot);
             let tuple = Address::slot(slot, layout.align());
@@ -130,12 +133,14 @@ impl Lower<'_> {
                 .take(op.outputs())
                 .enumerate()
             {
-                let pointer = tuple.offset(build, self.layouts.tuple_offset(ty, index as u32));
+                let pointer =
+                    tuple.offset(build, self.layouts.tuple_offset(ty, output_index(index)?));
                 *argument = Some(build.memory_address(pointer.memory));
             }
         }
         let first = build.assembly_arguments(arguments.into_iter().flatten());
         build.body.insts.push(Inst::AssemblyMemory(op, first));
         self.program.memory_assembly |= 1 << op.tag();
+        Ok(())
     }
 }

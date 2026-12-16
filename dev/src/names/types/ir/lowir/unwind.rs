@@ -4,6 +4,8 @@ use super::{
     Slot, Symbol, Terminator, Ty, TypeId, ValueId, model,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 pub(super) struct RuntimeCall {
@@ -95,11 +97,15 @@ impl Exceptions {
         }
     }
 
-    pub(super) fn begin_invoke(&mut self, build: &mut Builder, cleanup: BlockId) {
+    pub(super) fn begin_invoke(
+        &mut self,
+        build: &mut Builder,
+        cleanup: BlockId,
+    ) -> LowerResult<()> {
         let landing = *self
             .cleanups
             .get_mut(&cleanup)
-            .unwrap()
+            .ok_or(Missing("exception cleanup block"))?
             .get_or_insert_with(|| {
                 let landing = build.allocate_block();
                 self.landings.push((landing, cleanup));
@@ -111,6 +117,7 @@ impl Exceptions {
             Inst::EhTry(landing)
         });
         build.unwind_protected = true;
+        Ok(())
     }
 
     pub(super) fn begin_cleanup(&self, block: BlockId, build: &mut Builder) -> Option<BlockId> {
@@ -141,21 +148,23 @@ impl Exceptions {
         build: &mut Builder,
         normal: BlockId,
         cleanup: BlockId,
-    ) -> End {
-        if let Some((exception, pending)) = build.end_drop_sequence() {
-            let done = build.allocate_block();
-            let unwinding = build.allocate_block();
-            build.end(End::Branch(pending, unwinding, done));
-            build.current = unwinding;
-            let slot = self.resume_slot(build);
-            build.store(Ty::Ptr, exception, slot);
-            build.end(End::Jump(cleanup));
-            lower.finish_drop_handlers(build, self.propagates);
-            build.current = done;
-            End::Jump(normal)
-        } else {
-            End::Jump(normal)
-        }
+    ) -> LowerResult<End> {
+        Ok(
+            if let Some((exception, pending)) = build.end_drop_sequence() {
+                let done = build.allocate_block();
+                let unwinding = build.allocate_block();
+                build.end(End::Branch(pending, unwinding, done));
+                build.current = unwinding;
+                let slot = self.resume_slot(build);
+                build.store(Ty::Ptr, exception, slot);
+                build.end(End::Jump(cleanup));
+                lower.finish_drop_handlers(build, self.propagates)?;
+                build.current = done;
+                End::Jump(normal)
+            } else {
+                End::Jump(normal)
+            },
+        )
     }
 
     pub(super) fn end_cleanup(
@@ -183,11 +192,11 @@ impl Exceptions {
         lower.resume_unwind(build, exception);
     }
 
-    pub(super) fn finish(self, build: &mut Builder) {
+    pub(super) fn finish(self, build: &mut Builder) -> LowerResult<()> {
         for (landing, cleanup) in self.landings {
             build.current = landing;
             if self.propagates {
-                let slot = self.resume.unwrap();
+                let slot = self.resume.ok_or(Missing("exception resume slot"))?;
                 let exception = build.exception();
                 build.body.insts.push(Inst::EhEnd);
                 build.store(Ty::Ptr, exception, slot);
@@ -196,6 +205,7 @@ impl Exceptions {
             }
             build.end(End::Jump(cleanup));
         }
+        Ok(())
     }
 }
 
@@ -294,14 +304,18 @@ impl Lower<'_> {
         build.current = done;
     }
 
-    pub(super) fn finish_drop_handlers(&mut self, build: &mut Builder, propagate: bool) {
+    pub(super) fn finish_drop_handlers(
+        &mut self,
+        build: &mut Builder,
+        propagate: bool,
+    ) -> LowerResult<()> {
         let mut handlers = std::mem::take(&mut build.drop_handlers);
         if handlers.is_empty() {
             build.drop_handlers = handlers;
-            return;
+            return Ok(());
         }
         let abort = build.allocate_block();
-        let slot = build.pending_unwind.unwrap();
+        let slot = build.pending_unwind.ok_or(Missing("pending unwind slot"))?;
         for DropHandler { save, stop, done } in handlers.drain(..) {
             build.current = save;
             let exception = if propagate {
@@ -321,6 +335,7 @@ impl Lower<'_> {
         self.terminate_unwind(build, true);
         build.end(End::Unreachable);
         build.drop_handlers = handlers;
+        Ok(())
     }
 
     pub(super) fn runtime_panic(

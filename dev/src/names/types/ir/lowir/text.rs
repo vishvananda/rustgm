@@ -1,3 +1,6 @@
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::hash::BuildHasher;
 
 use super::model::{Binary, Cmp, ConstantData, ConstantObject, Convert};
@@ -15,21 +18,21 @@ fn bytes(constants: &[ConstantObject], id: u32) -> &[u8] {
 }
 
 impl Lower<'_> {
-    fn text_object(&mut self, text: u32) -> (u32, usize) {
+    fn text_object(&mut self, text: u32) -> LowerResult<(u32, usize)> {
         let bytes = self.source.text.get(text);
-        (self.text_storage(bytes), bytes.len())
+        Ok((self.text_storage(bytes)?, bytes.len()))
     }
 
-    pub(super) fn text_storage(&mut self, text: &[u8]) -> u32 {
+    pub(super) fn text_storage(&mut self, text: &[u8]) -> LowerResult<u32> {
         let constants = &mut self.program.constants;
         let hash = self.text_hash.hash_one(text);
         if let Some(&id) = self
             .text_indices
             .find(hash, |&id| bytes(constants, id) == text)
         {
-            return id;
+            return Ok(id);
         }
-        let id = constants.len() as u32;
+        let id = output_index(constants.len())?;
         let size = text.len().max(1) as u64;
         constants.push(ConstantObject {
             size,
@@ -41,7 +44,7 @@ impl Lower<'_> {
         self.text_indices.insert_unique(hash, id, |&id| {
             self.text_hash.hash_one(bytes(constants, id))
         });
-        id
+        Ok(id)
     }
 
     pub(super) fn text_literal(
@@ -50,17 +53,17 @@ impl Lower<'_> {
         ty: TypeId,
         text: u32,
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let (index, length) = self.text_object(text);
+    ) -> LowerResult<Option<Operand>> {
+        let (index, length) = self.text_object(text)?;
         let pointer = build.global_address(index);
         if !self.wide_reference(ty) {
-            return Some(pointer);
+            return Ok(Some(pointer));
         }
         let slot = build.object(16, 8);
         self.objects.insert(id, slot);
         let length = build.int(length as u128);
         references::store_wide(slot, pointer, length, build);
-        None
+        Ok(None)
     }
 
     pub(super) fn test_text(
@@ -69,13 +72,20 @@ impl Lower<'_> {
         place: Place,
         text: u32,
         build: &mut Builder,
-    ) -> Operand {
-        let source = self.address(body, place, build).unwrap();
-        let (data, length) = self.text_object(text);
+    ) -> LowerResult<Operand> {
+        let source = self
+            .address(body, place, build)
+            .ok_or(Missing("addressable place"))?;
+        let (data, length) = self.text_object(text)?;
         let size = build.int(length as u128);
-        let same_length = build.cmp(model::Cmp::Eq, Ty::I64, source.metadata.unwrap(), size);
+        let same_length = build.cmp(
+            model::Cmp::Eq,
+            Ty::I64,
+            source.metadata.ok_or(Missing("wide pointer metadata"))?,
+            size,
+        );
         if length == 0 {
-            return build.convert(Convert::Trunc, Ty::I1, Ty::I64, same_length);
+            return Ok(build.convert(Convert::Trunc, Ty::I1, Ty::I64, same_length));
         }
         let actual = build.memory_address(source.memory);
         let expected = build.global_address(data);
@@ -107,6 +117,6 @@ impl Lower<'_> {
         build.store(Ty::I1, one, result);
         build.end(End::Jump(done));
         build.current = done;
-        build.load(Ty::I1, result)
+        Ok(build.load(Ty::I1, result))
     }
 }

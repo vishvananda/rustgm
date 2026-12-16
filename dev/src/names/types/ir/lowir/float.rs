@@ -4,6 +4,8 @@ use super::{
     SignatureId, Slot, Symbol, Ty, TypeId,
 };
 use crate::names::source_bindings::{FloatBits, FloatMath, SourceIntrinsic};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub(super) enum Runtime {
@@ -299,17 +301,23 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         operation: SourceIntrinsic,
-    ) -> Procedure {
-        let (math, format) = operation.float_math().unwrap();
+    ) -> LowerResult<Procedure> {
+        let (math, format) = operation
+            .float_math()
+            .ok_or(Missing("floating-point intrinsic operation"))?;
         let inputs = [Operand::parameter(0), Operand::parameter(1)];
         let mut build = Builder::new(1);
-        let value = build.float_bits(math.bits().unwrap(), format, &inputs);
+        let value = build.float_bits(
+            math.bits().ok_or(Missing("floating-point width"))?,
+            format,
+            &inputs,
+        );
         build.end(End::Return(Some(value)));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature: self.signature(signature),
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn float_runtime_signature(&mut self, operation: Runtime) -> SignatureId {

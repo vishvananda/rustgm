@@ -1,6 +1,8 @@
 use super::model::Inst;
 use super::{Body, Builder, Lower, Memory, Ty, TypeId, ValueId};
 use crate::assembly::{MaskedMode, MaskedMove};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 use std::{
     fmt::{self, Display},
     io::{self, Write},
@@ -88,11 +90,12 @@ impl Lower<'_> {
         (result, ty): (ValueId, TypeId),
         ([address, mask, vector], body): ([Option<ValueId>; 3], &Body),
         build: &mut Builder,
-    ) {
-        let address = self.values[address.unwrap().index()].unwrap();
-        let mask = mask.unwrap();
+    ) -> LowerResult<()> {
+        let address = self.values[address.ok_or(Missing("assembly address operand"))?.index()]
+            .ok_or(Missing("scalar operand"))?;
+        let mask = mask.ok_or(Missing("mask register input"))?;
         let mask_ty = self.source.model.value(body, mask).ty;
-        let mask = self.values[mask.index()].unwrap();
+        let mask = self.values[mask.index()].ok_or(Missing("scalar operand"))?;
         let mask = if self.ty(mask_ty).0 == Ty::U8 {
             mask
         } else {
@@ -115,5 +118,6 @@ impl Lower<'_> {
         );
         build.body.insts.push(Inst::AssemblyMasked(op, first));
         self.program.masked_assembly |= 1 << op.tag();
+        Ok(())
     }
 }

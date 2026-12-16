@@ -4,10 +4,13 @@ use super::{
     OperandClass, OperandType, Primitive, Procedure, SignatureId, Symbol, Template, Ty, TypeId,
     UNIT, fixed_register, register_class,
 };
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::{
     Condition, Immediate, Instruction, MachineEncoding, MemoryOperand, OpcodeFormat,
 };
 use crate::numeric::FloatType;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::fmt::Write as _;
 
 impl Lower<'_> {
@@ -18,9 +21,9 @@ impl Lower<'_> {
         operation: MachineEncoding,
         (instruction, immediates): (Instruction, [u8; 4]),
         (parameters, result): (&[TypeId], TypeId),
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let mut build = Builder::new(1);
-        let first = self.program.inline_arguments.len() as u32;
+        let first = output_index(self.program.inline_arguments.len())?;
         let legacy_status = match operation.format {
             OpcodeFormat::LegacyStatus(condition) => Some(condition),
             _ => None,
@@ -40,7 +43,7 @@ impl Lower<'_> {
             let ty = Primitive::Integer(kind).ty();
             let scalar = self.ty(ty).0;
             for index in 0..2 {
-                let offset = self.layouts.tuple_offset(result, index as u32);
+                let offset = self.layouts.tuple_offset(result, output_index(index)?);
                 let base = Operand::parameter(0);
                 let pointer = if offset == 0 {
                     base
@@ -99,7 +102,7 @@ impl Lower<'_> {
                 index,
                 1,
                 hidden,
-            );
+            )?;
             if matches!(operation.memory, MemoryOperand::Gather(_)) {
                 let constraint = &mut operands.constraints[count];
                 constraint.output = true;
@@ -119,7 +122,7 @@ impl Lower<'_> {
             operation.rm,
             rm,
             hidden,
-        );
+        )?;
         let base = match operation.memory {
             MemoryOperand::Store(base) | MemoryOperand::Gather(base) => Some(base),
             MemoryOperand::Scatter { base, index } => {
@@ -130,7 +133,7 @@ impl Lower<'_> {
                     index,
                     2,
                     hidden,
-                );
+                )?;
                 Some(base)
             }
             _ => None,
@@ -143,7 +146,7 @@ impl Lower<'_> {
                 base,
                 0,
                 hidden,
-            );
+            )?;
         }
 
         if let Some((index, _)) = operation.mask {
@@ -167,7 +170,7 @@ impl Lower<'_> {
                 mask_move(scalar),
                 if scalar.width() == 64 { "rsi" } else { "esi" }
             )
-            .unwrap();
+            .map_err(|_| Missing("assembly spelling"))?;
         }
         if mask_result || operation.mask.is_some() {
             operands.push(self, fixed_register("k1"), None, false, true);
@@ -194,7 +197,8 @@ impl Lower<'_> {
             } else {
                 result_ty
             };
-            write!(assembly, "\n{} {register}, k1", mask_move(mask_ty)).unwrap();
+            write!(assembly, "\n{} {register}, k1", mask_move(mask_ty))
+                .map_err(|_| Missing("assembly spelling"))?;
         } else if half {
             assembly.push_str("\nvmovd eax, xmm0");
         } else if mask_pair {
@@ -208,7 +212,8 @@ impl Lower<'_> {
                 Condition::Gt => "seta al",
                 Condition::Ge => "setae al",
             };
-            write!(assembly, "\n{test}\nmovzx eax, al").unwrap();
+            write!(assembly, "\n{test}\nmovzx eax, al")
+                .map_err(|_| Missing("assembly spelling"))?;
             if !matches!(condition, Condition::Gt | Condition::Ge) {
                 operands.push(self, fixed_register("dl"), None, false, true);
             }
@@ -232,8 +237,8 @@ impl Lower<'_> {
             operands.constraints.into_boxed_slice(),
             (options, crate::assembly::template::ClobberAbis::default()),
         )
-        .expect("checked x86 encoding");
-        let index = self.program.inline_assembly.len() as u32;
+        .map_err(|_| Missing("generated assembly template"))?;
+        let index = output_index(self.program.inline_assembly.len())?;
         self.program.inline_assembly.push(Assembly {
             template: Arc::new(template),
             carriers: operands.carriers.into_boxed_slice(),
@@ -242,11 +247,11 @@ impl Lower<'_> {
         build.body.insts.push(Inst::InlineAssembly(index));
         let value = scalar.map(|slot| build.load(result_ty, slot));
         build.end(End::Return(value));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     fn encoded_source(
@@ -257,13 +262,14 @@ impl Lower<'_> {
         index: u8,
         register: u8,
         hidden: u32,
-    ) {
+    ) -> LowerResult<()> {
         let ty = parameters[usize::from(index)];
         let kind = kinds[usize::from(index)];
         let class = match kind {
             OperandType::Float(FloatType::F16) => {
                 let gpr = if register == 1 { "ecx" } else { "edx" };
-                writeln!(assembly, "vmovd xmm{register}, {gpr}").unwrap();
+                writeln!(assembly, "vmovd xmm{register}, {gpr}")
+                    .map_err(|_| Missing("assembly spelling"))?;
                 operands.push(
                     self,
                     fixed_vector_register(kind, register),
@@ -285,6 +291,7 @@ impl Lower<'_> {
             .push(Argument::Value(Operand::parameter(
                 hidden + u32::from(index),
             )));
+        Ok(())
     }
 }
 

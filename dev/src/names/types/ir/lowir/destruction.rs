@@ -5,8 +5,10 @@ use super::super::{
 use super::model::{Binary, Cmp};
 use super::{
     Address, BlockId, Body, Builder, Callee, End, Instruction, IntType, Lower, Memory, Operand,
-    Place, Primitive, Procedure, SignatureId, Symbol, Ty, TypeId, primitive,
+    Place, Procedure, SignatureId, Symbol, Ty, TypeId,
 };
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 enum Tag {
@@ -109,7 +111,12 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn destroy_parts(&mut self, body: &Body, index: u32, build: &mut Builder) {
+    pub(super) fn destroy_parts(
+        &mut self,
+        body: &Body,
+        index: u32,
+        build: &mut Builder,
+    ) -> LowerResult<()> {
         let plan = self.source.model.destruction.partials[index as usize];
         let address = self
             .address(body, plan.place, build)
@@ -121,7 +128,8 @@ impl Lower<'_> {
             plan.start,
             plan.end,
             false,
-        );
+        )?;
+        Ok(())
     }
 
     pub(super) fn drop_parts(
@@ -132,7 +140,7 @@ impl Lower<'_> {
         mut start: u32,
         end: u32,
         variant: bool,
-    ) {
+    ) -> LowerResult<()> {
         while start < end {
             let step = steps[start as usize];
             start += 1;
@@ -156,7 +164,7 @@ impl Lower<'_> {
                 PartialStep::Switch(offset, ty, flag, limit) => {
                     let next = self.begin_drop_if(build, flag);
                     let address = root.offset(build, offset);
-                    self.drop_partial_variants(build, root, address, ty, steps, start, limit);
+                    self.drop_partial_variants(build, root, address, ty, steps, start, limit)?;
                     Self::end_drop_if(build, next);
                     start = limit;
                 }
@@ -175,9 +183,9 @@ impl Lower<'_> {
                             .source
                             .aggregates
                             .box_storage(&self.source.types, owner)
-                            .unwrap();
+                            .ok_or(Missing("box storage field"))?;
                         let address = self.box_payload(boxed, owner, field, payload, build);
-                        self.drop_parts(build, address, steps, start, limit, false);
+                        self.drop_parts(build, address, steps, start, limit, false)?;
                     }
                     if let Some(shell) = shell {
                         self.call_drop(build, shell, boxed);
@@ -187,6 +195,7 @@ impl Lower<'_> {
                 }
             }
         }
+        Ok(())
     }
 
     fn drop_partial_variants(
@@ -198,16 +207,16 @@ impl Lower<'_> {
         steps: &[PartialStep],
         mut start: u32,
         stop: u32,
-    ) {
+    ) -> LowerResult<()> {
         let Some(tag) = self.load_drop_tag(build, address, ty) else {
             while start < stop {
                 let PartialStep::Variant(_, end) = steps[start as usize] else {
                     unreachable!()
                 };
-                self.drop_parts(build, root, steps, start + 1, end, true);
+                self.drop_parts(build, root, steps, start + 1, end, true)?;
                 start = end;
             }
-            return;
+            return Ok(());
         };
         let exit = build.allocate_block();
         while start < stop {
@@ -219,13 +228,14 @@ impl Lower<'_> {
             let no = build.allocate_block();
             build.end(End::Branch(test, yes, no));
             build.current = yes;
-            self.drop_parts(build, root, steps, start + 1, end, true);
+            self.drop_parts(build, root, steps, start + 1, end, true)?;
             build.end(End::Jump(exit));
             build.current = no;
             start = end;
         }
         build.end(End::Jump(exit));
         build.current = exit;
+        Ok(())
     }
 
     pub(super) fn drop_signature(&mut self) -> SignatureId {
@@ -333,7 +343,7 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn drop_procedure(&mut self, id: RecipeId) -> Procedure {
+    pub(super) fn drop_procedure(&mut self, id: RecipeId) -> LowerResult<Procedure> {
         let recipe = self.source.recipes.get(id);
         let metadata = drop_metadata(&recipe.kind);
         let signature = match metadata {
@@ -362,7 +372,7 @@ impl Lower<'_> {
             build.begin_drop_sequence(true);
         }
         self.drop_method(&mut build, id, pointer, signature);
-        self.drop_contents(&mut build, &recipe.kind, address);
+        self.drop_contents(&mut build, &recipe.kind, address)?;
         if let Some((exception, pending)) = build.end_drop_sequence() {
             let resume = build.allocate_block();
             let done = build.allocate_block();
@@ -370,15 +380,15 @@ impl Lower<'_> {
             build.current = resume;
             self.resume_unwind(&mut build, exception);
             build.end(End::Unreachable);
-            self.finish_drop_handlers(&mut build, true);
+            self.finish_drop_handlers(&mut build, true)?;
             build.current = done;
         }
         build.end(End::Return(None));
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::Drop(id),
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn drop_method(
@@ -403,10 +413,15 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn drop_contents(&mut self, build: &mut Builder, kind: &Kind, address: Address) {
+    pub(super) fn drop_contents(
+        &mut self,
+        build: &mut Builder,
+        kind: &Kind,
+        address: Address,
+    ) -> LowerResult<()> {
         match kind {
             Kind::Deferred(_) | Kind::Slice(None) => {}
-            Kind::Future(ty, states) => self.drop_future(build, address, *ty, states.clone()),
+            Kind::Future(ty, states) => self.drop_future(build, address, *ty, states.clone())?,
             Kind::Product(fields) => self.drop_fields(build, address, fields.clone()),
             Kind::Sum(ty, variants) => self.drop_variants(build, address, *ty, variants.clone()),
             &Kind::Array(element, 1) => self.call_drop(build, element, address),
@@ -415,20 +430,27 @@ impl Lower<'_> {
                 self.drop_interval(build, address, element, 0, end);
             }
             &Kind::Slice(Some(element)) => {
-                self.drop_interval(build, address, element, 0, address.metadata.unwrap());
+                self.drop_interval(
+                    build,
+                    address,
+                    element,
+                    0,
+                    address.metadata.ok_or(Missing("wide pointer metadata"))?,
+                );
             }
-            Kind::Object => self.drop_object(build, address),
+            Kind::Object => self.drop_object(build, address)?,
             &Kind::OwnedBox(owner, shell, payload) => {
                 let (field, target) = self
                     .source
                     .aggregates
                     .box_storage(&self.source.types, owner)
-                    .unwrap();
+                    .ok_or(Missing("box storage field"))?;
                 let pointee = self.box_payload(address, owner, field, target, build);
-                self.call_drop(build, payload.unwrap(), pointee);
+                self.call_drop(build, payload.ok_or(Missing("boxed payload"))?, pointee);
                 self.call_drop(build, shell, address);
             }
         }
+        Ok(())
     }
 
     pub(super) fn initialized_variant(
@@ -444,8 +466,8 @@ impl Lower<'_> {
         }
     }
 
-    fn drop_object(&mut self, build: &mut Builder, address: Address) {
-        let table = address.metadata.unwrap();
+    fn drop_object(&mut self, build: &mut Builder, address: Address) -> LowerResult<()> {
+        let table = address.metadata.ok_or(Missing("wide pointer metadata"))?;
         let method = build.load_memory(Ty::Ptr, Memory::Pointer(table));
         let null = build.int(0);
         let present = build.cmp(Cmp::Ne, Ty::Ptr, method, null);
@@ -462,6 +484,7 @@ impl Lower<'_> {
         );
         build.end(End::Jump(exit));
         build.current = exit;
+        Ok(())
     }
 
     pub(super) fn drop_fields(
@@ -515,7 +538,7 @@ impl Lower<'_> {
             ));
         }
         let tag = self.layouts.get(ty)?.tag?;
-        let (native, _) = primitive(Primitive::Integer(tag)).unwrap();
+        let (native, _) = super::integer(tag);
         Some(Tag::Integer(
             build.load_memory(native, address.memory),
             native,

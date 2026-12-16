@@ -7,6 +7,8 @@ use super::{
 };
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::instances::AsyncDropBody;
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
 mod components;
 
 impl BodyCrate {
@@ -42,17 +44,25 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         frame: TypeId,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
             unreachable!()
         };
         let reference = self.source.types.lists.get(parameters)[0];
         let signature = self.call_signature(signature, false);
-        let storage = self.source.types.frame_storage(frame).unwrap();
+        let storage = self
+            .source
+            .types
+            .frame_storage(frame)
+            .ok_or(Missing("resumable frame storage"))?;
         let mut build = Builder::new(1);
         let output = Address {
             memory: Memory::Pointer(Operand::parameter(0)),
-            align: self.layouts.get(storage).unwrap().align(),
+            align: self
+                .layouts
+                .get(storage)
+                .ok_or(Missing("native type layout"))?
+                .align(),
             metadata: None,
         };
         let tag = output.offset(&mut build, self.layouts.tuple_offset(storage, 0));
@@ -65,7 +75,10 @@ impl Lower<'_> {
         let input = Operand::parameter(1);
         let field = output.offset(&mut build, self.layouts.tuple_offset(storage, 1));
         if self.wide_reference(reference) {
-            let layout = self.layouts.get(reference).unwrap();
+            let layout = self
+                .layouts
+                .get(reference)
+                .ok_or(Missing("native type layout"))?;
             build.copy_object(
                 layout.size,
                 layout.align(),
@@ -76,11 +89,11 @@ impl Lower<'_> {
             build.store_memory(Ty::Ptr, input, field.memory);
         }
         build.end(End::Return(None));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn async_drop_poll(
@@ -88,7 +101,7 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         recipe: Option<RecipeId>,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let Shape::Function { result, .. } = self.source.types.get(signature) else {
             unreachable!()
         };
@@ -101,11 +114,20 @@ impl Lower<'_> {
             .as_ref()
             .and_then(|plans| plans.get(&frame));
         let signature = self.call_signature(signature, false);
-        let storage = self.source.types.frame_storage(frame).unwrap();
+        let storage = self
+            .source
+            .types
+            .frame_storage(frame)
+            .ok_or(Missing("resumable frame storage"))?;
         let mut build = Builder::new(1);
-        let layout = self.object_layout(result).unwrap();
+        let layout = self
+            .object_layout(result)
+            .ok_or(Missing("aggregate layout"))?;
         let output = build.object(layout.size, layout.align());
-        let ready = self.source.poll_ready.unwrap();
+        let ready = self
+            .source
+            .poll_ready
+            .ok_or(Missing("Poll ready variant"))?;
         let mut return_to = None;
         if let Some(components) = components {
             let end = build.allocate_block();
@@ -114,7 +136,7 @@ impl Lower<'_> {
                 (body, components, recipe),
                 (result, output, ready),
                 (storage, end),
-            );
+            )?;
             return_to = Some(end);
         } else if let Some(body) = body {
             let end = build.allocate_block();
@@ -124,7 +146,7 @@ impl Lower<'_> {
                 recipe,
                 (result, output, ready),
                 (storage, end),
-            );
+            )?;
             return_to = Some(end);
         }
         if return_to.is_none()
@@ -132,7 +154,11 @@ impl Lower<'_> {
         {
             let frame = Address {
                 memory: Memory::Pointer(Operand::parameter(u32::from(self.indirect(result)))),
-                align: self.layouts.get(storage).unwrap().align(),
+                align: self
+                    .layouts
+                    .get(storage)
+                    .ok_or(Missing("native type layout"))?
+                    .align(),
                 metadata: None,
             };
             let tag = frame.offset(&mut build, self.layouts.tuple_offset(storage, 0));
@@ -179,11 +205,11 @@ impl Lower<'_> {
             None
         };
         build.end(End::Return(returned));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     fn poll_authored_drop(
@@ -193,11 +219,15 @@ impl Lower<'_> {
         recipe: Option<RecipeId>,
         (poll, output, ready): (TypeId, Slot, u32),
         (storage, returned): (TypeId, BlockId),
-    ) {
+    ) -> LowerResult<()> {
         let receiver = u32::from(self.indirect(poll));
         let base = Address {
             memory: Memory::Pointer(Operand::parameter(receiver)),
-            align: self.layouts.get(storage).unwrap().align(),
+            align: self
+                .layouts
+                .get(storage)
+                .ok_or(Missing("native type layout"))?
+                .align(),
             metadata: None,
         };
         let tag = base.offset(build, self.layouts.tuple_offset(storage, 0));
@@ -245,10 +275,16 @@ impl Lower<'_> {
         build.end(End::Jump(resume));
         build.current = resume;
         let context = Operand::parameter(receiver + 1);
-        let output_address = Address::slot(output, self.layouts.get(poll).unwrap().align());
+        let output_address = Address::slot(
+            output,
+            self.layouts
+                .get(poll)
+                .ok_or(Missing("native type layout"))?
+                .align(),
+        );
         self.call_async_drop_child(
             build,
-            body.resume.unwrap(),
+            body.resume.ok_or(Missing("drop resume block"))?,
             poll,
             output_address,
             &[child_pointer, context],
@@ -260,7 +296,11 @@ impl Lower<'_> {
             build.current = landing;
             let exception = build.exception();
             build.end_unwind_region();
-            build.store(Ty::Ptr, exception, build.pending_unwind.unwrap());
+            build.store(
+                Ty::Ptr,
+                exception,
+                build.pending_unwind.ok_or(Missing("pending unwind slot"))?,
+            );
             build.end(End::Jump(clean));
         }
         build.current = clean;
@@ -272,7 +312,7 @@ impl Lower<'_> {
                 align: plan.layout.align(),
                 metadata: None,
             };
-            self.drop_contents(build, &plan.kind, address);
+            self.drop_contents(build, &plan.kind, address)?;
         }
         if let Some((exception, pending)) = build.end_drop_sequence() {
             let propagate = build.allocate_block();
@@ -280,11 +320,12 @@ impl Lower<'_> {
             build.current = propagate;
             self.resume_unwind(build, exception);
             build.end(End::Unreachable);
-            self.finish_drop_handlers(build, true);
+            self.finish_drop_handlers(build, true)?;
         } else {
             build.end(End::Jump(finish));
         }
         build.current = finish;
+        Ok(())
     }
 
     fn call_async_drop_child(

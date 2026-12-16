@@ -89,7 +89,7 @@ impl Lower<'_> {
                 else {
                     return Err(Missing("validated x86 immediate").into());
                 };
-                Callee::Direct(self.demand_x86_immediate(operation, signature, immediates))
+                Callee::Direct(self.demand_x86_immediate(operation, signature, immediates)?)
             }
             (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def))),
             (None, _) => {
@@ -137,9 +137,9 @@ impl Lower<'_> {
         };
         for (index, &input) in inputs.iter().enumerate() {
             if expanded_parameter == Some(index) {
-                self.push_rust_call_tuple(build, input, value_type(input));
+                self.push_rust_call_tuple(build, input, value_type(input))?;
             } else if unsized_parameters && !self.source.types.sized(value_type(input)) {
-                let operands = self.unsized_call_operands(input, build);
+                let operands = self.unsized_call_operands(input, build)?;
                 self.call_args.extend(operands);
             } else if let Some(&slot) = self.objects.get(&input) {
                 let argument_abi = if c_abi {
@@ -257,7 +257,7 @@ impl Lower<'_> {
         } = intrinsic
         {
             if let Some(text) = failure {
-                self.type_assertion_panic(text.get() - 1, build);
+                self.type_assertion_panic(text.get() - 1, build)?;
             }
             return Ok(IntrinsicCall::Lowered(None));
         }
@@ -278,7 +278,7 @@ impl Lower<'_> {
                 ty,
                 model.call_operands(args),
                 build,
-            ))));
+            )?)));
         }
         if let Intrinsic {
             operation: IntrinsicOp::Pointer(operation, pointee),
@@ -589,7 +589,7 @@ impl Lower<'_> {
             }
             slot
         });
-        self.push_rust_call_tuple(build, tuple, tuple_type);
+        self.push_rust_call_tuple(build, tuple, tuple_type)?;
         self.call_args.extend(caller);
         let value = build.call(
             Callee::Direct(Symbol::Rust(target)),

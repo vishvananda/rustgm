@@ -64,6 +64,7 @@ pub(crate) use native_object::ObjectWriter;
 pub(crate) use output::UnitWriter;
 
 type ScalarType = (Ty, bool);
+type LowerResult<T> = std::result::Result<T, Missing>;
 
 pub(in crate::names::types) struct Prepared {
     vector_copies: bool,
@@ -588,7 +589,7 @@ impl BodyCrate {
                 .ok_or(Missing("global assembly body"))?
                 .get() as usize
                 - 1;
-            lower.standalone_assembly(&self.model.bodies[index]);
+            lower.standalone_assembly(&self.model.bodies[index])?;
         }
         lower.program.global_assembly_count = lower.program.inline_assembly.len();
         let mut traversal = Traversal::default();
@@ -596,7 +597,7 @@ impl BodyCrate {
         while let Some(symbol) = lower.next_demand()? {
             let procedure = match symbol {
                 Symbol::Rust(def) if let Some(target) = lower.caller_shim_target(def) => {
-                    lower.caller_shim(def, target)
+                    lower.caller_shim(def, target)?
                 }
                 Symbol::Rust(def) if let Some(body) = lower.index[&def].body => {
                     let index = body.get() as usize - 1;
@@ -610,10 +611,10 @@ impl BodyCrate {
                     lower.procedure_for(def, index, order)?
                 }
                 Symbol::Rust(def) if let Some(method) = self.virtual_method(def) => {
-                    lower.virtual_procedure(def, method)
+                    lower.virtual_procedure(def, method)?
                 }
                 Symbol::Rust(def) if let Some(target) = self.callable_target(def) => {
-                    lower.callable_target_procedure(def, target)
+                    lower.callable_target_procedure(def, target)?
                 }
                 Symbol::Rust(def)
                     if let Some(intrinsic) = Intrinsic::get(&self.intrinsics, def) =>
@@ -627,7 +628,7 @@ impl BodyCrate {
                             lower.memory_procedure(symbol, intrinsic.signature, op)
                         }
                         IntrinsicOp::Volatile(op, element) => {
-                            lower.volatile_procedure(symbol, intrinsic.signature, op, element)
+                            lower.volatile_procedure(symbol, intrinsic.signature, op, element)?
                         }
                         IntrinsicOp::Atomic(op) => {
                             lower.atomic_procedure(symbol, intrinsic.signature, op)?
@@ -636,13 +637,13 @@ impl BodyCrate {
                             lower.drop_glue_procedure(symbol, intrinsic.signature, recipe)
                         }
                         IntrinsicOp::AsyncDropStart(frame) => {
-                            lower.async_drop_start(symbol, intrinsic.signature, frame)
+                            lower.async_drop_start(symbol, intrinsic.signature, frame)?
                         }
                         IntrinsicOp::AsyncDropPoll(recipe) => {
-                            lower.async_drop_poll(symbol, intrinsic.signature, recipe)
+                            lower.async_drop_poll(symbol, intrinsic.signature, recipe)?
                         }
                         IntrinsicOp::Transmute => {
-                            lower.transmute_procedure(symbol, intrinsic.signature)
+                            lower.transmute_procedure(symbol, intrinsic.signature)?
                         }
                         IntrinsicOp::IntegerBits(bits, _) => {
                             lower.integer_bits_procedure(symbol, intrinsic.signature, bits)
@@ -650,10 +651,10 @@ impl BodyCrate {
                         IntrinsicOp::Pause => lower.pause_procedure(symbol, intrinsic.signature),
                         IntrinsicOp::Xgetbv => lower.xgetbv_procedure(symbol, intrinsic.signature),
                         IntrinsicOp::X86(operation) => {
-                            lower.x86_procedure(symbol, intrinsic.signature, operation, [0; 4])
+                            lower.x86_procedure(symbol, intrinsic.signature, operation, [0; 4])?
                         }
                         IntrinsicOp::FloatExtremum(op) => {
-                            lower.float_extremum_procedure(symbol, intrinsic.signature, op)
+                            lower.float_extremum_procedure(symbol, intrinsic.signature, op)?
                         }
                         IntrinsicOp::Source(_)
                         | IntrinsicOp::SimdLane(..)
@@ -685,8 +686,8 @@ impl BodyCrate {
                     ),
                     body: None,
                 },
-                Symbol::ReadSliceCursor => lower.slice_read_procedure(),
-                Symbol::X86Immediate(index) => lower.x86_immediate_procedure(index),
+                Symbol::ReadSliceCursor => lower.slice_read_procedure()?,
+                Symbol::X86Immediate(index) => lower.x86_immediate_procedure(index)?,
                 Symbol::RemF32 | Symbol::RemF64 => {
                     let ty = if matches!(symbol, Symbol::RemF32) {
                         Ty::F32
@@ -722,7 +723,7 @@ impl BodyCrate {
                 },
                 Symbol::Drop(recipe) => {
                     lower.building_glue = true;
-                    let procedure = lower.drop_procedure(recipe);
+                    let procedure = lower.drop_procedure(recipe)?;
                     lower.building_glue = false;
                     procedure
                 }
@@ -731,9 +732,9 @@ impl BodyCrate {
             lower.program.procedures.push(procedure);
         }
         if let Some(main) = main {
-            lower.entry(main, startup);
+            lower.entry(main, startup)?;
         }
-        lower.finish_vtables();
+        lower.finish_vtables()?;
         for (owner, borrowed) in lower.program.owned_closure_names.values_mut() {
             *borrowed = lower.index[owner].queued;
         }
@@ -779,24 +780,26 @@ fn record_local_order(model: &super::Model, body: &Body, locals: &mut Vec<LocalI
     }
 }
 
+fn integer(int: IntType) -> ScalarType {
+    use IntType::{I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize};
+    let ty = match int {
+        I8 => Ty::I8,
+        U8 => Ty::U8,
+        I16 => Ty::I16,
+        U16 => Ty::U16,
+        I32 => Ty::I32,
+        U32 => Ty::U32,
+        I64 | U64 | Isize | Usize => Ty::I64,
+        I128 | U128 => Ty::I128,
+    };
+    (ty, int.is_signed())
+}
+
 fn primitive(kind: Primitive) -> Option<ScalarType> {
     Some(match kind {
         Primitive::Bool => (Ty::I1, false),
         Primitive::Char => (Ty::U32, false),
-        Primitive::Integer(int) => {
-            use IntType::{I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize};
-            let ty = match int {
-                I8 => Ty::I8,
-                U8 => Ty::U8,
-                I16 => Ty::I16,
-                U16 => Ty::U16,
-                I32 => Ty::I32,
-                U32 => Ty::U32,
-                I64 | U64 | Isize | Usize => Ty::I64,
-                I128 | U128 => Ty::I128,
-            };
-            (ty, int.is_signed())
-        }
+        Primitive::Integer(int) => integer(int),
         Primitive::Float(kind) => (Ty::float(kind), true),
         Primitive::Str => return None,
     })
@@ -924,7 +927,7 @@ impl Lower<'_> {
             let BodyKind::Function(signature) = source.kind else {
                 return Err(Missing("naked function signature").into());
             };
-            let assembly = self.standalone_assembly(source);
+            let assembly = self.standalone_assembly(source)?;
             self.program
                 .naked_assembly
                 .get_or_insert_with(Box::default)
@@ -1149,14 +1152,15 @@ impl Lower<'_> {
         self.projections.clear();
         self.projections
             .resize(body.projections.indices().len(), None);
-        self.demand_projections(body, order);
+        self.demand_projections(body, order)?;
         self.prepare_selections(body)?;
         let mut build = Builder::new(blocks.len());
         // Bootstrap programs retain their specified aggregate copy form.
         build.vector_copies = self.vector_copies;
         self.frame_saved = frame;
         let mut generator = frame
-            .map(|frame| resumable::GeneratorDispatch::new(self, &mut build, body, order, frame));
+            .map(|frame| resumable::GeneratorDispatch::new(self, &mut build, body, order, frame))
+            .transpose()?;
         let result = self.object_layout(body.result);
         let first_parameter = u32::from(self.generator_result.map_or_else(
             || abi_result == Ty::Void && result.is_some(),
@@ -1168,7 +1172,7 @@ impl Lower<'_> {
             order,
             (source_signature, foreign_wide, first_parameter),
             frame,
-        );
+        )?;
         let frame_flags = frame
             .and_then(|frame| frame.cleanup.as_deref())
             .map_or(0, super::destruction::FrameCleanup::flag_count);
@@ -1180,7 +1184,7 @@ impl Lower<'_> {
                 &mut build,
                 body,
                 frame.ok_or(Missing("generator frame"))?,
-            );
+            )?;
         }
         let order = generator
             .as_ref()
@@ -1208,7 +1212,7 @@ impl Lower<'_> {
                     &mut build,
                     body,
                     frame.ok_or(Missing("generator frame"))?,
-                );
+                )?;
             }
             let drop_scope = matches!(block.terminator, Terminator::DropScope(..));
             let has_drops = (drop_scope || exceptions.is_cleanup(id))
@@ -1234,14 +1238,14 @@ impl Lower<'_> {
                             _ => None,
                         };
                         if let Some(target) = invoke {
-                            exceptions.begin_invoke(&mut build, target);
+                            exceptions.begin_invoke(&mut build, target)?;
                         }
                         let mut value = self.value(body, statement.source, id, &mut build)?;
                         if invoke.is_some() {
                             build.end_unwind_region();
                         }
                         if let Some(operand) = value
-                            && self.reference_snapshot(body, id)
+                            && self.reference_snapshot(body, id)?
                         {
                             let backing = build.slot(Ty::Ptr);
                             build.store(Ty::Ptr, operand, backing);
@@ -1302,7 +1306,7 @@ impl Lower<'_> {
                             _ => None,
                         };
                         if let Some(target) = cleanup {
-                            exceptions.begin_invoke(&mut build, target);
+                            exceptions.begin_invoke(&mut build, target)?;
                         }
                         self.checked_projection(body, statement.source, id, &mut build)?;
                         if cleanup.is_some() {
@@ -1310,7 +1314,9 @@ impl Lower<'_> {
                         }
                     }
                     Instruction::Destroy(index) => self.destroy(body, index, &mut build),
-                    Instruction::DestroyParts(index) => self.destroy_parts(body, index, &mut build),
+                    Instruction::DestroyParts(index) => {
+                        self.destroy_parts(body, index, &mut build)?;
+                    }
                     Instruction::DropFlag(index, initialized) => {
                         let value = build.int(u128::from(initialized));
                         let flag = self.drop_flag(&mut build, index);
@@ -1331,14 +1337,14 @@ impl Lower<'_> {
                             self.address(body, place, &mut build);
                         }
                     }
-                    Instruction::Select(_) => {}
                     Instruction::BindView(local, place) => {
-                        self.bind_view(body, local, place, &mut build);
+                        self.bind_view(body, local, place, &mut build)?;
                     }
-                    Instruction::GuardStart(_)
+                    Instruction::Select(_)
+                    | Instruction::GuardStart(_)
                     | Instruction::GuardEnd(_)
-                    | Instruction::GuardUse(_) => {}
-                    Instruction::Validate(_)
+                    | Instruction::GuardUse(_)
+                    | Instruction::Validate(_)
                     | Instruction::CaptureInput(_)
                     | Instruction::Mention(_)
                     | Instruction::TransferTemporary(_)
@@ -1356,7 +1362,7 @@ impl Lower<'_> {
                         &mut build,
                         frame.ok_or(Missing("generator frame"))?,
                         value,
-                    ),
+                    )?,
                 Terminator::Return(value) => {
                     if let Some(ty) = wide_result {
                         let value = if let Some(&slot) = self.objects.get(&value) {
@@ -1389,7 +1395,7 @@ impl Lower<'_> {
                     End::Jump(normal)
                 }
                 Terminator::DropScope(normal, cleanup) => {
-                    exceptions.end_drop_scope(self, &mut build, normal, cleanup)
+                    exceptions.end_drop_scope(self, &mut build, normal, cleanup)?
                 }
                 Terminator::Branch(cond, yes, no) => End::Branch(self.operand(cond)?, yes, no),
                 Terminator::TerminateUnwind => {
@@ -1409,7 +1415,7 @@ impl Lower<'_> {
                         &mut build,
                         (id, item),
                         frame.ok_or(Missing("generator frame"))?,
-                    ),
+                    )?,
                 Terminator::Unreachable => End::Unreachable,
             };
             if let Some(landing) = cleanup {
@@ -1425,9 +1431,9 @@ impl Lower<'_> {
                 build.end(End::Unreachable);
             }
         }
-        exceptions.finish(&mut build);
+        exceptions.finish(&mut build)?;
         if let Some(generator) = generator {
-            generator.finish(self, &mut build, frame.ok_or(Missing("generator frame"))?);
+            generator.finish(self, &mut build, frame.ok_or(Missing("generator frame"))?)?;
         } else {
             self.finish_function_blocks(&mut build, order, blocks.len());
         }
@@ -1454,7 +1460,7 @@ impl Lower<'_> {
         order: &[BlockId],
         (signature, foreign_wide, mut param): (TypeId, bool, u32),
         frame: Option<&super::build::resumable::GeneratorFrame>,
-    ) {
+    ) -> LowerResult<()> {
         let model = &self.source.model;
         let expanded_parameter = self.expanded_rust_call_parameter(signature);
         let unsized_parameters = !self.source.types.function_io_sized(signature);
@@ -1536,7 +1542,7 @@ impl Lower<'_> {
                 };
                 if let LocalRole::Parameter(index) = local.role {
                     if expanded_parameter == Some(index as usize) {
-                        self.store_rust_call_tuple(build, slot, local_ty, param);
+                        self.store_rust_call_tuple(build, slot, local_ty, param)?;
                     } else {
                         let tag = if c_abi && layout.is_some() {
                             self.c_aggregate(local_ty).scalar()
@@ -1559,6 +1565,7 @@ impl Lower<'_> {
             self.slots[index] = slot;
         }
         self.local_order = local_order;
+        Ok(())
     }
 
     fn finish_function_blocks(&mut self, build: &mut Builder, order: &[BlockId], count: usize) {
@@ -1637,14 +1644,14 @@ impl Lower<'_> {
                     second.map(typed_operand).transpose()?,
                 ];
                 if matches!(op, crate::assembly::ScalarAssembly::RegisterBarrier { .. }) {
-                    self.register_barrier((id, value.ty), inputs, build);
+                    self.register_barrier((id, value.ty), inputs, build)?;
                     return Ok(None);
                 }
-                return Ok(self.scalar_assembly(op, inputs, build));
+                return Ok(self.scalar_assembly(op, inputs, build)?);
             }
             Rvalue::CpuId(leaf, subleaf) => {
                 let inputs = [typed_operand(leaf)?, typed_operand(subleaf)?];
-                self.cpuid((id, value.ty), inputs, build);
+                self.cpuid((id, value.ty), inputs, build)?;
                 return Ok(None);
             }
             Rvalue::DivideWide(inputs) => {
@@ -1654,7 +1661,7 @@ impl Lower<'_> {
                     typed_operand(low)?,
                     typed_operand(denominator)?,
                 ];
-                self.divide_wide((id, value.ty), inputs, build);
+                self.divide_wide((id, value.ty), inputs, build)?;
                 return Ok(None);
             }
             Rvalue::FloatAssembly(op, inputs) => {
@@ -1670,41 +1677,41 @@ impl Lower<'_> {
                 for (slot, &input) in inputs.iter_mut().zip(contexts) {
                     *slot = Some(typed_operand(input)?);
                 }
-                self.memory_assembly(op, (id, value.ty), inputs.into_iter().flatten(), build);
+                self.memory_assembly(op, (id, value.ty), inputs.into_iter().flatten(), build)?;
                 return Ok(None);
             }
             Rvalue::InlineAssembly(template, first) => {
-                self.inline_assembly(body, (id, value.ty), (template, first), build);
+                self.inline_assembly(body, (id, value.ty), (template, first), build)?;
                 return Ok(None);
             }
             Rvalue::InlineOutput(packet, index) => {
-                return Ok(self.inline_output((id, value.ty), (packet, index), build));
+                return Ok(self.inline_output((id, value.ty), (packet, index), build)?);
             }
             Rvalue::MaskedAssembly(op, inputs) => {
-                self.masked_assembly(op, (id, value.ty), (inputs, body), build);
+                self.masked_assembly(op, (id, value.ty), (inputs, body), build)?;
                 return Ok(None);
             }
             Rvalue::ConstParameter(_) => return Err(Missing("concrete constant argument").into()),
             Rvalue::AggregateArgument(argument) => {
-                return Ok(self.aggregate_argument(argument, value.ty, id, build));
+                return Ok(self.aggregate_argument(argument, value.ty, id, build)?);
             }
             Rvalue::InlineConstant(site) => {
-                return Ok(self.inline_constant(body.def, site, id, build));
+                return Ok(self.inline_constant(body.def, site, id, build)?);
             }
             Rvalue::ImportedInline(inline) => {
-                return Ok(self.imported_inline_constant(body.def, inline, id, build));
+                return Ok(self.imported_inline_constant(body.def, inline, id, build)?);
             }
             Rvalue::LayoutOffset(owner, start, count) => {
                 let steps = &model.offset_steps()[start as usize..(start + count) as usize];
                 let offset = self
                     .layouts
                     .offset_path(&self.source.types, &self.source.aggregates, owner, steps)
-                    .expect("checked field offset");
+                    .ok_or(Missing("offset path"))?;
                 build.int(offset.into())
             }
             Rvalue::Immediate(bits) => build.int(bits.into()),
-            Rvalue::TextTest(place, text) => self.test_text(body, place, text, build),
-            Rvalue::TextLiteral(text) => return Ok(self.text_literal(id, value.ty, text, build)),
+            Rvalue::TextTest(place, text) => self.test_text(body, place, text, build)?,
+            Rvalue::TextLiteral(text) => return Ok(self.text_literal(id, value.ty, text, build)?),
             Rvalue::Length(place) => match self.source.types.get(self.place_type(body, place)) {
                 Shape::Array(_, length) => build.int(array_length(length).into()),
                 _ => self
@@ -1741,7 +1748,7 @@ impl Lower<'_> {
                 build.scalar_literal(ty.0, bits)
             }
             Rvalue::Read(place, ReadKind::SliceCursor) => {
-                self.read_slice_cursor(body, place, id, value.ty, build);
+                self.read_slice_cursor(body, place, id, value.ty, build)?;
                 return Ok(None);
             }
             Rvalue::Read(place, _) if !self.source.types.sized(value.ty) => {
@@ -1797,7 +1804,7 @@ impl Lower<'_> {
                 }
                 build.load_memory(ty.0, source.memory)
             }
-            Rvalue::Borrow(place, _) => return Ok(self.borrow(body, place, value.ty, id, build)),
+            Rvalue::Borrow(place, _) => return Ok(self.borrow(body, place, value.ty, id, build)?),
             Rvalue::Aggregate(index) => {
                 self.aggregate_value(body, id, index, build)?;
                 return Ok(None);
@@ -1814,7 +1821,7 @@ impl Lower<'_> {
                 self.repeat(body, id, input, build)?;
                 return Ok(None);
             }
-            Rvalue::Constant(def) => return Ok(self.constant_value(def, id, build)),
+            Rvalue::Constant(def) => return Ok(self.constant_value(def, id, build)?),
             Rvalue::AssociatedConstant(_, site) => {
                 use super::super::declarations::traits::constants::ConstantOperand;
                 return Ok(self.associated_value(
@@ -1822,7 +1829,7 @@ impl Lower<'_> {
                     ConstantOperand::Local(site),
                     id,
                     build,
-                ));
+                )?);
             }
             Rvalue::ImportedAssociatedConstant(operand) => {
                 use super::super::declarations::traits::constants::ConstantOperand;
@@ -1831,7 +1838,7 @@ impl Lower<'_> {
                     ConstantOperand::Imported(operand),
                     id,
                     build,
-                ));
+                )?);
             }
             Rvalue::VariantTest(place, variant) => {
                 self.test_variant(body, place, variant, build)?
@@ -1896,10 +1903,10 @@ impl Lower<'_> {
                 value
             }
             Rvalue::Cast(Cast::EnumToInteger, input) => {
-                self.enum_cast(build, ty, value_type(input), input)
+                self.enum_cast(build, ty, value_type(input), input)?
             }
             Rvalue::Cast(Cast::RawPointer | Cast::ReferenceUnsize, input) => {
-                return Ok(self.cast_raw_pointer(value_type(input), value.ty, input, id, build));
+                return Ok(self.cast_raw_pointer(value_type(input), value.ty, input, id, build)?);
             }
             Rvalue::Cast(kind @ (Cast::FunctionToInteger | Cast::FunctionToPointer), input) => {
                 let pointer =
@@ -1940,9 +1947,13 @@ impl Lower<'_> {
         Ok(Some(lowered))
     }
 
-    fn entry(&mut self, main: DefId, startup: Option<super::super::startup::Startup>) {
+    fn entry(
+        &mut self,
+        main: DefId,
+        startup: Option<super::super::startup::Startup>,
+    ) -> LowerResult<()> {
         let mut build = Builder::new(1);
-        self.initialize_fixups(&mut build);
+        self.initialize_fixups(&mut build)?;
         let signature = if let Some(startup) = startup {
             let start = self.signature(startup.signature);
             let main = build.addr(main);
@@ -1957,7 +1968,7 @@ impl Lower<'_> {
                     Ty::I64,
                     [main, argc, arguments, default_sigpipe],
                 )
-                .unwrap();
+                .ok_or(Missing("startup status"))?;
             let status = build.convert(Convert::Trunc, Ty::I32, Ty::I64, status);
             build.end(End::Return(Some(status)));
             self.program.signature([Ty::I32, Ty::Ptr], Ty::I32, false)
@@ -1982,5 +1993,6 @@ impl Lower<'_> {
             signature,
             body: Some(build.body),
         });
+        Ok(())
     }
 }

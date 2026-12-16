@@ -6,6 +6,7 @@ use super::{
 use super::{Missing, Result};
 use crate::names::external::MemoryOp;
 use crate::names::source_bindings::SourceIntrinsic;
+use crate::names::types::ir::lowir::LowerResult;
 
 const INTEGER_CHUNKS: [(u64, Ty); 4] = [(8, Ty::I64), (4, Ty::I32), (2, Ty::I16), (1, Ty::I8)];
 
@@ -130,12 +131,16 @@ impl Lower<'_> {
         function: TypeId,
         op: SourceIntrinsic,
         element: TypeId,
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         use SourceIntrinsic::{
             UnalignedVolatileLoad, UnalignedVolatileStore, VolatileCopy,
             VolatileCopyNonoverlapping, VolatileFill, VolatileLoad, VolatileStore,
         };
-        let size = self.layouts.get(element).unwrap().size;
+        let size = self
+            .layouts
+            .get(element)
+            .ok_or(Missing("native type layout"))?
+            .size;
         let signature = self.signature(function);
         let mut build = Builder::new(1);
         let first = Operand::parameter(0);
@@ -175,14 +180,18 @@ impl Lower<'_> {
                 _ => unreachable!(),
             }
         }
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
-    pub(super) fn transmute_procedure(&mut self, symbol: Symbol, signature: TypeId) -> Procedure {
+    pub(super) fn transmute_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+    ) -> LowerResult<Procedure> {
         let Shape::Function {
             parameters, result, ..
         } = self.source.types.get(signature)
@@ -199,8 +208,12 @@ impl Lower<'_> {
         let mut build = Builder::new(1);
         let output = if result_indirect {
             if source_indirect {
-                let a = self.object_layout(input).unwrap();
-                let b = self.object_layout(result).unwrap();
+                let a = self
+                    .object_layout(input)
+                    .ok_or(Missing("aggregate layout"))?;
+                let b = self
+                    .object_layout(result)
+                    .ok_or(Missing("aggregate layout"))?;
                 build.copy_object(
                     a.size,
                     a.align().min(b.align()),
@@ -219,16 +232,19 @@ impl Lower<'_> {
             Some(source)
         } else {
             let size = u64::from(input_ty.width().div_ceil(8));
-            let slot = Memory::Slot(build.object(size, size as u32));
+            let slot = Memory::Slot(build.object(
+                size,
+                u32::try_from(size).map_err(|_| Missing("representable native size"))?,
+            ));
             build.store_memory(input_ty, source, slot);
             Some(build.load_memory(result_ty, slot))
         };
         build.end(End::Return(output));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature: self.signature(signature),
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn inline_volatile(

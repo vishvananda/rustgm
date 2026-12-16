@@ -5,7 +5,9 @@ use super::{
     Operand, Place, Primitive, Procedure, ProjectionKind, Rvalue, Shape, Slot, Symbol, Terminator,
     Ty, TypeId, UNIT, ValueId,
 };
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::store::Region;
+use crate::source::Missing;
 
 const USED: u8 = 1;
 const DIRECT_STORE: u8 = 2;
@@ -24,9 +26,11 @@ impl Lower<'_> {
         value: ValueId,
         ty: TypeId,
         build: &mut Builder,
-    ) {
-        let layout = self.object_layout(ty).unwrap();
-        let source = self.address(body, place, build).unwrap();
+    ) -> LowerResult<()> {
+        let layout = self.object_layout(ty).ok_or(Missing("aggregate layout"))?;
+        let source = self
+            .address(body, place, build)
+            .ok_or(Missing("addressable place"))?;
         debug_assert!(source.align >= layout.align());
         let target = build.object(layout.size, layout.align());
         self.objects.insert(value, target);
@@ -51,10 +55,11 @@ impl Lower<'_> {
             Ty::Void,
             [result, pointer],
         );
+        Ok(())
     }
 
-    pub(super) fn slice_read_procedure(&self) -> Procedure {
-        let (signature, layout) = self.slice_read.unwrap();
+    pub(super) fn slice_read_procedure(&self) -> LowerResult<Procedure> {
+        let (signature, layout) = self.slice_read.ok_or(Missing("slice read signature"))?;
         let mut build = Builder::new(1);
         build.copy_object(
             layout.size,
@@ -63,11 +68,11 @@ impl Lower<'_> {
             Memory::Pointer(Operand::parameter(0)),
         );
         build.end(End::Return(None));
-        Procedure {
+        Ok(Procedure {
             symbol: Symbol::ReadSliceCursor,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
     pub(super) fn object_storage_tail(&self, ty: TypeId) -> Option<TypeId> {
@@ -102,7 +107,7 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn demand_projections(&mut self, body: &Body, order: &[BlockId]) {
+    pub(super) fn demand_projections(&mut self, body: &Body, order: &[BlockId]) -> LowerResult<()> {
         self.addressed.clear();
         let model = &self.source.model;
         let projections = &model.projections[body.projections.indices()];
@@ -112,7 +117,7 @@ impl Lower<'_> {
                 ProjectionKind::Dereference { .. } | ProjectionKind::OwnedDeref { .. }
             )
         }) {
-            return;
+            return Ok(());
         }
         self.addressed.resize(projections.len(), false);
         let mark = |addressed: &mut [bool], place| {
@@ -126,7 +131,9 @@ impl Lower<'_> {
                 let place = match statement.kind {
                     Instruction::Eval(id) => match model.value(body, id).kind {
                         Rvalue::Read(place, _)
-                            if self.native[model.value(body, id).ty.index()].unwrap().0
+                            if self.native[model.value(body, id).ty.index()]
+                                .ok_or(Missing("native projection type"))?
+                                .0
                                 != Ty::Void
                                 || matches!(
                                     self.source.types.get(model.value(body, id).ty),
@@ -144,7 +151,9 @@ impl Lower<'_> {
                         _ => continue,
                     },
                     Instruction::Store(place, value)
-                        if self.native[model.value(body, value).ty.index()].unwrap().0
+                        if self.native[model.value(body, value).ty.index()]
+                            .ok_or(Missing("native projection type"))?
+                            .0
                             != Ty::Void =>
                     {
                         place
@@ -198,6 +207,7 @@ impl Lower<'_> {
                 mark(&mut self.addressed, projection.base);
             }
         }
+        Ok(())
     }
 
     pub(super) fn prepare_spills(&mut self, body: &Body) {
@@ -488,14 +498,14 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn reference_snapshot(&self, body: &Body, id: ValueId) -> bool {
+    pub(super) fn reference_snapshot(&self, body: &Body, id: ValueId) -> LowerResult<bool> {
         let Some(&uses) = self.reference_uses.get(id.index()) else {
-            return false;
+            return Ok(false);
         };
         let address_cast = uses & ADDRESS_CAST != 0;
         let uses = uses & !ADDRESS_CAST;
         if uses & DIRECT_STORE != 0 || uses & (USED | DIRECT_THIN_ADDRESS | RETURNED) == 0 {
-            return false;
+            return Ok(false);
         }
         if self.spills.contains_key(&id)
             || self
@@ -504,25 +514,25 @@ impl Lower<'_> {
                 .promoted_temporaries
                 .contains_key(&(body.values.first() + id.index()))
         {
-            return false;
+            return Ok(false);
         }
         let model = &self.source.model;
         let value = model.value(body, id);
         match self.source.types.get(value.ty) {
             Shape::Reference(..) => {}
             Shape::Pointer(..) if uses & DEREFERENCED != 0 => {
-                return match value.kind {
+                return Ok(match value.kind {
                     Rvalue::Call {
                         symbolic_result: false,
                         ..
                     } => true,
                     Rvalue::Constant(def) if !self.statics.imports.is_empty() => {
-                        self.constant_points_to_imported_static(def)
+                        self.constant_points_to_imported_static(def)?
                     }
                     _ => false,
-                };
+                });
             }
-            _ => return false,
+            _ => return Ok(false),
         }
         // These consumers can use the already computed thin address.
         if !self.wide_reference(value.ty)
@@ -535,9 +545,9 @@ impl Lower<'_> {
                         | BorrowKind::SharedComparison
                 ))
         {
-            return false;
+            return Ok(false);
         }
-        match value.kind {
+        Ok(match value.kind {
             Rvalue::InlineConstant(_) if uses == RETURNED && !self.wide_reference(value.ty) => {
                 false
             }
@@ -566,17 +576,17 @@ impl Lower<'_> {
             } => {
                 let types = &self.source.types;
                 if address_cast && uses == DIRECT_THIN_ADDRESS && !self.wide_reference(value.ty) {
-                    return false;
+                    return Ok(false);
                 }
                 if uses == RETURNED
                     && let Some(layout) = &self.source.caller_layout
                     && matches!(types.get(value.ty), Shape::Reference(false, _, ty) if ty == layout.location)
                 {
                     // Returning a caller location forwards its static address.
-                    return false;
+                    return Ok(false);
                 }
                 if uses == FORWARDED && !self.wide_reference(value.ty) {
-                    return false;
+                    return Ok(false);
                 }
                 let target = types.callable_leaf(model.value(body, callee).ty);
                 if uses & RETURNED != 0 && !self.wide_reference(value.ty) {
@@ -591,7 +601,7 @@ impl Lower<'_> {
                             matches!(types.get(ty), Shape::Reference(_, input, _) if input == output)
                         })
                     {
-                        return false;
+                        return Ok(false);
                     }
                     let def = self
                         .source
@@ -608,7 +618,7 @@ impl Lower<'_> {
                     {
                         // A nested closure's return can use the address
                         // already produced by the call.
-                        return false;
+                        return Ok(false);
                     }
                 }
                 // Value-only virtual invocations can forward a thin shared
@@ -631,7 +641,7 @@ impl Lower<'_> {
             | Rvalue::AssociatedConstant(..)
             | Rvalue::ImportedAssociatedConstant(_) => true,
             _ => false,
-        }
+        })
     }
 
     pub(super) fn retain_reference_slot(&mut self, id: ValueId, block: BlockId, slot: Slot) {
@@ -682,11 +692,14 @@ impl Lower<'_> {
         body: &Body,
         projection: &Projection,
         build: &mut Builder,
-    ) -> Address {
+    ) -> LowerResult<Address> {
         if let Some(environment) = self.owned_capture
             && projection.base == Place::Local(LocalId::new(0))
         {
-            return Address::slot(self.slots[0].unwrap(), self.slot_alignment(environment));
+            return Ok(Address::slot(
+                self.slots[0].ok_or(Missing("receiver slot"))?,
+                self.slot_alignment(environment),
+            ));
         }
         let wide = !self.source.types.thin_pointee(projection.ty);
         let pointer = if let Place::Temporary(value) = projection.base
@@ -702,17 +715,19 @@ impl Lower<'_> {
                 // Read the saved scrutinee pointer in its capture block.
                 build.load(Ty::Ptr, slot)
             } else {
-                self.values[value.index()].unwrap()
+                self.values[value.index()].ok_or(Missing("scalar operand"))?
             }
         } else {
-            let address = self.address(body, projection.base, build).unwrap();
-            return self.load_pointee(address, projection.ty, build);
+            let address = self
+                .address(body, projection.base, build)
+                .ok_or(Missing("addressable place"))?;
+            return Ok(self.load_pointee(address, projection.ty, build));
         };
-        Address {
+        Ok(Address {
             memory: Memory::Pointer(pointer),
             align: self.pointee_alignment(projection.ty),
             metadata: None,
-        }
+        })
     }
 
     pub(super) fn load_pointee(
@@ -766,16 +781,16 @@ impl Lower<'_> {
         ty: TypeId,
         id: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> LowerResult<Option<Operand>> {
         let address = self.require_address(body, place, build);
         let pointer = build.memory_address(address.memory);
-        if self.wide_pointer(ty) {
-            let slot = self.wide_reference_slot(body, place, address, pointer, ty, build);
+        Ok(if self.wide_pointer(ty) {
+            let slot = self.wide_reference_slot(body, place, address, pointer, ty, build)?;
             self.objects.insert(id, slot);
             None
         } else {
             Some(pointer)
-        }
+        })
     }
 
     pub(super) fn bind_view(
@@ -784,9 +799,9 @@ impl Lower<'_> {
         local: LocalId,
         place: Place,
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         let Some(slot) = self.slots[local.index()] else {
-            return;
+            return Ok(());
         };
         let backing = self.guard_values.get(&local).copied();
         let address = if backing.is_some() {
@@ -799,14 +814,18 @@ impl Lower<'_> {
             };
             let ty = self.ty(self.place_type(body, place)).0;
             let backing = build.slot(ty);
-            build.store(ty, self.values[id.index()].unwrap(), backing);
+            build.store(
+                ty,
+                self.values[id.index()].ok_or(Missing("scalar operand"))?,
+                backing,
+            );
             Address::slot(backing, self.slot_alignment(self.place_type(body, place)))
         };
         let pointer = build.memory_address(address.memory);
         let pointer = if let Some(backing) = backing {
             let ty = self.source.model.locals(body)[local.index()].ty;
             if let Some(layout) = self.object_layout(ty) {
-                let value = self.wide_reference_slot(body, place, address, pointer, ty, build);
+                let value = self.wide_reference_slot(body, place, address, pointer, ty, build)?;
                 build.copy_object(
                     layout.size,
                     layout.align(),
@@ -821,6 +840,7 @@ impl Lower<'_> {
             pointer
         };
         build.store(Ty::Ptr, pointer, slot);
+        Ok(())
     }
 
     pub(super) fn guard_slot(&mut self, body: &Body, id: u32, build: &mut Builder) -> Slot {
@@ -852,7 +872,7 @@ impl Lower<'_> {
         mut pointer: Operand,
         target: TypeId,
         build: &mut Builder,
-    ) -> Slot {
+    ) -> LowerResult<Slot> {
         let (Shape::Reference(_, _, target_type) | Shape::Pointer(_, target_type)) =
             self.source.types.get(target)
         else {
@@ -868,28 +888,36 @@ impl Lower<'_> {
             {
                 // Preserve the source borrow before changing its table.
                 let borrowed = build.object(16, 8);
-                store_wide_with(borrowed, pointer, metadata.unwrap(), Ty::Ptr, build);
+                store_wide_with(
+                    borrowed,
+                    pointer,
+                    metadata.ok_or(Missing("wide pointer metadata"))?,
+                    Ty::Ptr,
+                    build,
+                );
                 pointer = build.load(Ty::Ptr, borrowed);
                 let field = Address::slot(borrowed, 8).offset(build, 8);
                 metadata = Some(build.load_memory(Ty::Ptr, field.memory));
             }
-            let table = self.object_metadata(from, target_type, bounds, metadata, build);
+            let table = self.object_metadata(from, target_type, bounds, metadata, build)?;
             let slot = build.object(16, 8);
             store_wide_with(slot, pointer, table, Ty::Ptr, build);
-            return slot;
+            return Ok(slot);
         }
-        let length = address.metadata.unwrap_or_else(|| {
+        let length = if let Some(metadata) = address.metadata {
+            metadata
+        } else {
             let ty = self.place_type(body, place);
             let length = self
                 .source
                 .aggregates
                 .tail_array_length(&self.source.types, ty)
-                .expect("a wide reference needs metadata or a source array length");
+                .ok_or(Missing("source array length for wide reference"))?;
             build.int(length.into())
-        });
+        };
         let slot = build.object(16, 8);
         store_wide(slot, pointer, length, build);
-        slot
+        Ok(slot)
     }
 
     pub(super) fn slice_projection(

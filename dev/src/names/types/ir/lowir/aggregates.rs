@@ -1,11 +1,12 @@
 use super::{Missing, Result};
+use crate::names::types::ir::lowir::LowerResult;
 use crate::syntax::BinaryOp;
 
 use super::super::{AggregateOp, ProjectionId, ProjectionKind};
 use super::model::{Binary, Cmp};
 use super::{
     Body, Builder, Cast, End, IntType, LocalRole, Lower, Memory, Operand, Place, Primitive,
-    ScalarType, Shape, Slot, Ty, TypeId, ValueId, primitive,
+    ScalarType, Shape, Slot, Ty, TypeId, ValueId,
 };
 use crate::names::types::layout::Layout;
 use crate::names::types::store::array_length;
@@ -106,7 +107,7 @@ impl Lower<'_> {
         }
         let layout = self.layouts.get(ty)?;
         let tag = layout.tag?;
-        let (native, _) = primitive(Primitive::Integer(tag))?;
+        let (native, _) = super::integer(tag);
         (u64::from(tag.width() / 8) == layout.size).then_some(native)
     }
 
@@ -407,7 +408,7 @@ impl Lower<'_> {
                     let base = self.require_address(body, projection.base, build);
                     self.box_payload(base, owner, field, payload, build)
                 } else {
-                    self.dereference(body, projection, build)
+                    self.dereference(body, projection, build)?
                 };
                 self.projections[id.index()] = Some(address);
             }
@@ -835,9 +836,7 @@ impl Lower<'_> {
         let address = self
             .address(body, place, build)
             .ok_or(Missing("pattern input address"))?;
-        let native = primitive(Primitive::Integer(tag))
-            .ok_or(Missing("variant tag type"))?
-            .0;
+        let native = super::integer(tag).0;
         let value = build.load_memory(native, address.memory);
         let bits = self.tag_bits(tag, variant);
         let expected = build.int(bits);
@@ -948,11 +947,7 @@ impl Lower<'_> {
         if let Some(tag) = layout.tag {
             let bits = self.tag_bits(tag, variant);
             let discriminant = build.int(bits);
-            build.store(
-                primitive(Primitive::Integer(tag)).unwrap().0,
-                discriminant,
-                slot,
-            );
+            build.store(super::integer(tag).0, discriminant, slot);
         }
     }
 
@@ -962,7 +957,7 @@ impl Lower<'_> {
         to: ScalarType,
         source: TypeId,
         input: ValueId,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         self.discriminant_at(build, to, source, || Memory::Slot(self.objects[&input]))
     }
 
@@ -972,13 +967,13 @@ impl Lower<'_> {
         to: ScalarType,
         source: TypeId,
         address: impl FnOnce() -> Memory,
-    ) -> Operand {
+    ) -> LowerResult<Operand> {
         let Shape::Aggregate(_, nominal, _, _) = self.source.types.get(source) else {
-            return build.int(0);
+            return Ok(build.int(0));
         };
         let nominal = &self.source.aggregates.nominals[nominal as usize];
         if !nominal.is_enum || nominal.variants.is_empty() {
-            return build.int(0);
+            return Ok(build.int(0));
         }
         if let Some(nullable) = self.layouts.nullable.get(&source) {
             let native = self.carrier_type(nullable.carrier.base);
@@ -1001,7 +996,7 @@ impl Lower<'_> {
                 let ordinal = build.binary(Binary::Add, to.0, rank, skip);
                 let change = build.binary(Binary::Sub, to.0, ordinal, primary);
                 let change = build.binary(Binary::Mul, to.0, change, alternate);
-                return build.binary(Binary::Add, to.0, primary, change);
+                return Ok(build.binary(Binary::Add, to.0, primary, change));
             }
             let alternate = build.cmp(Cmp::Eq, native, value, invalid);
             let alternate = build.scalar_cast(
@@ -1019,21 +1014,21 @@ impl Lower<'_> {
             let delta = build
                 .int(alternate_tag.wrapping_sub(data_tag) & (u128::MAX >> (128 - to.0.width())));
             let offset = build.binary(Binary::Mul, to.0, alternate, delta);
-            return build.binary(Binary::Add, to.0, tag, offset);
+            return Ok(build.binary(Binary::Add, to.0, tag, offset));
         }
-        let layout = self.layouts.get(source).unwrap();
+        let layout = self
+            .layouts
+            .get(source)
+            .ok_or(Missing("native type layout"))?;
         let (from, value) = if let Some(tag) = layout.tag {
-            let from = primitive(Primitive::Integer(tag)).unwrap();
+            let from = super::integer(tag);
             let value = build.load_memory(from.0, address());
             (from, value)
         } else {
             let kind = nominal.repr.integer.unwrap_or(IntType::Isize);
             let bits = self.source.aggregates.discriminant(nominal.variants.start);
-            (
-                primitive(Primitive::Integer(kind)).unwrap(),
-                build.int(bits),
-            )
+            (super::integer(kind), build.int(bits))
         };
-        build.scalar_cast(Cast::IntegerToInteger, to, from, value)
+        Ok(build.scalar_cast(Cast::IntegerToInteger, to, from, value))
     }
 }

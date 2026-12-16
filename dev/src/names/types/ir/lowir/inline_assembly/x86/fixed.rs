@@ -3,7 +3,10 @@ use super::{
     Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId,
     UNIT, fixed_register,
 };
+use crate::names::types::ir::lowir::LowerResult;
 use crate::names::types::x86_intrinsics::Fixed;
+use crate::source::Missing;
+use crate::source::output_index;
 
 impl Lower<'_> {
     pub(super) fn fixed_procedure(
@@ -13,9 +16,9 @@ impl Lower<'_> {
         fixed: Fixed,
         immediates: [u8; 4],
         (inputs, result): (&[TypeId], TypeId),
-    ) -> Procedure {
+    ) -> LowerResult<Procedure> {
         let mut build = Builder::new(1);
-        let first = self.program.inline_arguments.len() as u32;
+        let first = output_index(self.program.inline_arguments.len())?;
         let hidden = u32::from(self.indirect(result));
         let scalar = (hidden == 0 && result != UNIT).then(|| build.slot(self.ty(result).0));
         let mut operands = FixedOperands {
@@ -27,14 +30,16 @@ impl Lower<'_> {
                 || fixed
                     .outputs
                     .iter()
-                    .any(|&(_, tied)| tied == Some(index as u8))
+                    .any(|&(_, tied)| tied.map(usize::from) == Some(index))
             {
                 continue;
             }
             operands.push(self, fixed_register(register), Some(ty), true, false);
             self.program
                 .inline_arguments
-                .push(Argument::Value(Operand::parameter(hidden + index as u32)));
+                .push(Argument::Value(Operand::parameter(
+                    hidden + output_index(index)?,
+                )));
         }
         let fields = if let Shape::Tuple(fields) = self.source.types.get(result) {
             self.source.types.lists.get(fields)
@@ -59,7 +64,11 @@ impl Lower<'_> {
             let target = if let Some(slot) = scalar {
                 build.memory_address(Memory::Slot(slot))
             } else if fixed.outputs.len() > 1 {
-                let offset = build.int(self.layouts.tuple_offset(result, index as u32).into());
+                let offset = build.int(
+                    self.layouts
+                        .tuple_offset(result, output_index(index)?)
+                        .into(),
+                );
                 build.byte_index(Operand::parameter(0), offset)
             } else {
                 Operand::parameter(0)
@@ -70,7 +79,7 @@ impl Lower<'_> {
             operands.push(self, fixed_register(register), None, false, true);
         }
         if fixed.restore != 0 {
-            self.restore_clobbers(fixed.restore, &mut operands);
+            self.restore_clobbers(fixed.restore, &mut operands)?;
         }
         let assembly = fixed
             .suffix
@@ -84,8 +93,8 @@ impl Lower<'_> {
                 crate::assembly::template::ClobberAbis::default(),
             ),
         )
-        .expect("checked fixed x86 instruction");
-        let index = self.program.inline_assembly.len() as u32;
+        .map_err(|_| Missing("generated assembly template"))?;
+        let index = output_index(self.program.inline_assembly.len())?;
         self.program.inline_assembly.push(Assembly {
             template: Arc::new(template),
             carriers: operands.carriers.into_boxed_slice(),
@@ -94,14 +103,14 @@ impl Lower<'_> {
         build.body.insts.push(Inst::InlineAssembly(index));
         let value = scalar.map(|slot| build.load(self.ty(result).0, slot));
         build.end(End::Return(value));
-        Procedure {
+        Ok(Procedure {
             symbol,
             signature,
             body: Some(build.body),
-        }
+        })
     }
 
-    fn restore_clobbers(&self, vectors: u8, operands: &mut FixedOperands) {
+    fn restore_clobbers(&self, vectors: u8, operands: &mut FixedOperands) -> LowerResult<()> {
         let (register, width) = if vectors == 16 {
             ("xmm", 16)
         } else {
@@ -110,7 +119,10 @@ impl Lower<'_> {
         for index in 0..vectors {
             let class = fixed_register(&format!("{register}{index}"));
             operands.push(self, class, None, false, true);
-            let carrier = operands.carriers.last_mut().unwrap();
+            let carrier = operands
+                .carriers
+                .last_mut()
+                .ok_or(Missing("assembly register carrier"))?;
             if width != 16 {
                 *carrier = Carrier {
                     ty: Ty::Object,
@@ -136,5 +148,6 @@ impl Lower<'_> {
                 );
             }
         }
+        Ok(())
     }
 }

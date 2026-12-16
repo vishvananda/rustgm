@@ -6,6 +6,9 @@ use super::{
     Address, BlockId, Body, Builder, Convert, DefId, End, HashMap, Lower, Memory, Operand, Shape,
     Slot, Terminator, Ty, TypeId, ValueId,
 };
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 
 const FUTURE_RUNNING: u32 = 1;
 const FUTURE_COMPLETE: u32 = 2;
@@ -36,7 +39,7 @@ impl GeneratorDispatch {
         body: &Body,
         order: &[BlockId],
         frame: &GeneratorFrame,
-    ) -> Self {
+    ) -> LowerResult<Self> {
         let blocks = lower.source.model.blocks(body);
         let Shape::Tuple(fields) = lower.source.types.get(frame.storage) else {
             unreachable!()
@@ -68,7 +71,7 @@ impl GeneratorDispatch {
         };
         for &id in suspensions {
             if let Terminator::Yield(_, continuation) = blocks[id.index()].terminator {
-                yield_tags[id.index()] = entries.len() as u32 + 2;
+                yield_tags[id.index()] = output_index(entries.len() + 2)?;
                 resumed[continuation.index()] = true;
                 entries.push(continuation);
             }
@@ -104,7 +107,7 @@ impl GeneratorDispatch {
         }
         let order = Self::order(blocks, &entries);
         let receiver = build.slot(Ty::Ptr);
-        Self {
+        Ok(Self {
             order,
             numbers,
             entries,
@@ -120,7 +123,7 @@ impl GeneratorDispatch {
             caller: None,
             wide,
             direct_panic_edges,
-        }
+        })
     }
 
     fn order(blocks: &[Block], entries: &[BlockId]) -> Vec<BlockId> {
@@ -161,7 +164,7 @@ impl GeneratorDispatch {
         build: &mut Builder,
         body: &Body,
         frame: &GeneratorFrame,
-    ) {
+    ) -> LowerResult<()> {
         if self
             .panics
             .iter()
@@ -174,24 +177,32 @@ impl GeneratorDispatch {
         }
         let first = self.dispatch.index();
         build.current = self.dispatch;
-        let result = lower.generator_result.unwrap();
+        let result = lower
+            .generator_result
+            .ok_or(Missing("generator result type"))?;
         let receiver = Operand::parameter(u32::from(lower.indirect(result)));
         build.store(Ty::Ptr, receiver, self.receiver);
         let pointer = build.load(Ty::Ptr, self.receiver);
         let base = Address {
             memory: Memory::Pointer(pointer),
-            align: lower.layouts.get(frame.storage).unwrap().align(),
+            align: lower
+                .layouts
+                .get(frame.storage)
+                .ok_or(Missing("native type layout"))?
+                .align(),
             metadata: None,
         };
         if let Some(cleanup) = &frame.cleanup {
-            lower.bind_frame_drop_flags(build, base, frame.storage, cleanup.flag_count());
+            lower.bind_frame_drop_flags(build, base, frame.storage, cleanup.flag_count())?;
         }
         if self.wide {
             lower.frame_base = Some((frame.storage, base));
         } else {
             let mut locals = vec![None; lower.slots.len()].into_boxed_slice();
             for (index, storage) in frame.saved.iter().enumerate() {
-                let offset = lower.layouts.tuple_offset(frame.storage, index as u32 + 1);
+                let offset = lower
+                    .layouts
+                    .tuple_offset(frame.storage, output_index(index + 1)?);
                 let address = base.offset(build, offset);
                 match *storage {
                     Storage::Local(local) => locals[local.index()] = Some(address),
@@ -209,7 +220,11 @@ impl GeneratorDispatch {
             // Ordinary polling takes the fresh or pending edge. Only an
             // invalid resume needs to distinguish completion from poisoning.
             for (index, &entry) in self.entries.iter().enumerate() {
-                let code = if index == 0 { 0 } else { index as u32 + 2 };
+                let code = if index == 0 {
+                    0
+                } else {
+                    output_index(index + 2)?
+                };
                 let next = BlockId::new(first + index + 1);
                 self.branch_state(build, state, Cmp::Eq, code, [entry, next]);
                 build.current = next;
@@ -221,15 +236,15 @@ impl GeneratorDispatch {
                 FUTURE_COMPLETE,
                 [self.complete, self.invalid],
             );
-            return;
+            return Ok(());
         }
         for (index, target) in std::iter::once(self.complete)
             .chain(self.entries.iter().copied())
             .enumerate()
         {
             if self.wide && index == 2 {
-                self.dispatch_pending(build, state, 3, &self.entries[1..]);
-                return;
+                self.dispatch_pending(build, state, 3, &self.entries[1..])?;
+                return Ok(());
             }
             let code = match index {
                 0 => {
@@ -243,10 +258,11 @@ impl GeneratorDispatch {
                 n => n + 1,
             };
             let next = BlockId::new(first + index + 1);
-            self.branch_state(build, state, Cmp::Eq, code as u32, [target, next]);
+            self.branch_state(build, state, Cmp::Eq, output_index(code)?, [target, next]);
             build.current = next;
         }
         build.end(End::Jump(self.invalid));
+        Ok(())
     }
 
     fn branch_state(
@@ -269,20 +285,21 @@ impl GeneratorDispatch {
         state: Operand,
         first: u32,
         pending: &[BlockId],
-    ) {
+    ) -> LowerResult<()> {
         if let &[target] = pending {
             self.branch_state(build, state, Cmp::Eq, first, [target, self.invalid]);
-            return;
+            return Ok(());
         }
         let middle = pending.len() / 2;
-        let split = first + middle as u32;
+        let split = output_index(first as usize + middle)?;
         let left = build.allocate_block();
         let right = build.allocate_block();
         self.branch_state(build, state, Cmp::ULt, split, [left, right]);
         build.current = left;
-        self.dispatch_pending(build, state, first, &pending[..middle]);
+        self.dispatch_pending(build, state, first, &pending[..middle])?;
         build.current = right;
-        self.dispatch_pending(build, state, split, &pending[middle..]);
+        self.dispatch_pending(build, state, split, &pending[middle..])?;
+        Ok(())
     }
 
     pub(super) fn enter(
@@ -291,7 +308,7 @@ impl GeneratorDispatch {
         build: &mut Builder,
         body: &Body,
         frame: &GeneratorFrame,
-    ) {
+    ) -> LowerResult<()> {
         let id = build.current;
         if self.resumed[id.index()] {
             self.set_tag(
@@ -309,7 +326,9 @@ impl GeneratorDispatch {
                 break;
             }
             let ty = lower.source.model.value(body, value).ty;
-            let address = lower.frame_value(value, build).unwrap();
+            let address = lower
+                .frame_value(value, build)
+                .ok_or(Missing("saved frame value"))?;
             if let Some(layout) = lower.object_layout(ty) {
                 let slot = build.object(layout.size, layout.align());
                 build.copy_object(
@@ -324,6 +343,7 @@ impl GeneratorDispatch {
                     Some(build.load_memory(lower.ty(ty).0, address.memory));
             }
         }
+        Ok(())
     }
 
     pub(super) fn save(&self, lower: &Lower<'_>, build: &mut Builder, body: &Body, value: ValueId) {
@@ -344,13 +364,13 @@ impl GeneratorDispatch {
         build: &mut Builder,
         (block, item): (BlockId, ValueId),
         frame: &GeneratorFrame,
-    ) -> End {
+    ) -> LowerResult<End> {
         self.set_tag(build, self.yield_tags[block.index()]);
-        if frame.kind == FrameKind::Future {
-            lower.generator_return(build, frame.variants[1], None)
+        Ok(if frame.kind == FrameKind::Future {
+            lower.generator_return(build, frame.variants[1], None)?
         } else {
-            lower.generator_return(build, frame.variants[0], Some(item))
-        }
+            lower.generator_return(build, frame.variants[0], Some(item))?
+        })
     }
 
     pub(super) fn finish(
@@ -358,12 +378,12 @@ impl GeneratorDispatch {
         lower: &mut Lower<'_>,
         build: &mut Builder,
         frame: &GeneratorFrame,
-    ) {
+    ) -> LowerResult<()> {
         build.current = self.complete;
         if frame.kind.completed_panic().is_some() {
             self.panic_on_resume(lower, build, self.panics[0]);
         } else {
-            let end = lower.generator_return(build, frame.variants[1], None);
+            let end = lower.generator_return(build, frame.variants[1], None)?;
             build.end(end);
         }
         build.current = self.invalid;
@@ -372,6 +392,7 @@ impl GeneratorDispatch {
         }
         lower.finish_panic_block(build);
         build.number_source_blocks(&self.numbers);
+        Ok(())
     }
 
     fn panic_on_resume(
@@ -399,21 +420,21 @@ impl GeneratorDispatch {
         build: &mut Builder,
         frame: &GeneratorFrame,
         value: ValueId,
-    ) -> End {
-        match frame.kind {
+    ) -> LowerResult<End> {
+        Ok(match frame.kind {
             FrameKind::Future => {
                 self.set_tag(build, FUTURE_COMPLETE);
-                lower.generator_return(build, frame.variants[0], Some(value))
+                lower.generator_return(build, frame.variants[0], Some(value))?
             }
             FrameKind::Coroutine => {
                 self.set_tag(build, FUTURE_COMPLETE);
-                lower.generator_return(build, frame.variants[1], Some(value))
+                lower.generator_return(build, frame.variants[1], Some(value))?
             }
             FrameKind::Generator => {
                 self.set_tag(build, 1);
-                lower.generator_return(build, frame.variants[1], None)
+                lower.generator_return(build, frame.variants[1], None)?
             }
-        }
+        })
     }
 }
 
@@ -457,8 +478,12 @@ impl Lower<'_> {
         address: Address,
         frame: TypeId,
         states: std::ops::Range<u32>,
-    ) {
-        let storage = self.source.types.frame_storage(frame).unwrap();
+    ) -> LowerResult<()> {
+        let storage = self
+            .source
+            .types
+            .frame_storage(frame)
+            .ok_or(Missing("resumable frame storage"))?;
         let Shape::Tuple(fields) = self.source.types.get(storage) else {
             unreachable!()
         };
@@ -469,7 +494,7 @@ impl Lower<'_> {
         build.store_memory(tag, complete, state.memory);
         let parts = self.source.recipes.frame_parts(frame);
         if let Some(parts) = parts {
-            self.bind_frame_drop_flags(build, address, storage, parts.flags);
+            self.bind_frame_drop_flags(build, address, storage, parts.flags)?;
         }
         let finish = build.allocate_block();
         for (code, steps) in self.source.recipes.variants(states) {
@@ -482,7 +507,7 @@ impl Lower<'_> {
             if let Some(parts) = parts {
                 for (offset, range) in &parts.fields[steps.start as usize..steps.end as usize] {
                     let owner = address.offset(build, *offset);
-                    self.drop_parts(build, owner, &parts.steps, range.start, range.end, false);
+                    self.drop_parts(build, owner, &parts.steps, range.start, range.end, false)?;
                 }
             } else {
                 self.drop_fields(build, address, steps.clone());
@@ -493,6 +518,7 @@ impl Lower<'_> {
         build.end(End::Jump(finish));
         build.current = finish;
         self.frame_drop_flags = None;
+        Ok(())
     }
 
     fn bind_frame_drop_flags(
@@ -501,16 +527,17 @@ impl Lower<'_> {
         base: Address,
         storage: TypeId,
         flags: u32,
-    ) {
+    ) -> LowerResult<()> {
         if flags == 0 {
-            return;
+            return Ok(());
         }
         let Shape::Tuple(fields) = self.source.types.get(storage) else {
             unreachable!()
         };
-        let field = self.source.types.lists.get(fields).len() as u32 - 1;
+        let field = output_index(self.source.types.lists.get(fields).len())? - 1;
         let offset = self.layouts.tuple_offset(storage, field);
         self.frame_drop_flags = Some((base.offset(build, offset), flags));
+        Ok(())
     }
 
     pub(super) fn saved_array_index(
@@ -528,9 +555,18 @@ impl Lower<'_> {
         Some((index, self.layouts.get(element)?.size))
     }
 
-    fn generator_return(&self, build: &mut Builder, variant: u32, item: Option<ValueId>) -> End {
-        let result = self.generator_result.unwrap();
-        let layout = self.object_layout(result).unwrap();
+    fn generator_return(
+        &self,
+        build: &mut Builder,
+        variant: u32,
+        item: Option<ValueId>,
+    ) -> LowerResult<End> {
+        let result = self
+            .generator_result
+            .ok_or(Missing("generator result type"))?;
+        let layout = self
+            .object_layout(result)
+            .ok_or(Missing("aggregate layout"))?;
         let slot = build.object(layout.size, layout.align());
         self.store_tag(build, slot, result, layout, variant);
         if let Some(item) = item {
@@ -542,7 +578,7 @@ impl Lower<'_> {
                 .offset(build, self.layouts.field_offset(result, field));
             self.store_value(build, ty, item, target);
         }
-        if let Some(tag) = self.abi_tag(result) {
+        Ok(if let Some(tag) = self.abi_tag(result) {
             End::Return(Some(build.load(tag, slot)))
         } else {
             build.copy_object(
@@ -552,6 +588,6 @@ impl Lower<'_> {
                 Memory::Pointer(Operand::parameter(0)),
             );
             End::Return(None)
-        }
+        })
     }
 }

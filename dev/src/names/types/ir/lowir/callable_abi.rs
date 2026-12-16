@@ -4,6 +4,9 @@ use super::{
     Shape, SignatureId, Slot, Ty, TypeId, Types, ValueId, array_length,
 };
 use crate::names::types::aggregates::Aggregates;
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 enum Eightbyte {
@@ -226,7 +229,7 @@ impl Lower<'_> {
         slot: Slot,
         ty: TypeId,
         mut parameter: u32,
-    ) {
+    ) -> LowerResult<()> {
         let Shape::Tuple(fields) = self.source.types.get(ty) else {
             unreachable!()
         };
@@ -236,10 +239,12 @@ impl Lower<'_> {
             if abi == Ty::Void {
                 continue;
             }
-            let address = base.offset(build, self.layouts.tuple_offset(ty, index as u32));
+            let address = base.offset(build, self.layouts.tuple_offset(ty, output_index(index)?));
             let input = Operand::parameter(parameter);
             if self.indirect(field) {
-                let layout = self.object_layout(field).unwrap();
+                let layout = self
+                    .object_layout(field)
+                    .ok_or(Missing("aggregate layout"))?;
                 build.copy_object(
                     layout.size,
                     address.align,
@@ -251,11 +256,17 @@ impl Lower<'_> {
             }
             parameter += 1;
         }
+        Ok(())
     }
 
-    pub(super) fn push_rust_call_tuple(&mut self, build: &mut Builder, input: ValueId, ty: TypeId) {
+    pub(super) fn push_rust_call_tuple(
+        &mut self,
+        build: &mut Builder,
+        input: ValueId,
+        ty: TypeId,
+    ) -> LowerResult<()> {
         let Some(&slot) = self.objects.get(&input) else {
-            return;
+            return Ok(());
         };
         let Shape::Tuple(fields) = self.source.types.get(ty) else {
             unreachable!()
@@ -266,7 +277,7 @@ impl Lower<'_> {
             if abi == Ty::Void {
                 continue;
             }
-            let address = base.offset(build, self.layouts.tuple_offset(ty, index as u32));
+            let address = base.offset(build, self.layouts.tuple_offset(ty, output_index(index)?));
             let argument = if self.indirect(field) {
                 build.memory_address(address.memory)
             } else {
@@ -274,6 +285,7 @@ impl Lower<'_> {
             };
             self.call_args.push(argument);
         }
+        Ok(())
     }
 }
 

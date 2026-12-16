@@ -3,6 +3,9 @@ use super::{
     Address, Builder, End, Lower, Memory, Operand, Procedure, Symbol, Ty, TypeId, ValueId,
 };
 use crate::assembly::{BitAction, ScalarAssembly};
+use crate::names::types::ir::lowir::LowerResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use std::io::{self, Write};
 
 const CPUID: u16 = 1 << 10;
@@ -163,7 +166,7 @@ impl Lower<'_> {
         (id, ty): (ValueId, TypeId),
         inputs: [(Operand, Ty); 2],
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         let inputs = inputs.map(|(operand, ty)| {
             if ty == Ty::I32 {
                 operand
@@ -171,10 +174,11 @@ impl Lower<'_> {
                 build.copy(Ty::I32, operand)
             }
         });
-        let outputs = self.assembly_packet::<4>((id, ty), build);
+        let outputs = self.assembly_packet::<4>((id, ty), build)?;
         let first = build.assembly_arguments(inputs.into_iter().chain(outputs));
         build.body.insts.push(Inst::AssemblyCpuId(first));
         self.program.scalar_assembly |= CPUID;
+        Ok(())
     }
 
     pub(super) fn divide_wide(
@@ -182,7 +186,7 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         inputs: [(Operand, Ty); 3],
         build: &mut Builder,
-    ) {
+    ) -> LowerResult<()> {
         let inputs = inputs.map(|(operand, ty)| {
             if ty == Ty::I64 {
                 operand
@@ -190,25 +194,28 @@ impl Lower<'_> {
                 build.copy(Ty::I64, operand)
             }
         });
-        let outputs = self.assembly_packet::<2>(result, build);
+        let outputs = self.assembly_packet::<2>(result, build)?;
         let first = build.assembly_arguments(inputs.into_iter().chain(outputs));
         build.body.insts.push(Inst::AssemblyDivideWide(first));
         self.program.scalar_assembly |= DIVIDE_WIDE;
+        Ok(())
     }
 
     fn assembly_packet<const N: usize>(
         &mut self,
         (id, ty): (ValueId, TypeId),
         build: &mut Builder,
-    ) -> [Operand; N] {
-        let layout = self.layouts.get(ty).unwrap();
+    ) -> LowerResult<[Operand; N]> {
+        let layout = self.layouts.get(ty).ok_or(Missing("native type layout"))?;
         let slot = build.object(layout.size, layout.align());
         let tuple = Address::slot(slot, layout.align());
         self.objects.insert(id, slot);
-        std::array::from_fn(|index| {
-            let output = tuple.offset(build, self.layouts.tuple_offset(ty, index as u32));
-            build.memory_address(output.memory)
-        })
+        let mut outputs = [Operand::slot(slot); N];
+        for (index, operand) in outputs.iter_mut().enumerate() {
+            let output = tuple.offset(build, self.layouts.tuple_offset(ty, output_index(index)?));
+            *operand = build.memory_address(output.memory);
+        }
+        Ok(outputs)
     }
 
     pub(super) fn register_barrier(
@@ -216,12 +223,12 @@ impl Lower<'_> {
         (result, ty): (ValueId, TypeId),
         inputs: [Option<(Operand, Ty)>; 2],
         build: &mut Builder,
-    ) {
-        let layout = self.layouts.get(ty).unwrap();
+    ) -> LowerResult<()> {
+        let layout = self.layouts.get(ty).ok_or(Missing("native type layout"))?;
         let slot = build.object(layout.size, layout.align());
         let tuple = Address::slot(slot, layout.align());
         for (index, (value, ty_scalar)) in inputs.into_iter().flatten().enumerate() {
-            let field = tuple.offset(build, self.layouts.tuple_offset(ty, index as u32));
+            let field = tuple.offset(build, self.layouts.tuple_offset(ty, output_index(index)?));
             build.store_memory(ty_scalar, value, field.memory);
         }
         // The template has no instructions. Preserve the default volatile
@@ -230,6 +237,7 @@ impl Lower<'_> {
         let address = build.memory_address(tuple.memory);
         build.black_box(address);
         self.objects.insert(result, slot);
+        Ok(())
     }
 
     pub(super) fn scalar_assembly(
@@ -237,9 +245,9 @@ impl Lower<'_> {
         op: ScalarAssembly,
         [first, second]: [Option<(Operand, Ty)>; 2],
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> LowerResult<Option<Operand>> {
         self.program.scalar_assembly |= 1 << op.tag();
-        match op {
+        Ok(match op {
             ScalarAssembly::ReadFlags => {
                 let slot = build.slot(Ty::I64);
                 let output = build.memory_address(Memory::Slot(slot));
@@ -247,15 +255,15 @@ impl Lower<'_> {
                 Some(build.load(Ty::I64, slot))
             }
             ScalarAssembly::WriteFlags => {
-                build
-                    .body
-                    .insts
-                    .push(Inst::AssemblyFlags(false, first.unwrap().0));
+                build.body.insts.push(Inst::AssemblyFlags(
+                    false,
+                    first.ok_or(Missing("first assembly input"))?.0,
+                ));
                 None
             }
             ScalarAssembly::Bit(action, wide) => {
-                let address = first.unwrap().0;
-                let (index, actual) = second.unwrap();
+                let address = first.ok_or(Missing("first assembly input"))?.0;
+                let (index, actual) = second.ok_or(Missing("second assembly input"))?;
                 let expected = if wide { Ty::I64 } else { Ty::I32 };
                 let index = if actual == expected {
                     index
@@ -271,6 +279,6 @@ impl Lower<'_> {
                 Some(build.load(Ty::U8, slot))
             }
             ScalarAssembly::RegisterBarrier { .. } => unreachable!(),
-        }
+        })
     }
 }
