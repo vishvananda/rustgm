@@ -7,7 +7,10 @@ executes all 12 `no_std` + `alloc` consumers in `spec/alloc-consumers/` against
 unmodified pinned Rust 1.98.0 `core` and `alloc` in strict zero-bringup mode,
 comparing each binary (3 repeats) against the pinned `rustc 1.98.0` `.stdout`
 oracles declared in `alloc-consumer-outcomes.json`, and checks byte-identical
-recompilation of `vec`. See
+recompilation of `vec`. A separate compile rejection in
+`spec/allocator-required/cases.json` checks that the allocator requirement
+survives from the library to the program. Its oracle is the pinned compiler's
+object emission diagnostic. See
 [pa33-alloc-bootstrap-release.md](../../docs/pa33-alloc-bootstrap-release.md).
 
 Regenerate or compare the independent `rustc` stdout oracles with

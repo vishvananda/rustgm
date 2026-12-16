@@ -1,3 +1,5 @@
+mod allocator;
+pub(crate) use allocator::AllocatorSelection;
 mod intrinsic;
 pub(super) use intrinsic::{
     FloatBits, FloatMath, IntArithmetic, IntBits, SimdArithmetic, SimdIntrinsic, SimdReduction,
@@ -712,15 +714,20 @@ impl Graph {
             .map(|(_, def)| def)
     }
 
-    pub(crate) fn declares_panic_runtime(&self) -> bool {
+    fn root_attributes(&self) -> impl Iterator<Item = NameAttribute> + '_ {
         let file = self.modules.file(self.modules.get(ROOT).file);
-        let Some(root) = file.expansion.as_ref().map(|expansion| expansion.root) else {
-            return false;
-        };
+        let root = file.expansion.as_ref().map(|expansion| expansion.root);
         file.configuration
             .name_attributes
             .iter()
-            .any(|&(owner, attr)| owner == root && matches!(attr, NameAttribute::PanicRuntime))
+            .filter_map(move |&(owner, attr)| {
+                (Some(owner) == root && file.configuration.is_active(owner)).then_some(attr)
+            })
+    }
+
+    pub(crate) fn declares_panic_runtime(&self) -> bool {
+        self.root_attributes()
+            .any(|attr| matches!(attr, NameAttribute::PanicRuntime))
     }
 
     pub(super) fn source_trait_has_builtin_impls(&self, definition: DefId) -> bool {
@@ -819,12 +826,15 @@ impl Graph {
     ) -> Result {
         let provider = self.source_provider();
         let lang_items = self.requests_feature("lang_items");
-        if !provider && !(self.source_client() && lang_items && self.requests_feature("staged_api"))
-        {
+        if !(provider || self.source_client() && lang_items) {
             return Ok(());
         }
         let root = &self.modules.files[0];
-        let root_node = root.expansion.as_ref().unwrap().root;
+        let root_node = root
+            .expansion
+            .as_ref()
+            .ok_or(Missing("expanded source root"))?
+            .root;
         if provider
             && !root
                 .configuration
@@ -1028,6 +1038,7 @@ impl Graph {
 
     fn collect_source_marks(&self, provider: bool) -> Vec<(Site, SourceMark)> {
         let mut marks = Vec::new();
+        let staged = self.requests_feature("staged_api");
         for (index, file) in self.modules.files.iter().enumerate() {
             for &(owner, attr) in &file.configuration.name_attributes {
                 if matches!(
@@ -1056,7 +1067,12 @@ impl Graph {
                             if role.is_some_and(Role::std_role) && (provider || crate_name != "std")
                                 || role == Some(Role::EhPersonality) && !self.source_options.unwind
                                 || !provider
-                                    && !role.is_some_and(|role| role.client_role(crate_name))
+                                    && !role.is_some_and(|role| {
+                                        // A client cannot replace a role that core already
+                                        // supplied, even if it cannot export the role itself.
+                                        self.role(role).is_some()
+                                            || staged && role.client_role(crate_name)
+                                    })
                             {
                                 continue;
                             }

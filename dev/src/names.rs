@@ -14,7 +14,9 @@ mod resolution_listing;
 mod resolve;
 mod resumable;
 mod source_bindings;
-pub(crate) use source_bindings::{SourceContractLimits, SourceOptions, Sysroot};
+pub(crate) use source_bindings::{
+    AllocatorSelection, SourceContractLimits, SourceOptions, Sysroot,
+};
 mod types;
 pub(crate) use metadata::CrateIdentity;
 

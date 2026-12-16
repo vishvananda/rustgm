@@ -200,11 +200,14 @@ impl Graph {
                 .artifacts
                 .iter()
                 .find(|artifact| &artifact.identity == provider)
-                .unwrap();
-            self.imported_prelude = self.select_metadata_prelude(&metadata, artifact, provider);
+                .ok_or("missing selected source provider")?;
+            self.install_metadata_prelude(&metadata, artifact);
             self.install_source_provider_metadata(artifact)?;
             let core = &artifact.identity;
-            let mut roles = self.source_roles.take().unwrap();
+            let mut roles = self
+                .source_roles
+                .take()
+                .ok_or("missing source provider roles")?;
             for artifact in metadata
                 .artifacts
                 .iter()
@@ -360,19 +363,30 @@ impl Graph {
         Ok(())
     }
 
-    fn select_metadata_prelude(
-        &self,
-        metadata: &MetadataInputs,
-        artifact: &Artifact,
-        provider: &CrateIdentity,
-    ) -> Option<ScopeId> {
-        self.implicit_source_provider()?;
+    fn install_metadata_prelude(&mut self, metadata: &MetadataInputs, artifact: &Artifact) {
+        let Some(provider) = self.implicit_source_provider() else {
+            return;
+        };
         let standard = self
             .implicit_standard_library()
             .then(|| metadata.standard_library(provider))
             .flatten();
         let root = standard.map_or_else(|| artifact.def(0), |root| metadata.macro_definition(root));
-        self.metadata_prelude_scope(root)
+        self.imported_prelude = self.metadata_prelude_scope(root);
+        // In 2015 the injected extern crate is a private item at the root,
+        // independent of the per-module implicit prelude switch.
+        if self.edition() == crate::edition::Edition::E2015 {
+            let name = self
+                .names
+                .intern(if standard.is_some() { "std" } else { "core" });
+            let key = Key {
+                context: 0,
+                scope: ROOT_SCOPE,
+                namespace: Namespace::Type,
+                name,
+            };
+            self.put_binding(key, Some(Binding::direct(root, Access::local(ROOT))));
+        }
     }
 
     fn install_source_provider_metadata(&mut self, artifact: &Artifact) -> WireResult<()> {

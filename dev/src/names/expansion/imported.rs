@@ -21,6 +21,7 @@ pub(super) struct Imports<'a> {
     registered: HashMap<MacroKey, MacroId>,
     source_root: Option<MacroKey>,
     prelude: Option<MacroKey>,
+    implicit_macro_use: Option<MacroKey>,
     // Extern crates participate in the macro-use prelude even under an alias.
     // Resolve lazily so that only the selected macro body needs decoding.
     pub(super) macro_use: Vec<(usize, Option<Vec<Box<str>>>)>,
@@ -40,15 +41,16 @@ impl<'a> Imports<'a> {
         let standard_root = provider
             .filter(|_| graph.implicit_standard_library())
             .and_then(|identity| inputs?.standard_library(identity));
-        let prelude = standard_root
-            .or(source_root)
-            .and_then(|root| paths.module_in(root, graph.edition().prelude()));
+        let implicit_macro_use = standard_root.or(source_root);
+        let prelude =
+            implicit_macro_use.and_then(|root| paths.module_in(root, graph.edition().prelude()));
         Ok(Self {
             inputs,
             paths,
             registered: HashMap::default(),
             macro_use: Vec::new(),
             source_root,
+            implicit_macro_use,
             prelude,
         })
     }
@@ -298,8 +300,12 @@ impl Session<'_> {
                 return self.register_metadata_macro(key);
             }
         }
-        let owner = self.imported.prelude?;
-        self.metadata_module_macro(owner, name)
+        // Explicit imports and the edition prelude take priority over
+        // macros from the injected extern crate. no_core injects neither.
+        let owner = self.imported.prelude;
+        owner
+            .and_then(|owner| self.metadata_module_macro(owner, name))
+            .or_else(|| self.metadata_module_macro(self.imported.implicit_macro_use?, name))
     }
 
     pub(super) fn metadata_module_macro(

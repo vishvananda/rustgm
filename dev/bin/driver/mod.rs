@@ -744,6 +744,9 @@ impl Invocation {
             self.mode.name()
         };
         let write_error = |error| Failure::Write(output_kind, error);
+        names::AllocatorSelection::default()
+            .include(&graph, self.library_identity.is_none())
+            .map_err(Failure::Expansion)?;
         let native_links = self
             .metadata
             .native_links

@@ -55,6 +55,10 @@ pub(crate) enum NameAttribute {
     NoStd,
     NoMain,
     PanicRuntime,
+    AllocatorRequirement {
+        offset: crate::source::Offset,
+        default_provider: bool,
+    },
     SourceLanguage {
         offset: crate::source::Offset,
         start: u32,
@@ -274,6 +278,13 @@ impl Configuration {
                         offset: spans.offset(offset),
                         error_handler,
                         word,
+                    },
+                    NameAttribute::AllocatorRequirement {
+                        offset,
+                        default_provider,
+                    } => NameAttribute::AllocatorRequirement {
+                        offset: spans.offset(offset),
+                        default_provider,
                     },
                     NameAttribute::PreludeImport(offset) => {
                         NameAttribute::PreludeImport(spans.offset(offset))
@@ -620,6 +631,7 @@ pub(crate) fn configure_appended(
                                 NameAttribute::CrateFeatures { .. }
                                     | NameAttribute::NoCore
                                     | NameAttribute::PanicRuntime
+                                    | NameAttribute::AllocatorRequirement { .. }
                             ) || matches!(capture.style, crate::token_tree::Style::Inner)
                         })
                     }) {
@@ -959,6 +971,12 @@ fn name_attribute(
         "no_std" if matches!(input, Input::Word) => Some(NameAttribute::NoStd),
         "no_core" if matches!(input, Input::Word) => Some(NameAttribute::NoCore),
         "no_main" if matches!(input, Input::Word) => Some(NameAttribute::NoMain),
+        "needs_allocator" | "default_lib_allocator" if matches!(input, Input::Word) => {
+            Some(NameAttribute::AllocatorRequirement {
+                offset: record.span.start,
+                default_provider: word == "default_lib_allocator",
+            })
+        }
         "panic_runtime" if matches!(input, Input::Word) => Some(NameAttribute::PanicRuntime),
         "rustc_intrinsic" if matches!(input, Input::Word) => Some(NameAttribute::SourceIntrinsic),
         "rustc_builtin_macro" => match input {

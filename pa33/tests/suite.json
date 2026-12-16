@@ -2,10 +2,21 @@
   "schema": 1,
   "kind": "consumers",
   "stage": "pa33",
-  "strategy": "whole-graph-alloc",
-  "outcomes": "tests/alloc-consumer-outcomes.json",
-  "programs_dir": "tests/spec/alloc-consumers",
-  "reproducibility_case": "vec",
   "requires_rust_src": true,
-  "requires_pa35_crates": false
+  "requires_pa35_crates": false,
+  "groups": [
+    {
+      "unit": "alloc-artifact",
+      "strategy": "whole-graph-alloc",
+      "outcomes": "tests/alloc-consumer-outcomes.json",
+      "programs_dir": "tests/spec/alloc-consumers",
+      "reproducibility_case": "vec"
+    },
+    {
+      "unit": "allocator-selection",
+      "strategy": "whole-graph-alloc",
+      "outcomes": "tests/spec/allocator-required/cases.json",
+      "programs_dir": "tests/spec/allocator-required"
+    }
+  ]
 }

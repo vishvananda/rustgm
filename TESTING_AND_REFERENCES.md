@@ -123,8 +123,12 @@ single assignment. The audit writes its inventory and evidence to
 `obj/parallel/assignment-placement/audit.json`.
 
 The audit reads whole-assignment and declared unit manifests, including their
-auxiliary modules, preludes and providers. The inspection mode establishes the
-earliest possible assignment. Declared features and recognized LowIR operations
+auxiliary modules, preludes and providers. It also reads the graded consumer
+programs in PA32, PA33, PA35 and PA36. Their build strategies establish the
+earliest assignment that can compile each dependency graph, including graphs
+whose final program must fail compilation. A runtime abort still requires
+successful compilation. The inspection mode establishes the earliest possible
+assignment. Declared features and recognized LowIR operations
 in committed oracles can establish a later requirement. The strict target
 fails when that evidence falls outside the case's numeric or work-unit
 prerequisites. Rust syntax matches are review leads for both accepted and

@@ -4,6 +4,8 @@ Run `make -C pa33 test` to grade the original Rust 1.98.0 `alloc` crate in
 strict mode (zero bring-up records) across all 12 `no_std` consumers
 (`pa33/tests/alloc-consumer-outcomes.json`), including leak-tracking
 `#[global_allocator]` verification and deterministic LowIR reproducibility.
+A thirteenth case compiles a program that links `alloc` without a provider
+and checks that compilation fails before native linking.
 
 Build the original Rust 1.98.0 `alloc` crate against the
 [`core` artifact from PA32](../pa32/README.md). Use the same pinned source
@@ -16,6 +18,13 @@ Connect the library to an explicitly selected native allocator provider.
 Implement the compiler's allocator hooks and check size, alignment, allocation,
 zeroed allocation, reallocation, deallocation, and allocation failure.
 Preserve ownership through allocation and cleanup.
+
+Record `#![needs_allocator]` on the crate that declares it. Allow later crates
+in the graph to supply a `#[global_allocator]` or the default library allocator.
+When the final program still needs an allocator and has neither provider,
+return exit 1 with a diagnostic containing `no global memory allocator found`.
+The negative case must reach this check while compiling the original `alloc`
+sources.
 
 Use [PA30](../pa30/README.md) to validate the native ABI at the provider
 boundary. The pinned source requires compiler-generated `__rust_*` shims

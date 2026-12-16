@@ -10,12 +10,29 @@ import grade_consumers
 
 class GradeConsumers(unittest.TestCase):
     def test_committed_consumer_suites_validate_hashes_and_inventory(self):
-        expected_counts = {"pa32": 18, "pa33": 12, "pa35": 12, "pa36": 14}
+        expected_counts = {"pa32": 18, "pa33": 13, "pa35": 12, "pa36": 14}
         for stage, expected in expected_counts.items():
             with self.subTest(stage=stage):
                 suite, outcomes, _ = grade_consumers.load_suite(grade_consumers.ROOT, stage)
                 self.assertEqual(suite["stage"], stage)
                 self.assertEqual(len(outcomes["cases"]), expected)
+
+    def test_compile_rejections_require_the_expected_diagnostic_and_normal_failure(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            diagnostic = "no global memory allocator found"
+
+            def check(status, message):
+                program = "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(int(sys.argv[2]))"
+                return grade_consumers.run_compiler(
+                    [sys.executable, "-c", program, message, str(status)], cwd=root, env={},
+                    stdout_path=root / "out", stderr_path=root / "err", rejection=diagnostic,
+                )
+
+            check(1, diagnostic)
+            for status, message in [(0, diagnostic), (86, diagnostic), (1, "unrelated type error")]:
+                with self.subTest(status=status, message=message), self.assertRaises(ValueError):
+                    check(status, message)
 
     def test_whole_graph_guests_include_expected_crates_by_strategy(self):
         lib = Path("/sysroot/library")

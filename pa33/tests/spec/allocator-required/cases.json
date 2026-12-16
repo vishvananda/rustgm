@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "oracle": "rustc 1.98.0 --edition=2024 -Cpanic=abort --emit=obj",
+  "cases": [
+    {
+      "name": "missing-allocator",
+      "path": "tests/spec/allocator-required/missing-allocator.rs",
+      "source_sha256": "89fff702b9a450deaca70573b932250477b9fb890365ab71de6be78b5a918c5d",
+      "compile_rejection": "no global memory allocator found"
+    }
+  ]
+}

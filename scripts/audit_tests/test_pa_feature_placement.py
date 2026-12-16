@@ -43,6 +43,38 @@ class Placement(unittest.TestCase):
         for suffix, value in zip(SIDECARS, values, strict=True):
             self.write(f"{primary}{suffix}", value)
 
+    def test_consumer_strategy_and_compiler_result_own_the_case(self):
+        self.stages.append({"path": "pa32", "number": 32, "status": "implemented",
+                            "mode": "--emit-lowir", "suite_kind": "consumers"})
+        groups = []
+        for label, strategy, result in [
+            ("abort", "standalone-core", {"status": "abort", "stdout": "tests/empty",
+                                          "stdout_sha256": sha256(b"").hexdigest()}),
+            ("missing", "whole-graph-alloc", {"compile_rejection": "no allocator"}),
+        ]:
+            folder = f"tests/{label}"
+            path = f"{folder}/{label}.rs"
+            source = "fn main() {}"
+            self.write(f"pa32/{path}", source)
+            case = dict(result, name=label, path=path, features=["panic handler", "allocator"],
+                        source_sha256=sha256(source.encode()).hexdigest())
+            self.write(f"pa32/{folder}/cases.json", json.dumps({"cases": [case]}))
+            groups.append({"strategy": strategy, "outcomes": f"{folder}/cases.json",
+                           "programs_dir": folder})
+        self.write("pa32/tests/empty", "")
+        suite = {"schema": 1, "stage": "pa32", "kind": "consumers", "groups": groups}
+        self.write("pa32/tests/suite.json", json.dumps(suite))
+        report = self.report()
+        abort, missing = report["cases"]
+        self.assertEqual((abort["status"], abort["exit_status"]), ("ok", 0))
+        self.assertEqual((missing["status"], missing["exit_status"]), ("early", 1))
+        self.assertEqual(missing["evidence_floor"], "pa33")
+        self.assertEqual(report["outside_course_manifests"], [])
+        groups[1]["strategy"] = "unknown"
+        self.write("pa32/tests/suite.json", json.dumps(suite))
+        with self.assertRaisesRegex(ValueError, "unknown consumer strategy"):
+            self.report()
+
     def test_source_markers_require_actual_syntax(self):
         markers = source_markers(b'''
 // union Comment { field: u32 }

@@ -115,7 +115,8 @@ def consumer_files(commit, stage):
         paths.add(f"{stage}/{group['outcomes']}")
         outcomes = git_json(commit, f"{stage}/{group['outcomes']}")
         for case in outcomes["cases"]:
-            for key in ("path", "stdout"):
+            keys = ("path",) if "compile_rejection" in case else ("path", "stdout")
+            for key in keys:
                 check_relative_path(case[key], stage)
                 paths.add(f"{stage}/{case[key]}")
     if lint_rel := suite.get("lint_manifest"):

@@ -543,12 +543,12 @@ impl Resolver {
             }
             ItemKind::Use(tree) => {
                 if collecting
-                    && self
-                        .graph
-                        .expansion
-                        .as_ref()
-                        .and_then(|expanded| expanded.source_prelude)
-                        .is_none_or(|(prelude, _)| prelude != site)
+                    && self.graph.expansion.as_ref().is_none_or(|expanded| {
+                        expanded
+                            .source_prelude
+                            .is_none_or(|(prelude, _)| prelude != site)
+                            && !expanded.superseded_preludes.contains(&site)
+                    })
                 {
                     self.collect_imports(site.file, tree, owner, access)?;
                 }

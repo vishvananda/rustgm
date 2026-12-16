@@ -443,6 +443,11 @@ impl Resolver {
             _ if let Some(target) = target => self.graph.def(target).members,
             "self" => Some(ROOT_SCOPE),
             "core" | "std" if self.graph.bootstrap_library() => Some(self.init_library()),
+            missing if self.graph.source_client() => {
+                return Err(self
+                    .graph
+                    .error(site, format!("can't find crate for `{missing}`")));
+            }
             _ => None,
         };
         let def = self.item_definition(

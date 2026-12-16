@@ -1026,6 +1026,9 @@ impl Session<'_> {
         root: NodeId,
         visibility: Visibility,
     ) {
+        if self.expansion.superseded_preludes.contains(&site) {
+            return;
+        }
         let file = self.graph.modules.file(site.file);
         let mut bindings = Vec::new();
         import_tree(file, root, &mut Vec::new(), &mut bindings, false);

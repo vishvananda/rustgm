@@ -1717,6 +1717,84 @@
     "outcome": "pass",
     "driver": "tests/grading/transport/instance-linkage/right.c"
    }
+  },
+  {
+   "path": "tests/grading/transport/client-identity/duplicate-sized.rs",
+   "source_sha256": "8ad14a94790381234720cc9c9a7df9b1985bb5fac0770fb299fd8e1352570b30",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/grading/local/valid-no-core-provider.rs",
+     "crate_name": "base",
+     "disambiguator": "pa31_valid_provider",
+     "externs": {},
+     "source_core": true,
+     "source_profile": "module-body-operations-v14",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "source_client": "base",
+   "library": {
+    "crate_name": "client",
+    "disambiguator": "client_duplicate_sized"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/grading/transport/client-identity/unknown-extern.rs",
+   "source_sha256": "1c9601d64e01f3c545e5a37d949d07bf2f8842d60741152625465c08671fb319",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa31.source-declarations"
+   ],
+   "work_units": [
+    "source-declarations"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/grading/local/valid-no-core-provider.rs",
+     "crate_name": "base",
+     "disambiguator": "pa31_valid_provider",
+     "externs": {},
+     "source_core": true,
+     "source_profile": "module-body-operations-v14",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "source_client": "base",
+   "library": {
+    "crate_name": "client",
+    "disambiguator": "client_unknown_extern"
+   },
+   "rustc": {
+    "kind": "library",
+    "status": 1
+   }
   }
  ]
 }

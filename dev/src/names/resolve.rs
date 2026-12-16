@@ -1222,7 +1222,17 @@ impl Resolver {
                 } else {
                     Namespace::Type
                 };
-                let (found, prelude_module) = if absolute {
+                // Before 2018 a bare use path starts at the crate root, as
+                // does an absolute path. Explicit self/super qualifiers have
+                // already been handled above. No extern prelude is searched.
+                let legacy_root = self.graph.source_client()
+                    && self.graph.edition() == crate::edition::Edition::E2015
+                    && (absolute || importing);
+                let (found, prelude_module) = if legacy_root {
+                    let root = self
+                        .lexical_in(ROOT_SCOPE, first, head_ns, importing, context, &mut watch)?;
+                    (root, ROOT)
+                } else if absolute {
                     if head_ns == Namespace::Type
                         && (!rest.is_empty() || namespace == Namespace::Type)
                     {
@@ -1251,6 +1261,7 @@ impl Resolver {
                 };
                 let found = match found {
                     Some(binding) => binding,
+                    None if legacy_root => return Err(missing),
                     None if absolute => return Err(Missing::External),
                     None => {
                         if let Some(def) = primitive.filter(|_| head_ns == Namespace::Type) {

@@ -53,15 +53,23 @@ def load_group_outcomes(folder, stage, group):
     declared = {}
     for case in outcomes["cases"]:
         source = (folder / case["path"]).resolve()
-        stdout_path = (folder / case["stdout"]).resolve()
         if source.parent != programs_dir or source.stem != case["name"] or case["name"] in declared:
             raise ValueError(f"{stage}: invalid consumer case {case['name']}")
-        if not source.is_file() or not stdout_path.is_file():
-            raise ValueError(f"{stage}: missing source or stdout oracle for {case['name']}")
+        if not source.is_file():
+            raise ValueError(f"{stage}: missing source for {case['name']}")
         if sha256_file(source) != case["source_sha256"]:
             raise ValueError(f"{stage}: source SHA-256 mismatch for {case['path']}")
-        if sha256_file(stdout_path) != case["stdout_sha256"]:
-            raise ValueError(f"{stage}: stdout SHA-256 mismatch for {case['stdout']}")
+        if "compile_rejection" in case:
+            diagnostic = case["compile_rejection"]
+            if (not isinstance(diagnostic, str) or not diagnostic.strip()
+                    or group["strategy"] == "standalone-core"
+                    or group.get("reproducibility_case") == case["name"]
+                    or any(key in case for key in ("stdout", "stdout_sha256", "status"))):
+                raise ValueError(f"{stage}: invalid compile rejection for {case['name']}")
+        else:
+            stdout_path = (folder / case["stdout"]).resolve()
+            if not stdout_path.is_file() or sha256_file(stdout_path) != case["stdout_sha256"]:
+                raise ValueError(f"{stage}: missing or mismatched stdout oracle for {case['stdout']}")
         declared[case["name"]] = case
     present = {p.stem for p in programs_dir.glob("*.rs")}
     if present != set(declared):
@@ -110,7 +118,7 @@ def check_strict_diagnostics(stdout_path, stderr_path):
             raise ValueError(f"strict build emitted a bring-up record in {path.name}")
 
 
-def run_compiler(command, *, cwd, env, stdout_path, stderr_path, timeout=COMPILE_TIMEOUT):
+def run_compiler(command, *, cwd, env, stdout_path, stderr_path, timeout=COMPILE_TIMEOUT, rejection=None):
     started = time.monotonic()
     with stdout_path.open("wb") as out, stderr_path.open("wb") as err:
         try:
@@ -122,9 +130,12 @@ def run_compiler(command, *, cwd, env, stdout_path, stderr_path, timeout=COMPILE
             raise ValueError(f"compiler timed out after {timeout}s") from exc
     elapsed = round(time.monotonic() - started, 3)
     check_strict_diagnostics(stdout_path, stderr_path)
-    if result.returncode != 0:
+    expected = 1 if rejection is not None else 0
+    if result.returncode != expected:
         tail = stderr_path.read_text(errors="replace").strip().splitlines()[:12]
-        raise ValueError(f"compiler failed (exit {result.returncode}): " + " | ".join(tail))
+        raise ValueError(f"compiler exit {result.returncode}, expected {expected}: " + " | ".join(tail))
+    if rejection is not None and rejection.encode() not in stderr_path.read_bytes():
+        raise ValueError(f"missing rejection diagnostic {rejection!r}")
     return elapsed
 
 
@@ -465,10 +476,16 @@ def run_consumer_case(strategy, app, folder, case, work_root, tools, repeats, *,
                 "-o", lowir,
                 library / "core/src/lib.rs",
             ]
+            rejection = case.get("compile_rejection")
             compile_s = run_compiler(
-                cmd, cwd=folder, env=env,
+                cmd, cwd=folder, env=env, rejection=rejection,
                 stdout_path=case_dir / "compile.stdout", stderr_path=case_dir / "compile.stderr",
             )
+            if rejection is not None:
+                return {
+                    "name": name, "passed": True, "compile_seconds": compile_s,
+                    "compile_rejection": rejection, "runs": [],
+                }
             backend.emit_object(lowir, obj, tools)
             link_executable([obj], links, exe, tools)
         lowir_sha = sha256_file(lowir)

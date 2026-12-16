@@ -355,6 +355,7 @@ impl Invocation {
         // All participants in this graph are compiled together, including
         // core. Keep the standalone LowIR provider ABI unchanged.
         options.compact_layout = true;
+        let mut allocator = names::AllocatorSelection::default();
         let mut links = names::NativeLinks::default();
         let collect_links = self.metadata.native_links.is_some();
         let mut build = |unit: SourceUnit<'_>| {
@@ -372,6 +373,9 @@ impl Invocation {
                     return Ok(());
                 }
             }
+            allocator
+                .include(&graph, !unit.library)
+                .map_err(|error| Failure::SourceUnit(unit.name.into(), error))?;
             let (program, metadata, native) =
                 unit.compile(graph, collect_links, links.links_libc())?;
             if census.is_none()

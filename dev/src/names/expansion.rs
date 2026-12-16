@@ -196,6 +196,7 @@ struct Invocation {
 
 #[derive(Default)]
 pub(super) struct Expanded {
+    pub(super) global_allocator: bool,
     records: Vec<MacroRecord>,
     calls: Vec<Invocation>,
     origins: Vec<Vec<Origin>>,
@@ -223,6 +224,7 @@ pub(super) struct Expanded {
     pub(super) test_attribute_used: bool,
     pub(super) duplicate_test_attributes: Vec<(FileId, Offset)>,
     pub(super) source_prelude: Option<(Site, Option<ModuleId>)>,
+    pub(super) superseded_preludes: Vec<Site>,
     pub(super) define_opaque_attributes: Option<Box<super::resolve::alias_attributes::Attributes>>,
     hygiene: hygiene::Hygiene,
     proc_macros: Option<Box<procedural::Provenance>>,
@@ -907,7 +909,7 @@ impl Session<'_> {
             return Err(self.error(
                 site.file,
                 offset,
-                "prelude import requires a glob of a crate module",
+                "cannot resolve an early source prelude module",
                 None,
             ));
         }
@@ -1555,23 +1557,25 @@ impl Session<'_> {
                             ));
                         }
                     }
-                    if let NameAttribute::PreludeImport(offset) = attribute {
+                    if let NameAttribute::PreludeImport(offset) = attribute
+                        && unit.configuration.is_active(owner)
+                    {
                         if !self.graph.requests_feature("prelude_import") {
                             return Err(self.error(
                                 file,
                                 offset,
-                                "prelude import requires the prelude_import feature",
+                                "source prelude requires its own crate prelude_import request",
                                 None,
                             ));
                         }
                         let site = Site { file, node };
-                        if self
-                            .expansion
-                            .source_prelude
-                            .replace((site, None))
-                            .is_some()
+                        // Index all authored selectors before expansion. Only
+                        // the last supplies a scope. Earlier globs must not
+                        // also act as ordinary imports in the root module.
+                        if let Some((previous, _)) =
+                            self.expansion.source_prelude.replace((site, None))
                         {
-                            return Err(self.error(file, offset, "duplicate prelude import", None));
+                            self.expansion.superseded_preludes.push(previous);
                         }
                     }
                 }

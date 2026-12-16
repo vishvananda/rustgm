@@ -945,6 +945,25 @@ fn a_guest_program_that_needs_an_allocator_must_have_one() -> Result {
     assert_eq!(output.status.code(), Some(1), "{stderr}");
     let missing = "no global memory allocator found but one is required; link to std or add `#[global_allocator]` to a static item that implements the GlobalAlloc trait";
     assert!(stderr.contains(missing), "{stderr}");
+
+    // As with alloc, a library may request an allocator. Resolve the
+    // obligation at the program, after any later provider has been read.
+    let earlier = ("requires", NEEDS_ALLOCATOR);
+    let output = session("library-needs-allocator", &[earlier, ("app", LATER_APP)])?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.contains("error compiling source crate app"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(missing), "{stderr}");
+    let default = NEEDS_ALLOCATOR.replace("#![needs_allocator]", "#![default_lib_allocator]");
+    accepted(&session("later-default", &[earlier, ("app", &default)])?)?;
+    let inactive = UNGATED_ALLOCATOR.replace(
+        "#![needs_allocator]",
+        "#![cfg_attr(any(), needs_allocator)]",
+    );
+    accepted(&session("inactive-allocator", &[("app", &inactive)])?)?;
     rejected(
         &session("ungated-allocator", &[("app", UNGATED_ALLOCATOR)])?,
         ("app", UNGATED_ALLOCATOR),

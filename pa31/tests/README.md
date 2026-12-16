@@ -1,11 +1,13 @@
 # PA31 fixture ownership
 
-Active finite contract (`source-declarations` released; `source-runtime`
-deferred to PA45). `tests/units/source-declarations.json` (composed into
-`tests/manifest.json`) grades 41 cases under `tests/grading/` (9 local
-`#![no_core]`/lint cases and 32 separate-compilation source-provider/client
-cases with 17 silent C `observe.c` native drivers). See
-[pa31-source-declarations-release.md](../../docs/pa31-source-declarations-release.md).
+The active finite contract composes 47 `source-declarations` cases and 15
+`source-runtime` cases. The declaration cases cover 10 local declarations,
+one capped lint case and 36 separate-compilation cases. The two negative
+clients in `grading/transport/client-identity/` use the same source provider
+as the local valid declaration case. They check an unavailable crate under
+an unused alias and a second declaration of the provider's `Sized` role.
+The [initial release](../../docs/pa31-source-declarations-release.md)
+describes the original scope.
 
 `spec/source-export-census/outcomes.json` declares a source-provider control
 for observing declaration and nominal shape admission failures in a standalone

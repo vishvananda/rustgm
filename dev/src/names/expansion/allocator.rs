@@ -67,6 +67,7 @@ impl Session<'_> {
         let [allocator, handler] = attributes.selected;
         if let Some(provider) = allocator {
             self.expand_allocator(provider, false)?;
+            self.expansion.global_allocator = true;
         }
         if let Some(provider) = handler {
             self.expand_allocator(provider, true)?;

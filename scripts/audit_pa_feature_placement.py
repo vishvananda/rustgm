@@ -16,6 +16,7 @@ from assignment_plan import fixture_owners, validate as load_plan
 from case_inputs import support_files
 from course import ROOT, SIDECARS, check_relative_path
 from course_suites import check_publishers
+from grade_consumers import load_groups
 from reference_batches import case_digest
 from rust_audit import PARSER
 
@@ -28,6 +29,16 @@ class Rule:
 
 
 LOWIR = frozenset({"--emit-lowir"})
+# These are prerequisites of the build itself. A consumer that never refers
+# to std by name still needs PA36 when the grader compiles the std graph.
+CONSUMER_OWNERS = {
+    "standalone-core": 32,
+    "whole-graph-alloc": 33,
+    "whole-graph-core-crates": 35,
+    "whole-graph-alloc-crates": 35,
+    "whole-graph-unicode": 35,
+    "whole-graph-std": 36,
+}
 TYPED = LOWIR | {"--emit-types", "--emit-body-ir", "--emit-layouts", "--emit-patterns",
                  "--emit-ownership", "--emit-regions", "--emit-loans", "--emit-semantics",
                  "--emit-trait-semantics", "--emit-generic-semantics", "--emit-constants"}
@@ -104,6 +115,26 @@ def load_cases(root, stages, units, pas):
                 raise ValueError(f"{manifest}: duplicate primary: {primary}")
             seen.add(primary)
             cases[primary] = Case(manifest, entry.get("mode", data["mode"]), entry)
+    for stage in stages:
+        pa = stage["path"]
+        if pa not in pas or stage["status"] == "planned" or stage.get("suite_kind") != "consumers":
+            continue
+        _, groups, _ = load_groups(root, pa)
+        for group, outcomes in groups:
+            manifest = input_path(pa, group["outcomes"]).as_posix()
+            strategy = group["strategy"]
+            if strategy not in CONSUMER_OWNERS:
+                raise ValueError(f"{manifest}: unknown consumer strategy: {strategy}")
+            for row in outcomes["cases"]:
+                primary = input_path(pa, row["path"])
+                if primary in cases:
+                    raise ValueError(f"{manifest}: duplicate primary: {primary}")
+                # Consumer features are prose and status describes execution.
+                # Keep the full row in the review digest, separate from the
+                # feature IDs and compiler status used by the text grader.
+                entry = {"path": row["path"], "input": "file", "consumer": row,
+                         "consumer_strategy": strategy, "exit_status": int("compile_rejection" in row)}
+                cases[primary] = Case(manifest, stage["mode"], entry)
     return cases
 
 
@@ -290,6 +321,8 @@ def oracle_markers(data, path):
 
 def declared_evidence(case, mode_owner, numbers):
     evidence = [Evidence(mode_owner, case.mode, "mode", case.manifest)]
+    if strategy := case.entry.get("consumer_strategy"):
+        evidence.append(Evidence(CONSUMER_OWNERS[strategy], strategy, "manifest", case.manifest))
     for feature in case.entry.get("features", []):
         owner = FEATURE_OWNER.fullmatch(feature)
         if owner is None or int(owner[1]) not in numbers:
