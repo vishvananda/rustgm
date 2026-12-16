@@ -3,6 +3,7 @@ use super::{
     Builder, Callee, End, Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol,
     Ty, TypeId, UNIT, ValueId,
 };
+use super::{Missing, Result};
 use crate::names::external::MemoryOp;
 use crate::names::source_bindings::SourceIntrinsic;
 
@@ -85,21 +86,25 @@ impl Lower<'_> {
         parameters: &[TypeId],
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Operand {
-        let left = self.values[inputs[0].index()].unwrap();
-        let right = self.values[inputs[1].index()].unwrap();
+    ) -> Result<Operand> {
+        let left = self.operand(inputs[0])?;
+        let right = self.operand(inputs[1])?;
         let equality = operation == SourceIntrinsic::RawEq;
         let len = if equality {
             let Shape::Reference(false, _, ty) = self.source.types.get(parameters[0]) else {
-                unreachable!()
+                return Err(Missing("raw equality referent").into());
             };
-            let size = self.layouts.get(ty).unwrap().size;
+            let size = self
+                .layouts
+                .get(ty)
+                .ok_or(Missing("intrinsic operand layout"))?
+                .size;
             if size <= 16 {
-                return short_raw_eq(build, (left, right), size);
+                return Ok(short_raw_eq(build, (left, right), size));
             }
             build.int(size.into())
         } else {
-            self.values[inputs[2].index()].unwrap()
+            self.operand(inputs[2])?
         };
         let signature = self.memory_signature(Runtime::Compare);
         let ordering = build
@@ -109,14 +114,14 @@ impl Lower<'_> {
                 Ty::I32,
                 [left, right, len],
             )
-            .unwrap();
-        if equality {
+            .ok_or(Missing("memory comparison result"))?;
+        Ok(if equality {
             let zero = build.int(0);
             let equal = build.cmp(Cmp::Eq, Ty::I32, ordering, zero);
             build.convert(Convert::Trunc, Ty::I1, Ty::I64, equal)
         } else {
             ordering
-        }
+        })
     }
 
     pub(super) fn volatile_procedure(

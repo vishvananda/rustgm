@@ -3,6 +3,7 @@ use super::{
     Address, BinaryOp, Builder, Callee, Cast, End, Layout, Lower, Memory, Operand, Shape,
     SignatureId, Symbol, Ty, TypeId, ValueId, bits, simd,
 };
+use super::{Missing, Result};
 use crate::names::source_bindings::{IntArithmetic, SourceIntrinsic};
 
 impl Lower<'_> {
@@ -39,9 +40,13 @@ impl Lower<'_> {
         (output, boxed_ty, field): (ValueId, TypeId, u32),
         (boxed, payload, payload_ty): (ValueId, ValueId, TypeId),
         build: &mut Builder,
-    ) {
-        let slot = self.objects[&boxed];
-        let boxed_align = self.layouts.get(boxed_ty).unwrap().align();
+    ) -> Result<()> {
+        let slot = *self.objects.get(&boxed).ok_or(Missing("box storage"))?;
+        let boxed_align = self
+            .layouts
+            .get(boxed_ty)
+            .ok_or(Missing("intrinsic operand layout"))?
+            .align();
         let target = self.box_payload(
             Address::slot(slot, boxed_align),
             boxed_ty,
@@ -51,6 +56,8 @@ impl Lower<'_> {
         );
         self.store_value(build, payload_ty, payload, target);
         self.objects.insert(output, slot);
+
+        Ok(())
     }
 
     pub(super) fn inline_pointer(
@@ -59,13 +66,13 @@ impl Lower<'_> {
         pointee: TypeId,
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Operand {
+    ) -> Result<Operand> {
         let base = if operation == SourceIntrinsic::SliceGetUnchecked {
             build.load(Ty::Ptr, self.objects[&inputs[0]])
         } else {
-            self.values[inputs[0].index()].unwrap()
+            self.operand(inputs[0])?
         };
-        let amount = self.values[inputs[1].index()].unwrap();
+        let amount = self.operand(inputs[1])?;
         self.pointer_operation(operation, pointee, base, amount, build)
     }
 
@@ -74,7 +81,7 @@ impl Lower<'_> {
         symbol: Symbol,
         signature: TypeId,
         pointee: TypeId,
-    ) -> super::Procedure {
+    ) -> Result<super::Procedure> {
         let mut build = Builder::new(1);
         let result = self.pointer_operation(
             SourceIntrinsic::Offset,
@@ -82,13 +89,13 @@ impl Lower<'_> {
             Operand::parameter(0),
             Operand::parameter(1),
             &mut build,
-        );
+        )?;
         build.end(End::Return(Some(result)));
-        super::Procedure {
+        Ok(super::Procedure {
             symbol,
             signature: self.signature(signature),
             body: Some(build.body),
-        }
+        })
     }
 
     fn pointer_operation(
@@ -98,28 +105,32 @@ impl Lower<'_> {
         base: Operand,
         amount: Operand,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> Result<Operand> {
         if operation == SourceIntrinsic::PtrMask {
             let address = build.copy(Ty::I64, base);
             let masked = build.binary(Binary::And, Ty::I64, address, amount);
-            return build.copy(Ty::Ptr, masked);
+            return Ok(build.copy(Ty::Ptr, masked));
         }
         if operation == SourceIntrinsic::PtrGuaranteedCmp {
             let flag = build.cmp(Cmp::Eq, Ty::Ptr, base, amount);
-            return build.convert(Convert::Trunc, Ty::U8, Ty::I64, flag);
+            return Ok(build.convert(Convert::Trunc, Ty::U8, Ty::I64, flag));
         }
-        let stride = self.layouts.get(pointee).unwrap().size;
+        let stride = self
+            .layouts
+            .get(pointee)
+            .ok_or(Missing("intrinsic operand layout"))?
+            .size;
         if operation.pointer_difference() {
             if stride == 0 {
                 let invalid = build.int(1);
                 build.guard(invalid);
-                return build.int(0);
+                return Ok(build.int(0));
             }
             let a = build.copy(Ty::I64, base);
             let b = build.copy(Ty::I64, amount);
             let bytes = build.binary(Binary::Sub, Ty::I64, a, b);
             if stride == 1 {
-                return bytes;
+                return Ok(bytes);
             }
             let divisor = build.int(stride.into());
             let divide = if operation == SourceIntrinsic::PtrOffsetFromUnsigned {
@@ -127,9 +138,9 @@ impl Lower<'_> {
             } else {
                 Binary::Div
             };
-            return build.binary(divide, Ty::I64, bytes, divisor);
+            return Ok(build.binary(divide, Ty::I64, bytes, divisor));
         }
-        match stride {
+        Ok(match stride {
             0 => base,
             1 => build.byte_index(base, amount),
             _ => {
@@ -137,7 +148,7 @@ impl Lower<'_> {
                 let displacement = build.binary(Binary::Mul, Ty::I64, amount, stride);
                 build.byte_index(base, displacement)
             }
-        }
+        })
     }
 
     pub(super) fn type_assertion_panic(&mut self, text: u32, build: &mut Builder) {
@@ -169,69 +180,50 @@ impl Lower<'_> {
         (output, result): (ValueId, TypeId),
         (inputs, parameters): (&[ValueId], &[TypeId]),
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         use SourceIntrinsic::{
-            Abort, AggregateRawPtr, ArithOffset, AssertInhabited, AssertUninitializedValid,
-            AssertZeroValid, Assume, AtomicAdd, AtomicAnd, AtomicCompareExchange,
-            AtomicCompareExchangeWeak, AtomicFence, AtomicLoad, AtomicMax, AtomicMin, AtomicNand,
-            AtomicOr, AtomicSignalFence, AtomicStore, AtomicSub, AtomicSwap, AtomicUnsignedMax,
-            AtomicUnsignedMin, AtomicXor, BlackBox, Breakpoint, CallerLocation, CatchUnwind,
-            ColdPath, CompareBytes, ConstAllocate, ConstDeallocate, ConstMakeGlobal,
-            DiscriminantValue, FloatAbs, FloatToIntUnchecked, Forget, NeedsDrop, Offset, OffsetOf,
-            OverflowChecks, PrefetchReadData, PrefetchReadInstruction, PrefetchWriteData,
-            PrefetchWriteInstruction, PtrMask, PtrMetadata, RawEq, RotateLeft, RotateRight,
-            RustcPeek, SelectUnpredictable, SimdAdd, SimdAnd, SimdArithOffset, SimdAs, SimdBitmask,
-            SimdBitreverse, SimdBswap, SimdCarrylessMul, SimdCast, SimdCastPtr, SimdCeil, SimdCtlz,
-            SimdCtpop, SimdCttz, SimdDiv, SimdEq, SimdExposeProvenance, SimdExtract,
-            SimdExtractDyn, SimdFabs, SimdFcos, SimdFexp, SimdFexp2, SimdFlog, SimdFlog2,
-            SimdFlog10, SimdFloor, SimdFma, SimdFsin, SimdFsqrt, SimdFunnelShl, SimdFunnelShr,
-            SimdGather, SimdGe, SimdGt, SimdInsert, SimdInsertDyn, SimdLe, SimdLt, SimdMaskedLoad,
-            SimdMaskedStore, SimdMaximumNumberNsz, SimdMinimumNumberNsz, SimdMul, SimdNe, SimdNeg,
-            SimdOr, SimdReduceAddOrdered, SimdReduceAddUnordered, SimdReduceAll, SimdReduceAnd,
-            SimdReduceAny, SimdReduceMax, SimdReduceMin, SimdReduceMulOrdered,
-            SimdReduceMulUnordered, SimdReduceOr, SimdReduceXor, SimdRelaxedFma, SimdRem,
-            SimdRound, SimdRoundTiesEven, SimdSaturatingAdd, SimdSaturatingSub, SimdScatter,
-            SimdSelect, SimdSelectBitmask, SimdShl, SimdShr, SimdShuffle, SimdSplat, SimdSub,
-            SimdTrunc, SimdWithExposedProvenance, SimdXor, SliceGetUnchecked, SveTupleCreate2,
-            SveTupleCreate3, SveTupleCreate4, SveTupleGet, SveTupleSet, ThreeWayCompare, Transmute,
-            TransmuteUnchecked, UbChecks, UnalignedVolatileLoad, UnalignedVolatileStore,
-            Unreachable, VaArg, VolatileCopy, VolatileCopyNonoverlapping, VolatileFill,
-            VolatileLoad, VolatileStore, VtableAlign, VtableSize,
+            Abort, AggregateRawPtr, BlackBox, Breakpoint, CatchUnwind, CompareBytes, ConstAllocate,
+            ConstDeallocate, ConstMakeGlobal, DiscriminantValue, FloatAbs, FloatToIntUnchecked,
+            Forget, OverflowChecks, PtrMetadata, RawEq, RotateLeft, RotateRight, ThreeWayCompare,
+            TransmuteUnchecked, Unreachable, VaArg, VtableAlign, VtableSize,
         };
-        match operation {
+        Ok(match operation {
             OverflowChecks => Some(build.int(u128::from(self.source.overflow_checks))),
             ConstAllocate => Some(build.int(0)),
             ConstDeallocate => None,
             ConstMakeGlobal => self.values[inputs[0].index()],
-            VaArg => Some(build.va_arg(self.ty(result).0, self.values[inputs[0].index()].unwrap())),
+            VaArg => Some(build.va_arg(self.ty(result).0, self.operand(inputs[0])?)),
             VtableSize | VtableAlign => Some(self.vtable_layout_word(
-                self.values[inputs[0].index()].unwrap(),
+                self.operand(inputs[0])?,
                 operation == VtableSize,
                 build,
             )),
             FloatAbs => {
                 let ty = self.ty(result).0;
-                let value = self.values[inputs[0].index()].unwrap();
-                Some(build.float_bits(
-                    crate::names::source_bindings::FloatBits::Absolute,
-                    ty.float_kind().unwrap(),
-                    &[value],
-                ))
+                let value = self.operand(inputs[0])?;
+                Some(
+                    build.float_bits(
+                        crate::names::source_bindings::FloatBits::Absolute,
+                        ty.float_kind()
+                            .ok_or(Missing("floating-point intrinsic type"))?,
+                        &[value],
+                    ),
+                )
             }
             operation if let Some((math, kind)) = operation.float_math() => {
-                let mut args = [self.values[inputs[0].index()].unwrap(); 3];
+                let mut args = [self.operand(inputs[0])?; 3];
                 for (target, input) in args.iter_mut().zip(inputs) {
-                    *target = self.values[input.index()].unwrap();
+                    *target = self.operand(*input)?;
                 }
                 Some(self.float_math(math, kind, &args[..inputs.len()], build))
             }
             operation if let Some(operator) = operation.float_binary() => {
-                let a = self.values[inputs[0].index()].unwrap();
-                let b = self.values[inputs[1].index()].unwrap();
+                let a = self.operand(inputs[0])?;
+                let b = self.operand(inputs[1])?;
                 Some(self.float_binary(operator, self.ty(result).0, a, b, build))
             }
             FloatToIntUnchecked => {
-                let value = self.values[inputs[0].index()].unwrap();
+                let value = self.operand(inputs[0])?;
                 Some(self.float_to_integer(
                     self.ty(parameters[0]).0,
                     self.ty(result),
@@ -247,17 +239,17 @@ impl Lower<'_> {
             }
             CatchUnwind => {
                 let signature = self.signature(parameters[0]);
-                let callback = Callee::Indirect(self.values[inputs[0].index()].unwrap());
-                let data = self.values[inputs[1].index()].unwrap();
+                let callback = Callee::Indirect(self.operand(inputs[0])?);
+                let data = self.operand(inputs[1])?;
                 if self.unwind {
                     let catch_signature = self.signature(parameters[2]);
-                    let catch = Callee::Indirect(self.values[inputs[2].index()].unwrap());
-                    return Some(Self::catch_unwind(
+                    let catch = Callee::Indirect(self.operand(inputs[2])?);
+                    return Ok(Some(Self::catch_unwind(
                         (callback, signature),
                         (catch, catch_signature),
                         data,
                         build,
-                    ));
+                    )));
                 }
                 build.call(callback, signature, Ty::Void, [data]);
                 Some(build.int(0))
@@ -265,14 +257,13 @@ impl Lower<'_> {
             Forget | Unreachable => None,
             DiscriminantValue => {
                 let Shape::Reference(_, _, ty) = self.source.types.get(parameters[0]) else {
-                    unreachable!()
+                    return Err(Missing("discriminant referent").into());
                 };
-                Some(self.discriminant_at(build, self.ty(result), ty, || {
-                    Memory::Pointer(self.values[inputs[0].index()].unwrap())
-                }))
+                let address = self.operand(inputs[0])?;
+                Some(self.discriminant_at(build, self.ty(result), ty, || Memory::Pointer(address)))
             }
             RawEq | CompareBytes => {
-                Some(self.inline_memory_comparison(operation, parameters, inputs, build))
+                Some(self.inline_memory_comparison(operation, parameters, inputs, build)?)
             }
             Breakpoint => {
                 self.breakpoint(build);
@@ -284,8 +275,8 @@ impl Lower<'_> {
             }
             RotateLeft | RotateRight => {
                 let ty = self.ty(result).0;
-                let value = self.values[inputs[0].index()]?;
-                let shift = self.values[inputs[1].index()]?;
+                let value = self.operand(inputs[0])?;
+                let shift = self.operand(inputs[1])?;
                 let shift =
                     build.scalar_cast(Cast::IntegerToInteger, (ty, false), (Ty::U32, false), shift);
                 let mask = build.int((ty.width() - 1).into());
@@ -300,13 +291,13 @@ impl Lower<'_> {
                 ))
             }
             operation if let Some(bits) = operation.int_bits() => {
-                let value = self.values[inputs[0].index()].unwrap();
+                let value = self.operand(inputs[0])?;
                 let ty = self.ty(parameters[0]).0;
                 Some(bits::lower(build, bits, ty, self.ty(result).0, value))
             }
             ThreeWayCompare => {
-                let lhs = self.values[inputs[0].index()].unwrap();
-                let rhs = self.values[inputs[1].index()].unwrap();
+                let lhs = self.operand(inputs[0])?;
+                let rhs = self.operand(inputs[1])?;
                 let (ty, signed) = self.ty(parameters[0]);
                 let compare = if signed { Cmp::Lt } else { Cmp::ULt };
                 let less = build.cmp(compare, ty, lhs, rhs);
@@ -324,116 +315,16 @@ impl Lower<'_> {
                     (output, result),
                     (inputs, parameters),
                     build,
-                ),
+                )?,
             TransmuteUnchecked | BlackBox => self.move_through_intrinsic_storage(
                 operation,
                 (output, result),
                 (inputs[0], parameters[0]),
                 build,
             ),
-            Transmute
-            | OffsetOf
-            | ColdPath
-            | SelectUnpredictable
-            | UbChecks
-            | CallerLocation
-            | RustcPeek
-            | Assume
-            | PrefetchReadData
-            | PrefetchWriteData
-            | PrefetchReadInstruction
-            | PrefetchWriteInstruction => unreachable!(),
-            AssertInhabited
-            | AssertZeroValid
-            | AssertUninitializedValid
-            | NeedsDrop
-            | Offset
-            | ArithOffset
-            | SliceGetUnchecked
-            | PtrMask => unreachable!(),
-            VolatileCopyNonoverlapping
-            | VolatileCopy
-            | VolatileFill
-            | VolatileLoad
-            | VolatileStore
-            | UnalignedVolatileLoad
-            | UnalignedVolatileStore => unreachable!(),
-            SveTupleCreate2 | SveTupleCreate3 | SveTupleCreate4 | SveTupleGet | SveTupleSet => {
-                unreachable!()
-            }
-            SimdInsert | SimdInsertDyn | SimdExtract | SimdExtractDyn | SimdSplat => unreachable!(),
-            SimdAdd
-            | SimdSub
-            | SimdMul
-            | SimdDiv
-            | SimdRem
-            | SimdShl
-            | SimdShr
-            | SimdFunnelShl
-            | SimdFunnelShr
-            | SimdCarrylessMul
-            | SimdAnd
-            | SimdOr
-            | SimdXor
-            | SimdCast
-            | SimdAs
-            | SimdNeg
-            | SimdFabs
-            | SimdMinimumNumberNsz
-            | SimdMaximumNumberNsz
-            | SimdEq
-            | SimdNe
-            | SimdLt
-            | SimdLe
-            | SimdGt
-            | SimdGe
-            | SimdShuffle
-            | SimdGather
-            | SimdScatter
-            | SimdMaskedLoad
-            | SimdMaskedStore
-            | SimdSaturatingAdd
-            | SimdSaturatingSub
-            | SimdReduceAddOrdered
-            | SimdReduceAddUnordered
-            | SimdReduceMulOrdered
-            | SimdReduceMulUnordered
-            | SimdReduceAll
-            | SimdReduceAny
-            | SimdReduceMin
-            | SimdReduceMax
-            | SimdReduceAnd
-            | SimdReduceOr
-            | SimdReduceXor
-            | SimdBitmask
-            | SimdSelect
-            | SimdSelectBitmask => unreachable!(),
-            SimdArithOffset | SimdCastPtr | SimdExposeProvenance | SimdWithExposedProvenance => {
-                unreachable!()
-            }
-            SimdBswap | SimdBitreverse | SimdCtlz | SimdCtpop | SimdCttz => unreachable!(),
-            SimdCeil | SimdFloor | SimdRound | SimdRoundTiesEven | SimdTrunc | SimdFsqrt
-            | SimdFma | SimdRelaxedFma | SimdFsin | SimdFcos | SimdFexp | SimdFexp2
-            | SimdFlog10 | SimdFlog2 | SimdFlog => unreachable!(),
-            AtomicCompareExchange
-            | AtomicCompareExchangeWeak
-            | AtomicLoad
-            | AtomicStore
-            | AtomicSwap
-            | AtomicAdd
-            | AtomicSub
-            | AtomicAnd
-            | AtomicNand
-            | AtomicOr
-            | AtomicXor
-            | AtomicMax
-            | AtomicMin
-            | AtomicUnsignedMin
-            | AtomicUnsignedMax
-            | AtomicFence
-            | AtomicSignalFence => unreachable!(),
-            _ => unreachable!("unknown native source intrinsic"),
-        }
+            // Other intrinsic families are handled before scalar dispatch.
+            _ => return Err(Missing("scalar source intrinsic lowering").into()),
+        })
     }
 
     fn inline_integer_arithmetic(
@@ -442,11 +333,11 @@ impl Lower<'_> {
         (output, result): (ValueId, TypeId),
         (inputs, parameters): (&[ValueId], &[TypeId]),
         build: &mut Builder,
-    ) -> Option<Operand> {
-        let lhs = self.values[inputs[0].index()].unwrap();
-        let rhs = self.values[inputs[1].index()].unwrap();
+    ) -> Result<Option<Operand>> {
+        let lhs = self.operand(inputs[0])?;
+        let rhs = self.operand(inputs[1])?;
         let (ty, signed) = self.ty(parameters[0]);
-        match mode {
+        Ok(match mode {
             IntArithmetic::Exact | IntArithmetic::Unchecked
                 if matches!(operator, BinaryOp::Div | BinaryOp::Rem) =>
             {
@@ -461,7 +352,7 @@ impl Lower<'_> {
                     BinaryOp::Add => Binary::Add,
                     BinaryOp::Sub => Binary::Sub,
                     BinaryOp::Mul => Binary::Mul,
-                    _ => unreachable!(),
+                    _ => return Err(Missing("integer arithmetic operation").into()),
                 };
                 Some(build.binary(operation, ty, lhs, rhs))
             }
@@ -477,7 +368,9 @@ impl Lower<'_> {
                 } else {
                     build.overflowing_add_sub((operator == BinaryOp::Add, ty, signed), lhs, rhs)
                 };
-                let layout = self.object_layout(result).unwrap();
+                let layout = self
+                    .object_layout(result)
+                    .ok_or(Missing("result object layout"))?;
                 let slot = build.object(layout.size, layout.align());
                 self.objects.insert(output, slot);
                 build.store(ty, value, slot);
@@ -488,8 +381,8 @@ impl Lower<'_> {
                 build.store_memory(Ty::I1, overflow, Memory::Pointer(flag));
                 None
             }
-            IntArithmetic::Exact => unreachable!(),
-        }
+            IntArithmetic::Exact => return Err(Missing("exact division operation").into()),
+        })
     }
 
     fn move_through_intrinsic_storage(

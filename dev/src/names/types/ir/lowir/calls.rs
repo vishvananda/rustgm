@@ -4,7 +4,13 @@ use super::{
     Body, Builder, Callee, Intrinsic, IntrinsicOp, Lower, Memory, Operand, Shape, Symbol, Ty,
     TypeId, ValueId, immediates, model,
 };
+use super::{Missing, Result};
 use crate::names::source_bindings::SourceIntrinsic;
+
+enum IntrinsicCall {
+    Ordinary,
+    Lowered(Option<Operand>),
+}
 
 impl Lower<'_> {
     pub(super) fn lower_call(
@@ -13,7 +19,7 @@ impl Lower<'_> {
         (id, source, result_ty): (ValueId, super::super::NodeId, TypeId),
         (signature, callee, args): (TypeId, ValueId, CallOperands),
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         let model = &self.source.model;
         let value_type = |input| model.value(body, input).ty;
         let ty = self.ty(result_ty);
@@ -24,7 +30,7 @@ impl Lower<'_> {
             ..
         } = self.source.types.get(signature)
         else {
-            unreachable!()
+            return Err(Missing("call signature").into());
         };
         let expanded_parameter = self.expanded_rust_call_parameter(signature);
         let unsized_parameters = !self.source.types.function_io_sized(signature);
@@ -38,7 +44,7 @@ impl Lower<'_> {
                 .lower_async_closure_method(body, (id, result_ty), args, build)
                 .is_some()
         {
-            return None;
+            return Ok(None);
         }
         let captured = self.source.types.captured_callable(operand_type);
         let adapter = model
@@ -57,10 +63,10 @@ impl Lower<'_> {
         let target = adapter.or_else(|| self.source.callable_in(body.def, operand_type));
         let intrinsic = target.and_then(|def| Intrinsic::get(&self.source.intrinsics, def));
         if let Some(intrinsic) = intrinsic
-            && let Some(result) =
-                self.lower_intrinsic_call(body, (id, source, result_ty), (intrinsic, args), build)
+            && let IntrinsicCall::Lowered(result) =
+                self.lower_intrinsic_call(body, (id, source, result_ty), (intrinsic, args), build)?
         {
-            return result;
+            return Ok(result);
         }
         let tracked = target.is_some_and(|def| {
             self.source
@@ -78,16 +84,18 @@ impl Lower<'_> {
                     signature,
                 }),
             ) if operation.instruction().has_immediate() => {
-                let immediates::CheckedOperand::X86(immediates) =
-                    self.intrinsic_operands[&(body.values.first() + id.index())]
+                let immediates::CheckedOperand::X86(immediates) = *self
+                    .intrinsic_operands
+                    .get(&(body.values.first() + id.index()))
+                    .ok_or(Missing("checked immediate operand"))?
                 else {
-                    unreachable!()
+                    return Err(Missing("validated x86 immediate").into());
                 };
                 Callee::Direct(self.demand_x86_immediate(operation, signature, immediates))
             }
             (Some(def), _) => Callee::Direct(Symbol::Rust(self.demand_rust(def))),
             (None, _) => {
-                let mut pointer = self.values[callee.index()].unwrap();
+                let mut pointer = self.operand(callee)?;
                 let mut ty = callee_type;
                 while let Shape::Reference(_, _, referent) = self
                     .source
@@ -115,7 +123,7 @@ impl Lower<'_> {
                 .iter()
                 .filter_map(|id| self.values[id.index()])
                 .chain(caller);
-            return build.call(callee, signature, ty.0, args);
+            return Ok(build.call(callee, signature, ty.0, args));
         }
         self.call_args.clear();
         let slot = if let Some(layout) = result {
@@ -197,7 +205,9 @@ impl Lower<'_> {
         if let Some(slot) = slot {
             if let Some(result) = result {
                 if abi == Ty::Object {
-                    let layout = self.object_layout(result_ty).unwrap();
+                    let layout = self
+                        .object_layout(result_ty)
+                        .ok_or(Missing("result object layout"))?;
                     build.copy_object(
                         layout.size,
                         layout.align(),
@@ -214,15 +224,15 @@ impl Lower<'_> {
                     build.store(storage, result, slot);
                 }
             }
-            return None;
+            return Ok(None);
         }
-        result.map(|value| {
+        Ok(result.map(|value| {
             if foreign_wide {
                 build.unpack_float(ty.0, value)
             } else {
                 value
             }
-        })
+        }))
     }
 
     fn lower_intrinsic_call(
@@ -231,79 +241,79 @@ impl Lower<'_> {
         (id, source, result_ty): (ValueId, super::super::NodeId, TypeId),
         (intrinsic, args): (Intrinsic, CallOperands),
         build: &mut Builder,
-    ) -> Option<Option<Operand>> {
+    ) -> Result<IntrinsicCall> {
         let model = &self.source.model;
         let value_type = |input| model.value(body, input).ty;
-        let intrinsic = Some(intrinsic);
-        if let Some(Intrinsic {
+
+        if let Intrinsic {
             operation: IntrinsicOp::Pause,
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.pause(build);
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::TypeAssertion(_, failure),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             if let Some(text) = failure {
                 self.type_assertion_panic(text.get() - 1, build);
             }
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::NeedsDrop(needs_drop),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(Some(build.int(needs_drop.into())));
+            return Ok(IntrinsicCall::Lowered(Some(build.int(needs_drop.into()))));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::LayoutQuery(operation, ty),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(Some(self.layout_query(
+            return Ok(IntrinsicCall::Lowered(Some(self.layout_query(
                 operation,
                 ty,
                 model.call_operands(args),
                 build,
-            )));
+            ))));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::Pointer(operation, pointee),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(Some(self.inline_pointer(
+            return Ok(IntrinsicCall::Lowered(Some(self.inline_pointer(
                 operation,
                 pointee,
                 model.call_operands(args),
                 build,
-            )));
+            )?)));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::WriteBox(field),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             let [boxed, payload] = *model.call_operands(args) else {
-                unreachable!()
+                return Err(Missing("boxed value and payload").into());
             };
             self.write_box(
                 (id, result_ty, field),
                 (boxed, payload, value_type(payload)),
                 build,
-            );
-            return Some(None);
+            )?;
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::Volatile(operation, element),
             signature,
             ..
-        }) = intrinsic
+        } = intrinsic
             && self.object_layout(element).is_none()
         {
             use crate::names::external::MemoryOp;
@@ -320,79 +330,81 @@ impl Lower<'_> {
                 && let Some(result) =
                     self.inline_volatile(op, signature, model.call_operands(args), build)
             {
-                return Some(result);
+                return Ok(IntrinsicCall::Lowered(result));
             }
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SourceAtomic(instance),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(self.inline_atomic(
+            return Ok(IntrinsicCall::Lowered(self.inline_atomic(
                 instance,
                 (id, result_ty),
                 model.call_operands(args),
                 build,
-            ));
+            )));
         }
-        if let Some(result) = self.lower_simd_call(body, (id, result_ty), (intrinsic, args), build)
+        if let IntrinsicCall::Lowered(result) =
+            self.lower_simd_call(body, (id, result_ty), (intrinsic, args), build)?
         {
-            return Some(result);
+            return Ok(IntrinsicCall::Lowered(result));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::Source(operation),
             signature,
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             if operation == SourceIntrinsic::CallerLocation {
-                return Some(Some(self.caller_operand(body, source, id, build)));
+                return Ok(IntrinsicCall::Lowered(Some(
+                    self.caller_operand(body, source, id, build),
+                )));
             }
             let inputs = model.call_operands(args);
             if operation == SourceIntrinsic::ConstEvalSelect {
-                return Some(self.const_select(
+                return Ok(IntrinsicCall::Lowered(self.const_select(
                     (body, id, source),
                     (signature, result_ty),
                     inputs[0],
                     build,
-                ));
+                )?));
             }
             let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
-                unreachable!()
+                return Err(Missing("source intrinsic signature").into());
             };
-            return Some(self.inline_source_intrinsic(
+            return Ok(IntrinsicCall::Lowered(self.inline_source_intrinsic(
                 operation,
                 (id, result_ty),
                 (inputs, self.source.types.lists.get(parameters)),
                 build,
-            ));
+            )?));
         }
-        if let Some(intrinsic) = intrinsic
-            && let IntrinsicOp::Memory(operation) = intrinsic.operation
+        if let IntrinsicOp::Memory(operation) = intrinsic.operation
             && operation.volatile()
         {
             let inputs = model.call_operands(args);
             if let Some(result) =
                 self.inline_volatile(operation, intrinsic.signature, inputs, build)
             {
-                return Some(result);
+                return Ok(IntrinsicCall::Lowered(result));
             }
         }
-        None
+        Ok(IntrinsicCall::Ordinary)
     }
 
     fn lower_simd_call(
         &mut self,
         body: &Body,
         (id, result_ty): (ValueId, TypeId),
-        (intrinsic, args): (Option<Intrinsic>, CallOperands),
+        (intrinsic, args): (Intrinsic, CallOperands),
         build: &mut Builder,
-    ) -> Option<Option<Operand>> {
+    ) -> Result<IntrinsicCall> {
         let model = &self.source.model;
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::Transmute,
             signature,
-        }) = intrinsic
+        } = intrinsic
             && self.inline_simd_transmute(
                 (id, result_ty),
                 signature,
@@ -400,39 +412,42 @@ impl Lower<'_> {
                 build,
             )
         {
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdLane(operation, lanes),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(self.simd_lane(
+            return Ok(IntrinsicCall::Lowered(self.simd_lane(
                 operation.source(),
                 lanes,
                 (body, id, result_ty),
                 model.call_operands(args),
                 build,
-            ));
+            )));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdArithmetic(operation, lanes, lane),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.simd_arithmetic(
-                operation.source().simd_arithmetic().unwrap(),
+                operation
+                    .source()
+                    .simd_arithmetic()
+                    .ok_or(Missing("SIMD arithmetic operation"))?,
                 (lane, lanes),
                 (id, result_ty),
                 model.call_operands(args),
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdCast(operation, lanes, from, to),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.simd_cast(
                 operation.source(),
@@ -441,23 +456,26 @@ impl Lower<'_> {
                 model.call_operands(args)[0],
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdCompare(operation, lanes, from, to),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.simd_compare(
-                operation.source().simd_comparison().unwrap(),
+                operation
+                    .source()
+                    .simd_comparison()
+                    .ok_or(Missing("SIMD comparison operation"))?,
                 (lanes, from, to),
                 (id, result_ty),
                 model.call_operands(args),
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation:
                 IntrinsicOp::SimdShuffle {
                     input,
@@ -465,7 +483,7 @@ impl Lower<'_> {
                     width,
                 },
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.simd_shuffle(
                 (input, output, width),
@@ -473,9 +491,9 @@ impl Lower<'_> {
                 model.call_operands(args),
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation:
                 IntrinsicOp::SimdMemory {
                     operation,
@@ -484,7 +502,7 @@ impl Lower<'_> {
                     mask_width,
                 },
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             self.simd_memory(
                 (operation.source(), lanes, width, mask_width),
@@ -492,36 +510,41 @@ impl Lower<'_> {
                 model.call_operands(args),
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdReduction(operation, lanes, lane),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(Some(self.simd_reduce(
-                operation.source().simd_reduction().unwrap(),
-                (lane, lanes),
-                model.call_operands(args),
-                build,
+            return Ok(IntrinsicCall::Lowered(Some(
+                self.simd_reduce(
+                    operation
+                        .source()
+                        .simd_reduction()
+                        .ok_or(Missing("SIMD reduction operation"))?,
+                    (lane, lanes),
+                    model.call_operands(args),
+                    build,
+                ),
             )));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdMask(operation, lanes, width, mask),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
-            return Some(self.simd_mask(
+            return Ok(IntrinsicCall::Lowered(self.simd_mask(
                 (operation.source(), lanes, width, mask),
                 (id, result_ty),
                 (body, model.call_operands(args)),
                 build,
-            ));
+            )));
         }
-        if let Some(Intrinsic {
+        if let Intrinsic {
             operation: IntrinsicOp::SimdPointer(operation, lanes, pointee),
             ..
-        }) = intrinsic
+        } = intrinsic
         {
             let inputs = model.call_operands(args);
             self.simd_pointer(
@@ -530,9 +553,9 @@ impl Lower<'_> {
                 inputs,
                 build,
             );
-            return Some(None);
+            return Ok(IntrinsicCall::Lowered(None));
         }
-        None
+        Ok(IntrinsicCall::Ordinary)
     }
 
     fn const_select(
@@ -541,14 +564,18 @@ impl Lower<'_> {
         (signature, result): (TypeId, TypeId),
         tuple: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         let types = &self.source.types;
         let (tuple_type, _, runtime) =
-            crate::names::types::instances::const_select_parameters(types, signature).unwrap();
+            crate::names::types::instances::const_select_parameters(types, signature)
+                .map_err(Missing)?;
         let Shape::Item(_, callback, ..) = types.get(runtime) else {
-            unreachable!()
+            return Err(Missing("const selection callback").into());
         };
-        let target = self.source.callable_in(body.def, runtime).unwrap();
+        let target = self
+            .source
+            .callable_in(body.def, runtime)
+            .ok_or(Missing("runtime selection target"))?;
         let target = self.demand_rust(target);
         let tracked = self.source.tracks_caller(target);
         let caller = tracked.then(|| self.caller_operand(body, site, output, build));
@@ -572,13 +599,13 @@ impl Lower<'_> {
             abi,
             self.call_args.iter().copied(),
         );
-        if let Some(slot) = slot {
+        Ok(if let Some(slot) = slot {
             if let Some(value) = value {
                 build.store(abi, value, slot);
             }
             None
         } else {
             value
-        }
+        })
     }
 }

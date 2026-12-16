@@ -1,5 +1,6 @@
 use super::model::{Binary, Cmp, Inst};
 use super::{Builder, Lower, Memory, Operand, Ty, TypeId, ValueId};
+use super::{Missing, Result};
 use crate::assembly::{AssemblyRegister, OperandKind, StreamingMove};
 use std::{
     fmt::{self, Display},
@@ -124,9 +125,9 @@ impl Lower<'_> {
         address: ValueId,
         (value, ty): (ValueId, TypeId),
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let kind = op.describe().operand;
-        let address = self.values[address.index()].unwrap();
+        let address = self.operand(address)?;
         let input = operand_type(kind);
         let value = match input {
             Ty::Object => build.memory_address(Memory::Slot(self.objects[&value])),
@@ -136,7 +137,7 @@ impl Lower<'_> {
                 build.load(input, self.objects[&value])
             }
             _ => {
-                let value = self.values[value.index()].unwrap();
+                let value = self.operand(value)?;
                 if self.ty(ty).0 == input {
                     value
                 } else {
@@ -145,6 +146,8 @@ impl Lower<'_> {
             }
         };
         self.streaming_move(op, address, value, build);
+
+        Ok(())
     }
 
     pub(super) fn streaming_load(
@@ -153,13 +156,17 @@ impl Lower<'_> {
         address: ValueId,
         (result, ty): (ValueId, TypeId),
         build: &mut Builder,
-    ) {
-        let address = self.values[address.index()].unwrap();
-        let layout = self.object_layout(ty).unwrap();
+    ) -> Result<()> {
+        let address = self.operand(address)?;
+        let layout = self
+            .object_layout(ty)
+            .ok_or(Missing("result object layout"))?;
         let slot = build.object(layout.size, layout.align());
         let target = build.memory_address(Memory::Slot(slot));
         self.streaming_move(op, address, target, build);
         self.objects.insert(result, slot);
+
+        Ok(())
     }
 
     fn streaming_move(
