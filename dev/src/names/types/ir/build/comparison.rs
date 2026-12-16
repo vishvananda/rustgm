@@ -99,12 +99,12 @@ impl Builder<'_> {
         result: TypeId,
         ordinal: Option<usize>,
     ) -> BuildResult<()> {
-        let ordering = self.typed.definitions[header.ordering().0.index()]
+        let ordering = self.typed.definitions[header.ordering()?.0.index()]
             .ok_or(Missing("Ordering definition"))?;
         let first = self.scratch.fields.len();
         if let Some(ordinal) = ordinal {
             let (_, variant) =
-                self.typed.aggregates.constructors[&header.ordering().1[ordinal].value];
+                self.typed.aggregates.constructors[&header.ordering()?.1[ordinal].value];
             self.make_aggregate(source, ordering, Some(variant), first)?;
         }
         if result != ordering {
@@ -150,7 +150,7 @@ impl Builder<'_> {
         right: ValueId,
     ) -> BuildResult<()> {
         let optional = result
-            != self.typed.definitions[header.ordering().0.index()]
+            != self.typed.definitions[header.ordering()?.0.index()]
                 .ok_or(Missing("Ordering definition"))?;
         let less = self.block(source);
         let remaining = self.block(source);
@@ -227,7 +227,7 @@ impl Builder<'_> {
         let test = self.eval(source, boolean, Rvalue::VariantTest(place, some));
         self.terminate(source, Terminator::Branch(test, present, failure));
         self.enter(present);
-        let ordering = self.typed.definitions[header.ordering().0.index()]
+        let ordering = self.typed.definitions[header.ordering()?.0.index()]
             .ok_or(Missing("Ordering definition"))?;
         let field = self.typed.aggregates.variants[some as usize].fields.start;
         let place = self.new_projection(
@@ -243,7 +243,7 @@ impl Builder<'_> {
             kind,
             ComparisonMethod::Greater | ComparisonMethod::GreaterEqual
         )) * 2;
-        let variant = self.typed.aggregates.constructors[&header.ordering().1[ordinal].value].1;
+        let variant = self.typed.aggregates.constructors[&header.ordering()?.1[ordinal].value].1;
         let test = self.eval(source, boolean, Rvalue::VariantTest(place, variant));
         self.terminate(
             source,
@@ -251,7 +251,7 @@ impl Builder<'_> {
         );
         if let Some(next) = next {
             self.enter(next);
-            let equal = self.typed.aggregates.constructors[&header.ordering().1[1].value].1;
+            let equal = self.typed.aggregates.constructors[&header.ordering()?.1[1].value].1;
             let test = self.eval(source, boolean, Rvalue::VariantTest(place, equal));
             self.terminate(source, Terminator::Branch(test, success, failure));
         }
@@ -327,12 +327,12 @@ impl Builder<'_> {
             self.enter(invalid);
             self.terminate(source, Terminator::Abort);
         } else {
-            let ordering = self.typed.definitions[header.ordering().0.index()]
+            let ordering = self.typed.definitions[header.ordering()?.0.index()]
                 .ok_or(Missing("Ordering definition"))?;
             let value = self.compare_owned_places(source, first, [left, right])?;
             let place = Place::Local(self.local(source, ordering, None, LocalRole::Merge));
             self.emit(source, Instruction::Store(place, value));
-            let greater = self.typed.aggregates.constructors[&header.ordering().1[2].value].1;
+            let greater = self.typed.aggregates.constructors[&header.ordering()?.1[2].value].1;
             let test = self.eval(
                 source,
                 Primitive::Bool.ty(),
@@ -387,7 +387,7 @@ impl TypedCrate {
             self,
             model,
             scratch,
-            header.method(kind),
+            header.method(kind)?,
             site,
             result,
             BodyKind::Function(signature),

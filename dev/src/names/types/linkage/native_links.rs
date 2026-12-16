@@ -94,7 +94,8 @@ impl Graph {
                 else {
                     return Err(fail("expected a link attribute string literal"));
                 };
-                Ok(String::from_utf8(bytes.into_owned()).unwrap())
+                String::from_utf8(bytes.into_owned())
+                    .map_err(|_| fail("invalid UTF-8 in link attribute"))
             };
             match file.source.spelling(key.span) {
                 "name" if name.is_none() => name = Some(value(&mut terms)?),

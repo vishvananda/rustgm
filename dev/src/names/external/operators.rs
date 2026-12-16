@@ -1,6 +1,4 @@
-use super::{
-    BinaryOp, DefId, Graph, Key, Kind, Namespace, NonZeroU32, ROOT, Resolver, ScopeId, Site,
-};
+use super::{BinaryOp, DefId, Graph, Key, Kind, Namespace, ROOT, Resolver, ScopeId, Site};
 use crate::names::source_bindings::Role;
 use crate::syntax::UnaryOp;
 
@@ -131,8 +129,7 @@ impl Graph {
     }
 
     pub(in crate::names) fn index_operator(&self, mutable: bool) -> Option<&OperatorHeader> {
-        self.index_operators[usize::from(mutable)]
-            .map(|index| &self.operators[index.get() as usize - 1])
+        self.index_operators[usize::from(mutable)].map(|index| &self.operators[index.get() - 1])
     }
 
     pub(in crate::names) fn operator_trait(&self, definition: DefId) -> Option<&OperatorHeader> {
@@ -154,7 +151,7 @@ impl Graph {
 
 impl Resolver {
     pub(super) fn operator_member(&mut self, key: Key) {
-        if Some(key.scope) == self.external.ops
+        if Some(key.scope) == self.external.library.map(|scopes| scopes.ops)
             && self.graph.expansion.is_some()
             && let Some(operator) = Operator::named(self.graph.names.get(key.name))
         {
@@ -163,7 +160,9 @@ impl Resolver {
     }
 
     pub(super) fn operator_glob(&mut self, scope: ScopeId) {
-        if Some(scope) == self.external.ops && self.graph.expansion.is_some() {
+        if Some(scope) == self.external.library.map(|scopes| scopes.ops)
+            && self.graph.expansion.is_some()
+        {
             for &operator in Operator::ALL {
                 let (name, method) = operator.names();
                 if self.graph.names.find(name).is_some() || self.graph.names.find(method).is_some()
@@ -176,7 +175,7 @@ impl Resolver {
 
     fn operator_header(&mut self, operator: Operator) {
         let (name, method) = operator.names();
-        let ops = self.external.ops.unwrap();
+        let ops = self.library_scopes().ops;
         if self.graph.names.find(name).is_some_and(|name| {
             self.graph
                 .binding(Key {
@@ -194,28 +193,12 @@ impl Resolver {
         }
         let binary = !matches!(operator, Operator::Unary(_));
         let has_output = !operator.assignment() && operator != Operator::Index(true);
-        let (definition, parameters) = self.trait_header(
-            ops,
-            name,
-            if binary { &["Self", "Rhs"] } else { &["Self"] },
-            &[],
-        );
-        let members = self.graph.def(definition).members.unwrap();
+        let header = self.trait_header(ops, name);
+        let rhs = binary.then(|| self.rhs_parameter(&header));
+        let members = header.members;
         let output = has_output
             .then(|| self.synthetic(members, Namespace::Type, Kind::Alias, "Output", None));
         let method = self.synthetic(members, Namespace::Value, Kind::Function, method, None);
-        let parameter = |word| {
-            let name = self.graph.names.find(word).unwrap();
-            self.graph
-                .binding(Key {
-                    context: 0,
-                    scope: parameters,
-                    namespace: Namespace::Type,
-                    name,
-                })
-                .unwrap()
-                .def
-        };
         let root = self.graph.modules.get(ROOT);
         let source = Site {
             file: root.file,
@@ -229,18 +212,18 @@ impl Resolver {
         };
         let header = OperatorHeader {
             operator,
-            definition,
-            subject: parameter("Self"),
-            rhs: binary.then(|| parameter("Rhs")),
+            definition: header.definition,
+            subject: header.subject,
+            rhs,
             output,
             method,
             ordinal: self.prelude_declaration_number(method),
             source,
         };
+        self.graph.operators.push(header);
         if let Operator::Index(mutable) = operator {
             self.graph.index_operators[usize::from(mutable)] =
-                NonZeroU32::new(self.graph.operators.len() as u32 + 1);
+                std::num::NonZeroUsize::new(self.graph.operators.len());
         }
-        self.graph.operators.push(header);
     }
 }

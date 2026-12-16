@@ -88,8 +88,9 @@ fn separate_source_namespace(graph: &Graph, def: &Definition) -> bool {
             let Syntax::Item(item, _) = graph.syntax(site) else {
                 return false;
             };
-            let name = file.arena.items.records[item.0 as usize].name.unwrap();
-            file.source.spelling(name) == "self"
+            file.arena.items.records[item.0 as usize]
+                .name
+                .is_some_and(|name| file.source.spelling(name) == "self")
         }),
         Kind::Variant => duplicate_variant_slot(graph, def),
         _ => false,
@@ -308,7 +309,10 @@ impl Graph {
         constructors: &mut Vec<(DefId, usize)>,
         overrides: &mut Vec<(DefId, usize)>,
     ) {
-        for artifact in &self.metadata.as_ref().unwrap().artifacts {
+        let Some(metadata) = &self.metadata else {
+            return;
+        };
+        for artifact in &metadata.artifacts {
             if let Some(ordinals) = &artifact.source_ordinals {
                 constructors.extend(ordinals.constructors.iter().map(|&(export, symbol)| {
                     (artifact.def(export as usize), start + symbol as usize)

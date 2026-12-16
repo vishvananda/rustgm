@@ -1153,9 +1153,10 @@ impl Graph {
                 .insert(role, def)
                 .map_err(|message| self.error(site, message))?;
         }
-        roles
-            .validate_member_owners(self)
-            .map_err(|(def, message)| self.error(self.def(def).site.unwrap(), message))?;
+        if let Err((def, message)) = roles.validate_member_owners(self) {
+            let site = self.def(def).site.ok_or(Missing("source member site"))?;
+            return Err(self.error(site, message));
+        }
         self.source_roles = Some(Box::new(roles));
         self.install_source_hooks();
         Ok(())

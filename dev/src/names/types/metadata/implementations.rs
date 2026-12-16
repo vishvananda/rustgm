@@ -58,7 +58,8 @@ impl TypedCrate {
                 .map_or(&[][..], Vec::as_slice);
             out.row(|row| {
                 exports.reference(graph, goal.definition).write(row);
-                head.map(|def| exports.reference(graph, def)).write(row);
+                head.try_map(|def| Ok(exports.reference(graph, def)))?
+                    .write(row);
                 let owner = exports.reference(graph, owner);
                 debug_assert_eq!(owner.krate, 0);
                 row.word(owner.ordinal);
@@ -82,7 +83,7 @@ impl TypedCrate {
             let definition = exports.reference(graph, goal.definition);
             let head = impl_head(self.types.get(goal.subject))
                 .unwrap_or(ImplHead::Blanket)
-                .map(|def| exports.reference(graph, def));
+                .try_map(|def| Ok(exports.reference(graph, def)))?;
             let owner = exports.reference(graph, implementation.owner);
             debug_assert_eq!(owner.krate, 0);
             keys.push(((definition, head), owner.ordinal, index));

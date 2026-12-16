@@ -185,7 +185,7 @@ impl Body<'_, '_> {
                     .declaration(method.owner())
                     .ok_or(Missing("trait declaration"))?
                     .definition,
-                header.method(method),
+                header.method(method)?,
             )
         };
         let (subject, other) = if source.is_none() && method.owner() == ComparisonTrait::PartialOrd

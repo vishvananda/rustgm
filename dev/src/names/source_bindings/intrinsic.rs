@@ -329,10 +329,12 @@ impl SimdIntrinsic {
     const FIRST: usize = SourceIntrinsic::SimdInsert as usize;
     const LAST: usize = SourceIntrinsic::SimdFlog as usize;
 
-    pub(in crate::names) fn from_source(operation: SourceIntrinsic) -> Self {
+    pub(in crate::names) fn from_source(operation: SourceIntrinsic) -> Option<Self> {
         let ordinal = operation as usize;
-        assert!((Self::FIRST..=Self::LAST).contains(&ordinal));
-        Self((ordinal - Self::FIRST) as u8)
+        if !(Self::FIRST..=Self::LAST).contains(&ordinal) {
+            return None;
+        }
+        u8::try_from(ordinal - Self::FIRST).ok().map(Self)
     }
 
     pub(in crate::names) fn source(self) -> SourceIntrinsic {

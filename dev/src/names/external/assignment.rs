@@ -1,4 +1,4 @@
-use super::{BinaryOp, DefId, Key, Kind, Namespace, Operator, Resolver, Site};
+use super::{BinaryOp, DefId, Kind, Namespace, Operator, Resolver, Site};
 
 pub(in crate::names) struct AssignmentHeader {
     pub(in crate::names) op: BinaryOp,
@@ -23,13 +23,10 @@ impl Resolver {
     }
 
     pub(super) fn assignment_headers(&mut self) {
-        if !(self.external.has_closures || self.external.has_reference_syntax)
-            || self.external.assignments.is_empty()
-        {
+        if !self.external.demand.assignment || self.external.assignments.is_empty() {
             return;
         }
-        self.init_library();
-        let ops = self.external.ops.unwrap();
+        let ops = self.library_scopes().ops;
         for (op, source) in std::mem::take(&mut self.external.assignments) {
             let operator = Operator::Binary(op);
             if self
@@ -41,30 +38,15 @@ impl Resolver {
                 continue;
             }
             let (trait_name, method_name) = operator.names();
-            let (owner, parameters) = self.trait_header(
-                ops,
-                trait_name,
-                &["Self", "Rhs"],
-                &[(method_name, Namespace::Value, Kind::Function)],
-            );
-            let lookup = |scope, name, namespace| {
-                let name = self.graph.names.find(name).unwrap();
-                self.graph
-                    .binding(Key {
-                        context: 0,
-                        scope,
-                        namespace,
-                        name,
-                    })
-                    .unwrap()
-                    .def
-            };
-            let method = lookup(
-                self.graph.def(owner).members.unwrap(),
-                method_name,
+            let header = self.trait_header(ops, trait_name);
+            let parameters = [header.subject, self.rhs_parameter(&header)];
+            let method = self.synthetic(
+                header.members,
                 Namespace::Value,
+                Kind::Function,
+                method_name,
+                None,
             );
-            let parameters = ["Self", "Rhs"].map(|name| lookup(parameters, name, Namespace::Type));
             self.graph.assignments.push(AssignmentHeader {
                 op,
                 method,

@@ -972,7 +972,7 @@ impl Graph {
             .ok()
             .and_then(|instances| instances.startup.take());
         let main = startup.map(|startup| startup.main).or(main);
-        let mut entries = library.entries(main, &typed);
+        let mut entries = library.entries(main, &typed)?;
         entries.extend(startup.map(|startup| startup.symbol));
         library.include_rust_symbols(&self, identity, &typed);
         let mut metadata_plan = typed.metadata_plan.take();
@@ -1046,8 +1046,15 @@ impl Graph {
             .names
             .extend(std::mem::take(&mut typed.imported_symbols));
         let specialization_names = std::mem::take(&mut typed.imported_specialization_names);
-        let metadata = metadata_plan
-            .map(|plan| metadata::MetadataWriter::new(*plan, identity.unwrap(), &library));
+        let metadata = if let Some(plan) = metadata_plan {
+            Some(metadata::MetadataWriter::new(
+                *plan,
+                identity.ok_or(Missing("metadata crate identity"))?,
+                &library,
+            ))
+        } else {
+            None
+        };
         let (mut bodies, order, metadata) = typed.executable_bodies(
             &self,
             (&entries, &library.static_exports),
@@ -1255,10 +1262,11 @@ impl Graph {
         message: impl Into<String>,
     ) -> ExpansionError {
         let error = Error::new(file, offset, message);
-        self.expansion
-            .as_ref()
-            .unwrap()
-            .diagnostic(self, error, None)
+        if let Some(expansion) = &self.expansion {
+            expansion.diagnostic(self, error, None)
+        } else {
+            error.into()
+        }
     }
 
     fn check_types(
@@ -1839,10 +1847,18 @@ impl TypedCrate {
             };
             return Err(error(message));
         }
-        let source = source.unwrap_or_else(|| Site {
-            file: FileId::new(0),
-            node: graph.modules.files[0].expansion.as_ref().unwrap().root,
-        });
+        let source = if let Some(site) = source {
+            site
+        } else {
+            Site {
+                file: FileId::new(0),
+                node: graph.modules.files[0]
+                    .expansion
+                    .as_ref()
+                    .ok_or(Missing("expanded root module"))?
+                    .root,
+            }
+        };
         Ok((def, result, source))
     }
 }

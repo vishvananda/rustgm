@@ -21,10 +21,13 @@ pub(in crate::names) enum ImplHead<I = DefId> {
 }
 
 impl<I> ImplHead<I> {
-    pub(in crate::names) fn map<J>(self, nominal: impl FnOnce(I) -> J) -> ImplHead<J> {
-        match self {
+    pub(in crate::names) fn try_map<J>(
+        self,
+        nominal: impl FnOnce(I) -> WireResult<J>,
+    ) -> WireResult<ImplHead<J>> {
+        Ok(match self {
             Self::Blanket => ImplHead::Blanket,
-            Self::Nominal(item) => ImplHead::Nominal(nominal(item)),
+            Self::Nominal(item) => ImplHead::Nominal(nominal(item)?),
             Self::Primitive(index) => ImplHead::Primitive(index),
             Self::Never => ImplHead::Never,
             Self::Reference(mutable) => ImplHead::Reference(mutable),
@@ -34,7 +37,7 @@ impl<I> ImplHead<I> {
             Self::Tuple => ImplHead::Tuple,
             Self::Callable => ImplHead::Callable,
             Self::Object => ImplHead::Object,
-        }
+        })
     }
 }
 
@@ -124,16 +127,13 @@ impl MetadataInputs {
                 {
                     return Err("invalid metadata impl bucket order");
                 }
-                let nominal = if let ImplHead::Nominal(item) = key {
+                let head = key.try_map(|item| {
                     let def = self.reference(graph, artifact, item)?;
                     if !matches!(graph.def(def).kind, Kind::Struct | Kind::Enum) {
                         return Err("invalid metadata impl nominal head");
                     }
-                    Some(def)
-                } else {
-                    None
-                };
-                let head = key.map(|_| nominal.unwrap());
+                    Ok(def)
+                })?;
                 let count = if indexed { row.compact_count(2)? } else { 1 };
                 if count == 0 {
                     return Err("empty metadata impl bucket");

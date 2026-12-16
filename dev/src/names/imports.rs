@@ -168,8 +168,9 @@ impl Users {
                 }
                 Self::Many(users) => {
                     users.remove(&id);
-                    if users.len() == 1 {
-                        let last = *users.first().unwrap();
+                    if users.len() == 1
+                        && let Some(&last) = users.first()
+                    {
                         entry.insert(Self::One(last));
                     }
                 }
@@ -382,7 +383,7 @@ impl Worklist {
             return Ok(());
         };
         let updated = if glob {
-            candidates.globs.set(&resolver.graph, id, value)
+            candidates.globs.set(&resolver.graph, id, value)?
         } else {
             let list = &mut candidates.explicit;
             match (list.iter().position(|(owner, _)| *owner == id), value) {

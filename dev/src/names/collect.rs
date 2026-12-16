@@ -158,7 +158,7 @@ impl Resolver {
             }
             let markers = metadata.auto_builtins();
             if markers != 0 {
-                self.declare_auto_builtins(markers);
+                self.declare_auto_builtins(markers)?;
             }
             if metadata.uses_memory_builtins()
                 || metadata.uses_atomic_builtins()
@@ -232,7 +232,7 @@ impl Resolver {
             self.walk()?;
         }
         self.resolve_opaque_definers()?;
-        self.finish_external();
+        self.finish_external()?;
         self.graph.collect_api_policy()?;
         if self.graph.has_source_sysroot() {
             self.graph.check_api_availability()?;

@@ -160,7 +160,7 @@ impl Graph {
         for (site, call, callee, consts, runtime) in calls {
             self.legacy_metadata
                 .as_mut()
-                .unwrap()
+                .ok_or(crate::source::Missing("legacy argument metadata"))?
                 .operands
                 .insert(site, consts.into_boxed_slice());
             self.modules.files[site.file.index()]

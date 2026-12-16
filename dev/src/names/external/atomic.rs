@@ -179,14 +179,15 @@ impl Graph {
         if let Some(index) = def.index().checked_sub(ordering.definition.index())
             && index < Self::ATOMIC_ORDERING_LEN as usize
         {
-            return Some(index as u32);
+            return u32::try_from(index).ok();
         }
         let atomic = self.atomic.as_deref()?;
         if def == atomic.storage || def == atomic.new {
             return Some(Self::ATOMIC_ORDERING_LEN + u32::from(def == atomic.new));
         }
         let index = def.index().checked_sub(atomic.methods[0].0.index())?;
-        (index < atomic.methods.len()).then_some(Self::ATOMIC_METHOD_BASE + index as u32)
+        (index < atomic.methods.len()).then_some(())?;
+        Self::ATOMIC_METHOD_BASE.checked_add(u32::try_from(index).ok()?)
     }
 
     pub(in crate::names) fn atomic_builtin_definition(&self, ordinal: u32) -> Option<DefId> {
@@ -219,7 +220,7 @@ impl Graph {
     pub(in crate::names) fn result_builtin_ordinal(&self, def: DefId) -> Option<u32> {
         let (result, _) = self.external_result.as_deref()?;
         let index = def.index().checked_sub(result.definition.index())?;
-        (index < 7).then_some(index as u32)
+        u32::try_from(index).ok().filter(|&ordinal| ordinal < 7)
     }
 
     pub(in crate::names) fn result_builtin_definition(&self, ordinal: u32) -> Option<DefId> {

@@ -43,7 +43,7 @@ impl Checker<'_> {
         let (ordering, partial_result) = if let Some(option) = header.option
             && let Some(option) = self.typed.definitions[option.definition.index()]
         {
-            let (definition, variants) = header.ordering();
+            let (definition, variants) = header.ordering()?;
             let ordering = AggregateDeclarations::declare_fieldless_library_enum(
                 self,
                 definition,
@@ -152,7 +152,8 @@ impl Checker<'_> {
                 .push((header.source, parent));
         }
 
-        for (kind, method) in header.methods(kind) {
+        for &kind in kind.methods() {
+            let method = header.method(kind)?;
             let owned = kind.owned();
             let parameters = if owned {
                 let arity = if kind == ComparisonMethod::Clamp {

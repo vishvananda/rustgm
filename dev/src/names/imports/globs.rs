@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::source::Missing;
 use std::collections::BTreeMap;
 
 use crate::names::{Access, Binding, DefId, Graph, ImportId, Origin};
@@ -28,12 +29,17 @@ impl Globs {
         }
     }
 
-    pub(super) fn set(&mut self, graph: &Graph, id: ImportId, value: Option<Binding>) -> bool {
+    pub(super) fn set(
+        &mut self,
+        graph: &Graph,
+        id: ImportId,
+        value: Option<Binding>,
+    ) -> Result<bool, Missing> {
         if self.get(id) == value {
-            return false;
+            return Ok(false);
         }
         match self {
-            Self::Empty => *self = Self::One(value.unwrap()),
+            Self::Empty => *self = Self::One(value.ok_or(Missing("glob binding"))?),
             Self::One(binding) if binding.origin == Origin::Glob(id) => {
                 *self = value.map_or(Self::Empty, Self::One);
             }
@@ -42,12 +48,12 @@ impl Globs {
                     unreachable!()
                 };
                 let mut values = Box::<Contributions>::default();
-                values.set(graph, first, Some(*binding));
-                values.set(graph, id, value);
+                values.set(graph, first, Some(*binding))?;
+                values.set(graph, id, value)?;
                 *self = Self::Many(values);
             }
             Self::Many(values) => {
-                values.set(graph, id, value);
+                values.set(graph, id, value)?;
                 if values.ordered.len() < 2 {
                     *self = values
                         .ordered
@@ -56,7 +62,7 @@ impl Globs {
                 }
             }
         }
-        true
+        Ok(true)
     }
 
     pub(super) fn selected(&self, graph: &Graph) -> Option<Binding> {
@@ -97,17 +103,26 @@ impl Contributions {
     // An origin keeps its arrival position on update. Counts allow a repeated
     // target to keep one identity and resolve ambiguity or visibility changes
     // without scanning the other origins for this name.
-    fn set(&mut self, graph: &Graph, id: ImportId, value: Option<Binding>) {
+    fn set(&mut self, graph: &Graph, id: ImportId, value: Option<Binding>) -> Result<(), Missing> {
         let old_index = self.by_import.get(&id).copied();
         if let Some(index) = old_index {
-            let old = self.ordered.remove(&index).unwrap();
-            let visibility = self.definitions.get_mut(&old.def).unwrap();
+            let old = self
+                .ordered
+                .remove(&index)
+                .ok_or(Missing("ordered glob binding"))?;
+            let visibility = self
+                .definitions
+                .get_mut(&old.def)
+                .ok_or(Missing("glob visibility"))?;
             visibility.count -= 1;
             if old.ambiguous {
                 self.ambiguous -= 1;
             } else {
                 let depth = access_depth(graph, old.access);
-                let (count, _) = visibility.visible.get_mut(&depth).unwrap();
+                let (count, _) = visibility
+                    .visible
+                    .get_mut(&depth)
+                    .ok_or(Missing("glob access depth"))?;
                 *count -= 1;
                 if *count == 0 {
                     visibility.visible.remove(&depth);
@@ -140,6 +155,7 @@ impl Contributions {
         } else {
             self.by_import.remove(&id);
         }
+        Ok(())
     }
 }
 

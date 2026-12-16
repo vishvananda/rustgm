@@ -112,7 +112,7 @@ impl Expectations {
         scope: &mut Option<Bindings>,
         location: (FileId, Offset),
         named_lints: u32,
-    ) {
+    ) -> FactResult<()> {
         let self_expectation = named_lints == 1 << LintKind::UnfulfilledLintExpectations as u8;
         let status = if self_expectation {
             Status::SelfExpectation
@@ -121,7 +121,7 @@ impl Expectations {
         };
         self.records.push((location, status));
         if self_expectation {
-            return;
+            return Ok(());
         }
         let bindings = scope.get_or_insert_with(|| {
             let mut bindings = [None; LintKind::ALL.len()];
@@ -138,16 +138,18 @@ impl Expectations {
             }
             bindings
         });
+        let id = NonZeroU32::new(crate::source::output_index(self.records.len())?);
         let mut mask = named_lints;
         while mask != 0 {
             let index = mask.trailing_zeros() as usize;
-            bindings[index] = NonZeroU32::new(self.records.len().try_into().unwrap());
+            bindings[index] = id;
             mask &= mask - 1;
         }
+        Ok(())
     }
 
-    pub(super) fn publish(&mut self, levels: &mut Levels, bindings: Bindings) {
-        let start = self.bindings.len().try_into().unwrap();
+    pub(super) fn publish(&mut self, levels: &mut Levels, bindings: Bindings) -> FactResult<()> {
+        let start = crate::source::output_index(self.bindings.len())?;
         let mut mask = 0;
         for (index, binding) in bindings.into_iter().enumerate() {
             if levels[index] == Level::Expect
@@ -159,10 +161,11 @@ impl Expectations {
         }
         if mask == 0 {
             levels.bindings = None;
-            return;
+            return Ok(());
         }
         self.scopes.push(Scope { start, mask });
-        levels.bindings = NonZeroU32::new(self.scopes.len().try_into().unwrap());
+        levels.bindings = NonZeroU32::new(crate::source::output_index(self.scopes.len())?);
+        Ok(())
     }
 
     pub(super) fn fulfill(&mut self, levels: Levels, lint: LintKind) -> FactResult<()> {

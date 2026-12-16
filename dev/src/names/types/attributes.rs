@@ -353,7 +353,7 @@ impl Attributes {
                         .expectations
                         .as_mut()
                         .ok_or(Missing("expectations"))?
-                        .publish(&mut levels, state);
+                        .publish(&mut levels, state)?;
                 }
                 if levels != previous {
                     result.upcast_lint |=
@@ -739,7 +739,7 @@ impl Attributes {
                 expected,
                 (file, at),
                 named_lints,
-            );
+            )?;
         }
         Ok(())
     }

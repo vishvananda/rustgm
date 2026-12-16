@@ -209,7 +209,8 @@ impl Checker<'_> {
                 .flatten();
             let entries = self
                 .library
-                .map(|library| library.entries(main, &self.typed));
+                .map(|library| library.entries(main, &self.typed))
+                .transpose()?;
             let mut entries = entries.unwrap_or_else(|| main.into_iter().collect());
             entries.extend(self.graph.global_assembly.iter().map(|&(def, _)| def));
             let statics = self

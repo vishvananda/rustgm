@@ -60,14 +60,14 @@ impl Marks {
             }
         }
         while let Some(parent) = queue.pop_front() {
-            let distance = traits[&parent].0;
+            let (distance, parent_source) = traits[&parent];
             for &dependent in dependents.get(&parent).into_iter().flatten() {
                 if traits.contains_key(&dependent) {
                     continue;
                 }
                 // All parents at this distance are already discovered. The
                 // last written supertrait wins among equally near marks.
-                let (_, source) = supers[&dependent]
+                let source = supers[&dependent]
                     .iter()
                     .rev()
                     .find_map(|&(_, goal)| {
@@ -76,7 +76,7 @@ impl Marks {
                             .copied()
                             .filter(|&(depth, _)| depth == distance)
                     })
-                    .unwrap();
+                    .map_or(parent_source, |(_, source)| source);
                 traits.insert(dependent, (distance + 1, source));
                 queue.push_back(dependent);
             }

@@ -71,8 +71,7 @@ impl Attributes {
                 || graph
                     .expansion
                     .as_ref()
-                    .unwrap()
-                    .permits_feature(site.file, at, feature)
+                    .is_some_and(|expansion| expansion.permits_feature(site.file, at, feature))
         };
         while let Some((_, option)) = options.next() {
             let mut input = options.clone();

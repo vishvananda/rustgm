@@ -439,7 +439,7 @@ pub(crate) struct Graph {
     atomic: Option<Box<external::AtomicHeader>>,
     assignments: Vec<external::AssignmentHeader>,
     operators: Vec<external::OperatorHeader>,
-    index_operators: [Option<NonZeroU32>; 2],
+    index_operators: [Option<std::num::NonZeroUsize>; 2],
     slots: Vec<Slot>,
     bindings: ArenaIndex<SlotId>,
     binding_hash: crate::fasthash::Build,

@@ -42,11 +42,11 @@ impl Selection {
         let arguments = instance.arguments;
         let inputs = checker.typed.types.arguments.get(arguments);
         let input_type = |input: &Argument| match input {
-            Argument::Type(ty) => ty.concrete().unwrap(),
+            Argument::Type(ty) => ty.resolved_type(),
             Argument::Const(_) => unreachable!(),
         };
-        let subject = input_type(&inputs[0]);
-        let rhs = inputs.get(1).map(input_type);
+        let subject = input_type(&inputs[0])?;
+        let rhs = inputs.get(1).map(input_type).transpose()?;
         let symbol = instance.symbol;
         let builtin = checker.builtin_comparison_scalar(owner.definition, subject, rhs);
         if kind == Equal && rhs == Some(subject) && !builtin {
@@ -156,9 +156,14 @@ impl Selection {
                 self.visit_dependencies(checker, parent_depth)?;
             }
         }
-        let calls = forward.map_or(ComparisonCalls::Default(items), |forward| {
-            ComparisonCalls::Forward(forward, items[0].unwrap())
-        });
+        let calls = if let Some(forward) = forward {
+            ComparisonCalls::Forward(
+                forward,
+                items[0].ok_or(Missing("forwarded comparison method"))?,
+            )
+        } else {
+            ComparisonCalls::Default(items)
+        };
         self.record_comparison(site, checker, symbol, calls)
     }
 
@@ -226,7 +231,7 @@ impl Selection {
         subject: TypeId,
         rhs: Option<TypeId>,
     ) -> Result<TypeId> {
-        let def = header.method(method);
+        let def = header.method(method)?;
         let owner = header
             .declaration(method.owner())
             .ok_or(Missing("trait declaration"))?;

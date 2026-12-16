@@ -1,12 +1,12 @@
 use crate::fasthash::HashMap;
 
 use crate::literal::number::IntType;
-use crate::source::Span;
+use crate::source::{Missing, Span};
 
 use super::collect::Resolver;
 use super::{
     Access, Binding, DefId, Definition, Error, FileId, Graph, Key, Kind, ModuleId, NameId,
-    Namespace, NonZeroU32, ROOT, ROOT_SCOPE, Result, ScopeFlags, ScopeId, Site, SliceLength,
+    Namespace, ROOT, ROOT_SCOPE, Result, ScopeFlags, ScopeId, Site, SliceLength,
 };
 use crate::syntax::BinaryOp;
 
@@ -21,35 +21,51 @@ pub(super) use assignment::AssignmentHeader;
 pub(super) use comparison::{ComparisonHeader, ComparisonMethod, ComparisonTrait};
 pub(super) use operators::{Operator, OperatorHeader};
 
+#[derive(Clone, Copy)]
+struct LibraryScopes {
+    root: ScopeId,
+    ops: ScopeId,
+    prelude: ScopeId,
+}
+
+struct TraitHeader {
+    definition: DefId,
+    members: ScopeId,
+    parameters: ScopeId,
+    subject: DefId,
+}
+
+#[derive(Default)]
+pub(super) struct MethodDemand {
+    pub(super) clone_method: bool,
+    pub(super) pointer_add: bool,
+    pub(super) assignment: bool,
+}
+
 #[derive(Default)]
 pub(super) struct External {
     aliases: Option<ScopeId>,
-    prelude: Option<ScopeId>,
-    library: Option<ScopeId>,
-    ops: Option<ScopeId>,
+    library: Option<LibraryScopes>,
     aliases_by_name: HashMap<NameId, DefId>,
     pub(super) for_loop: Option<Site>,
-    iterator_module: Option<ScopeId>,
+
     slice_module: Option<ScopeId>,
     slice_nominals: [Option<SliceCursorNominal>; 2],
     slice_headers: bool,
     pub(super) slice_method_site: Option<Site>,
-    pub(super) clone_method_demand: bool,
+    pub(super) demand: MethodDemand,
     clone_scope: Option<ScopeId>,
     clone_members: Option<ScopeId>,
     clone_method: Option<(DefId, DefId)>,
-    iterator_header: Option<IterationHeader>,
+    iteration: Option<(ScopeId, IterationHeader)>,
     range_nominal: Option<(DefId, DefId)>,
     pub(super) range_site: Option<Site>,
     manually_drop_header: Option<ManuallyDropHeader>,
     pub(super) comparison: u8,
-    comparison_module: Option<ScopeId>,
+
     assignments: Vec<(BinaryOp, Site)>,
-    pub(super) has_reference_syntax: bool,
-    pub(super) has_closures: bool,
     pub(super) track_option_ordinal: bool,
     pub(super) track_slice_ordinal: bool,
-    pub(super) pointer_add_demand: bool,
     option: Option<OptionHeader>,
     result: Option<ResultHeader>,
 }
@@ -406,15 +422,22 @@ impl Resolver {
     }
 
     fn init_library(&mut self) -> ScopeId {
-        if let Some(scope) = self.external.library {
-            return scope;
+        self.library_scopes().root
+    }
+
+    fn library_scopes(&mut self) -> LibraryScopes {
+        if let Some(scopes) = self.external.library {
+            return scopes;
         }
         let prelude = self.synthetic_scope();
         let library = self.synthetic_scope();
         let ops = self.synthetic_scope();
-        self.external.ops = Some(ops);
-        self.external.library = Some(library);
-        self.external.prelude = Some(prelude);
+        let scopes = LibraryScopes {
+            root: library,
+            ops,
+            prelude,
+        };
+        self.external.library = Some(scopes);
         if self.graph.bootstrap_library() {
             self.graph.language_drop =
                 Some(self.synthetic(ops, Namespace::Type, Kind::BuiltinTrait, "Drop", None));
@@ -430,7 +453,7 @@ impl Resolver {
         if !self.graph.modules.no_std {
             self.synthetic(prelude, Namespace::Type, Kind::Module, "std", Some(library));
         }
-        library
+        scopes
     }
 
     pub(super) fn extern_crate(
@@ -470,10 +493,10 @@ impl Resolver {
             self.graph.extern_targets.insert(def, target);
         }
         if bind && scope == ROOT_SCOPE {
-            let prelude = if members.is_some() && members == self.external.library {
-                self.external
-                    .prelude
-                    .ok_or(crate::source::Missing("external prelude"))?
+            let prelude = if let Some(library) = self.external.library
+                && members == Some(library.root)
+            {
+                library.prelude
             } else if let Some(scope) = self.external.aliases {
                 scope
             } else {
@@ -546,10 +569,10 @@ impl Resolver {
         {
             return None;
         }
-        self.init_library();
+        let scopes = self.library_scopes();
         self.graph.binding(Key {
             context: 0,
-            scope: self.external.prelude?,
+            scope: scopes.prelude,
             namespace: Namespace::Type,
             name,
         })
@@ -613,13 +636,13 @@ impl Resolver {
     }
 
     pub(super) fn external_member(&mut self, key: Key) {
-        if Some(key.scope) == self.external.ops
+        if Some(key.scope) == self.external.library.map(|s| s.ops)
             && key.namespace == Namespace::Type
             && self.graph.names.get(key.name) == "Range"
         {
             self.range_nominal();
         }
-        if Some(key.scope) == self.external.ops
+        if Some(key.scope) == self.external.library.map(|s| s.ops)
             && key.namespace == Namespace::Type
             && self.graph.expansion.is_some()
             && let Some(kind) = CallTrait::named(self.graph.names.get(key.name))
@@ -627,7 +650,7 @@ impl Resolver {
             self.call_trait_header(kind);
             return;
         }
-        let Some(library) = self.external.library else {
+        let Some(LibraryScopes { root: library, .. }) = self.external.library else {
             return;
         };
         if key.scope == library
@@ -650,7 +673,7 @@ impl Resolver {
             && self.graph.names.get(key.name) == "clone"
             && self.external.clone_method.is_none()
         {
-            self.publish_clone_method();
+            self.publish_clone_method(key.scope);
         }
         if key.namespace != Namespace::Type {
             return;
@@ -740,12 +763,12 @@ impl Resolver {
     }
 
     pub(super) fn external_glob(&mut self, scope: ScopeId) {
-        if Some(scope) == self.external.library {
+        if Some(scope) == self.external.library.map(|s| s.root) {
             self.library_module(scope, "marker");
             self.library_module(scope, "clone");
             self.visible_iteration_module(scope);
         }
-        if Some(scope) == self.external.ops && self.graph.expansion.is_some() {
+        if Some(scope) == self.external.library.map(|s| s.ops) && self.graph.expansion.is_some() {
             self.call_trait_header(CallTrait::Shared);
         }
         if Some(scope) == self.external.slice_module {
@@ -754,7 +777,7 @@ impl Resolver {
             }
         }
         self.operator_glob(scope);
-        if let Some(library) = self.external.library {
+        if let Some(LibraryScopes { root: library, .. }) = self.external.library {
             for marker in AutoMarker::ALL {
                 if self.graph.names.find(marker.name()).is_some()
                     && self.existing_library_module(library, marker.module()) == Some(scope)
@@ -770,49 +793,52 @@ impl Resolver {
         self.call_trait_header(CallTrait::Shared);
     }
 
-    pub(super) fn declare_auto_builtins(&mut self, markers: u8) {
-        self.init_library();
-        let library = self.external.library.unwrap();
+    pub(super) fn declare_auto_builtins(&mut self, markers: u8) -> Result {
+        let library = self.init_library();
         for marker in AutoMarker::ALL {
             if markers & (1 << marker as usize) != 0 {
-                let scope = self.library_module(library, marker.module()).unwrap();
+                let scope = self
+                    .library_module(library, marker.module())
+                    .ok_or(Missing("auto trait module"))?;
                 self.auto_marker_member(scope, marker);
             }
         }
+        Ok(())
     }
 
     fn call_trait_header(&mut self, kind: CallTrait) -> DefId {
-        if self.graph.call_traits.is_none() {
-            let scope = self.external.ops.unwrap();
-            let headers = CallTrait::ALL.map(|kind| {
-                let members = self.synthetic_scope();
-                let definition = self.synthetic(
-                    scope,
-                    Namespace::Type,
-                    Kind::BuiltinTrait,
-                    kind.name(),
-                    Some(members),
-                );
-                let subject =
-                    self.synthetic(members, Namespace::Type, Kind::SelfType, "Self", None);
-                let arguments =
-                    self.synthetic(members, Namespace::Type, Kind::Generic, "Args", None);
-                (definition, (subject, arguments), members)
-            });
-            let output = self.synthetic(
-                headers[CallTrait::Once as usize].2,
-                Namespace::Type,
-                Kind::Alias,
-                "Output",
-                None,
-            );
-            self.graph.call_traits = Some(Box::new(CallTraits {
-                definitions: headers.map(|(definition, _, _)| definition),
-                parameters: headers.map(|(_, parameters, _)| parameters),
-                output,
-            }));
+        if let Some(header) = &self.graph.call_traits {
+            return header.definitions[kind as usize];
         }
-        self.graph.call_traits.as_ref().unwrap().definitions[kind as usize]
+
+        let scope = self.library_scopes().ops;
+        let headers = CallTrait::ALL.map(|kind| {
+            let members = self.synthetic_scope();
+            let definition = self.synthetic(
+                scope,
+                Namespace::Type,
+                Kind::BuiltinTrait,
+                kind.name(),
+                Some(members),
+            );
+            let subject = self.synthetic(members, Namespace::Type, Kind::SelfType, "Self", None);
+            let arguments = self.synthetic(members, Namespace::Type, Kind::Generic, "Args", None);
+            (definition, (subject, arguments), members)
+        });
+        let output = self.synthetic(
+            headers[CallTrait::Once as usize].2,
+            Namespace::Type,
+            Kind::Alias,
+            "Output",
+            None,
+        );
+        let definitions = headers.map(|(definition, _, _)| definition);
+        self.graph.call_traits = Some(Box::new(CallTraits {
+            definitions,
+            parameters: headers.map(|(_, parameters, _)| parameters),
+            output,
+        }));
+        definitions[kind as usize]
     }
 
     pub(super) fn expanded_prelude_head(
@@ -917,7 +943,7 @@ impl Resolver {
             self.graph.external_result = Some(Box::new((result, site)));
         }
         if self.graph.iteration.is_none()
-            && let Some(header) = self.external.iterator_header
+            && let Some((_, header)) = self.external.iteration
             && [header.iterator, header.into_iterator]
                 .iter()
                 .any(|owner| [owner.definition, owner.item, owner.method].contains(&def))
@@ -1000,15 +1026,9 @@ impl Resolver {
             return nominal;
         }
 
-        self.init_library();
+        let ops = self.library_scopes().ops;
         let fields = self.synthetic_scope();
-        let definition = self.synthetic(
-            self.external.ops.unwrap(),
-            Type,
-            Struct,
-            "Range",
-            Some(fields),
-        );
+        let definition = self.synthetic(ops, Type, Struct, "Range", Some(fields));
         let parameters = self.synthetic_scope();
         let element = self.synthetic(parameters, Type, Generic, "T", None);
         let nominal = (definition, element);
@@ -1023,11 +1043,13 @@ impl Resolver {
         {
             return;
         }
-        self.iteration_headers();
-        self.graph.iteration = Some(Box::new((self.external.iterator_header.unwrap(), site)));
-        self.graph
-            .external_option
-            .get_or_insert_with(|| Box::new((self.external.option.unwrap(), site)));
+        let (_, header) = self.iteration_headers();
+        self.graph.iteration = Some(Box::new((header, site)));
+        if self.graph.external_option.is_none() {
+            let library = self.init_library();
+            let option = self.option_header(library);
+            self.graph.external_option = Some(Box::new((option, site)));
+        }
     }
 
     fn library_module(&mut self, library: ScopeId, path: &str) -> Option<ScopeId> {
@@ -1062,26 +1084,28 @@ impl Resolver {
         Some(scope)
     }
 
-    fn publish_clone_method(&mut self) {
+    fn publish_clone_method(&mut self, members: ScopeId) -> (DefId, DefId) {
         use Namespace::{Type, Value};
-        let members = self.external.clone_members.unwrap();
         let parameters = self.synthetic_scope();
         let subject = self.synthetic(parameters, Type, Kind::Generic, "Self", None);
         let method = self.synthetic(members, Value, Kind::Function, "clone", None);
         self.external.clone_method = Some((subject, method));
+        (subject, method)
     }
 
-    fn finish_clone_hook(&mut self) {
+    fn finish_clone_hook(&mut self) -> Result {
         use Kind::{Function, Generic, SelfType};
 
         use Namespace::{Type, Value};
 
-        if !self.external.clone_method_demand && self.external.clone_method.is_none() {
-            return;
+        if !self.external.demand.clone_method && self.external.clone_method.is_none() {
+            return Ok(());
         }
 
         let library = self.init_library();
-        let scope = self.library_module(library, "clone").unwrap();
+        let scope = self
+            .library_module(library, "clone")
+            .ok_or(Missing("clone module"))?;
         let name = self.graph.names.intern("Clone");
         let definition = self
             .graph
@@ -1091,12 +1115,17 @@ impl Resolver {
                 namespace: Type,
                 name,
             })
-            .unwrap()
+            .ok_or(Missing("Clone trait binding"))?
             .def;
-        if self.external.clone_method.is_none() {
-            self.publish_clone_method();
-        }
-        let (subject, method) = self.external.clone_method.unwrap();
+        let (subject, method) = if let Some(method) = self.external.clone_method {
+            method
+        } else {
+            self.publish_clone_method(
+                self.external
+                    .clone_members
+                    .ok_or(Missing("Clone trait members"))?,
+            )
+        };
         let implementation = self.synthetic_scope();
         self.synthetic(implementation, Type, SelfType, "Self", None);
         let cursor_parameter = self.synthetic(implementation, Type, Generic, "T", None);
@@ -1110,6 +1139,7 @@ impl Resolver {
             cursor_parameter,
             ordinal: self.prelude_declaration_number(cursor_clone),
         }));
+        Ok(())
     }
 
     pub(super) fn reserve_slice_clone_prefix(&mut self, owner: DefId, member: Site) {
@@ -1173,7 +1203,7 @@ impl Resolver {
                 let local = (!absolute)
                     .then(|| self.lexical(scope, first, Namespace::Type, true, |_| {}))
                     .and_then(|result| result.ok().flatten());
-                if let Some(library) = self.external.library
+                if let Some(LibraryScopes { root: library, .. }) = self.external.library
                     && local
                         .or(head)
                         .is_some_and(|binding| self.graph.def(binding.def).members == Some(library))
@@ -1191,7 +1221,8 @@ impl Resolver {
                 && names
                     .get(1)
                     .is_some_and(|&name| self.graph.names.get(name) == "ops")
-                && let (Some(scope), Some(&name)) = (self.external.ops, names.get(2))
+                && let (Some(scope), Some(&name)) =
+                    (self.external.library.map(|s| s.ops), names.get(2))
             {
                 self.operator_member(Key {
                     context: 0,
@@ -1210,7 +1241,7 @@ impl Resolver {
                     .then(|| self.lexical(scope, first, Namespace::Type, import, |_| {}))
                     .and_then(|result| result.ok().flatten());
                 if let Some(binding) = local.or(head)
-                    && let Some(library) = self.external.library
+                    && let Some(LibraryScopes { root: library, .. }) = self.external.library
                     && self.graph.def(binding.def).members == Some(library)
                 {
                     if self.graph.names.get(segment) == "ptr" {
@@ -1231,8 +1262,7 @@ impl Resolver {
                                 namespace: Namespace::Type,
                             });
                         } else if import {
-                            self.publish_ordering(scope);
-                            self.graph.comparison.as_mut().unwrap().explicit = true;
+                            self.demand_ordering(source);
                         }
                     }
                 }
@@ -1248,7 +1278,7 @@ impl Resolver {
                     name: names[1],
                     namespace: Namespace::Macro,
                 });
-                if Some(scope) == self.external.library
+                if Some(scope) == self.external.library.map(|s| s.root)
                     && self
                         .graph
                         .expansion
@@ -1273,7 +1303,7 @@ impl Resolver {
                 if let Some(scope) = local
                     .or(head)
                     .and_then(|binding| self.graph.def(binding.def).members)
-                    && Some(scope) == self.external.library
+                    && Some(scope) == self.external.library.map(|s| s.root)
                 {
                     self.external_member(Key {
                         context: 0,
@@ -1344,8 +1374,8 @@ impl Resolver {
         definition.index() + self.pending_bindings.len() - self.skipped_parameter_bindings
     }
 
-    pub(super) fn finish_external(&mut self) {
-        if self.external.pointer_add_demand {
+    pub(super) fn finish_external(&mut self) -> Result {
+        if self.external.demand.pointer_add {
             self.reserve_pointer_add_members();
         }
         if self.graph.bootstrap_library() && self.external.comparison != 0 {
@@ -1392,19 +1422,20 @@ impl Resolver {
                 });
             if let Some(site) = cursor_site.filter(|_| self.graph.bootstrap_library()) {
                 self.demand_iteration(site);
-                let library = self.external.library.unwrap();
+                let library = self.init_library();
                 self.slice_iteration_headers(library, Some(site));
             }
             if let Some(site) = self.external.range_site {
                 self.demand_range(site);
             }
-            self.finish_clone_hook();
+            self.finish_clone_hook()?;
             self.finish_derived_comparison();
         }
+        Ok(())
     }
 
     fn visible_iteration_module(&mut self, library: ScopeId) -> ScopeId {
-        let iter = self.iteration_headers();
+        let (iter, _) = self.iteration_headers();
         if self.graph.expansion.is_none() {
             self.slice_iteration_headers(library, None);
         }
@@ -1489,27 +1520,33 @@ impl Resolver {
         }
     }
 
-    fn trait_header(
-        &mut self,
-        scope: ScopeId,
-        name: &str,
-        parameters: &[&str],
-        members: &[(&str, Namespace, Kind)],
-    ) -> (DefId, ScopeId) {
-        let children = self.synthetic_scope();
-        let def = self.synthetic(
+    fn trait_header(&mut self, scope: ScopeId, name: &str) -> TraitHeader {
+        let members = self.synthetic_scope();
+        let definition = self.synthetic(
             scope,
             Namespace::Type,
             Kind::BuiltinTrait,
             name,
-            Some(children),
+            Some(members),
         );
-        let parameters_scope = self.synthetic_scope();
-        self.synthetic_names(parameters_scope, Namespace::Type, Kind::Generic, parameters);
-        for &(name, ns, kind) in members {
-            self.synthetic(children, ns, kind, name, None);
+        let parameters = self.synthetic_scope();
+        let subject = self.synthetic(parameters, Namespace::Type, Kind::Generic, "Self", None);
+        TraitHeader {
+            definition,
+            members,
+            parameters,
+            subject,
         }
-        (def, parameters_scope)
+    }
+
+    fn rhs_parameter(&mut self, header: &TraitHeader) -> DefId {
+        self.synthetic(
+            header.parameters,
+            Namespace::Type,
+            Kind::Generic,
+            "Rhs",
+            None,
+        )
     }
 
     fn ordering_header(&mut self, scope: ScopeId) -> (DefId, [VariantHeader; 3]) {
@@ -1527,26 +1564,25 @@ impl Resolver {
         (definition, variants)
     }
 
-    fn iteration_headers(&mut self) -> ScopeId {
+    fn iteration_headers(&mut self) -> (ScopeId, IterationHeader) {
         use Kind::{Generic, Lifetime, SelfType};
 
         use Namespace::Type;
 
-        if let Some(scope) = self.external.iterator_module {
-            return scope;
+        if let Some(headers) = self.external.iteration {
+            return headers;
         }
 
         let library = self.init_library();
         self.option_header(library);
         let iter = self.synthetic_scope();
-        self.external.iterator_module = Some(iter);
         self.synthetic(library, Type, Kind::Module, "iter", Some(iter));
-        let (iterator, _) = self.iteration_trait(iter, "Iterator", "next", false);
+        let (iterator, ()) = self.iteration_trait(iter, "Iterator", "next", |_, _| ());
         let (into_iterator, into_iter) =
-            self.iteration_trait(iter, "IntoIterator", "into_iter", true);
-        let mut identity = None;
-        let mut reference = None;
-        for (trait_name, lifetime) in [("IntoIterator", false), ("Iterator", true)] {
+            self.iteration_trait(iter, "IntoIterator", "into_iter", |this, members| {
+                this.synthetic(members, Type, Kind::Alias, "IntoIter", None)
+            });
+        let mut implementation = |trait_name, lifetime| {
             let parameters = self.synthetic_scope();
             self.synthetic(parameters, Type, SelfType, "Self", None);
             let parameter = self.synthetic(parameters, Type, Generic, "I", None);
@@ -1555,26 +1591,23 @@ impl Resolver {
             }
             let members = self.synthetic_scope();
             let method = self.iterator_members(members, trait_name);
-            if lifetime {
-                reference = Some((parameter, method));
-            } else {
-                identity = Some((parameter, method));
-            }
-        }
-        let (identity_parameter, identity) = identity.unwrap();
-        let (reference_parameter, reference_next) = reference.unwrap();
-        self.external.iterator_header = Some(IterationHeader {
+            (parameter, method)
+        };
+        let (identity_parameter, identity) = implementation("IntoIterator", false);
+        let (reference_parameter, reference_next) = implementation("Iterator", true);
+        let header = IterationHeader {
             iterator,
             into_iterator,
-            into_iter: into_iter.unwrap(),
+            into_iter,
             identity,
             identity_parameter,
             identity_ordinal: self.prelude_declaration_number(identity),
             reference_next,
             reference_parameter,
             reference_ordinal: self.prelude_declaration_number(reference_next),
-        });
-        iter
+        };
+        self.external.iteration = Some((iter, header));
+        (iter, header)
     }
 
     fn slice_module(&mut self, library: ScopeId) -> ScopeId {
@@ -1668,13 +1701,13 @@ impl Resolver {
         }
     }
 
-    fn iteration_trait(
+    fn iteration_trait<T>(
         &mut self,
         module: ScopeId,
         name: &str,
         method: &str,
-        conversion: bool,
-    ) -> (IteratorTrait, Option<DefId>) {
+        extra: impl FnOnce(&mut Self, ScopeId) -> T,
+    ) -> (IteratorTrait, T) {
         use Kind::{Alias, BuiltinTrait, Function, Generic};
         use Namespace::{Type, Value};
         let members = self.synthetic_scope();
@@ -1682,7 +1715,7 @@ impl Resolver {
         let parameters = self.synthetic_scope();
         let subject = self.synthetic(parameters, Type, Generic, "Self", None);
         let item = self.synthetic(members, Type, Alias, "Item", None);
-        let output = conversion.then(|| self.synthetic(members, Type, Alias, "IntoIter", None));
+        let output = extra(self, members);
         let method = self.synthetic(members, Value, Function, method, None);
         (
             IteratorTrait {

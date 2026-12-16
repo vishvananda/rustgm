@@ -57,11 +57,11 @@ impl Lines {
             starts: vec![0],
             continuations: Vec::new(),
         };
-        for (offset, byte) in source.bytes().enumerate() {
+        for (offset, byte) in (0_u32..).zip(source.bytes()) {
             if byte == b'\n' {
-                index.starts.push(offset as u32 + 1);
+                index.starts.push(offset + 1);
             } else if byte & 0xc0 == 0x80 {
-                index.continuations.push(offset as u32);
+                index.continuations.push(offset);
             }
         }
         index
@@ -221,7 +221,7 @@ impl Checker<'_> {
         if variant.fields.len() != 4 {
             return None;
         }
-        let fields = std::array::from_fn(|index| variant.fields.start + index as u32);
+        let fields = [0_u32, 1, 2, 3].map(|offset| variant.fields.start + offset);
         let [filename, line, column, marker] =
             fields.map(|field| aggregates.field_type(location, field));
         let u32_ty = Primitive::Integer(IntType::U32).ty();

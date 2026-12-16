@@ -193,7 +193,7 @@ impl Resolver {
                 self.push(file, value, scope, Value);
                 if resolving {
                     self.external.for_loop.get_or_insert(site);
-                    self.external.has_reference_syntax = true;
+                    self.external.demand.assignment = true;
                 }
             }
             Syntax::Match(value, arms) => {
@@ -276,7 +276,7 @@ impl Resolver {
             kind @ (Syntax::Type(_, list)
             | Syntax::TraitType(_, list)
             | Syntax::PreciseCapture(list)) => {
-                self.external.has_reference_syntax |=
+                self.external.demand.assignment |=
                     matches!(kind, Syntax::Type(TypeFlavor::Ref | TypeFlavor::RefMut, _));
                 self.graph.has_impl_traits |= matches!(kind, Syntax::TraitType(true, _));
                 self.graph.has_trait_objects |= matches!(kind, Syntax::TraitType(false, _));
@@ -307,7 +307,7 @@ impl Resolver {
             Syntax::FieldRepresentation(owner, _) => self.field_representation(site, scope, owner),
             Syntax::Group(child) => self.push(file, child, scope, role),
             Syntax::Unary(op, child) => {
-                self.external.has_reference_syntax |=
+                self.external.demand.assignment |=
                     matches!(op, UnaryOp::Borrow | UnaryOp::BorrowMut);
                 self.push(file, child, scope, Value);
             }
@@ -606,10 +606,10 @@ impl Resolver {
             self.external.slice_method_site.get_or_insert(site);
         }
         if matches!(word, "add" | "r#add") {
-            self.external.pointer_add_demand = true;
+            self.external.demand.pointer_add = true;
         }
         if matches!(word, "clone" | "r#clone") {
-            self.external.clone_method_demand = true;
+            self.external.demand.clone_method = true;
         }
         if let Some(method) =
             super::external::ComparisonMethod::named(word.strip_prefix("r#").unwrap_or(word))
@@ -681,7 +681,7 @@ impl Resolver {
                         self.record_library_method_name(site, span);
                     } else {
                         match file.source.spelling(span) {
-                            "clone" | "r#clone" => self.external.clone_method_demand = true,
+                            "clone" | "r#clone" => self.external.demand.clone_method = true,
                             "add" | "r#add" => self.reserve_pointer_add_members(),
                             _ => {}
                         }
@@ -896,7 +896,7 @@ impl Resolver {
         result: Option<NodeId>,
         body: NodeId,
     ) {
-        self.external.has_closures = true;
+        self.external.demand.assignment = true;
         let inner = self.region(site, scope, ScopeFlags::CLOSURE);
         if self.phase == Phase::Collect && self.graph.is_coroutine_closure(site) {
             self.generated_body(site, inner, Kind::GeneratorBlock);

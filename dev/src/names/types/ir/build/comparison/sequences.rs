@@ -88,7 +88,7 @@ impl Builder<'_> {
                 Terminator::Branch(present, inspect_payload, return_result),
             );
             self.enter(inspect_payload);
-            let ordering = self.typed.definitions[header.ordering().0.index()]
+            let ordering = self.typed.definitions[header.ordering()?.0.index()]
                 .ok_or(Missing("Ordering definition"))?;
             let field = self.typed.aggregates.variants[some as usize].fields.start;
             self.new_projection(
@@ -105,7 +105,7 @@ impl Builder<'_> {
             self.enter(inspect_payload);
             order_place
         };
-        let equal = self.typed.aggregates.constructors[&header.ordering().1[1].value].1;
+        let equal = self.typed.aggregates.constructors[&header.ordering()?.1[1].value].1;
         let equal = self.eval(source, boolean, Rvalue::VariantTest(tag, equal));
         self.terminate(source, Terminator::Branch(equal, advance, return_result));
         self.enter(return_result);

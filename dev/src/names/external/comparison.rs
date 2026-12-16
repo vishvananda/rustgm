@@ -2,6 +2,7 @@ use super::{
     BinaryOp, DefId, FileId, Graph, Key, Kind, Namespace, OptionHeader, Resolver, ScopeId, Site,
     VariantHeader,
 };
+use crate::source::Missing;
 
 #[derive(Clone, Copy, core::cmp::PartialEq, core::cmp::Eq)]
 pub(in crate::names) enum ComparisonTrait {
@@ -29,7 +30,7 @@ impl ComparisonTrait {
         }
     }
 
-    fn methods(self) -> &'static [ComparisonMethod] {
+    pub(in crate::names) fn methods(self) -> &'static [ComparisonMethod] {
         use ComparisonMethod::{
             Clamp, Compare, Equal, Greater, GreaterEqual, Less, LessEqual, Max, Min, NotEqual,
             PartialCompare,
@@ -147,12 +148,13 @@ pub(in crate::names) struct ComparisonDeclaration {
 }
 
 pub(in crate::names) struct ComparisonHeader {
+    scope: ScopeId,
     ordering: Option<(DefId, [VariantHeader; 3])>,
     pub(in crate::names) option: Option<OptionHeader>,
     pub(in crate::names) source: Site,
     pub(in crate::names) explicit: bool,
     declarations: [Option<ComparisonDeclaration>; 4],
-    methods: [Option<(DefId, u32)>; 11],
+    methods: [Option<(DefId, usize)>; 11],
 }
 
 impl ComparisonHeader {
@@ -172,8 +174,8 @@ impl ComparisonHeader {
         self.declarations[kind as usize]
     }
 
-    pub(in crate::names) fn ordering(&self) -> (DefId, [VariantHeader; 3]) {
-        self.ordering.unwrap()
+    pub(in crate::names) fn ordering(&self) -> Result<(DefId, [VariantHeader; 3]), Missing> {
+        self.ordering.ok_or(Missing("Ordering header"))
     }
 
     pub(in crate::names) fn ordering_def(&self) -> Option<DefId> {
@@ -185,8 +187,10 @@ impl ComparisonHeader {
             .find_map(|(kind, declaration)| (declaration.definition == def).then_some(kind))
     }
 
-    pub(in crate::names) fn method(&self, method: ComparisonMethod) -> DefId {
-        self.methods[method as usize].unwrap().0
+    pub(in crate::names) fn method(&self, method: ComparisonMethod) -> Result<DefId, Missing> {
+        self.methods[method as usize]
+            .map(|row| row.0)
+            .ok_or(Missing("comparison method"))
     }
 
     pub(in crate::names) fn method_kind(&self, def: DefId) -> Option<ComparisonMethod> {
@@ -204,19 +208,7 @@ impl ComparisonHeader {
     }
 
     pub(in crate::names) fn method_ordinals(&self) -> impl Iterator<Item = (DefId, usize)> + '_ {
-        self.methods
-            .iter()
-            .flatten()
-            .map(|&(def, ordinal)| (def, ordinal as usize))
-    }
-
-    pub(in crate::names) fn methods(
-        &self,
-        kind: ComparisonTrait,
-    ) -> impl Iterator<Item = (ComparisonMethod, DefId)> + '_ {
-        kind.methods()
-            .iter()
-            .map(|&method| (method, self.method(method)))
+        self.methods.iter().flatten().copied()
     }
 }
 
@@ -292,125 +284,117 @@ impl Resolver {
         }
     }
 
-    pub(super) fn comparison_module(&mut self, source: Site) -> ScopeId {
-        if let Some(scope) = self.external.comparison_module {
-            return scope;
-        }
-        let library = self.init_library();
-        let scope = self.synthetic_scope();
-        self.synthetic(library, Namespace::Type, Kind::Module, "cmp", Some(scope));
-        self.external.comparison_module = Some(scope);
-        self.graph.comparison = Some(Box::new(ComparisonHeader {
-            source,
-            explicit: false,
-            ordering: None,
-            option: None,
-            declarations: [None; 4],
-            methods: [None; 11],
-        }));
+    // Build one header at a time. Creating synthetic items also needs the
+    // resolver, so lend the entire header to the operation and put it back
+    // before the next lookup.
+    fn with_comparison(
+        &mut self,
+        source: Site,
+        update: impl FnOnce(&mut Self, &mut ComparisonHeader),
+    ) -> ScopeId {
+        let mut header = self.graph.comparison.take().unwrap_or_else(|| {
+            let library = self.init_library();
+            let scope = self.synthetic_scope();
+            self.synthetic(library, Namespace::Type, Kind::Module, "cmp", Some(scope));
+            Box::new(ComparisonHeader {
+                scope,
+                source,
+                explicit: false,
+                ordering: None,
+                option: None,
+                declarations: [None; 4],
+                methods: [None; 11],
+            })
+        });
+        update(self, &mut header);
+        let scope = header.scope;
+        self.graph.comparison = Some(header);
         scope
     }
 
+    pub(super) fn comparison_module(&mut self, source: Site) -> ScopeId {
+        self.with_comparison(source, |_, _| {})
+    }
+
     pub(in crate::names) fn demand_comparison(&mut self, source: Site, kind: ComparisonTrait) {
-        if self.graph.has_source_sysroot() {
-            return;
+        if !self.graph.has_source_sysroot() {
+            self.with_comparison(source, |this, header| {
+                this.publish_comparison(header, kind);
+                header.explicit = true;
+            });
         }
-        self.install_comparison(source, kind);
-        self.graph.comparison.as_mut().unwrap().explicit = true;
     }
 
     pub(super) fn install_comparison(&mut self, source: Site, kind: ComparisonTrait) {
-        let scope = self.comparison_module(source);
-        self.publish_comparison_trait(scope, PartialEq);
+        self.with_comparison(source, |this, header| this.publish_comparison(header, kind));
+    }
+
+    fn publish_comparison(&mut self, header: &mut ComparisonHeader, kind: ComparisonTrait) {
+        self.publish_comparison_trait(header, PartialEq);
         if kind == Ord || kind == Eq {
-            self.publish_comparison_trait(scope, Eq);
+            self.publish_comparison_trait(header, Eq);
         }
         if matches!(kind, Ord | PartialOrd) {
-            self.publish_ordering(scope);
+            self.publish_ordering(header);
         }
     }
 
     pub(super) fn comparison_member(&mut self, key: Key) {
-        if Some(key.scope) != self.external.comparison_module || key.namespace != Namespace::Type {
+        let Some(header) = self.graph.comparison.as_ref() else {
+            return;
+        };
+        if key.scope != header.scope || key.namespace != Namespace::Type {
             return;
         }
         let word = self.graph.names.get(key.name);
         if word == "Ordering" {
-            self.publish_ordering(key.scope);
-            self.graph.comparison.as_mut().unwrap().explicit = true;
+            self.demand_ordering(header.source);
         } else if let Some(kind) = ComparisonTrait::named(word) {
-            let source = self.graph.comparison.as_ref().unwrap().source;
-            self.demand_comparison(source, kind);
+            self.demand_comparison(header.source, kind);
         }
     }
 
-    pub(super) fn publish_ordering(&mut self, scope: ScopeId) {
-        if self.graph.comparison.as_ref().unwrap().ordering.is_some() {
+    pub(super) fn demand_ordering(&mut self, source: Site) {
+        self.with_comparison(source, |this, header| {
+            this.publish_ordering(header);
+            header.explicit = true;
+        });
+    }
+
+    fn publish_ordering(&mut self, header: &mut ComparisonHeader) {
+        if header.ordering.is_some() {
             return;
         }
-        let ordering = self.ordering_header(scope);
-        self.graph.comparison.as_mut().unwrap().ordering = Some(ordering);
-        self.publish_comparison_trait(scope, PartialEq);
-        self.publish_comparison_trait(scope, Eq);
-        let option = self.option_header(self.external.library.unwrap());
-        self.graph.comparison.as_mut().unwrap().option = Some(option);
-        self.publish_comparison_trait(scope, PartialOrd);
-        self.publish_comparison_trait(scope, Ord);
+        header.ordering = Some(self.ordering_header(header.scope));
+        self.publish_comparison_trait(header, PartialEq);
+        self.publish_comparison_trait(header, Eq);
+        let library = self.init_library();
+        header.option = Some(self.option_header(library));
+        self.publish_comparison_trait(header, PartialOrd);
+        self.publish_comparison_trait(header, Ord);
     }
 
-    fn publish_comparison_trait(&mut self, scope: ScopeId, kind: ComparisonTrait) {
-        if self
-            .graph
-            .comparison
-            .as_ref()
-            .unwrap()
-            .declaration(kind)
-            .is_some()
-        {
+    fn publish_comparison_trait(&mut self, header: &mut ComparisonHeader, kind: ComparisonTrait) {
+        if header.declaration(kind).is_some() {
             return;
         }
-        let mut methods = [None; 11];
-        let declaration = self.comparison_trait(scope, kind, &mut methods);
-        let header = self.graph.comparison.as_mut().unwrap();
-        header.declarations[kind as usize] = Some(declaration);
-        for &method in kind.methods() {
-            header.methods[method as usize] = methods[method as usize];
-        }
-    }
-
-    fn comparison_trait(
-        &mut self,
-        scope: ScopeId,
-        kind: ComparisonTrait,
-        methods: &mut [Option<(DefId, u32)>; 11],
-    ) -> ComparisonDeclaration {
         let binary = matches!(kind, PartialEq | PartialOrd);
-        let (definition, parameters) = self.trait_header(
-            scope,
-            kind.name(),
-            if binary { &["Self", "Rhs"] } else { &["Self"] },
-            &[],
-        );
-        let scope = self.graph.def(definition).members.unwrap();
+        let builtin = self.trait_header(header.scope, kind.name());
+        let rhs = binary.then(|| self.rhs_parameter(&builtin));
         for &method in kind.methods() {
-            let def = self.synthetic(scope, Namespace::Value, Kind::Function, method.name(), None);
-            methods[method as usize] = Some((def, self.prelude_declaration_number(def) as u32));
+            let def = self.synthetic(
+                builtin.members,
+                Namespace::Value,
+                Kind::Function,
+                method.name(),
+                None,
+            );
+            header.methods[method as usize] = Some((def, self.prelude_declaration_number(def)));
         }
-        let parameter = |word| {
-            self.graph
-                .binding(Key {
-                    context: 0,
-                    scope: parameters,
-                    namespace: Namespace::Type,
-                    name: self.graph.names.find(word).unwrap(),
-                })
-                .unwrap()
-                .def
-        };
-        ComparisonDeclaration {
-            definition,
-            subject: parameter("Self"),
-            rhs: binary.then(|| parameter("Rhs")),
-        }
+        header.declarations[kind as usize] = Some(ComparisonDeclaration {
+            definition: builtin.definition,
+            subject: builtin.subject,
+            rhs,
+        });
     }
 }

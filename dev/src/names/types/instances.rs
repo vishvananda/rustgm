@@ -1505,7 +1505,8 @@ impl Selection {
     ) -> Result<()> {
         use super::layout::simd;
         use crate::names::source_bindings::SimdIntrinsic;
-        let packed = SimdIntrinsic::from_source(operation);
+        let packed =
+            SimdIntrinsic::from_source(operation).ok_or(Missing("SIMD intrinsic ordinal"))?;
         if operation.simd_masked_memory() {
             simd::masked_alignment(&checker.typed, item)
                 .map_err(|message| checker.error(site, message))?;
@@ -1548,7 +1549,9 @@ impl Selection {
                 packed,
                 u16::try_from(vector.count)?,
                 u8::try_from(vector.width)?,
-                mask.map_or(0, |mask| mask.width as u8),
+                mask.map(|mask| u8::try_from(mask.width))
+                    .transpose()?
+                    .unwrap_or(0),
             )
         } else if operation.simd_pointer() {
             let (vector, _, pointee) =

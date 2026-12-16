@@ -1,5 +1,4 @@
 use crate::fasthash::HashSet;
-use std::fmt::Write as _;
 
 use crate::literal::{Literal, StringKind};
 use crate::syntax::configuration::{BodyAttributeKind, LinkageAttribute};
@@ -43,11 +42,17 @@ impl LibraryIdentity {
     pub(crate) fn prefix(&self) -> &str {
         &self.0
     }
+
+    fn symbol_prefix(&self) -> &str {
+        &self.0[..self.0.len() - INTERNAL_SUFFIX.len()]
+    }
 }
+
+const INTERNAL_SUFFIX: &str = "internal$";
 
 pub(super) fn internal_prefix(identity: &crate::names::metadata::CrateIdentity) -> Box<str> {
     let mut prefix = identity.symbol_prefix();
-    prefix.push_str("internal$");
+    prefix.push_str(INTERNAL_SUFFIX);
     prefix.into_boxed_str()
 }
 
@@ -653,14 +658,15 @@ impl Library {
         self.rust_exports.dedup();
     }
 
-    pub(super) fn entries(&self, main: Option<DefId>, typed: &TypedCrate) -> Vec<DefId> {
+    pub(super) fn entries(&self, main: Option<DefId>, typed: &TypedCrate) -> Result<Vec<DefId>> {
         let deferred = |def: &DefId| {
             typed
                 .metadata_plan
                 .as_ref()
                 .is_some_and(|plan| plan.deferred_native.contains(def))
         };
-        main.filter(|_| self.executable)
+        let mut entries: Vec<_> = main
+            .filter(|_| self.executable)
             .into_iter()
             .chain(self.exports.iter().copied())
             .chain(
@@ -669,23 +675,23 @@ impl Library {
                     .copied()
                     .filter(|def| !typed.templates.contains_key(def) && !deferred(def)),
             )
-            .chain(
-                typed
-                    .metadata_plan
-                    .iter()
-                    .flat_map(|plan| plan.native.iter().copied())
-                    .filter(|def| {
-                        !typed.templates.contains_key(def)
-                            && !deferred(def)
-                            && matches!(
-                                typed.types.get(typed.definitions[def.index()].unwrap()),
-                                Shape::Item(..)
-                            )
-                            && self.rust_exports.binary_search(def).is_err()
-                            && !self.names.contains_key(def)
-                    }),
-            )
-            .collect()
+            .collect();
+        if let Some(plan) = &typed.metadata_plan {
+            for &def in &plan.native {
+                if !typed.templates.contains_key(&def)
+                    && !deferred(&def)
+                    && matches!(
+                        typed.types.get(typed.definition_type(def)?),
+                        Shape::Item(..)
+                    )
+                    && self.rust_exports.binary_search(&def).is_err()
+                    && !self.names.contains_key(&def)
+                {
+                    entries.push(def);
+                }
+            }
+        }
+        Ok(entries)
     }
 
     pub(super) fn static_entries(
@@ -729,7 +735,7 @@ impl Library {
         let Some(identity) = identity else { return };
         self.include_static_backing(graph, typed);
         let mut path = Vec::new();
-        let prefix = identity.prefix().strip_suffix("internal$").unwrap();
+        let prefix = identity.symbol_prefix();
         let portable_statics = graph.bootstrap_library() && graph.source_options.portable_bodies;
         let builtin_macros = if portable_statics {
             builtin_macro_count(graph)
@@ -822,7 +828,7 @@ impl Library {
         plan: &metadata::ExportPlan,
         path: &mut Vec<super::super::NameId>,
     ) {
-        let prefix = identity.prefix().strip_suffix("internal$").unwrap();
+        let prefix = identity.symbol_prefix();
         let portable = graph.source_options.portable_bodies;
         if !portable && typed.traits.method_traits.is_empty() {
             return;
@@ -899,13 +905,16 @@ fn path_symbol(
     tag: &str,
     path: impl Iterator<Item = super::super::NameId>,
 ) -> Box<str> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut name = String::from(prefix);
     name.push_str(tag);
     for part in path {
         let part = graph.names.get(part);
-        write!(name, "{}_", part.len()).unwrap();
+        name.push_str(&part.len().to_string());
+        name.push('_');
         for byte in part.bytes() {
-            write!(name, "{byte:02x}").unwrap();
+            name.push(char::from(HEX[usize::from(byte >> 4)]));
+            name.push(char::from(HEX[usize::from(byte & 15)]));
         }
         name.push('$');
     }

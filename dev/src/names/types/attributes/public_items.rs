@@ -16,14 +16,18 @@ impl Checker<'_> {
         if !self.graph.requests_feature("staged_api") {
             return Ok(());
         }
-        let mut reach = None;
+        let mut reach: Option<Reach<'_>> = None;
+        let mut is_public = |index: usize| -> Result<bool> {
+            if let Some(work) = &reach {
+                return Ok(work.public[index]);
+            }
+            Ok(reach
+                .insert(Reach::collect(self.graph, &self.typed)?)
+                .public[index])
+        };
         for (index, definition) in self.graph.definitions.locals() {
             let def = DefId::new(index);
-            if self.graph.needs_type_stability(def)
-                && reach
-                    .get_or_insert_with(|| Reach::collect(self.graph, &self.typed))
-                    .public[index]
-            {
+            if self.graph.needs_type_stability(def) && is_public(index)? {
                 return Err(self.error(
                     definition.source_site()?,
                     "public declaration has missing library stability attribute",
@@ -34,9 +38,7 @@ impl Checker<'_> {
                 && self.graph.needs_impl_const_stability(def, owner)
                 && let Shape::Aggregate(def, ..) =
                     self.typed.types.get(self.typed.definition_type(owner)?)
-                && reach
-                    .get_or_insert_with(|| Reach::collect(self.graph, &self.typed))
-                    .public[def.index()]
+                && is_public(def.index())?
             {
                 return Err(self.error(
                     definition.source_site()?,
@@ -96,7 +98,7 @@ impl Attributes {
                     })
             })
             .collect();
-        let reach = Reach::collect(graph, typed);
+        let reach = Reach::collect(graph, typed)?;
         let mut emitted = HashSet::default();
         let debug_lint = LintKind::MissingDebugImplementations;
         let mut debug_implementations = None;
@@ -250,7 +252,7 @@ struct ResultEdge {
 }
 
 impl<'a> Reach<'a> {
-    fn collect(graph: &'a Graph, typed: &'a TypedCrate) -> Self {
+    fn collect(graph: &'a Graph, typed: &'a TypedCrate) -> Result<Self> {
         let mut work = Self {
             graph,
             typed,
@@ -262,16 +264,23 @@ impl<'a> Reach<'a> {
             result_edges: Self::result_edges(typed),
             reached_impls: HashSet::default(),
         };
-        work.declaration(graph.modules.get(ROOT).definition.unwrap(), true);
+        work.declaration(
+            graph
+                .modules
+                .get(ROOT)
+                .definition
+                .ok_or(Missing("root module"))?,
+            true,
+        );
         while let Some(def) = work.defs.pop() {
-            work.visit_declaration(def);
+            work.visit_declaration(def)?;
             while let Some(ty) = work.types.pop() {
                 if !std::mem::replace(&mut work.seen_types[ty.index()], true) {
                     work.visit_type(ty);
                 }
             }
         }
-        work
+        Ok(work)
     }
 
     fn result_edges(typed: &TypedCrate) -> HashMap<DefId, Vec<ResultEdge>> {
@@ -311,9 +320,14 @@ impl<'a> Reach<'a> {
         }
     }
 
-    fn visit_declaration(&mut self, def: DefId) {
+    fn visit_declaration(&mut self, def: DefId) -> Result<()> {
         if let Some(edges) = self.result_edges.remove(&def) {
-            let results = self.typed.traits.results.as_ref().unwrap();
+            let results = self
+                .typed
+                .traits
+                .results
+                .as_ref()
+                .ok_or(Missing("trait results"))?;
             for edge in edges {
                 if self.public[edge.trait_def.index()]
                     && edge
@@ -366,6 +380,7 @@ impl<'a> Reach<'a> {
                 self.type_arguments(parent.arguments);
             }
         }
+        Ok(())
     }
 
     fn type_arguments(&mut self, arguments: List) {
