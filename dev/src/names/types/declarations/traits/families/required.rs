@@ -5,6 +5,8 @@ use super::{
 use std::collections::VecDeque;
 use std::ops::Range;
 
+type DependencyIndex = HashMap<DefId, Vec<usize>>;
+
 #[derive(Default)]
 struct RequiredBounds {
     proof: Proof,
@@ -256,11 +258,7 @@ impl RequiredBounds {
     fn dependencies(
         &mut self,
         checker: &Checker<'_>,
-    ) -> (
-        Vec<Dependency>,
-        HashMap<DefId, Vec<usize>>,
-        HashMap<DefId, Vec<usize>>,
-    ) {
+    ) -> (Vec<Dependency>, DependencyIndex, DependencyIndex) {
         let results = checker.typed.traits.results.as_ref().unwrap();
         let mut members: Vec<_> = results
             .families

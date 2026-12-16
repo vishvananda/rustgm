@@ -33,8 +33,7 @@ impl FrameCleanup {
 impl Planner {
     pub(in crate::names::types::ir) fn frame_parts(
         &mut self,
-        graph: &Graph,
-        typed: &TypedCrate,
+        (graph, typed): (&Graph, &TypedCrate),
         (model, body, paths): (&Model, &Body, &Paths),
         owners: &[(LocalId, u32)],
         (awaits, pending_owners): (&[AwaitPoint], &[Option<LocalId>]),

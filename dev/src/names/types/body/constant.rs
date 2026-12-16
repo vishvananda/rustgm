@@ -1833,9 +1833,7 @@ impl Body<'_, '_> {
         self.prepare_trait_assumptions()?;
         let work = &mut self.scratch.trait_work;
         work.proof.prove_inherent_member(
-            self.checker,
-            site,
-            &mut self.scratch.terms,
+            (self.checker, site, &mut self.scratch.terms),
             &work.assumptions,
             owner,
             lifetimes,

@@ -1,14 +1,14 @@
 use super::{
     Application, Argument, Assumptions, Checker, Conditions, ConstArgument, DefId, HeaderMatch,
-    NonZeroU32, Region, RegionUnit, Result, Site, Terms, TraitProof, TypeId, Types, regions,
+    NonZeroU32, Region, RegionUnit, Result, Site, TraitProof, TypeId, Types, regions,
 };
+
+use crate::names::types::declarations::traits::ProofContext;
 
 impl TraitProof {
     pub(in crate::names::types::declarations::traits) fn complete_alias_premise(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         applied: &mut HeaderMatch,
@@ -31,9 +31,7 @@ impl TraitProof {
         let type_checkpoint = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let status = self.complete_projection_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             applied,

@@ -1,15 +1,15 @@
 use super::{
     Argument, Assumptions, Checker, ConditionSite, Conditions, DefId, Failure, Goal, GoalOrigin,
     InherentMatch, InherentScope, NonZeroU32, Outcome, Predicate, Region, Relation, Result, Shape,
-    Site, Substitute, Term, Terms, TraitProof, UNSATISFIED, WitnessMode, fresh_arguments, regions,
+    Site, Substitute, Term, TraitProof, UNSATISFIED, WitnessMode, fresh_arguments, regions,
 };
+
+use crate::names::types::declarations::traits::ProofContext;
 
 impl TraitProof {
     pub(in crate::names::types) fn probe_method(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         definition: DefId,
         (subject, autoref): (Term, Option<bool>),
@@ -98,9 +98,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn probe_inherent_candidate(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         actual: Term,
@@ -195,9 +193,7 @@ impl TraitProof {
                 })
                 .unwrap_or(ConditionSite::Other);
             match self.check_conditions(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 (owner, condition_site),
                 &lifetimes,
@@ -334,9 +330,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn prove_inherent_member(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         lifetimes: &[Region],
@@ -354,9 +348,7 @@ impl TraitProof {
         };
         let mut arguments = arguments.to_vec();
         match self.check_conditions(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             (owner, site),
             lifetimes,

@@ -11,6 +11,8 @@ use std::num::NonZeroU32;
 use store::ObjectInputs;
 mod method_targets;
 
+type UpcastViews = HashMap<List, Box<[(List, List)]>>;
+
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct VirtualMethod {
     pub(in crate::names::types) bounds: List,
@@ -37,7 +39,7 @@ pub(in crate::names::types) struct Objects {
     pub(in crate::names::types) tables: HashMap<(TypeId, List), ObjectTable>,
     pub(in crate::names::types) calls: HashMap<(DefId, Site), DefId>,
     pub(in crate::names::types) targets: Vec<CallableTarget>,
-    pub(in crate::names::types) upcast_views: Option<Box<HashMap<List, Box<[(List, List)]>>>>,
+    pub(in crate::names::types) upcast_views: Option<Box<UpcastViews>>,
 }
 
 impl Objects {
@@ -514,8 +516,7 @@ impl Selection {
                 definition,
                 concrete,
                 inputs,
-                &mut self.trait_proof,
-                &mut self.terms,
+                (&mut self.trait_proof, &mut self.terms),
             )? {
                 methods.push(None);
                 continue;

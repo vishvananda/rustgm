@@ -45,6 +45,24 @@ use super::{
 };
 use store::{Region, TypeId, Types};
 
+type ProjectionArguments = HashMap<Site, Vec<(Site, Site)>>;
+
+type ImportedAsyncFrames = HashMap<ClosureId, [Option<(DefId, u32)>; 2]>;
+
+type FutureDropRanges = HashMap<TypeId, Box<[(u32, u32)]>>;
+
+type ResumableTemplates = HashMap<u32, Vec<(Site, TypeId)>>;
+
+type ClosureLexicalOwners = HashMap<ClosureId, (Site, Option<Site>)>;
+
+type BoundCallReceivers = HashMap<Site, (TypeId, Option<TypeId>)>;
+
+type DeclarationNumbers = (
+    Vec<(DefId, usize)>,
+    Option<(usize, usize)>,
+    Vec<(DefId, usize)>,
+);
+
 type Result<T> = std::result::Result<T, ExpansionError>;
 type FactResult<T> = std::result::Result<T, Missing>;
 
@@ -502,7 +520,7 @@ struct BodyRegions {
     record_results: Option<Box<HashMap<DefId, declarations::generics::ProjectedRecordResult>>>,
     record_field_paths: Option<Box<store::Lists<u32>>>,
     annotations: Option<Box<HashMap<Site, (Site, Region)>>>,
-    projection_arguments: Option<Box<HashMap<Site, Vec<(Site, Site)>>>>,
+    projection_arguments: Option<Box<ProjectionArguments>>,
     borrowed_locals: Option<Box<crate::fasthash::HashSet<DefId>>>,
     shared_closure_inputs: Option<Box<body::closure::SharedInputs>>,
 }
@@ -578,13 +596,13 @@ pub(crate) struct TypedCrate {
     await_conversion_checked: bool,
     async_functions: Option<Box<HashMap<DefId, (TypeId, TypeId)>>>,
     async_closures: Option<Box<crate::fasthash::HashSet<ClosureId>>>,
-    imported_async_closure_frames: Option<Box<HashMap<ClosureId, [Option<(DefId, u32)>; 2]>>>,
+    imported_async_closure_frames: Option<Box<ImportedAsyncFrames>>,
     future_outputs: Option<Box<HashMap<TypeId, TypeId>>>,
-    future_drops: Option<Box<HashMap<TypeId, Box<[(u32, u32)]>>>>,
+    future_drops: Option<Box<FutureDropRanges>>,
     generator_contract: Option<body::resumable::GeneratorContract>,
     coroutine_variants: Option<[u32; 2]>,
     resumable_environments: Option<Box<HashMap<DefId, body::closure::Environment>>>,
-    resumable_templates: Option<Box<HashMap<u32, Vec<(Site, TypeId)>>>>,
+    resumable_templates: Option<Box<ResumableTemplates>>,
     generator_bodies: Option<Box<HashMap<TypeId, ir::GeneratorBody>>>,
     deref_steps: Vec<DerefStep<TypeId>>,
     unsize_paths: Option<Box<store::Lists<u32>>>,
@@ -599,13 +617,13 @@ pub(crate) struct TypedCrate {
     closure_contract_owners: Option<Box<HashMap<DefId, DefId>>>,
     closure_mentions: Option<Box<body::closure::WildcardCaptures>>,
     closure_environments: Option<Box<HashMap<ClosureId, body::closure::Environment>>>,
-    closure_lexical_owners: Option<Box<HashMap<ClosureId, (Site, Option<Site>)>>>,
+    closure_lexical_owners: Option<Box<ClosureLexicalOwners>>,
     named_closures: Option<Box<HashMap<ClosureId, DefId>>>,
     imported_closure_kinds: Option<Box<HashMap<ClosureId, crate::names::external::CallTrait>>>,
     pending_closure_kinds:
         Option<Box<HashMap<ClosureId, Option<crate::names::external::CallTrait>>>>,
     opaque_call_adapters: Option<Box<HashMap<Site, TypeId>>>,
-    bound_call_receivers: Option<Box<HashMap<Site, (TypeId, Option<TypeId>)>>>,
+    bound_call_receivers: Option<Box<BoundCallReceivers>>,
     generated_bound_calls: Option<Box<HashMap<Site, DefId>>>,
     templates: HashMap<DefId, instances::Template>,
     instances: Option<Result<instances::Instances>>,
@@ -1104,11 +1122,7 @@ impl Graph {
         &self,
         generic_parameters: &mut Vec<DefId>,
         source_program: bool,
-    ) -> (
-        Vec<(DefId, usize)>,
-        Option<(usize, usize)>,
-        Vec<(DefId, usize)>,
-    ) {
+    ) -> DeclarationNumbers {
         // Anonymous input binders belong to the source declaration prefix,
         // ahead of the synthesized library declarations.
         let inputs = self.anonymous_type_inputs().len();

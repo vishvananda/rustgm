@@ -60,6 +60,13 @@ use super::{
     caller, declarations, instances, regions, site_key, store, table_slot,
 };
 
+type EnumImageTags = HashMap<u32, Box<[(u128, u32)]>>;
+
+type ConstantPatterns = (
+    Vec<(u32, ranks::Ranks)>,
+    Vec<(super::patterns::PatternId, Value)>,
+);
+
 #[derive(Default)]
 pub(super) struct ConstantFacts {
     initializers: Vec<ConstantRange>,
@@ -275,7 +282,7 @@ pub(in crate::names::types) struct Evaluation<'a, 'g> {
     complete_layouts: HashSet<TypeId>,
     alignments: super::layout::Alignments,
     memory_layout: Option<Box<super::layout::LayoutWork>>,
-    enum_image_tags: Option<Box<HashMap<u32, Box<[(u128, u32)]>>>>,
+    enum_image_tags: Option<Box<EnumImageTags>>,
     interior_mutability: Option<Box<super::aggregates::InteriorMutability>>,
     record_fields: Vec<u32>,
     noncopy_fields: HashMap<(TypeId, u32), usize>,
@@ -408,12 +415,7 @@ impl Evaluation<'_, '_> {
             .ok_or(Missing("constant evaluation place"))
     }
 
-    fn complete_constant_patterns(
-        &mut self,
-    ) -> Result<(
-        Vec<(u32, ranks::Ranks)>,
-        Vec<(super::patterns::PatternId, Value)>,
-    )> {
+    fn complete_constant_patterns(&mut self) -> Result<ConstantPatterns> {
         let deferred_ranges = self.checker.typed.patterns.deferred_ranges.len();
         let mut ranges = Vec::with_capacity(deferred_ranges);
         for index in 0..deferred_ranges {

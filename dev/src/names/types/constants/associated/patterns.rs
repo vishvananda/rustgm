@@ -9,12 +9,14 @@ use crate::names::types::declarations::traits::{
 use crate::names::types::regions::substitute::{Substituter, Substitution, WitnessRebase};
 use crate::names::types::terms::Terms;
 
+type ReplayKey = (u32, ConstantUse, DefId, Option<TypeId>);
+
 #[derive(Default)]
 pub(in crate::names::types::constants) struct PatternReplay(Option<Box<Replay>>);
 
 struct Replay {
     requests: Box<PatternSelections>,
-    completed: HashMap<(u32, ConstantUse, DefId, Option<TypeId>), (ConstantUse, ConstantDispatch)>,
+    completed: HashMap<ReplayKey, (ConstantUse, ConstantDispatch)>,
     work: Work,
 }
 
@@ -165,9 +167,7 @@ impl Work {
             lifetimes,
             ..
         }) = self.solver.reopen_value_selection(
-            checker,
-            root,
-            &mut self.terms,
+            (checker, root, &mut self.terms),
             &body.assumptions,
             opened,
             implementation,

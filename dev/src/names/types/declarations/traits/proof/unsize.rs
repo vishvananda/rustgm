@@ -6,6 +6,8 @@ use super::{
 };
 use crate::names::types::store::ObjectBound;
 
+use crate::names::types::declarations::traits::ProofContext;
+
 impl TraitProof {
     pub(super) fn infer_pointee_unsize(
         &mut self,
@@ -71,9 +73,7 @@ impl TraitProof {
             match (terms.shape(types, from), types.get(to)) {
                 (Some(Shape::Aggregate(..)), Shape::Object(_, bounds)) => {
                     return self.infer_object_equalities(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         assumptions,
                         from,
                         to,
@@ -122,9 +122,7 @@ impl TraitProof {
 
     fn infer_object_equalities(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         from: Term,
         to: TypeId,

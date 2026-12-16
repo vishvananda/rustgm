@@ -50,6 +50,8 @@ use crate::names::types::store::Primitive;
 use crate::names::types::terms::{Class, Failure, Relation};
 use std::collections::VecDeque;
 
+use crate::names::types::declarations::traits::ProofContext;
+
 pub(in crate::names::types) const UNSATISFIED: &str =
     "trait obligation requires an unambiguous matching assumption or implementation";
 
@@ -385,9 +387,7 @@ impl InherentProbe {
         let callable =
             retain_callable_shapes.then(|| self.callable.get_or_insert_with(Box::default).as_mut());
         let outcome = self.traits.probe_inherent_candidate(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             actual,
@@ -757,9 +757,7 @@ impl TraitProof {
         witness_base: Option<NonZeroU32>,
     ) -> Result<Outcome> {
         self.prove_with_constant(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             witness_base,
@@ -792,9 +790,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn prove_with_constant(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: &Goal,
         witness_base: Option<NonZeroU32>,
@@ -1182,13 +1178,17 @@ impl TraitProof {
                     .as_ref()
                     .is_none_or(|premises| !premises.has_trait(goal.definition)))
         {
-            return self.try_candidate(checker, source, terms, assumptions, goal, candidate, true);
+            return self.try_candidate(
+                (checker, source, terms),
+                assumptions,
+                goal,
+                candidate,
+                true,
+            );
         }
         for candidate in first.into_iter().chain(candidates) {
             if let Some(outcome) = self.consider(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 goal,
                 candidate,
@@ -1211,7 +1211,13 @@ impl TraitProof {
             {
                 return Ok(Outcome::Deferred);
             }
-            return self.try_candidate(checker, source, terms, assumptions, goal, candidate, true);
+            return self.try_candidate(
+                (checker, source, terms),
+                assumptions,
+                goal,
+                candidate,
+                true,
+            );
         }
         if instantiate_environment
             && assumptions.quantified.is_some()
@@ -1669,9 +1675,7 @@ impl TraitProof {
                     .any(|&(_, predicate)| matches!(predicate, Predicate::Trait(_)))
                 && matches!(
                     self.try_candidate(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         assumptions,
                         goal,
                         candidate,
@@ -1684,15 +1688,19 @@ impl TraitProof {
             }
             // Re-probing the sole header at every nested condition would
             // duplicate the proof tree. A failed transaction rolls back.
-            return self.try_candidate(checker, source, terms, assumptions, goal, candidate, true);
+            return self.try_candidate(
+                (checker, source, terms),
+                assumptions,
+                goal,
+                candidate,
+                true,
+            );
         }
         let mut selected = None;
         if let Some(index) = exact {
             let implementation = checker.typed.traits.implementations[index as usize];
             self.consider(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 goal,
                 Candidate::Implementation(implementation),
@@ -1726,9 +1734,7 @@ impl TraitProof {
                     continue;
                 }
                 if let Some(outcome) = self.consider(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     assumptions,
                     goal,
                     Candidate::Implementation(implementation),
@@ -1741,7 +1747,7 @@ impl TraitProof {
         let Some(candidate) = selected else {
             return Ok(Outcome::Missing);
         };
-        self.try_candidate(checker, source, terms, assumptions, goal, candidate, true)
+        self.try_candidate((checker, source, terms), assumptions, goal, candidate, true)
     }
 
     // For an unconditional impl whose header simply repeats the nominal
@@ -1900,9 +1906,7 @@ impl TraitProof {
             result_premises.is_none_or(|premises| !premises.contains(candidate))
         }) {
             if let Some(outcome) = self.consider(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 goal,
                 Candidate::Assumption(candidate),
@@ -1913,23 +1917,26 @@ impl TraitProof {
         }
         selected
             .map(|candidate| {
-                self.try_candidate(checker, source, terms, assumptions, goal, candidate, true)
+                self.try_candidate((checker, source, terms), assumptions, goal, candidate, true)
             })
             .transpose()
     }
 
     fn consider<'a>(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: &Goal,
         candidate: Candidate<'a>,
         selected: &mut Option<Candidate<'a>>,
     ) -> Result<Option<Outcome>> {
-        let outcome =
-            self.try_candidate(checker, source, terms, assumptions, goal, candidate, false)?;
+        let outcome = self.try_candidate(
+            (checker, source, terms),
+            assumptions,
+            goal,
+            candidate,
+            false,
+        )?;
         if !matches!(outcome, Outcome::Missing) {
             if let Some(previous) = *selected {
                 if let (Candidate::Implementation(next), Candidate::Implementation(previous)) =
@@ -1955,9 +1962,7 @@ impl TraitProof {
 
     fn try_candidate(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: &Goal,
         candidate: Candidate<'_>,
@@ -2108,9 +2113,7 @@ impl TraitProof {
             mut arguments,
             lifetimes,
         } = match self.match_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             implementation.application,
             (
@@ -2127,9 +2130,7 @@ impl TraitProof {
         };
         let header_equations = self.equalities.len();
         let inferred_negative = match self.check_conditions(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             (
                 implementation.owner,
@@ -2254,9 +2255,7 @@ impl TraitProof {
             && applied.contains_projection(&checker.typed.types);
         let checkpoint = may_normalize.then(|| (terms.checkpoint(), self.equalities.len()));
         let matched = self.match_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             applied,
             (None, 0, false, None, false),
@@ -2293,9 +2292,7 @@ impl TraitProof {
             };
             if normalized != applied {
                 matched = self.match_header(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     goal,
                     normalized,
                     (None, 0, false, None, false),
@@ -2323,9 +2320,7 @@ impl TraitProof {
 
     fn match_header(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         goal: &Goal,
         header: Application,
         (owner, universals, retain_equalities, assumptions, shape_only): (
@@ -2414,9 +2409,7 @@ impl TraitProof {
             && mappings.iter().any(Option::is_none)
         {
             self.infer_associated_lifetimes(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 owner,
                 &arguments,
@@ -2494,9 +2487,7 @@ impl TraitProof {
         request: ProjectionHeader<'_>,
     ) -> Result<std::result::Result<HeaderMatch, Failure>> {
         let ordinary = self.try_projection_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             implementation,
             request,
@@ -2514,9 +2505,7 @@ impl TraitProof {
             return Ok(ordinary);
         };
         self.try_projection_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             implementation,
             request,
@@ -2526,9 +2515,7 @@ impl TraitProof {
 
     pub(super) fn try_projection_header(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         goal: &Goal,
         implementation: Implementation,
         request: ProjectionHeader<'_>,
@@ -2542,9 +2529,7 @@ impl TraitProof {
         self.next_witness = request.witness;
         self.witness_mode = WitnessMode::Matched;
         let result = self.match_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             implementation.application,
             (
@@ -2600,9 +2585,7 @@ impl TraitProof {
 
     pub(super) fn complete_projection_header(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         applied: &mut HeaderMatch,
@@ -2644,9 +2627,7 @@ impl TraitProof {
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let result = self.check_conditions(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             (owner, ConditionSite::ProjectionPremises),
             &applied.lifetimes,
@@ -2749,9 +2730,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn reopen_value_selection(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         application: Application,
         implementation: Implementation,
@@ -2769,9 +2748,7 @@ impl TraitProof {
         };
         let goal = Goal::from_application(&checker.typed.types, application);
         self.try_candidate(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             &goal,
             Candidate::Implementation(implementation),
@@ -3118,9 +3095,7 @@ fn cap_holds(
 impl TraitProof {
     pub(super) fn instantiate(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         header: Application,
         owner: Option<DefId>,
         regions: &[Region],

@@ -13,6 +13,8 @@ use crate::source::output_index;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
+type CaptureIndices = Box<[Option<NonZeroU32>]>;
+
 pub(in crate::names::types) const ASYNC_DROP_BACKEND: &str =
     "async drop requires compiler-generated future storage and poll glue";
 
@@ -1031,7 +1033,7 @@ impl Annotation<'_, '_> {
         parent: Option<DefId>,
         capture: Option<Site>,
         implicit: Option<&[bool]>,
-    ) -> Result<(Vec<Region>, Option<Box<[Option<NonZeroU32>]>>)> {
+    ) -> Result<(Vec<Region>, Option<CaptureIndices>)> {
         let slots = self.frames.last().ok_or(Missing("active frame"))?.next;
         let Some(capture) = capture else {
             let captured: Vec<_> = (0..slots)

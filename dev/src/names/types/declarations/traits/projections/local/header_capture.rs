@@ -55,9 +55,7 @@ impl CallableHeaders {
         let first = unit.next;
         let start = Position::body(&checker.typed, first.get());
         let opened = self.quantify(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             proof,
             unit,
             implementation,

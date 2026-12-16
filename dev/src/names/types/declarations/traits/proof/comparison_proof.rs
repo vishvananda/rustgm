@@ -8,6 +8,8 @@ use super::{
 use crate::literal::number::IntType;
 use crate::names::external::ComparisonTrait;
 
+use crate::names::types::declarations::traits::ProofContext;
+
 impl TraitProof {
     fn prove_product_equality(
         &mut self,
@@ -155,9 +157,7 @@ impl TraitProof {
                 let left = normalize_length(terms, left);
                 let right = right.map(|right| normalize_length(terms, right));
                 self.prove_forwarded_comparison(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     assumptions,
                     goal,
                     kind,
@@ -175,9 +175,7 @@ impl TraitProof {
             result
         } else {
             self.prove_forwarded_comparison(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 goal,
                 kind,
@@ -188,9 +186,7 @@ impl TraitProof {
 
     fn prove_forwarded_comparison(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: &Goal,
         kind: ComparisonTrait,

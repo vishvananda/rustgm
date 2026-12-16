@@ -42,6 +42,8 @@ pub(super) mod trait_visibility;
 pub(super) mod traits;
 pub(super) use generics::Generics;
 
+type FunctionInput = (Site, Site, InputType);
+
 pub(super) const WIDE_FLOAT: &str =
     "wide floating type requires its feature or actual literal macro allowance";
 
@@ -837,7 +839,7 @@ impl Checker<'_> {
         source: Site,
         parameters: Children,
         receiver: Option<(Site, Site, InputType)>,
-    ) -> Result<(Vec<(Site, Site, InputType)>, bool)> {
+    ) -> Result<(Vec<FunctionInput>, bool)> {
         let mut inputs: Vec<_> = receiver.into_iter().collect();
         let explicit = self
             .children(source, parameters)
@@ -2154,8 +2156,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 }
                 self.lower_quantified_bound(
                     site,
-                    bound,
-                    name,
+                    (bound, name),
                     binders,
                     subject,
                     (subject_binder, subject_lifetime),
@@ -2164,8 +2165,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             } else {
                 self.lower_single_bound(
                     site,
-                    bound,
-                    name,
+                    (bound, name),
                     relaxed,
                     subject,
                     (subject_binder, subject_lifetime),
@@ -2227,8 +2227,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
     fn lower_single_bound(
         &mut self,
         site: Site,
-        bound: Site,
-        name: NodeId,
+        (bound, name): (Site, NodeId),
         relaxed: bool,
         subject: Predicate,
         (subject_binder, subject_lifetime): (bool, bool),

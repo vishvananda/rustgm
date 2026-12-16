@@ -27,9 +27,7 @@ impl LocalProjections {
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let preview = TraitProof::default().preview_associated_parameters(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             &applied.lifetimes,

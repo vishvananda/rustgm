@@ -4,6 +4,8 @@ use super::{
     quantified, regions, results,
 };
 
+type ArgumentEquations = HashMap<(DefId, TypeId), Option<TypeId>>;
+
 #[derive(Default)]
 pub(in crate::names::types) struct Assumptions {
     pub(in crate::names::types) source_body: bool,
@@ -31,7 +33,7 @@ pub(in crate::names::types::declarations::traits) struct ResultContracts {
     pub(super) projected_premises: Option<Box<HashSet<Application>>>,
     // Region-free ordinary member applications needed by a supertrait.
     // An equation alone does not require a TypeId for its left side.
-    pub(super) argument_equations: Option<Box<HashMap<(DefId, TypeId), Option<TypeId>>>>,
+    pub(super) argument_equations: Option<Box<ArgumentEquations>>,
 }
 
 #[derive(Default)]

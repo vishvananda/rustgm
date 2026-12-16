@@ -195,9 +195,7 @@ impl Storage {
             let regions = checker.typed.types.arguments.family_arguments(inputs).0;
             terms.reset();
             let Some(frame) = solver.async_closure_result(
-                checker,
-                site,
-                terms,
+                (checker, site, terms),
                 &Assumptions::default(),
                 member,
                 application,

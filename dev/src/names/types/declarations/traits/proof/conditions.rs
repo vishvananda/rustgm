@@ -16,6 +16,8 @@ use crate::names::types::regions::{
 };
 use crate::source::output_index;
 
+use crate::names::types::declarations::traits::ProofContext;
+
 #[derive(Default)]
 pub(super) struct ImplementationConditions {
     groups: BinderGroups,
@@ -574,9 +576,7 @@ impl TraitProof {
 
     pub(super) fn check_condition_clause(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         id: Id,
         environment: (DefId, &[Region], &[Argument]),
@@ -589,9 +589,7 @@ impl TraitProof {
             published,
         } = condition_site
             && let Some(result) = self.check_callable_lookup_condition(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 id,
                 environment,

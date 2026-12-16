@@ -5,11 +5,10 @@ use super::{
 };
 use crate::names::types::FactResult;
 
+type TraitPathArguments = ((Vec<Site>, Vec<Site>), Vec<Site>);
+
 impl Annotation<'_, '_> {
-    pub(super) fn trait_path_arguments(
-        &self,
-        site: Site,
-    ) -> Result<((Vec<Site>, Vec<Site>), Vec<Site>)> {
+    pub(super) fn trait_path_arguments(&self, site: Site) -> Result<TraitPathArguments> {
         let (lifetimes, mut arguments) =
             super::super::generics::split_arguments(self.checker, site)?;
         let mut constraints = Vec::new();

@@ -16,15 +16,16 @@ mod dependencies;
 pub(super) mod patterns;
 mod selection;
 
+type DependentSelections =
+    HashMap<(selection::DependencyOwner, Option<Site>, ConstantUse), ConstantDispatch>;
+
 #[derive(Default)]
 pub(in crate::names::types) struct Values {
     by_selection: HashMap<(ConstantUse, Option<Site>), u32>,
     instances: Vec<SelectedValue>,
     active: Vec<(u32, Option<ReplayScope>)>,
     dependencies: dependencies::Checks,
-    dependent_selections: Option<
-        Box<HashMap<(selection::DependencyOwner, Option<Site>, ConstantUse), ConstantDispatch>>,
-    >,
+    dependent_selections: Option<Box<DependentSelections>>,
     instantiated_selections:
         Option<Box<HashMap<(ConstantUse, ConstantDispatch), ConstantDispatch>>>,
     scopes: Option<Box<selection::ReplayScopes>>,

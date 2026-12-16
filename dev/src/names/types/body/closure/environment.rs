@@ -11,6 +11,8 @@ use crate::source::output_index;
 
 mod pattern;
 
+type UpdateSlots = Vec<(u32, u32)>;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::names::types) enum Access {
     Read,
@@ -88,7 +90,7 @@ pub(in crate::names::types::body) struct Uses {
     dereference_regions: Vec<Region>,
     views: HashMap<Site, View>,
     pattern_paths: Option<Box<PatternPaths>>,
-    update_paths: Option<Box<Vec<(Site, Vec<(u32, u32)>)>>>,
+    update_paths: Option<Box<Vec<(Site, UpdateSlots)>>>,
     formations: HashMap<(Site, u32), u32>,
     next_use: usize,
     place_reads: HashMap<Site, (View, ReadType, usize)>,
@@ -121,7 +123,7 @@ pub(in crate::names::types) struct Environment<T = TypeId> {
     adjusted: HashMap<(Site, AdjustmentPath), (u32, u32)>,
     accesses: HashMap<Site, AccessRoute>,
     pattern_slots: Option<Box<HashMap<PatternId, u32>>>,
-    update_slots: Option<Box<HashMap<Site, Vec<(u32, u32)>>>>,
+    update_slots: Option<Box<HashMap<Site, UpdateSlots>>>,
     pub(in crate::names::types) formations: HashMap<(Site, u32), (u32, usize)>,
     pub(in crate::names::types) mentions: HashMap<Site, Vec<(u32, std::ops::Range<u32>)>>,
 }
@@ -292,10 +294,7 @@ impl Uses {
         Some(reads)
     }
 
-    fn update_slots(
-        &mut self,
-        slots: &[Option<u32>],
-    ) -> Option<Box<HashMap<Site, Vec<(u32, u32)>>>> {
+    fn update_slots(&mut self, slots: &[Option<u32>]) -> Option<Box<HashMap<Site, UpdateSlots>>> {
         let paths = self.update_paths.take()?;
         let updates: HashMap<_, _> = (*paths)
             .into_iter()

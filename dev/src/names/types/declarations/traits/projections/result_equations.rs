@@ -534,9 +534,7 @@ impl ProofWork {
         }
         let lifetimes = checker.typed.types.region_lists.intern(&[input]);
         let selected = self.solver.check_declaration_application(
-            checker,
-            site,
-            &mut self.terms,
+            (checker, site, &mut self.terms),
             &self.assumptions,
             Application { lifetimes, ..goal },
             &mut self.regions,

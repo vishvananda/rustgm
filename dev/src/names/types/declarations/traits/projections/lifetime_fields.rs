@@ -76,11 +76,9 @@ impl Annotation<'_, '_> {
             .pending();
         let goal = Goal::from_application(&self.checker.typed.types, applied);
         let result = work.lower(
-            self.checker,
-            self.terms,
+            (self.checker, self.terms),
             (source, 0, false, ProjectionInputs::Fixed, false),
-            member,
-            goal,
+            (member, goal),
             self.projection_assumptions,
             (Some((unit, true)), None),
             (

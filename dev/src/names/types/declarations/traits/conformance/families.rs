@@ -4,6 +4,8 @@ use super::{
     regions, retain_comparison_types, signature_arguments,
 };
 
+type ExplicitFamilyResult = ([Shape<TypeId>; 2], Option<TypeId>);
+
 #[derive(Default)]
 pub(super) struct Results {
     pending: Vec<(TypeId, TypeId)>,
@@ -16,7 +18,7 @@ pub(super) fn prepare_explicit_family_result(
     (expected, actual): (TypeId, TypeId),
     (universals, regions): (u32, &[Region]),
     scratch: &mut super::super::super::generics::substitute::Scratch,
-) -> Result<Option<([Shape<TypeId>; 2], Option<TypeId>)>> {
+) -> Result<Option<ExplicitFamilyResult>> {
     let checker = &environment.checker;
     let Some((parameters, result)) = explicit_family_output(checker, [expected, actual]) else {
         return Ok(None);

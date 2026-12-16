@@ -5,12 +5,12 @@ use super::{
     resolve_condition_type, retain_condition_shape, retain_outlives_shape,
 };
 
+use crate::names::types::declarations::traits::ProofContext;
+
 impl TraitProof {
     pub(super) fn check_conditions(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         (owner, mut condition_site): (DefId, ConditionSite<'_>),
         lifetimes: &[Region],
@@ -18,9 +18,7 @@ impl TraitProof {
     ) -> Result<Conditions> {
         let mut proved = Vec::new();
         let mut complete = match self.deduce_associated_parameters(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             lifetimes,
@@ -99,9 +97,7 @@ impl TraitProof {
                     }
                 } else {
                     self.instantiate(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         required,
                         Some(owner),
                         lifetimes,
@@ -131,9 +127,7 @@ impl TraitProof {
         // slots and each child's own equation order remain unchanged.
         self.equalities[sibling_equalities..].reverse();
         match self.settle_condition_arguments(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             arguments,
@@ -154,9 +148,7 @@ impl TraitProof {
                         return Ok(Conditions::Pending);
                     }
                     let result = self.check_condition_clause(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         assumptions,
                         id,
                         environment,
@@ -282,9 +274,7 @@ impl TraitProof {
 
     fn settle_condition_arguments(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         arguments: &mut [Argument],

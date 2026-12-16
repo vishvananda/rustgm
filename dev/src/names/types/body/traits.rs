@@ -36,6 +36,8 @@ use callable_scopes::CallableScopes;
 pub(super) use opaque_dispatch::{OpaqueDispatch, ParentDispatch};
 use std::ops::Range;
 
+type CallableQuantifiers = HashMap<(Site, DefId), Vec<super::super::regions::quantified::Clause>>;
+
 #[derive(Default)]
 pub(super) struct TraitWork {
     pub(super) assumptions: Assumptions,
@@ -49,8 +51,7 @@ pub(super) struct TraitWork {
     quantified_calls: Option<Box<quantified::QuantifiedCalls>>,
     quantified_argument_context: Option<Box<quantified::QuantifiedArgumentContext>>,
     callable_quantifiers: Option<Box<quantified::CallableQuantifiers>>,
-    specialized_callable_quantifiers:
-        Option<Box<HashMap<(Site, DefId), Vec<super::super::regions::quantified::Clause>>>>,
+    specialized_callable_quantifiers: Option<Box<CallableQuantifiers>>,
     ordered_callable_proofs: Option<Box<quantified::OrderedCallableProofs>>,
     signature_projections: Option<Box<signature_projections::SignatureProofWork>>,
     deferred: Vec<(Site, Goal)>,
@@ -879,9 +880,7 @@ impl Body<'_, '_> {
         } else {
             let work = &mut self.scratch.trait_work;
             work.proof.probe_inherent_candidate(
-                self.checker,
-                site,
-                &mut self.scratch.terms,
+                (self.checker, site, &mut self.scratch.terms),
                 &work.assumptions,
                 owner,
                 actual,
@@ -2418,9 +2417,7 @@ impl Body<'_, '_> {
         let terms = proof_terms.unwrap_or(&mut self.scratch.terms);
         let mut prove = |checker: &mut Checker<'_>| {
             work.proof.prove_with_constant(
-                checker,
-                site,
-                terms,
+                (checker, site, terms),
                 value_environment.unwrap_or(&work.assumptions),
                 goal,
                 value_environment.is_none().then_some(witness_base),
@@ -2501,8 +2498,7 @@ impl Body<'_, '_> {
                 &outcome,
                 value_environment.is_none(),
                 witness_base,
-                dispatch_scope,
-                method_scope,
+                (dispatch_scope, method_scope),
             )?;
         }
         if let Outcome::Proven(evidence) = &outcome
@@ -2557,8 +2553,7 @@ impl Body<'_, '_> {
         outcome: &Outcome,
         body_environment: bool,
         witness_base: NonZeroU32,
-        dispatch_scope: Option<Position>,
-        method_scope: Option<(u32, Position)>,
+        (dispatch_scope, method_scope): (Option<Position>, Option<(u32, Position)>),
     ) -> Result<()> {
         let work = &mut self.scratch.trait_work;
         let condition_start = work

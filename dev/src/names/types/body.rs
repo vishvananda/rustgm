@@ -59,6 +59,10 @@ use super::{
     declarations, instances, ir, layout, patterns, site_key, store, table_slot, terms,
 };
 
+type PatternSelection = (Site, Option<TypeId>);
+
+type DelayedArgumentBorrow = (u32, Option<NonZeroU32>);
+
 const BOOL: TypeId = TypeId::new(2);
 
 #[derive(Clone, Copy)]
@@ -230,7 +234,7 @@ pub(super) struct BodyScratch {
     last_constant_array: Option<(declarations::traits::constants::ConstantUse, Term)>,
     last_dependent_array_field: Option<(TypeId, [u32; 2], Term)>,
     tuple_constant_results: Vec<(Site, TypeId)>,
-    pattern_selections: Option<Box<Vec<(Site, Option<TypeId>)>>>,
+    pattern_selections: Option<Box<Vec<PatternSelection>>>,
     nominal_formation_sites: HashMap<Site, generics::NominalFormationSites>,
     nominal_break_values: Option<Box<HashMap<Site, Vec<Site>>>>,
     callable_uses: Vec<(usize, Term)>,
@@ -270,7 +274,7 @@ pub(super) struct BodyScratch {
     opaque_result_borrows: Option<Box<Vec<u32>>>,
     opaque_capture_uses: Option<Box<opaque::CaptureUses>>,
     bound_calls: Option<Box<call::BoundCallWork>>,
-    delayed_argument_borrows: Option<Box<Vec<(u32, Option<NonZeroU32>)>>>,
+    delayed_argument_borrows: Option<Box<Vec<DelayedArgumentBorrow>>>,
     local_input_borrows: Vec<u32>,
     tuple_call_inputs: Option<Box<HashMap<Site, Term>>>,
     local_input_children: Vec<Term>,

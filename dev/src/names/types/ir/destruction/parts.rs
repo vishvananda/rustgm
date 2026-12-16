@@ -11,6 +11,8 @@ use super::super::{
 use super::plan::{BUDGET, Emitter, FULL, MAYBE, STORAGE};
 use super::recipes::RecipeId;
 
+type VariantSlots = (Range<usize>, Range<usize>);
+
 #[derive(Clone, Copy)]
 pub(in crate::names::types::ir) struct PartialDrop {
     pub(in crate::names::types::ir) place: Place,
@@ -304,7 +306,7 @@ impl Parts {
         path: u32,
         variant: u32,
         work: &mut usize,
-    ) -> Result<Option<(Range<usize>, Range<usize>)>, &'static str> {
+    ) -> Result<Option<VariantSlots>, &'static str> {
         let Some(pieces) = self.divided.get(&path).filter(|range| !range.is_empty()) else {
             return Ok(None);
         };

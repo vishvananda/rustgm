@@ -383,9 +383,7 @@ impl TraitProof {
         // The caller-facing projection result uses the original captures.
         let open = checker.inspect_traits && goal.has_regions(&checker.typed.types);
         let result = self.check_declaration_application(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             regions,

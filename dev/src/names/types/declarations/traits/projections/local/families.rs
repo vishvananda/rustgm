@@ -465,8 +465,7 @@ impl LocalProjections {
                                 (site, binders),
                                 application,
                                 selection,
-                                template,
-                                family,
+                                (template, family),
                             )?;
                     }
                     let scoped_invocation = nesting == 0
@@ -497,9 +496,7 @@ impl LocalProjections {
                 }
                 Evidence::Builtin if checker.async_closure_projection(member, application) => {
                     let Some(result) = self.proof.async_closure_result(
-                        checker,
-                        site,
-                        terms,
+                        (checker, site, terms),
                         assumptions,
                         member,
                         application,
@@ -805,8 +802,7 @@ impl BorrowedResults {
         (site, binders): (Site, u32),
         application: Application,
         selection: (DefId, List, List),
-        template: (DefId, TypeId),
-        family: (List, List),
+        (template, family): ((DefId, TypeId), (List, List)),
     ) -> Result<bool> {
         let types = &checker.typed.types;
         if types.contains_projection(template.1)

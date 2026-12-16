@@ -969,8 +969,7 @@ impl Body<'_, '_> {
                     site,
                     def,
                     ty,
-                    &regions,
-                    &arguments,
+                    (&regions, &arguments),
                     ProjectionSubstitution::Alias,
                     Some(&mut self.scratch.call_substitution),
                 )
@@ -1205,8 +1204,7 @@ impl Body<'_, '_> {
                     site,
                     def,
                     field_ty,
-                    &field_lifetimes,
-                    &arguments,
+                    (&field_lifetimes, &arguments),
                     context,
                     Some(&mut self.scratch.call_substitution),
                 )?

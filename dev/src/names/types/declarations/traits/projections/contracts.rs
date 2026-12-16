@@ -6,6 +6,13 @@ use super::{
     NominalApplications, Predicate, Result, Shape, Site, TypeEnvironment, TypeId, regions, results,
 };
 
+type ResultContractContext<'a> = (
+    Option<(Site, &'a mut Elaboration)>,
+    Option<&'a Assumptions>,
+    Option<&'a mut ResultEquations>,
+    ResultQuantifiers,
+);
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ResultQuantifiers {
     Retain,
@@ -564,12 +571,7 @@ impl Assumptions {
         source: Site,
         member: DefId,
         goal: Application,
-        (trace, inherited, mut result_equations, quantifiers): (
-            Option<(Site, &mut Elaboration)>,
-            Option<&Self>,
-            Option<&mut ResultEquations>,
-            ResultQuantifiers,
-        ),
+        (trace, inherited, mut result_equations, quantifiers): ResultContractContext<'_>,
     ) -> Result<bool> {
         // A family has its own application prerequisites and argument
         // identity. This entry point has only the enclosing trait premise.

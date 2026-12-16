@@ -58,6 +58,9 @@ use crate::names::NameId;
 use crate::syntax::items::Visibility;
 pub(in crate::names::types) use opaque_returns::OpaqueOverrideMode;
 
+/// The active inference state and diagnostic site for a trait proof.
+pub(in crate::names::types) type ProofContext<'a, 'g> = (&'a mut Checker<'g>, Site, &'a mut Terms);
+
 const OVERLAP: &str = "overlapping trait implementation headers require coherence proof";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -672,8 +675,7 @@ impl Checker<'_> {
             {
                 lower.lower_quantified_bound(
                     source,
-                    bound,
-                    path,
+                    (bound, path),
                     binders,
                     Predicate::Type(self_type, Region::Static),
                     (false, false),
@@ -1478,8 +1480,7 @@ impl Checker<'_> {
                 implementation,
                 &mut proof,
                 &mut trait_proof,
-                &mut terms,
-                &mut assumptions,
+                (&mut terms, &mut assumptions),
                 (
                     &mut aliases,
                     implementation.universals,
@@ -1591,8 +1592,7 @@ impl Checker<'_> {
         implementation: Implementation,
         proof: &mut regions::Proof,
         trait_proof: &mut TraitProof,
-        terms: &mut Terms,
-        assumptions: &mut Assumptions,
+        (terms, assumptions): (&mut Terms, &mut Assumptions),
         (aliases, binders, deferred_supers): (
             &mut DeclarationAliases,
             u32,
@@ -1803,9 +1803,7 @@ impl Checker<'_> {
             let required = aliases.application(&mut work.checker.typed.types, required);
             let open = inspect_opened && required.has_regions(&work.checker.typed.types);
             let Some(evidence) = trait_proof.check_declaration_application(
-                work.checker,
-                source,
-                terms,
+                (work.checker, source, terms),
                 assumptions,
                 required,
                 proof,
@@ -2244,8 +2242,7 @@ impl HeaderChecks {
             // arguments still exclude peers with different inputs.
             return self.check_preceding(
                 checker,
-                index,
-                source,
+                (index, source),
                 candidates,
                 (goal.definition, None),
                 (false, exact),
@@ -2262,8 +2259,7 @@ impl HeaderChecks {
         for head in heads.into_iter().flatten().chain([Head::Parameter]) {
             self.check_preceding(
                 checker,
-                index,
-                source,
+                (index, source),
                 candidates,
                 (goal.definition, Some(head)),
                 (closed, exact),
@@ -2276,8 +2272,7 @@ impl HeaderChecks {
     fn check_preceding(
         &mut self,
         checker: &mut Checker<'_>,
-        index: usize,
-        source: Site,
+        (index, source): (usize, Site),
         candidates: &mut CoherenceCandidates,
         bucket: (DefId, Option<selection::Head>),
         (closed, exact): (bool, selection::ArgumentKey),
@@ -2667,8 +2662,7 @@ impl Annotation<'_, '_> {
                         schema.self_def,
                         subject,
                         default,
-                        &regions,
-                        &arguments,
+                        (&regions, &arguments),
                     )?;
                     if let Argument::Type(ty) = argument {
                         let result = self.demand_trait_default(source, ty)?;
@@ -2732,8 +2726,7 @@ impl Annotation<'_, '_> {
         self_def: DefId,
         subject: Term,
         default: Argument,
-        regions: &[Region],
-        arguments: &[Argument],
+        (regions, arguments): (&[Region], &[Argument]),
     ) -> Result<Argument> {
         let generics = &self.checker.generics;
         match default {

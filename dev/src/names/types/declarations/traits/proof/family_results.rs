@@ -21,9 +21,7 @@ impl TraitProof {
                 let mut selected = None;
                 for &premise in facts.matching(goal.definition) {
                     if let Some(outcome) = solver.consider(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         facts,
                         goal,
                         Candidate::Assumption(premise),
@@ -36,8 +34,13 @@ impl TraitProof {
                     }
                 }
                 if let Some(premise) = selected
-                    && let Outcome::Proven(evidence) =
-                        solver.try_candidate(checker, source, terms, facts, goal, premise, true)?
+                    && let Outcome::Proven(evidence) = solver.try_candidate(
+                        (checker, source, terms),
+                        facts,
+                        goal,
+                        premise,
+                        true,
+                    )?
                 {
                     return Ok(Some(evidence));
                 }

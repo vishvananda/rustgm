@@ -31,6 +31,15 @@ pub(in crate::names::types) use wildcard::WildcardCaptures;
 
 use crate::fasthash::HashSet;
 
+struct ClosureInputViews<'a> {
+    input_views: Option<&'a [Option<TypeId>]>,
+    receivers: Option<&'a HashMap<NonZeroU32, Option<NonZeroU32>>>,
+}
+
+type KnownClosureSignature = (TypeId, Vec<u32>);
+
+type ReceiverRegions = HashMap<NonZeroU32, Option<NonZeroU32>>;
+
 pub(super) type LateInputs = HashMap<ClosureId, HashSet<Region>>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -887,13 +896,14 @@ impl Body<'_, '_> {
         child.scratch.terms.enter_observer_scope();
         let checked = child.check_closure_body(
             (source, root),
-            parameters,
-            result,
+            (parameters, result),
             hint,
             trait_owner,
             (&scope, &capture_regions, &starts),
-            input_views,
-            self.scratch.callback_receiver_regions.as_deref(),
+            ClosureInputViews {
+                input_views,
+                receivers: self.scratch.callback_receiver_regions.as_deref(),
+            },
         );
         child.scratch.terms.leave_observer_scope();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
@@ -1047,14 +1057,15 @@ impl Body<'_, '_> {
     fn check_closure_body(
         &mut self,
         (source, root): (Site, Site),
-        parameters: Children,
-        result: Option<Site>,
+        (parameters, result): (Children, Option<Site>),
         hint: Option<Term>,
         trait_owner: Option<DefId>,
         (scope, capture_regions, starts): (&Scope, &CapturedRegions, &FactStart),
-        input_views: Option<&[Option<TypeId>]>,
-        receivers: Option<&HashMap<NonZeroU32, Option<NonZeroU32>>>,
-    ) -> Result<(Signature, Option<(TypeId, Vec<u32>)>)> {
+        ClosureInputViews {
+            input_views,
+            receivers,
+        }: ClosureInputViews<'_>,
+    ) -> Result<(Signature, Option<KnownClosureSignature>)> {
         if let Some(owner) = trait_owner {
             self.start_trait_assumptions(owner, 0)?;
         }
@@ -1182,7 +1193,7 @@ impl Body<'_, '_> {
 
     fn export_closure_signature(
         &mut self,
-        (source, signature, known, hint): (Site, Term, Option<(TypeId, Vec<u32>)>, Option<Term>),
+        (source, signature, known, hint): (Site, Term, Option<KnownClosureSignature>, Option<Term>),
         (scope, captures): (&Scope, &CapturedRegions),
         state: &mut State,
         (facts, parameter_end): (&[RegionFact], usize),
@@ -1382,7 +1393,7 @@ impl Body<'_, '_> {
             &Scope,
             Option<&[Option<TypeId>]>,
             &FactStart,
-            Option<&HashMap<NonZeroU32, Option<NonZeroU32>>>,
+            Option<&ReceiverRegions>,
         ),
     ) -> Result<Signature> {
         let hint = scope.context(self, source, hint)?;

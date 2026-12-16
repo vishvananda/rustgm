@@ -12,6 +12,8 @@ use crate::names::types::FactResult;
 use crate::source::output_index;
 use std::cell::RefCell;
 
+type BoundEquations = HashMap<DefId, Box<[(TypeId, TypeId)]>>;
+
 pub(super) struct DeclarationProjection {
     owner: DefId,
     source: Site,
@@ -32,7 +34,7 @@ pub(super) struct FoldedSignatures {
     conditional: Option<Box<HashMap<DefId, ConditionalResult>>>,
     receiver_scopes: Option<Box<HashMap<DefId, bool>>>,
     result_parents: HashMap<DefId, Box<[(DefId, Application)]>>,
-    bound_equations: Option<Box<HashMap<DefId, Box<[(TypeId, TypeId)]>>>>,
+    bound_equations: Option<Box<BoundEquations>>,
     caller_equations: Option<Box<HashMap<DefId, CallerEquations>>>,
     quantified_captures: HashMap<DefId, bool>,
     captured_result_proofs: Option<Box<HashMap<DefId, TypeId>>>,
@@ -3073,9 +3075,7 @@ impl ScopedProof {
             query.origin = Some(GoalOrigin::ImplHeaderProjection);
         }
         let Some(evidence) = self.solver.check_declaration_goal(
-            checker,
-            source,
-            &mut self.terms,
+            (checker, source, &mut self.terms),
             &self.assumptions,
             query,
             &mut self.regions,

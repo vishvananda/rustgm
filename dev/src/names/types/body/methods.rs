@@ -1164,17 +1164,17 @@ impl Body<'_, '_> {
     ) -> Result<Option<LexicalSelection>> {
         self.prepare_trait_assumptions()?;
         let work = &mut self.scratch.trait_work;
+        let witness_base = self
+            .checker
+            .graph
+            .has_source_sysroot()
+            .then_some(self.regions.next);
         let possible = work.proof.probe_method(
-            self.checker,
-            site,
-            &mut self.scratch.terms,
+            (self.checker, site, &mut self.scratch.terms),
             &work.assumptions,
             definition,
             (subject, autoref),
-            self.checker
-                .graph
-                .has_source_sysroot()
-                .then_some(self.regions.next),
+            witness_base,
         )?;
         Ok(possible.then_some(LexicalSelection::Inferred {
             declaration,
@@ -1270,9 +1270,7 @@ impl Body<'_, '_> {
         self.prepare_trait_assumptions()?;
         let work = &mut self.scratch.trait_work;
         work.proof.infer_associated_parameters(
-            self.checker,
-            source,
-            &mut self.scratch.terms,
+            (self.checker, source, &mut self.scratch.terms),
             &work.assumptions,
             owner,
             lifetimes,

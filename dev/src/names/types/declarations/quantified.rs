@@ -62,8 +62,7 @@ impl Annotation<'_, '_> {
     pub(super) fn lower_quantified_bound(
         &mut self,
         site: Site,
-        bound: Site,
-        name: NodeId,
+        (bound, name): (Site, NodeId),
         binders: Children,
         subject: Predicate,
         written: (bool, bool),
@@ -90,7 +89,7 @@ impl Annotation<'_, '_> {
                 subject,
                 &shift_trait_subject,
             );
-            lower.lower_single_bound(site, bound, name, false, subject, written, template)
+            lower.lower_single_bound(site, (bound, name), false, subject, written, template)
         })
     }
 }

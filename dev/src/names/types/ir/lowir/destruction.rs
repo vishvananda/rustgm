@@ -164,7 +164,7 @@ impl Lower<'_> {
                 PartialStep::Switch(offset, ty, flag, limit) => {
                     let next = self.begin_drop_if(build, flag);
                     let address = root.offset(build, offset);
-                    self.drop_partial_variants(build, root, address, ty, steps, start, limit)?;
+                    self.drop_partial_variants(build, root, address, ty, steps, (start, limit))?;
                     Self::end_drop_if(build, next);
                     start = limit;
                 }
@@ -205,8 +205,7 @@ impl Lower<'_> {
         address: Address,
         ty: TypeId,
         steps: &[PartialStep],
-        mut start: u32,
-        stop: u32,
+        (mut start, stop): (u32, u32),
     ) -> LowerResult<()> {
         let Some(tag) = self.load_drop_tag(build, address, ty) else {
             while start < stop {

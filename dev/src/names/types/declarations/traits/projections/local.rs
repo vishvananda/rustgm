@@ -29,6 +29,30 @@ pub(in crate::names::types::declarations::traits) use families::Demand as Family
 use aliases::AliasSelection;
 use captured_alias::CaptureScope;
 
+use crate::names::types::declarations::traits::ProofContext;
+
+struct SelectedProjection {
+    implementation: Implementation,
+    applied: HeaderMatch,
+    equalities: Vec<(Region, Region)>,
+    alias: AliasSelection,
+    resolved_alias: Option<aliases::ResolvedAlias>,
+    original: Option<TypeId>,
+    template: TypeId,
+    projected: bool,
+    caller_proves: bool,
+}
+
+struct ProjectionOptions {
+    shape_only: bool,
+    open_lifetimes: bool,
+    retain_equalities: bool,
+}
+
+type StalledProjection = (Site, Goal, Term);
+
+type ProjectionHeaderMatch = (Implementation, HeaderMatch, Vec<(Region, Region)>);
+
 const UNRESOLVED: &str = "associated projection inputs remain unresolved";
 const UNSATISFIED: &str = "selected projection parent requirements are not satisfied";
 const OUTLIVES: &str = "required lifetime does not outlive its target";
@@ -204,9 +228,7 @@ impl BodyProjections {
             )
         } else {
             let goal = work.proof.instantiate(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 parent,
                 Some(owner),
                 lifetimes,
@@ -269,9 +291,7 @@ impl BodyProjections {
         // The invocation still owns the selected implementation's premises.
         let headers = work.callable_headers.get_or_insert_with(Box::default);
         headers.quantify(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             &mut work.proof,
             regions,
             implementation,
@@ -285,9 +305,7 @@ impl BodyProjections {
 impl CallableHeaders {
     fn quantify(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         proof: &mut TraitProof,
         regions: &mut RegionUnit,
         implementation: Implementation,
@@ -303,9 +321,7 @@ impl CallableHeaders {
             &mut self.lifetimes,
         );
         let opened = proof.instantiate(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             implementation.application,
             Some(implementation.owner),
             &self.lifetimes,
@@ -687,11 +703,9 @@ impl LocalProjections {
 
     pub(super) fn lower(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (site, nesting, written, inputs, caller_proves): (Site, u32, bool, ProjectionInputs, bool),
-        declaration: DefId,
-        goal: Goal,
+        (declaration, goal): (DefId, Goal),
         assumptions: Option<&Assumptions>,
         (regions, aliases): (
             Option<(&mut RegionUnit, bool)>,
@@ -737,8 +751,7 @@ impl LocalProjections {
             _ => (None, SignatureComparison::None),
         };
         let selected = self.select_request(
-            checker,
-            terms,
+            (checker, terms),
             assumptions,
             (site, nesting, declaration, inputs, &mut escapes_binder),
             &goal,
@@ -830,8 +843,7 @@ impl LocalProjections {
 
     fn select_request(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         assumptions: Option<&Assumptions>,
         (site, nesting, declaration, inputs, escapes_binder): (
             Site,
@@ -956,11 +968,9 @@ impl LocalProjections {
             Some(application)
         });
         if let std::ops::ControlFlow::Break(result) = self.select_caller_request(
-            checker,
-            terms,
+            (checker, terms),
             (site, nesting, declaration),
-            goal,
-            assumptions,
+            (goal, assumptions),
             &mut scope,
             (application, caller_application, captured),
             (inferred_assumption, quantified_parent),
@@ -1042,11 +1052,9 @@ impl LocalProjections {
             return Ok(None);
         }
         let selected = self.select(
-            checker,
-            terms,
+            (checker, terms),
             (site, nesting, declaration, inputs, escapes_binder),
-            goal,
-            assumptions,
+            (goal, assumptions),
             HeaderScope {
                 unit: scope.unit.as_deref_mut(),
                 ..scope
@@ -1171,11 +1179,9 @@ impl LocalProjections {
 
     fn select_caller_request(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (site, nesting, declaration): (Site, u32, DefId),
-        goal: &Goal,
-        assumptions: Option<&Assumptions>,
+        (goal, assumptions): (&Goal, Option<&Assumptions>),
         scope: &mut HeaderScope<'_>,
         (application, caller_application, mut captured): (
             Option<Application>,
@@ -1480,8 +1486,7 @@ impl LocalProjections {
 
     fn select(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, nesting, declaration, inputs, escapes_binder): (
             Site,
             u32,
@@ -1489,8 +1494,7 @@ impl LocalProjections {
             ProjectionInputs,
             &mut bool,
         ),
-        goal: &Goal,
-        assumptions: Option<&Assumptions>,
+        (goal, assumptions): (&Goal, Option<&Assumptions>),
         mut scope: HeaderScope<'_>,
         fixed: Option<Application>,
         aliases: Option<&mut regions::BodyAliases<'_>>,
@@ -1544,13 +1548,11 @@ impl LocalProjections {
         };
         let cache_key = HeaderKey::for_selection(checker, goal, request, scope.kind, fixed);
         let Some((implementation, mut applied, mut equalities, alias)) = self.select_local_header(
-            checker,
-            terms,
+            (checker, terms),
             (source, declaration, goal),
             request,
             (&mut scope, cache_key),
-            aliases,
-            assumptions,
+            (aliases, assumptions),
             escapes_binder,
         )?
         else {
@@ -1602,9 +1604,7 @@ impl LocalProjections {
         let template = checker.complete_selected_type(source, definition)?;
         if let Some(unit) = regions.as_deref_mut() {
             self.retain_alias_result_opening(
-                checker,
-                terms,
-                source,
+                (checker, source, terms),
                 unit,
                 (scope.kind, alias),
                 (template, original),
@@ -1665,8 +1665,7 @@ impl LocalProjections {
                 )
             {
                 self.retain_callable_result_header(
-                    checker,
-                    terms,
+                    (checker, terms),
                     (source, declaration, goal),
                     regions,
                     (index, implementation, &applied, template),
@@ -1681,38 +1680,52 @@ impl LocalProjections {
             }
         }
         self.instantiate_selected_projection(
-            checker,
-            terms,
+            (checker, terms),
             (source, nesting, inputs),
             (goal, assumptions),
-            (implementation, applied, equalities),
-            (alias, resolved_alias, original),
-            (template, projected, caller_proves),
+            SelectedProjection {
+                implementation,
+                applied,
+                equalities,
+                alias,
+                resolved_alias,
+                original,
+                template,
+                projected,
+                caller_proves,
+            },
             (regions, witness),
-            (shape_only, open_lifetimes, retain_equalities),
+            ProjectionOptions {
+                shape_only,
+                open_lifetimes,
+                retain_equalities,
+            },
         )
         .map(Some)
     }
 
     fn instantiate_selected_projection(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, nesting, inputs): (Site, u32, ProjectionInputs),
         (goal, assumptions): (&Goal, Option<&Assumptions>),
-        (implementation, mut applied, equalities): (
-            Implementation,
-            HeaderMatch,
-            Vec<(Region, Region)>,
-        ),
-        (alias, resolved_alias, original): (
-            AliasSelection,
-            Option<aliases::ResolvedAlias>,
-            Option<TypeId>,
-        ),
-        (template, projected, caller_proves): (TypeId, bool, bool),
+        SelectedProjection {
+            implementation,
+            mut applied,
+            equalities,
+            alias,
+            resolved_alias,
+            original,
+            template,
+            projected,
+            caller_proves,
+        }: SelectedProjection,
         (mut regions, witness): (Option<&mut RegionUnit>, Option<NonZeroU32>),
-        (shape_only, open_lifetimes, retain_equalities): (bool, bool, bool),
+        ProjectionOptions {
+            shape_only,
+            open_lifetimes,
+            retain_equalities,
+        }: ProjectionOptions,
     ) -> Result<(SelectedImpl, Term)> {
         let owner = implementation.owner;
         let alias_reborrow = matches!(alias, AliasSelection::Reborrow);
@@ -1760,9 +1773,7 @@ impl LocalProjections {
                 && matches!(checker.typed.types.get(subject), Shape::Aggregate(..));
             if inputs == ProjectionInputs::Fixed && subject_has_regions {
                 self.proof.instantiate(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     implementation.application,
                     Some(owner),
                     &opened,
@@ -1866,8 +1877,7 @@ impl LocalProjections {
 
     fn retain_callable_result_header(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, declaration, goal): (Site, DefId, &Goal),
         regions: &mut RegionUnit,
         (index, implementation, applied, template): (u32, Implementation, &HeaderMatch, TypeId),
@@ -1903,9 +1913,7 @@ impl LocalProjections {
             // Form an independent result in the quantified header's
             // scope before coercions consume the result of the match.
             headers.quantify(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 &mut self.proof,
                 regions,
                 implementation,
@@ -1956,9 +1964,7 @@ impl LocalProjections {
             };
             if quantified_result.is_none() {
                 headers.quantify(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     &mut self.proof,
                     regions,
                     implementation,
@@ -1984,9 +1990,7 @@ impl LocalProjections {
                     regions,
                 )?;
                 self.proof.instantiate(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     implementation.application,
                     Some(implementation.owner),
                     &opened,
@@ -2058,7 +2062,7 @@ impl LocalProjections {
             Option<DefId>,
         ),
         escapes_binder: &mut bool,
-    ) -> Result<Option<(Implementation, HeaderMatch, Vec<(Region, Region)>)>> {
+    ) -> Result<Option<ProjectionHeaderMatch>> {
         if let Some(last) = cache_key.and_then(|key| self.matched_header(key)) {
             let applied = HeaderMatch {
                 arguments: Vec::new(),
@@ -2500,8 +2504,7 @@ impl LocalProjections {
             return Ok(false);
         }
         let Some((mut selected, result)) = self.select_request(
-            checker,
-            terms,
+            (checker, terms),
             Some(assumptions),
             (
                 request.site,
@@ -2597,7 +2600,7 @@ impl LocalProjections {
         assumptions: &mut Assumptions,
         regions: &mut RegionUnit,
         (stalled, closure_source): (
-            &mut Option<(Site, Goal, Term)>,
+            &mut Option<StalledProjection>,
             &dyn Fn(ClosureId) -> Option<Site>,
         ),
     ) -> Result<Vec<ProjectionProof>> {
@@ -2819,8 +2822,7 @@ impl LocalProjections {
                 .map_err(|failure| checker.error(site, failure.message()))?,
         };
         if !self.prove_projection_parent(
-            checker,
-            terms,
+            (checker, terms),
             assumptions,
             regions,
             (selected, application),
@@ -2882,8 +2884,7 @@ impl LocalProjections {
                 .push((site, selected.owner, lifetimes, arguments));
         }
         self.complete_pending_projection_result(
-            checker,
-            terms,
+            (checker, terms),
             assumptions,
             regions,
             selected,
@@ -2939,8 +2940,7 @@ impl LocalProjections {
 
     fn prove_projection_parent(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         assumptions: &Assumptions,
         regions: &mut RegionUnit,
         (selected, application): (&mut SelectedImpl, Option<Application>),
@@ -2976,9 +2976,7 @@ impl LocalProjections {
             // between selecting this header and completing its premises.
             let witness = (!matches!(scope, ProjectionScope::Unscoped)).then_some(regions.next);
             let status = self.proof.complete_projection_header(
-                checker,
-                site,
-                terms,
+                (checker, site, terms),
                 assumptions,
                 selected.owner,
                 &mut selected.applied,
@@ -3039,8 +3037,7 @@ impl LocalProjections {
 
     fn complete_pending_projection_result(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         assumptions: &Assumptions,
         regions: &mut RegionUnit,
         selected: &mut SelectedImpl,

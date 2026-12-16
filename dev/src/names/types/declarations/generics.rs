@@ -1447,8 +1447,7 @@ impl Annotation<'_, '_> {
                 site,
                 def,
                 ty,
-                &lifetimes,
-                &arguments,
+                (&lifetimes, &arguments),
                 super::traits::projections::ProjectionSubstitution::Alias,
                 None,
             );
@@ -1644,8 +1643,7 @@ impl Annotation<'_, '_> {
                         site,
                         def,
                         ty,
-                        lifetimes,
-                        arguments,
+                        (lifetimes, arguments),
                         super::traits::projections::ProjectionSubstitution::Alias,
                         None,
                     )?

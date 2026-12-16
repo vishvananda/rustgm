@@ -49,8 +49,7 @@ impl Annotation<'_, '_> {
                 site,
                 def,
                 original,
-                &[],
-                &[],
+                (&[], &[]),
                 ProjectionSubstitution::AppliedCallableAlias(original),
                 Some(&mut scratch),
             )

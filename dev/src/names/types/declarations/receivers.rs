@@ -17,6 +17,8 @@ pub(in crate::names::types) mod readiness;
 pub(in crate::names::types) use legacy::DerefTargetLookup;
 use legacy::LegacyReceiverProof;
 
+type AliasPredicates = HashMap<DefId, Vec<(Site, Predicate)>>;
+
 pub(super) struct Method {
     pub(super) owner: DefId,
     pub(super) input: Option<(Site, Site, InputType)>,
@@ -264,8 +266,7 @@ pub(in crate::names::types) struct Inventory {
     pub(in crate::names::types) lifetime_parameters: Vec<(DefId, DefId, Region)>,
     pub(in crate::names::types) paths: Vec<(Site, DefId, DefId, Site, bool)>,
     pub(in crate::names::types) predicates: HashMap<DefId, Vec<(Site, Predicate)>>,
-    pub(in crate::names::types) alias_predicates:
-        Option<Box<HashMap<DefId, Vec<(Site, Predicate)>>>>,
+    pub(in crate::names::types) alias_predicates: Option<Box<AliasPredicates>>,
     pub(in crate::names::types) header_inputs: HashMap<DefId, List>,
     late_members: Option<Box<(usize, HashMap<DefId, u32>)>>,
     legacy_receiver_tails: Option<Box<HashMap<DefId, Box<[ReceiverLayer]>>>>,

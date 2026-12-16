@@ -79,9 +79,7 @@ impl LocalProjections {
         // The outer lifetime arguments determine all impl lifetimes. Match
         // the header directly in that scope before it supplies the type hole.
         let applied = self.proof.try_projection_header(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             goal,
             implementation,
             ProjectionHeader {
@@ -106,14 +104,12 @@ impl LocalProjections {
 
     pub(super) fn retain_captured_alias(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, nesting, member): (Site, u32, DefId),
         goal: &Goal,
         receiver: CapturedReceiver,
         applied: &HeaderMatch,
-        unit: &mut RegionUnit,
-        aliases: &regions::BodyAliases<'_>,
+        (unit, aliases): (&mut RegionUnit, &regions::BodyAliases<'_>),
     ) -> Result<ResolvedAlias> {
         let application = goal
             .resolve(&mut checker.typed.types, terms)

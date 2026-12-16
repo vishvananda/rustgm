@@ -18,6 +18,8 @@ mod lifetime_fields;
 mod result_equations;
 pub(in crate::names::types::declarations) use result_equations::ConcreteCaptureScope;
 
+type PredicateAnnotations = HashMap<DefId, Vec<(Site, TypeId)>>;
+
 const ALIAS_SIZED: &str = "alias projection requires a Sized type argument";
 pub(super) const MISSING_IMPLEMENTATION: &str =
     "associated type requires an unambiguous implementation";
@@ -159,7 +161,7 @@ pub(super) struct ClosedProjections {
     scratch: Option<Box<ProofWork>>,
     declarations: Vec<scoped::DeclarationProjection>,
     pub(super) normalized_headers: Option<Box<HashSet<DefId>>>,
-    pub(super) predicate_annotations: Option<Box<HashMap<DefId, Vec<(Site, TypeId)>>>>,
+    pub(super) predicate_annotations: Option<Box<PredicateAnnotations>>,
     // Keep written predicates intact for closed-bound checks and for
     // specialization at calls. A function's own proofs use the argument
     // shapes established in its complete declaration environment.
@@ -681,9 +683,7 @@ impl Checker<'_> {
         }
         if self.async_closure_projection(member, goal) {
             return TraitProof::default().async_closure_result(
-                self,
-                site,
-                &mut Terms::default(),
+                (self, site, &mut Terms::default()),
                 &Assumptions::default(),
                 member,
                 goal,
@@ -1563,11 +1563,9 @@ impl Annotation<'_, '_> {
             )
             .then(|| self.checker.typed.contracts.dispatch_proofs.len());
             let result = work.lower(
-                self.checker,
-                self.terms,
+                (self.checker, self.terms),
                 (site, nesting, written, inputs, caller_proves),
-                declaration,
-                goal,
+                (declaration, goal),
                 self.projection_assumptions,
                 (regions, self.alias_regions.as_mut()),
                 (
@@ -1823,8 +1821,7 @@ impl Annotation<'_, '_> {
         site: Site,
         def: DefId,
         ty: TypeId,
-        lifetimes: &[Region],
-        arguments: &[Argument],
+        (lifetimes, arguments): (&[Region], &[Argument]),
         context: ProjectionSubstitution<'_>,
         scratch: Option<&mut super::generics::substitute::Scratch>,
     ) -> Result<Term> {

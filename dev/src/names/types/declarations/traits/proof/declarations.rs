@@ -3,6 +3,8 @@ use super::{
     TraitProof, TypedCrate, WitnessMode, regions,
 };
 
+use crate::names::types::declarations::traits::ProofContext;
+
 impl TraitProof {
     pub(in crate::names::types) fn prove_application(
         &mut self,
@@ -27,9 +29,7 @@ impl TraitProof {
         regions: &mut regions::Proof,
     ) -> Result<Option<Evidence>> {
         self.check_declaration_application(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             regions,
@@ -46,24 +46,26 @@ impl TraitProof {
         goal: Application,
         regions: &mut regions::Proof,
     ) -> Result<bool> {
-        self.check_declaration_application(checker, source, terms, assumptions, goal, regions, true)
-            .map(|evidence| evidence.is_some())
+        self.check_declaration_application(
+            (checker, source, terms),
+            assumptions,
+            goal,
+            regions,
+            true,
+        )
+        .map(|evidence| evidence.is_some())
     }
 
     pub(in crate::names::types::declarations::traits) fn check_declaration_application(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: Application,
         regions: &mut regions::Proof,
         open: bool,
     ) -> Result<Option<Evidence>> {
         self.check_declaration_application_at(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             regions,
@@ -73,9 +75,7 @@ impl TraitProof {
 
     pub(in crate::names::types::declarations::traits) fn check_declaration_application_at(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: Application,
         regions: &mut regions::Proof,
@@ -83,9 +83,7 @@ impl TraitProof {
     ) -> Result<Option<Evidence>> {
         let goal = Goal::from_application(&checker.typed.types, goal);
         self.check_declaration_goal(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             regions,
@@ -95,9 +93,7 @@ impl TraitProof {
 
     pub(in crate::names::types::declarations::traits) fn check_declaration_goal(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         goal: Goal,
         regions: &mut regions::Proof,

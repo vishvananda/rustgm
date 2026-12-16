@@ -7,16 +7,12 @@ use super::{
 impl LocalProjections {
     pub(super) fn open_named_alias(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, member): (Site, DefId),
         goal: &Goal,
-        implementation: Implementation,
-        applied: &mut HeaderMatch,
-        unit: &mut RegionUnit,
-        aliases: &mut regions::BodyAliases<'_>,
-        assumptions: &Assumptions,
-        equalities: &mut Vec<(Region, Region)>,
+        (implementation, applied): (Implementation, &mut HeaderMatch),
+        (unit, aliases): (&mut RegionUnit, &mut regions::BodyAliases<'_>),
+        (assumptions, equalities): (&Assumptions, &mut Vec<(Region, Region)>),
     ) -> Result<Option<ResolvedAlias>> {
         if aliases.aliases.is_empty() {
             return Ok(None);
@@ -84,9 +80,7 @@ impl LocalProjections {
         // The ordinary premise solver must select the caller's proof. Its
         // equality decides which region reaches the normalized alias result.
         let Some(result) = self.proof.complete_alias_premise(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             applied,

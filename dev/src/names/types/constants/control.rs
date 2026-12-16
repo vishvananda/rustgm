@@ -1434,8 +1434,7 @@ impl Evaluation<'_, '_> {
         };
         self.const_pattern_fields(
             (node.source, node.input),
-            input,
-            view,
+            (input, view),
             fields,
             sequence_length,
             depth,
@@ -1446,8 +1445,7 @@ impl Evaluation<'_, '_> {
     fn const_pattern_fields(
         &mut self,
         (source, ty): (Site, TypeId),
-        input: PatternInput<'_>,
-        view: Option<SliceView>,
+        (input, view): (PatternInput<'_>, Option<SliceView>),
         fields: Edges,
         sequence_length: Option<u64>,
         depth: usize,

@@ -60,9 +60,7 @@ impl Checker<'_> {
                 arguments,
                 lifetimes,
             }) = work.solver.check_declaration_application_at(
-                self,
-                source,
-                &mut work.terms,
+                (self, source, &mut work.terms),
                 &work.assumptions,
                 opened,
                 &mut work.regions,

@@ -281,26 +281,22 @@ impl Body<'_, '_> {
         }
         self.publish_region_item(
             (site, def, signature),
-            arguments,
-            identity,
+            (arguments, identity),
             (contextual, lifetime_bound),
             prepared.zip(equation_arguments),
             (generic, constructor),
-            selected_arguments,
-            has_static_argument,
+            (selected_arguments, has_static_argument),
         )
     }
 
     fn publish_region_item(
         &mut self,
         (site, def, signature): (Site, DefId, TypeId),
-        arguments: &[Option<Region>],
-        identity: &[Region],
+        (arguments, identity): (&[Option<Region>], &[Region]),
         (contextual, lifetime_bound): (bool, bool),
         prepared: Option<(&mut Option<Vec<Argument>>, EarlyTypeArguments)>,
         (generic, constructor): (bool, bool),
-        selected_arguments: Vec<Option<SelectedArgument>>,
-        has_static_argument: bool,
+        (selected_arguments, has_static_argument): (Vec<Option<SelectedArgument>>, bool),
     ) -> Result<Term> {
         let mut inline_substitution = [Region::Erased; 4];
         let mut wide_substitution = Vec::new();

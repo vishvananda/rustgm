@@ -1662,9 +1662,7 @@ impl TraitProof {
         match predicate {
             Predicate::Trait(goal) => self
                 .check_declaration_application_at(
-                    checker,
-                    source,
-                    terms,
+                    (checker, source, terms),
                     assumptions,
                     goal,
                     proof,
@@ -2640,9 +2638,7 @@ impl TraitProof {
             };
             let regions = checker.typed.types.arguments.family_arguments(arguments).0;
             return self.async_closure_result(
-                checker,
-                source,
-                &mut Terms::default(),
+                (checker, source, &mut Terms::default()),
                 assumptions,
                 member,
                 application,

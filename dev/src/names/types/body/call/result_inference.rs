@@ -10,6 +10,8 @@ use declarations::{
     traits::projections::ProjectionInputs,
 };
 
+type OutputEquation = (TypeId, TypeId, Option<(Term, bool)>, bool);
+
 impl Body<'_, '_> {
     pub(super) fn infer_shared_callback_tuple(
         &mut self,
@@ -1107,7 +1109,7 @@ impl Body<'_, '_> {
     fn retain_call_output_equations(
         &mut self,
         source: Site,
-        equations: &mut Vec<(TypeId, TypeId, Option<(Term, bool)>, bool)>,
+        equations: &mut Vec<OutputEquation>,
     ) -> Result<()> {
         // A structural operand may already be complete. Its associated
         // equality can then infer a separate type argument.

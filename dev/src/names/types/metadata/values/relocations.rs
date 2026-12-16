@@ -270,10 +270,8 @@ impl Relocations {
         &self,
         typed: &TypedCrate,
         storage: &mut ProductStorage,
-        graph: &ValueGraph,
-        values: &[Value],
-        index: u32,
-        ty: TypeId,
+        (graph, values): (&ValueGraph, &[Value]),
+        (index, ty): (u32, TypeId),
         pointer: Option<(Option<u64>, u64)>,
         projections: &mut Vec<StorageProjection>,
     ) -> WireResult<Value> {

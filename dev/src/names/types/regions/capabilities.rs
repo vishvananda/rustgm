@@ -8,10 +8,12 @@ use crate::fasthash::HashSet;
 use crate::names::types::aggregates::Aggregates;
 use crate::names::types::terms::{Failure, Relation, Terms};
 
+type QuantifiedCapabilities = HashMap<AssumptionKey, Vec<(TypeId, Capability, u32)>>;
+
 #[derive(Default)]
 pub(super) struct Capabilities {
     assumptions: Vec<(TypeId, Capability)>,
-    quantified: Option<Box<HashMap<AssumptionKey, Vec<(TypeId, Capability, u32)>>>>,
+    quantified: Option<Box<QuantifiedCapabilities>>,
     requirements: Vec<(TypeId, Capability, Site, CapabilityCause)>,
 }
 

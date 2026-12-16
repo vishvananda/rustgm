@@ -70,8 +70,7 @@ impl Layouts {
             ty,
             fields,
             Some(carrier_field),
-            0,
-            all.start,
+            (0, all.start),
             offsets,
         )?;
         if result.size >= direct_min {
@@ -88,8 +87,7 @@ impl Layouts {
                 ty,
                 fields,
                 None,
-                prefix as u32,
-                all.start,
+                (prefix as u32, all.start),
                 offsets,
             )?;
             if alternative.size > result.size || alternative.align() > result.align() {
@@ -117,8 +115,7 @@ impl Layouts {
         ty: TypeId,
         fields: std::ops::Range<u32>,
         carrier: Option<u32>,
-        prefix: u32,
-        first: u32,
+        (prefix, first): (u32, u32),
         offsets: &mut [u64],
     ) -> Option<Layout> {
         let mut record = Record::new(prefix);

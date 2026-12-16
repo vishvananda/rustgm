@@ -11,6 +11,15 @@ use crate::source::output_index;
 mod input_rebasing;
 mod named;
 
+use crate::names::types::declarations::traits::ProofContext;
+
+type AliasHeader = (
+    Implementation,
+    HeaderMatch,
+    Vec<(Region, Region)>,
+    AliasSelection,
+);
+
 #[derive(Clone, Copy, Default)]
 pub(super) enum AliasSelection {
     #[default]
@@ -155,9 +164,7 @@ impl LocalProjections {
 
     pub(super) fn retain_alias_result_opening(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
-        source: Site,
+        (checker, source, terms): ProofContext<'_, '_>,
         unit: &mut RegionUnit,
         (kind, selection): (ProjectionScope, AliasSelection),
         (template, original): (TypeId, Option<TypeId>),
@@ -168,9 +175,7 @@ impl LocalProjections {
         // using the matched arguments and lifetimes.
         match selection {
             AliasSelection::Quantified(scope) => self.retain_quantified_alias(
-                checker,
-                terms,
-                source,
+                (checker, source, terms),
                 unit,
                 implementation,
                 &applied.arguments,
@@ -290,22 +295,13 @@ impl LocalProjections {
 
     pub(super) fn select_local_header(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, member, goal): (Site, DefId, &Goal),
         request: ProjectionHeader,
         (scope, cache_key): (&mut HeaderScope<'_>, Option<HeaderKey>),
-        mut aliases: Option<&mut regions::BodyAliases<'_>>,
-        assumptions: Option<&Assumptions>,
+        (mut aliases, assumptions): (Option<&mut regions::BodyAliases<'_>>, Option<&Assumptions>),
         escapes_binder: &mut bool,
-    ) -> Result<
-        Option<(
-            Implementation,
-            HeaderMatch,
-            Vec<(Region, Region)>,
-            AliasSelection,
-        )>,
-    > {
+    ) -> Result<Option<AliasHeader>> {
         let scoped_alias = checker.inspect_traits
             && matches!(
                 scope.kind,
@@ -343,27 +339,21 @@ impl LocalProjections {
         let selection = if scoped_alias && let Some(unit) = scope.unit.as_deref_mut() {
             if let Some(receiver) = captured {
                 AliasSelection::Captured(self.retain_captured_alias(
-                    checker,
-                    terms,
+                    (checker, terms),
                     (source, request.nesting, member),
                     goal,
                     receiver,
                     &applied,
-                    unit,
-                    aliases.ok_or(Missing("alias table"))?,
+                    (unit, aliases.ok_or(Missing("alias table"))?),
                 )?)
             } else {
                 self.open_alias_result(
-                    checker,
-                    terms,
+                    (checker, terms),
                     (source, request.nesting, member),
                     goal,
-                    implementation,
-                    &mut applied,
-                    unit,
-                    aliases,
-                    assumptions,
-                    &mut equalities,
+                    (implementation, &mut applied),
+                    (unit, aliases),
+                    (assumptions, &mut equalities),
                 )?
             }
         } else {
@@ -374,16 +364,12 @@ impl LocalProjections {
 
     fn open_alias_result(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
+        (checker, terms): (&mut Checker<'_>, &mut Terms),
         (source, nesting, member): (Site, u32, DefId),
         goal: &Goal,
-        implementation: Implementation,
-        applied: &mut HeaderMatch,
-        unit: &mut RegionUnit,
-        aliases: Option<&mut regions::BodyAliases<'_>>,
-        assumptions: Option<&Assumptions>,
-        equalities: &mut Vec<(Region, Region)>,
+        (implementation, applied): (Implementation, &mut HeaderMatch),
+        (unit, aliases): (&mut RegionUnit, Option<&mut regions::BodyAliases<'_>>),
+        (assumptions, equalities): (Option<&Assumptions>, &mut Vec<(Region, Region)>),
     ) -> Result<AliasSelection> {
         if nesting == 0 {
             let Some(aliases) = aliases else {
@@ -391,16 +377,12 @@ impl LocalProjections {
             };
             if let Some(assumptions) = assumptions
                 && let Some(alias) = self.open_named_alias(
-                    checker,
-                    terms,
+                    (checker, terms),
                     (source, member),
                     goal,
-                    implementation,
-                    applied,
-                    unit,
-                    aliases,
-                    assumptions,
-                    equalities,
+                    (implementation, applied),
+                    (unit, aliases),
+                    (assumptions, equalities),
                 )?
             {
                 return Ok(AliasSelection::CallerPremise(alias));
@@ -409,10 +391,8 @@ impl LocalProjections {
                 checker,
                 (source, member),
                 goal,
-                implementation,
-                applied,
-                unit,
-                aliases,
+                (implementation, applied),
+                (unit, aliases),
                 equalities,
             )?;
             return Ok(if reborrow {
@@ -433,9 +413,7 @@ impl LocalProjections {
             // The matched header has its own opening before the written
             // application is retained under the alias binder.
             self.retain_quantified_alias(
-                checker,
-                terms,
-                source,
+                (checker, source, terms),
                 unit,
                 implementation,
                 &applied.arguments,
@@ -450,10 +428,8 @@ impl LocalProjections {
         checker: &mut Checker<'_>,
         (source, member): (Site, DefId),
         goal: &Goal,
-        implementation: Implementation,
-        applied: &HeaderMatch,
-        unit: &mut RegionUnit,
-        aliases: &mut regions::BodyAliases<'_>,
+        (implementation, applied): (Implementation, &HeaderMatch),
+        (unit, aliases): (&mut RegionUnit, &mut regions::BodyAliases<'_>),
         equalities: &mut Vec<(Region, Region)>,
     ) -> Result<bool> {
         let crate_data = &checker.typed;
@@ -590,9 +566,7 @@ impl LocalProjections {
 
     pub(super) fn retain_quantified_alias(
         &mut self,
-        checker: &mut Checker<'_>,
-        terms: &mut Terms,
-        source: Site,
+        (checker, source, terms): ProofContext<'_, '_>,
         unit: &mut RegionUnit,
         implementation: Implementation,
         arguments: &[Argument],
@@ -655,9 +629,7 @@ impl LocalProjections {
             work.substitute.apply(types, alias.template, 0, &env);
         } else {
             self.proof.instantiate(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 implementation.application,
                 Some(implementation.owner),
                 &work.lifetimes,

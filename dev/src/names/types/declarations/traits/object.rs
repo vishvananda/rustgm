@@ -1384,8 +1384,7 @@ impl Checker<'_> {
         definition: DefId,
         concrete: TypeId,
         inputs: ObjectInputs,
-        solver: &mut TraitProof,
-        terms: &mut Terms,
+        (solver, terms): (&mut TraitProof, &mut Terms),
     ) -> Result<bool> {
         if self.owner_predicates(method).is_empty() {
             return Ok(true);

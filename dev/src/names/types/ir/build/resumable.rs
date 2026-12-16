@@ -26,6 +26,13 @@ use crate::numeric::IntType;
 pub(in crate::names::types::ir) use liveness::Storage;
 use std::sync::Arc;
 
+type FrameDropWork<'a> = (
+    &'a mut Option<Box<super::super::destruction::Planner>>,
+    &'a mut Option<Box<LayoutWork>>,
+    &'a mut Vec<(LocalId, u32)>,
+    &'a mut Vec<(u32, u32)>,
+);
+
 pub(in crate::names::types) struct GeneratorBody {
     source: Site,
     facts: Option<NonZeroU32>,
@@ -866,8 +873,7 @@ impl FramePlanner {
             cleanup = plan_future_drops(
                 graph,
                 typed,
-                model,
-                body,
+                (model, body),
                 (saved, fields, captures, owned_temporaries),
                 (&scratch.await_children, liveness.pending_owners()),
                 (cancellation, cancellation_layout, owned_slots, &mut drops),
@@ -947,8 +953,7 @@ impl FramePlanner {
 fn plan_future_drops(
     graph: &Graph,
     typed: &TypedCrate,
-    model: &Model,
-    body: &Body,
+    (model, body): (&Model, &Body),
     (saved, fields, captures, temporaries): (
         &[Storage],
         &[TypeId],
@@ -956,12 +961,7 @@ fn plan_future_drops(
         &HashMap<ValueId, LocalId>,
     ),
     (awaits, pending_owners): (&[AwaitPoint], &[Option<LocalId>]),
-    (planner, layout, owners, drops): (
-        &mut Option<Box<super::super::destruction::Planner>>,
-        &mut Option<Box<LayoutWork>>,
-        &mut Vec<(LocalId, u32)>,
-        &mut Vec<(u32, u32)>,
-    ),
+    (planner, layout, owners, drops): FrameDropWork<'_>,
     paths: &super::super::flow::Paths,
 ) -> Result<Option<FrameCleanup>> {
     owners.clear();
@@ -1018,8 +1018,7 @@ fn plan_future_drops(
     }
     drops.truncate(fresh);
     let cleanup = planner.frame_parts(
-        graph,
-        typed,
+        (graph, typed),
         (model, body, paths),
         owners,
         (awaits, pending_owners),

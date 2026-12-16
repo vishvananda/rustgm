@@ -9,6 +9,8 @@ use crate::arena_index::ArenaIndex;
 use super::declarations::generics::Argument;
 use crate::numeric::{FloatType, IntType};
 
+type TypeDigests = HashMap<TypeId, [u64; 2]>;
+
 pub(super) fn declaration_number(def: super::DefId, parameters: &[super::DefId]) -> usize {
     def.index() - parameters.partition_point(|&parameter| parameter < def)
 }
@@ -496,7 +498,7 @@ pub(super) struct Types {
     pub(super) lists: Lists<TypeId>,
     pub(super) region_lists: Lists<Region>,
     pub(super) type_patterns: Option<Box<super::type_patterns::TypePatterns>>,
-    pub(super) type_digests: std::cell::RefCell<Option<Box<HashMap<TypeId, [u64; 2]>>>>,
+    pub(super) type_digests: std::cell::RefCell<Option<Box<TypeDigests>>>,
     object_bounds: Option<Box<Lists<ObjectBound>>>,
     runtime_object_bounds: Option<Box<HashMap<List, List>>>,
     runtime_object_concretes: Option<Box<HashMap<TypeId, TypeId>>>,

@@ -5,6 +5,8 @@ use super::{
     WitnessMode, cap_holds, has_previewable_result, regions, store, table_slot,
 };
 
+use crate::names::types::declarations::traits::ProofContext;
+
 #[derive(Default)]
 pub(super) struct CallOutputWork {
     terms: Terms,
@@ -26,9 +28,7 @@ enum CallIo {
 impl TraitProof {
     pub(super) fn check_callable_lookup_condition(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         id: regions::quantified::Id,
         (owner, captures, arguments): (DefId, &[Region], &[Argument]),
@@ -622,9 +622,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn async_closure_result(
         &mut self,
-        checker: &mut Checker<'_>,
-        site: Site,
-        terms: &mut Terms,
+        (checker, site, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         member: DefId,
         application: Application,

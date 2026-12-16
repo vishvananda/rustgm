@@ -6,6 +6,14 @@ use super::{
     substitute_condition_type,
 };
 
+use crate::names::types::declarations::traits::ProofContext;
+
+type CallableOutputInputs<'a> = (
+    Application,
+    (Option<DefId>, &'a [Region], &'a [Argument]),
+    bool,
+);
+
 enum ProjectionDeduction<'a> {
     Equality,
     Parameter,
@@ -199,9 +207,7 @@ impl TraitProof {
         }
         if self
             .check_declaration_application(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 assumptions,
                 application(legacy),
                 regions,
@@ -216,9 +222,7 @@ impl TraitProof {
             views.retain(checker, deref, subject, regions.declaration_witness_base());
         }
         let Some(evidence) = self.check_declaration_application(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             regions,
@@ -352,9 +356,7 @@ impl TraitProof {
         implementation: Implementation,
     ) -> Result<bool> {
         let outcome = self.try_candidate(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             goal,
             Candidate::Implementation(implementation),
@@ -365,9 +367,7 @@ impl TraitProof {
 
     pub(super) fn infer_associated_lifetimes(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         arguments: &[Argument],
@@ -459,9 +459,7 @@ impl TraitProof {
 
     pub(in crate::names::types) fn infer_associated_parameters(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         lifetimes: &[Region],
@@ -469,9 +467,7 @@ impl TraitProof {
         proved: &mut Vec<u32>,
     ) -> Result<Option<bool>> {
         self.deduce_associated_parameters(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             lifetimes,
@@ -483,18 +479,14 @@ impl TraitProof {
 
     pub(in crate::names::types::declarations::traits) fn preview_associated_parameters(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         lifetimes: &[Region],
         arguments: &[Argument],
     ) -> Result<Option<bool>> {
         self.deduce_associated_parameters(
-            checker,
-            source,
-            terms,
+            (checker, source, terms),
             assumptions,
             owner,
             lifetimes,
@@ -506,9 +498,7 @@ impl TraitProof {
 
     pub(super) fn deduce_associated_parameters(
         &mut self,
-        checker: &mut Checker<'_>,
-        source: Site,
-        terms: &mut Terms,
+        (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
         owner: DefId,
         lifetimes: &[Region],
@@ -713,11 +703,7 @@ impl TraitProof {
         source: Site,
         terms: &mut Terms,
         assumptions: &Assumptions,
-        (application, env, quantified): (
-            Application,
-            (Option<DefId>, &[Region], &[Argument]),
-            bool,
-        ),
+        (application, env, quantified): CallableOutputInputs<'_>,
         projections: &mut Vec<DeferredProjection>,
     ) -> Result<Conditions> {
         let [Argument::Type(signature)] = checker.typed.types.arguments.get(application.arguments)
@@ -945,9 +931,7 @@ impl TraitProof {
             let ty = if let Some(outer) = outer {
                 let output = if checker.async_closure_projection(request.member, outer) {
                     self.async_closure_result(
-                        checker,
-                        source,
-                        terms,
+                        (checker, source, terms),
                         assumptions,
                         request.member,
                         outer,

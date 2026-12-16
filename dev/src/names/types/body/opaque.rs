@@ -10,6 +10,8 @@ use crate::source::output_index;
 use declarations::generics::Argument;
 use declarations::generics::substitute::Substitute;
 use declarations::traits::{Application, Goal, Outcome};
+type OpaqueDestination = (Option<NonZeroU32>, Option<(Term, NonZeroU32)>);
+
 type OverrideEvidence = (declarations::traits::Implementation, List, List);
 
 #[derive(Default)]
@@ -202,7 +204,7 @@ impl Body<'_, '_> {
     pub(super) fn finish_opaque_capture_destination(
         &mut self,
         site: Site,
-    ) -> Result<(Option<NonZeroU32>, Option<(Term, NonZeroU32)>)> {
+    ) -> Result<OpaqueDestination> {
         let Some(call) = self
             .scratch
             .opaque_capture_uses

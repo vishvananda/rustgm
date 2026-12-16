@@ -13,6 +13,8 @@ use crate::names::{Kind, ScopeId};
 use crate::source::output_index;
 use crate::syntax::items::{FunctionQualifiers, Visibility};
 
+type DropPredicates = Vec<(Site, Predicate)>;
+
 #[derive(Default)]
 pub(in crate::names::types) struct DropImpls {
     definitions: Vec<DefId>,
@@ -550,7 +552,7 @@ impl Checker<'_> {
         self_def: DefId,
         terms: &mut Terms,
         facts: &mut Vec<(Site, Term)>,
-    ) -> Result<(TypeId, Binder, Vec<(Site, Predicate)>)> {
+    ) -> Result<(TypeId, Binder, DropPredicates)> {
         let item = self.item(site).clone();
         let ItemKind::Impl {
             unsafe_,

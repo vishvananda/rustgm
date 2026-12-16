@@ -19,6 +19,20 @@ use super::{
 use crate::names::metadata::MetadataOutput;
 use crate::names::types::ir::build::BuildResult;
 
+struct NativeInstanceInputs<'a> {
+    bodies: Vec<super::super::super::instances::Instance>,
+    indices: &'a [Option<NonZeroU32>],
+    real_locals: &'a mut Vec<bool>,
+    storage_aliases: Option<&'a HashMap<DefId, DefId>>,
+    comparison_calls: Option<&'a HashMap<DefId, super::super::super::instances::ComparisonCalls>>,
+    iterator_calls: Option<&'a HashMap<DefId, TypeId>>,
+    tuple_clone_calls: Option<&'a HashMap<DefId, Box<[TypeId]>>>,
+    ordinary_bodies: usize,
+    ordinary_storage: usize,
+    retained_storage: usize,
+    storage_limit: usize,
+}
+
 impl TypedCrate {
     pub(in crate::names::types) fn executable_bodies(
         mut self,
@@ -157,8 +171,7 @@ impl TypedCrate {
                     &mut recipes
                 };
                 self.check_executable_function(
-                    graph,
-                    cleanup_layouts,
+                    (graph, cleanup_layouts),
                     target,
                     recipes,
                     (&mut checks, &mut planner),
@@ -222,23 +235,20 @@ impl TypedCrate {
         ordinary_storage += model.retained_storage() + order.storage() - before_ordinary;
         let retained_storage = retained_storage + std::mem::size_of_val(indices.as_slice());
         let instance_names = self.assemble_native_instances(
-            graph,
-            layouts,
-            native,
-            bodies,
-            (&indices, &mut real_locals),
-            (
-                storage_aliases.as_deref(),
-                comparison_calls.as_deref(),
-                iterator_calls.as_deref(),
-                tuple_clone_calls.as_deref(),
-            ),
-            (
+            (graph, layouts, native),
+            NativeInstanceInputs {
+                bodies,
+                indices: &indices,
+                real_locals: &mut real_locals,
+                storage_aliases: storage_aliases.as_deref(),
+                comparison_calls: comparison_calls.as_deref(),
+                iterator_calls: iterator_calls.as_deref(),
+                tuple_clone_calls: tuple_clone_calls.as_deref(),
                 ordinary_bodies,
                 ordinary_storage,
                 retained_storage,
                 storage_limit,
-            ),
+            },
             (&mut model, &mut scratch),
             (&mut checks, &mut order, &mut proof_order),
             (&mut planner, &mut recipes, numbered_recipes),
@@ -375,23 +385,20 @@ impl TypedCrate {
 
     fn assemble_native_instances(
         &self,
-        graph: &Graph,
-        layouts: &Layouts,
-        native: &NativeTypes,
-        bodies: Vec<super::super::super::instances::Instance>,
-        (indices, real_locals): (&[Option<NonZeroU32>], &mut Vec<bool>),
-        (storage_aliases, comparison_calls, iterator_calls, tuple_clone_calls): (
-            Option<&HashMap<DefId, DefId>>,
-            Option<&HashMap<DefId, super::super::super::instances::ComparisonCalls>>,
-            Option<&HashMap<DefId, TypeId>>,
-            Option<&HashMap<DefId, Box<[TypeId]>>>,
-        ),
-        (ordinary_bodies, ordinary_storage, retained_storage, storage_limit): (
-            usize,
-            usize,
-            usize,
-            usize,
-        ),
+        (graph, layouts, native): (&Graph, &Layouts, &NativeTypes),
+        NativeInstanceInputs {
+            bodies,
+            indices,
+            real_locals,
+            storage_aliases,
+            comparison_calls,
+            iterator_calls,
+            tuple_clone_calls,
+            ordinary_bodies,
+            ordinary_storage,
+            retained_storage,
+            storage_limit,
+        }: NativeInstanceInputs<'_>,
         (model, scratch): (&mut Model, &mut Scratch),
         (checks, order, proof_order): (&mut Checks<'_>, &mut Orders, &mut Vec<BlockId>),
         (planner, recipes, numbered_recipes): (
@@ -436,8 +443,7 @@ impl TypedCrate {
                         tuple_clone,
                     };
                     self.assemble_instance(
-                        graph,
-                        layouts,
+                        (graph, layouts),
                         &instance,
                         dependencies,
                         (model, scratch),
@@ -778,8 +784,7 @@ impl TypedCrate {
 
     fn check_executable_function(
         &self,
-        graph: &Graph,
-        layouts: Option<&Layouts>,
+        (graph, layouts): (&Graph, Option<&Layouts>),
         target: &mut Model,
         recipes: &mut destruction::Recipes,
         (checks, planner): (&mut Checks<'_>, &mut destruction::Planner),
@@ -926,8 +931,7 @@ impl TypedCrate {
 impl TypedCrate {
     fn assemble_instance(
         &self,
-        graph: &Graph,
-        layouts: &Layouts,
+        (graph, layouts): (&Graph, &Layouts),
         instance: &super::super::super::instances::Instance,
         dependencies: GeneratedDependencies<'_>,
         (model, scratch): (&mut Model, &mut Scratch),

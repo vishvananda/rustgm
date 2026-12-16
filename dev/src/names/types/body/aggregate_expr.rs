@@ -899,8 +899,7 @@ impl Body<'_, '_> {
                     return self.overloaded_index(
                         site,
                         (base_site, base.term),
-                        subject,
-                        value,
+                        (subject, value),
                         (first, derefs),
                         demand,
                         (place, reachable),

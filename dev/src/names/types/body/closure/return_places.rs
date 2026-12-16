@@ -6,6 +6,23 @@ use super::{
 };
 use crate::names::types::FactResult;
 
+struct BorrowedOutputBounds<'a> {
+    requested: &'a [(u32, Region)],
+    contextual_reference: Option<(Region, Region)>,
+    object_borrow: Option<(Region, Region)>,
+    borrows: &'a HashMap<Region, ResultBorrow>,
+    inferred: &'a HashMap<Region, Site>,
+    result_arguments: &'a HashMap<Region, Site>,
+}
+
+struct OutputBorrowFlow {
+    flow: Option<OutputSources>,
+    targets: Vec<Region>,
+    shared_inputs: Vec<(NonZeroU32, Region, Site)>,
+}
+
+type ResultBound<'a> = (&'a [(u32, Region)], Option<(Region, Region)>);
+
 pub(super) fn visit_component_regions(
     crate_data: &TypedCrate,
     terms: &Terms,
@@ -228,7 +245,7 @@ fn result_bound(
     captures: &CapturedRegions,
     incoming: &[Region],
     (target, witness): (Region, Site),
-    (requested, contextual_reference): (&[(u32, Region)], Option<(Region, Region)>),
+    (requested, contextual_reference): ResultBound<'_>,
     from_static: bool,
     allow_result_argument: bool,
 ) -> (Region, bool) {
@@ -414,36 +431,42 @@ impl Body<'_, '_> {
         }
         self.export_borrowed_output(
             output,
-            (scope, captures),
-            start,
+            (scope, captures, start),
             (contextual, source_context, consuming),
-            (requested, contextual_reference, object_borrow),
-            (&borrows, &inferred, &result_arguments),
-            flow,
-            targets,
-            shared_inputs,
+            BorrowedOutputBounds {
+                requested,
+                contextual_reference,
+                object_borrow,
+                borrows: &borrows,
+                inferred: &inferred,
+                result_arguments: &result_arguments,
+            },
+            OutputBorrowFlow {
+                flow,
+                targets,
+                shared_inputs,
+            },
         )
     }
 
     fn export_borrowed_output(
         &mut self,
         output: Term,
-        (scope, captures): (&Scope, &CapturedRegions),
-        start: &FactStart,
+        (scope, captures, start): (&Scope, &CapturedRegions, &FactStart),
         (contextual, source_context, consuming): (bool, bool, bool),
-        (requested, contextual_reference, object_borrow): (
-            &[(u32, Region)],
-            Option<(Region, Region)>,
-            Option<(Region, Region)>,
-        ),
-        (borrows, inferred, result_arguments): (
-            &HashMap<Region, ResultBorrow>,
-            &HashMap<Region, Site>,
-            &HashMap<Region, Site>,
-        ),
-        mut flow: Option<OutputSources>,
-        targets: Vec<Region>,
-        mut shared_inputs: Vec<(NonZeroU32, Region, Site)>,
+        BorrowedOutputBounds {
+            requested,
+            contextual_reference,
+            object_borrow,
+            borrows,
+            inferred,
+            result_arguments,
+        }: BorrowedOutputBounds<'_>,
+        OutputBorrowFlow {
+            mut flow,
+            targets,
+            mut shared_inputs,
+        }: OutputBorrowFlow,
     ) -> Result<Term> {
         // An unconstrained closure may return a borrow through an exclusive
         // capture only if its other uses already make it consuming.

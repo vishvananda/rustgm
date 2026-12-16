@@ -21,6 +21,26 @@ mod result_inference;
 pub(super) use assumed::BoundCallWork;
 pub(super) use operators::{PlaceCall, PlaceDemand};
 
+struct CallArgumentHints {
+    later_input: bool,
+    trait_input: bool,
+    defer_borrow: bool,
+    reborrow: ReborrowTarget,
+    result_hint: Option<Term>,
+}
+
+type OperandShape = (Term, Option<Shape<Term>>);
+
+type PreparedSignature = (
+    (Term, store::List, Term, bool),
+    (
+        bool,
+        Option<Term>,
+        bool,
+        Option<super::traits::OpaqueDispatch>,
+    ),
+);
+
 #[derive(Clone, Copy)]
 pub(super) struct CallTemplate {
     item: Term,
@@ -527,26 +547,14 @@ impl Body<'_, '_> {
         &mut self,
         (site, callee_source): (Site, Site),
         (callee, original_operand, template): (Term, Term, Option<TypeId>),
-        (operand, adjustment, callable): (
-            (Term, Option<Shape<Term>>),
-            &CalleeAdjustment,
-            Option<Term>,
-        ),
+        (operand, adjustment, callable): (OperandShape, &CalleeAdjustment, Option<Term>),
         (receiver, lookup_borrow, constructor_input): (
             Option<methods::SelectedReceiver>,
             Option<methods::SelectedReceiver>,
             Option<Term>,
         ),
         (bound_call, reborrow_bound_receiver, reference_self_path): (bool, bool, bool),
-    ) -> Result<(
-        (Term, store::List, Term, bool),
-        (
-            bool,
-            Option<Term>,
-            bool,
-            Option<super::traits::OpaqueDispatch>,
-        ),
-    )> {
+    ) -> Result<PreparedSignature> {
         let ((signature, shape), projected) = self.open_call_signature(
             site,
             operand,
@@ -1609,14 +1617,6 @@ impl Body<'_, '_> {
                 context.defer_operand_borrow,
             )
         });
-        let shared_result = matches!(context.trait_inputs, TraitCallInputs::SharedResult { .. });
-        let projected_receiver = index == 0
-            && matches!(
-                context.trait_inputs,
-                TraitCallInputs::SharedResult {
-                    by_value_receiver: true
-                }
-            );
         let start_counted_input = context.counted_memory && self.call_operand.is_none();
         if start_counted_input {
             self.call_operand = Some(CallOperand::CountedMemoryInput);
@@ -1630,21 +1630,17 @@ impl Body<'_, '_> {
             (callee_source, source, index),
             parameter,
             (reachable, pretyped),
-            (
-                trait_call && index != 0,
-                trait_input || borrowed_trait_input || captured_nominal || projected_nominal,
-                defer_later_borrows || defer_scoped_borrow || defer_memory_borrow,
-            ),
-            reborrow,
-            context.inferred_receiver.filter(|_| index == 0),
-            (
-                shared_result,
-                projected_receiver,
-                context.template,
-                context.closure_input,
-                (context.retained_borrows.as_mut(), context.parent_borrows),
-            ),
-            (hint, context.captured_receiver, context.indirect_signature),
+            CallArgumentHints {
+                later_input: trait_call && index != 0,
+                trait_input: trait_input
+                    || borrowed_trait_input
+                    || captured_nominal
+                    || projected_nominal,
+                defer_borrow: defer_later_borrows || defer_scoped_borrow || defer_memory_borrow,
+                reborrow,
+                result_hint: hint,
+            },
+            context,
         );
         if start_counted_input {
             self.call_operand = None;
@@ -1874,7 +1870,7 @@ impl Body<'_, '_> {
         (mut operand, mut shape): (Term, Option<Shape<Term>>),
         (arguments, reachable): (Children, bool),
         place_scope: Option<(usize, usize)>,
-    ) -> Result<((Term, Option<Shape<Term>>), CalleeAdjustment)> {
+    ) -> Result<(OperandShape, CalleeAdjustment)> {
         if let Some(projections) = &mut self.scratch.local_projections.pending {
             projections.record_invocation(provisional, site);
         }
@@ -2420,7 +2416,7 @@ impl Body<'_, '_> {
         template: Option<TypeId>,
         (defer_receiver, dereferenced_item, already_opened): (bool, Option<Term>, bool),
         receiver: Option<methods::SelectedReceiver>,
-    ) -> Result<((Term, Option<Shape<Term>>), bool)> {
+    ) -> Result<(OperandShape, bool)> {
         if already_opened {
             return Ok(((signature, shape), false));
         }
@@ -2929,28 +2925,26 @@ impl Body<'_, '_> {
         (callee, site, index): (Site, Site, usize),
         expected: Term,
         (reachable, pretyped): (bool, Option<Value>),
-        (later_input, trait_input, defer_borrow): (bool, bool, bool),
-        reborrow: ReborrowTarget,
-        inferred_receiver: Option<(Site, Term)>,
-        (
-            shared_result_input,
-            projected_receiver,
-            template,
-            closure_input,
-            (retained_borrows, parent_borrows),
-        ): (
-            bool,
-            bool,
-            Option<CallTemplate>,
-            Option<ClosureArgument>,
-            (Option<&mut ArgumentBorrows>, bool),
-        ),
-        (result_hint, captured_receiver, indirect_signature): (
-            Option<Term>,
-            Option<(Term, Site)>,
-            Option<Term>,
-        ),
+        CallArgumentHints {
+            later_input,
+            trait_input,
+            defer_borrow,
+            reborrow,
+            result_hint,
+        }: CallArgumentHints,
+        inputs: &mut ArgumentContext,
     ) -> Result<Value> {
+        let shared_result_input =
+            matches!(inputs.trait_inputs, TraitCallInputs::SharedResult { .. });
+        let projected_receiver = index == 0
+            && matches!(
+                inputs.trait_inputs,
+                TraitCallInputs::SharedResult {
+                    by_value_receiver: true
+                }
+            );
+        let inferred_receiver = inputs.inferred_receiver.filter(|_| index == 0);
+        let template = inputs.template;
         // Keep the operand borrow and its adjustment as inference terms
         // until the call's items and signatures have been completed.
         let operand = if defer_borrow
@@ -3026,7 +3020,7 @@ impl Body<'_, '_> {
                 .checker
                 .error(site, "unsized argument requires a place"));
         }
-        if let Some(signature) = indirect_signature {
+        if let Some(signature) = inputs.indirect_signature {
             self.retain_indirect_projection_scope(site, signature, value.term);
         }
         self.settle_reference_argument(expected, value.term)?;
@@ -3066,7 +3060,7 @@ impl Body<'_, '_> {
             }
             self.infer_projected_operand_regions(site, (template, index), value.term, expected)?;
         }
-        if let Some(receiver) = captured_receiver {
+        if let Some(receiver) = inputs.captured_receiver {
             self.infer_captured_receiver_operand(site, receiver, value.term, expected)?;
         }
         let bound_input = inferred_receiver
@@ -3089,7 +3083,7 @@ impl Body<'_, '_> {
             bound_input,
             shared_result: shared_result_input,
         };
-        if self.defer_object_argument(coercion, closure_input.is_none())? {
+        if self.defer_object_argument(coercion, inputs.closure_input.is_none())? {
             self.scratch
                 .object_arguments
                 .get_or_insert_with(Box::default)
@@ -3098,8 +3092,8 @@ impl Body<'_, '_> {
         } else {
             self.finish_argument_coercion(
                 coercion,
-                (retained_borrows, parent_borrows),
-                closure_input,
+                (inputs.retained_borrows.as_mut(), inputs.parent_borrows),
+                inputs.closure_input,
             )?;
         }
         Ok(value)

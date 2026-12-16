@@ -8,6 +8,12 @@ use super::{
 use crate::names::types::FactResult;
 use crate::names::types::regions::quantified::{Clause, Instantiation};
 
+type EquationContext<'a> = (
+    u32,
+    Option<&'a mut SignatureEquationProof>,
+    Option<(&'a mut Option<Clause>, &'a mut Instantiation)>,
+);
+
 #[derive(Default)]
 pub(in crate::names::types) struct AnnotationPremise {
     pub(in crate::names::types::declarations::traits) clause: Option<Clause>,
@@ -908,11 +914,7 @@ impl Premises {
         checker: &mut Checker<'_>,
         source: Site,
         projection: TypeId,
-        (nesting, mut signature, mut dispatch): (
-            u32,
-            Option<&mut SignatureEquationProof>,
-            Option<(&mut Option<Clause>, &mut Instantiation)>,
-        ),
+        (nesting, mut signature, mut dispatch): EquationContext<'_>,
         work: &mut EquationMatchWork,
         captures: Option<&CaptureEvidence<'_>>,
     ) -> Result<Option<TypeId>> {

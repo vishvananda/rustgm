@@ -513,9 +513,7 @@ impl HeaderProof {
             }
             self.solver.start_body();
             if self.solver.infer_associated_parameters(
-                checker,
-                source,
-                terms,
+                (checker, source, terms),
                 &self.assumptions,
                 parent.owner,
                 &applied.lifetimes,

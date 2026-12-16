@@ -35,12 +35,14 @@ pub(crate) enum MetaArgs<'a> {
     Group(Siblings<'a>, Relocation),
 }
 
+type DocumentationGate<'a> = &'a dyn Fn(&str, Offset) -> bool;
+
 #[derive(Clone, Copy)]
 struct View<'a> {
     source: &'a Source,
     location: Option<Relocation>,
     expansion: Option<ExpansionFacts<'a>>,
-    documentation_gate: Option<&'a dyn Fn(&str, Offset) -> bool>,
+    documentation_gate: Option<DocumentationGate<'a>>,
 }
 
 impl View<'_> {
@@ -223,7 +225,7 @@ impl Options {
         source: &Source,
         terms: &mut Siblings<'_>,
         end: Offset,
-        allowed: &dyn Fn(&str, Offset) -> bool,
+        allowed: DocumentationGate<'_>,
     ) -> Result<(), Diagnostic> {
         let offset = terms.offset(end);
         self.read_argument(

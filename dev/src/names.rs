@@ -387,6 +387,8 @@ enum AnonymousTypeInputs {
     Reserved(Box<[(DefId, DefId)]>),
 }
 
+type FeatureNames = HashMap<DefId, Box<[Box<str>]>>;
+
 pub(crate) struct Graph {
     names: Names,
     modules: Modules,
@@ -402,9 +404,9 @@ pub(crate) struct Graph {
     requested_feature_spans: std::sync::OnceLock<Box<[crate::source::Span]>>,
     coroutine_closures: Option<Box<crate::fasthash::HashSet<Site>>>,
     api_policies: HashMap<DefId, api_policy::Policy>,
-    feature_bounds: HashMap<DefId, Box<[Box<str>]>>,
+    feature_bounds: FeatureNames,
     imported_policies: metadata::policies::Imports,
-    const_body_allowances: Option<Box<HashMap<DefId, Box<[Box<str>]>>>>,
+    const_body_allowances: Option<Box<FeatureNames>>,
     incoherent_inherent_heads: Option<Box<crate::fasthash::HashSet<DefId>>>,
     foreign_inherent_members: Option<Box<[metadata::foreign_inherent::Entry]>>,
     incoherent_inherent_members: Option<Box<crate::fasthash::HashSet<Site>>>,
