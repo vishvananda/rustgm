@@ -449,10 +449,10 @@ fn transfer(build: &mut Builder, op: MemoryOp, layout: Layout, scalar: Option<Ty
 fn volatile_object_transfer(build: &mut Builder, layout: Layout, read: bool) {
     // The Rust ABI passes the source in p1 and the destination in p0 for
     // both an indirect read result and an indirect write operand.
-    let (width, ty) = [(8, Ty::I64), (4, Ty::U32), (2, Ty::U16), (1, Ty::U8)]
+    let (width, ty) = [(8, Ty::I64), (4, Ty::U32), (2, Ty::U16)]
         .into_iter()
         .find(|&(width, _)| u64::from(layout.align()) >= width)
-        .unwrap();
+        .unwrap_or((1, Ty::U8));
     let cursor = build.slot(Ty::I64);
     let zero = build.int(0);
     build.store(Ty::I64, zero, cursor);

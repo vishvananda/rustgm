@@ -53,7 +53,7 @@ impl Lower<'_> {
                 };
                 operands.push(
                     self,
-                    fixed_register(gpr_name(scalar, index)),
+                    fixed_register(gpr_name(scalar, index))?,
                     Some(ty),
                     false,
                     true,
@@ -61,7 +61,7 @@ impl Lower<'_> {
                 self.program.inline_arguments.push(Argument::Value(pointer));
             }
             for register in ["k2", "k3"] {
-                operands.push(self, fixed_register(register), None, false, true);
+                operands.push(self, fixed_register(register)?, None, false, true);
             }
         } else if result != UNIT {
             let class = if scalar.is_some()
@@ -69,9 +69,9 @@ impl Lower<'_> {
                     instruction.result,
                     OperandType::Float(FloatType::F32 | FloatType::F64)
                 ) {
-                fixed_register(gpr_name(result_ty, 0))
+                fixed_register(gpr_name(result_ty, 0))?
             } else {
-                fixed_vector_register(instruction.result, 0)
+                fixed_vector_register(instruction.result, 0)?
             };
             operands.push(self, class, Some(result), operation.tied.is_some(), true);
             if let Some(tied) = operation.tied {
@@ -91,7 +91,7 @@ impl Lower<'_> {
         let mut assembly = String::new();
         if half {
             assembly.push_str("vmovd xmm0, eax\n");
-            operands.push(self, fixed_register("xmm0"), None, false, true);
+            operands.push(self, fixed_register("xmm0")?, None, false, true);
         }
         if let Some(index) = operation.vvvv {
             let count = operands.constraints.len();
@@ -154,7 +154,7 @@ impl Lower<'_> {
             let scalar = self.ty(ty).0;
             operands.push(
                 self,
-                fixed_register(gpr_name(scalar, 3)),
+                fixed_register(gpr_name(scalar, 3))?,
                 Some(ty),
                 true,
                 false,
@@ -173,7 +173,7 @@ impl Lower<'_> {
             .map_err(|_| Missing("assembly spelling"))?;
         }
         if mask_result || operation.mask.is_some() {
-            operands.push(self, fixed_register("k1"), None, false, true);
+            operands.push(self, fixed_register("k1")?, None, false, true);
         }
         write_encoding(
             &mut assembly,
@@ -185,7 +185,7 @@ impl Lower<'_> {
             } else {
                 u8::from(mask_result || legacy_status.is_some())
             },
-        );
+        )?;
         if mask_result {
             let register = if result_ty.width() == 64 {
                 "rax"
@@ -215,7 +215,7 @@ impl Lower<'_> {
             write!(assembly, "\n{test}\nmovzx eax, al")
                 .map_err(|_| Missing("assembly spelling"))?;
             if !matches!(condition, Condition::Gt | Condition::Ge) {
-                operands.push(self, fixed_register("dl"), None, false, true);
+                operands.push(self, fixed_register("dl")?, None, false, true);
             }
         }
         let options = ASM_RAW
@@ -272,18 +272,18 @@ impl Lower<'_> {
                     .map_err(|_| Missing("assembly spelling"))?;
                 operands.push(
                     self,
-                    fixed_vector_register(kind, register),
+                    fixed_vector_register(kind, register)?,
                     None,
                     false,
                     true,
                 );
-                fixed_register(gpr_name(Ty::F16, usize::from(register)))
+                fixed_register(gpr_name(Ty::F16, usize::from(register)))?
             }
             OperandType::Integer(_) => {
-                fixed_register(gpr_name(self.ty(ty).0, usize::from(register)))
+                fixed_register(gpr_name(self.ty(ty).0, usize::from(register)))?
             }
-            OperandType::Address(..) => fixed_register(gpr_name(Ty::I64, usize::from(register))),
-            _ => fixed_vector_register(kind, register),
+            OperandType::Address(..) => fixed_register(gpr_name(Ty::I64, usize::from(register)))?,
+            _ => fixed_vector_register(kind, register)?,
         };
         operands.push(self, class, Some(ty), true, false);
         self.program
@@ -301,7 +301,7 @@ fn write_encoding(
     kinds: &[OperandType],
     immediates: [u8; 4],
     destination: u8,
-) {
+) -> LowerResult<()> {
     let MachineEncoding {
         map,
         prefix,
@@ -326,7 +326,7 @@ fn write_encoding(
         let OperandType::Immediate(kind) = kind else {
             continue;
         };
-        let value = values.next().unwrap();
+        let value = values.next().ok_or(Missing("encoded assembly immediate"))?;
         match kind {
             Immediate::Byte
             | Immediate::I8Byte
@@ -342,7 +342,10 @@ fn write_encoding(
             Immediate::Sae | Immediate::MantissaSae if value & 8 != 0 => {
                 p2 = (p2 & !0x60) | 0x10;
             }
-            Immediate::Scale | Immediate::I8Scale => scale = value.trailing_zeros() as u8,
+            Immediate::Scale | Immediate::I8Scale => {
+                scale = u8::try_from(value.trailing_zeros())
+                    .map_err(|_| Missing("encoded assembly scale"))?;
+            }
             _ => {}
         }
     }
@@ -359,34 +362,43 @@ fn write_encoding(
     };
     output.push_str(".byte ");
     match encoding.format {
-        OpcodeFormat::Evex => write!(output, "0x62, 0x{p0:02x}, 0x{p1:02x}, 0x{p2:02x}, ").unwrap(),
-        OpcodeFormat::Vex => write_vex_prefix(output, map, prefix, length, inverted_v),
+        OpcodeFormat::Evex => write!(output, "0x62, 0x{p0:02x}, 0x{p1:02x}, 0x{p2:02x}, ")
+            .map_err(|_| Missing("assembly spelling"))?,
+        OpcodeFormat::Vex => write_vex_prefix(output, map, prefix, length, inverted_v)?,
         OpcodeFormat::LegacyCompare if immediate.is_some_and(|value| value > 7) => {
             // The SSE declaration is also the entry point for the AVX wrapper.
             // Predicates 8 through 31 require VCMP with the old destination as src1.
-            write_vex_prefix(output, map, prefix, 0, 15);
+            write_vex_prefix(output, map, prefix, 0, 15)?;
         }
         OpcodeFormat::Legacy | OpcodeFormat::LegacyCompare | OpcodeFormat::LegacyStatus(_) => {
             write_legacy_prefix(output, map, prefix);
         }
     }
-    write!(output, "0x{opcode:02x}, 0x{mod_rm:02x}").unwrap();
+    write!(output, "0x{opcode:02x}, 0x{mod_rm:02x}").map_err(|_| Missing("assembly spelling"))?;
     if let Some(value) = immediate {
-        write!(output, ", 0x{value:02x}").unwrap();
+        write!(output, ", 0x{value:02x}").map_err(|_| Missing("assembly spelling"))?;
     }
     if matches!(
         encoding.memory,
         MemoryOperand::Gather(_) | MemoryOperand::Scatter { .. }
     ) {
         // VSIB uses vector register 2 as the index and RAX as the base.
-        write!(output, ", 0x{:02x}", (scale << 6) | 0x10).unwrap();
+        write!(output, ", 0x{:02x}", (scale << 6) | 0x10)
+            .map_err(|_| Missing("assembly spelling"))?;
     }
+    Ok(())
 }
 
-fn write_vex_prefix(out: &mut String, map: u8, prefix: u8, length: u8, inverted_v: u8) {
+fn write_vex_prefix(
+    out: &mut String,
+    map: u8,
+    prefix: u8,
+    length: u8,
+    inverted_v: u8,
+) -> LowerResult<()> {
     let p0 = 0xe0 | map;
     let p1 = (prefix & 0x83) | (inverted_v << 3) | (length << 2);
-    write!(out, "0xc4, 0x{p0:02x}, 0x{p1:02x}, ").unwrap();
+    write!(out, "0xc4, 0x{p0:02x}, 0x{p1:02x}, ").map_err(|_| Missing("assembly spelling"))
 }
 
 fn write_legacy_prefix(out: &mut String, map: u8, prefix: u8) {
@@ -411,7 +423,7 @@ fn write_legacy_prefix(out: &mut String, map: u8, prefix: u8) {
     });
 }
 
-fn fixed_vector_register(kind: OperandType, register: u8) -> OperandClass {
+fn fixed_vector_register(kind: OperandType, register: u8) -> LowerResult<OperandClass> {
     let registers = match register_class(kind) {
         OperandClass::Register(AssemblyRegister::Xmm) => ["xmm0", "xmm1", "xmm2"],
         OperandClass::Register(AssemblyRegister::Ymm) => ["ymm0", "ymm1", "ymm2"],

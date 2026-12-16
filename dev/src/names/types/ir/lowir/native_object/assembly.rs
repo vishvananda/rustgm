@@ -15,7 +15,7 @@ impl Unit<'_> {
             return Ok(id);
         }
         let source = &self.program.inline_assembly[index as usize];
-        let mut packet = inline_template(source);
+        let mut packet = inline_template(source)?;
         if (index as usize) < self.program.global_assembly_count {
             packet.properties = 1;
             packet.state_read = 0;
@@ -30,11 +30,13 @@ impl Unit<'_> {
         if let Some(id) = self.black_box {
             return Ok(id);
         }
-        let mut packet = abi::Assembly::default();
-        packet.dialect = 1;
-        packet.memory = 3;
-        packet.properties = 1;
-        packet.arguments = 1;
+        let mut packet = abi::Assembly {
+            dialect: 1,
+            memory: 3,
+            properties: 1,
+            arguments: 1,
+            ..abi::Assembly::default()
+        };
         packet.operand(
             scalar(Ty::Ptr),
             0,
@@ -57,19 +59,21 @@ impl Unit<'_> {
             return Ok(id);
         }
         let (memory, state_read, state_write) = memory_effects(operation.instruction());
-        let mut packet = abi::Assembly::default();
-        packet.dialect = 1;
-        packet.memory = memory;
-        packet.properties = 1;
-        packet.state_read = state_read;
-        packet.state_write = state_write;
-        packet.arguments = crate::source::output_index(argument_count(operation))?;
-        packet.text = instruction_text(operation.instruction());
+        let mut packet = abi::Assembly {
+            dialect: 1,
+            memory,
+            properties: 1,
+            state_read,
+            state_write,
+            arguments: crate::source::output_index(argument_count(operation))?,
+            text: instruction_text(operation.instruction()),
+            ..abi::Assembly::default()
+        };
         packet.pieces.push(abi::piece_text(
             0,
             crate::source::output_index(packet.text.len())?,
         ));
-        for (index, (ty, register, access, output)) in operands(operation).enumerate() {
+        for (index, (ty, register, access, output)) in operands(operation)?.enumerate() {
             let register = abi::register(0, register, 0, 0);
             packet.operand(
                 scalar(ty),
@@ -86,29 +90,30 @@ impl Unit<'_> {
     }
 }
 
-fn inline_template(assembly: &Assembly) -> abi::Assembly<'_> {
+fn inline_template(assembly: &Assembly) -> io::Result<abi::Assembly<'_>> {
     let template = &assembly.template;
     let options = template.options;
-    let mut result = abi::Assembly::default();
-    result.dialect = u8::from(options & ASM_ATT == 0);
-    result.memory = match options & (ASM_NOMEM | ASM_READONLY) {
-        ASM_NOMEM => 0,
-        ASM_READONLY => 1,
-        _ => 3,
+    let mut result = abi::Assembly {
+        dialect: u8::from(options & ASM_ATT == 0),
+        memory: match options & (ASM_NOMEM | ASM_READONLY) {
+            ASM_NOMEM => 0,
+            ASM_READONLY => 1,
+            _ => 3,
+        },
+        properties: (if options & ASM_PURE != 0 { 2 } else { 1 })
+            | (if options & ASM_NOSTACK == 0 { 12 } else { 0 })
+            | (if template.may_unwind() { 16 } else { 0 })
+            | (if template.diverges() { 32 } else { 0 }),
+        state_read: 24,
+        state_write: if options & ASM_PRESERVES_FLAGS == 0 {
+            7
+        } else {
+            0
+        },
+        arguments: abi::count(assembly.arguments().len())?,
+        text: &template.text,
+        ..abi::Assembly::default()
     };
-    result.properties = (if options & ASM_PURE != 0 { 2 } else { 1 })
-        | (if options & ASM_NOSTACK == 0 { 12 } else { 0 })
-        | (if template.may_unwind() { 16 } else { 0 })
-        | (if template.diverges() { 32 } else { 0 });
-    result.state_read = 24;
-    result.state_write = if options & ASM_PRESERVES_FLAGS == 0 {
-        7
-    } else {
-        0
-    };
-    result.arguments = assembly.arguments().len() as u32;
-    result.text = &template.text;
-
     let mut argument = 0;
     let mut indices = [0; crate::assembly::template::MAX_OPERANDS];
     let mut next_operand = 0;
@@ -125,12 +130,12 @@ fn inline_template(assembly: &Assembly) -> abi::Assembly<'_> {
         }
         indices[index] = next_operand;
         next_operand += 1;
-        operand(&mut result, constraint, carrier, &mut argument);
+        operand(&mut result, constraint, carrier, &mut argument)?;
     }
     if template.labels != 0 {
         result.operand(scalar(Ty::I32), abi::NO_ID, argument, 66, false, None);
     }
-    clobbers(assembly, &mut result);
+    clobbers(assembly, &mut result)?;
     for &piece in &template.pieces {
         result.pieces.push(match piece {
             Piece::Text(start, end) => abi::piece_text(start, end),
@@ -147,7 +152,7 @@ fn inline_template(assembly: &Assembly) -> abi::Assembly<'_> {
             }
         });
     }
-    result
+    Ok(result)
 }
 
 fn next_argument(index: &mut u32, present: bool) -> u32 {
@@ -164,13 +169,15 @@ fn operand(
     constraint: Constraint,
     carrier: Carrier,
     index: &mut u32,
-) {
+) -> io::Result<()> {
     let read = constraint.input || constraint.class == OperandClass::Label;
     let input = next_argument(index, read);
     let output = next_argument(index, constraint.output && !constraint.discard);
     let flags = u8::from(read) | (u8::from(constraint.output) << 1);
     let ty = if carrier.ty == Ty::Object {
-        let storage = carrier.storage.unwrap();
+        let storage = carrier
+            .storage
+            .ok_or(crate::source::Missing("assembly operand storage"))?;
         object_type(storage.size, storage.align())
     } else {
         scalar(carrier.ty)
@@ -193,6 +200,7 @@ fn operand(
         constraint.input && carrier.storage.is_some(),
         Some(alternative),
     );
+    Ok(())
 }
 
 fn registers(register: AssemblyRegister) -> Vec<abi::Register> {
@@ -222,7 +230,7 @@ fn registers(register: AssemblyRegister) -> Vec<abi::Register> {
         .collect()
 }
 
-fn clobbers(source: &Assembly, assembly: &mut abi::Assembly<'_>) {
+fn clobbers(source: &Assembly, assembly: &mut abi::Assembly<'_>) -> io::Result<()> {
     let template = &source.template;
     let outputs = template
         .operands
@@ -251,10 +259,11 @@ fn clobbers(source: &Assembly, assembly: &mut abi::Assembly<'_>) {
                     late: true,
                     discard: true,
                 };
-                operand(assembly, constraint, Carrier { ty, storage: None }, &mut 0);
+                operand(assembly, constraint, Carrier { ty, storage: None }, &mut 0)?;
             }
         }
     }
+    Ok(())
 }
 
 fn add_clobber(assembly: &mut abi::Assembly<'_>, register: ExplicitRegister) {

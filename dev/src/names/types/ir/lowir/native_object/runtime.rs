@@ -105,14 +105,14 @@ impl ObjectWriter {
                 let mut default_params = params.to_vec();
                 default_params[alignment as usize] = I64;
                 fallback.require(&default_name, &default_params, result, false)?;
-                let body = wrapper(hook, Some(fallback.symbol), Some(alignment));
+                let body = wrapper(hook, Some(fallback.symbol), Some(alignment))?;
                 self.context.define_runtime(hook, binding, body)?;
                 self.definitions.insert(hook.symbol);
             }
             if let Some(marker) = functions.get(MARKER).filter(|func| !func.defined) {
                 marker.require(MARKER, &[], Void, false)?;
                 self.context
-                    .define_runtime(marker, binding, wrapper(marker, None, None))?;
+                    .define_runtime(marker, binding, wrapper(marker, None, None)?)?;
                 self.definitions.insert(marker.symbol);
             }
         }
@@ -126,7 +126,7 @@ impl ObjectWriter {
             self.context.define_runtime(
                 hook,
                 binding,
-                wrapper(hook, Some(fallback.symbol), None),
+                wrapper(hook, Some(fallback.symbol), None)?,
             )?;
             self.definitions.insert(hook.symbol);
         }
@@ -164,10 +164,14 @@ impl dyn abi::Backend {
     }
 }
 
-fn wrapper(hook: &RuntimeFunction, fallback: Option<u32>, alignment: Option<u32>) -> abi::Body {
+fn wrapper(
+    hook: &RuntimeFunction,
+    fallback: Option<u32>,
+    alignment: Option<u32>,
+) -> io::Result<abi::Body> {
     let mut body = abi::Body::default();
     body.layout.push(0);
-    body.temps = hook.parameters.len() as u32;
+    body.temps = abi::count(hook.parameters.len())?;
     let result_type = scalar(hook.result);
     let mut end = abi::instruction(if hook.never { 47 } else { 46 }, result_type);
     if let Some(fallback) = fallback {
@@ -185,7 +189,7 @@ fn wrapper(hook: &RuntimeFunction, fallback: Option<u32>, alignment: Option<u32>
         }
         let mut call = abi::instruction(21, result_type);
         call.ops[0] = abi::value(3, fallback);
-        call.extra_count = body.operands.len() as u32;
+        call.extra_count = abi::count(body.operands.len())?;
         if hook.result != Ty::Void {
             call.result = body.temps;
             body.temps += 1;
@@ -194,5 +198,5 @@ fn wrapper(hook: &RuntimeFunction, fallback: Option<u32>, alignment: Option<u32>
         body.instructions.push(call);
     }
     body.instructions.push(end);
-    body
+    Ok(body)
 }

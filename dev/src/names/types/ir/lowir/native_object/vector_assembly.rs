@@ -21,8 +21,10 @@ impl Unit<'_> {
             return Ok(id);
         }
         let mut text = String::new();
-        let mut packet = abi::Assembly::default();
-        packet.dialect = 1;
+        let mut packet = abi::Assembly {
+            dialect: 1,
+            ..abi::Assembly::default()
+        };
         packet.operand(
             scalar(Ty::Ptr),
             0,
@@ -32,8 +34,8 @@ impl Unit<'_> {
             Some((1, false, registers(0, [10, 11], 0))),
         );
         match template {
-            VectorTemplate::Streaming(op) => streaming(&mut packet, &mut text, op),
-            VectorTemplate::Masked(op) => masked(&mut packet, &mut text, op),
+            VectorTemplate::Streaming(op) => streaming(&mut packet, &mut text, op)?,
+            VectorTemplate::Masked(op) => masked(&mut packet, &mut text, op)?,
         }
         packet.text = &text;
         let id = self.context.assembly(&packet)?;
@@ -50,7 +52,11 @@ fn operand(packet: &mut abi::Assembly<'_>, index: u32) {
     packet.pieces.push(abi::piece_operand(index, 0, 0, 0));
 }
 
-fn streaming(packet: &mut abi::Assembly<'_>, text: &mut String, movement: StreamingMove) {
+fn streaming(
+    packet: &mut abi::Assembly<'_>,
+    text: &mut String,
+    movement: StreamingMove,
+) -> io::Result<()> {
     let op = movement.describe();
     let value = super::super::assembly::operand_type(op.operand);
     let ty = if value == Ty::Object {
@@ -82,23 +88,24 @@ fn streaming(packet: &mut abi::Assembly<'_>, text: &mut String, movement: Stream
         Some((1, op.load, registers)),
     );
     if op.load {
-        piece(packet, text, &format!("{} ", op.mnemonic));
+        piece(packet, text, &format!("{} ", op.mnemonic))?;
         operand(packet, 1);
-        piece(packet, text, ", [");
+        piece(packet, text, ", [")?;
         operand(packet, 0);
-        piece(packet, text, "]");
+        piece(packet, text, "]")?;
     } else {
-        piece(packet, text, &format!("{} [", op.mnemonic));
+        piece(packet, text, &format!("{} [", op.mnemonic))?;
         operand(packet, 0);
-        piece(packet, text, "], ");
+        piece(packet, text, "], ")?;
         operand(packet, 1);
     }
+    Ok(())
 }
 
-fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) {
+fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) -> io::Result<()> {
     use MaskedMode::{Merge, Store, Zero};
     let (mnemonic, mode, _) = op.describe();
-    packet.arguments = super::super::masked_assembly::argument_count(op) as u32;
+    packet.arguments = abi::count(super::super::masked_assembly::argument_count(op))?;
     (packet.memory, packet.properties) = if mode == Store { (2, 1) } else { (1, 2) };
     packet.operand(
         scalar(Ty::U8),
@@ -122,19 +129,20 @@ fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) {
         Some((1, false, registers(1, [14, 15], 0))),
     );
     if mode == Store {
-        piece(packet, text, &format!("{mnemonic} ["));
+        piece(packet, text, &format!("{mnemonic} ["))?;
         operand(packet, 0);
-        piece(packet, text, "]{");
+        piece(packet, text, "]{")?;
         operand(packet, 1);
-        piece(packet, text, "}, ");
+        piece(packet, text, "}, ")?;
         operand(packet, 2);
     } else {
-        piece(packet, text, &format!("{mnemonic} "));
+        piece(packet, text, &format!("{mnemonic} "))?;
         operand(packet, 2);
-        piece(packet, text, "{");
+        piece(packet, text, "{")?;
         operand(packet, 1);
-        piece(packet, text, if mode == Zero { "}{z}, [" } else { "}, [" });
+        piece(packet, text, if mode == Zero { "}{z}, [" } else { "}, [" })?;
         operand(packet, 0);
-        piece(packet, text, "]");
+        piece(packet, text, "]")?;
     }
+    Ok(())
 }

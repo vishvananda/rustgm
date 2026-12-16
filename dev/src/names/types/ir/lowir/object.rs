@@ -35,20 +35,25 @@ pub(super) struct Vtables {
 }
 
 impl Vtables {
-    fn reserve(&mut self, concrete: TypeId, bounds: List) -> u32 {
-        *self.ids.entry((concrete, bounds)).or_insert_with(|| {
-            let index = self.sources.len() as u32;
-            self.sources.push((concrete, bounds));
-            self.pending.push_back((concrete, bounds));
-            index
+    fn reserve(&mut self, concrete: TypeId, bounds: List) -> LowerResult<u32> {
+        let key = (concrete, bounds);
+        Ok(match self.ids.entry(key) {
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let index = output_index(self.sources.len())?;
+                self.sources.push(key);
+                self.pending.push_back(key);
+                entry.insert(index);
+                index
+            }
         })
     }
 
-    fn numbers(&self) -> Vec<u32> {
+    fn numbers(&self) -> LowerResult<Vec<u32>> {
         let mut numbers = vec![u32::MAX; self.sources.len()];
-        let mut next = self.roots.len() as u32;
-        for (number, &(root, _)) in self.roots.iter().enumerate() {
-            numbers[root as usize] = number as u32;
+        let mut next = output_index(self.roots.len())?;
+        for (number, &(root, _)) in (0..next).zip(&self.roots) {
+            numbers[root as usize] = number;
         }
         let mut work: Vec<_> = self.roots.iter().map(|&(id, _)| id).collect();
         let mut visited = vec![false; self.sources.len()];
@@ -69,7 +74,7 @@ impl Vtables {
                     .map(|&target| self.ids[&(concrete, target)]),
             );
         }
-        numbers
+        Ok(numbers)
     }
 }
 
@@ -77,17 +82,18 @@ impl BodyCrate {
     pub(in crate::names::types) fn install_object_instances(
         &mut self,
         objects: Option<Box<crate::names::types::instances::object::Objects>>,
-    ) {
+    ) -> LowerResult<()> {
         if self.types.portable_objects
             && let Some(objects) = &objects
         {
             for (&(_, bounds), table) in &objects.tables {
                 self.object_methods
                     .entry(bounds)
-                    .or_insert(table.methods.len() as u32);
+                    .or_insert(output_index(table.methods.len())?);
             }
         }
         self.object_instances = objects;
+        Ok(())
     }
 
     pub(super) fn pointer_target(&self, ty: TypeId) -> Option<TypeId> {
@@ -112,13 +118,22 @@ impl BodyCrate {
         &self,
         body: &Body,
         order: &[BlockId],
-    ) -> Option<super::super::Site> {
+    ) -> LowerResult<Option<super::super::Site>> {
         let model = &self.model;
-        let place_type = |place| match place {
-            Place::Local(id) => model.locals(body)[id.index()].ty,
-            Place::Temporary(id) => model.value(body, id).ty,
-            Place::Projection(id) => model.projection(body, id).ty,
-            Place::Static(def) => self.data.as_ref().unwrap().named(def).value.ty,
+        let place_type = |place| -> LowerResult<_> {
+            Ok(match place {
+                Place::Local(id) => model.locals(body)[id.index()].ty,
+                Place::Temporary(id) => model.value(body, id).ty,
+                Place::Projection(id) => model.projection(body, id).ty,
+                Place::Static(def) => {
+                    self.data
+                        .as_ref()
+                        .ok_or(Missing("static object data"))?
+                        .named(def)
+                        .value
+                        .ty
+                }
+            })
         };
         for &block in order {
             for statement in model.statements(&model.blocks(body)[block.index()]) {
@@ -133,9 +148,11 @@ impl BodyCrate {
                     continue;
                 };
                 let from = match value.kind {
-                    Rvalue::Borrow(place, _) => place_type(place),
+                    Rvalue::Borrow(place, _) => place_type(place)?,
                     Rvalue::Cast(Cast::RawPointer | Cast::ReferenceUnsize, operand) => {
-                        let pointee = self.pointer_target(model.value(body, operand).ty).unwrap();
+                        let pointee = self
+                            .pointer_target(model.value(body, operand).ty)
+                            .ok_or(Missing("object cast pointee"))?;
                         // The cast already carries this table, even when a
                         // transparent wrapper changes the nominal pointee.
                         if self
@@ -152,7 +169,7 @@ impl BodyCrate {
                     self.aggregates
                         .object_storage_source(&self.types, from, target)
                 else {
-                    return Some(body.source.child(statement.source));
+                    return Ok(Some(body.source.child(statement.source)));
                 };
                 let unavailable = self.object_tail(from_tail).is_none()
                     && (self.types.storage_needs_drop(from_tail) || self.method_count(to) != 0)
@@ -160,11 +177,11 @@ impl BodyCrate {
                         .object_table(self.types.object_runtime_concrete(from_tail), to)
                         .is_none();
                 if unavailable {
-                    return Some(body.source.child(statement.source));
+                    return Ok(Some(body.source.child(statement.source)));
                 }
             }
         }
-        None
+        Ok(None)
     }
 
     fn method_count(&self, bounds: List) -> u32 {
@@ -198,7 +215,7 @@ impl Lower<'_> {
     ) -> LowerResult<u32> {
         let concrete = self.source.types.object_runtime_concrete(concrete);
         let tables = self.vtables.get_or_insert_with(Box::default);
-        let index = tables.reserve(concrete, bounds);
+        let index = tables.reserve(concrete, bounds)?;
         if tables.direct.insert(index) {
             tables
                 .roots
@@ -268,7 +285,7 @@ impl Lower<'_> {
                     if let Some(sources) = tables.visited_by_shape.get(&bounds) {
                         for index in 0..sources.len() {
                             let concrete = tables.visited_by_shape[&bounds][index];
-                            tables.reserve(concrete, to);
+                            tables.reserve(concrete, to)?;
                         }
                     }
                     slot
@@ -289,9 +306,9 @@ impl Lower<'_> {
         Ok(build.vtable_address(table))
     }
 
-    pub(super) fn demand_table_dependencies(&mut self) {
+    pub(super) fn demand_table_dependencies(&mut self) -> LowerResult<()> {
         let Some(mut tables) = self.vtables.take() else {
-            return;
+            return Ok(());
         };
         while let Some((concrete, source)) = tables.pending.pop_front() {
             tables
@@ -314,7 +331,7 @@ impl Lower<'_> {
             let count = tables.upcasts.get(&source).map_or(0, Vec::len);
             for index in 0..count {
                 let target = tables.upcasts[&source][index];
-                tables.reserve(concrete, target);
+                tables.reserve(concrete, target)?;
             }
             if let Some(table) = self.source.object_table(concrete, source) {
                 if let Some(recipe) = table.recipe {
@@ -331,13 +348,14 @@ impl Lower<'_> {
             }
         }
         self.vtables = Some(tables);
+        Ok(())
     }
 
     pub(super) fn finish_vtables(&mut self) -> LowerResult<()> {
         let Some(tables) = self.vtables.take() else {
             return Ok(());
         };
-        self.program.vtable_numbers = tables.numbers();
+        self.program.vtable_numbers = tables.numbers()?;
         let constants = output_index(self.program.constants.len())?;
         let mut positions = tables
             .roots
@@ -793,7 +811,7 @@ impl Lower<'_> {
         if prefix == 0 {
             return address;
         }
-        let mut alignment = self.vtable_layout_word(address.metadata.unwrap(), false, build);
+        let mut alignment = Self::vtable_layout_word(address.metadata.unwrap(), false, build);
         if let Some(minimum) = self
             .layouts
             .unsized_alignment(target)
@@ -810,12 +828,7 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn vtable_layout_word(
-        &self,
-        table: Operand,
-        size: bool,
-        build: &mut Builder,
-    ) -> Operand {
+    pub(super) fn vtable_layout_word(table: Operand, size: bool, build: &mut Builder) -> Operand {
         let table = Address {
             memory: Memory::Pointer(table),
             align: 8,

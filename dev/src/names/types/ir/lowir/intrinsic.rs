@@ -199,7 +199,7 @@ impl Lower<'_> {
             ConstDeallocate => None,
             ConstMakeGlobal => self.values[inputs[0].index()],
             VaArg => Some(build.va_arg(self.ty(result).0, self.operand(inputs[0])?)),
-            VtableSize | VtableAlign => Some(self.vtable_layout_word(
+            VtableSize | VtableAlign => Some(Self::vtable_layout_word(
                 self.operand(inputs[0])?,
                 operation == VtableSize,
                 build,

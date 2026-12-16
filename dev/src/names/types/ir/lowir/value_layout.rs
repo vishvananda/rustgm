@@ -71,7 +71,7 @@ impl Lower<'_> {
             }
             DynamicTail::Object => {
                 let table = self.layout_metadata(inputs[0], Ty::Ptr, build);
-                self.layout_from_vtable(plan, size, table, build)
+                Self::layout_from_vtable(plan, size, table, build)
             }
         })
     }
@@ -82,14 +82,13 @@ impl Lower<'_> {
     }
 
     fn layout_from_vtable(
-        &self,
         plan: &DynamicLayout,
         size: bool,
         table: Operand,
         build: &mut Builder,
     ) -> Operand {
-        let mut align = self.vtable_layout_word(table, false, build);
-        let mut bytes = size.then(|| self.vtable_layout_word(table, true, build));
+        let mut align = Self::vtable_layout_word(table, false, build);
+        let mut bytes = size.then(|| Self::vtable_layout_word(table, true, build));
         for prefix in plan.prefixes.iter().rev() {
             if prefix.pack != u32::MAX {
                 align = alignment_bound(align, prefix.pack, true, build);

@@ -292,7 +292,9 @@ impl Lower<'_> {
 impl Classification<'_> {
     fn walk(&mut self, ty: TypeId, offset: u64) -> bool {
         let types = self.types;
-        let layout = self.layouts.object_concrete(types, ty).unwrap();
+        let Some(layout) = self.layouts.object_concrete(types, ty) else {
+            return false;
+        };
         if layout.size == 0 {
             return true;
         }
@@ -303,8 +305,13 @@ impl Classification<'_> {
                 self.overlapping |= nominal_decl.is_union || nominal_decl.is_enum;
                 // Merging the same bytes from another alternative is idempotent.
                 // Keep the offset because it determines alignment and register class.
-                if self.overlapping && !self.visited.insert((ty, offset as u8)) {
-                    return true;
+                if self.overlapping {
+                    let Ok(byte) = u8::try_from(offset) else {
+                        return false;
+                    };
+                    if !self.visited.insert((ty, byte)) {
+                        return true;
+                    }
                 }
                 if let Some(tag) = layout.tag {
                     let bytes = u64::from(tag.width() / 8);
@@ -332,11 +339,17 @@ impl Classification<'_> {
                     .iter()
                     .enumerate()
                     .all(|(index, &field)| {
-                        self.walk(field, offset + self.layouts.tuple_offset(ty, index as u32))
+                        let Ok(field_index) = u32::try_from(index) else {
+                            return false;
+                        };
+                        self.walk(field, offset + self.layouts.tuple_offset(ty, field_index))
                     })
             }
             Shape::Array(element, length) => {
-                let stride = self.layouts.object_concrete(types, element).unwrap().size;
+                let Some(element_layout) = self.layouts.object_concrete(types, element) else {
+                    return false;
+                };
+                let stride = element_layout.size;
                 stride == 0
                     || (0..array_length(length))
                         .all(|index| self.walk(element, offset + index * stride))

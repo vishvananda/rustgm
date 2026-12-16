@@ -66,7 +66,7 @@ impl Unit<'_> {
     ) -> io::Result<()> {
         let size = match &object.data {
             ConstantData::Bytes(bytes) => {
-                bytes_data(data, bytes, object.align);
+                bytes_data(data, bytes, object.align)?;
                 bytes.len() as u64
             }
             ConstantData::RepeatedByte(0) => 0,
@@ -81,7 +81,7 @@ impl Unit<'_> {
                 self.parts(walk, data)?
             }
         };
-        zero_data(data, object.size - size);
+        zero_data(data, object.size - size)?;
         Ok(())
     }
 
@@ -92,7 +92,7 @@ impl Unit<'_> {
                 // LowIR entry initialization performs this unaligned fixup.
                 continue;
             }
-            zero_data(data, offset.saturating_sub(cursor));
+            zero_data(data, offset.saturating_sub(cursor))?;
             cursor = offset
                 + match *kind {
                     DataKind::Scalar(ty, bits) => {
@@ -104,7 +104,7 @@ impl Unit<'_> {
                         u64::from(ty.width() / 8)
                     }
                     DataKind::Bytes(ref bytes, align) => {
-                        bytes_data(data, bytes, align);
+                        bytes_data(data, bytes, align)?;
                         bytes.len() as u64
                     }
                     DataKind::Address(relocation, false) => {
@@ -134,7 +134,7 @@ impl Unit<'_> {
                 0,
             ));
         } else {
-            zero_data(data, 8);
+            zero_data(data, 8)?;
         }
         data.push(scalar_data(Ty::I64, table.size));
         data.push(scalar_data(Ty::I64, table.align.into()));
@@ -145,7 +145,7 @@ impl Unit<'_> {
                     0,
                 ));
             } else {
-                zero_data(data, 8);
+                zero_data(data, 8)?;
             }
         }
         for &target in &table.upcasts {
@@ -163,7 +163,8 @@ fn address(symbol: u32, addend: u64) -> abi::Data {
         ty: scalar(Ty::Ptr),
         kind: 1,
         symbol,
-        amount: addend as i64,
+        // Relocation addends are signed offsets carried as pointer bits.
+        amount: i64::from_ne_bytes(addend.to_ne_bytes()),
         ..abi::Data::default()
     }
 }
@@ -176,36 +177,42 @@ fn scalar_data(ty: Ty, bits: u64) -> abi::Data {
     }
 }
 
-fn zero_data(data: &mut Vec<abi::Data>, bytes: u64) {
+fn zero_data(data: &mut Vec<abi::Data>, bytes: u64) -> io::Result<()> {
+    let bytes = i64::try_from(bytes).map_err(io::Error::other)?;
     if bytes == 0 {
-        return;
+        return Ok(());
     }
     if let Some(last) = data.last_mut().filter(|last| last.kind == 2) {
-        last.amount += bytes as i64;
+        last.amount = last
+            .amount
+            .checked_add(bytes)
+            .ok_or_else(|| io::Error::other("native zero-fill length overflow"))?;
     } else {
         data.push(abi::Data {
             kind: 2,
-            amount: bytes as i64,
+            amount: bytes,
             ..abi::Data::default()
         });
     }
+    Ok(())
 }
 
-fn bytes_data(data: &mut Vec<abi::Data>, bytes: &[u8], align: u32) {
+fn bytes_data(data: &mut Vec<abi::Data>, bytes: &[u8], align: u32) -> io::Result<()> {
     let words_end = if align >= 8 { bytes.len() / 8 * 8 } else { 0 };
     for &word in bytes[..words_end].as_chunks::<8>().0 {
         let value = u64::from_le_bytes(word);
         if value != 0 {
             data.push(scalar_data(Ty::I64, value));
         } else {
-            zero_data(data, 8);
+            zero_data(data, 8)?;
         }
     }
     for &byte in &bytes[words_end..] {
         if byte != 0 {
             data.push(scalar_data(Ty::U8, byte.into()));
         } else {
-            zero_data(data, 1);
+            zero_data(data, 1)?;
         }
     }
+    Ok(())
 }

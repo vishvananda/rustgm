@@ -346,7 +346,7 @@ impl GeneratorDispatch {
         Ok(())
     }
 
-    pub(super) fn save(&self, lower: &Lower<'_>, build: &mut Builder, body: &Body, value: ValueId) {
+    pub(super) fn save(lower: &Lower<'_>, build: &mut Builder, body: &Body, value: ValueId) {
         if let Some(address) = lower.frame_value(value, build) {
             let ty = lower.source.model.value(body, value).ty;
             lower.store_value(build, ty, value, address);
@@ -381,14 +381,14 @@ impl GeneratorDispatch {
     ) -> LowerResult<()> {
         build.current = self.complete;
         if frame.kind.completed_panic().is_some() {
-            self.panic_on_resume(lower, build, self.panics[0]);
+            self.panic_on_resume(lower, build, self.panics[0])?;
         } else {
             let end = lower.generator_return(build, frame.variants[1], None)?;
             build.end(end);
         }
         build.current = self.invalid;
         if build.panic != Some(self.invalid) && frame.kind.poisoned_panic(lower.unwind).is_some() {
-            self.panic_on_resume(lower, build, self.panics[1]);
+            self.panic_on_resume(lower, build, self.panics[1])?;
         }
         lower.finish_panic_block(build);
         build.number_source_blocks(&self.numbers);
@@ -400,18 +400,24 @@ impl GeneratorDispatch {
         lower: &mut Lower<'_>,
         build: &mut Builder,
         target: Option<(DefId, TypeId)>,
-    ) {
+    ) -> LowerResult<()> {
         let end = if let Some(target) = target {
-            let caller = lower
-                .source
-                .tracks_caller(target.0)
-                .then(|| self.caller.unwrap().emit(build));
+            let caller = if lower.source.tracks_caller(target.0) {
+                Some(
+                    self.caller
+                        .ok_or(Missing("generator panic caller"))?
+                        .emit(build),
+                )
+            } else {
+                None
+            };
             lower.panic_call(target, caller).emit(build, []);
             End::Unreachable
         } else {
             End::Jump(build.panic_block())
         };
         build.end(end);
+        Ok(())
     }
 
     pub(super) fn complete(
@@ -442,7 +448,9 @@ impl Lower<'_> {
     fn frame_address(&self, field: Storage, build: &mut Builder) -> Option<Address> {
         let (storage, base) = self.frame_base?;
         let index = self.frame_saved?.slot(field)?;
-        let offset = self.layouts.tuple_offset(storage, index as u32 + 1);
+        let offset = self
+            .layouts
+            .tuple_offset(storage, u32::try_from(index + 1).ok()?);
         Some(base.offset(build, offset))
     }
 

@@ -518,7 +518,8 @@ impl Lower<'_> {
         let (ty, signed) = self.ty(ty);
         let shift = 128 - ty.width();
         if signed {
-            (((bits << shift) as i128) >> shift) as u128
+            let signed = i128::from_ne_bytes((bits << shift).to_ne_bytes());
+            u128::from_ne_bytes((signed >> shift).to_ne_bytes())
         } else {
             bits
         }

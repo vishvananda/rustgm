@@ -757,8 +757,10 @@ impl Builder {
     }
 
     pub(super) fn int(&mut self, bits: u128) -> Operand {
-        if bits < u128::from(u32::MAX / 8) {
-            return Operand::tagged(bits as u32 + 1, 0);
+        if let Ok(small) = u32::try_from(bits)
+            && small < u32::MAX / 8
+        {
+            return Operand::tagged(small + 1, 0);
         }
         self.literal(Ty::I128, bits)
     }

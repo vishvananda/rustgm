@@ -361,7 +361,7 @@ impl BodyCrate {
                     traversal.order(model.blocks(body), &mut object_order, false);
                     real = &object_order;
                 }
-                if let Some(site) = self.unsupported_object_conversion(body, real) {
+                if let Some(site) = self.unsupported_object_conversion(body, real)? {
                     return Err(graph.type_diagnostic(
                         site,
                         "object table requires virtual methods or destruction metadata",
@@ -897,7 +897,7 @@ impl Lower<'_> {
         {
             return Ok(Some(symbol));
         }
-        self.demand_table_dependencies();
+        self.demand_table_dependencies()?;
         Ok(self.demands.pop_front())
     }
 
@@ -1253,8 +1253,8 @@ impl Lower<'_> {
                             self.retain_reference_slot(id, build.current, backing);
                         }
                         self.values[id.index()] = value;
-                        if let Some(generator) = &generator {
-                            generator.save(self, &mut build, body, id);
+                        if generator.is_some() {
+                            resumable::GeneratorDispatch::save(self, &mut build, body, id);
                         }
                         if let Some(operand) = value
                             && let Some(slot) = self.spills.get_mut(&id)

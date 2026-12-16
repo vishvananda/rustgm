@@ -265,7 +265,7 @@ impl TypedCrate {
         crate_bodies.storage_aliases = storage_aliases;
         crate_bodies.drop_instances = drop_instances;
         crate_bodies.callable_adapter_base = ordinary_bodies;
-        crate_bodies.install_object_instances(objects);
+        crate_bodies.install_object_instances(objects)?;
         Ok((crate_bodies, order, metadata))
     }
 

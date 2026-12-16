@@ -624,14 +624,14 @@ impl Lower<'_> {
                 // Value-only virtual invocations can forward a thin shared
                 // result directly. Keep the snapshot used by reference
                 // arguments and by dereferences in separate blocks.
-                !symbolic_result
-                    && !(uses & MULTIPLE_DEREFERENCES == 0
-                        && matches!(types.get(value.ty), Shape::Reference(false, _, target) if types.sized(target))
-                        && matches!(types.get(target), Shape::Object(..))
-                        && matches!(types.get(signature), Shape::Function { parameters, .. }
-                        if types.lists.get(parameters).iter().skip(1).all(|&ty| {
-                            ty == UNIT || matches!(types.get(ty), Shape::Primitive(_))
-                        })))
+                let forwarded = uses & MULTIPLE_DEREFERENCES == 0
+                    && matches!(types.get(value.ty), Shape::Reference(false, _, target) if types.sized(target))
+                    && matches!(types.get(target), Shape::Object(..))
+                    && matches!(types.get(signature), Shape::Function { parameters, .. }
+                    if types.lists.get(parameters).iter().skip(1).all(|&ty| {
+                        ty == UNIT || matches!(types.get(ty), Shape::Primitive(_))
+                    }));
+                !symbolic_result && !forwarded
             }
             Rvalue::Borrow(..)
             | Rvalue::TextLiteral(..)
@@ -768,8 +768,7 @@ impl Lower<'_> {
     pub(super) fn pointee_alignment(&self, ty: TypeId) -> u32 {
         match self.source.types.get(ty) {
             Shape::Slice(element) => self.layouts.get(element).map_or(1, Layout::align),
-            Shape::Primitive(Primitive::Str) => 1,
-            Shape::Foreign(_) => 1,
+            Shape::Primitive(Primitive::Str) | Shape::Foreign(_) => 1,
             _ => self.slot_alignment(ty),
         }
     }

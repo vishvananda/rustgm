@@ -1095,12 +1095,8 @@ impl Graph {
         }
         library.names.extend(specialization_names);
         program.set_linkage_symbols(prefix, library.names);
-        if let Err(def) = program.reconcile_exact_symbols(&symbol_collision_sites) {
-            return Err(symbol_collision_sites
-                .remove(&def)
-                .ok_or(Missing("symbol collision site"))?);
-        }
-        program.select_object_spellings();
+        program.reconcile_exact_symbols(&mut symbol_collision_sites)?;
+        program.select_object_spellings()?;
         Ok((program, metadata))
     }
 

@@ -299,10 +299,9 @@ fn register_class(kind: OperandType) -> OperandClass {
             512 => Zmm,
             _ => unreachable!("checked x86 vector width"),
         },
-        OperandType::Address(..) => General,
+        OperandType::Address(..) | OperandType::Integer(_) => General,
         OperandType::Flag | OperandType::Mask(_) => Byte,
         OperandType::Float(_) => Xmm,
-        OperandType::Integer(_) => General,
         OperandType::Immediate(_) => unreachable!("immediate has no register class"),
         OperandType::MaskPair(_) | OperandType::IntegerPair(..) => {
             unreachable!("pair uses two registers")
@@ -336,8 +335,8 @@ impl FixedOperands {
     }
 }
 
-fn fixed_register(register: &str) -> OperandClass {
-    OperandClass::Register(AssemblyRegister::Explicit(
-        ExplicitRegister::parse(register).unwrap(),
-    ))
+fn fixed_register(register: &str) -> LowerResult<OperandClass> {
+    Ok(OperandClass::Register(AssemblyRegister::Explicit(
+        ExplicitRegister::parse(register).ok_or(Missing("fixed assembly register"))?,
+    )))
 }

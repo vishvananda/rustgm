@@ -86,7 +86,7 @@ impl BodyCrate {
                             }
                             indices.insert(
                                 body.values.first() + call.index(),
-                                CheckedOperand::Lane(bits as u32),
+                                CheckedOperand::Lane(u32::try_from(bits)?),
                             );
                         }
                         IntrinsicOp::SimdShuffle { input, output, .. } => {

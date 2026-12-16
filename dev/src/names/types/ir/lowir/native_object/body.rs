@@ -100,7 +100,7 @@ impl Unit<'_> {
         let params = self
             .program
             .params(&self.program.signatures[signature.index()]);
-        let mut body = Body::new(function, abi::count(params.len())?);
+        let mut body = Body::new(function, abi::count(params.len())?)?;
         let result = result_type(self.program, signature);
         let mut start = 0;
         for (index, block) in function.blocks.iter().enumerate() {
@@ -111,7 +111,7 @@ impl Unit<'_> {
                 lowered.location = index;
                 body.packed.instructions.push(lowered);
             }
-            let mut end_inst = body.terminator(&block.terminator, result);
+            let mut end_inst = body.terminator(&block.terminator, result)?;
             end_inst.location = index;
             body.packed.instructions.push(end_inst);
             start = end;
@@ -122,41 +122,44 @@ impl Unit<'_> {
 }
 
 impl Body<'_> {
-    fn new(function: &Function, params: u32) -> Body<'_> {
+    fn new(function: &Function, params: u32) -> io::Result<Body<'_>> {
+        let block_count = abi::count(function.blocks.len())?;
         let mut objects = function.objects.iter();
         let slots = function
             .slots
             .iter()
             .map(|&ty| {
                 let ty = if ty == Ty::Object {
-                    let &(bytes, align) = objects.next().unwrap();
+                    let &(bytes, align) = objects
+                        .next()
+                        .ok_or(crate::source::Missing("native object slot layout"))?;
                     object_type(bytes, align)
                 } else {
                     scalar(ty)
                 };
-                abi::local(ty)
+                Ok(abi::local(ty))
             })
-            .collect();
+            .collect::<io::Result<_>>()?;
         let literals = function
             .literals
             .iter()
             .map(|literal| abi::literal(literal.bits))
             .collect();
-        Body {
+        Ok(Body {
             function,
             packed: abi::Body {
                 temps: params,
                 slots,
                 literals,
-                layout: (0..function.blocks.len() as u32).collect(),
+                layout: (0..block_count).collect(),
                 instructions: Vec::with_capacity(function.insts.len() + function.blocks.len()),
                 ..abi::Body::default()
             },
             blocks: function
                 .blocks
                 .iter()
-                .enumerate()
-                .map(|(i, block)| (block.id, i as u32))
+                .zip(0..block_count)
+                .map(|(block, i)| (block.id, i))
                 .collect(),
             temps: HashMap::default(),
             small_literals: HashMap::default(),
@@ -164,52 +167,65 @@ impl Body<'_> {
                 .variadic_classes
                 .as_deref()
                 .map_or(&[], Vec::as_slice),
-        }
+        })
     }
 
-    fn value(&mut self, operand: Operand) -> abi::Value {
-        match operand.kind() {
+    fn value(&mut self, operand: Operand) -> io::Result<abi::Value> {
+        Ok(match operand.kind() {
             OperandKind::Parameter(index) => abi::value(1, index),
             OperandKind::Temporary(_) | OperandKind::Object(_) => {
-                let index = *self.temps.entry(operand).or_insert_with(|| {
-                    let index = self.packed.temps;
-                    self.packed.temps += 1;
-                    index
-                });
+                let index = match self.temps.entry(operand) {
+                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let index = self.packed.temps;
+                        self.packed.temps = index
+                            .checked_add(1)
+                            .ok_or_else(|| io::Error::other("native temporary index overflow"))?;
+                        *entry.insert(index)
+                    }
+                };
                 abi::value(1, index)
             }
             OperandKind::Slot(index) => abi::value(2, index),
-            OperandKind::Null => self.small_literal(0),
-            OperandKind::Small(value) => self.small_literal(value),
+            OperandKind::Null => self.small_literal(0)?,
+            OperandKind::Small(value) => self.small_literal(value)?,
             OperandKind::Literal(index) => {
                 let ty = self.function.literals[index as usize].ty;
                 if matches!(ty, Ty::F32 | Ty::F64) {
                     let mut value = abi::value(6, index);
-                    abi::set_float_kind(&mut value, scalar(ty) as u8);
+                    abi::set_float_kind(&mut value, super::scalar_tag(ty));
                     value
                 } else {
                     abi::value(5, index)
                 }
             }
-        }
+        })
     }
 
-    fn small_literal(&mut self, value: u32) -> abi::Value {
+    fn values<const N: usize>(&mut self, inputs: [Operand; N]) -> io::Result<[abi::Value; N]> {
+        let mut values = [abi::empty_value(); N];
+        for (out, input) in values.iter_mut().zip(inputs) {
+            *out = self.value(input)?;
+        }
+        Ok(values)
+    }
+
+    fn small_literal(&mut self, value: u32) -> io::Result<abi::Value> {
+        let next = abi::count(self.packed.literals.len())?;
         let index = *self.small_literals.entry(value).or_insert_with(|| {
-            let index = self.packed.literals.len() as u32;
             self.packed.literals.push(abi::Bits {
                 low: value.into(),
                 high: 0,
             });
-            index
+            next
         });
-        abi::value(5, index)
+        Ok(abi::value(5, index))
     }
 
     fn memory(&mut self, unit: &mut Unit<'_>, memory: Memory) -> io::Result<abi::Value> {
         Ok(match memory {
             Memory::Slot(slot) => abi::value(2, slot.index()),
-            Memory::Pointer(pointer) => self.value(pointer),
+            Memory::Pointer(pointer) => self.value(pointer)?,
             Memory::Global(index) => abi::value(3, unit.symbol(GeneratedSymbol::Data(index))?),
         })
     }
@@ -226,29 +242,29 @@ impl Body<'_> {
         let instruction = match *inst {
             Inst::Load(result, ty, memory) => {
                 let address = self.memory(unit, memory)?;
-                self.define(Load, ty, result, [address])
+                self.define(Load, ty, result, [address])?
             }
             Inst::Store(ty, value, memory) => {
                 let mut inst = Store.instruction(ty);
-                inst.ops[0] = self.value(value);
+                inst.ops[0] = self.value(value)?;
                 inst.ops[1] = self.memory(unit, memory)?;
                 inst
             }
             Inst::VolatileLoad(result, ty, address) => {
-                let address = self.value(address);
-                let mut inst = self.define(Load, ty, result, [address]);
+                let address = self.value(address)?;
+                let mut inst = self.define(Load, ty, result, [address])?;
                 inst.flags = VOLATILE;
                 inst
             }
             Inst::VolatileStore(ty, value, address) => {
                 let mut inst = Store.instruction(ty);
                 inst.flags = VOLATILE;
-                inst.ops[0] = self.value(value);
-                inst.ops[1] = self.value(address);
+                inst.ops[0] = self.value(value)?;
+                inst.ops[1] = self.value(address)?;
                 inst
             }
             Inst::SlotAddr(result, slot) => {
-                self.define(Addr, Ty::Ptr, result, [abi::value(2, slot.index())])
+                self.define(Addr, Ty::Ptr, result, [abi::value(2, slot.index())])?
             }
             Inst::GlobalAddr(result, index) => {
                 self.address(unit, result, GeneratedSymbol::Data(index))?
@@ -260,10 +276,10 @@ impl Body<'_> {
                 self.address(unit, result, GeneratedSymbol::Procedure(Symbol::Rust(def)))?
             }
             Inst::Index(result, ty, base, offset) => {
-                self.operation(Index, 0, ty, result, [base, offset])
+                self.operation(Index, 0, ty, result, [base, offset])?
             }
-            Inst::VaArg(result, ty, cursor) => self.operation(VaArg, 0, ty, result, [cursor]),
-            Inst::Copy(result, ty, value) => self.operation(Copy, 0, ty, result, [value]),
+            Inst::VaArg(result, ty, cursor) => self.operation(VaArg, 0, ty, result, [cursor])?,
+            Inst::Copy(result, ty, value) => self.operation(Copy, 0, ty, result, [value])?,
             Inst::Unary(result, op, ty, value) => {
                 let sub = match op {
                     model::Unary::Neg => 0,
@@ -273,24 +289,26 @@ impl Body<'_> {
                     model::Unary::Ctz => 4,
                     model::Unary::Clz => 5,
                 };
-                self.operation(Unary, sub, ty, result, [value])
+                self.operation(Unary, sub, ty, result, [value])?
             }
             Inst::Binary(result, op, ty, left, right) => {
-                self.operation(Binary, op as u8, ty, result, [left, right])
+                self.operation(Binary, op as u8, ty, result, [left, right])?
             }
             Inst::Cmp(result, op, ty, left, right) => {
-                self.operation(Compare, op as u8, ty, result, [left, right])
+                self.operation(Compare, op as u8, ty, result, [left, right])?
             }
-            Inst::Convert(result, op, ty, from, value) => self.convert(result, op, ty, from, value),
-            Inst::Vector(result, op, left, right) => self.vector(result, op, left, right),
+            Inst::Convert(result, op, ty, from, value) => {
+                self.convert(result, op, ty, from, value)?
+            }
+            Inst::Vector(result, op, left, right) => self.vector(result, op, left, right)?,
             Inst::CopyObj(index) => {
                 let copy = &self.function.copies[index as usize];
                 let mut inst = CopyObject.instruction(Ty::Void);
                 inst.sub = u8::try_from(copy.align.trailing_zeros())
                     .map_err(|_| crate::source::Missing("representable bit position"))?;
-                inst.immediate = copy.size as i64;
-                inst.ops[0] = self.value(copy.source);
-                inst.ops[1] = self.value(copy.target);
+                inst.immediate = i64::try_from(copy.size).map_err(io::Error::other)?;
+                inst.ops[0] = self.value(copy.source)?;
+                inst.ops[1] = self.value(copy.target)?;
                 inst
             }
             Inst::Atomic(index) => self.atomic(
@@ -300,7 +318,7 @@ impl Body<'_> {
                     .as_ref()
                     .ok_or(crate::source::Missing("native function target"))?
                     .atomics[index as usize],
-            ),
+            )?,
             Inst::AtomicFence { order, signal } => {
                 let mut inst = if signal {
                     AtomicSignalFence
@@ -312,7 +330,7 @@ impl Body<'_> {
                 inst
             }
             Inst::Call(result, index) => self.call(unit, result, index as usize)?,
-            Inst::Exception(result) => self.define(Exception, Ty::Ptr, result, []),
+            Inst::Exception(result) => self.define(Exception, Ty::Ptr, result, [])?,
             Inst::EhTry(block) => self.handler(EhTry, block),
             Inst::EhCleanup(block) => self.handler(EhCleanup, block),
             Inst::EhEnd => EhEnd.instruction(Ty::Void),
@@ -323,7 +341,7 @@ impl Body<'_> {
                 inst
             }
             Inst::BlackBox(pointer) => {
-                let operand = self.value(pointer);
+                let operand = self.value(pointer)?;
                 self.assembly(unit.black_box()?, [operand])?
             }
             Inst::InlineAssembly(index) => self.inline_assembly(unit, index)?,
@@ -358,18 +376,18 @@ impl Body<'_> {
                 op.inputs() + 1,
             )?,
             Inst::AssemblyFlags(read, pointer) => {
-                let value = self.value(pointer);
+                let value = self.value(pointer)?;
                 self.assembly(unit.scalar_assembly(ScalarTemplate::Flags(read))?, [value])?
             }
             Inst::AssemblyBit(action, wide, args) => {
-                let values = args.map(|arg| self.value(arg));
+                let values = self.values(args)?;
                 self.assembly(
                     unit.scalar_assembly(ScalarTemplate::Bit(action, wide))?,
                     values,
                 )?
             }
             Inst::StreamingMove(op, address, value) => {
-                let values = [self.value(address), self.value(value)];
+                let values = [self.value(address)?, self.value(value)?];
                 self.assembly(unit.vector_assembly(VectorTemplate::Streaming(op))?, values)?
             }
             Inst::AssemblyMasked(op, first) => {
@@ -409,7 +427,10 @@ impl Body<'_> {
             .as_ref()
             .ok_or(crate::source::Missing("native function target"))?
             .arguments[first as usize..][..count];
-        let values: Vec<_> = args.iter().map(|&operand| self.value(operand)).collect();
+        let values: Vec<_> = args
+            .iter()
+            .map(|&operand| self.value(operand))
+            .collect::<io::Result<_>>()?;
         self.assembly(id, values)
     }
 
@@ -422,7 +443,7 @@ impl Body<'_> {
             .iter()
             .map(|argument| {
                 Ok(match *argument {
-                    Argument::Value(value) => self.value(value),
+                    Argument::Value(value) => self.value(value)?,
                     _ => unit.assembly_input(argument, &mut self.packed.literals)?,
                 })
             })
@@ -437,7 +458,7 @@ impl Body<'_> {
         symbol: GeneratedSymbol,
     ) -> io::Result<abi::Instruction> {
         let symbol = abi::value(3, unit.symbol(symbol)?);
-        Ok(self.define(Opcode::Addr, Ty::Ptr, result, [symbol]))
+        self.define(Opcode::Addr, Ty::Ptr, result, [symbol])
     }
 
     fn define<const N: usize>(
@@ -446,11 +467,11 @@ impl Body<'_> {
         ty: Ty,
         result: Operand,
         operands: [abi::Value; N],
-    ) -> abi::Instruction {
+    ) -> io::Result<abi::Instruction> {
         let mut inst = op.instruction(ty);
-        inst.result = self.value(result).index;
+        inst.result = self.value(result)?.index;
         inst.ops[..N].copy_from_slice(&operands);
-        inst
+        Ok(inst)
     }
 
     fn operation<const N: usize>(
@@ -460,11 +481,11 @@ impl Body<'_> {
         ty: Ty,
         result: Operand,
         operands: [Operand; N],
-    ) -> abi::Instruction {
-        let operands = operands.map(|operand| self.value(operand));
-        let mut inst = self.define(op, ty, result, operands);
+    ) -> io::Result<abi::Instruction> {
+        let operands = self.values(operands)?;
+        let mut inst = self.define(op, ty, result, operands)?;
         inst.sub = sub;
-        inst
+        Ok(inst)
     }
 
     fn convert(
@@ -474,7 +495,7 @@ impl Body<'_> {
         ty: Ty,
         from: Ty,
         value: Operand,
-    ) -> abi::Instruction {
+    ) -> io::Result<abi::Instruction> {
         use model::Convert::{
             FPExt, FPToSI, FPToUI, FPTrunc, SExt, SIToFP, Trunc, TruncExact, UIToFP, ZExt,
         };
@@ -489,12 +510,12 @@ impl Body<'_> {
             FPExt => 7,
             FPTrunc => 8,
         };
-        let mut inst = self.operation(Opcode::Convert, sub, ty, result, [value]);
-        inst.immediate = scalar(from) as i64;
+        let mut inst = self.operation(Opcode::Convert, sub, ty, result, [value])?;
+        inst.immediate = i64::from(super::scalar_tag(from));
         if matches!(op, TruncExact) {
             inst.flags = EXACT;
         }
-        inst
+        Ok(inst)
     }
 
     fn vector(
@@ -503,7 +524,7 @@ impl Body<'_> {
         op: VectorOp,
         left: Operand,
         right: Option<Operand>,
-    ) -> abi::Instruction {
+    ) -> io::Result<abi::Instruction> {
         let (sub, ty) = match op {
             VectorOp::FromI32 => (208, Ty::V128),
             VectorOp::FromI64 => (209, Ty::V128),
@@ -514,18 +535,18 @@ impl Body<'_> {
             VectorOp::Or => (94, Ty::V128),
             VectorOp::ByteSignMask => (201, Ty::I32),
         };
-        let mut inst = self.operation(Opcode::Vector, sub, ty, result, [left]);
+        let mut inst = self.operation(Opcode::Vector, sub, ty, result, [left])?;
         if let Some(right) = right {
-            inst.ops[1] = self.value(right);
+            inst.ops[1] = self.value(right)?;
         }
-        inst
+        Ok(inst)
     }
 
-    fn atomic(&mut self, atomic: &Atomic) -> abi::Instruction {
+    fn atomic(&mut self, atomic: &Atomic) -> io::Result<abi::Instruction> {
         use Opcode::{
             AtomicAddFetch, AtomicCompareExchange, AtomicExchange, AtomicLoad, AtomicStore,
         };
-        let pointer = self.value(atomic.pointer);
+        let pointer = self.value(atomic.pointer)?;
         let (op, sub, ops) = match atomic.kind {
             AtomicKind::Load => (
                 AtomicLoad,
@@ -535,17 +556,17 @@ impl Body<'_> {
             AtomicKind::Store(value) => (
                 AtomicStore,
                 0,
-                [self.value(value), pointer, abi::empty_value()],
+                [self.value(value)?, pointer, abi::empty_value()],
             ),
             AtomicKind::Exchange(value) => (
                 AtomicExchange,
                 0,
-                [pointer, self.value(value), abi::empty_value()],
+                [pointer, self.value(value)?, abi::empty_value()],
             ),
             AtomicKind::AddFetch(value) => (
                 AtomicAddFetch,
                 0,
-                [pointer, self.value(value), abi::empty_value()],
+                [pointer, self.value(value)?, abi::empty_value()],
             ),
             AtomicKind::CompareExchange {
                 expected,
@@ -554,7 +575,7 @@ impl Body<'_> {
             } => (
                 AtomicCompareExchange,
                 failure,
-                [pointer, self.value(expected), self.value(desired)],
+                [pointer, self.value(expected)?, self.value(desired)?],
             ),
         };
         let mut inst = op.instruction(atomic.ty);
@@ -562,9 +583,9 @@ impl Body<'_> {
         abi::set_order(&mut inst, atomic.order);
         inst.ops = ops;
         if let Some(result) = atomic.result {
-            inst.result = self.value(result).index;
+            inst.result = self.value(result)?.index;
         }
-        inst
+        Ok(inst)
     }
 
     fn call(
@@ -583,13 +604,13 @@ impl Body<'_> {
                 inst.ops[0] = abi::value(3, unit.symbol(GeneratedSymbol::Procedure(symbol))?);
             }
             Callee::Indirect(pointer) => {
-                inst.ops[0] = self.value(pointer);
+                inst.ops[0] = self.value(pointer)?;
                 inst.flags = CALL_SIGNATURE;
                 inst.immediate = unit.signature(call.signature)?.into();
             }
         }
         if let Some(result) = result {
-            inst.result = self.value(result).index;
+            inst.result = self.value(result)?.index;
         }
         let first = call.args as usize;
         let end = self
@@ -600,7 +621,7 @@ impl Body<'_> {
         inst.extra_first = abi::count(self.packed.operands.len())?;
         inst.extra_count = abi::count(end - first)?;
         for &operand in &self.function.args[first..end] {
-            let value = self.value(operand);
+            let value = self.value(operand)?;
             self.packed.operands.push(value);
         }
         while let Some((&(position, class), rest)) = self.variadic.split_first()
@@ -622,22 +643,22 @@ impl Body<'_> {
         inst
     }
 
-    fn terminator(&mut self, end: &End, result_type: u64) -> abi::Instruction {
-        match *end {
+    fn terminator(&mut self, end: &End, result_type: u64) -> io::Result<abi::Instruction> {
+        Ok(match *end {
             End::Jump(target) => self.handler(Opcode::Jump, target),
             End::Branch(condition, yes, no) => {
                 let mut inst = Opcode::Branch.instruction(Ty::I64);
-                inst.ops = [self.value(condition), self.block(yes), self.block(no)];
+                inst.ops = [self.value(condition)?, self.block(yes), self.block(no)];
                 inst
             }
             End::Return(result) => {
                 let mut inst = abi::instruction(Opcode::Return as u8, result_type);
                 if let Some(value) = result {
-                    inst.ops[0] = self.value(value);
+                    inst.ops[0] = self.value(value)?;
                 }
                 inst
             }
             End::Unreachable => Opcode::Unreachable.instruction(Ty::Void),
-        }
+        })
     }
 }

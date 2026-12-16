@@ -74,7 +74,7 @@ impl Display for SymbolName<'_> {
                 if let Some(&(owner, borrowed)) = self.0.owned_closure_names.get(&def) =>
             {
                 let id = crate::names::types::ClosureId::from_symbol(owner, self.0.closure_count)
-                    .unwrap();
+                    .ok_or(fmt::Error)?;
                 let suffix = if borrowed { ".owned" } else { "" };
                 write!(out, "@{prefix}rg.closure.{}{suffix}", id.0)
             }
@@ -120,7 +120,7 @@ impl Display for SymbolName<'_> {
             {
                 let operation = intrinsic.operation.name();
                 if self.0.has_dependency_metadata {
-                    let ordinal = super::Intrinsic::ordinal(def).unwrap();
+                    let ordinal = super::Intrinsic::ordinal(def).ok_or(fmt::Error)?;
                     write!(out, "@{prefix}rg.intrinsic.{operation}.i{ordinal}")
                 } else {
                     write!(
@@ -135,7 +135,7 @@ impl Display for SymbolName<'_> {
                 None => write!(out, "@{prefix}rg.{}", self.0.declaration_number(def)),
             },
             Symbol::ReadSliceCursor => {
-                let ordinal = self.0.slice_read_ordinal.unwrap();
+                let ordinal = self.0.slice_read_ordinal.ok_or(fmt::Error)?;
                 write!(out, "@{prefix}rg.intrinsic.read.t{ordinal}")
             }
             Symbol::RemF32 => write!(out, "@{prefix}rg.rem.f32"),
@@ -178,11 +178,14 @@ impl Display for Show<'_> {
             OperandKind::Slot(n) => write!(out, "$s{n}"),
             OperandKind::Literal(n) => {
                 let literal = &self.0.literals[n as usize];
-                let bits = u128::from_le_bytes(literal.bits);
                 let number = match literal.ty {
-                    Ty::F32 => f64::from(f32::from_bits(bits as u32)),
-                    Ty::F64 => f64::from_bits(bits as u64),
-                    _ => return write!(out, "{bits}"),
+                    Ty::F32 => f64::from(f32::from_le_bytes(
+                        literal.bits[..4].try_into().map_err(|_| fmt::Error)?,
+                    )),
+                    Ty::F64 => {
+                        f64::from_le_bytes(literal.bits[..8].try_into().map_err(|_| fmt::Error)?)
+                    }
+                    _ => return write!(out, "{}", u128::from_le_bytes(literal.bits)),
                 };
                 if number.is_nan() {
                     out.write_str("nan")

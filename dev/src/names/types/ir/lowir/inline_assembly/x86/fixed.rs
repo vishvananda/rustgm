@@ -34,7 +34,7 @@ impl Lower<'_> {
             {
                 continue;
             }
-            operands.push(self, fixed_register(register), Some(ty), true, false);
+            operands.push(self, fixed_register(register)?, Some(ty), true, false);
             self.program
                 .inline_arguments
                 .push(Argument::Value(Operand::parameter(
@@ -49,7 +49,7 @@ impl Lower<'_> {
         for (index, (&(register, tied), &ty)) in fixed.outputs.iter().zip(fields).enumerate() {
             operands.push(
                 self,
-                fixed_register(register),
+                fixed_register(register)?,
                 Some(ty),
                 tied.is_some(),
                 true,
@@ -76,7 +76,7 @@ impl Lower<'_> {
             self.program.inline_arguments.push(Argument::Value(target));
         }
         for register in fixed.clobbers {
-            operands.push(self, fixed_register(register), None, false, true);
+            operands.push(self, fixed_register(register)?, None, false, true);
         }
         if fixed.restore != 0 {
             self.restore_clobbers(fixed.restore, &mut operands)?;
@@ -117,7 +117,7 @@ impl Lower<'_> {
             ("zmm", 64)
         };
         for index in 0..vectors {
-            let class = fixed_register(&format!("{register}{index}"));
+            let class = fixed_register(&format!("{register}{index}"))?;
             operands.push(self, class, None, false, true);
             let carrier = operands
                 .carriers
@@ -133,7 +133,7 @@ impl Lower<'_> {
         for index in 0..8 {
             operands.push(
                 self,
-                fixed_register(&format!("st({index})")),
+                fixed_register(&format!("st({index})"))?,
                 None,
                 false,
                 true,
@@ -141,7 +141,7 @@ impl Lower<'_> {
             if vectors == 32 {
                 operands.push(
                     self,
-                    fixed_register(&format!("k{index}")),
+                    fixed_register(&format!("k{index}"))?,
                     None,
                     false,
                     true,

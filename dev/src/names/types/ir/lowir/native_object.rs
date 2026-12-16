@@ -122,7 +122,7 @@ impl ObjectWriter {
                 }
                 if let Some(index) = naked {
                     let params = program.params(&program.signatures[procedure.signature.index()]);
-                    unit.module_assembly(index, Some((symbol, abi::count(params.len())?)))?;
+                    Unit::module_assembly(index, Some((symbol, abi::count(params.len())?)))?;
                 } else if let Some(body) = body {
                     unit.write_body(symbol, procedure.signature, body)
                         .map_err(|error| {
@@ -150,7 +150,7 @@ impl ObjectWriter {
             }
         }
         for index in 0..program.global_assembly_count {
-            unit.module_assembly(crate::source::output_index(index)?, None)?;
+            Unit::module_assembly(crate::source::output_index(index)?, None)?;
         }
         Ok(())
     }
@@ -226,11 +226,11 @@ impl Unit<'_> {
         let parameters: Vec<_> = program
             .params(signature)
             .iter()
-            .enumerate()
-            .map(|(index, &ty)| {
+            .zip(signature.params.clone())
+            .map(|(&ty, index)| {
                 let mut param = abi::Parameter::default();
                 if ty == Ty::Object {
-                    let object = program.object_params[&(signature.params.start + index as u32)];
+                    let object = program.object_params[&index];
                     param.ty = object_type(object.bytes, object.align);
                     param.classes = classes(object.classes);
                 } else {
@@ -267,6 +267,10 @@ fn result_type(program: &Program, id: SignatureId) -> u64 {
 }
 
 fn scalar(ty: Ty) -> u64 {
+    u64::from(scalar_tag(ty))
+}
+
+fn scalar_tag(ty: Ty) -> u8 {
     match ty {
         Ty::Void => 0,
         Ty::I1 => 1,
@@ -315,7 +319,7 @@ fn classes(classes: Option<ObjectClasses>) -> u8 {
 
 // The pinned ABI has no module or naked assembly entry points.
 impl Unit<'_> {
-    pub(super) fn module_assembly(&mut self, _: u32, _: Option<(u32, u32)>) -> io::Result<()> {
+    pub(super) fn module_assembly(_: u32, _: Option<(u32, u32)>) -> io::Result<()> {
         Err(io::Error::other(
             "direct object emission requires support for global and naked assembly",
         ))

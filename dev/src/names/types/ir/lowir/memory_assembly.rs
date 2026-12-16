@@ -30,9 +30,11 @@ pub(super) fn memory_effects(instruction: MemoryInstruction) -> (u8, u32, u32) {
     }
 }
 
-pub(super) fn operands(op: MemoryAssembly) -> impl Iterator<Item = (Ty, u8, u8, Option<u32>)> {
-    let mut output = op.operands().len() as u32;
-    op.operands().iter().enumerate().map(move |(input, role)| {
+pub(super) fn operands(
+    op: MemoryAssembly,
+) -> io::Result<impl Iterator<Item = (Ty, u8, u8, Option<u32>)>> {
+    let mut output = crate::source::output_index(op.operands().len())?;
+    Ok(op.operands().iter().enumerate().map(move |(input, role)| {
         let (ty, register, access) = match role {
             MemoryOperand::Count => (Ty::I64, 1, 3),
             MemoryOperand::Destination => (Ty::Ptr, 7, 3),
@@ -49,7 +51,7 @@ pub(super) fn operands(op: MemoryAssembly) -> impl Iterator<Item = (Ty, u8, u8, 
                 destination
             });
         (ty, register, access, destination)
-    })
+    }))
 }
 
 pub(super) fn instruction_text(instruction: MemoryInstruction) -> &'static str {
@@ -80,8 +82,8 @@ pub(super) fn write_templates(mut out: impl Write, mut enabled: u32) -> io::Resu
             TemplateName(op),
             argument_count(op)
         )?;
-        for (input, (ty, register, access, output)) in operands(op).enumerate() {
-            let destination = output.map_or(-1, |index| index as i32);
+        for (input, (ty, register, access, output)) in operands(op)?.enumerate() {
+            let destination = output.map_or(-1, i64::from);
             let register = super::inline_assembly::GPRS[usize::from(register)];
             writeln!(
                 out,
