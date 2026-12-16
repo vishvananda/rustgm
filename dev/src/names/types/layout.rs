@@ -909,7 +909,7 @@ pub(super) fn complete_nominal_properties(
     {
         for arg in types.arguments.get(arguments) {
             if let Argument::Type(arg) = arg {
-                let arg = arg.concrete().unwrap();
+                let arg = arg.resolved_type()?;
                 copy &= types.is_copy(arg);
                 clone &= types.is_clone(arg);
             }
@@ -1494,7 +1494,9 @@ impl Layouts {
             }
             Shape::Function { .. } => Layout::scalar(POINTER_BYTES),
             Shape::Item(..) | Shape::Closure(_, _, _, store::UNIT) => Layout::scalar(0),
-            Shape::Closure(_, _, _, env) => self.get(env).unwrap(),
+            Shape::Closure(_, _, _, env) => {
+                self.get(env).ok_or(Missing("closure environment layout"))?
+            }
             Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee) => {
                 let reference = matches!(types.get(ty), Shape::Reference(..));
                 let wide = !types.thin_pointee(pointee);
@@ -1528,7 +1530,7 @@ impl Layouts {
                 }
             }
             Shape::Tuple(list) => {
-                let start = self.tuple_offsets.len() as u32;
+                let start = u32::try_from(self.tuple_offsets.len())?;
                 let fields = types.lists.get(list);
                 // Keep the possibly-unsized tail last in both layouts.
                 let prefix = if graph.compact_layout() {
@@ -1699,7 +1701,7 @@ impl Layouts {
             }
             let mut record = Record::new(if repr.c { 0 } else { tag_bytes });
             for field in variant.fields.as_usize() {
-                let field_type = aggregates.field_type(ty, field as u32);
+                let field_type = aggregates.field_type(ty, u32::try_from(field)?);
                 let item = self.field_layout(types, field_type).ok_or_else(|| {
                     graph.type_diagnostic(
                         nominal.source,

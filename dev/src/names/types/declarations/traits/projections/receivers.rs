@@ -68,12 +68,11 @@ impl Annotation<'_, '_> {
                 .extend_predicates(self.checker, source, &self.predicates)?;
             self.signature_receivers = Some(receivers);
         }
-        let normalized = self.signature_receivers.as_mut().unwrap().normalize(
-            self.checker,
-            source,
-            (original, binders),
-            (member, goal),
-        )?;
+        let normalized = self
+            .signature_receivers
+            .as_mut()
+            .ok_or(Missing("signature receivers"))?
+            .normalize(self.checker, source, (original, binders), (member, goal))?;
         if let Some(result) = normalized {
             self.checker
                 .typed
@@ -127,9 +126,7 @@ impl SignatureReceivers {
         let mut work = checker
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -142,14 +139,7 @@ impl SignatureReceivers {
             }
             checker.typed.types.rewind(checkpoint);
         }
-        checker
-            .typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        checker.typed.traits.results_mut()?.projections.scratch = Some(work);
         let Some(proved) = proved? else {
             return Ok(None);
         };

@@ -81,7 +81,10 @@ impl Checker<'_> {
             return Ok(());
         };
         let end = self.typed.types.shapes.len();
-        let copy = self.graph.role(Role::Copy).unwrap();
+        let copy = self
+            .graph
+            .role(Role::Copy)
+            .ok_or(Missing("language item"))?;
         // Re-entrant type formation can request storage while proving Copy.
         self.source_copy_next = None;
         let result = self.prove_source_copy(copy, start..end);

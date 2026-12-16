@@ -122,7 +122,11 @@ impl Body<'_, '_> {
             .as_ref()
             .map_or(0, |lookups| lookups.len());
         for index in 0..count {
-            let lookup = self.scratch.opaque_lookups.as_ref().unwrap()[index];
+            let lookup = self
+                .scratch
+                .opaque_lookups
+                .as_ref()
+                .ok_or(Missing("opaque lookups"))?[index];
             let call = &self.scratch.method_calls[lookup.method as usize];
             let (callable, actual) = (call.callable, call.actual);
             self.publish_call_argument_borrows(lookup.argument_borrows)?;

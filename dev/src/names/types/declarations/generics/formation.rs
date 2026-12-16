@@ -16,8 +16,8 @@ impl Checker<'_> {
         let mut assumptions = Assumptions::default();
         let mut predicates = Vec::new();
         for owner in aliases {
-            let source = self.graph.def(owner).site.unwrap();
-            let ty = self.typed.definitions[owner.index()].unwrap();
+            let source = self.graph.def(owner).source_site()?;
+            let ty = self.typed.definition_type(owner)?;
             let types = &self.typed.types;
             let mut started = false;
             applications.start([ty]);
@@ -114,7 +114,7 @@ impl Checker<'_> {
                 continue;
             }
             let source = nominal.source;
-            let fields = self.typed.aggregates.variants(index as u32);
+            let fields = self.typed.aggregates.variants(u32::try_from(index)?);
             pending.extend(fields.iter().flat_map(|v| {
                 self.typed
                     .aggregates
@@ -125,7 +125,7 @@ impl Checker<'_> {
             if pending.is_empty() {
                 continue;
             }
-            let binders = self.typed.types.region_lists.get(arguments).len() as u32;
+            let binders = u32::try_from(self.typed.types.region_lists.get(arguments).len())?;
             proof.start(binders, 0, &[]);
             if let Some(contract) = self.typed.contracts.nominals.get(&def) {
                 for &(site, bound) in &contract.declared {
@@ -636,11 +636,11 @@ impl Checker<'_> {
             let Shape::Aggregate(owner, _, lifetimes, _) = self.typed.types.get(ty) else {
                 unreachable!();
             };
-            let binders = self.typed.types.region_lists.get(lifetimes).len() as u32;
+            let binders = u32::try_from(self.typed.types.region_lists.get(lifetimes).len())?;
             applications.start(
                 self.typed
                     .aggregates
-                    .variants(index as u32)
+                    .variants(u32::try_from(index)?)
                     .iter()
                     .flat_map(|variant| {
                         self.typed

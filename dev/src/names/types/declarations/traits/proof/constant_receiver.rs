@@ -238,7 +238,7 @@ impl TraitProof {
         let Some(&Region::Pending(first)) = trait_regions.first() else {
             return Ok(false);
         };
-        let next = self.next_witness.unwrap();
+        let next = self.next_witness.ok_or(Missing("next witness index"))?;
         if trait_regions
             .iter()
             .any(|&r| !matches!(r, Region::Pending(id) if id < next))
@@ -326,9 +326,7 @@ impl TraitProof {
         let Some(definition) = checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(implementation.owner, output)
         else {
             return Ok(());
@@ -337,9 +335,7 @@ impl TraitProof {
         let header_retained = checker
             .typed
             .traits
-            .constants
-            .as_ref()
-            .unwrap()
+            .constants()?
             .has_scoped_value(implementation.owner, member);
         let types = &mut checker.typed.types;
         types.intern(Shape::Projection(

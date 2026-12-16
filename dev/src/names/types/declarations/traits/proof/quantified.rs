@@ -385,7 +385,7 @@ impl SignatureEquationProof {
         source: Site,
         comparison: std::ops::Range<usize>,
     ) -> Result<()> {
-        let saved = self.saved.as_ref().unwrap();
+        let saved = self.saved.as_ref().ok_or(Missing("saved state"))?;
         for &(clause, ref bindings) in &saved.clauses[comparison] {
             let start = self.bindings.len();
             self.bindings
@@ -428,7 +428,7 @@ impl SignatureEquationProof {
             }
             let preceding = if index == 0 { self.next } else { base };
             let local_opens = if index == 0 { 3 } else { 1 } * clause.regions;
-            end = end.max(preceding + local_opens + self.captures.len() as u32);
+            end = end.max(preceding + local_opens + u32::try_from(self.captures.len())?);
             if end as usize >= regions::LIMIT {
                 return Err(checker.error(source, "region contract work budget exhausted"));
             }
@@ -455,10 +455,10 @@ impl SignatureEquationProof {
                     if let Some(Region::Bound { depth: 0, index }) = binding
                         && let Ok(rank) = self.referenced.binary_search(index)
                     {
-                        *index = rank as u32;
+                        *index = u32::try_from(rank)?;
                     }
                 }
-                binders = self.referenced.len() as u32;
+                binders = u32::try_from(self.referenced.len())?;
             }
             // Independent alternatives share the caller's two opening
             // scopes. Each comparison gets its own region constraints.
@@ -475,7 +475,11 @@ impl SignatureEquationProof {
             self.aliases.clear();
             for &slot in &self.captures {
                 let index = if compact {
-                    self.referenced.binary_search(&slot).unwrap() as u32
+                    u32::try_from(
+                        self.referenced
+                            .binary_search(&slot)
+                            .map_err(|_| Missing("referenced region slot"))?,
+                    )?
                 } else {
                     slot
                 };
@@ -1104,7 +1108,10 @@ impl Assumptions {
                 &mut inputs,
                 &mut super::constraints::PredicateTypeGraph::default(),
             )?;
-            let premises = self.quantified.as_mut().unwrap();
+            let premises = self
+                .quantified
+                .as_mut()
+                .ok_or(Missing("quantified predicates"))?;
             let types = &mut checker.typed.types;
             for (written, input) in lists.into_iter().zip(inputs) {
                 let normalized = types.arguments.intern(&[Argument::Type(input.into())]);
@@ -1360,7 +1367,10 @@ impl TraitProof {
             )
         };
         if clause.regions != 0 {
-            self.quantified_witnesses.as_mut().unwrap().depth -= 1;
+            self.quantified_witnesses
+                .as_mut()
+                .ok_or(Missing("quantified witnesses"))?
+                .depth -= 1;
         }
         result
     }
@@ -1375,7 +1385,10 @@ impl TraitProof {
             return Ok(Vec::new());
         }
         self.nested_condition_binder();
-        let first = self.next_witness.unwrap().get();
+        let first = self
+            .next_witness
+            .ok_or(Missing("next witness index"))?
+            .get();
         self.enter_quantified_witnesses(checker, source, count)?;
         Ok((first..first + count)
             .map(|slot| Region::Pending(NonZeroU32::new(slot).unwrap()))
@@ -1396,10 +1409,10 @@ impl TraitProof {
             let (_, origin) = self
                 .quantified_witnesses
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("quantified witnesses"))?
                 .origins
                 .last_mut()
-                .unwrap();
+                .ok_or(Missing("quantified witnesses entry"))?;
             *origin = RegionOrigin::QuantifiedUniversal(depth);
         }
         Ok(())
@@ -1690,7 +1703,7 @@ impl TraitProof {
                     used += 1;
                 }
             }
-            let comparison = self.next_witness.unwrap();
+            let comparison = self.next_witness.ok_or(Missing("next witness index"))?;
             for _ in 0..used {
                 self.witness_region(checker, source)?;
             }
@@ -1703,11 +1716,17 @@ impl TraitProof {
                 let mut index = 0;
                 for &binding in bindings {
                     if let Some(actual) = binding {
-                        let premise = Region::Pending(first.checked_add(index).unwrap());
+                        let premise =
+                            Region::Pending(first.checked_add(index).ok_or_else(|| {
+                                Error::internal("region index exceeds representation")
+                            })?);
                         let pair = if input {
                             (actual, premise)
                         } else {
-                            let witness = Region::Pending(comparison.checked_add(index).unwrap());
+                            let witness =
+                                Region::Pending(comparison.checked_add(index).ok_or_else(
+                                    || Error::internal("region index exceeds representation"),
+                                )?);
                             (premise, witness)
                         };
                         self.equalities.push(pair);
@@ -1727,7 +1746,7 @@ impl TraitProof {
         first: NonZeroU32,
     ) -> Result<()> {
         let bindings = slots.bindings();
-        let count = bindings.len() as u32;
+        let count = u32::try_from(bindings.len())?;
         for _ in 0..2 * count {
             self.witness_region(checker, source)?;
         }
@@ -1880,7 +1899,7 @@ impl TraitProof {
             let result = match (formal, actual) {
                 (Argument::Type(formal), Argument::Type(actual)) => {
                     let actual = terms.root(actual);
-                    let pattern = formal.concrete().unwrap();
+                    let pattern = formal.resolved_type()?;
                     if types.has_regions(pattern) && terms.variable_class(actual).is_some() {
                         // Other inputs may bind the quantified slots. Delay
                         // installing a type that still uses the clause's binder.

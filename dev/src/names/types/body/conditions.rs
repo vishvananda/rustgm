@@ -71,7 +71,11 @@ impl Body<'_, '_> {
             _ => self.expect(site, BOOL.into(), site, reachable)?,
         };
         while self.scratch.condition_operands.len() > base {
-            let (site, right) = self.scratch.condition_operands.pop().unwrap();
+            let (site, right) = self
+                .scratch
+                .condition_operands
+                .pop()
+                .ok_or(Missing("condition operand"))?;
             self.pattern_condition(right, reachable && !value.diverges)?;
             value = self.simple(
                 site,

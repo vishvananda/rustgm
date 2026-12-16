@@ -66,7 +66,7 @@ impl TraitProof {
         let left = terms.variable(Class::Any);
         let request = DeferredProjection {
             member,
-            original: checker.typed.definitions[member.index()].unwrap(),
+            original: checker.typed.definition_type(member)?,
             depth: 0,
             subject,
             regions: inputs.lifetimes,
@@ -527,7 +527,7 @@ impl TraitProof {
                 .traits
                 .inferred_impl_parameters
                 .as_ref()
-                .unwrap()[&owner][entry];
+                .ok_or(Missing("inferred impl parameters"))?[&owner][entry];
             let mut env = (Some(owner), lifetimes, arguments);
             let written = checker.owner_predicates(owner)[index as usize].1;
             let predicate = match written {
@@ -722,7 +722,7 @@ impl TraitProof {
             checker,
             source,
             terms,
-            signature.concrete().unwrap(),
+            signature.resolved_type()?,
             env,
             Some(projections),
         )?;

@@ -41,7 +41,7 @@ impl Body<'_, '_> {
         captures: &[Region],
         retain_lifetimes: bool,
     ) -> Result<Term> {
-        let item = self.checker.typed.definitions[method.index()].unwrap();
+        let item = self.checker.typed.definition_type(method)?;
         self.checker.references.insert(site, method);
         self.region_item_with_captures(site, item.into(), captures, retain_lifetimes, None)
     }
@@ -71,7 +71,7 @@ impl Body<'_, '_> {
         {
             self.retain_inferred_trait_result(site, expected);
         }
-        let template = template.concrete().unwrap();
+        let template = template.resolved_type()?;
         let direct = self.direct_callee == Some(site)
             || matches!(
                 self.checker.syntax(site),

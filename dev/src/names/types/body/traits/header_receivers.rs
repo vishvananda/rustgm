@@ -15,9 +15,7 @@ impl Body<'_, '_> {
         captures: &[Region],
     ) -> Result<Term> {
         let typed = &mut self.checker.typed;
-        let Shape::Item(_, written, ..) =
-            typed.types.get(typed.definitions[method.index()].unwrap())
-        else {
+        let Shape::Item(_, written, ..) = typed.types.get(typed.definition_type(method)?) else {
             unreachable!();
         };
         let trait_method = typed.traits.method_traits.get(&method).copied();
@@ -76,7 +74,7 @@ impl Body<'_, '_> {
                 &mut self.regions,
             )?;
         }
-        let template = template.concrete().unwrap();
+        let template = template.resolved_type()?;
         let resolved = self
             .scratch
             .terms
@@ -114,7 +112,10 @@ impl Body<'_, '_> {
         let Some(function) = self.scratch.trait_work.header_receiver_signature else {
             return Ok(None);
         };
-        let (ty, position) = self.checker.header_receiver_input(function.def).unwrap();
+        let (ty, position) = self
+            .checker
+            .header_receiver_input(function.def)
+            .ok_or(Missing("header receiver input"))?;
         let Some((member, goal)) = self.checker.header_trait_receiver(ty, Some(trait_def)) else {
             return Ok(None);
         };
@@ -188,7 +189,7 @@ impl Body<'_, '_> {
                 Region::Pending(id) => Some(id),
                 _ => None,
             })
-            .unwrap();
+            .ok_or(Missing("universal aliases entry"))?;
         let applied = self.checker.open_header_receiver(ty, base);
         if let Some(parameter) = parameter
             && let Some(parameter_base) = self.checker.typed.regions[parameter_facts..]

@@ -63,7 +63,34 @@ pub(in crate::names::types::ir) enum FrameKind {
     Coroutine,
 }
 
+fn frame_discriminant(state: usize) -> Result<TypeId> {
+    let kind = if u8::try_from(state).is_ok() {
+        IntType::U8
+    } else if u16::try_from(state).is_ok() {
+        IntType::U16
+    } else {
+        u32::try_from(state)?;
+        IntType::U32
+    };
+    Ok(Primitive::Integer(kind).ty())
+}
+
 impl FrameKind {
+    fn variants(self, typed: &TypedCrate) -> Result<[u32; 2]> {
+        Ok(match self {
+            FrameKind::Future => typed.poll_variants(),
+            FrameKind::Coroutine => typed
+                .coroutine_variants
+                .ok_or(crate::names::Missing("coroutine variants"))?,
+            FrameKind::Generator => {
+                typed
+                    .generator_contract
+                    .ok_or(crate::names::Missing("generator contract"))?
+                    .variants
+            }
+        })
+    }
+
     pub(in crate::names::types::ir) fn pinned(self) -> bool {
         self != Self::Generator
     }
@@ -126,7 +153,9 @@ impl TypedCrate {
         let mut sources: Vec<_> = sources.chain(futures).collect();
         for &(_, _, function) in &sources {
             if let Some(function) = function {
-                let (ty, _) = self.async_function(function.def).unwrap();
+                let (ty, _) = self
+                    .async_function(function.def)
+                    .ok_or(crate::names::Missing("async function"))?;
                 self.reveal_constructed_future(function.signature, ty);
             }
         }
@@ -162,7 +191,9 @@ impl TypedCrate {
         for (site, facts, function) in sources {
             if let Some(function) = function {
                 planner.scratch.facts.load_reused(self, facts);
-                let (ty, _) = self.async_function(function.def).unwrap();
+                let (ty, _) = self
+                    .async_function(function.def)
+                    .ok_or(crate::names::Missing("async function"))?;
                 self.build_future_cfg(
                     graph,
                     (&mut planner.model, &mut planner.scratch),
@@ -173,7 +204,8 @@ impl TypedCrate {
                 let captures = (function.parameters.1 - function.parameters.0) as usize;
                 planner.seal(graph, self, (site, Some(facts)), ty, captures)?;
             } else {
-                let ty = self.facts[site.file.index()][site.node.index()].unwrap();
+                let ty = self.facts[site.file.index()][site.node.index()]
+                    .ok_or(crate::names::Missing("expression type"))?;
                 if self.generator_body(ty).is_none() {
                     planner.prepare_authored_block(
                         graph,
@@ -421,7 +453,9 @@ impl TypedCrate {
             }
             let start = model.template_start();
             if block.capture_projections.is_some() {
-                let function = self.closure_body(block.owner).unwrap();
+                let function = self
+                    .closure_body(block.owner)
+                    .ok_or(crate::names::Missing("checked closure body"))?;
                 self.build_future_cfg(
                     graph,
                     (model, scratch),
@@ -485,7 +519,9 @@ impl FramePlanner {
         signature: TypeId,
     ) -> Result<()> {
         self.scratch.facts.load_reused(typed, facts);
-        let def = typed.frame_owner(ty).unwrap();
+        let def = typed
+            .frame_owner(ty)
+            .ok_or(crate::names::Missing("frame owner"))?;
         typed.build_resumable_block(
             graph,
             (&mut self.model, &mut self.scratch),
@@ -535,9 +571,11 @@ impl FramePlanner {
         let Shape::Opaque(id, _, _, arguments) = typed.types.get(result) else {
             unreachable!()
         };
-        let ty = typed
-            .types
-            .intern(typed.named_future_storage(id, arguments).unwrap());
+        let ty = typed.types.intern(
+            typed
+                .named_future_storage(id, arguments)
+                .ok_or(crate::names::Missing("named future storage"))?,
+        );
         if typed.generator_body(ty).is_none() {
             let source = if let Some(function) = typed.function_body(instance.def) {
                 self.scratch.facts.load_reused(typed, function.facts);
@@ -561,7 +599,9 @@ impl FramePlanner {
             let captures = typed.types.lists.get(parameters).len();
             self.seal(graph, typed, source, ty, captures)?;
         }
-        let (_, output) = typed.async_function(instance.def).unwrap();
+        let (_, output) = typed
+            .async_function(instance.def)
+            .ok_or(crate::names::Missing("async function"))?;
         typed
             .future_outputs
             .get_or_insert_with(Box::default)
@@ -580,7 +620,9 @@ impl FramePlanner {
         if let Some(imported) = typed.imported_bodies.get(&instance.def).cloned() {
             for &frame in imported.authored_frames() {
                 let frame = instance.ty(frame);
-                let def = typed.frame_owner(frame).unwrap();
+                let def = typed
+                    .frame_owner(frame)
+                    .ok_or(crate::names::Missing("frame owner"))?;
                 if typed.generator_body(frame).is_none() {
                     let resume = &typed.imported_bodies[&def];
                     resume.frame_control(
@@ -600,7 +642,10 @@ impl FramePlanner {
             }
             return Ok(());
         }
-        let facts = typed.function_body(instance.def).unwrap().facts;
+        let facts = typed
+            .function_body(instance.def)
+            .ok_or(crate::names::Missing("checked function body"))?
+            .facts;
         let unit_signature = typed.types.intern(Shape::Function {
             binders: 0,
             parameters: List::EMPTY,
@@ -610,9 +655,16 @@ impl FramePlanner {
             variadic: false,
         });
         self.scratch.facts.load_reused(typed, facts);
-        let count = typed.resumable_templates.as_ref().unwrap()[&facts].len();
+        let count = typed
+            .resumable_templates
+            .as_ref()
+            .ok_or(crate::names::Missing("resumable templates"))?[&facts]
+            .len();
         for index in 0..count {
-            let (site, template) = typed.resumable_templates.as_ref().unwrap()[&facts][index];
+            let (site, template) = typed
+                .resumable_templates
+                .as_ref()
+                .ok_or(crate::names::Missing("resumable templates"))?[&facts][index];
             let ty = instance.ty(template);
             if typed.generator_body(ty).is_none() {
                 let def = match typed.types.get(ty) {
@@ -811,14 +863,7 @@ impl FramePlanner {
             let u8_ty = Primitive::Integer(IntType::U8).ty();
             fields.push(typed.types.intern(Shape::Array(u8_ty, [count, 0])));
         }
-        let state = if state <= u8::MAX as usize {
-            IntType::U8
-        } else if state <= u16::MAX as usize {
-            IntType::U16
-        } else {
-            IntType::U32
-        };
-        fields.insert(0, Primitive::Integer(state).ty());
+        fields.insert(0, frame_discriminant(state)?);
         let fields_list = typed.types.lists.intern(fields);
         let storage = typed.types.intern(Shape::Tuple(fields_list));
         typed
@@ -832,11 +877,7 @@ impl FramePlanner {
                 .get_or_insert_with(Box::default)
                 .insert(ty, drops.into_boxed_slice());
         }
-        let variants = match kind {
-            FrameKind::Future => typed.poll_variants(),
-            FrameKind::Coroutine => typed.coroutine_variants.unwrap(),
-            FrameKind::Generator => typed.generator_contract.unwrap().variants,
-        };
+        let variants = kind.variants(typed)?;
         let bounds_panic = !graph.source_options.unwind
             && graph.role(Role::PanicBoundsCheck).is_some()
             && model.projections[body.projections.indices()]
@@ -854,7 +895,7 @@ impl FramePlanner {
                     frame: GeneratorFrame {
                         storage,
                         saved: saved.as_slice().into(),
-                        first_pinned: first_pinned as u32,
+                        first_pinned: u32::try_from(first_pinned)?,
                         capture_projections,
                         reloads: liveness.reloads(saved, first_pinned).into(),
                         variants,
@@ -912,7 +953,7 @@ fn plan_future_drops(
                 )
             })?,
         };
-        let field = index as u32 + 1;
+        let field = u32::try_from(index)? + 1;
         owners.push((local, field));
         if local.index() < captures {
             drops.push((0, field));
@@ -937,7 +978,7 @@ fn plan_future_drops(
     {
         for (index, point) in awaits.iter().enumerate() {
             if let Ok(slot) = owners.binary_search_by_key(&point.child, |&(local, _)| local) {
-                drops.push((index as u32 + 3, owners[slot].1));
+                drops.push((u32::try_from(index)? + 3, owners[slot].1));
             }
         }
         return Ok(None);

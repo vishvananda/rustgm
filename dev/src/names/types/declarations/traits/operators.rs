@@ -37,7 +37,7 @@ impl Checker<'_> {
                 .source_value_role()
                 .and_then(|role| self.graph.role(role))
             {
-                self.source_operator_method(self.graph.def(def).site.unwrap(), operator, def)?;
+                self.source_operator_method(self.graph.def(def).source_site()?, operator, def)?;
             }
         }
         Ok(())

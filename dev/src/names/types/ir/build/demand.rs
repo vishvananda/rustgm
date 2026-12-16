@@ -111,7 +111,7 @@ impl CleanupDemand {
         } else if let Some(function) = &function {
             typed.build_function_with(graph, model, &mut self.scratch, function, instance);
         }
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         for local in model.locals(body) {
             Self::prepare_replayed_storage(checker, local.ty)?;
         }
@@ -154,7 +154,10 @@ impl CleanupDemand {
                 graph,
                 model,
                 function,
-                prepared.contracts.as_ref().unwrap(),
+                prepared
+                    .contracts
+                    .as_ref()
+                    .ok_or(crate::names::Missing("contracts"))?,
                 &mut self.proof,
                 &mut self.alignments,
             )?;
@@ -166,9 +169,9 @@ impl CleanupDemand {
             if prepared.indices.len() <= ordinal {
                 prepared.indices.resize(ordinal + 1, None);
             }
-            prepared.indices[ordinal] = NonZeroU32::new(index as u32);
+            prepared.indices[ordinal] = NonZeroU32::new(u32::try_from(index)?);
         }
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         let source = body.source;
         let destroys = body.has(Body::DESTRUCTION);
         let types = &typed.types;

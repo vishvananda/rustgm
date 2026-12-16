@@ -72,7 +72,7 @@ impl Verifier {
         proof: &LoanFacts<'_>,
         inspection: Option<&mut LoanInspection>,
     ) -> Result<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         if model.reference_operation.is_none() {
             if let Some(out) = inspection {
                 out.empty(body.source);

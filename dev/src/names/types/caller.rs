@@ -176,7 +176,9 @@ impl Checker<'_> {
         let Shape::Function { result, .. } = self.typed.types.get(signature) else {
             unreachable!()
         };
-        let location = self.caller_location_type(result).unwrap();
+        let location = self
+            .caller_location_type(result)
+            .ok_or(Missing("caller location type"))?;
         self.prepare_const_value_fields(location)?;
         let Shape::Aggregate(_, nominal, ..) = self.typed.types.get(location) else {
             unreachable!()

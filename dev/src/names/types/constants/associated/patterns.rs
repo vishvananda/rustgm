@@ -102,7 +102,9 @@ impl Work {
         body: &mut PatternBody,
     ) -> Result<Option<(ConstantUse, ConstantDispatch)>> {
         let root = body.root;
-        let application = declared.application(&mut checker.typed).unwrap();
+        let application = declared
+            .application(&mut checker.typed)
+            .ok_or(Missing("application"))?;
         let Some(checked_impl) = checked.implementation else {
             return Ok(None);
         };
@@ -110,7 +112,7 @@ impl Work {
             .typed
             .traits
             .constant_impl(checked_impl.owner)
-            .unwrap();
+            .ok_or(Missing("implementation of an associated constant"))?;
         let checkpoint = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let mut unit = RegionUnit {

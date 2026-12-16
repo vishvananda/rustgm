@@ -1011,7 +1011,8 @@ impl Body<'_, '_> {
             self.scratch
                 .terms
                 .list_child(&self.checker.typed.types, signature, parameters, 0);
-        let receiver = Reference::from_shape(self.shape(receiver).1).unwrap();
+        let receiver =
+            Reference::from_shape(self.shape(receiver).1).ok_or(Missing("reference shape"))?;
         self.require_predicate(site, Predicate::Region(source.region, receiver.region));
         if let Some(original) = original {
             self.capture_deref_coercion(site, original, receiver.region, mutable);
@@ -1019,7 +1020,7 @@ impl Body<'_, '_> {
         if !self.scratch.nonproducing.contains(&site) {
             self.record_callable(site, item);
         }
-        let step = self.scratch.deref_steps.len() as u32;
+        let step = u32::try_from(self.scratch.deref_steps.len())?;
         self.scratch.deref_steps.push(DerefStep::Trait {
             item,
             signature,
@@ -1303,7 +1304,7 @@ impl Body<'_, '_> {
         start: u32,
         count: u32,
     ) -> Result<u32> {
-        let first = self.checker.typed.deref_steps.len() as u32;
+        let first = u32::try_from(self.checker.typed.deref_steps.len())?;
         for index in start..start + count {
             let step = match self.scratch.deref_steps[index as usize] {
                 DerefStep::Trait {

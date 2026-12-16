@@ -64,7 +64,9 @@ impl Checker<'_> {
             .binary_search_by_key(&def, |init| init.def)
         {
             let init = self.typed.initializers[index];
-            let (annotation, value, kind) = self.initializer_syntax(init.source).unwrap();
+            let (annotation, value, kind) = self
+                .initializer_syntax(init.source)
+                .ok_or(Missing("initializer syntax"))?;
             self.start_const_query(site, init.source, constants::QueryKind::Ordinary)?;
             if self.pending_fields.is_some() {
                 self.require_initializer_operand(init.source.child(annotation), init.value)?;
@@ -100,7 +102,10 @@ impl Checker<'_> {
         else {
             return Ok(());
         };
-        let referent = self.children(ty, children).next_back().unwrap();
+        let referent = self
+            .children(ty, children)
+            .next_back()
+            .ok_or(Missing("syntax child"))?;
         let borrowed = value.child(borrowed);
         let Some(borrowed) = self.graph.unwrapped(borrowed) else {
             return Ok(());
@@ -153,7 +158,7 @@ impl Checker<'_> {
         };
         let mut annotation = Annotation::new(self, terms, facts, None, None);
         annotation.static_elision = true;
-        let ty = annotation.lower(source.child(ty), 0)?.concrete().unwrap();
+        let ty = annotation.lower(source.child(ty), 0)?.resolved_type()?;
         self.publish_type_facts(facts);
         let defer_storage = self.for_lowir
             && !self.aggregate_properties_ready
@@ -188,7 +193,7 @@ impl Checker<'_> {
                 def,
                 source,
                 ty,
-                value: source.child(value.unwrap()),
+                value: source.child(value.ok_or(Missing("evaluated value"))?),
                 kind,
                 facts: 0,
             },

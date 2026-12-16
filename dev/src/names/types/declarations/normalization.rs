@@ -18,7 +18,7 @@ impl Checker<'_> {
         let result = self.complete_alias(def, &mut Terms::default(), &mut Vec::new());
         self.associated_type_depth -= 1;
         result?;
-        Ok(self.typed.definitions[def.index()].unwrap())
+        Ok(self.typed.definition_type(def)?)
     }
 }
 

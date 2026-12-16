@@ -89,7 +89,7 @@ impl Checker<'_> {
                     .contracts
                     .nominals
                     .get_mut(&def)
-                    .unwrap()
+                    .ok_or(Missing("nominal type contract"))?
                     .argument_variance
                     .push(COVARIANT);
                 continue;
@@ -102,7 +102,7 @@ impl Checker<'_> {
                     .contracts
                     .nominals
                     .get_mut(&def)
-                    .unwrap()
+                    .ok_or(Missing("nominal type contract"))?
                     .argument_variance
                     .resize(count, INVARIANT);
                 continue;
@@ -121,7 +121,7 @@ impl Checker<'_> {
                     .contracts
                     .nominals
                     .get_mut(&def)
-                    .unwrap()
+                    .ok_or(Missing("nominal type contract"))?
                     .argument_variance
                     .resize(argument_count, 0);
                 generic_variance
@@ -190,7 +190,12 @@ impl Checker<'_> {
                         self.typed.contracts.nominals[&def].variance[index],
                     )
                 });
-                let nominal = self.typed.contracts.nominals.get_mut(&owner).unwrap();
+                let nominal = self
+                    .typed
+                    .contracts
+                    .nominals
+                    .get_mut(&owner)
+                    .ok_or(Missing("nominal type contract"))?;
                 let slot = &mut nominal.variance[term.parameter as usize];
                 changed |= *slot | variance != *slot;
                 *slot |= variance;
@@ -262,7 +267,12 @@ impl Checker<'_> {
             if walk.exhausted {
                 return Err(self.error(site, BUDGET));
             }
-            let nominal = self.typed.contracts.nominals.get_mut(&owner).unwrap();
+            let nominal = self
+                .typed
+                .contracts
+                .nominals
+                .get_mut(&owner)
+                .ok_or(Missing("nominal type contract"))?;
             let mut known: HashSet<_> = nominal.bounds.iter().copied().collect();
             for (longer, shorter) in bounds {
                 if longer != shorter && longer != Region::Static && known.insert((longer, shorter))
@@ -296,7 +306,7 @@ impl Checker<'_> {
         let nominal = &self.typed.contracts.nominals[&equation.owner];
         let source = self.typed.aggregates.nominals[equation.aggregate as usize].source;
         let mut walk = std::mem::take(&mut proof.walk);
-        proof.start(nominal.variance.len() as u32, 0, &[]);
+        proof.start(u32::try_from(nominal.variance.len())?, 0, &[]);
         for variant in self.typed.aggregates.variants(equation.aggregate) {
             for field in self.typed.aggregates.fields(variant) {
                 for &(longer, shorter) in &walk.summary(&self.typed, field.ty).well_formed {

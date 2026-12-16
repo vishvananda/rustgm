@@ -89,7 +89,7 @@ impl Evaluation<'_, '_> {
             .typed
             .traits
             .constant_owner(parent.declaration)
-            .unwrap();
+            .ok_or(Missing("owner of an associated constant"))?;
         let types = &mut checker.typed.types;
         let arguments = types.arguments.get(parent.arguments).to_vec();
         let lifetimes = types.region_lists.get(parent.lifetimes).to_vec();
@@ -99,7 +99,7 @@ impl Evaluation<'_, '_> {
         if !lifetimes.is_empty() {
             substitute = substitute.with_region_arguments(&lifetimes);
         }
-        Ok(substitute.apply(ty)?.concrete().unwrap())
+        Ok(substitute.apply(ty)?.resolved_type()?)
     }
 
     pub(in crate::names::types::constants) fn specialize_call_type(
@@ -125,7 +125,9 @@ impl Evaluation<'_, '_> {
         else {
             return Ok(ty);
         };
-        let (def, arguments, lifetimes) = application.parts(&checker.typed.types).unwrap();
+        let (def, arguments, lifetimes) = application
+            .parts(&checker.typed.types)
+            .ok_or(Missing("constant application arguments"))?;
         let arguments = checker.typed.types.arguments.get(arguments).to_vec();
         let lifetimes = checker.typed.types.region_lists.get(lifetimes).to_vec();
         let owner = match application {
@@ -150,7 +152,7 @@ impl Evaluation<'_, '_> {
         if !lifetimes.is_empty() {
             substitute = substitute.with_const_body_regions(&lifetimes);
         }
-        let selected = substitute.apply(ty)?.concrete().unwrap();
+        let selected = substitute.apply(ty)?.resolved_type()?;
         if control.specialized.len() < 65_536 {
             control.specialized.insert(key, selected);
         }
@@ -259,7 +261,7 @@ impl Evaluation<'_, '_> {
         }
         for argument in &mut arguments {
             *argument = match *argument {
-                Argument::Type(ty) => Argument::Type(apply.apply(ty.concrete().unwrap())?),
+                Argument::Type(ty) => Argument::Type(apply.apply(ty.resolved_type()?)?),
                 Argument::Const(ConstArgument::Parameter(def)) => lookup(def).unwrap_or(*argument),
                 _ => *argument,
             };
@@ -295,7 +297,10 @@ impl Evaluation<'_, '_> {
         {
             return Ok(dispatch);
         }
-        let values = self.associated_values.as_mut().unwrap();
+        let values = self
+            .associated_values
+            .as_mut()
+            .ok_or(Missing("associated values"))?;
         let completed = values
             .instantiated_selections
             .get_or_insert_with(Box::default);
@@ -369,9 +374,9 @@ impl Evaluation<'_, '_> {
         {
             match frame {
                 ConstantFrame::Callable(item) => DependencyOwner::Call(item),
-                ConstantFrame::Associated(_) => {
-                    DependencyOwner::Associated(self.active_dispatch().unwrap())
-                }
+                ConstantFrame::Associated(_) => DependencyOwner::Associated(
+                    self.active_dispatch().ok_or(Missing("active dispatch"))?,
+                ),
             }
         } else {
             self.instance.map_or(DependencyOwner::Unscoped, |instance| {
@@ -534,7 +539,7 @@ impl Checker<'_> {
         for input in &mut inputs {
             if let Argument::Type(ty) = input {
                 *ty = self
-                    .normalize_projected_storage(site, ty.concrete().unwrap())?
+                    .normalize_projected_storage(site, ty.resolved_type()?)?
                     .into();
             }
         }
@@ -577,9 +582,7 @@ impl Checker<'_> {
         let selected = self
             .typed
             .traits
-            .constants
-            .as_ref()
-            .unwrap()
+            .constants()?
             .selected(implementation.owner, declared.declaration)
             .ok_or_else(|| self.error(site, SYMBOLIC))?;
         Ok(ConstantDispatch {
@@ -611,7 +614,10 @@ fn instantiated_use(
     parent: ConstantUse,
 ) -> Result<ConstantUse> {
     let typed = &mut checker.typed;
-    let owner = typed.traits.constant_owner(parent.declaration).unwrap();
+    let owner = typed
+        .traits
+        .constant_owner(parent.declaration)
+        .ok_or(Missing("owner of an associated constant"))?;
     let captures = typed.types.arguments.get(parent.arguments).to_vec();
     let lifetimes = typed.types.region_lists.get(parent.lifetimes).to_vec();
     let mut nested = typed.types.arguments.get(declared.arguments).to_vec();
@@ -622,7 +628,7 @@ fn instantiated_use(
     }
     for item in &mut nested {
         *item = match *item {
-            Argument::Type(ty) => Argument::Type(substitute.apply(ty.concrete().unwrap())?),
+            Argument::Type(ty) => Argument::Type(substitute.apply(ty.resolved_type()?)?),
             Argument::Const(ConstArgument::Parameter(def)) => argument(def).unwrap_or(*item),
             _ => *item,
         };

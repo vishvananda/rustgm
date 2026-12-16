@@ -183,6 +183,12 @@ struct Model {
 }
 
 impl Model {
+    fn current_body(&self) -> super::Result<&Body> {
+        self.bodies
+            .last()
+            .ok_or_else(|| super::Missing("current body").into())
+    }
+
     fn storage_needs_drop(&self, types: &Types, ty: TypeId) -> bool {
         types.storage_needs_drop(ty) && !self.scoped_copies.contains(&ty)
     }

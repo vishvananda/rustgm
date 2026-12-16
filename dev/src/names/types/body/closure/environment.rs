@@ -521,7 +521,10 @@ impl Uses {
             cursor = self.paths[parent as usize];
         }
         paths[start..].reverse();
-        Ok((resolve(cursor.ty)?, start as u32..paths.len() as u32))
+        Ok((
+            resolve(cursor.ty)?,
+            u32::try_from(start)?..u32::try_from(paths.len())?,
+        ))
     }
 }
 
@@ -812,7 +815,7 @@ impl Body<'_, '_> {
                 references,
                 Some(AdjustmentPath::Receiver),
             )
-            .unwrap();
+            .ok_or(Missing("captured place projection"))?;
         view.path = self
             .capture_uses()
             .project(view.path, Projection::OwnedBox, owner, None);
@@ -989,7 +992,11 @@ impl Body<'_, '_> {
         ty: Term,
         mut access: Access,
     ) -> Result<()> {
-        let uses = self.scratch.capture_uses.as_ref().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?;
         let path = uses.paths[view.path as usize];
         if access == Access::Consume && (path.dereferenced || { self.capture_is_copy(source, ty)? })
         {
@@ -1226,7 +1233,11 @@ impl Body<'_, '_> {
             return Ok(None);
         };
         let (target, shape) = self.shape(expected);
-        let uses = self.scratch.capture_uses.as_ref().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?;
         if uses.moving
             || !matches!(
                 shape,
@@ -1253,7 +1264,11 @@ impl Body<'_, '_> {
         if target.concrete().is_some() {
             return Ok(None);
         }
-        let uses = self.scratch.capture_uses.as_ref().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?;
         let root = uses.paths[view.path as usize].root;
         let Some(owner) = self.capture_storage_owner(root) else {
             return Ok(None);
@@ -1293,7 +1308,11 @@ impl Body<'_, '_> {
         expected: Term,
     ) -> Result<()> {
         let site = self.reborrow_source(site);
-        let uses = self.scratch.capture_uses.as_ref().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?;
         let Some(&(view, ReadType::Inferred(read), _)) = uses.place_reads.get(&site) else {
             return Ok(());
         };
@@ -1470,7 +1489,12 @@ impl Body<'_, '_> {
         if !self.checker.graph.has_source_sysroot() {
             return self.require_capture(site, view, ty, Access::Consume);
         }
-        let path = self.scratch.capture_uses.as_ref().unwrap().paths[view.path as usize];
+        let path = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?
+            .paths[view.path as usize];
         let copy = if path.dereferenced {
             Some(true)
         } else {
@@ -1507,7 +1531,11 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let mut uses = self.scratch.capture_uses.take().unwrap();
+        let mut uses = self
+            .scratch
+            .capture_uses
+            .take()
+            .ok_or(Missing("capture uses entry"))?;
         let result = self.settle_capture_accesses(&mut uses);
         self.scratch.capture_uses = Some(uses);
         result
@@ -1545,7 +1573,10 @@ impl Body<'_, '_> {
             return Ok(true);
         };
         if let Some(Shape::Reference(mutable, ..)) = self.shape(ty).1 {
-            uses.place_reads.get_mut(&site).unwrap().1 = ReadType::Reference(mutable);
+            uses.place_reads
+                .get_mut(&site)
+                .ok_or(Missing("recorded place read"))?
+                .1 = ReadType::Reference(mutable);
         } else if let Some(copy) = self.capture_copy_status(site, ty)? {
             uses.place_reads.remove(&site);
             uses.require(
@@ -1568,7 +1599,11 @@ impl Body<'_, '_> {
         {
             return Ok(());
         }
-        let mut work = self.scratch.pending_environments.take().unwrap();
+        let mut work = self
+            .scratch
+            .pending_environments
+            .take()
+            .ok_or(Missing("pending environments entry"))?;
         for (index, fields) in work.late.drain(..) {
             let pending = &mut work.formed[index];
             let Syntax::Closure { moving, .. } = self.checker.syntax(pending.source) else {
@@ -1584,7 +1619,7 @@ impl Body<'_, '_> {
                 .typed
                 .pending_closure_kinds
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("pending closure kinds"))?
                 .insert(pending.id, Some(pending.environment.kind));
         }
         self.scratch.pending_environments = Some(work);
@@ -1717,7 +1752,7 @@ impl Body<'_, '_> {
                 Access::Unique | Access::Mutable => CallTrait::Mutable,
                 Access::Transfer | Access::Consume => CallTrait::Once,
             });
-            slots[index as usize] = Some(fields.len() as u32);
+            slots[index as usize] = Some(u32::try_from(fields.len())?);
             fields.push(Field {
                 root: selected.root,
                 root_ty,
@@ -1735,7 +1770,13 @@ impl Body<'_, '_> {
         debug_assert!(late_reads.is_none_or(|reads| reads.is_empty()));
         for (slot, field) in fields.iter().enumerate() {
             let path = &paths[field.path.start as usize..field.path.end as usize];
-            self.forward_capture(source, slot as u32, field, path, first_capture_borrow)?;
+            self.forward_capture(
+                source,
+                u32::try_from(slot)?,
+                field,
+                path,
+                first_capture_borrow,
+            )?;
         }
         if let Some(borrows) = uses
             .borrows
@@ -1829,7 +1870,7 @@ impl Body<'_, '_> {
                 proof_ty: storage,
                 proof_region: None,
             };
-            let slot = fields.len() as u32;
+            let slot = u32::try_from(fields.len())?;
             self.forward_capture(
                 source,
                 slot,
@@ -2020,7 +2061,7 @@ impl Body<'_, '_> {
                 .typed
                 .pending_closure_kinds
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("pending closure kinds"))?
                 .remove(&pending.id);
             self.publish_capture_environment(pending, true)?;
         }

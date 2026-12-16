@@ -141,12 +141,11 @@ impl Selection {
                 for slot in slots.iter() {
                     let inputs = types.object_bound_list(bounds)[slot.parent as usize]
                         .inputs()
-                        .unwrap();
+                        .ok_or(Missing("object bound inputs"))?;
                     let [Argument::Type(candidate)] = types.arguments.get(inputs.arguments) else {
                         unreachable!()
                     };
-                    if erased_signature(&mut regions, types, candidate.concrete().unwrap())
-                        == expected
+                    if erased_signature(&mut regions, types, candidate.resolved_type()?) == expected
                         && selected.replace(slot.index).is_some()
                     {
                         return Err(
@@ -245,7 +244,7 @@ impl Selection {
                 else {
                     unreachable!();
                 };
-                let signature = signature.concrete().unwrap();
+                let signature = signature.resolved_type()?;
                 let Some((key, slot)) =
                     self.callable_object_slot(checker, source, bounds, kind, signature)?
                 else {
@@ -354,18 +353,23 @@ impl Selection {
         if regions == List::EMPTY {
             return Ok(());
         }
-        let objects = self.instances.objects.as_mut().unwrap();
-        let index = CallableTarget::index(adapter, objects.targets.len()).unwrap();
+        let objects = self
+            .instances
+            .objects
+            .as_mut()
+            .ok_or(Missing("trait objects"))?;
+        let index = CallableTarget::index(adapter, objects.targets.len())
+            .ok_or(Missing("callable target index"))?;
         if objects.targets[index]
             .closure
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("closure state"))?
             .ordinal
             .is_none()
         {
             self.object_work
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("trait object work queue"))?
                 .forward_after_body
                 .entry(adapter)
                 .or_insert((source, closure, regions));
@@ -374,7 +378,7 @@ impl Selection {
         let Shape::Closure(id, _, arguments, _) = checker.typed.types.get(closure) else {
             unreachable!()
         };
-        let body = objects.targets[index].callee.unwrap();
+        let body = objects.targets[index].callee.ok_or(Missing("callee"))?;
         let canonical = body.index() - checker.graph.definitions.len();
         // The slot list identifies the executable opening. The body still
         // uses its source region contract, including its own late binders.
@@ -384,7 +388,12 @@ impl Selection {
             (id.symbol(), arguments, regions),
             BodyContext::Forwarded(canonical),
         )?;
-        self.instances.objects.as_mut().unwrap().targets[index].callee = Some(callee);
+        self.instances
+            .objects
+            .as_mut()
+            .ok_or(Missing("trait objects"))?
+            .targets[index]
+            .callee = Some(callee);
         Ok(())
     }
 
@@ -405,16 +414,20 @@ impl Selection {
         };
         for index in pending {
             self.next_instance_ordinal += 1;
-            self.instances.objects.as_mut().unwrap().targets[index]
+            self.instances
+                .objects
+                .as_mut()
+                .ok_or(Missing("trait objects"))?
+                .targets[index]
                 .closure
                 .as_mut()
-                .unwrap()
-                .ordinal = NonZeroU32::new(self.next_instance_ordinal as u32);
+                .ok_or(Missing("closure state"))?
+                .ordinal = NonZeroU32::new(u32::try_from(self.next_instance_ordinal)?);
             let adapter = CallableTarget::symbol(index);
             if let Some((source, closure, regions)) = self
                 .object_work
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("trait object work queue"))?
                 .forward_after_body
                 .remove(&adapter)
             {

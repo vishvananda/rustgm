@@ -267,7 +267,7 @@ impl ProofWork {
         self.regions.well_formed(typed, subject, false, site);
         for arg in args {
             if let Argument::Type(ty) = arg {
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 if !typed.types.well_formed(ty) {
                     return Err(checker.error(site, "associated type input must be well-formed"));
                 }
@@ -412,7 +412,7 @@ impl Checker<'_> {
         parent: (DefId, Application),
         missing: &'static str,
     ) -> Result<TypeId> {
-        let projections = &self.typed.traits.results.as_ref().unwrap().projections;
+        let projections = &self.typed.traits.results()?.projections;
         if let Some(result) = projections
             .substituted
             .as_ref()
@@ -421,7 +421,7 @@ impl Checker<'_> {
             return Ok(*result);
         }
         let result = self.normalize_selected_projection(site, original, parent, missing)?;
-        let projections = &mut self.typed.traits.results.as_mut().unwrap().projections;
+        let projections = &mut self.typed.traits.results_mut()?.projections;
         projections
             .substituted
             .get_or_insert_with(Box::default)
@@ -840,7 +840,7 @@ impl Checker<'_> {
         if !lifetimes.is_empty() {
             subst = subst.with_region_arguments(&lifetimes);
         }
-        Ok(subst.apply(template)?.concrete().unwrap())
+        Ok(subst.apply(template)?.resolved_type()?)
     }
 
     pub(super) fn selected_associated_result(
@@ -884,7 +884,7 @@ impl Checker<'_> {
         }
         let mut applied = Selection::new(owner, arguments, lifetimes);
         loop {
-            let results = self.typed.traits.results.as_ref().unwrap();
+            let results = self.typed.traits.results()?;
             if let Some(definition) = results.find_definition(applied.owner, member) {
                 let template = self.complete_selected_type(site, definition)?;
                 return self.instantiate_selected_type(
@@ -922,7 +922,7 @@ impl Checker<'_> {
         (member, memo): (Option<DefId>, Option<&mut TraitProof>),
     ) -> Result<(Selection, Option<TypeId>)> {
         self.demand_impls_for_subject(site, goal.definition, goal.subject)?;
-        let projections = &mut self.typed.traits.results.as_mut().unwrap().projections;
+        let projections = &mut self.typed.traits.results_mut()?.projections;
         if let Some(&selection) = projections.selected.get(&goal) {
             return Ok((selection, None));
         }
@@ -932,9 +932,7 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -950,7 +948,7 @@ impl Checker<'_> {
             });
             work.select(self, site, goal, missing, (member, memo))
         })();
-        let projections = &mut self.typed.traits.results.as_mut().unwrap().projections;
+        let projections = &mut self.typed.traits.results_mut()?.projections;
         projections.scratch = Some(work);
         let (selection, result) = selection?;
         projections.selected.insert(goal, selection);
@@ -968,16 +966,13 @@ impl Checker<'_> {
             return self.validate_closed_families();
         }
         let pending = std::mem::take(&mut results.projections.pending);
-        let mut work = results.projections.scratch.take().unwrap();
+        let mut work = results
+            .projections
+            .scratch
+            .take()
+            .ok_or(Missing("projection work item"))?;
         for (site, goal) in pending {
-            let expected = self
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .unwrap()
-                .projections
-                .selected[&goal];
+            let expected = self.typed.traits.results()?.projections.selected[&goal];
             work.validate_inputs(self, site, goal.subject, goal.arguments)?;
             if work
                 .select(self, site, goal, MISSING_IMPLEMENTATION, (None, None))?
@@ -990,13 +985,7 @@ impl Checker<'_> {
                 ));
             }
         }
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        self.typed.traits.results_mut()?.projections.scratch = Some(work);
         self.validate_closed_families()
     }
 
@@ -1007,9 +996,9 @@ impl Checker<'_> {
         }
         let mut work = ProofWork::default();
         for (def, owner) in definitions {
-            let site = self.graph.def(def).site.unwrap();
-            let target = self.typed.definitions[owner.index()].unwrap();
-            let result = self.typed.definitions[def.index()].unwrap();
+            let site = self.graph.def(def).source_site()?;
+            let target = self.typed.definition_type(owner)?;
+            let result = self.typed.definition_type(def)?;
             if !self.typed.types.well_formed(result) {
                 return Err(self.error(site, "associated type definition must be well-formed"));
             }
@@ -1028,7 +1017,7 @@ impl Annotation<'_, '_> {
         if self.generic_default || !self.checker.typed.types.contains_projection(ty) {
             return Ok(root);
         }
-        let nesting = self.frames.len().saturating_sub(1) as u32;
+        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
         if self.local && !closed_type(&self.checker.typed.types, ty, false) {
             let mut pending = Vec::new();
             let root = Substitute::new(
@@ -1076,8 +1065,8 @@ impl Annotation<'_, '_> {
         if path.len() != 2 {
             return Ok(None);
         }
-        let prefix = path.next().unwrap();
-        let member = path.next().unwrap();
+        let prefix = path.next().ok_or(Missing("path component"))?;
+        let member = path.next().ok_or(Missing("path component"))?;
         drop(path);
         let file = self.checker.graph.modules.file(site.file);
         if !matches!(self.checker.syntax(prefix), Syntax::Name)
@@ -1103,8 +1092,12 @@ impl Annotation<'_, '_> {
             self.checker.require_trait_identity(trait_def)?;
             let goal = self.checker.typed.traits.identities[&trait_def];
             let mut found = Some((def, goal));
-            self.rebase_shorthand(&mut found, self.frames.len().saturating_sub(1) as u32);
-            let goal = Goal::from_application(&self.checker.typed.types, found.unwrap().1);
+            self.rebase_shorthand(
+                &mut found,
+                u32::try_from(self.frames.len().saturating_sub(1))?,
+            );
+            let goal =
+                Goal::from_application(&self.checker.typed.types, found.ok_or(Missing("found"))?.1);
             return self
                 .written_family_projection(site, member, def, goal)
                 .map(Some);
@@ -1124,8 +1117,8 @@ impl Annotation<'_, '_> {
             let subject = self.checker.typed.traits.identities[&trait_def].subject;
             self.push_type_fact(prefix, subject.into());
         }
-        let formal = self.checker.typed.definitions[def.index()].unwrap();
-        let depth = self.frames.len().saturating_sub(1) as u32;
+        let formal = self.checker.typed.definition_type(def)?;
+        let depth = u32::try_from(self.frames.len().saturating_sub(1))?;
         let typed = &mut self.checker.typed;
         let ty = if depth == 0 {
             formal
@@ -1212,11 +1205,11 @@ impl Annotation<'_, '_> {
             seen.remove(&trait_def);
             self.self_projection_traits = Some(Box::new(seen));
         }
-        let results = self.checker.typed.traits.results.as_ref().unwrap();
+        let results = self.checker.typed.traits.results()?;
         if self
             .self_projection_traits
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("self projection traits"))?
             .iter()
             .any(|&definition| results.declaration(definition, name).is_some())
         {
@@ -1247,7 +1240,10 @@ impl Annotation<'_, '_> {
         let segment = if let Syntax::Path(false, parts) = self.checker.syntax(member)
             && self.checker.children(member, parts).len() == 1
         {
-            self.checker.children(member, parts).next().unwrap()
+            self.checker
+                .children(member, parts)
+                .next()
+                .ok_or(Missing("syntax child"))?
         } else {
             member
         };
@@ -1299,9 +1295,7 @@ impl Annotation<'_, '_> {
                 .checker
                 .typed
                 .traits
-                .results
-                .as_ref()
-                .unwrap()
+                .results()?
                 .has_result_contract(declaration);
         let subject_site = site.child(subject);
         let previous =
@@ -1318,7 +1312,7 @@ impl Annotation<'_, '_> {
         } else {
             None
         };
-        let nesting = self.frames.len().saturating_sub(1) as u32;
+        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
         self.apply_projection(
             site,
             (declaration, goal),
@@ -1522,7 +1516,10 @@ impl Annotation<'_, '_> {
                     )
                 }
                 ProjectionUse::Written { .. } if self.projection_annotation.is_some() => (
-                    local::ProjectionSource::Annotation(self.projection_annotation.unwrap()),
+                    local::ProjectionSource::Annotation(
+                        self.projection_annotation
+                            .ok_or(Missing("projection annotation"))?,
+                    ),
                     false,
                 ),
                 _ => (
@@ -1649,7 +1646,7 @@ impl Annotation<'_, '_> {
                     if def == application.definition)
                 && parents.seen.insert(application)
             {
-                let results = self.checker.typed.traits.results.as_mut().unwrap();
+                let results = self.checker.typed.traits.results_mut()?;
                 let selection = results.projections.selected[&application];
                 let selection = if selection.needs_dispatch_scope(&self.checker.typed.types)
                     && let Some(regions) = self.regions.as_deref_mut()
@@ -1664,7 +1661,7 @@ impl Annotation<'_, '_> {
                         let inherited_only = self
                             .checker
                             .is_transitive_dispatch_parent(definition, application);
-                        let results = self.checker.typed.traits.results.as_mut().unwrap();
+                        let results = self.checker.typed.traits.results_mut()?;
                         let uses = if inherited_only {
                             &mut results.inherited_projection_uses
                         } else {
@@ -1675,10 +1672,10 @@ impl Annotation<'_, '_> {
                     ParentDestination::Invocation => self
                         .local_projections
                         .as_deref_mut()
-                        .unwrap()
+                        .ok_or(Missing("local projections"))?
                         .callable_parents
                         .as_deref_mut()
-                        .unwrap()
+                        .ok_or(Missing("callable parents"))?
                         .1
                         .push(selection),
                 }
@@ -1686,12 +1683,7 @@ impl Annotation<'_, '_> {
             if formal && let Some(assumed) = self.assumed_projection(application, nesting) {
                 self.queue_result_contract(site, declaration, assumed);
                 return self
-                    .normalize_assumed_projection(
-                        site,
-                        result.concrete().unwrap(),
-                        nesting,
-                        written,
-                    )
+                    .normalize_assumed_projection(site, result.resolved_type()?, nesting, written)
                     .map(|ty| Some(ty.into()));
             }
             return Ok(Some(result));
@@ -1789,7 +1781,7 @@ impl Annotation<'_, '_> {
             Some(scratch) => substitute.apply_reusing(ty, scratch)?,
             None => substitute.apply(ty)?,
         };
-        let nesting = self.frames.len().saturating_sub(1) as u32;
+        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
         let inputs = if matches!(
             context,
             ProjectionSubstitution::Alias | ProjectionSubstitution::AppliedCallableAlias(_)
@@ -1905,7 +1897,7 @@ impl Annotation<'_, '_> {
         {
             self.local_projections
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("local projections"))?
                 .begin_family_scope(nesting + 1);
             Some(parameters)
         } else {
@@ -2028,9 +2020,12 @@ impl Annotation<'_, '_> {
         if let Some(parameters) = family_inputs {
             let types = &self.checker.typed.types;
             let count = self.terms.list_len(types, root, parameters);
-            self.local_projections.as_mut().unwrap().end_family_scope(
-                (0..count).map(|index| self.terms.list_child(types, root, parameters, index)),
-            );
+            self.local_projections
+                .as_mut()
+                .ok_or(Missing("local projections"))?
+                .end_family_scope(
+                    (0..count).map(|index| self.terms.list_child(types, root, parameters, index)),
+                );
         }
         if let (Some(mut provenance), Some(work)) = (provenance, &mut self.local_projections) {
             provenance.clear();
@@ -2239,9 +2234,7 @@ impl Annotation<'_, '_> {
                 .checker
                 .typed
                 .traits
-                .results
-                .as_ref()
-                .unwrap()
+                .results()?
                 .where_contract(declaration)
                 .is_empty())
         .then(|| {
@@ -2271,7 +2264,7 @@ impl Annotation<'_, '_> {
         let result = if self.checker.typed.traits.identities.get(&goal.definition) == Some(&goal) {
             self.checker
                 .require_formal_projection(goal.definition, declaration)?;
-            self.checker.typed.definitions[declaration.index()].unwrap()
+            self.checker.typed.definition_type(declaration)?
         } else {
             let missing = match inputs {
                 ProjectionInputs::Infer => MISSING_IMPLEMENTATION,
@@ -2314,8 +2307,9 @@ impl Annotation<'_, '_> {
                 .retain_normalized_node(site, original, result);
         }
         if self.impl_header && result != original {
-            self.checker
-                .record_normalized_impl_header(self.projection_owner.unwrap());
+            self.checker.record_normalized_impl_header(
+                self.projection_owner.ok_or(Missing("projection owner"))?,
+            );
         }
         Ok(result.into())
     }

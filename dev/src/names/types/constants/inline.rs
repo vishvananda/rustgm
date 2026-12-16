@@ -120,7 +120,10 @@ impl Checker<'_> {
         instance: &instances::Instance,
         work: &mut Option<Box<InstanceInline>>,
     ) -> Result<()> {
-        let function = *self.typed.function_body(instance.def).unwrap();
+        let function = *self
+            .typed
+            .function_body(instance.def)
+            .ok_or(Missing("checked function body"))?;
         let work = work.get_or_insert_with(|| {
             let sources = self.typed.inline_constants.as_ref().unwrap();
             let mut pending = HashMap::<_, Vec<_>>::default();
@@ -141,7 +144,7 @@ impl Checker<'_> {
         let Some(sources) = work.pending.get(&function.body) else {
             return Ok(());
         };
-        let mut data = self.typed.data.take().unwrap();
+        let mut data = self.typed.data.take().ok_or(Missing("constant data"))?;
         {
             let mut evaluation = Evaluation::with_access(query::Access::Complete(self));
             std::mem::swap(&mut evaluation.products, &mut data.products);
@@ -330,7 +333,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn validate_inline_storage(&mut self, source: Site) -> Result<()> {
-        let value = *self.values.last().unwrap();
+        let value = *self.values.last().ok_or(Missing("operand"))?;
         if (self.has_transient_borrows || self.checker.graph.atomic.is_some())
             && !matches!(value, Value::Scalar(_) | Value::Variant(_))
         {
@@ -344,9 +347,12 @@ impl Evaluation<'_, '_> {
         // The value crosses an initializer boundary even when its caller discards it.
         self.validate_inline_storage(key.source)?;
         self.active.remove(&Key::Inline(key));
-        let value = *self.values.last().unwrap();
+        let value = *self.values.last().ok_or(Missing("operand"))?;
         self.products.share(value);
-        let inline = self.inline.as_mut().unwrap();
+        let inline = self
+            .inline
+            .as_mut()
+            .ok_or(Missing("inline evaluation state"))?;
         if key.context.is_some() {
             inline
                 .framed_values
@@ -442,7 +448,7 @@ impl Evaluation<'_, '_> {
         use_site: Site,
         def: DefId,
     ) -> Result<()> {
-        let original = self.checker.graph.def(def).site.unwrap();
+        let original = self.checker.graph.def(def).source_site()?;
         if self.checker.site_contains(root, original) {
             Ok(())
         } else {

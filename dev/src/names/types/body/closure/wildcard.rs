@@ -299,14 +299,21 @@ impl Body<'_, '_> {
         if resumable.is_some() {
             self.record_resumable_mention(root);
         } else {
-            let source = source.unwrap();
+            let source = source.ok_or(Missing("closure capture source"))?;
             let mentions = self
                 .checker
                 .typed
                 .closure_mentions
                 .get_or_insert_with(Box::default);
             let fields = mentions.insert(source, root, fields);
-            mentions.route(self.closure_lexical.as_ref().unwrap(), source, root, fields);
+            mentions.route(
+                self.closure_lexical
+                    .as_ref()
+                    .ok_or(Missing("closure lexical scope"))?,
+                source,
+                root,
+                fields,
+            );
         }
         self.scratch
             .operations

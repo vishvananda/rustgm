@@ -27,7 +27,7 @@ impl SignatureEquations {
                 .extend_predicates(checker, source, predicates)?;
             self.proof = Some(SignatureEquationProof::new(binders));
         }
-        let proof = self.proof.as_mut().unwrap();
+        let proof = self.proof.as_mut().ok_or(Missing("proof state"))?;
         if let Some(&(result, ref comparison)) = self.results.get(&projection) {
             if !comparison.is_empty() {
                 // The structural result is shared. Each written occurrence
@@ -131,7 +131,7 @@ impl Assumptions {
         } else {
             checker.graph.callable_output_member()
         }
-        .unwrap();
+        .ok_or(Missing("callable output member"))?;
         let types = &mut checker.typed.types;
         let mut subject = application.subject;
         if nesting != 0 && types.has_regions(subject) {
@@ -416,7 +416,7 @@ impl Application {
         let mut roots = roots.into_iter().skip(1);
         for argument in &mut arguments {
             if let Argument::Type(term) = argument {
-                *term = roots.next().unwrap().into();
+                *term = roots.next().ok_or(Missing("root expression"))?.into();
             }
         }
         let arguments = checker.typed.types.arguments.intern(&arguments);
@@ -568,10 +568,10 @@ impl Checker<'_> {
                     projections::MISSING_IMPLEMENTATION,
                 )?;
                 let mut roots = roots.into_iter();
-                let subject = roots.next().unwrap();
+                let subject = roots.next().ok_or(Missing("root expression"))?;
                 for argument in &mut arguments {
                     if let Argument::Type(ty) = argument {
-                        *ty = roots.next().unwrap().into();
+                        *ty = roots.next().ok_or(Missing("root expression"))?.into();
                     }
                 }
                 let arguments = self.typed.types.arguments.intern(&arguments);
@@ -1131,7 +1131,7 @@ impl ConstraintTypes {
             *root = terms
                 .finish_known(&mut checker.typed.types, term)
                 .map_err(|failure| checker.error(source, failure.message()))?
-                .unwrap();
+                .ok_or(Missing("finished type"))?;
         }
         if let Some(mut callable) = callable {
             callable.lexical.clear();
@@ -1179,12 +1179,12 @@ impl ConstraintTypes {
         }];
         while let Some(frame) = frames.last_mut() {
             let Some(mut request) = frame.pending.next() else {
-                let frame = frames.pop().unwrap();
+                let frame = frames.pop().ok_or(Missing("active frame"))?;
                 if let Some(resume) = frame.resume {
                     let result = terms
                         .finish_known(&mut checker.typed.types, resume.root)
                         .map_err(|failure| checker.error(source, failure.message()))?
-                        .unwrap();
+                        .ok_or(Missing("finished type"))?;
                     terms.resolve_checkpoint(resume.checkpoint, false);
                     self.complete(resume.key, result);
                     Self::bind(checker, source, terms, resume.destination, result)?;
@@ -1341,7 +1341,7 @@ impl ConstraintTypes {
         let application = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?
-            .unwrap();
+            .ok_or(Missing("resolved projection"))?;
         if let Some(family) = request.family {
             let family = family
                 .resolve(&mut checker.typed.types, terms)
@@ -1960,7 +1960,7 @@ impl TraitProof {
             graph.clear();
             self.implementation_conditions
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("implementation conditions"))?
                 .normalization = Some(graph);
             return result;
         }
@@ -2811,14 +2811,12 @@ impl TraitProof {
                 if let Normalization::ConstantResult(parent) = mode
                     && parent != application
                 {
-                    checker
-                        .typed
-                        .traits
-                        .results
-                        .as_mut()
-                        .unwrap()
-                        .projection_uses
-                        .push((source, implementation.owner, lifetimes, arguments));
+                    checker.typed.traits.results_mut()?.projection_uses.push((
+                        source,
+                        implementation.owner,
+                        lifetimes,
+                        arguments,
+                    ));
                 }
                 if let Some(projection) = family {
                     let Shape::Projection(_, _, _, inputs) = checker.typed.types.get(projection)

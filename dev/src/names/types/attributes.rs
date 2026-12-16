@@ -332,7 +332,7 @@ impl Attributes {
                 };
                 let span = file.span(owner);
                 while stack.last().is_some_and(|&(end, _)| end <= span.start) {
-                    let (end, _) = stack.pop().unwrap();
+                    let (end, _) = stack.pop().ok_or(Missing("stack entry"))?;
                     let new = stack.last().map(|&(_, levels)| levels);
                     result.levels[index].push((end, new));
                 }
@@ -349,7 +349,7 @@ impl Attributes {
                     result
                         .expectations
                         .as_mut()
-                        .unwrap()
+                        .ok_or(Missing("expectations"))?
                         .publish(&mut levels, state);
                 }
                 if levels != previous {
@@ -386,7 +386,12 @@ impl Attributes {
             }
         }
         let lint = LintKind::Rust2021IncompatibleOrPatterns;
-        for &(file, at) in &graph.expansion.as_ref().unwrap().legacy_or_patterns {
+        for &(file, at) in &graph
+            .expansion
+            .as_ref()
+            .ok_or(Missing("macro expansion state"))?
+            .legacy_or_patterns
+        {
             result.lint(
                 graph,
                 file,
@@ -396,7 +401,12 @@ impl Attributes {
                 "use pat_param for a single alternative in a pre-2021 macro matcher",
             )?;
         }
-        for &(file, at) in &graph.expansion.as_ref().unwrap().duplicate_test_attributes {
+        for &(file, at) in &graph
+            .expansion
+            .as_ref()
+            .ok_or(Missing("macro expansion state"))?
+            .duplicate_test_attributes
+        {
             let levels = result.levels_at(graph, file, at);
             result.lint(
                 graph,
@@ -430,7 +440,12 @@ impl Attributes {
         if graph.source_options.cap_lints || !graph.has_policies() {
             return Ok(());
         }
-        for (site, at, def) in graph.expansion.as_ref().unwrap().macro_uses(graph) {
+        for (site, at, def) in graph
+            .expansion
+            .as_ref()
+            .ok_or(Missing("macro expansion state"))?
+            .macro_uses(graph)
+        {
             if let Some(policy) = graph.deprecation(def) {
                 self.deprecated_use(graph, site.file, at, policy, true)?;
             }
@@ -479,7 +494,9 @@ impl Attributes {
             else {
                 continue;
             };
-            let policy = graph.deprecation(owner).unwrap();
+            let policy = graph
+                .deprecation(owner)
+                .ok_or(Missing("deprecation policy"))?;
             let file = site.file;
             let at = graph.modules.file(file).span(site.node).start;
             if !reported.insert((file, at, policy)) {
@@ -829,10 +846,14 @@ impl Attributes {
                     self::MustUse::Word => String::new(),
                     self::MustUse::String(token) => {
                         let file = graph.modules.file(site.file);
-                        let token = file.arena.forest.nodes[token as usize].lexed().unwrap();
+                        let token = file.arena.forest.nodes[token as usize]
+                            .lexed()
+                            .ok_or(Missing("lexed attribute token"))?;
                         match literal::decode(&file.source, token) {
                             Ok(Some(Literal::String(StringKind::Utf8, message))) => {
-                                String::from_utf8(message.into_owned()).unwrap()
+                                String::from_utf8(message.into_owned()).map_err(|_| {
+                                    Missing("valid UTF-8 in a decoded string literal")
+                                })?
                             }
                             _ => return Err(fail("must_use message requires a string literal")),
                         }
@@ -1454,14 +1475,17 @@ impl Checker<'_> {
         {
             return Ok(());
         }
-        self.attributes.as_mut().unwrap().lint(
-            graph,
-            site.file,
-            at,
-            lint,
-            levels,
-            "unstable annotation has no effect on an impl of stable types and a stable trait",
-        )
+        self.attributes
+            .as_mut()
+            .ok_or(Missing("checked attributes"))?
+            .lint(
+                graph,
+                site.file,
+                at,
+                lint,
+                levels,
+                "unstable annotation has no effect on an impl of stable types and a stable trait",
+            )
     }
 
     pub(super) fn overflowing_literal(&mut self, site: Site, message: &'static str) -> Result<()> {

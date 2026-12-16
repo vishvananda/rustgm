@@ -46,7 +46,7 @@ impl TraitProof {
         let [Argument::Type(input)] = types.arguments.get(application.arguments) else {
             unreachable!()
         };
-        let input = input.concrete().unwrap();
+        let input = input.resolved_type()?;
         if !matches!(types.get(input), Shape::Tuple(_)) || !captures.is_empty() {
             return Ok(None);
         }
@@ -65,7 +65,10 @@ impl TraitProof {
             return Ok(None);
         }
         let rewrite = &mut work.regions;
-        let first = self.next_witness.unwrap().get();
+        let first = self
+            .next_witness
+            .ok_or(Missing("next witness index"))?
+            .get();
         let lifetimes = self.open_quantified_witnesses(checker, source, clause.regions)?;
         let slot = |region| {
             let Region::Pending(id) = region else {
@@ -108,7 +111,7 @@ impl TraitProof {
         let [Argument::Type(input)] = types.arguments.get(applied.arguments) else {
             unreachable!()
         };
-        let static_input = rewrite.rewrite(types, input.concrete().unwrap(), 0, &|region, _| {
+        let static_input = rewrite.rewrite(types, input.resolved_type()?, 0, &|region, _| {
             if slot(region).is_some() {
                 Region::Static
             } else {
@@ -122,7 +125,7 @@ impl TraitProof {
                     .arguments
                     .intern(&[Argument::Type(static_input.into())]);
                 types.intern(Shape::Projection(
-                    member.unwrap(),
+                    member.ok_or(Missing("member"))?,
                     static_subject,
                     List::EMPTY,
                     arguments,
@@ -152,7 +155,10 @@ impl TraitProof {
             _ => self.check_opened_condition(checker, source, terms, assumptions, opened)?,
         };
         if clause.regions != 0 {
-            self.quantified_witnesses.as_mut().unwrap().depth -= 1;
+            self.quantified_witnesses
+                .as_mut()
+                .ok_or(Missing("quantified witnesses"))?
+                .depth -= 1;
         }
         Ok(Some(result))
     }
@@ -169,7 +175,10 @@ impl TraitProof {
         application: Application,
         witness: NonZeroU32,
     ) -> Result<TypeId> {
-        let member = checker.graph.callable_output_member().unwrap();
+        let member = checker
+            .graph
+            .callable_output_member()
+            .ok_or(Missing("callable output member"))?;
         let projection = checker.typed.types.intern(Shape::Projection(
             member,
             application.subject,
@@ -185,7 +194,11 @@ impl TraitProof {
             .select_call_output(checker, source, assumptions, projection)?
             .unwrap_or(projection);
         if let Some(equation) = self.call_output_comparison() {
-            let equation_slots = (self.next_witness.unwrap().get() - equation.get()) as usize;
+            let equation_slots = (self
+                .next_witness
+                .ok_or(Missing("next witness index"))?
+                .get()
+                - equation.get()) as usize;
             self.equalities.rotate_left(equation_slots);
         }
         Ok(output)
@@ -206,7 +219,7 @@ impl TraitProof {
         let (_, application) = checker.projection_goal(projection);
         self.requirements.clear();
         self.equalities.clear();
-        let base = NonZeroU32::MIN.checked_add(enclosing).unwrap();
+        let base = table_slot(enclosing)?;
         self.next_witness = Some(base);
         self.start_quantified_witnesses(0);
         if clause.regions == 0 {
@@ -439,7 +452,7 @@ impl TraitProof {
         let [Argument::Type(signature)] = types.arguments.get(application.arguments) else {
             unreachable!()
         };
-        let signature = signature.concrete().unwrap();
+        let signature = signature.resolved_type()?;
         let Shape::Function { binders, .. } = types.get(signature) else {
             return Ok(application);
         };
@@ -463,7 +476,7 @@ impl TraitProof {
         let signature = if binders == 0 {
             signature
         } else {
-            self.open_call_trait_signature(checker, source, signature.concrete().unwrap(), binders)?
+            self.open_call_trait_signature(checker, source, signature.resolved_type()?, binders)?
         };
         self.equalities.extend(captures);
         let arguments = checker

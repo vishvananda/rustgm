@@ -406,6 +406,9 @@ impl Proof {
                 solve::CaptureFailure::NoChoice(index) => {
                     graph.type_diagnostic(work.sources[index], MESSAGE)
                 }
+                solve::CaptureFailure::Invariant(reason) => {
+                    crate::names::Error::internal(reason).into()
+                }
                 solve::CaptureFailure::Budget => graph.type_diagnostic(captures[0].source, BUDGET),
             })?;
         for ((slot, &chosen), &source) in work.members.iter().zip(&work.selected).zip(&work.sources)

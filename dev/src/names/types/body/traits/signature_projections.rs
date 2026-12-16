@@ -438,7 +438,9 @@ impl Body<'_, '_> {
                 Region::Pending(start.checked_add(offset).unwrap())
             },
         );
-        let first = start.checked_add(work.anchors.len() as u32).unwrap();
+        let first = start
+            .checked_add(u32::try_from(work.anchors.len())?)
+            .ok_or_else(|| Error::internal("region index exceeds representation"))?;
         let selected = if work.anchors.is_empty() {
             None
         } else {

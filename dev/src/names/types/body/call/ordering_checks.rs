@@ -34,7 +34,10 @@ impl Body<'_, '_> {
         let Some(&def) = self.checker.references.get(&arg) else {
             return Ok(());
         };
-        let ordering = graph.atomic_ordering.as_deref().unwrap();
+        let ordering = graph
+            .atomic_ordering
+            .as_deref()
+            .ok_or(Missing("atomic ordering"))?;
         if let Some(index) = ordering
             .variants
             .iter()

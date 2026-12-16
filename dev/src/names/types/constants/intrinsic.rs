@@ -39,7 +39,7 @@ impl Evaluation<'_, '_> {
                 }
                 let third = (math.arity() == 3).then(|| self.values.pop().unwrap().bits());
                 let second = (math.arity() >= 2).then(|| self.values.pop().unwrap().bits());
-                let first = self.values.pop().unwrap().bits();
+                let first = pop_value(&mut self.values)?.bits();
                 Value::scalar(const_float_math(math, kind, first, second, third))
             }
             operation
@@ -58,8 +58,8 @@ impl Evaluation<'_, '_> {
                         .checker
                         .error(source, "floating intrinsic requires a primitive float"));
                 };
-                let b = self.values.pop().unwrap().bits();
-                let a = self.values.pop().unwrap().bits();
+                let b = pop_value(&mut self.values)?.bits();
+                let a = pop_value(&mut self.values)?.bits();
                 Value::scalar(float_binary(operator, kind, a, b))
             }
             FloatAbs => {
@@ -78,7 +78,7 @@ impl Evaluation<'_, '_> {
                 Value::scalar(const_float_bits(
                     FloatBits::Absolute,
                     kind,
-                    self.values.pop().unwrap().bits(),
+                    pop_value(&mut self.values)?.bits(),
                     0,
                 ))
             }
@@ -98,7 +98,7 @@ impl Evaluation<'_, '_> {
                 let [Argument::Type(ty)] = typed.types.arguments.get(arguments) else {
                     unreachable!()
                 };
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 if !typed.types.sized(ty) {
                     return Err(self.checker.error(source, "generic argument must be sized"));
                 }
@@ -195,13 +195,15 @@ impl Evaluation<'_, '_> {
                 let [Argument::Type(ty)] = typed.types.arguments.get(arguments) else {
                     unreachable!()
                 };
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 let work = self.memory_layout.get_or_insert_with(Box::default);
                 if let Some(failure) = work.assertion_failure(
                     typed,
                     self.checker.graph,
                     ty,
-                    operation.type_assertion().unwrap(),
+                    operation
+                        .type_assertion()
+                        .ok_or(Missing("type assertion"))?,
                 )? {
                     self.runtime_fault = true;
                     let name = super::super::attributes::describe_type(
@@ -221,7 +223,7 @@ impl Evaluation<'_, '_> {
                 let [Argument::Type(ty)] = types.arguments.get(arguments) else {
                     unreachable!()
                 };
-                Value::scalar(types.storage_needs_drop(ty.concrete().unwrap()).into())
+                Value::scalar(types.storage_needs_drop(ty.resolved_type()?).into())
             }
             Offset
             | ArithOffset
@@ -236,8 +238,8 @@ impl Evaluation<'_, '_> {
                 result?
             }
             OffsetOf => {
-                let field = self.values.pop().unwrap().bits() as u32;
-                let variant = self.values.pop().unwrap().bits() as u32;
+                let field = pop_value(&mut self.values)?.bits() as u32;
+                let variant = pop_value(&mut self.values)?.bits() as u32;
                 let types = &self.checker.typed.types;
                 let Shape::Item(_, _, arguments, _) = types.get(item) else {
                     unreachable!()
@@ -248,7 +250,7 @@ impl Evaluation<'_, '_> {
                 Value::scalar(
                     self.const_offset(
                         source,
-                        owner.concrete().unwrap(),
+                        owner.resolved_type()?,
                         &[OffsetStep { variant, field }],
                     )?
                     .into(),
@@ -263,7 +265,7 @@ impl Evaluation<'_, '_> {
                     unreachable!()
                 };
                 let field = typed
-                    .implemented_field(self.checker.graph, repr.concrete().unwrap())
+                    .implemented_field(self.checker.graph, repr.resolved_type()?)
                     .ok_or_else(|| {
                         self.checker.error(
                             source,
@@ -288,21 +290,34 @@ impl Evaluation<'_, '_> {
             | SimdMinimumNumberNsz | SimdMaximumNumberNsz | SimdSaturatingAdd
             | SimdSaturatingSub | SimdBswap | SimdBitreverse | SimdCtlz | SimdCtpop | SimdCttz
             | SimdCeil | SimdFloor | SimdRound | SimdRoundTiesEven | SimdTrunc | SimdFma
-            | SimdRelaxedFma => {
-                self.const_simd_arithmetic(item, source, operation.simd_arithmetic().unwrap())?
-            }
+            | SimdRelaxedFma => self.const_simd_arithmetic(
+                item,
+                source,
+                operation
+                    .simd_arithmetic()
+                    .ok_or(Missing("SIMD arithmetic operation"))?,
+            )?,
             SimdCast | SimdAs => self.const_simd_cast(item, source, operation == SimdCast)?,
-            SimdEq | SimdNe | SimdLt | SimdLe | SimdGt | SimdGe => {
-                self.const_simd_compare(item, source, operation.simd_comparison().unwrap())?
-            }
+            SimdEq | SimdNe | SimdLt | SimdLe | SimdGt | SimdGe => self.const_simd_compare(
+                item,
+                source,
+                operation
+                    .simd_comparison()
+                    .ok_or(Missing("SIMD comparison operation"))?,
+            )?,
             SimdShuffle => self.const_simd_shuffle(item, source)?,
             SimdGather | SimdScatter | SimdMaskedLoad | SimdMaskedStore => {
                 self.const_simd_memory(item, source, operation)?
             }
             SimdReduceAddOrdered | SimdReduceMulOrdered | SimdReduceAll | SimdReduceAny
-            | SimdReduceMin | SimdReduceMax | SimdReduceAnd | SimdReduceOr | SimdReduceXor => {
-                self.const_simd_reduce(item, source, operation.simd_reduction().unwrap())?
-            }
+            | SimdReduceMin | SimdReduceMax | SimdReduceAnd | SimdReduceOr | SimdReduceXor => self
+                .const_simd_reduce(
+                    item,
+                    source,
+                    operation
+                        .simd_reduction()
+                        .ok_or(Missing("SIMD reduction operation"))?,
+                )?,
             SimdBitmask | SimdSelect | SimdSelectBitmask => {
                 self.const_simd_mask(item, source, operation)?
             }
@@ -342,12 +357,12 @@ impl Evaluation<'_, '_> {
             self.require_const_api(site, def, None)?;
         }
         self.values.truncate(self.values.len() - 2);
-        let data = self.values.pop().unwrap();
+        let data = pop_value(&mut self.values)?;
         for index in 0..arity {
             self.values.push(self.products.field(
                 &self.checker.typed.aggregates,
                 data,
-                AggregateOp::TupleField(index as u32),
+                AggregateOp::TupleField(u32::try_from(index)?),
             ));
         }
         if self.checker.typed.imported_const_functions.contains(&def)
@@ -373,7 +388,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn const_discriminant_value(&mut self, item: TypeId, source: Site) -> Result<Value> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let types = &self.checker.typed.types;
         let Shape::Item(_, signature, ..) = types.get(item) else {
             unreachable!()
@@ -422,8 +437,8 @@ impl Evaluation<'_, '_> {
         let types = &self.checker.typed.types;
         let plan = super::super::layout::pointer::intrinsic(types, item, operation)
             .map_err(|message| self.checker.error(source, message))?;
-        let operand = self.values.pop().unwrap();
-        let pointer = self.values.pop().unwrap();
+        let operand = pop_value(&mut self.values)?;
+        let pointer = pop_value(&mut self.values)?;
         if operation == SourceIntrinsic::PtrGuaranteedCmp {
             return self.const_pointer_comparison(source, (pointer, operand), plan.pointee);
         }
@@ -478,7 +493,7 @@ impl Evaluation<'_, '_> {
         let plan = simd::lane_intrinsic(&typed.types, &typed.aggregates, signature, operation)
             .map_err(|message| self.checker.error(source, message))?;
         if operation == SimdSplat {
-            let scalar = self.values.pop().unwrap();
+            let scalar = pop_value(&mut self.values)?;
             let storage = self
                 .products
                 .storage(self.active.is_empty() && !self.retaining_promotion);
@@ -488,8 +503,8 @@ impl Evaluation<'_, '_> {
 
         let insert = matches!(operation, SimdInsert | SimdInsertDyn);
         let replacement = insert.then(|| self.values.pop().unwrap());
-        let index = self.values.pop().unwrap().bits() as u64;
-        let vector = self.values.pop().unwrap();
+        let index = pop_value(&mut self.values)?.bits() as u64;
+        let vector = pop_value(&mut self.values)?;
         if index >= u64::from(plan.count) {
             self.runtime_fault = true;
             return Err(self
@@ -722,14 +737,14 @@ impl Evaluation<'_, '_> {
         };
         let mask = u128::MAX >> (128 - width);
         let sign = u128::from(signed) << (width - 1);
-        let rhs = (self.values.pop().unwrap().bits() & mask) ^ sign;
-        let lhs = (self.values.pop().unwrap().bits() & mask) ^ sign;
+        let rhs = (pop_value(&mut self.values)?.bits() & mask) ^ sign;
+        let lhs = (pop_value(&mut self.values)?.bits() & mask) ^ sign;
         let ordinal = (lhs.cmp(&rhs) as i8 + 1) as u32;
         Ok(Value::Variant(
             self.checker
                 .typed
                 .const_unit_variant(result, ordinal)
-                .unwrap(),
+                .ok_or(Missing("constant unit variant"))?,
         ))
     }
 
@@ -746,7 +761,12 @@ impl Evaluation<'_, '_> {
     pub(super) fn syntax_offset(&mut self, source: Site, ty: Site) -> Result<()> {
         let owner = self.specialized_constant_type(ty)?;
         self.prepare_offset(owner)?;
-        let steps = &self.checker.typed.layout_offsets.as_ref().unwrap()[&source];
+        let steps = &self
+            .checker
+            .typed
+            .layout_offsets
+            .as_ref()
+            .ok_or(Missing("layout offsets"))?[&source];
         let value = self.offset_value(source, owner, steps)?;
         self.values.push(Value::scalar(value.into()));
         Ok(())
@@ -771,7 +791,7 @@ impl Evaluation<'_, '_> {
         let typed = &self.checker.typed;
         self.memory_layout
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("constant memory layout"))?
             .layouts
             .offset_path(&typed.types, &typed.aggregates, owner, steps)
             .ok_or_else(|| {

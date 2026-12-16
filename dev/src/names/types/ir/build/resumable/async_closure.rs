@@ -64,7 +64,10 @@ impl FramePlanner {
             concrete.push((frame, closure));
         }
         for (frame, closure) in concrete {
-            let facts = typed.closure_body(closure.symbol()).unwrap().facts;
+            let facts = typed
+                .closure_body(closure.symbol())
+                .ok_or(crate::names::Missing("checked closure body"))?
+                .facts;
             // Authored children can be stored by value in either call mode.
             for (site, ty) in blocks.remove(&facts).into_iter().flatten() {
                 self.prepare_authored_block(graph, typed, (site, facts, ty), unit_signature)?;
@@ -84,7 +87,9 @@ impl FramePlanner {
         if typed.generator_body(frame).is_some() {
             return Ok(());
         }
-        let function = *typed.closure_body(closure.symbol()).unwrap();
+        let function = *typed
+            .closure_body(closure.symbol())
+            .ok_or(crate::names::Missing("checked closure body"))?;
         self.scratch.facts.load_reused(typed, function.facts);
         typed.build_future_cfg(
             graph,

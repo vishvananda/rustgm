@@ -823,7 +823,11 @@ impl Body<'_, '_> {
         {
             return Ok(signature);
         }
-        let uses = self.scratch.capture_uses.as_ref().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_ref()
+            .ok_or(Missing("closure capture uses"))?;
         if uses.borrows.is_none() && !captures.has_imports() && scope.lexical() == 0 {
             return Ok(signature);
         }
@@ -869,7 +873,11 @@ impl Body<'_, '_> {
             self.add_pending_region_coercions(&mut flow)?;
         }
         flow.index();
-        let uses = self.scratch.capture_uses.as_mut().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_mut()
+            .ok_or(Missing("closure capture uses"))?;
         let mut anchors = uses
             .borrows
             .as_ref()
@@ -1000,7 +1008,7 @@ impl Body<'_, '_> {
             if !targets.insert(target) {
                 continue;
             }
-            let borrows = uses.borrows.as_mut().unwrap();
+            let borrows = uses.borrows.as_mut().ok_or(Missing("borrows"))?;
             if !flow.visit_while(target, |region| {
                 // The forming body already owns this captured lifetime.
                 // Its incoming requirements are proved where they arise.

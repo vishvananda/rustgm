@@ -225,14 +225,16 @@ impl TypedCrate {
                     }
                     self.plan_body_dependencies(
                         graph,
-                        self.function_body(def).unwrap().facts,
+                        self.function_body(def)
+                            .ok_or(Missing("checked function body"))?
+                            .facts,
                         &mut exports,
                         &mut native,
                     );
                     if generated_blocks.closure_frames.contains_key(&def) {
                         // The closure declaration describes call selection.
                         // Its executable bodies belong to the two frames.
-                        bodies.get_mut(&def).unwrap().generic = false;
+                        bodies.get_mut(&def).ok_or(Missing("current body"))?.generic = false;
                     }
                 } else if let Some(children) = closure_children.get(&def) {
                     super::closure::publish_children(
@@ -378,7 +380,9 @@ impl TypedCrate {
                 generated_blocks.publish(graph, def, &mut exports, &mut bodies);
                 self.plan_body_dependencies(
                     graph,
-                    self.function_body(def).unwrap().facts,
+                    self.function_body(def)
+                        .ok_or(Missing("checked function body"))?
+                        .facts,
                     &mut exports,
                     &mut native,
                 );
@@ -391,20 +395,8 @@ impl TypedCrate {
         let mut inline = InlinePublication::collect(self, &exports);
         inline.add_promotions(self, &bodies);
         self.metadata_promotions = None;
-        let mut deferred_native = self.deferred_native_bodies(graph, library, &bodies);
-        if graph.source_provider()
-            && graph.source_options.portable_bodies
-            && graph.source_options.source_pointer_abi
-        {
-            self.defer_portable_leaves(
-                graph,
-                library,
-                attributes,
-                &bodies,
-                &addresses,
-                &mut deferred_native,
-            );
-        }
+        let deferred_native =
+            self.deferred_native_bodies(graph, library, attributes, &bodies, &addresses);
         self.metadata_plan = Some(Box::new(ExportPlan {
             exports,
             bodies,
@@ -749,11 +741,32 @@ impl TypedCrate {
         &self,
         graph: &Graph,
         library: &linkage::Library,
+        attributes: Option<&attributes::Attributes>,
         bodies: &HashMap<DefId, BodyFlavor>,
+        addresses: &[DefId],
     ) -> HashSet<DefId> {
         if !graph.source_provider() || !graph.source_options.portable_bodies {
             return HashSet::default();
         }
+        let mut deferred = self.intrinsic_callers(library, bodies);
+        if graph.source_options.source_pointer_abi {
+            self.defer_portable_leaves(
+                graph,
+                library,
+                attributes,
+                bodies,
+                addresses,
+                &mut deferred,
+            );
+        }
+        deferred
+    }
+
+    fn intrinsic_callers(
+        &self,
+        library: &linkage::Library,
+        bodies: &HashMap<DefId, BodyFlavor>,
+    ) -> HashSet<DefId> {
         let mut work: Vec<_> = library
             .imports
             .keys()
@@ -852,7 +865,9 @@ impl TypedCrate {
             if visited && needs_code {
                 self.plan_body_dependencies(
                     graph,
-                    self.closure_body(def).unwrap().facts,
+                    self.closure_body(def)
+                        .ok_or(Missing("checked closure body"))?
+                        .facts,
                     exports,
                     native,
                 );

@@ -65,9 +65,7 @@ impl TraitProof {
         if checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .written_contract(member)
             .is_empty()
         {

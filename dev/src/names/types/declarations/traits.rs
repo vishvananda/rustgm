@@ -195,6 +195,38 @@ pub(in crate::names::types) struct Dispatch {
 }
 
 impl Traits {
+    pub(in crate::names::types) fn results(
+        &self,
+    ) -> std::result::Result<&results::AssociatedResults, Missing> {
+        self.results
+            .as_deref()
+            .ok_or(Missing("associated type table"))
+    }
+
+    pub(in crate::names::types) fn results_mut(
+        &mut self,
+    ) -> std::result::Result<&mut results::AssociatedResults, Missing> {
+        self.results
+            .as_deref_mut()
+            .ok_or(Missing("associated type table"))
+    }
+
+    pub(in crate::names::types) fn constants(
+        &self,
+    ) -> std::result::Result<&constants::AssociatedConstants, Missing> {
+        self.constants
+            .as_deref()
+            .ok_or(Missing("associated constant table"))
+    }
+
+    pub(in crate::names::types) fn constants_mut(
+        &mut self,
+    ) -> std::result::Result<&mut constants::AssociatedConstants, Missing> {
+        self.constants
+            .as_deref_mut()
+            .ok_or(Missing("associated constant table"))
+    }
+
     pub(super) fn has_nominal_impl(&self, definition: DefId, head: DefId) -> bool {
         self.candidates
             .contains_key(&(definition, selection::Head::Nominal(head)))
@@ -328,7 +360,7 @@ impl Checker<'_> {
             return Ok(());
         }
         let declaring = self.typed.types.declaring_trait(member);
-        let source = self.graph.def(declaring).site.unwrap();
+        let source = self.graph.def(declaring).source_site()?;
         let ItemKind::Trait { bounds, .. } = self.item(source).kind else {
             unreachable!()
         };
@@ -536,7 +568,7 @@ impl Checker<'_> {
             let bound = selected
                 .into_iter()
                 .find(|&bound| matches!(self.syntax(bound), Syntax::Bound(true, ..)))
-                .unwrap();
+                .ok_or(Missing("syntax node"))?;
             return Err(self.error(
                 bound,
                 "relaxed Sized bounds require a declared type parameter",
@@ -909,13 +941,13 @@ impl Checker<'_> {
                 .checker
                 .error(constraint, "associated constraints require a trait bound"));
         }
-        *binder = lower.frames.pop().unwrap();
+        *binder = lower.frames.pop().ok_or(Missing("active frame"))?;
         self.publish_type_facts(&mut facts);
         let types = &mut self.typed.types;
         let mut substitute = regions::substitute::Substituter::default();
         for index in 0..types.arguments.get(goal.arguments).len() {
             if let Argument::Type(ty) = types.arguments.get(goal.arguments)[index] {
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 if types.has_regions(ty) {
                     inputs.push(ty);
                     if self.inspect_generics
@@ -991,12 +1023,12 @@ impl Checker<'_> {
                 };
                 if !declared {
                     return Err(self.error(
-                        self.graph.def(member.def).site.unwrap(),
+                        self.graph.def(member.def).source_site()?,
                         "implementation method is not a member of the trait",
                     ));
                 }
             }
-            let start = self.typed.traits.methods.len() as u32;
+            let start = u32::try_from(self.typed.traits.methods.len())?;
             let methods = declarations
                 .ordered
                 .iter()
@@ -1011,13 +1043,13 @@ impl Checker<'_> {
                         .policy_flag(declaration, crate::names::api_policy::FINAL)
                     {
                         return Err(self.error(
-                            self.graph.def(method.def).site.unwrap(),
+                            self.graph.def(method.def).source_site()?,
                             "cannot override final trait method",
                         ));
                     }
                     if inherited.is_some_and(|(_, overridable)| !overridable) {
                         return Err(self.error(
-                            self.graph.def(method.def).site.unwrap(),
+                            self.graph.def(method.def).source_site()?,
                             "cannot specialize a final implementation method",
                         ));
                     }
@@ -1028,7 +1060,7 @@ impl Checker<'_> {
                         } else {
                             "implementation method receiver does not match its declaration"
                         };
-                        return Err(self.error(self.graph.def(method.def).site.unwrap(), message));
+                        return Err(self.error(self.graph.def(method.def).source_site()?, message));
                     }
                     method.def
                 } else if let Some((inherited, _)) = inherited {
@@ -1060,7 +1092,7 @@ impl Checker<'_> {
                     selected,
                 });
             }
-            let end = self.typed.traits.methods.len() as u32;
+            let end = u32::try_from(self.typed.traits.methods.len())?;
             self.typed.traits.implementations[index].methods = (start, end);
         }
         Ok(())
@@ -1079,7 +1111,7 @@ impl Checker<'_> {
         goal: Application,
         universals: u32,
     ) -> Result<()> {
-        let site = self.graph.def(owner).site.unwrap();
+        let site = self.graph.def(owner).source_site()?;
         if let Some(at) = self.graph.unstable_api_annotation(owner) {
             self.lint_unstable_impl_header(site, goal, at)?;
         }
@@ -1096,7 +1128,7 @@ impl Checker<'_> {
         universals: u32,
         site: Site,
     ) -> Result<()> {
-        let index = self.typed.traits.implementations.len() as u32;
+        let index = u32::try_from(self.typed.traits.implementations.len())?;
         let head = selection::Head::of(&self.typed.types, goal.subject);
         let reserved = self
             .graph
@@ -1213,7 +1245,7 @@ impl Checker<'_> {
         quantified_supertraits: &mut Vec<regions::quantified::Clause>,
     ) -> Result<Vec<(usize, u32)>> {
         if let Some(owner) = self.typed.traits.exact_overlap {
-            return Err(self.error(self.graph.def(owner).site.unwrap(), OVERLAP));
+            return Err(self.error(self.graph.def(owner).source_site()?, OVERLAP));
         }
         if self.inspect_traits {
             self.complete_family_definition_contracts()?;
@@ -1518,7 +1550,7 @@ impl Checker<'_> {
         .zip(&args)
         {
             if let Argument::Type(ty) = *argument {
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 let types = &work.checker.typed.types;
                 if !types.well_formed(ty) || parameter.sized && !types.sized(ty) {
                     return Err(work.checker.error(source, failure));
@@ -1708,7 +1740,7 @@ impl Checker<'_> {
             }
         });
         if let Some(def) = self.supertrait_cycle(roots, |_| true) {
-            let site = self.graph.def(def).site.unwrap();
+            let site = self.graph.def(def).source_site()?;
             return Err(self.error(site, "cycle in supertrait requirements"));
         }
         Ok(())
@@ -1831,7 +1863,7 @@ impl<'a, 'c, 'g> TypeEnvironment<'a, 'c, 'g> {
             if !lifetimes.is_empty() {
                 substitute = substitute.with_region_arguments(lifetimes);
             }
-            return Ok(substitute.apply(ty)?.concrete().unwrap());
+            return Ok(substitute.apply(ty)?.resolved_type()?);
         }
         let types = &mut self.checker.typed.types;
         let lifetimes = self.lifetimes;
@@ -1847,7 +1879,7 @@ impl<'a, 'c, 'g> TypeEnvironment<'a, 'c, 'g> {
             }
             region
         });
-        Ok(self.type_substitution().apply(ty)?.concrete().unwrap())
+        Ok(self.type_substitution().apply(ty)?.resolved_type()?)
     }
 
     fn type_substitution(&mut self) -> Substitute<'_, impl Fn(DefId) -> Option<Argument>> {
@@ -1888,7 +1920,7 @@ impl<'a, 'c, 'g> TypeEnvironment<'a, 'c, 'g> {
 
     fn argument(&mut self, argument: Argument) -> Result<Argument> {
         Ok(match argument {
-            Argument::Type(ty) => self.ty(ty.concrete().unwrap())?.into(),
+            Argument::Type(ty) => self.ty(ty.resolved_type()?)?.into(),
             Argument::Const(ConstArgument::Parameter(def)) => self
                 .checker
                 .generics
@@ -2161,7 +2193,7 @@ impl HeaderChecks {
             }
             return Ok(());
         }
-        let key = (bucket.0, bucket.1.unwrap());
+        let key = (bucket.0, bucket.1.ok_or(Missing("coherence bucket head"))?);
         let count = checker
             .typed
             .traits
@@ -2197,7 +2229,7 @@ impl HeaderChecks {
                 return Ok(());
             }
             let later = implementation.owner.max(other.owner);
-            return Err(checker.error(checker.graph.def(later).site.unwrap(), OVERLAP));
+            return Err(checker.error(checker.graph.def(later).source_site()?, OVERLAP));
         }
         Ok(())
     }
@@ -2290,7 +2322,7 @@ impl Annotation<'_, '_> {
         let types = &mut self.checker.typed.types;
         Ok(Application {
             definition: goal.definition,
-            subject: goal.subject.concrete().unwrap(),
+            subject: goal.subject.resolved_type()?,
             lifetimes: goal.lifetimes,
             arguments: types.arguments.intern(&goal.arguments),
         })
@@ -2340,7 +2372,7 @@ impl Annotation<'_, '_> {
                     .checker
                     .typed
                     .types
-                    .generic_inputs(ty.concrete().unwrap())
+                    .generic_inputs(ty.resolved_type()?)
                     .contains(&self_def)
                 {
                     return Err(self.checker.error(
@@ -2604,7 +2636,7 @@ impl Annotation<'_, '_> {
                 let types = &mut self.checker.typed.types;
                 if let Some(subject) = subject.concrete()
                     && let Shape::Projection(member, base, List::EMPTY, List::EMPTY) =
-                        types.get(ty.concrete().unwrap())
+                        types.get(ty.resolved_type()?)
                     && matches!(types.get(base), Shape::Parameter(def, _) if def == self_def)
                 {
                     // The common Self-only default needs no substitution
@@ -2614,7 +2646,7 @@ impl Annotation<'_, '_> {
                         .into());
                 }
                 let ty =
-                    self.substitute_nominal_lifetimes(definition, ty.concrete().unwrap(), regions);
+                    self.substitute_nominal_lifetimes(definition, ty.resolved_type()?, regions);
                 let generics = &self.checker.generics;
                 let mut pending = Vec::new();
                 let infer = self.local
@@ -2642,7 +2674,7 @@ impl Annotation<'_, '_> {
                 }
                 let value = substitute.apply(ty)?;
                 let value = if infer {
-                    let nesting = self.frames.len().saturating_sub(1) as u32;
+                    let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
                     self.finish_projection_substitution(
                         site,
                         (value, projections::ProjectionSubstitution::Ordinary),

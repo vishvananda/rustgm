@@ -294,7 +294,7 @@ impl Body<'_, '_> {
         else {
             return Ok(None);
         };
-        let invocation = output.invocation.unwrap();
+        let invocation = output.invocation.ok_or(Missing("invocation"))?;
         // Open the caller's result before closing the initializer's proof.
         // Share the referent equation even if it still needs call context.
         let Some(signature) = self
@@ -308,7 +308,7 @@ impl Body<'_, '_> {
         self.scratch
             .inline_closure_outputs
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("inline closure outputs"))?
             .remove(&id.0);
         for term in [output.bound, output.witness, output.boundary] {
             self.finish_term(term)?;

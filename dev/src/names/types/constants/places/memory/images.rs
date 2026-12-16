@@ -18,7 +18,7 @@ impl Evaluation<'_, '_> {
                 let offset = self
                     .memory_layout
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("constant memory layout"))?
                     .layouts
                     .field_offset(owner, field);
                 let ty = self.checker.typed.aggregates.field_type(owner, field);
@@ -151,7 +151,7 @@ impl Evaluation<'_, '_> {
         if a_root == b_root {
             let (reuse, mut image) = match left {
                 Value::Image(id) => self.products.take_image(id),
-                _ => (None, a_encoded.unwrap()),
+                _ => (None, a_encoded.ok_or(Missing("encoded left operand"))?),
             };
             image.swap_regions(None, offsets, size);
             let value = self.products.save_image(reuse, image, temporary);
@@ -168,11 +168,11 @@ impl Evaluation<'_, '_> {
         }
         let (a_reuse, mut left) = match left {
             Value::Image(id) => self.products.take_image(id),
-            _ => (None, a_encoded.unwrap()),
+            _ => (None, a_encoded.ok_or(Missing("encoded left operand"))?),
         };
         let (b_reuse, mut right) = match right {
             Value::Image(id) => self.products.take_image(id),
-            _ => (None, b_encoded.unwrap()),
+            _ => (None, b_encoded.ok_or(Missing("encoded right operand"))?),
         };
         left.swap_regions(Some(&mut right), offsets, size);
         let left = self.products.save_image(a_reuse, left, temporary);
@@ -274,7 +274,7 @@ impl Evaluation<'_, '_> {
                         let field_offset = self
                             .memory_layout
                             .as_ref()
-                            .unwrap()
+                            .ok_or(Missing("constant memory layout"))?
                             .layouts
                             .field_offset(ty, field);
                         let ty = self.checker.typed.aggregates.field_type(ty, field);
@@ -336,7 +336,7 @@ impl Evaluation<'_, '_> {
                         .types
                         .type_patterns
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("type patterns"))?
                         .get(id)
                         .admits(primitive, u128::from_ne_bytes(bits))
                 } else {
@@ -455,7 +455,7 @@ impl Evaluation<'_, '_> {
                 let niche = self
                     .memory_layout
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("constant memory layout"))?
                     .layouts
                     .nullable
                     .get(&ty);
@@ -463,7 +463,9 @@ impl Evaluation<'_, '_> {
                     let types = &self.checker.typed.types;
                     let bytes = niche.carrier.bytes(types);
                     match image.scalar(offset, bytes) {
-                        Ok(bits) => niche.decoded(variants.clone(), bits, (bytes * 8) as u32),
+                        Ok(bits) => {
+                            niche.decoded(variants.clone(), bits, u32::try_from(bytes * 8)?)
+                        }
                         Err(_)
                             if matches!(
                                 types.get(niche.carrier.base),
@@ -570,7 +572,11 @@ impl Evaluation<'_, '_> {
                 }
                 let (variant, fields) = self.products.product(id);
                 let typed = &self.checker.typed;
-                let layouts = &self.memory_layout.as_ref().unwrap().layouts;
+                let layouts = &self
+                    .memory_layout
+                    .as_ref()
+                    .ok_or(Missing("constant memory layout"))?
+                    .layouts;
                 let child = |index| {
                     typed
                         .constant_element_type(ty, variant, index)
@@ -748,7 +754,10 @@ impl Evaluation<'_, '_> {
                     .get_or_insert_with(Box::default)
                     .insert(owner, tags.into_boxed_slice());
             }
-            let tags = &self.enum_image_tags.as_ref().unwrap()[&owner];
+            let tags = &self
+                .enum_image_tags
+                .as_ref()
+                .ok_or(Missing("enum image tags"))?[&owner];
             tags.binary_search_by_key(&bits, |&(tag, _)| tag)
                 .ok()
                 .map(|index| tags[index].1)
@@ -778,7 +787,7 @@ impl Evaluation<'_, '_> {
         if let Some(niche) = self
             .memory_layout
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("constant memory layout"))?
             .layouts
             .nullable
             .get(&ty)
@@ -787,7 +796,7 @@ impl Evaluation<'_, '_> {
             let owner = aggregates.variants[variant as usize].owner;
             let first = aggregates.nominals[owner as usize].variants.start;
             let bytes = niche.carrier.bytes(&self.checker.typed.types);
-            if let Some(bits) = niche.encoded(first, variant, (bytes * 8) as u32) {
+            if let Some(bits) = niche.encoded(first, variant, u32::try_from(bytes * 8)?) {
                 image.write_scalar(offset, bytes, bits);
             }
         } else if let Some(tag) = layout.tag {
@@ -808,7 +817,11 @@ impl Evaluation<'_, '_> {
         source: Site,
     ) -> Result<(TypeId, usize)> {
         let typed = &self.checker.typed;
-        let layouts = &self.memory_layout.as_ref().unwrap().layouts;
+        let layouts = &self
+            .memory_layout
+            .as_ref()
+            .ok_or(Missing("constant memory layout"))?
+            .layouts;
         let child = typed
             .constant_element_type(ty, variant, index)
             .ok_or_else(|| {
@@ -816,14 +829,16 @@ impl Evaluation<'_, '_> {
                     .error(source, "constant memory image requires a typed field")
             })?;
         let offset = match typed.types.get(ty) {
-            Shape::Array(..) => layouts.get(child).unwrap().size * index as u64,
-            Shape::Tuple(..) => layouts.tuple_offset(ty, index as u32),
+            Shape::Array(..) => {
+                layouts.get(child).ok_or(Missing("computed layout"))?.size * index as u64
+            }
+            Shape::Tuple(..) => layouts.tuple_offset(ty, u32::try_from(index)?),
             Shape::Aggregate(..) => layouts.field_offset(
                 ty,
-                typed.aggregates.variants[variant.unwrap() as usize]
+                typed.aggregates.variants[variant.ok_or(Missing("variant"))? as usize]
                     .fields
                     .start
-                    + index as u32,
+                    + u32::try_from(index)?,
             ),
             _ => unreachable!(),
         };

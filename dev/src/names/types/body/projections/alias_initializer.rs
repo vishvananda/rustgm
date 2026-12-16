@@ -57,7 +57,7 @@ impl Body<'_, '_> {
                 .local_projections
                 .pending
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("pending work"))?
                 .inferred_callable_alias_input(terms, result)
             else {
                 continue;
@@ -97,7 +97,7 @@ impl Body<'_, '_> {
                 .local_projections
                 .pending
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("pending work"))?
                 .retain_callable_alias_input(
                     self.checker,
                     &mut self.scratch.terms,
@@ -137,7 +137,7 @@ impl Body<'_, '_> {
             .local_projections
             .pending
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("pending work"))?
             .consume_callable_alias_input(subject);
         let RegionFact::Variable { source: origin, .. } = &mut self.checker.typed.regions[index]
         else {

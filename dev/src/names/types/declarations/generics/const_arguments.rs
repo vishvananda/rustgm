@@ -36,7 +36,7 @@ impl Checker<'_> {
         if let Some(ty) = self.generics.const_parameter(def) {
             return Ok(ty);
         }
-        let site = self.graph.def(def).site.unwrap();
+        let site = self.graph.def(def).source_site()?;
         if self.generics.active_const_types.contains(&def) {
             return Err(self.error(site, "invalid const parameter type"));
         }
@@ -48,7 +48,7 @@ impl Checker<'_> {
             unreachable!()
         };
         let parameter = &self.graph.modules.file(site.file).arena.items.generics[index as usize];
-        let annotation = site.child(parameter.ty.unwrap());
+        let annotation = site.child(parameter.ty.ok_or(Missing("type of a constant place"))?);
         let ty = self.item_annotation(&mut Terms::default(), &mut Vec::new(), annotation)?;
         match self.typed.types.get(ty) {
             Shape::Primitive(Primitive::Integer(_) | Primitive::Bool | Primitive::Char) => {}
@@ -359,8 +359,8 @@ impl Checker<'_> {
             return Ok(None);
         };
         let mut segments = self.children(site, segments).rev();
-        let member = segments.next().unwrap();
-        let prefix = segments.next().unwrap();
+        let member = segments.next().ok_or(Missing("path segment"))?;
+        let prefix = segments.next().ok_or(Missing("path segment"))?;
         let (regions, arguments) = split_arguments(self, prefix)?;
         if !regions.is_empty() || !arguments.is_empty() {
             return Err(self.error(site, "incorrect number of lifetime arguments"));

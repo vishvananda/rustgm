@@ -158,6 +158,24 @@ struct CallInputPlan {
     indirect: bool,
 }
 
+/// A value call may carry a temporary place scope. Method lookup has
+/// already selected the receiver and recorded its dereference chain.
+pub(super) enum CallForm {
+    Value(Option<(usize, usize)>),
+    Method(
+        methods::SelectedReceiver,
+        Option<Term>,
+        std::ops::Range<u32>,
+    ),
+}
+
+struct CallResultHint {
+    after_arguments: Option<Term>,
+    after_projection: bool,
+    unsize: bool,
+    dispatch: Option<super::traits::Obligation>,
+}
+
 struct CheckedCallInputs {
     diverges: bool,
     call_terms: Option<Vec<(Site, Term)>>,
@@ -224,8 +242,41 @@ impl Body<'_, '_> {
             callee,
             arguments,
             (hint, reachable),
-            (None, place_scope),
+            CallForm::Value(place_scope),
         )
+    }
+
+    fn prepare_result_hint(
+        &mut self,
+        (site, callee_source): (Site, Site),
+        (callable, result): (Option<Term>, Term),
+        hint: Option<Term>,
+        closure_input: bool,
+        argument_count: usize,
+        constructor: bool,
+    ) -> Result<CallResultHint> {
+        let (late_result, unsize_result) =
+            self.defer_call_result_hint(site, result, hint, closure_input)?;
+        let argument_dispatch = hint
+            .filter(|_| argument_count != 0)
+            .and_then(|hint| self.take_operand_dispatch(callee_source, result, hint));
+        let projection_hint = argument_dispatch.is_none()
+            && self.defer_projected_result_hint((site, callee_source), result, hint);
+        self.apply_call_result_context(
+            site,
+            callee_source,
+            callable,
+            result,
+            hint.filter(|_| argument_dispatch.is_none() && !late_result && !projection_hint),
+            constructor,
+        )?;
+        Ok(CallResultHint {
+            after_arguments: hint
+                .filter(|_| late_result && argument_dispatch.is_none() && !projection_hint),
+            after_projection: projection_hint,
+            unsize: unsize_result,
+            dispatch: argument_dispatch,
+        })
     }
 
     pub(super) fn call_value(
@@ -235,19 +286,12 @@ impl Body<'_, '_> {
         callee: Value,
         arguments: Children,
         (hint, reachable): (Option<Term>, bool),
-        (dot, place_scope): (
-            Option<(
-                methods::SelectedReceiver,
-                Option<Term>,
-                std::ops::Range<u32>,
-            )>,
-            Option<(usize, usize)>,
-        ),
+        form: CallForm,
     ) -> Result<Value> {
-        let (receiver, constructor_input, deref_steps) = dot
-            .map_or((None, None, 0..0), |(receiver, constructor, steps)| {
-                (Some(receiver), constructor, steps)
-            });
+        let (receiver, constructor_input, deref_steps, place_scope) = match form {
+            CallForm::Value(scope) => (None, None, 0..0, scope),
+            CallForm::Method(receiver, input, steps) => (Some(receiver), input, steps, None),
+        };
         let tracked = self.item_call_binding(callee_source, callee.term);
         let bound_call = self.inspects_bound_call(callee.term);
         let reborrow_bound_receiver =
@@ -306,19 +350,12 @@ impl Body<'_, '_> {
             self.check_call_arity(site, signature, parameters, arguments, offset, variadic)?;
         let hint = hint.filter(|_| !projected);
         let closure_input = self.closure_argument_context(operand.1);
-        let (late_result, unsize_result) =
-            self.defer_call_result_hint(site, result, hint, closure_input.is_some())?;
-        let argument_dispatch = hint
-            .filter(|_| argument_count != 0)
-            .and_then(|hint| self.take_operand_dispatch(callee_source, result, hint));
-        let projection_hint = argument_dispatch.is_none()
-            && self.defer_projected_result_hint((site, callee_source), result, hint);
-        self.apply_call_result_context(
-            site,
-            callee_source,
-            callable,
-            result,
-            hint.filter(|_| argument_dispatch.is_none() && !late_result && !projection_hint),
+        let hints = self.prepare_result_hint(
+            (site, callee_source),
+            (callable, result),
+            hint,
+            closure_input.is_some(),
+            argument_count,
             constructor,
         )?;
         if let Some(capture) = inferred_capture.zip(callable) {
@@ -336,7 +373,13 @@ impl Body<'_, '_> {
         let returned_field = self.begin_returned_field(callable, operand.1);
         let call_coercions = self.scratch.call_coercions.len();
         if let Some(receiver) = receiver {
-            self.expect_method_receiver(site, receiver, callable.unwrap(), signature, parameters)?;
+            self.expect_method_receiver(
+                site,
+                receiver,
+                callable.ok_or(Missing("callable"))?,
+                signature,
+                parameters,
+            )?;
         }
         let CheckedCallInputs {
             diverges,
@@ -379,15 +422,15 @@ impl Body<'_, '_> {
                 captured_inherent,
                 call_template,
                 closure_input,
-                unsize_result,
+                unsize_result: hints.unsize,
                 indirect: indirect_start.is_some(),
             },
         )?;
         self.apply_late_call_result_context(
             (site, callee_source),
             (callable, result),
-            hint.filter(|_| late_result && argument_dispatch.is_none() && !projection_hint),
-            (unsize_result, constructor),
+            hints.after_arguments,
+            (hints.unsize, constructor),
         )?;
         self.retain_call_arguments(site, tracked.zip(call_terms), closure_input, result);
         let executes = reachable && !diverges;
@@ -405,7 +448,7 @@ impl Body<'_, '_> {
             (site, callee_source),
             (trait_inputs, operand.1, argument_count + offset),
             (callable, result, hint, constructor),
-            argument_dispatch,
+            hints.dispatch,
         )?;
         self.settle_call_receiver(
             (site, callee_source),
@@ -414,7 +457,11 @@ impl Body<'_, '_> {
             (constructor, returned_field),
         )?;
         if default_opaque_receiver {
-            self.finish_default_opaque_receiver(callee_source, callable.unwrap(), result)?;
+            self.finish_default_opaque_receiver(
+                callee_source,
+                callable.ok_or(Missing("callable"))?,
+                result,
+            )?;
         }
         let (signature, result) = self.finish_call_result(
             (site, callee_source),
@@ -424,12 +471,12 @@ impl Body<'_, '_> {
             (projected, borrowed_inferred_self),
             (opaque_dispatch, borrows.filter(|_| compound_borrows)),
         )?;
-        if projection_hint {
+        if hints.after_projection {
             self.apply_late_call_result_context(
                 (site, callee_source),
                 (callable, result),
                 hint,
-                (unsize_result, constructor),
+                (hints.unsize, constructor),
             )?;
         }
         self.retain_call_signature(
@@ -441,7 +488,12 @@ impl Body<'_, '_> {
                 && !matches!(reference_self, ReferenceSelf::Inferred),
         )?;
         if receiver.is_some_and(|r| r.inspection == ReceiverInspection::OpaqueBodyCall) {
-            self.remember_opaque_body_call(callee_source, callable.unwrap(), signature, borrows);
+            self.remember_opaque_body_call(
+                callee_source,
+                callable.ok_or(Missing("callable"))?,
+                signature,
+                borrows,
+            );
         }
         let (adjustment, callable) =
             self.async_closure_dependencies(adjustment, callable, result, async_call.is_some());
@@ -829,7 +881,7 @@ impl Body<'_, '_> {
             .checker
             .children(site, arguments)
             .nth(position)
-            .unwrap();
+            .ok_or(Missing("syntax child"))?;
         let index = self.transparent(argument);
         let constant = match self.checker.syntax(index) {
             Syntax::Literal(_) | Syntax::Block(BlockFlavor::Const, ..) => true,
@@ -913,7 +965,12 @@ impl Body<'_, '_> {
         let first = arguments.object_arguments;
         let end = work.in_call.len();
         for index in first..end {
-            let argument = self.scratch.object_arguments.as_ref().unwrap().in_call[index];
+            let argument = self
+                .scratch
+                .object_arguments
+                .as_ref()
+                .ok_or(Missing("object arguments"))?
+                .in_call[index];
             let ready = self
                 .scratch
                 .terms
@@ -926,7 +983,7 @@ impl Body<'_, '_> {
                 self.scratch
                     .object_arguments
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("object arguments"))?
                     .deferred
                     .push((argument, executes));
             } else {
@@ -946,7 +1003,7 @@ impl Body<'_, '_> {
         self.scratch
             .object_arguments
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("object arguments"))?
             .in_call
             .truncate(first);
         Ok(())
@@ -1009,7 +1066,10 @@ impl Body<'_, '_> {
             self.prove_inherent_call_conditions(
                 source,
                 item,
-                (receiver.base, receiver.borrow.unwrap()),
+                (
+                    receiver.base,
+                    receiver.borrow.ok_or(Missing("borrow information"))?,
+                ),
             )?;
         }
         Ok(())
@@ -1713,7 +1773,7 @@ impl Body<'_, '_> {
             {
                 self.retain_receiver_shape(base, false);
             }
-            self.retain_receiver_shape(base, receiver.borrow.unwrap());
+            self.retain_receiver_shape(base, receiver.borrow.ok_or(Missing("borrow information"))?);
         }
         Ok(())
     }
@@ -1761,7 +1821,7 @@ impl Body<'_, '_> {
             projections.record_invocation(provisional, site);
         }
         let mut adjustment = CalleeAdjustment::default();
-        let first = self.scratch.deref_steps.len() as u32;
+        let first = u32::try_from(self.scratch.deref_steps.len())?;
         let graph = self.checker.graph;
         let callable_bounds = graph.callable_output_member().is_some()
             || graph
@@ -2033,7 +2093,11 @@ impl Body<'_, '_> {
             }
         }
         if let Some((source, result)) = opaque {
-            self.remember_opaque_producer(source, (callable.unwrap(), signature, result), borrows);
+            self.remember_opaque_producer(
+                source,
+                (callable.ok_or(Missing("callable"))?, signature, result),
+                borrows,
+            );
         } else if let (Some(borrows), Some(result)) = (borrows, retained_result) {
             self.retain_opaque_call((site, source), callable, (signature, result), borrows)?;
         }

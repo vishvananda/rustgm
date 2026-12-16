@@ -245,11 +245,12 @@ impl TraitProof {
             && revision == checker.type_publication_revision()
             && state == self.scoped_selection_state()
             && effects == (self.requirements.len(), self.equalities.len())
-            && self.instance_scope.as_ref().unwrap().1.retains_application(
-                key.subject,
-                lifetimes,
-                arguments,
-            )
+            && self
+                .instance_scope
+                .as_ref()
+                .ok_or(Missing("instance scope"))?
+                .1
+                .retains_application(key.subject, lifetimes, arguments)
             && !key.contains_projection(&checker.typed.types)
             && key.has_runtime_inputs(&checker.typed)
         {
@@ -429,7 +430,10 @@ impl TraitProof {
         key: Application,
     ) -> Result<Outcome> {
         let revision = checker.type_publication_revision();
-        let memo = self.closed_subgoals.as_mut().unwrap();
+        let memo = self
+            .closed_subgoals
+            .as_mut()
+            .ok_or(Missing("closed subgoals"))?;
         if memo.revision != revision {
             memo.reset_proofs(revision);
         }
@@ -459,8 +463,11 @@ impl TraitProof {
             && revision == checker.type_publication_revision()
             && state == self.scoped_selection_state()
         {
-            let memo = self.closed_subgoals.as_mut().unwrap();
-            let stable = &memo.scope.as_ref().unwrap().stable;
+            let memo = self
+                .closed_subgoals
+                .as_mut()
+                .ok_or(Missing("closed subgoals"))?;
+            let stable = &memo.scope.as_ref().ok_or(Missing("active scope"))?.stable;
             let requirements = &self.requirements[effects.0..];
             // The caller still checks the original obligations. Replays
             // must not refer to types a candidate may roll back.
@@ -572,7 +579,10 @@ impl TraitProof {
             });
         let revision = checker.type_publication_revision();
         if let Some(key) = cache_key {
-            let memo = self.closed_subgoals.as_mut().unwrap();
+            let memo = self
+                .closed_subgoals
+                .as_mut()
+                .ok_or(Missing("closed subgoals"))?;
             // Header and storage demands may publish facts during selection.
             if memo.revision != revision {
                 memo.reset_proofs(revision);
@@ -600,7 +610,10 @@ impl TraitProof {
                     self.cycle_hits,
                 )
         {
-            let memo = self.closed_subgoals.as_mut().unwrap();
+            let memo = self
+                .closed_subgoals
+                .as_mut()
+                .ok_or(Missing("closed subgoals"))?;
             if self.requirements.len() == requirements
                 || discharge_static_regions
                     && memo.complete_static_requirements(

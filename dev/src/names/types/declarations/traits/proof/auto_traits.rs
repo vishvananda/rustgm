@@ -219,7 +219,10 @@ impl TraitProof {
                     continue;
                 }
                 Obligation::FinishField(trait_, subject) => {
-                    active_fields.as_mut().unwrap().remove(&(trait_, subject));
+                    active_fields
+                        .as_mut()
+                        .ok_or(Missing("active field list"))?
+                        .remove(&(trait_, subject));
                     continue;
                 }
             };
@@ -408,7 +411,7 @@ impl TraitProof {
                         .typed
                         .opaque_returns
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("opaque return table"))?
                         .get(id)
                         .hidden
                     else {

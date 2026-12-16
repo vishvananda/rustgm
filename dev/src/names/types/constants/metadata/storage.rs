@@ -7,12 +7,22 @@ impl Evaluation<'_, '_> {
         count: usize,
         run: impl FnOnce(&mut Self, u32) -> Result<T>,
     ) -> Result<T> {
-        let control = self.control.as_mut().unwrap();
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?;
         let base = control.slots.len();
-        control.slots.resize(base + count, Value::Unfilled);
-        control.roots.resize(base + count, None);
-        let result = run(self, u32::try_from(base).unwrap());
-        let control = self.control.as_mut().unwrap();
+        let start = u32::try_from(base)?;
+        let end = start
+            .checked_add(u32::try_from(count)?)
+            .ok_or_else(|| Error::internal("metadata frame exceeds slot range"))?;
+        control.slots.resize(end as usize, Value::Unfilled);
+        control.roots.resize(end as usize, None);
+        let result = run(self, start);
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?;
         control.slots.truncate(base);
         control.roots.truncate(base);
         result

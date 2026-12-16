@@ -593,7 +593,11 @@ impl Body<'_, '_> {
         if id.index != *index {
             return Ok((hint, false));
         }
-        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         // A quantified callable bound carries the same opaque declaration
         // with its captures shifted into the bound's scope.
         let selected = self.contextual_call_signature(
@@ -1147,8 +1151,7 @@ impl Body<'_, '_> {
         let ty = self.finish_term(signature.term)?;
         let ty = self
             .anchor_quantified_inputs(ty.into(), scope, captures, start, false)?
-            .concrete()
-            .unwrap();
+            .resolved_type()?;
         let (ty, caller_slots) = self.bind_inferred_closure_inputs(
             ty,
             source,
@@ -1429,7 +1432,7 @@ impl Body<'_, '_> {
                     self.relate(written, expected, Relation::Equal, param)?;
                     self.binder
                         .as_mut()
-                        .unwrap()
+                        .ok_or(Missing("lifetime binder"))?
                         .relate_closure_input_regions(&self.scratch.terms.region_pairs);
                     expected
                 } else {
@@ -1475,7 +1478,7 @@ impl Body<'_, '_> {
         let parameter_facts_end = self.checker.typed.regions.len();
         self.binder
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("lifetime binder"))?
             .closure_output(context.is_some());
         let result_start = self.regions.next;
         let (output, output_hint, requested) = if let Some(result) = result {
@@ -1487,15 +1490,22 @@ impl Body<'_, '_> {
             }
         };
         if context.is_some() {
-            self.closure_lexical.as_mut().unwrap().result_slots = result_start..self.regions.next;
+            self.closure_lexical
+                .as_mut()
+                .ok_or(Missing("closure lexical scope"))?
+                .result_slots = result_start..self.regions.next;
         }
         let binders = self
             .binder
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("lifetime binder"))?
             .closure_locals()
             .max(context.map_or(0, |(_, binders, _, _)| binders));
-        let capture_regions = self.closure_lexical.as_ref().unwrap().regions;
+        let capture_regions = self
+            .closure_lexical
+            .as_ref()
+            .ok_or(Missing("closure lexical scope"))?
+            .regions;
         capture_regions.start(binders);
         self.universal_slots = binders;
         self.return_type = Some(output);
@@ -1547,7 +1557,10 @@ impl Body<'_, '_> {
             (context.is_some(), expected_result, &requested),
         )?;
         if let Some(site) = late_capture {
-            let lexical = self.closure_lexical.as_ref().unwrap();
+            let lexical = self
+                .closure_lexical
+                .as_ref()
+                .ok_or(Missing("closure lexical scope"))?;
             if !self.checker.for_lowir
                 || self.checker.inspect_traits
                 || self.const_function
@@ -1555,7 +1568,7 @@ impl Body<'_, '_> {
                     .scratch
                     .capture_uses
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("closure capture uses"))?
                     .can_defer_formation(lexical.locals)
             {
                 return Err(self
@@ -1600,7 +1613,11 @@ impl Body<'_, '_> {
         }
         let operand = self.transparent(site);
         if let Some(&def) = self.checker.references.get(&operand)
-            && let Some((_, view)) = self.deferred_closure_inputs.as_mut().unwrap().remove(&def)
+            && let Some((_, view)) = self
+                .deferred_closure_inputs
+                .as_mut()
+                .ok_or(Missing("deferred closure inputs"))?
+                .remove(&def)
         {
             // A reference input already required by this call can relate the
             // caller's known shape before checking its reborrow.
@@ -1676,7 +1693,7 @@ impl Checker<'_> {
             facts,
         } = pending;
         let offsets = self.typed.fact_offsets();
-        let body_facts = self.typed.body_facts.len() as u32;
+        let body_facts = u32::try_from(self.typed.body_facts.len())?;
         let deferred = match &mut state {
             State::Deferred(deferred) => Some(deferred),
             State::Checked(_) => None,
@@ -1762,7 +1779,7 @@ impl Checker<'_> {
             };
             return Err(self.error(cause, OUTLIVES));
         }
-        let first = self.typed.parameters.len() as u32;
+        let first = u32::try_from(self.typed.parameters.len())?;
         for (index, ((source, def), &ty)) in parameters
             .into_iter()
             .zip(self.typed.types.lists.get(inputs))
@@ -1772,7 +1789,7 @@ impl Checker<'_> {
                 source: source.node,
                 def,
                 ty,
-                index: index as u32,
+                index: u32::try_from(index)?,
             });
         }
         let signature = self.typed.closure_body_signature(id, signature);
@@ -1781,7 +1798,7 @@ impl Checker<'_> {
             source,
             body: root,
             signature,
-            parameters: (first, self.typed.parameters.len() as u32),
+            parameters: (first, u32::try_from(self.typed.parameters.len())?),
             facts: body_facts,
         });
         if self.typed.is_const_closure(id.symbol()) {
@@ -1797,7 +1814,7 @@ impl Checker<'_> {
             self.typed
                 .templates
                 .get_mut(&id.symbol())
-                .unwrap()
+                .ok_or(Missing("body template for a symbol"))?
                 .complete_closure(owner, template_types);
         }
         if transfer && (parent.is_some() || !self.typed.aggregates.destructors.is_empty()) {

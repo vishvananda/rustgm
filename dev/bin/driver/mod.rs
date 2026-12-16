@@ -968,6 +968,12 @@ pub fn run(args: impl Iterator<Item = OsString>, open: crate::backend::Open) -> 
 }
 
 fn report(result: Result<(), Failure>) -> ExitCode {
+    // An absent compiler fact must never qualify a negative source test.
+    let internal = match &result {
+        Err(Failure::Names(error)) => error.is_internal(),
+        Err(Failure::SourceUnit(_, error) | Failure::Expansion(error)) => error.is_internal(),
+        _ => false,
+    };
     match result {
         Ok(()) => return ExitCode::SUCCESS,
         Err(Failure::Usage(message)) => {
@@ -1002,5 +1008,31 @@ fn report(result: Result<(), Failure>) -> ExitCode {
         Err(Failure::Source(error)) => eprintln!("ERROR: {error}"),
         Err(Failure::Diagnostic(error)) => eprintln!("ERROR: {}: {}", error.offset, error.message),
     }
-    ExitCode::FAILURE
+    if internal {
+        ExitCode::from(86)
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod failure_tests {
+    use super::{ExitCode, Failure, names, report};
+
+    #[test]
+    fn missing_compiler_facts_cannot_pass_a_negative_fixture() {
+        let invariant = || names::Error::internal("unpublished compiler fact");
+        for failure in [
+            Failure::Names(invariant()),
+            Failure::Expansion(invariant().into()),
+            Failure::SourceUnit("guest".into(), invariant().into()),
+        ] {
+            assert_eq!(report(Err(failure)), ExitCode::from(86));
+        }
+        let source = names::Error::root_source(super::SourceError::TooLong);
+        assert_eq!(
+            report(Err(Failure::Expansion(source.into()))),
+            ExitCode::FAILURE
+        );
+    }
 }

@@ -210,7 +210,12 @@ impl Body<'_, '_> {
             self.scratch.generic_items.pop();
         }
         if let Some(owned) = owned {
-            self.finish_owned_opaque_receiver(site, callable, owned, receiver.unwrap())?;
+            self.finish_owned_opaque_receiver(
+                site,
+                callable,
+                owned,
+                receiver.ok_or(Missing("receiver"))?,
+            )?;
             checked_dispatch = true;
         }
         if self.scratch.trait_work.has_universal_aliases()
@@ -316,7 +321,11 @@ impl Body<'_, '_> {
         }
         let invocation = self.region_var(site, RegionOrigin::CallArgument);
         let borrow = self.region_var(site, RegionOrigin::ExpressionBorrow);
-        let outer = Shape::Reference(receiver.borrow.unwrap(), borrow, subject);
+        let outer = Shape::Reference(
+            receiver.borrow.ok_or(Missing("borrow information"))?,
+            borrow,
+            subject,
+        );
         receiver.borrow_term = Some(self.scratch.terms.defer_structure(outer, &[]));
         receiver.open_reference_self(invocation);
         // Opening the outer receiver also establishes that its projected
@@ -333,7 +342,10 @@ impl Body<'_, '_> {
             self.finish_local_input_borrows()?;
         }
         if receiver.dereferences == 0 {
-            self.retain_receiver_shape(subject, receiver.borrow.unwrap());
+            self.retain_receiver_shape(
+                subject,
+                receiver.borrow.ok_or(Missing("borrow information"))?,
+            );
         }
         Ok(proven)
     }

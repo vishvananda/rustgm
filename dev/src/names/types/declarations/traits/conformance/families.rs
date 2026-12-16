@@ -40,7 +40,7 @@ pub(super) fn prepare_explicit_family_result(
             .reuse(scratch, |substitute| {
                 substitute.apply_signature(expected, 0, regions, true)
             })?;
-        environment.checker.typed.types.get(ty.concrete().unwrap())
+        environment.checker.typed.types.get(ty.resolved_type()?)
     } else {
         return Ok(None);
     };
@@ -248,7 +248,7 @@ pub(super) fn specialize_signature(
         })?,
         None => substitution.apply_reusing(signature, scratch)?,
     };
-    Ok(term.concrete().unwrap())
+    Ok(term.resolved_type()?)
 }
 
 pub(super) struct CapturedResult {
@@ -324,9 +324,7 @@ pub(super) fn prepare_captured_family_result(
         && let Some(definition) = checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(implementation.owner, member)
         && let Some(family) = checker.family(definition)
         && let Some(template) = checker.typed.definitions[definition.index()]
@@ -343,8 +341,7 @@ pub(super) fn prepare_captured_family_result(
         .reuse(scratch, |walk| {
             walk.apply_signature(expected, 0, opened, true)
         })?
-        .concrete()
-        .unwrap();
+        .resolved_type()?;
     let checker = &mut *environment.checker;
     let Shape::Function {
         parameters,
@@ -417,7 +414,8 @@ impl Conformance {
             );
         }
         let (binders, arguments) =
-            signature_arguments(&self.actual_regions, &mut self.opened_regions).unwrap();
+            signature_arguments(&self.actual_regions, &mut self.opened_regions)
+                .ok_or(Missing("signature arguments"))?;
         let arguments = regions::substitute::Substitution {
             arguments,
             captures: &[],

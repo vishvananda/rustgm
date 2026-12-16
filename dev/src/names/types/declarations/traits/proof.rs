@@ -617,7 +617,7 @@ impl Checker<'_> {
                 continue;
             }
             let mut arguments = self.rigid_arguments(owner);
-            let source = self.graph.def(param.def).site.unwrap();
+            let source = self.graph.def(param.def).source_site()?;
             let self_type = self.typed.traits.schemas.get(&owner).map_or(
                 (owner, super::super::store::UNIT),
                 |schema| {
@@ -1315,8 +1315,12 @@ impl TraitProof {
                 let Some(forwarded_kind) = kind.forwarded(mutable) else {
                     return Ok(Outcome::Missing);
                 };
-                let definition = checker.graph.call_traits.as_ref().unwrap().definitions
-                    [forwarded_kind as usize];
+                let definition = checker
+                    .graph
+                    .call_traits
+                    .as_ref()
+                    .ok_or(Missing("call traits"))?
+                    .definitions[forwarded_kind as usize];
                 let forwarded = Goal {
                     definition,
                     subject: child,
@@ -2195,7 +2199,7 @@ impl TraitProof {
         {
             // Premise checking appends independent equations. Only the
             // header comparison relates the caller to this alias.
-            self.alias_equalities = header_equations as u32;
+            self.alias_equalities = u32::try_from(header_equations)?;
         }
         let arguments = if inferred_negative {
             List::EMPTY
@@ -2635,7 +2639,7 @@ impl TraitProof {
     }
 
     fn witness_region(&mut self, checker: &Checker<'_>, source: Site) -> Result<Region> {
-        let id = self.next_witness.unwrap();
+        let id = self.next_witness.ok_or(Missing("next witness index"))?;
         self.next_witness =
             Some(id.checked_add(1).ok_or_else(|| {
                 checker.error(source, "trait lifetime inference budget exhausted")

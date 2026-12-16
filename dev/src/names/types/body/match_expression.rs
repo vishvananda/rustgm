@@ -128,7 +128,7 @@ impl Body<'_, '_> {
                 // before selecting the final contextual coercions.
                 self.scratch.join_operands.push((arm.value, value.term));
             } else if joining {
-                let (left, lshape) = self.shape(result.unwrap());
+                let (left, lshape) = self.shape(result.ok_or(Missing("result type"))?);
                 let (right, rshape) = self.shape(value.term);
                 if let Some(reference) = reference_join {
                     if left != right
@@ -188,7 +188,7 @@ impl Body<'_, '_> {
         }
         for index in join_mark..self.scratch.join_operands.len() {
             let (arm, value) = self.scratch.join_operands[index];
-            self.coerce(value, result.unwrap(), arm, site)?;
+            self.coerce(value, result.ok_or(Missing("result type"))?, arm, site)?;
         }
         self.scratch.join_operands.truncate(join_mark);
         Ok(Value {
@@ -243,7 +243,8 @@ impl Body<'_, '_> {
         let Some(reference) = Reference::from_shape(shape) else {
             return Ok(());
         };
-        let target = Reference::from_shape(self.shape(common).1).unwrap();
+        let target =
+            Reference::from_shape(self.shape(common).1).ok_or(Missing("reference shape"))?;
         if !target.mutable || reference.mutable {
             if self.checker.for_lowir
                 && self

@@ -465,7 +465,7 @@ impl Owner {
     ) -> Result<Option<Header>> {
         let owner = self;
         let def = owner.self_def;
-        let site = checker.graph.def(def).site.unwrap();
+        let site = checker.graph.def(def).source_site()?;
         let item = checker.item(site).clone();
         if matches!(owner.kind, OwnerKind::TraitImpl(trait_def)
             if Some(trait_def) == checker.graph.language_drop)
@@ -500,8 +500,8 @@ impl Owner {
                 lower.projection_owner = Some(def);
                 lower.impl_header = matches!(owner.kind, OwnerKind::TraitImpl(_));
                 let target_source = site.child(target);
-                let target = lower.lower(target_source, 0)?.concrete().unwrap();
-                binder = lower.frames.pop().unwrap();
+                let target = lower.lower(target_source, 0)?.resolved_type()?;
+                binder = lower.frames.pop().ok_or(Missing("active frame"))?;
                 checker.publish_type_facts(facts);
                 if matches!(owner.kind, OwnerKind::TraitImpl(_)) {
                     checker.reserve_trait_subject_shape(def, target);
@@ -528,7 +528,7 @@ impl Owner {
         checker: &mut Checker<'_>,
         header: &mut Header,
     ) -> Result<(Option<super::traits::Application>, List)> {
-        let source = checker.graph.def(self.self_def).site.unwrap();
+        let source = checker.graph.def(self.self_def).source_site()?;
         let item = checker.item(source).clone();
         let mut inputs = Vec::new();
         if !matches!(self.kind, OwnerKind::Trait(_))
@@ -563,7 +563,7 @@ impl Owner {
         checker: &mut Checker<'_>,
         header: &Header,
     ) -> Result<(DefId, Vec<(Site, Predicate)>)> {
-        let source = checker.graph.def(self.self_def).site.unwrap();
+        let source = checker.graph.def(self.self_def).source_site()?;
         let item = checker.item(source).clone();
         let (owner, predicates) = match self.kind {
             OwnerKind::Trait(def) => (
@@ -612,7 +612,7 @@ impl Checker<'_> {
         if let Some(ty) = self.typed.definitions[schema.self_def.index()] {
             return Ok(ty);
         }
-        let source = self.graph.def(definition).site.unwrap();
+        let source = self.graph.def(definition).source_site()?;
         let item = self.item(source).clone();
         let ty = self.trait_self_type(definition, schema.self_def, source, &item)?;
         self.typed.definitions[schema.self_def.index()] = Some(ty);
@@ -721,7 +721,7 @@ impl Associated {
         }
         for owner in &self.inventory.owners {
             if let OwnerKind::Trait(def) = owner.kind {
-                let site = checker.graph.def(def).site.unwrap();
+                let site = checker.graph.def(def).source_site()?;
                 let item = checker.item(site);
                 let generics = item.generics;
                 let ItemKind::Trait {
@@ -774,7 +774,7 @@ impl Associated {
             // parameters, including arguments in forward trait bounds.
             for owner in &self.inventory.owners {
                 if let OwnerKind::Trait(def) = owner.kind {
-                    let site = checker.graph.def(def).site.unwrap();
+                    let site = checker.graph.def(def).source_site()?;
                     let item = checker.item(site).clone();
                     let self_type = checker.trait_self_type(def, owner.self_def, site, &item)?;
                     checker.typed.definitions[owner.self_def.index()] = Some(self_type);
@@ -782,7 +782,7 @@ impl Associated {
             }
             for owner in &self.inventory.owners {
                 if let OwnerKind::Trait(def) = owner.kind {
-                    let self_type = checker.typed.definitions[owner.self_def.index()].unwrap();
+                    let self_type = checker.typed.definition_type(owner.self_def)?;
                     checker.complete_parameter_declarations(def)?;
                     let lifetimes = checker.typed.traits.schemas[&def].lifetimes;
                     checker.record_trait_identity(def, self_type, lifetimes);
@@ -884,7 +884,7 @@ impl Associated {
             let (application, inputs) = owner.lower_application(checker, header)?;
             let (predicate_owner, predicates) = owner.lower_predicates(checker, header)?;
             if let Some(application) = application {
-                let source = checker.graph.def(owner.self_def).site.unwrap();
+                let source = checker.graph.def(owner.self_def).source_site()?;
                 checker.check_trait_parameter_coverage(
                     owner.self_def,
                     source,
@@ -920,7 +920,9 @@ impl Associated {
     ) -> Result<()> {
         let index = self.scopes[&checker.graph.def(id).scope];
         let owner = self.inventory.owners[index as usize];
-        let header = self.headers[index as usize].as_ref().unwrap();
+        let header = self.headers[index as usize]
+            .as_ref()
+            .ok_or(Missing("headers entry"))?;
         let receiver = checker.declare_associated_function(
             id,
             source,
@@ -941,7 +943,7 @@ impl Associated {
         let imports = &mut checker.typed.associated;
         let imported_members = !imports.owners.is_empty();
         if imported_members {
-            let base = self.inventory.owners.len() as u32;
+            let base = u32::try_from(self.inventory.owners.len())?;
             self.inventory.owners.append(&mut imports.owners);
             self.inventory
                 .members
@@ -966,9 +968,10 @@ impl Associated {
             let Some(source) = checker.graph.def(owner.self_def).site else {
                 continue;
             };
-            let target = checker.typed.definitions[owner.self_def.index()].unwrap();
+            let target = checker.typed.definition_type(owner.self_def)?;
             let types = &checker.typed.types;
-            let nominal = inherent_head(checker.graph, types, types.get(target)).unwrap();
+            let nominal = inherent_head(checker.graph, types, types.get(target))
+                .ok_or(Missing("receiver type"))?;
             let def = checker.graph.def(member.def);
             let key = (nominal, def.name);
             let mut methods = checker.inherent.names.remove(&key).unwrap_or_default();
@@ -1098,10 +1101,7 @@ impl Checker<'_> {
         };
         checker.record_const_method(id, owner, predicate_owner, source)?;
         checker.declare_function(id, source, item, (terms, facts), Some(method))?;
-        let Shape::Item(_, sig, ..) = checker
-            .typed
-            .types
-            .get(checker.typed.definitions[id.index()].unwrap())
+        let Shape::Item(_, sig, ..) = checker.typed.types.get(checker.typed.definition_type(id)?)
         else {
             unreachable!();
         };
@@ -1480,7 +1480,7 @@ impl Coherence {
                 return Err(checker.error(source, "method candidate work budget exhausted"));
             }
             let other_owner = checker.inherent.methods[&other];
-            let other_type = checker.typed.definitions[other_owner.index()].unwrap();
+            let other_type = checker.typed.definition_type(other_owner)?;
             let checkpoint = checker.typed.types.checkpoint();
             let overlaps =
                 self.overlap(checker, source, (owner, target), (other_owner, other_type));

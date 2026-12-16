@@ -80,7 +80,7 @@ impl Body<'_, '_> {
                 .checker
                 .error(site, "source range type requires one type parameter"));
         };
-        let formal = formal.concrete().unwrap();
+        let formal = formal.resolved_type()?;
         let desired = hint
             .and_then(|hint| self.range_element(def, hint))
             .unwrap_or_else(|| self.scratch.terms.variable(Class::Any));
@@ -258,8 +258,16 @@ impl Body<'_, '_> {
             }
             (into_iter, next, option)
         } else {
-            let (header, _) = *graph.iteration.as_deref().unwrap();
-            let option = graph.external_option.as_ref().unwrap().0.definition;
+            let (header, _) = *graph
+                .iteration
+                .as_deref()
+                .ok_or(Missing("iteration protocol"))?;
+            let option = graph
+                .external_option
+                .as_ref()
+                .ok_or(Missing("external option"))?
+                .0
+                .definition;
             (
                 (header.into_iterator.definition, header.into_iterator.method),
                 (header.iterator.definition, header.iterator.method),
@@ -319,7 +327,7 @@ impl Body<'_, '_> {
             unreachable!()
         };
         let pattern = self.select_binding(site.child(pattern), item, false, None)?;
-        let index = self.scratch.for_calls.len() as u32;
+        let index = u32::try_from(self.scratch.for_calls.len())?;
         self.scratch.for_calls.push(ForCalls {
             conversion: (conversion, conversion_sig),
             next: (next, next_sig),
@@ -349,7 +357,7 @@ impl Body<'_, '_> {
         );
         let next = (self.finish_term(next.0)?, self.finish_term(next.1)?);
         let calls = &mut self.checker.typed.for_calls;
-        let index = calls.len() as u32;
+        let index = u32::try_from(calls.len())?;
         calls.push(ForCalls {
             conversion,
             next,

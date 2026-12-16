@@ -204,7 +204,7 @@ impl Selection {
             .types
             .async_drop_components
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("async drop components"))?
             .insert(frame, components);
         Ok(())
     }

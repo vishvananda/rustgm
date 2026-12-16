@@ -201,7 +201,7 @@ impl CapturedResult {
             lifetimes: types.region_lists.intern(&required),
             ..self.requirement
         };
-        let regions = bindings.len() as u32;
+        let regions = u32::try_from(bindings.len())?;
         checker.typed.intern_quantified(Clause {
             regions,
             predicate: Predicate::Trait(required),
@@ -225,8 +225,7 @@ impl CapturedResult {
             .type_substitution()
             .with_region_captures(&captures)
             .apply_at_depth(self.right, 1)?
-            .concrete()
-            .unwrap();
+            .resolved_type()?;
         let clause = Clause {
             regions,
             predicate: Predicate::ProjectionEq(left, right),

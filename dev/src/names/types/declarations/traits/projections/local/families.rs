@@ -155,7 +155,7 @@ impl LocalProjections {
                 .template
                 .is_some_and(|template| checker.borrowed_family_projection(template));
         let previous = if checker.inspect_generics || callable_invocation {
-            let slot = NonZeroU32::new(work.waiting.len() as u32 + 1).unwrap();
+            let slot = table_slot(u32::try_from(work.waiting.len())?)?;
             work.waiting_sites.insert(demand.site, slot)
         } else {
             None
@@ -183,14 +183,19 @@ impl LocalProjections {
         if next.is_none() {
             return Ok(());
         }
-        let mut work = self.families.take().unwrap();
+        let mut work = self.families.take().ok_or(Missing("families entry"))?;
         while let Some(slot) = next {
             let index = (slot.get() - 1) as usize;
             work.ready.push(index);
-            next = work.waiting[index].as_ref().unwrap().previous;
+            next = work.waiting[index]
+                .as_ref()
+                .ok_or(Missing("pending result"))?
+                .previous;
         }
         for index in work.ready.drain(..).rev() {
-            let request = work.waiting[index].as_ref().unwrap();
+            let request = work.waiting[index]
+                .as_ref()
+                .ok_or(Missing("pending result"))?;
             if self.complete_family_request(
                 checker,
                 terms,
@@ -418,7 +423,7 @@ impl LocalProjections {
             (false, true)
         };
         let family_requirements = if checker.for_lowir && written && scope.is_some() {
-            family_start as u32..requirements.len() as u32
+            u32::try_from(family_start)?..u32::try_from(requirements.len())?
         } else {
             0..0
         };
@@ -448,7 +453,7 @@ impl LocalProjections {
                         published = self
                             .borrowed_family_results
                             .as_mut()
-                            .unwrap()
+                            .ok_or(Missing("borrowed family results"))?
                             .retain_selected(
                                 checker,
                                 regions,
@@ -473,7 +478,7 @@ impl LocalProjections {
                     if published || scoped_invocation {
                         self.borrowed_family_results
                             .as_mut()
-                            .unwrap()
+                            .ok_or(Missing("borrowed family results"))?
                             .instantiate(checker, site, selection, template, inputs)?
                     } else {
                         checker.instantiate_family_template(site, selection, template, inputs)?

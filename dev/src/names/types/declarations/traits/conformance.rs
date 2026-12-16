@@ -113,7 +113,7 @@ impl Conformance {
         terms: &mut Terms,
         proof: &mut regions::Proof,
     ) -> Result<()> {
-        let source = checker.graph.def(method.selected).site.unwrap();
+        let source = checker.graph.def(method.selected).source_site()?;
         self.rigid_parameters(checker, method, source)?;
         let expected = signature(checker, method.declaration);
         let actual = signature(checker, method.selected);
@@ -369,8 +369,7 @@ impl Conformance {
         let actual =
             Self::selected_type_substitution(&self.selected_arguments, checker, terms, source)
                 .apply(actual)?
-                .concrete()
-                .unwrap();
+                .resolved_type()?;
         if checker.inspect_generics
             && universals == 0
             && let Shape::Function {
@@ -781,7 +780,7 @@ impl Conformance {
                         .typed
                         .types
                         .intern(Shape::Projection(member, subject, lifetimes, arguments));
-                    comparison.record_equation(projection, result.concrete().unwrap());
+                    comparison.record_equation(projection, result.resolved_type()?);
                 }
             }
             comparison
@@ -1117,7 +1116,7 @@ impl Conformance {
         source: Site,
         (captures, impl_binders): (&[Region], u32),
     ) -> Result<u32> {
-        let expected = checker.method_early(method.declaration, captures.len() as u32);
+        let expected = checker.method_early(method.declaration, u32::try_from(captures.len())?);
         let actual = checker.method_early(method.selected, impl_binders);
         if expected.len() != actual.len() {
             return Err(checker.error(
@@ -1127,7 +1126,7 @@ impl Conformance {
         }
         let rigid = |index| Region::Bound { depth: 0, index };
         let selected: Vec<_> = (0..impl_binders).map(rigid).collect();
-        let shared = (impl_binders..impl_binders + actual.len() as u32).map(rigid);
+        let shared = (impl_binders..impl_binders + u32::try_from(actual.len())?).map(rigid);
         method_regions(
             checker,
             method.declaration,
@@ -1144,7 +1143,7 @@ impl Conformance {
             shared,
             &mut self.actual_regions,
         );
-        Ok(impl_binders + actual.len() as u32)
+        Ok(impl_binders + u32::try_from(actual.len())?)
     }
 
     fn rigid_parameters(
@@ -1236,7 +1235,7 @@ impl Conformance {
                 proof.predicate(
                     &checker.typed,
                     Predicate::Capability(
-                        ty.concrete().unwrap(),
+                        ty.resolved_type()?,
                         regions::Capability::Sized,
                         regions::CapabilityCause::Argument,
                     ),

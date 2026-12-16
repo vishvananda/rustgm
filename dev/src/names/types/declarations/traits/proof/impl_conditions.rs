@@ -52,7 +52,7 @@ impl TraitProof {
         for index in 0..len {
             let (_, predicate) = checker.owner_predicates(owner)[index];
             if let Predicate::Trait(required) = predicate {
-                if proved.binary_search(&(index as u32)).is_ok() {
+                if proved.binary_search(&u32::try_from(index)?).is_ok() {
                     continue;
                 }
                 let sibling = recursive.filter(|goal| required.definition == goal.definition);

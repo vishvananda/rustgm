@@ -373,7 +373,11 @@ impl Evaluation<'_, '_> {
                                 target
                             }
                             DerefStep::OwnedBox { owner, .. } => {
-                                typed.aggregates.box_storage(&typed.types, owner).unwrap().1
+                                typed
+                                    .aggregates
+                                    .box_storage(&typed.types, owner)
+                                    .ok_or(Missing("box storage type"))?
+                                    .1
                             }
                         }
                     } else {
@@ -804,7 +808,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn const_slice_length(&mut self, site: Site) -> Result<()> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let place = self.dereference_place(site, value)?;
         let length = match value {
             Value::Pointer(id) => Some(self.products.pointer(id).metadata),
@@ -829,7 +833,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn loaded_slice_length(&mut self, site: Site) -> Result<()> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let length = self.value_length(value).ok_or_else(|| {
             self.checker.error(
                 site,
@@ -1032,7 +1036,10 @@ impl Evaluation<'_, '_> {
                 .error(site, "constant subarray assignment has the wrong length"));
         }
         for index in 0..view.length {
-            let element = self.products.element(value, index).unwrap();
+            let element = self
+                .products
+                .element(value, index)
+                .ok_or(Missing("element"))?;
             self.products.share(element);
             let target = self.index_const_place(place, index, site)?;
             self.write_const_place(site, target, element)?;
@@ -1293,7 +1300,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn inspect_pointer_place(&mut self, site: Site) -> Result<Value> {
-        let place = self.place_stack.pop().unwrap();
+        let place = self.pop_place()?;
         if place.byte_addressed {
             self.read_byte_place(place, site)
         } else {
@@ -1306,9 +1313,9 @@ impl Evaluation<'_, '_> {
             Task::Eval(site) => self.place_expression(site, true)?,
             Task::Stored => self
                 .place_stack
-                .push(Place::owned(self.values.pop().unwrap())),
+                .push(Place::owned(pop_value(&mut self.values)?)),
             Task::ConstantBacking(ty) => {
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 let place = Place {
                     ty: Some(ty),
                     ..Place::owned(value)
@@ -1326,7 +1333,7 @@ impl Evaluation<'_, '_> {
                 });
             }
             Task::Update(load) => {
-                let place = self.place_stack.pop().unwrap();
+                let place = self.pop_place()?;
                 if load {
                     self.tasks.push(super::Task::Place(Task::Load(place)));
                 } else {
@@ -1334,7 +1341,7 @@ impl Evaluation<'_, '_> {
                 }
             }
             Task::Read(site) => {
-                let place = self.place_stack.pop().unwrap();
+                let place = self.pop_place()?;
                 if place.raw != RawPlace::None {
                     self.check_raw_read(place, self.index_diagnostic_site(root, site))?;
                 }
@@ -1420,7 +1427,7 @@ impl Evaluation<'_, '_> {
                 }
             }
             Task::LoadProjection(id) => {
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 let value = self.read_projection(id, value, root)?;
                 self.products.share(value);
                 self.values.push(value);
@@ -1430,7 +1437,7 @@ impl Evaluation<'_, '_> {
                 operand,
                 mutable,
             } => {
-                let place = self.place_stack.pop().unwrap();
+                let place = self.pop_place()?;
                 let diagnostic = self.index_diagnostic_site(root, source);
                 if matches!(
                     self.checker.syntax(source),
@@ -1460,7 +1467,7 @@ impl Evaluation<'_, '_> {
                 let pointer = self.inspect_pointer_place(site)?;
                 let referent = self.dereference_place(site, pointer)?;
                 self.checked_borrow(site, referent, mutable, root)?;
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 let value = self.reborrow_pointer_metadata(pointer, value);
                 self.values.push(value);
                 if let Some(target) = target {
@@ -1471,7 +1478,7 @@ impl Evaluation<'_, '_> {
                 }
             }
             Task::Dereference(site) | Task::DereferenceReference(site) => {
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 let explicit = matches!(task, Task::Dereference(_));
                 let raw = explicit && self.raw_deref_mutability(site).is_some();
                 let diagnostic = if raw {
@@ -1503,14 +1510,14 @@ impl Evaluation<'_, '_> {
                     self.tasks
                         .push(super::Task::Place(Task::Autoderef(site, count - 1)));
                 }
-                let place = self.place_stack.pop().unwrap();
+                let place = self.pop_place()?;
                 self.tasks.extend([
                     super::Task::Place(Task::DereferenceReference(site)),
                     super::Task::Place(Task::Load(place)),
                 ]);
             }
             Task::BorrowReceiver(site, borrow) => {
-                let mut place = self.place_stack.pop().unwrap();
+                let mut place = self.pop_place()?;
                 let Shape::Reference(mutable, _, owner) = self.checker.typed.types.get(borrow)
                 else {
                     unreachable!()
@@ -1522,12 +1529,12 @@ impl Evaluation<'_, '_> {
                 self.checked_borrow(site, place, mutable, root)?;
             }
             Task::Field(site, selection) => {
-                let mut place = self.place_stack.pop().unwrap();
+                let mut place = self.pop_place()?;
                 self.project_raw_alignment(&mut place)?;
                 if let Some(parent) =
                     place.projection_base(&mut self.products, &self.checker.typed.types)
                 {
-                    let owner = place.ty.unwrap();
+                    let owner = place.ty.ok_or(Missing("type of a constant place"))?;
                     let ty = match selection {
                         AggregateOp::TupleField(index) => {
                             let Shape::Tuple(fields) = self.checker.typed.types.get(owner) else {
@@ -1567,8 +1574,8 @@ impl Evaluation<'_, '_> {
                 if matches!(self.operations.get(&site), Some(Operation::IndexRange(..))) {
                     return Err(self.non_const_call(root, None));
                 }
-                let index = self.values.pop().unwrap().bits() as u64;
-                let mut place = self.place_stack.pop().unwrap();
+                let index = pop_value(&mut self.values)?.bits() as u64;
+                let mut place = self.pop_place()?;
                 let diagnostic = |evaluation: &Self| evaluation.index_diagnostic_site(root, site);
                 self.project_raw_alignment(&mut place)?;
                 let place = if place.raw == RawPlace::Slice {
@@ -1655,7 +1662,7 @@ impl Evaluation<'_, '_> {
             index += first;
         }
         if let Some(parent) = place.projection_base(&mut self.products, &self.checker.typed.types) {
-            let owner = place.ty.unwrap();
+            let owner = place.ty.ok_or(Missing("type of a constant place"))?;
             let (owner, element, length) = match self.checker.typed.types.get(owner) {
                 Shape::Array(element, length) => (owner, element, store::array_length(length)),
                 _ => {
@@ -1970,7 +1977,7 @@ impl Evaluation<'_, '_> {
             target = Some((product, index));
             result = self
                 .project_const_value(Value::Product(product), projection, site)?
-                .unwrap();
+                .ok_or(Missing("projected constant"))?;
         }
         if let Some((product, index)) = target {
             self.products.set_field(product, index, value);

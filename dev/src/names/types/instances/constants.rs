@@ -33,7 +33,11 @@ impl Selection {
                 if checker.typed.types.has_object_types() {
                     for index in first_constant..self.instances.constant_demands.len() {
                         let demand = &self.instances.constant_demands[index];
-                        let data = checker.typed.data.as_ref().unwrap();
+                        let data = checker
+                            .typed
+                            .data
+                            .as_ref()
+                            .ok_or(Missing("constant data"))?;
                         if let Some((_, value)) = data.associated_value(demand.body, demand.operand)
                         {
                             self.request_constant_tables(checker, demand.source, value)?;
@@ -73,7 +77,7 @@ impl Selection {
         checker: &mut Checker<'_>,
         site: Site,
     ) -> Result<()> {
-        let work = self.work.last_mut().unwrap();
+        let work = self.work.last_mut().ok_or(Missing("work item"))?;
         let body = if let Some(index) = work.instance {
             let instance = &self.instances.bodies[index];
             if !work.completed_inline {
@@ -132,9 +136,12 @@ impl Selection {
         instance: Option<usize>,
     ) -> Result<()> {
         let typed = &mut checker.typed;
-        let facts = typed.traits.constants.as_ref().unwrap();
-        let selection = facts.use_at(site).unwrap();
-        let ty = typed.facts[site.file.index()][site.node.index()].unwrap();
+        let facts = typed.traits.constants()?;
+        let selection = facts
+            .use_at(site)
+            .ok_or(Missing("associated constant use"))?;
+        let ty =
+            typed.facts[site.file.index()][site.node.index()].ok_or(Missing("expression type"))?;
         self.select_constant_operand(
             checker,
             (site, ConstantOperand::Local(site)),
@@ -209,9 +216,7 @@ impl Selection {
             let selected = checker
                 .typed
                 .traits
-                .constants
-                .as_ref()
-                .unwrap()
+                .constants()?
                 .selected(implementation.owner, declared.declaration)
                 .ok_or_else(|| checker.error(site, UNSATISFIED))?;
             ConstantDispatch {
@@ -266,7 +271,7 @@ fn specialize_use(
     let mut substitution = Substitute::new(&mut typed.types, terms, checker.graph, site, argument);
     for arg in &mut result {
         *arg = match *arg {
-            Argument::Type(ty) => Argument::Type(substitution.apply(ty.concrete().unwrap())?),
+            Argument::Type(ty) => Argument::Type(substitution.apply(ty.resolved_type()?)?),
             Argument::Const(ConstArgument::Parameter(def)) => argument(def).unwrap_or(*arg),
             _ => *arg,
         };
@@ -274,7 +279,7 @@ fn specialize_use(
     for arg in &mut result {
         if let Argument::Type(ty) = arg {
             *ty = checker
-                .normalize_projected_storage(site, ty.concrete().unwrap())?
+                .normalize_projected_storage(site, ty.resolved_type()?)?
                 .into();
         }
     }

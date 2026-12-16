@@ -62,8 +62,8 @@ impl Comparisons {
         self.occurrences.extend_from_slice(occurrences);
         self.requests.push(Comparison {
             source: root,
-            bindings_end: self.bindings.len() as u32,
-            occurrences_end: self.occurrences.len() as u32,
+            bindings_end: u32::try_from(self.bindings.len())?,
+            occurrences_end: u32::try_from(self.occurrences.len())?,
         });
         Ok(original)
     }
@@ -124,7 +124,7 @@ impl Comparisons {
         self.witnesses.extend(
             (first..unit.next.get()).map(|slot| Region::Pending(NonZeroU32::new(slot).unwrap())),
         );
-        let Predicate::Trait(application) = premise.clause.unwrap().open(
+        let Predicate::Trait(application) = premise.clause.ok_or(Missing("clause"))?.open(
             &mut checker.typed.types,
             &mut self.substitute,
             &self.witnesses,

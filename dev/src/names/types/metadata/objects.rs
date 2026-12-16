@@ -226,7 +226,7 @@ impl Checker<'_> {
             .typed
             .metadata_plan
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("metadata plan"))?
             .exports
             .definitions
             .len();
@@ -235,7 +235,7 @@ impl Checker<'_> {
                 .typed
                 .metadata_plan
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("metadata plan"))?
                 .exports
                 .definitions[index];
             if self

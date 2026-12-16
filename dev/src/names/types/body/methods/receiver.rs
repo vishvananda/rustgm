@@ -18,7 +18,9 @@ impl Body<'_, '_> {
             let step = self.scratch.deref_steps[index as usize];
             self.receiver_reference_origin(&mut operand, &mut origin, step.references());
             operand = match step {
-                DerefStep::OwnedBox { owner, .. } => self.box_payload(site, owner)?.unwrap(),
+                DerefStep::OwnedBox { owner, .. } => self
+                    .box_payload(site, owner)?
+                    .ok_or(Missing("box payload type"))?,
                 DerefStep::Trait { signature, .. } => {
                     let (
                         signature,

@@ -78,7 +78,7 @@ impl Checker<'_> {
         } else {
             return Ok(Comparison::None);
         };
-        let results = self.typed.traits.results.as_mut().unwrap();
+        let results = self.typed.traits.results_mut()?;
         let mut work = results
             .projections
             .ranked_signatures
@@ -104,9 +104,7 @@ impl Checker<'_> {
         };
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .ranked_signatures = Some(work);
         result

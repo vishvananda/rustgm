@@ -279,7 +279,7 @@ impl Checker<'_> {
             if flags & PARTIAL_EQ != 0
                 && nominal.repr.packed != 0
                 && aggregates
-                    .variants(index as u32)
+                    .variants(u32::try_from(index)?)
                     .iter()
                     .flat_map(|variant| aggregates.fields(variant))
                     .any(|field| !typed.types.is_copy(field.ty))
@@ -382,7 +382,7 @@ impl DeriveProof {
             unreachable!()
         };
         let types = &mut checker.typed.types;
-        let count = types.region_lists.get(lifetimes).len() as u32;
+        let count = u32::try_from(types.region_lists.get(lifetimes).len())?;
         let goal = comparison_goal(types, trait_, kind, subject);
         self.assumptions.clear();
         self.predicates.clear();
@@ -397,7 +397,7 @@ impl DeriveProof {
                 types,
                 bound,
                 if bound == trait_ { kind } else { bound_kind },
-                param.concrete().unwrap(),
+                param.resolved_type()?,
             );
             self.predicates.push((source, Predicate::Trait(goal)));
         }

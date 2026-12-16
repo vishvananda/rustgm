@@ -85,7 +85,12 @@ impl Storage {
             let Shape::Opaque(id, _, regions, arguments) = checker.typed.types.get(current) else {
                 unreachable!()
             };
-            let declaration = checker.typed.opaque_returns.as_ref().unwrap().get(id);
+            let declaration = checker
+                .typed
+                .opaque_returns
+                .as_ref()
+                .ok_or(Missing("opaque return table"))?
+                .get(id);
             let source = declaration.source;
             if matches!(task, Work::Visit(_)) {
                 if !pending.insert(current) {
@@ -136,7 +141,11 @@ impl Storage {
                 pending.remove(&current);
             }
         }
-        Ok(checker.typed.types.revealed(opaque).unwrap())
+        Ok(checker
+            .typed
+            .types
+            .revealed(opaque)
+            .ok_or(Missing("revealed opaque type"))?)
     }
 
     pub(super) fn async_future_projection(
@@ -350,8 +359,13 @@ impl Storage {
         let Shape::Opaque(id, _, regions, arguments) = checker.typed.types.get(opaque) else {
             unreachable!();
         };
-        let declaration = checker.typed.opaque_returns.as_ref().unwrap().get(id);
-        let definition = declaration.parent.unwrap();
+        let declaration = checker
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
+        let definition = declaration.parent.ok_or(Missing("parent scope"))?;
         let types = &mut checker.typed.types;
         let own = checker.generics.range(id.owner).len();
         let inputs = types.arguments.get(arguments);
@@ -427,7 +441,12 @@ impl Storage {
         {
             return checker.async_drop_storage(site, id, arguments);
         }
-        let declaration = checker.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = checker
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let template = declaration
             .hidden
             .ok_or_else(|| checker.error(declaration.source, "opaque return has no hidden type"))?;

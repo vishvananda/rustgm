@@ -15,7 +15,7 @@ impl Checker<'_> {
         let Argument::Type(storage) = self.typed.types.arguments.get(arguments)[0] else {
             unreachable!()
         };
-        let storage = storage.concrete().unwrap();
+        let storage = storage.resolved_type()?;
         self.prepare_application(result)?;
         let first_field = |typed: &TypedCrate, nominal| {
             typed
@@ -503,7 +503,7 @@ impl Selection {
         let [Argument::Type(ty)] = checker.typed.types.arguments.get(arguments) else {
             unreachable!()
         };
-        let ty = ty.concrete().unwrap();
+        let ty = ty.resolved_type()?;
         if let Shape::Aggregate(.., arguments) = checker.typed.types.get(ty)
             && arguments != List::EMPTY
             && !checker.typed.aggregates.has_applied_fields(ty)
@@ -528,7 +528,7 @@ impl Selection {
                 );
                 let message = failure.message(&name);
                 let text = checker.typed.patterns.text.intern(message.as_bytes());
-                Some(NonZeroU32::new(text + 1).unwrap())
+                Some(table_slot(text)?)
             } else {
                 None
             };
@@ -601,7 +601,7 @@ impl Selection {
             .get(arguments)
             .split_at(atomic.type_parameters());
         let value = match values {
-            [Argument::Type(ty), ..] => ty.concrete().unwrap(),
+            [Argument::Type(ty), ..] => ty.resolved_type()?,
             _ => UNIT,
         };
         let integer = match types.get(value) {

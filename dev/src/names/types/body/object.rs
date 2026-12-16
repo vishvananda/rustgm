@@ -53,7 +53,10 @@ impl Body<'_, '_> {
         let types = &self.checker.typed.types;
         let terms = &self.scratch.terms;
         let mut signature = None;
-        for (bound, arguments) in terms.object_bound_terms(types, object).unwrap() {
+        for (bound, arguments) in terms
+            .object_bound_terms(types, object)
+            .ok_or(Missing("object bounds"))?
+        {
             let ObjectBound::Equality(member, inputs, result) = bound else {
                 continue;
             };

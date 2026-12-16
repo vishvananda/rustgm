@@ -20,11 +20,11 @@ impl Attributes {
             ));
         }
         if !graph.requests_feature("rustc_attrs")
-            && !graph.expansion.as_ref().unwrap().permits_feature(
-                site.file,
-                attr.offset,
-                "rustc_attrs",
-            )
+            && !graph
+                .expansion
+                .as_ref()
+                .ok_or(Missing("macro expansion state"))?
+                .permits_feature(site.file, attr.offset, "rustc_attrs")
         {
             return Err(error("primitive documentation requires rustc_attrs"));
         }

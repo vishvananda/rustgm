@@ -34,10 +34,7 @@ impl TypedCrate {
             .ok()
             .and_then(|select| select.prepared.take());
         let numbered_recipes = prepared.is_some();
-        let fallback = self.executable_fallback(graph, (entries, static_roots), &instances);
-        let retained = fallback
-            .as_ref()
-            .unwrap_or_else(|| &instances.as_ref().unwrap().ordinary);
+        let retained = self.ordinary_definitions(graph, (entries, static_roots), &instances);
         let plan_destruction = self.tracks_destruction();
         // Recovery still checks source ownership, but a failed instance
         // can leave a concrete frame without storage for native cleanup.
@@ -164,7 +161,7 @@ impl TypedCrate {
                 checks.check_guard_aliases()?;
             }
             if scalar_profile && !template && unsupported.is_none() {
-                let body = target.bodies.last().unwrap();
+                let body = target.current_body()?;
                 if !keep && captured_order.is_none() && body.has(Body::IMAGINARY) {
                     checks.real_order(target, body, &mut proof_order);
                 }
@@ -195,7 +192,7 @@ impl TypedCrate {
             }
         }
         let ordinary_bodies = instances.as_ref().map_or(0, |selection| {
-            self.ordinary_body_count(graph, selection, retained)
+            self.ordinary_body_count(graph, selection, &retained)
         });
         let Instances {
             bodies,
@@ -295,25 +292,27 @@ impl TypedCrate {
         Ok(())
     }
 
-    fn executable_fallback(
+    fn ordinary_definitions<'a>(
         &self,
         graph: &Graph,
         (entries, static_roots): (&[DefId], &[DefId]),
-        instances: &Result<Instances>,
-    ) -> Option<HashSet<DefId>> {
-        if self.templates.is_empty() || instances.is_err() {
-            let mut fallback = self.linked_executable_bodies(graph, entries, static_roots);
-            if (self.traits.constants.is_some() || self.types.has_object_types())
-                && let Ok(selected) = instances
-            {
-                // Ordinary callables obtained from evaluated constants have
-                // no direct link from the source expression to their bodies.
-                fallback.extend(selected.ordinary.iter().copied());
-            }
-            Some(fallback)
-        } else {
-            None
+        instances: &'a Result<Instances>,
+    ) -> std::borrow::Cow<'a, HashSet<DefId>> {
+        use std::borrow::Cow;
+        if !self.templates.is_empty()
+            && let Ok(selected) = instances
+        {
+            return Cow::Borrowed(&selected.ordinary);
         }
+        let mut fallback = self.linked_executable_bodies(graph, entries, static_roots);
+        if (self.traits.constants.is_some() || self.types.has_object_types())
+            && let Ok(selected) = instances
+        {
+            // Ordinary callables obtained from evaluated constants have
+            // no direct link from the source expression to their bodies.
+            fallback.extend(selected.ordinary.iter().copied());
+        }
+        Cow::Owned(fallback)
     }
 
     fn linked_executable_bodies(
@@ -575,10 +574,12 @@ impl TypedCrate {
             (model, scratch),
             function,
             (function.signature, None),
-            self.async_function(function.def).unwrap().0,
+            self.async_function(function.def)
+                .ok_or(crate::names::Missing("async function"))?
+                .0,
         );
         self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
-        checks.body(model, model.bodies.last().unwrap(), order)?;
+        checks.body(model, model.current_body()?, order)?;
         loans.body(graph, self, model, proof, None)?;
         checks.check_guard_aliases()?;
         order.clear();

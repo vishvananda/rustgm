@@ -68,13 +68,7 @@ impl Checker<'_> {
         for member in members {
             seen.clear();
             implied.clear();
-            let contract = self
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .unwrap()
-                .written_contract(member);
+            let contract = self.typed.traits.results()?.written_contract(member);
             seen.extend(contract.iter().filter_map(|&(_, predicate)| {
                 let Predicate::ForAll(id) = predicate else {
                     return None;
@@ -83,13 +77,8 @@ impl Checker<'_> {
             }));
             let count = contract.len();
             for index in 0..count {
-                let (source, predicate) = self
-                    .typed
-                    .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
-                    .written_contract(member)[index];
+                let (source, predicate) =
+                    self.typed.traits.results()?.written_contract(member)[index];
                 let Predicate::ForAll(id) = predicate else {
                     continue;
                 };
@@ -139,13 +128,7 @@ impl Checker<'_> {
                 }
             }
             if !implied.is_empty() {
-                let contract = self
-                    .typed
-                    .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
-                    .written_contract(member);
+                let contract = self.typed.traits.results()?.written_contract(member);
                 if !self.typed.traits.elaborated.contains_key(&member)
                     && contract
                         .iter()
@@ -361,7 +344,11 @@ impl AssociatedResults {
         }
         Self::reserve(checker, members)?;
         let typed = &mut checker.typed;
-        let results = typed.traits.results.as_mut().unwrap();
+        let results = typed
+            .traits
+            .results
+            .as_mut()
+            .ok_or(Missing("associated type table"))?;
         for (&owner, predicates) in &typed.associated.predicates {
             if let Some(&identity) = typed.traits.identities.get(&owner) {
                 results.index_where_contracts(
@@ -421,7 +408,7 @@ impl AssociatedResults {
         }
         for &(owner, def) in members {
             if let OwnerKind::TraitImpl(trait_def) = owner.kind {
-                let source = checker.graph.def(def).site.unwrap();
+                let source = checker.graph.def(def).source_site()?;
                 checker.check_default_specialization(def)?;
                 let name = checker.graph.def(def).name;
                 let Some(&declaration) = results.declarations.get(&(trait_def, name)) else {
@@ -455,7 +442,7 @@ impl AssociatedResults {
                 OwnerKind::TraitImpl(_) => owner.self_def,
                 _ => unreachable!(),
             };
-            let source = checker.graph.def(def).site.unwrap();
+            let source = checker.graph.def(def).source_site()?;
             let item = checker.item(source);
             if checker.children(source, item.generics).len() != 0
                 || checker.children(source, item.where_clause).len() != 0
@@ -477,7 +464,7 @@ impl AssociatedResults {
         checker: &mut Checker<'_>,
         members: &[(receivers::Owner, DefId)],
     ) -> Result<()> {
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let mut required = HashMap::<DefId, usize>::default();
         for &(definition, _) in results.declarations.keys() {
             *required.entry(definition).or_default() += 1;
@@ -550,7 +537,7 @@ impl AssociatedResults {
         def: DefId,
         implementation: bool,
     ) -> Result<(Site, Children)> {
-        let source = checker.graph.def(def).site.unwrap();
+        let source = checker.graph.def(def).source_site()?;
         let item = checker.item(source);
         let ItemKind::TypeAlias(bounds, value) = item.kind else {
             unreachable!();
@@ -578,13 +565,13 @@ impl AssociatedResults {
         trait_def: DefId,
         def: DefId,
     ) -> Result<Vec<(Site, Predicate)>> {
-        let site = checker.graph.def(def).site.unwrap();
+        let site = checker.graph.def(def).source_site()?;
         let ItemKind::TypeAlias(bounds, _) = checker.item(site).kind else {
             unreachable!()
         };
-        let owner = checker.graph.def(trait_def).site.unwrap();
+        let owner = checker.graph.def(trait_def).source_site()?;
         let binder = checker.nominal_binder(owner, checker.item(owner).generics)?;
-        let projection = checker.typed.definitions[def.index()].unwrap();
+        let projection = checker.typed.definition_type(def)?;
         let mut terms = Terms::default();
         let mut facts = Vec::new();
         let mut lower = Annotation::new(checker, &mut terms, &mut facts, None, None);
@@ -894,7 +881,7 @@ impl Checker<'_> {
         };
         let mut members = Vec::new();
         for (&member, bounds) in &results.where_contracts {
-            let projection = self.typed.definitions[member.index()].unwrap();
+            let projection = self.typed.definition_type(member)?;
             if bounds.iter().any(|&(site, predicate)| {
                 matches!(predicate, Predicate::Trait(goal) if goal.subject == projection)
                     && !self.has_erased_binder(site)
@@ -908,8 +895,8 @@ impl Checker<'_> {
         let mut inherited = HashMap::<DefId, Box<[Region]>>::default();
         let mut seen = HashSet::default();
         for member in members {
-            let projection = self.typed.definitions[member.index()].unwrap();
-            let results = self.typed.traits.results.as_ref().unwrap();
+            let projection = self.typed.definition_type(member)?;
+            let results = self.typed.traits.results()?;
             required.clear();
             required.extend(results.proof_where_contract(member).filter_map(
                 |(site, predicate)| match predicate {
@@ -937,7 +924,11 @@ impl Checker<'_> {
                     }
                 };
                 let typed = &mut self.typed;
-                let results = typed.traits.results.as_mut().unwrap();
+                let results = typed
+                    .traits
+                    .results
+                    .as_mut()
+                    .ok_or(Missing("associated type table"))?;
                 let lifetimes = typed.types.region_lists.get(goal.lifetimes);
                 for &region in template.iter() {
                     let region = super::proof::replace_region(region, lifetimes);
@@ -990,10 +981,15 @@ impl Checker<'_> {
     }
 
     pub(super) fn require_written_result_contract(&mut self, member: DefId) -> Result<()> {
-        let results = self.typed.traits.results.as_mut().unwrap();
+        let results = self
+            .typed
+            .traits
+            .results
+            .as_mut()
+            .ok_or(Missing("associated type table"))?;
         if let Some(state) = results.written_contracts.get(&member) {
             if state.is_none() {
-                let source = self.graph.def(member).site.unwrap();
+                let source = self.graph.def(member).source_site()?;
                 return Err(self.error(source, "cycle in associated result contract dependencies"));
             }
             return Ok(());
@@ -1005,7 +1001,7 @@ impl Checker<'_> {
             .traits
             .results
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type table"))?
             .written_contracts
             .insert(member, None);
         let trait_def = self.typed.types.declaring_trait(member);
@@ -1022,7 +1018,7 @@ impl Checker<'_> {
             .traits
             .results
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type table"))?
             .written_contracts
             .insert(member, Some(predicates));
         Ok(())
@@ -1041,7 +1037,7 @@ impl Checker<'_> {
             let projection = self.typed.types.formal_projection(member, identity, family);
             self.typed.definitions[member.index()] = Some(projection);
             if self.inspect_source_types() {
-                let source = self.graph.def(member).site.unwrap();
+                let source = self.graph.def(member).source_site()?;
                 self.record(source, projection, None);
             }
         }
@@ -1186,31 +1182,18 @@ impl ResultFormation {
     ) -> Result<()> {
         let owner = implementation.owner;
         self.trait_edges.clear();
-        let count = checker
-            .typed
-            .traits
-            .results
-            .as_ref()
-            .unwrap()
-            .members(owner)
-            .len();
+        let count = checker.typed.traits.results()?.members(owner).len();
         if count == 0 {
             return Ok(());
         }
-        let impl_site = checker.graph.def(owner).site.unwrap();
+        let impl_site = checker.graph.def(owner).source_site()?;
         self.input_lifetimes.clear();
         if let Some(premises) = &mut self.projection_premises {
             premises.clear();
         }
         self.collect_input_lifetimes(&checker.typed, implementation.application);
         for slot in 0..count {
-            let (declaration, def) = checker
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .unwrap()
-                .members(owner)[slot];
+            let (declaration, def) = checker.typed.traits.results()?.members(owner)[slot];
             if checker.family(def).is_some() || checker.family(declaration).is_some() {
                 self.families.get_or_insert_with(Box::default).check(
                     checker,
@@ -1221,10 +1204,10 @@ impl ResultFormation {
                 )?;
                 continue;
             }
-            let site = checker.graph.def(def).site.unwrap();
-            let ty = checker.typed.definitions[def.index()].unwrap();
+            let site = checker.graph.def(def).source_site()?;
+            let ty = checker.typed.definition_type(def)?;
             let application = implementation.application;
-            let contracts = checker.typed.traits.results.as_ref().unwrap();
+            let contracts = checker.typed.traits.results()?;
             let retain_header = !contracts.where_contract(declaration).is_empty()
                 || contracts
                     .inherited_header_equations
@@ -1397,7 +1380,7 @@ impl ResultFormation {
             return Ok(());
         };
         let types = &checker.typed.types;
-        let formal = checker.typed.definitions[declaration.index()].unwrap();
+        let formal = checker.typed.definition_type(declaration)?;
         let retain_header = checker.inspect_traits && !goal.has_regions(types);
         let captured_owner = checker.inspect_generics
             && implementation.universals != 0
@@ -1503,7 +1486,7 @@ impl ResultFormation {
                     if start != end {
                         proof.relabel_requirements(
                             start,
-                            checker.graph.def(implementation_owner).site.unwrap(),
+                            checker.graph.def(implementation_owner).source_site()?,
                         );
                         self.trait_edges.push(start..end);
                     }
@@ -1553,7 +1536,7 @@ impl ResultFormation {
                     let checker = &mut *environment.checker;
                     let ty =
                         solver.normalize_declaration_type(checker, site, assumptions, ty, proof)?;
-                    let owner_site = checker.graph.def(implementation_owner).site.unwrap();
+                    let owner_site = checker.graph.def(implementation_owner).source_site()?;
                     proof.predicate(
                         &checker.typed,
                         Predicate::Type(ty, region),
@@ -1576,7 +1559,7 @@ impl ResultFormation {
                     }
                     let end = proof.requirement_count();
                     if start != end {
-                        let owner_site = checker.graph.def(implementation_owner).site.unwrap();
+                        let owner_site = checker.graph.def(implementation_owner).source_site()?;
                         proof.relabel_requirements(start, owner_site);
                         self.trait_edges.push(start..end);
                     }
@@ -1609,8 +1592,8 @@ impl ResultFormation {
         (solver, proof): (&mut TraitProof, &mut regions::Proof),
     ) -> Result<Option<usize>> {
         let types = &checker.typed.types;
-        let formal = checker.typed.definitions[declaration.index()].unwrap();
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let formal = checker.typed.definition_type(declaration)?;
+        let results = checker.typed.traits.results()?;
         let mut written = results.contract(types, declaration, formal).peekable();
         let mut header = results
             .where_contract(declaration)
@@ -1665,8 +1648,7 @@ impl ResultFormation {
             .checker
             .graph
             .def(implementation.owner)
-            .site
-            .unwrap();
+            .source_site()?;
         let start = proof.requirement_count();
         self.captured_aliases
             .open(environment.checker, proof, implementation.universals, owner)?;
@@ -1871,7 +1853,7 @@ impl Annotation<'_, '_> {
                 if segments.len() != 2 {
                     return Ok(None);
                 }
-                let prefix = segments.next().unwrap();
+                let prefix = segments.next().ok_or(Missing("path segment"))?;
                 if !matches!(self.checker.syntax(prefix), Syntax::Name)
                     || self
                         .checker
@@ -1883,7 +1865,11 @@ impl Annotation<'_, '_> {
                 {
                     return Ok(None);
                 }
-                (prefix, segments.next().unwrap(), None)
+                (
+                    prefix,
+                    segments.next().ok_or(Missing("path segment"))?,
+                    None,
+                )
             }
             _ => return Ok(None),
         };
@@ -1922,7 +1908,7 @@ impl Annotation<'_, '_> {
             .traits
             .results
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type table"))?
             .methods
             .insert(
                 method,
@@ -1935,7 +1921,7 @@ impl Annotation<'_, '_> {
             );
         self.checker
             .require_formal_projection(trait_def, declaration)?;
-        let result = self.checker.typed.definitions[declaration.index()].unwrap();
+        let result = self.checker.typed.definition_type(declaration)?;
         if self.checker.inspect_source_types() {
             let subject = self.checker.typed.traits.identities[&trait_def].subject;
             self.push_type_fact(prefix, subject.into());

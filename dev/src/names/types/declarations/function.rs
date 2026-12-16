@@ -9,7 +9,7 @@ impl Checker<'_> {
         facts: &mut Vec<(Site, Term)>,
         is_destructor: bool,
     ) -> Result<()> {
-        let first_parameter = self.typed.parameters.len() as u32;
+        let first_parameter = u32::try_from(self.typed.parameters.len())?;
         let foreign_simd_types = self.type_table
             && self.graph.requests_feature("repr_simd")
             && self
@@ -43,7 +43,7 @@ impl Checker<'_> {
                     source: pattern.node,
                     def,
                     ty,
-                    index: index as u32,
+                    index: u32::try_from(index)?,
                 });
             }
             self.record(param, ty, None);
@@ -86,7 +86,7 @@ impl Checker<'_> {
             source,
             signature,
             body,
-            parameters: (first_parameter, self.typed.parameters.len() as u32),
+            parameters: (first_parameter, u32::try_from(self.typed.parameters.len())?),
             facts: u32::MAX,
         });
         Ok(())

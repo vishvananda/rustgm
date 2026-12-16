@@ -103,7 +103,7 @@ impl Body<'_, '_> {
         let value = self.block(site, statements, tail, hint, reachable, None);
         if let Some(start) = dependency {
             let links = &mut self.checker.typed.links;
-            links[start].1 = NodeLink::InlineConstant((links.len() - start - 1) as u32);
+            links[start].1 = NodeLink::InlineConstant(u32::try_from(links.len() - start - 1)?);
         }
         self.last_direct_dependency = previous_direct;
         self.inline_control_start = control_start;
@@ -121,11 +121,11 @@ impl Body<'_, '_> {
         if !self.const_query {
             return resolve(self);
         }
-        let start = self.scratch.annotations.len() as u32;
-        let nominal_start = self.scratch.generic_items.len() as u32;
+        let start = u32::try_from(self.scratch.annotations.len())?;
+        let nominal_start = u32::try_from(self.scratch.generic_items.len())?;
         let value = resolve(self)?;
-        let annotations = start..self.scratch.annotations.len() as u32;
-        let nominal_values = nominal_start..self.scratch.generic_items.len() as u32;
+        let annotations = start..u32::try_from(self.scratch.annotations.len())?;
+        let nominal_values = nominal_start..u32::try_from(self.scratch.generic_items.len())?;
         if (!annotations.is_empty() || !nominal_values.is_empty())
             && self
                 .checker
@@ -191,8 +191,8 @@ impl Body<'_, '_> {
             return Ok(None);
         };
         let mut segments = self.checker.children(site, segments).rev();
-        let member = segments.next().unwrap();
-        let prefix = segments.next().unwrap();
+        let member = segments.next().ok_or(Missing("path segment"))?;
+        let prefix = segments.next().ok_or(Missing("path segment"))?;
         drop(segments);
         let subject = match self.checker.graph.def(owner).kind {
             Kind::SelfType => {
@@ -222,7 +222,11 @@ impl Body<'_, '_> {
                     let Syntax::Path(_, segments) = self.checker.syntax(site) else {
                         unreachable!()
                     };
-                    let member = self.checker.children(site, segments).next_back().unwrap();
+                    let member = self
+                        .checker
+                        .children(site, segments)
+                        .next_back()
+                        .ok_or(Missing("syntax child"))?;
                     let subject = self.alias_value(site, owner, true)?;
                     return self.primitive_constant(member, subject);
                 }
@@ -257,9 +261,11 @@ impl Body<'_, '_> {
         self.checker
             .check_primitive_constant_feature(member, primitive)?;
         let leaf = match self.checker.syntax(member) {
-            Syntax::Path(_, segments) => {
-                self.checker.children(member, segments).next_back().unwrap()
-            }
+            Syntax::Path(_, segments) => self
+                .checker
+                .children(member, segments)
+                .next_back()
+                .ok_or(Missing("syntax child"))?,
             _ => member,
         };
         let (regions, arguments) = split_arguments(self.checker, leaf)?;
@@ -269,7 +275,7 @@ impl Body<'_, '_> {
                 "primitive constants do not accept generic arguments",
             ));
         }
-        Ok(Some((subject.concrete().unwrap(), bits)))
+        Ok(Some((subject.resolved_type()?, bits)))
     }
 
     pub(super) fn associated_initializer(&self) -> bool {
@@ -339,7 +345,7 @@ impl Body<'_, '_> {
                 self.record(site, selected.term, None, None);
                 return Ok(Some((
                     self.checker.references[&site],
-                    selected.term.concrete().unwrap(),
+                    selected.term.resolved_type()?,
                 )));
             }
         }
@@ -530,9 +536,7 @@ impl Body<'_, '_> {
                         .checker
                         .typed
                         .traits
-                        .constants
-                        .as_ref()
-                        .unwrap()
+                        .constants()?
                         .declaration(definition, name)
                         .ok_or_else(|| self.checker.error(site, UNSATISFIED))?;
                     return self
@@ -540,7 +544,7 @@ impl Body<'_, '_> {
                         .map(Some);
                 }
                 OwnerKind::Inherent if owner.is_none() => {
-                    let target = self.checker.typed.definitions[origin.self_def.index()].unwrap();
+                    let target = self.checker.typed.definition_type(origin.self_def)?;
                     let subject = if self_prefix {
                         self.checker.check_self_arguments(prefix)?;
                         target.into()
@@ -549,7 +553,7 @@ impl Body<'_, '_> {
                         else {
                             unreachable!()
                         };
-                        let template = self.checker.typed.definitions[nominal.index()].unwrap();
+                        let template = self.checker.typed.definition_type(nominal)?;
                         self.nominal_value_at(prefix, template, site)?
                     };
                     return self.constant_with_prefix(
@@ -713,9 +717,7 @@ impl Body<'_, '_> {
                     .checker
                     .typed
                     .traits
-                    .constants
-                    .as_ref()
-                    .unwrap()
+                    .constants()?
                     .declaration(application.definition, name)
                     && choice.replace((declaration, application)).is_some()
                 {
@@ -753,9 +755,7 @@ impl Body<'_, '_> {
                 .checker
                 .typed
                 .traits
-                .constants
-                .as_ref()
-                .unwrap()
+                .constants()?
                 .declaration(definition, name)
             else {
                 continue;
@@ -1113,9 +1113,7 @@ impl Body<'_, '_> {
                     .checker
                     .typed
                     .traits
-                    .constants
-                    .as_ref()
-                    .unwrap()
+                    .constants()?
                     .selected(implementation.owner, use_.declaration)
                     .ok_or_else(|| self.checker.error(site, UNSATISFIED))?;
                 (
@@ -1350,7 +1348,12 @@ impl Body<'_, '_> {
         if let Some((at, message)) = self.checker.graph.unavailable_library_item(def, site, None) {
             return Err(self.checker.error_at(site, at, message));
         }
-        let owner = self.checker.typed.traits.constant_owner(def).unwrap();
+        let owner = self
+            .checker
+            .typed
+            .traits
+            .constant_owner(def)
+            .ok_or(Missing("owner of an associated constant"))?;
         let owner_def = owner.self_def;
         let template = self.checker.require_associated_constant_type(def, site)?;
         // A constant of type Self can infer omitted owner arguments from
@@ -1484,13 +1487,7 @@ impl Body<'_, '_> {
             .require_early_inherent_constants(site, nominal, name, known, open)?;
         let typed = &self.checker.typed;
         let closed = known.and_then(|ty| closed_shape(&typed.types, ty));
-        let Some(candidates) = typed
-            .traits
-            .constants
-            .as_ref()
-            .unwrap()
-            .inherent(nominal, name)
-        else {
+        let Some(candidates) = typed.traits.constants()?.inherent(nominal, name) else {
             return Ok((None, InherentMatch::Incompatible));
         };
         let count = candidates.count(closed);
@@ -1504,13 +1501,15 @@ impl Body<'_, '_> {
             let typed = &self.checker.typed;
             let candidate = typed
                 .traits
-                .constants
-                .as_ref()
-                .unwrap()
+                .constants()?
                 .inherent(nominal, name)
-                .unwrap()
+                .ok_or(Missing("inherent associated constant"))?
                 .candidate(closed, index);
-            let owner = typed.traits.constant_owner(candidate).unwrap().self_def;
+            let owner = typed
+                .traits
+                .constant_owner(candidate)
+                .ok_or(Missing("owner of an associated constant"))?
+                .self_def;
             let target = typed.definitions[owner.index()];
             let exact = known.is_some()
                 && known == target
@@ -1584,7 +1583,7 @@ impl Body<'_, '_> {
         template: TypeId,
         context: ConstantContext,
     ) -> Result<InherentCapture> {
-        let mut target = self.checker.typed.definitions[owner.index()].unwrap();
+        let mut target = self.checker.typed.definition_type(owner)?;
         let arity = self
             .checker
             .typed
@@ -1629,8 +1628,7 @@ impl Body<'_, '_> {
             )
             .with_region_arguments(&lifetimes)
             .apply_callable(target, false, &mut self.scratch.call_substitution)?
-            .concrete()
-            .unwrap();
+            .resolved_type()?;
             self.known_constant_subject(site, actual)?;
         }
         let mut pending = Vec::new();
@@ -1790,7 +1788,7 @@ impl Body<'_, '_> {
             return substitute.apply_reusing(template, &mut self.scratch.call_substitution);
         };
         let element = substitute.apply_reusing(element, &mut self.scratch.call_substitution)?;
-        let element = element.concrete().unwrap();
+        let element = element.resolved_type()?;
         let types = &mut self.checker.typed.types;
         if types.contains_projection(element) {
             // A substituted argument may introduce a projection even when

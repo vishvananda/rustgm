@@ -9,6 +9,7 @@ pub(in crate::names::types::regions) struct Member {
 
 pub(in crate::names::types::regions) enum CaptureFailure {
     NoChoice(usize),
+    Invariant(&'static str),
     Budget,
 }
 
@@ -49,7 +50,10 @@ impl CaptureSolver {
         for (node, &kind) in nodes.iter().enumerate() {
             if !matches!(kind, Node::Variable(_)) {
                 let anchor = &mut self.fixed[components[node] as usize];
-                *anchor = (*anchor).min(node as u32);
+                *anchor =
+                    (*anchor).min(u32::try_from(node).map_err(|_| {
+                        CaptureFailure::Invariant("capture graph exceeds node range")
+                    })?);
             }
         }
         self.selected.clone_from(&self.fixed);
@@ -59,7 +63,11 @@ impl CaptureSolver {
         self.next.resize(members.len(), NONE);
         for (index, member) in members.iter().enumerate().rev() {
             let root = components[member.region as usize] as usize;
-            self.next[index] = std::mem::replace(&mut self.first[root], index as u32);
+            self.next[index] = std::mem::replace(
+                &mut self.first[root],
+                u32::try_from(index)
+                    .map_err(|_| CaptureFailure::Invariant("capture group exceeds member range"))?,
+            );
         }
 
         self.edges.clear();
@@ -94,7 +102,7 @@ impl CaptureSolver {
             if self.first[node] == NONE {
                 continue;
             }
-            let choice = self.select(node, assumptions, members, names)?;
+            let choice = self.select(self.order[position], assumptions, members, names)?;
             self.selected[node] = choice;
             let components = &self.equivalence.components;
             for index in group(self.first[node], &self.next) {
@@ -104,7 +112,9 @@ impl CaptureSolver {
                     .iter()
                     .copied()
                     .find(|&region| components[region as usize] == components[choice as usize])
-                    .unwrap();
+                    .ok_or(CaptureFailure::Invariant(
+                        "selected capture is absent from its declaration",
+                    ))?;
             }
         }
         Ok(())
@@ -112,14 +122,14 @@ impl CaptureSolver {
 
     fn select(
         &mut self,
-        node: usize,
+        node: u32,
         assumptions: &[Edge],
         members: &[Member],
         names: &[u32],
     ) -> Result<u32, CaptureFailure> {
         let components = &self.equivalence.components;
-        let first = self.first[node] as usize;
-        let fixed = self.fixed[node];
+        let first = self.first[node as usize] as usize;
+        let fixed = self.fixed[node as usize];
         // A component can appear in several opaque results. Its solution
         // must be expressible by each declaration's own capture list.
         self.choices.clear();
@@ -135,7 +145,7 @@ impl CaptureSolver {
                 .retain(|&choice| choice == components[fixed as usize]);
         } else {
             self.walk.bounds(
-                node as u32,
+                node,
                 &self.edges,
                 &self.incoming,
                 &self.fixed,
@@ -143,7 +153,7 @@ impl CaptureSolver {
                 &mut self.upper,
             )?;
             self.walk.bounds(
-                node as u32,
+                node,
                 &self.edges,
                 &self.outgoing,
                 &self.selected,

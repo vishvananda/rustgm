@@ -253,7 +253,7 @@ impl Checker<'_> {
             evaluation
                 .associated_values
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("associated values"))?
                 .expressions
                 .insert((demand.body, demand.operand), (id, demand.ty));
         }
@@ -598,7 +598,11 @@ impl Evaluation<'_, '_> {
         body: Option<DefId>,
         scope: Option<ReplayScope>,
     ) -> Result<()> {
-        let value = self.associated_values.as_ref().unwrap().instances[id as usize];
+        let value = self
+            .associated_values
+            .as_ref()
+            .ok_or(Missing("associated values"))?
+            .instances[id as usize];
         if let Some(value) = value.value {
             self.values.push(value);
             return Ok(());
@@ -635,7 +639,7 @@ impl Evaluation<'_, '_> {
         }
         self.associated_values
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated values"))?
             .active
             .push((id, scope));
         self.tasks.push(Task::CompleteAssociated(id));
@@ -648,7 +652,7 @@ impl Evaluation<'_, '_> {
             && self.control.as_ref().is_some_and(|control| {
                 matches!(control.calls.last(), Some((_, ConstantFrame::Callable(_))))
             });
-        let value = *self.values.last().unwrap();
+        let value = *self.values.last().ok_or(Missing("operand"))?;
         let mut inspection_type = None;
         if (self.checker.inspect_constants || self.has_transient_borrows)
             && let Some(root) = self.executed_associated_initializer()
@@ -658,7 +662,10 @@ impl Evaluation<'_, '_> {
             inspection_type = inspect.then_some(ty);
         }
         self.products.share(value);
-        let values = self.associated_values.as_mut().unwrap();
+        let values = self
+            .associated_values
+            .as_mut()
+            .ok_or(Missing("associated values"))?;
         let active = values.active.pop();
         debug_assert_eq!(active.map(|(id, _)| id), Some(id));
         self.active.remove(&Key::Associated(id));
@@ -691,7 +698,7 @@ impl Evaluation<'_, '_> {
                     .get(implementation.trait_arguments)
                     .first()
             {
-                checker.demand_impls_for_subject(site, definition, subject.concrete().unwrap())?;
+                checker.demand_impls_for_subject(site, definition, subject.resolved_type()?)?;
             }
             checker.demand_imported_body(def, site)?;
         }
@@ -720,7 +727,7 @@ impl Evaluation<'_, '_> {
         }
         self.associated_values
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated values"))?
             .active
             .push((id, scope));
         control
@@ -735,7 +742,11 @@ impl Evaluation<'_, '_> {
                 self.validate_retained_storage(site, ty, value)?;
                 Ok(value)
             });
-        self.control.as_mut().unwrap().calls.pop();
+        self.control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?
+            .calls
+            .pop();
         self.values.push(result?);
         self.finish_associated(id)
     }
@@ -745,14 +756,7 @@ impl Evaluation<'_, '_> {
         site: Site,
         id: u32,
     ) -> Result<Value> {
-        let operand = self
-            .checker
-            .typed
-            .traits
-            .constants
-            .as_ref()
-            .unwrap()
-            .imported_use(id);
+        let operand = self.checker.typed.traits.constants()?.imported_use(id);
         let declared = operand.declared;
         let dispatch = operand.selected;
         let scope = self.replay_scope(site);
@@ -772,7 +776,9 @@ impl Evaluation<'_, '_> {
                 )?
                 .0
             }
-            _ if dispatch.is_some() => self.specialize_call_dispatch(site, dispatch.unwrap())?,
+            _ if dispatch.is_some() => {
+                self.specialize_call_dispatch(site, dispatch.ok_or(Missing("dispatch"))?)?
+            }
             _ => self.select_associated_dependency(site, declared, None, scope)?,
         };
         let floor = self.tasks.len();
@@ -819,9 +825,7 @@ impl Evaluation<'_, '_> {
             checker
                 .typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .concrete_dependencies
                 .get_or_insert_with(Box::default)
                 .insert(site);

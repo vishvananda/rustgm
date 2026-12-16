@@ -818,7 +818,7 @@ impl Body<'_, '_> {
             let base = if retain_callable_shapes {
                 self.regions
                     .next
-                    .max(NonZeroU32::new(self.scratch.completed_body_regions + 1).unwrap())
+                    .max(table_slot(self.scratch.completed_body_regions)?)
             } else {
                 self.regions.next
             };
@@ -1333,7 +1333,12 @@ impl Body<'_, '_> {
 
     fn prove_last_dispatch(&mut self) -> Result<()> {
         // Leave any unsettled obligation in the body worklist.
-        let goal = self.scratch.trait_work.pending.pop().unwrap();
+        let goal = self
+            .scratch
+            .trait_work
+            .pending
+            .pop()
+            .ok_or(Missing("pending trait obligation"))?;
         if !matches!(self.prove_body_trait(goal.0, &goal.1)?, Outcome::Proven(_)) {
             self.scratch.trait_work.pending.push(goal);
         }
@@ -1969,7 +1974,7 @@ impl Body<'_, '_> {
             let outcome = self.prove_body_trait(goal.0, &goal.1)?;
             if !matches!(outcome, Outcome::Proven(_)) {
                 let readiness = readiness.get_or_insert_with(Box::default);
-                let index = readiness.blocked.len() as u32;
+                let index = u32::try_from(readiness.blocked.len())?;
                 readiness.blocked.push(None);
                 self.park_trait(readiness, index, goal, Vec::new())?;
                 if matches!(outcome, Outcome::Partial) {
@@ -2063,10 +2068,10 @@ impl Body<'_, '_> {
                 body.apply_function_arguments(site, owner, ty, actuals)
             }
         };
-        goal.subject = apply(self, goal.subject.concrete().unwrap())?;
+        goal.subject = apply(self, goal.subject.resolved_type()?)?;
         for argument in &mut goal.arguments {
             *argument = match *argument {
-                Argument::Type(ty) => Argument::Type(apply(self, ty.concrete().unwrap())?),
+                Argument::Type(ty) => Argument::Type(apply(self, ty.resolved_type()?)?),
                 Argument::Const(ConstArgument::Parameter(param)) => self
                     .function_argument(owner, actuals, param)
                     .unwrap_or(*argument),
@@ -2485,7 +2490,7 @@ impl Body<'_, '_> {
                     .trait_work
                     .projected_results
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("projected results"))?
                     .items
                     .remove(&item);
             }
@@ -2758,7 +2763,7 @@ impl Body<'_, '_> {
             .trait_work
             .projected_results
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("projected results"))?
             .retained_dispatch;
         if *retention == Some((application, member, method)) {
             return Ok(());
@@ -2770,9 +2775,7 @@ impl Body<'_, '_> {
             application.lifetimes,
             application.arguments,
         ));
-        let Shape::Item(_, signature, ..) =
-            typed.types.get(typed.definitions[method.index()].unwrap())
-        else {
+        let Shape::Item(_, signature, ..) = typed.types.get(typed.definition_type(method)?) else {
             unreachable!();
         };
         if let Shape::Function {
@@ -2819,7 +2822,7 @@ impl Body<'_, '_> {
                 let ty = self
                     .checker
                     .builtin_iteration_member(result.declaration, item, cursor)
-                    .unwrap();
+                    .ok_or(Missing("builtin iteration member"))?;
                 self.unify(result.invocation, ty.into(), site)?;
                 return self.unify(result.callable, ty.into(), site);
             }
@@ -2840,9 +2843,7 @@ impl Body<'_, '_> {
                     .checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .definition(implementation.owner, result.declaration);
                 ProjectedApplicationKey::Implemented(def, arguments, lifetimes)
             }
@@ -2870,7 +2871,7 @@ impl Body<'_, '_> {
             .trait_work
             .projected_results
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("projected results"))?
             .last_application
             .as_ref()
             .filter(|entry| entry.key == key);
@@ -2883,7 +2884,7 @@ impl Body<'_, '_> {
                 .trait_work
                 .projected_results
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("projected results"))?
                 .last_application = Some(ProjectedApplication {
                 key,
                 invocation,
@@ -2931,7 +2932,7 @@ impl Body<'_, '_> {
                 Evidence::Implemented { implementation, .. },
             ) => {
                 let typed = &mut self.checker.typed;
-                let output = typed.definitions[def.index()].unwrap();
+                let output = typed.definition_type(def)?;
                 if !typed.types.has_parameters(output) && !typed.types.has_regions(output) {
                     return Ok(output);
                 }
@@ -2947,8 +2948,7 @@ impl Body<'_, '_> {
                 )
                 .with_region_arguments(&lifetimes)
                 .apply_callable(output, false, &mut self.scratch.call_substitution)?
-                .concrete()
-                .unwrap();
+                .resolved_type()?;
                 Ok(invocation)
             }
             _ => unreachable!(),

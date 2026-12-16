@@ -66,7 +66,7 @@ impl NominalBindingSources {
             .last()
             .is_some_and(|binding| binding.items.start <= index)
         {
-            let binding = self.pending.pop().unwrap();
+            let binding = self.pending.pop().ok_or(Missing("pending obligation"))?;
             if index < binding.items.end {
                 self.active.push(binding);
             }
@@ -240,7 +240,7 @@ impl Body<'_, '_> {
         }
         self.inherent_receiver_context(expected)?;
         let signature = self.apply_constructor_context(site, template, owner, &arguments)?;
-        let signature = signature.concrete().unwrap();
+        let signature = signature.resolved_type()?;
         self.require_predicate(site, Predicate::WellFormed(signature));
         let types = &mut self.checker.typed.types;
         let lifetimes = types.region_lists.intern(&self.scratch.call_binders);
@@ -363,7 +363,7 @@ impl Body<'_, '_> {
             self.scratch.generic_items.push((site, item));
             return Ok(item);
         }
-        let template = signature.concrete().unwrap();
+        let template = signature.resolved_type()?;
         let defer_binder = self.checker.typed.types.has_regions(template)
             && (!self.checker.inspect_traits
                 || matches!(
@@ -406,7 +406,9 @@ impl Body<'_, '_> {
         if let Some(calls) = &mut self.scratch.local_projections.captured_signature_calls
             && calls.sites.contains_key(&site)
         {
-            calls.items.push(self.scratch.generic_items.len() as u32);
+            calls
+                .items
+                .push(u32::try_from(self.scratch.generic_items.len())?);
         }
         self.scratch.generic_items.push((site, item));
         Ok(item)
@@ -449,7 +451,7 @@ impl Body<'_, '_> {
         let args = args.to_vec();
         self.checker.references.insert(site, manual.new);
         self.record_path_binding(site, manual.new);
-        let item = self.checker.typed.definitions[manual.new.index()].unwrap();
+        let item = self.checker.typed.definition_type(manual.new)?;
         self.generic_item(site, manual.new, item.into(), Some(args), None)
             .map(Value::new)
             .map(Some)
@@ -984,7 +986,7 @@ impl Body<'_, '_> {
             unreachable!()
         };
         let typed = &self.checker.typed;
-        let item = typed.definitions[def.index()].unwrap();
+        let item = typed.definition_type(def)?;
         let Shape::Item(_, mut template, ..) = typed.types.get(item) else {
             self.scratch.generic_items.push((site, result));
             return Ok(result);
@@ -1242,7 +1244,7 @@ impl Body<'_, '_> {
                     field_ty,
                 )
         {
-            let owner = owner.concrete().unwrap();
+            let owner = owner.resolved_type()?;
             if arguments == List::EMPTY
                 && let Some(Some(applied)) =
                     self.checker.typed.aggregates.applied_field(owner, field)
@@ -1696,7 +1698,7 @@ impl Body<'_, '_> {
             Some(Shape::Item(def, base.into(), List::EMPTY, List::EMPTY)),
         )?;
         let owner = self.generic_owner(def);
-        self.apply_function_arguments(site, owner, opened.concrete().unwrap(), arguments)
+        self.apply_function_arguments(site, owner, opened.resolved_type()?, arguments)
     }
 
     fn inspects_call_template(
@@ -1965,7 +1967,7 @@ impl Body<'_, '_> {
             let Argument::Type(argument) = *argument else {
                 continue;
             };
-            let argument = argument.concrete().unwrap();
+            let argument = argument.resolved_type()?;
             let parameter = self.checker.generics.parameters[slot];
             let types = &self.checker.typed.types;
             let sized = self.checker.typed.definitions[parameter.def.index()]
@@ -2276,7 +2278,7 @@ impl Body<'_, '_> {
                 .constant_qualifiers
                 .as_ref()
                 .and_then(|qualifiers| qualifiers.nominal_values.get(next_qualifier));
-            let is_qualifier = qualifier == Some(&(index as u32));
+            let is_qualifier = qualifier == Some(&u32::try_from(index)?);
             let (receiver_borrows, parent_borrows) =
                 self.parent_opaque_argument_borrows(site, &mut next_parent);
             self.publish_call_argument_borrows(receiver_borrows)?;
@@ -2799,8 +2801,8 @@ impl Body<'_, '_> {
                 )
             },
         );
-        let left = substitute.apply(left)?.concrete().unwrap();
-        let right = substitute.apply(right)?.concrete().unwrap();
+        let left = substitute.apply(left)?.resolved_type()?;
+        let right = substitute.apply(right)?.resolved_type()?;
         Ok((left, right))
     }
 }

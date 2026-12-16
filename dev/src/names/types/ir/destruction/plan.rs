@@ -352,7 +352,7 @@ impl Planner {
         recipes: &mut Recipes,
         paths: &Paths,
     ) -> Result<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         if !body.has(Body::DESTRUCTION) {
             return Ok(());
         }
@@ -371,7 +371,7 @@ impl Planner {
             })?;
         let plans = &model.destruction;
         if first_op != plans.operations.len() || first_part != plans.partials.len() {
-            let body = model.bodies.last().unwrap();
+            let body = model.current_body()?;
             let initializer = matches!(body.kind, BodyKind::Initializer(_));
             let closure = typed.is_const_closure(body.def);
             let destruct = graph.role(Role::Destruct);
@@ -413,7 +413,7 @@ impl Planner {
         model: &Model,
         recipes: &mut Recipes,
     ) -> Result<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         if !body.has(Body::DESTRUCTION) {
             return Ok(());
         }

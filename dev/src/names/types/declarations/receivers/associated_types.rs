@@ -26,7 +26,7 @@ impl Associated {
         }
         let mut aliases = Box::<InherentTypes>::default();
         for &(_, def) in &self.inherent_types {
-            let site = checker.graph.def(def).site.unwrap();
+            let site = checker.graph.def(def).source_site()?;
             if !checker.inherent_associated_types {
                 return Err(checker.error(
                     site,
@@ -63,7 +63,7 @@ impl Associated {
                 continue;
             }
             let member = DefId::new(index);
-            let target = checker.typed.definitions[owner.self_def.index()].unwrap();
+            let target = checker.typed.definition_type(owner.self_def)?;
             let Shape::Aggregate(nominal, ..) = checker.typed.types.get(target) else {
                 unreachable!()
             };
@@ -73,7 +73,7 @@ impl Associated {
             self.coherence.inherent(
                 checker,
                 owner.self_def,
-                checker.graph.def(owner.self_def).site.unwrap(),
+                checker.graph.def(owner.self_def).source_site()?,
                 target,
                 candidates,
                 closed,
@@ -83,11 +83,11 @@ impl Associated {
         }
 
         for &(owner, def) in &self.inherent_types {
-            let site = checker.graph.def(def).site.unwrap();
+            let site = checker.graph.def(def).source_site()?;
             let item = checker.item(site);
-            let owner_site = checker.graph.def(owner.self_def).site.unwrap();
+            let owner_site = checker.graph.def(owner.self_def).source_site()?;
             let owner_item = checker.item(owner_site);
-            let target = checker.typed.definitions[owner.self_def.index()].unwrap();
+            let target = checker.typed.definition_type(owner.self_def)?;
             if closed_shape(&checker.typed.types, target).is_none()
                 || checker.children(owner_site, owner_item.generics).len() != 0
                 || checker.children(owner_site, owner_item.where_clause).len() != 0

@@ -157,15 +157,15 @@ impl Body<'_, '_> {
                 .scratch
                 .opaque_capture_uses
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("opaque capture uses"))?
                 .calls
                 .get(&site)
             else {
                 continue;
             };
-            let (item, signature, borrows) = call.invocation.unwrap();
+            let (item, signature, borrows) = call.invocation.ok_or(Missing("invocation"))?;
             if self
-                .known_method_subject(site, call.destination.unwrap())?
+                .known_method_subject(site, call.destination.ok_or(Missing("call destination"))?)?
                 .is_some()
                 && self.known_method_subject(site, item)?.is_some()
                 && self.known_method_subject(site, signature)?.is_some()
@@ -174,7 +174,7 @@ impl Body<'_, '_> {
                 self.scratch
                     .opaque_capture_uses
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("opaque capture uses"))?
                     .calls
                     .remove(&site);
             }
@@ -182,7 +182,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .capture_destinations = destinations;
         Ok(())
     }
@@ -229,8 +229,12 @@ impl Body<'_, '_> {
         input: impl Fn((Site, Term, Term, RegionCoercion)) -> Term,
     ) -> Result<()> {
         while let Some(index) = present {
-            let (coercion, next) =
-                self.scratch.opaque_capture_uses.as_ref().unwrap().inputs[index.get() as usize - 1];
+            let (coercion, next) = self
+                .scratch
+                .opaque_capture_uses
+                .as_ref()
+                .ok_or(Missing("opaque capture uses"))?
+                .inputs[index.get() as usize - 1];
             self.finish_term(input(self.scratch.region_coercions[coercion as usize]))?;
             present = next;
         }
@@ -845,7 +849,10 @@ impl Body<'_, '_> {
                 self.finish_term(signature)?;
             }
             if self.owned_opaque_constructor(site) || self.retains_opaque_receiver_borrows(result) {
-                self.direct_receiver.as_mut().unwrap().argument_borrows = Some(borrows);
+                self.direct_receiver
+                    .as_mut()
+                    .ok_or(Missing("direct receiver"))?
+                    .argument_borrows = Some(borrows);
                 return Ok(());
             }
         } else if mixed
@@ -938,7 +945,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .body_calls = calls;
         Ok(())
     }
@@ -1028,10 +1035,18 @@ impl Body<'_, '_> {
             .and_then(|uses| uses.by_result.remove(&id))
             .map(|(first, _)| first as usize);
         while let Some(index) = next {
-            let uses = self.scratch.opaque_capture_uses.as_mut().unwrap();
-            let borrow = uses.inherent_borrows.as_mut().unwrap().pending[index]
+            let uses = self
+                .scratch
+                .opaque_capture_uses
+                .as_mut()
+                .ok_or(Missing("opaque capture uses"))?;
+            let borrow = uses
+                .inherent_borrows
+                .as_mut()
+                .ok_or(Missing("inherent borrows"))?
+                .pending[index]
                 .take()
-                .unwrap();
+                .ok_or(Missing("inherent borrows entry"))?;
             next = borrow.next.map(|index| index.get() as usize - 1);
             self.publish_opaque_receiver_borrow(borrow)?;
         }
@@ -1062,7 +1077,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .inherent_borrows = Some(borrows);
         Ok(())
     }
@@ -1145,7 +1160,7 @@ impl Body<'_, '_> {
                         .typed
                         .opaque_returns
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("opaque return table"))?
                         .get(id)
                         .application;
                     if self.checker.typed.types.has_regions(application) {
@@ -1291,7 +1306,10 @@ impl Body<'_, '_> {
         };
         let typed = &mut self.checker.typed;
         let terms = &mut self.scratch.terms;
-        let returns = typed.opaque_returns.as_ref().unwrap();
+        let returns = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?;
         let mut replacements: Vec<_> = self
             .scratch
             .opaque_results
@@ -1558,7 +1576,11 @@ impl Body<'_, '_> {
                 continue;
             }
             let typed = &self.checker.typed;
-            let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+            let declaration = typed
+                .opaque_returns
+                .as_ref()
+                .ok_or(Missing("opaque return table"))?
+                .get(id);
             let source = declaration.source;
             if !declaration
                 .bounds
@@ -1586,7 +1608,11 @@ impl Body<'_, '_> {
             self.prepare_trait_assumptions()?;
             for row in 0..count {
                 let typed = &self.checker.typed;
-                let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+                let declaration = typed
+                    .opaque_returns
+                    .as_ref()
+                    .ok_or(Missing("opaque return table"))?
+                    .get(id);
                 let Predicate::ProjectionEq(left, right) = declaration.bounds[row].1 else {
                     continue;
                 };
@@ -1621,7 +1647,7 @@ impl Body<'_, '_> {
             for index in 0..self.scratch.opaque_results.len() {
                 self.finish_term(self.scratch.opaque_results[index].1)?;
             }
-            self.finish_term(self.return_type.unwrap())?;
+            self.finish_term(self.return_type.ok_or(Missing("return type"))?)?;
             self.finish_selected_argument_borrows(true)?;
         }
         let mut shortened = false;
@@ -1646,15 +1672,15 @@ impl Body<'_, '_> {
         }
         if !matches!(self.checker.typed.types.get(declared), Shape::Opaque(..)) {
             let hidden = if shortened {
-                self.substitute_opaque_result(declared)?.concrete().unwrap()
+                self.substitute_opaque_result(declared)?.resolved_type()?
             } else {
-                self.finish_term(self.return_type.unwrap())?
+                self.finish_term(self.return_type.ok_or(Missing("return type"))?)?
             };
             self.checker
                 .typed
                 .opaque_returns
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("opaque return table"))?
                 .record_body_result(owner, hidden);
         }
         self.finish_assumed_call_comparisons();
@@ -1704,7 +1730,13 @@ impl Body<'_, '_> {
         actual: TypeId,
         (reference, compound): (Option<TypeId>, bool),
     ) -> Result<TypeId> {
-        let declaration = self.checker.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let (source, opaque) = (
             declaration.source,
             application.unwrap_or(declaration.application),
@@ -1775,7 +1807,7 @@ impl Body<'_, '_> {
                         .typed
                         .opaque_returns
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("opaque return table"))?
                         .quantified_group(id, group_index);
                     debug_assert_eq!(next, group.start + 1);
                     next = group.end;
@@ -1838,7 +1870,12 @@ impl Body<'_, '_> {
         if application.is_some() {
             return Ok(hidden);
         }
-        let returns = self.checker.typed.opaque_returns.as_mut().unwrap();
+        let returns = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_mut()
+            .ok_or(Missing("opaque return table"))?;
         if inferred.is_some() {
             // The body has an inferred result. Its storage template still
             // depends on the completed lifetime proof.
@@ -2048,7 +2085,7 @@ impl Body<'_, '_> {
         let Some(map) = typed
             .opaque_returns
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get(id)
             .region_map
             .as_deref()

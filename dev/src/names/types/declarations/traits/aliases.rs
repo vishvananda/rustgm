@@ -22,13 +22,13 @@ impl Checker<'_> {
         definition: DefId,
         self_def: DefId,
     ) -> Result<()> {
-        let source = self.graph.def(definition).site.unwrap();
+        let source = self.graph.def(definition).source_site()?;
         if !self.trait_alias
             && !self
                 .graph
                 .expansion
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("macro expansion state"))?
                 .allows_trait_alias_at(source.file, self.span(source).start)
         {
             return Err(self.error(
@@ -71,13 +71,20 @@ impl Checker<'_> {
     }
 
     pub(super) fn trait_alias_clauses(&mut self, definition: DefId) -> Result<(DefId, Clauses)> {
-        let aliases = self.typed.trait_aliases.as_mut().unwrap();
-        let alias = aliases.definitions.get_mut(&definition).unwrap();
+        let aliases = self
+            .typed
+            .trait_aliases
+            .as_mut()
+            .ok_or(Missing("trait aliases"))?;
+        let alias = aliases
+            .definitions
+            .get_mut(&definition)
+            .ok_or(Missing("resolved definition"))?;
         let self_def = alias.self_def;
         if let Some(clauses) = &alias.clauses {
             return Ok((self_def, Arc::clone(clauses)));
         }
-        let source = self.graph.def(definition).site.unwrap();
+        let source = self.graph.def(definition).source_site()?;
         if alias.forming {
             return Err(self.error(source, "cycle in trait alias declarations"));
         }
@@ -87,9 +94,16 @@ impl Checker<'_> {
         alias.forming = true;
         aliases.depth += 1;
         let result = self.form_trait_alias(definition, self_def, source);
-        let aliases = self.typed.trait_aliases.as_mut().unwrap();
+        let aliases = self
+            .typed
+            .trait_aliases
+            .as_mut()
+            .ok_or(Missing("trait aliases"))?;
         aliases.depth -= 1;
-        let alias = aliases.definitions.get_mut(&definition).unwrap();
+        let alias = aliases
+            .definitions
+            .get_mut(&definition)
+            .ok_or(Missing("resolved definition"))?;
         alias.forming = false;
         let clauses: Clauses = result?.into();
         alias.clauses = Some(Arc::clone(&clauses));
@@ -106,7 +120,7 @@ impl Checker<'_> {
         let ItemKind::TraitAlias(bounds) = item.kind else {
             unreachable!()
         };
-        let subject = self.typed.definitions[self_def.index()].unwrap();
+        let subject = self.typed.definition_type(self_def)?;
         let binder = self.nominal_binder(source, item.generics)?;
         let mut terms = Terms::default();
         let mut facts = Vec::new();
@@ -124,7 +138,7 @@ impl Checker<'_> {
             definition,
             source,
             &item,
-            lower.frames.pop().unwrap(),
+            lower.frames.pop().ok_or(Missing("active frame"))?,
             lower.predicates,
         )?;
         lower.checker.publish_type_facts(lower.facts);

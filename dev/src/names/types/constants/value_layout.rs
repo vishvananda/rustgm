@@ -16,8 +16,8 @@ impl Evaluation<'_, '_> {
         let [Argument::Type(target)] = typed.types.arguments.get(arguments) else {
             unreachable!()
         };
-        let ty = target.concrete().unwrap();
-        let pointer = self.values.pop().unwrap();
+        let ty = target.resolved_type()?;
+        let pointer = pop_value(&mut self.values)?;
         if typed.types.sized(ty) {
             let layout = self.transfer_layout(ty)?;
             let value = if size {
@@ -41,10 +41,10 @@ impl Evaluation<'_, '_> {
         let plan = self
             .memory_layout
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("constant memory layout"))?
             .layouts
             .dynamic_layout(ty)
-            .unwrap();
+            .ok_or(Missing("memory layout entry"))?;
         let (bytes, align) = plan.extend(tail_size, tail_align).ok_or_else(|| {
             self.checker.error(
                 source,

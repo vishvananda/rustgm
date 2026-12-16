@@ -246,9 +246,7 @@ impl Annotation<'_, '_> {
                 .checker
                 .typed
                 .traits
-                .results
-                .as_ref()
-                .unwrap()
+                .results()?
                 .members(owner)
                 .is_empty()
             && let Some(result) = self.checker.normalize_associated_callable_result(
@@ -1167,7 +1165,9 @@ impl Checker<'_> {
     ) -> Result<()> {
         if let Some(count) = self.alias_parents(original).map(<[_]>::len) {
             for index in 0..count {
-                let goal = self.alias_parents(original).unwrap()[index];
+                let goal = self
+                    .alias_parents(original)
+                    .ok_or(Missing("supertrait aliases"))?[index];
                 self.retain_alias_parent(source, goal, regions)?;
             }
             return Ok(());
@@ -1188,9 +1188,7 @@ impl Checker<'_> {
             let memo = self
                 .typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .alias_parents
                 .get_or_insert_with(Box::default);
@@ -1266,13 +1264,7 @@ impl Checker<'_> {
             )
             || !types.has_parameters(result)
             || !types.has_regions(result)
-            || !self
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .unwrap()
-                .has_result_contract(member)
+            || !self.typed.traits.results()?.has_result_contract(member)
             || !self.owner_predicates(owner).iter().any(|&(_, predicate)| {
                 matches!(predicate, Predicate::Type(..) | Predicate::Region(..))
             })
@@ -1286,9 +1278,7 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -1308,13 +1298,7 @@ impl Checker<'_> {
             }
             self.typed.types.rewind(checkpoint);
         }
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        self.typed.traits.results_mut()?.projections.scratch = Some(work);
         let Some((selected, implementation)) = chosen? else {
             return Ok(signature);
         };
@@ -1453,10 +1437,10 @@ impl Checker<'_> {
             let application = goal
                 .resolve(&mut self.typed.types, terms)
                 .map_err(|failure| self.error(site, failure.message()))?
-                .unwrap();
+                .ok_or(Missing("resolved projection"))?;
             let policy = self
                 .folded_inputs(owner)
-                .unwrap()
+                .ok_or(Missing("folded inputs"))?
                 .get(&request.original)
                 .copied();
             let normalize = matches!(
@@ -1478,7 +1462,7 @@ impl Checker<'_> {
                     application,
                     memo.as_deref_mut(),
                 )?;
-                original.unwrap()
+                original.ok_or(Missing("original projection"))?
             } else if normalize {
                 // Keep the premise that supplied the equation. Its independent
                 // inputs use the same completed selection as a closed projection.
@@ -1495,7 +1479,7 @@ impl Checker<'_> {
                 self.normalize_closed_result_graph(site, &mut roots, None, MISSING_IMPLEMENTATION)?;
                 roots[0]
             } else {
-                original.unwrap()
+                original.ok_or(Missing("original projection"))?
             };
             terms
                 .relate(
@@ -1507,7 +1491,9 @@ impl Checker<'_> {
                 )
                 .map_err(|failure| self.error(site, failure.message()))?;
         }
-        let shape = terms.shape(&self.typed.types, root).unwrap();
+        let shape = terms
+            .shape(&self.typed.types, root)
+            .ok_or(Missing("type shape"))?;
         let Shape::Function {
             binders,
             parameters,
@@ -2213,7 +2199,7 @@ impl Checker<'_> {
                 }
             }
         }
-        let results = self.typed.traits.results.as_mut().unwrap();
+        let results = self.typed.traits.results_mut()?;
         if publish {
             results.projection_uses.extend(
                 selections
@@ -2225,7 +2211,7 @@ impl Checker<'_> {
             .projections
             .folded_signatures
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("folded signatures"))?
             .applied;
         if applications.len() < 65_536 {
             applications.insert(key, selections.into_boxed_slice());
@@ -2246,7 +2232,7 @@ impl Checker<'_> {
         let mut work = ScopedProof::default();
         for group in requests.chunk_by(|left, right| left.owner == right.owner) {
             let owner = group[0].owner;
-            let source = self.graph.def(owner).site.unwrap();
+            let source = self.graph.def(owner).source_site()?;
             let captured_receiver = self.captured_result_proof(owner).and_then(|projection| {
                 let receiver = self.projection_goal(projection).1.subject;
                 group

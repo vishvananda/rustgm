@@ -179,7 +179,7 @@ impl Checker<'_> {
             && !self.specialization_enabled()
         {
             return Err(self.error(
-                self.graph.def(member).site.unwrap(),
+                self.graph.def(member).source_site()?,
                 "default implementation members require specialization",
             ));
         }
@@ -250,7 +250,7 @@ impl Checker<'_> {
         let child_lifetimes = types.region_lists.get(child.lifetimes).to_vec();
         let arguments = types.arguments.get(parent.arguments).to_vec();
         let lifetimes = types.region_lists.get(parent.lifetimes).to_vec();
-        let subject = self.typed.definitions[child.owner.index()].unwrap();
+        let subject = self.typed.definition_type(child.owner)?;
         let mut env = TypeEnvironment::new(
             self,
             site,
@@ -287,7 +287,7 @@ impl Checker<'_> {
             let implementation = self
                 .typed
                 .implementation_by_owner(definition, parent.owner)
-                .unwrap();
+                .ok_or(Missing("implementation for a member owner"))?;
             if self
                 .typed
                 .traits
@@ -335,11 +335,11 @@ impl HeaderChecks {
             let old = checker
                 .typed
                 .implementation_by_owner(definition, previous.owner)
-                .unwrap();
+                .ok_or(Missing("implementation for a member owner"))?;
             let new = checker
                 .typed
                 .implementation_by_owner(definition, parent.owner)
-                .unwrap();
+                .ok_or(Missing("implementation for a member owner"))?;
             if self
                 .specialization_match(checker, source, old, new, mode)?
                 .is_some()
@@ -532,7 +532,7 @@ impl HeaderProof {
             .zip(&checker.generics.parameters[checker.generics.range(parent.owner)])
         {
             if let Argument::Type(ty) = argument {
-                let ty = ty.concrete().unwrap();
+                let ty = ty.resolved_type()?;
                 self.translated.extend(
                     proof::parameter_capabilities(parameter)
                         .filter(|&cap| !cap.holds(types, ty))

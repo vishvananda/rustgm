@@ -911,7 +911,7 @@ impl Body<'_, '_> {
                 (a, b, true)
             }
             (_, Some(Shape::Object(..))) if a != b && self.checker.for_lowir => {
-                self.relate_object_storage(diagnostic, a, b.concrete().unwrap())?;
+                self.relate_object_storage(diagnostic, a, b.resolved_type()?)?;
                 return Ok(ReferenceRelation {
                     nested_regions: true,
                     unsize: true,

@@ -39,10 +39,10 @@ impl Evaluation<'_, '_> {
         let size = if equality {
             self.transfer_layout(ty)?.size
         } else {
-            self.values.pop().unwrap().bits() as u64
+            pop_value(&mut self.values)?.bits() as u64
         };
-        let right = self.values.pop().unwrap();
-        let left = self.values.pop().unwrap();
+        let right = pop_value(&mut self.values)?;
+        let left = pop_value(&mut self.values)?;
         if size == 0 {
             return Ok(Value::scalar(u128::from(equality)));
         }

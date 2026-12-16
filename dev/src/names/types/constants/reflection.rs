@@ -24,7 +24,7 @@ impl Evaluation<'_, '_> {
                 let [Argument::Type(reflected)] = types.arguments.get(arguments) else {
                     unreachable!()
                 };
-                self.make_type_identity(source, result, reflected.concrete().unwrap())
+                self.make_type_identity(source, result, reflected.resolved_type()?)
             }
             TypeIdentityEq => {
                 let right = self.pop_type_identity(source)?;
@@ -50,7 +50,7 @@ impl Evaluation<'_, '_> {
                 Ok(Value::scalar(variants as u128))
             }
             TypeIdentityFields => {
-                let variant = self.values.pop().unwrap().bits() as usize;
+                let variant = pop_value(&mut self.values)?.bits() as usize;
                 let (ty, _) = self.pop_type_identity(source)?;
                 Ok(Value::scalar(
                     self.reflected_field_count(source, ty, variant)? as u128,
@@ -84,8 +84,8 @@ impl Evaluation<'_, '_> {
     }
 
     fn reflected_field_identity(&mut self, source: Site, result: TypeId) -> Result<Value> {
-        let field = self.values.pop().unwrap().bits() as usize;
-        let variant = self.values.pop().unwrap().bits() as usize;
+        let field = pop_value(&mut self.values)?.bits() as usize;
+        let variant = pop_value(&mut self.values)?.bits() as usize;
         let (base, _) = self.pop_type_identity(source)?;
         if field >= self.reflected_field_count(source, base, variant)? {
             return Err(self
@@ -93,8 +93,8 @@ impl Evaluation<'_, '_> {
                 .error(source, "type reflection field index is out of bounds"));
         }
         let step = OffsetStep {
-            variant: variant as u32,
-            field: field as u32,
+            variant: u32::try_from(variant)?,
+            field: u32::try_from(field)?,
         };
         let checker = match &mut self.checker {
             query::Access::Complete(checker) | query::Access::Query(checker) => checker,
@@ -125,7 +125,7 @@ impl Evaluation<'_, '_> {
         let [Argument::Type(metadata)] = types.arguments.get(option) else {
             unreachable!()
         };
-        let payload = metadata.concrete().unwrap();
+        let payload = metadata.resolved_type()?;
         let value = self.build_vtable_metadata(source, payload, concrete, object)?;
         self.reflection_option(source, result, Some(value))
     }
@@ -197,7 +197,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn pop_type_identity(&mut self, source: Site) -> Result<(TypeId, [u64; 2])> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let error = || {
             self.checker
                 .error(source, "invalid or uninitialized type identity")

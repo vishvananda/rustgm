@@ -105,7 +105,7 @@ impl Evaluation<'_, '_> {
     ) -> Result<()> {
         let from = self.specialized_constant_type(site)?;
         let target = self.specialize_call_type(site, target)?;
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let value = self.convert_wrapper_value(value, (from, target), (path, 0));
         self.values.push(value);
         Ok(())

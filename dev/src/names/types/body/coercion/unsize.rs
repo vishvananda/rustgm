@@ -373,8 +373,8 @@ impl Body<'_, '_> {
         match (lower, upper) {
             (Some(Shape::Reference(a, ar, _)), Some(Shape::Reference(b, br, _))) if !b || a => {
                 self.relate_referents(
-                    Reference::from_shape(lower).unwrap(),
-                    Reference::from_shape(upper).unwrap(),
+                    Reference::from_shape(lower).ok_or(Missing("reference shape"))?,
+                    Reference::from_shape(upper).ok_or(Missing("reference shape"))?,
                     diagnostic,
                 )?;
                 self.require_predicate(source, Predicate::Region(ar, br));

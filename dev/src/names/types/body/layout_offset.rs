@@ -44,7 +44,7 @@ impl Body<'_, '_> {
                                 .checker
                                 .error(cursor, "offset_of requires a field path"));
                         }
-                        let start = end - index.len() as u32;
+                        let start = end - u32::try_from(index.len())?;
                         selectors.push((cursor, Span { start, end }));
                         end = start.saturating_sub(1);
                     }
@@ -80,7 +80,7 @@ impl Body<'_, '_> {
                         })?;
                     steps.push(OffsetStep {
                         variant: 0,
-                        field: index as u32,
+                        field: u32::try_from(index)?,
                     });
                     self.scratch
                         .terms

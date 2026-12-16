@@ -177,14 +177,20 @@ impl ApplicationWork {
             if let Some(child) =
                 super::super::layout::dependency(&typed.types, &typed.aggregates, ty, cursor)
             {
-                self.pending.last_mut().unwrap().1 += 1;
+                self.pending
+                    .last_mut()
+                    .ok_or(Missing("pending obligation"))?
+                    .1 += 1;
                 self.pending.push((child, 0));
             } else {
                 self.pending.pop();
                 if let Shape::Aggregate(_, nominal, _, arguments) = shape
                     && typed.aggregates.uses_applied_fields(nominal, arguments)
                 {
-                    *self.active.get_mut(&nominal).unwrap() -= 1;
+                    *self
+                        .active
+                        .get_mut(&nominal)
+                        .ok_or(Missing("active query"))? -= 1;
                 }
             }
         }
@@ -206,7 +212,7 @@ impl ApplicationWork {
         let site = aggregates.nominals[nominal as usize].source;
         let arguments = types.arguments.get(arguments).to_vec();
         let lifetimes = types.region_lists.get(lifetimes).to_vec();
-        let start = aggregates.field_types.len() as u32;
+        let start = u32::try_from(aggregates.field_types.len())?;
         let defer_rigid_arrays = inspect_traits && types.has_parameters(ty);
         let declaration = &aggregates.nominals[nominal as usize];
         let defer_ground_projection =
@@ -247,7 +253,7 @@ impl ApplicationWork {
                         )) {
                 None
             } else {
-                Some(substitute.apply(field)?.concrete().unwrap())
+                Some(substitute.apply(field)?.resolved_type()?)
             };
             aggregates.field_types.push(applied);
         }
@@ -695,7 +701,7 @@ impl Checker<'_> {
                 && let Some(Argument::Type(actual)) =
                     generics.argument(def, types.arguments.get(arguments), parameter)
             {
-                actual.concrete().unwrap()
+                actual.resolved_type()?
             } else {
                 referent
             };
@@ -713,7 +719,7 @@ impl Checker<'_> {
             if !is_identity(&lifetimes) {
                 substitute = substitute.with_region_arguments(&lifetimes);
             }
-            substitute.apply(declared)?.concrete().unwrap()
+            substitute.apply(declared)?.resolved_type()?
         };
         aggregates.cache_field_type(owner, field, ty);
         Ok(Some(ty))

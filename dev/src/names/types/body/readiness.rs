@@ -113,7 +113,7 @@ impl Checker<'_> {
         let mut work = self
             .opaque_readiness
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque type readiness state"))?
             .captures
             .take()
             .unwrap_or_default();
@@ -129,7 +129,7 @@ impl Checker<'_> {
             self.check_coverage()?;
             self.typed.patterns.bindings.clear();
             self.typed.patterns.sort_sites(true);
-            function.facts = self.typed.body_facts.len() as u32;
+            function.facts = u32::try_from(self.typed.body_facts.len())?;
             let end = self.typed.fact_offsets();
             self.typed.body_facts.extend([starts.facts, end]);
             self.prepare_capture_promotions(function, starts.facts, starts.promotions);
@@ -153,7 +153,10 @@ impl Checker<'_> {
             patterns.exchange(&mut self.typed.patterns);
             patterns.publish(&mut self.typed.patterns);
         }
-        self.opaque_readiness.as_mut().unwrap().captures = Some(work);
+        self.opaque_readiness
+            .as_mut()
+            .ok_or(Missing("opaque type readiness state"))?
+            .captures = Some(work);
         Ok(())
     }
 
@@ -193,7 +196,11 @@ impl Checker<'_> {
         let Some(readiness) = &mut self.opaque_readiness else {
             return Ok(false);
         };
-        let returns = self.typed.opaque_returns.as_ref().unwrap();
+        let returns = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?;
         if returns.get(id).trait_result {
             return Ok(false);
         }
@@ -240,7 +247,10 @@ impl Checker<'_> {
     }
 
     fn type_demanded_body(&mut self, index: usize) -> Result<bool> {
-        let readiness = self.opaque_readiness.as_mut().unwrap();
+        let readiness = self
+            .opaque_readiness
+            .as_mut()
+            .ok_or(Missing("opaque type readiness state"))?;
         let mut scratch = readiness.spare.take().unwrap_or_default();
         let starts = Starts::new(&self.typed);
         // A nested body publishes types and links used after the enclosing
@@ -256,7 +266,10 @@ impl Checker<'_> {
                 std::mem::take(&mut scratch.pending_closures),
             )));
         }
-        let readiness = self.opaque_readiness.as_mut().unwrap();
+        let readiness = self
+            .opaque_readiness
+            .as_mut()
+            .ok_or(Missing("opaque type readiness state"))?;
         readiness.active.remove(&index);
         readiness.completed.insert(index, completed);
         readiness.spare = Some(scratch);

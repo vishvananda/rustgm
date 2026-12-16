@@ -56,8 +56,8 @@ impl Evaluation<'_, '_> {
             return Ok(Value::scalar(bits));
         }
 
-        let no = self.values.pop().unwrap();
-        let yes = self.values.pop().unwrap();
+        let no = pop_value(&mut self.values)?;
+        let yes = pop_value(&mut self.values)?;
         if let Some(mask) = mask {
             let Primitive::Integer(kind) = self.primitive(mask.lane) else {
                 unreachable!()
@@ -77,7 +77,7 @@ impl Evaluation<'_, '_> {
             });
         }
 
-        let input = self.values.pop().unwrap();
+        let input = pop_value(&mut self.values)?;
         let input = if let Value::Image(id) = input {
             self.demand_image_value(id, mask_ty, source)?
         } else {

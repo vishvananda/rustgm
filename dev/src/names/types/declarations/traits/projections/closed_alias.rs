@@ -35,7 +35,7 @@ impl Annotation<'_, '_> {
         let mut scratch = self
             .local_projections
             .as_deref_mut()
-            .unwrap()
+            .ok_or(Missing("local projections"))?
             .applied_alias_substitution
             .take()
             .unwrap_or_default();
@@ -54,7 +54,7 @@ impl Annotation<'_, '_> {
         })();
         self.local_projections
             .as_deref_mut()
-            .unwrap()
+            .ok_or(Missing("local projections"))?
             .applied_alias_substitution = Some(scratch);
         result
     }

@@ -55,8 +55,7 @@ impl Conformance {
                     (false, false),
                     &mut self.signature_substitution,
                 )?
-                .concrete()
-                .unwrap();
+                .resolved_type()?;
         let types = &checker.typed.types;
         let (_, actual_result) = inputs_result(types, actual);
         let (_, expected_result) = inputs_result(types, expected);
@@ -77,8 +76,7 @@ impl Conformance {
         let comparison = Substitute::new(types, terms, checker.graph, source, |_| None)
             .with_opaque_results(&replacements)
             .apply_reusing(expected, &mut self.signature_substitution)?
-            .concrete()
-            .unwrap();
+            .resolved_type()?;
         let mut proof_started = false;
         let [actual, comparison] = Self::compare_signature_shapes(
             checker,
@@ -121,7 +119,12 @@ impl Conformance {
             let Shape::Opaque(_, _, captured, _) = types.get(application) else {
                 unreachable!()
             };
-            let declared = checker.typed.opaque_returns.as_ref().unwrap().get(id);
+            let declared = checker
+                .typed
+                .opaque_returns
+                .as_ref()
+                .ok_or(Missing("opaque return table"))?
+                .get(id);
             if declared.region_map.is_some() {
                 let captured = types.region_lists.get(captured);
                 let free = &walk.summary(&checker.typed, result).free;
@@ -144,7 +147,12 @@ impl Conformance {
             source,
             (solver, terms, proof),
         )?;
-        let overrides = &mut checker.typed.opaque_returns.as_mut().unwrap().overrides;
+        let overrides = &mut checker
+            .typed
+            .opaque_returns
+            .as_mut()
+            .ok_or(Missing("opaque return table"))?
+            .overrides;
         for (id, _, result) in pairs {
             overrides.insert(
                 (implementation.owner, id.index),
@@ -182,7 +190,7 @@ impl Conformance {
             .typed
             .opaque_returns
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get(id)
             .quantified_family;
         if !quantified_family {
@@ -200,7 +208,7 @@ impl Conformance {
                     .typed
                     .opaque_returns
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("opaque return table"))?
                     .quantified_group(id, group_index);
                 group_index += 1;
                 let group = &predicates[group];
@@ -391,7 +399,7 @@ pub(super) fn open_declared_signature(
     } else {
         substitute.specialize_early_signature(expected, opened, (0, false), scratch)?
     };
-    Ok(expected.concrete().unwrap())
+    Ok(expected.resolved_type()?)
 }
 
 pub(super) fn open_method_regions(regions: &[Region], universals: u32, opened: &mut Vec<Region>) {

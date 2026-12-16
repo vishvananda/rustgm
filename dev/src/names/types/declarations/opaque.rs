@@ -214,7 +214,12 @@ impl Checker<'_> {
         (terms, scratch): (&mut Terms, &mut HiddenSubstitution),
         erase_pending: bool,
     ) -> Result<TypeId> {
-        let declaration = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let types = &mut self.typed.types;
         scratch.arguments.clear();
         scratch
@@ -251,7 +256,7 @@ impl Checker<'_> {
         })
         .with_storage_region_arguments(&scratch.regions, erase_pending)
         .apply_reusing(template, &mut scratch.substitute)?;
-        Ok(selected.concrete().unwrap())
+        Ok(selected.resolved_type()?)
     }
 }
 
@@ -646,7 +651,12 @@ impl Annotation<'_, '_> {
         )?;
         self.opaque_result_frame = opaque_frame;
         let clauses = self.predicates.split_off(first).into_boxed_slice();
-        let returns = self.checker.typed.opaque_returns.as_mut().unwrap();
+        let returns = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_mut()
+            .ok_or(Missing("opaque return table"))?;
         let region_map = returns.get_mut(id).region_map.take();
         if let Some(map) = &region_map {
             self.check_opaque_bound_captures(site, &clauses, map)?;
@@ -661,7 +671,7 @@ impl Annotation<'_, '_> {
             .typed
             .opaque_returns
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get_mut(id);
         declaration.bounds = clauses;
         declaration.quantified_family = quantified_family;
@@ -703,7 +713,12 @@ impl Annotation<'_, '_> {
             typed
                 .types
                 .intern(Shape::Projection(member, opaque, List::EMPTY, List::EMPTY));
-        typed.opaque_returns.as_mut().unwrap().get_mut(id).bounds = Box::new([
+        typed
+            .opaque_returns
+            .as_mut()
+            .ok_or(Missing("opaque return table"))?
+            .get_mut(id)
+            .bounds = Box::new([
             (source, Predicate::Trait(application)),
             (source, Predicate::ProjectionEq(projection, output)),
         ]);
@@ -721,7 +736,7 @@ impl Annotation<'_, '_> {
         let schema =
             parent.and_then(|parent| self.checker.typed.traits.schemas.get(&parent).copied());
         // The return owns all of the surrounding function's parameter slots.
-        let frame = self.frames.last_mut().unwrap();
+        let frame = self.frames.last_mut().ok_or(Missing("active frame"))?;
         let mut unused: Vec<_> = frame
             .names
             .iter_mut()
@@ -752,11 +767,7 @@ impl Annotation<'_, '_> {
             let inherited = self.checker.rigid_arguments(parent);
             if let Some(schema) = schema {
                 arguments.extend(inherited);
-                arguments.push(
-                    self.checker.typed.definitions[schema.self_def.index()]
-                        .unwrap()
-                        .into(),
-                );
+                arguments.push(self.checker.typed.definition_type(schema.self_def)?.into());
             } else if !inherited.is_empty() {
                 let own = std::mem::replace(&mut arguments, inherited);
                 arguments.extend(own);
@@ -774,7 +785,7 @@ impl Annotation<'_, '_> {
             owner,
             OpaqueReturn {
                 application: UNIT,
-                ordinal: returns.declarations.len() as u32,
+                ordinal: u32::try_from(returns.declarations.len())?,
                 parent,
                 source: site,
                 bounds: Box::new([]),
@@ -799,7 +810,7 @@ impl Annotation<'_, '_> {
         typed
             .opaque_returns
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get_mut(id)
             .application = opaque;
         if self.checker.for_lowir
@@ -829,12 +840,12 @@ impl Annotation<'_, '_> {
         };
         for index in self.checker.generics.anonymous_parameters(owner) {
             let def = self.checker.generics.parameters[index].def;
-            let site = self.checker.graph.def(def).site.unwrap();
+            let site = self.checker.graph.def(def).source_site()?;
             let Syntax::TraitType(true, bounds) = self.checker.syntax(site) else {
                 unreachable!()
             };
             self.impl_trait_capture(site, bounds, false)?;
-            let subject = self.checker.typed.definitions[def.index()].unwrap();
+            let subject = self.checker.typed.definition_type(def)?;
             self.lower_outlives(
                 site,
                 bounds,
@@ -984,7 +995,7 @@ impl Annotation<'_, '_> {
         capture: Option<Site>,
         implicit: Option<&[bool]>,
     ) -> Result<(Vec<Region>, Option<Box<[Option<NonZeroU32>]>>)> {
-        let slots = self.frames.last().unwrap().next;
+        let slots = self.frames.last().ok_or(Missing("active frame"))?.next;
         let Some(capture) = capture else {
             let captured: Vec<_> = (0..slots)
                 .filter(|&index| implicit.as_ref().is_none_or(|used| used[index as usize]))
@@ -1038,7 +1049,7 @@ impl Annotation<'_, '_> {
                         .error(name, "precise capture requires a lifetime parameter"));
                 };
                 if region_map[index as usize]
-                    .replace(NonZeroU32::new(captured.len() as u32 + 1).unwrap())
+                    .replace(table_slot(u32::try_from(captured.len())?)?)
                     .is_some()
                 {
                     return Err(self
@@ -1092,7 +1103,7 @@ impl Annotation<'_, '_> {
             *index
         });
         for (index, slot) in region_map.iter_mut().flatten().enumerate() {
-            *slot = NonZeroU32::new(index as u32 + 1).unwrap();
+            *slot = table_slot(u32::try_from(index)?)?;
         }
         let map = (captured.len() != slots as usize).then(|| region_map.into_boxed_slice());
         Ok((captured, map))
@@ -1118,7 +1129,8 @@ impl Annotation<'_, '_> {
         for &(_, clause) in clauses {
             match clause {
                 Predicate::ForAll(id) => {
-                    let predicate = quantifiers.unwrap().clauses[id.0 as usize].predicate;
+                    let predicate =
+                        quantifiers.ok_or(Missing("quantifiers"))?.clauses[id.0 as usize].predicate;
                     regions::quantified::rewrite(
                         types,
                         &mut self.substitutions,
@@ -1136,7 +1148,7 @@ impl Annotation<'_, '_> {
                     for index in 0..types.arguments.get(goal.arguments).len() {
                         if let Argument::Type(ty) = types.arguments.get(goal.arguments)[index] {
                             self.substitutions
-                                .rewrite(types, ty.concrete().unwrap(), 0, &check);
+                                .rewrite(types, ty.resolved_type()?, 0, &check);
                         }
                     }
                 }

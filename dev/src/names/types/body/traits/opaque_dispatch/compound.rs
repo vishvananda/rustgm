@@ -145,7 +145,12 @@ impl Body<'_, '_> {
         {
             return Ok(QualifiedOpaqueCall::Ordinary);
         }
-        let returns = self.checker.typed.opaque_returns.as_ref().unwrap();
+        let returns = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?;
         if !returns.indices(method).all(|id| {
             returns
                 .overrides
@@ -159,7 +164,12 @@ impl Body<'_, '_> {
         }) {
             return Ok(QualifiedOpaqueCall::Ordinary);
         }
-        let pending = self.scratch.trait_work.pending.pop().unwrap();
+        let pending = self
+            .scratch
+            .trait_work
+            .pending
+            .pop()
+            .ok_or(Missing("pending trait obligation"))?;
         let Outcome::Proven(Evidence::Implemented {
             implementation,
             arguments,
@@ -240,7 +250,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch = Some(work);
         if inferred {
             return Ok(QualifiedOpaqueCall::Inferred);
@@ -379,11 +389,11 @@ impl Body<'_, '_> {
             .scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch
             .take()
-            .unwrap();
-        let call = work.active.pop().unwrap();
+            .ok_or(Missing("opaque capture uses entry"))?;
+        let call = work.active.pop().ok_or(Missing("active query"))?;
         if matches!(call.phase, CallPhase::Opened) {
             work.publication.insert(
                 source,
@@ -396,7 +406,7 @@ impl Body<'_, '_> {
             self.scratch
                 .opaque_capture_uses
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("opaque capture uses"))?
                 .compound_dispatch = Some(work);
             return Ok(None);
         }
@@ -474,7 +484,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch = Some(work);
         Ok(Some((signature, result)))
     }

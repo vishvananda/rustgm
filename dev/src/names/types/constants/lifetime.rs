@@ -139,7 +139,11 @@ impl Evaluation<'_, '_> {
                                     );
                                 }
                                 let backing = self.products.referent(id);
-                                pending.push((backing.ty.unwrap(), backing.value, capture));
+                                pending.push((
+                                    backing.ty.ok_or(Missing("type of a constant place"))?,
+                                    backing.value,
+                                    capture,
+                                ));
                                 return Ok(());
                             }
                         };

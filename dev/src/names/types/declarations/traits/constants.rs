@@ -704,16 +704,18 @@ impl Checker<'_> {
             || self
                 .typed
                 .traits
-                .constants
-                .as_ref()
-                .unwrap()
+                .constants()?
                 .early_conformance
                 .contains(&selected)
         {
             return Ok(());
         }
-        let implementation = self.typed.traits.constant_impl(owner).unwrap();
-        let source = self.graph.def(selected).site.unwrap();
+        let implementation = self
+            .typed
+            .traits
+            .constant_impl(owner)
+            .ok_or(Missing("implementation of an associated constant"))?;
+        let source = self.graph.def(selected).source_site()?;
         let written = self.require_associated_constant_type(selected, source)?;
         let mut formation = ConstantFormation::default();
         let actual = formation.normalize_override(self, owner, selected, written)?;
@@ -753,14 +755,12 @@ impl Checker<'_> {
                 .typed
                 .initializers
                 .binary_search_by_key(&selected, |init| init.def)
-                .unwrap();
+                .map_err(|_| Missing("associated constant initializer"))?;
             self.typed.initializers[index].ty = actual;
         }
         self.typed
             .traits
-            .constants
-            .as_mut()
-            .unwrap()
+            .constants_mut()?
             .early_conformance
             .insert(selected);
         Ok(())
@@ -776,7 +776,7 @@ impl Checker<'_> {
         if implementation.universals == 0 {
             return Ok(None);
         }
-        let constants = self.typed.traits.constants.as_ref().unwrap();
+        let constants = self.typed.traits.constants()?;
         if let Some(cached) = constants.implementations[&implementation.owner].value_region_base {
             return Ok(Some(cached));
         }
@@ -790,7 +790,7 @@ impl Checker<'_> {
             .ok_or_else(|| self.error(site, "region contract work budget exhausted"))?;
         self.note_header_type_publication();
         let typed = &mut self.typed;
-        let constants = typed.traits.constants.as_mut().unwrap();
+        let constants = typed.traits.constants_mut()?;
         let scratch = constants
             .value_region_scratch
             .get_or_insert_with(Box::default);
@@ -814,7 +814,7 @@ impl Checker<'_> {
         constants
             .implementations
             .get_mut(&implementation.owner)
-            .unwrap()
+            .ok_or(Missing("associated constant selection"))?
             .value_region_base = Some(base);
         Ok(Some(base))
     }
@@ -846,9 +846,7 @@ impl Checker<'_> {
         let binder = self
             .typed
             .traits
-            .constants
-            .as_ref()
-            .unwrap()
+            .constants()?
             .binders
             .get(&owner.self_def)
             .cloned()
@@ -861,11 +859,8 @@ impl Checker<'_> {
             OwnerKind::Trait(definition) => definition,
             _ => owner.self_def,
         });
-        let ty = lower
-            .lower(source.child(annotation), 0)?
-            .concrete()
-            .unwrap();
-        let binder = lower.frames.pop().unwrap();
+        let ty = lower.lower(source.child(annotation), 0)?.resolved_type()?;
+        let binder = lower.frames.pop().ok_or(Missing("active frame"))?;
         self.publish_type_facts(facts);
         if !self.typed.types.well_formed(ty) || value.is_some() && !self.typed.types.sized(ty) {
             return Err(self.error(
@@ -887,7 +882,7 @@ impl Checker<'_> {
                     self.typed
                         .initializers
                         .binary_search_by_key(&def, |init| init.def)
-                        .unwrap(),
+                        .map_err(|_| Missing("associated constant initializer"))?,
                 )
             } else {
                 None
@@ -915,8 +910,12 @@ impl Checker<'_> {
         if let Some(ty) = self.typed.definitions[def.index()] {
             return Ok(ty);
         }
-        let owner = self.typed.traits.constant_owner(def).unwrap();
-        let source = self.graph.def(def).site.unwrap();
+        let owner = self
+            .typed
+            .traits
+            .constant_owner(def)
+            .ok_or(Missing("owner of an associated constant"))?;
+        let source = self.graph.def(def).source_site()?;
         let ItemKind::Const(annotation, value) = self.item(source).kind else {
             unreachable!();
         };
@@ -941,7 +940,7 @@ impl Checker<'_> {
             (&mut terms, &mut facts),
         )?;
         self.finish_const_query(source);
-        Ok(self.typed.definitions[def.index()].unwrap())
+        Ok(self.typed.definition_type(def)?)
     }
 
     pub(in crate::names::types) fn validate_constant_members(&mut self) -> Result<()> {
@@ -952,13 +951,13 @@ impl Checker<'_> {
         let missing = std::mem::take(&mut constants.missing_members);
         if let Some(&def) = invalid.first() {
             return Err(self.error(
-                self.graph.def(def).site.unwrap(),
+                self.graph.def(def).source_site()?,
                 "implementation constant is not a member of the trait",
             ));
         }
         if let Some(&owner) = missing.first() {
             return Err(self.error(
-                self.graph.def(owner).site.unwrap(),
+                self.graph.def(owner).source_site()?,
                 "implementation is missing a required associated constant",
             ));
         }
@@ -1163,7 +1162,7 @@ impl ConstantFormation {
         if !checker.typed.types.contains_projection(ty) {
             return Ok(ty);
         }
-        let declaration = checker.graph.def(def).site.unwrap();
+        let declaration = checker.graph.def(def).source_site()?;
         let ItemKind::Const(annotation, _) = checker.item(declaration).kind else {
             unreachable!()
         };
@@ -1190,9 +1189,7 @@ impl ConstantFormation {
         let early_results = checker
             .typed
             .traits
-            .constants
-            .as_mut()
-            .unwrap()
+            .constants_mut()?
             .early_result_formation
             .take();
         for index in 0..checker.typed.associated.members.len() {
@@ -1200,8 +1197,8 @@ impl ConstantFormation {
             let Some(owner) = checker.typed.traits.constant_environment(def) else {
                 continue;
             };
-            let source = checker.graph.def(def).site.unwrap();
-            let ty = checker.typed.definitions[def.index()].unwrap();
+            let source = checker.graph.def(def).source_site()?;
+            let ty = checker.typed.definition_type(def)?;
             let evidence_site = match checker.item(source).kind {
                 ItemKind::Const(_, Some(value))
                     if checker.inspect_traits
@@ -1278,9 +1275,7 @@ impl ConstantFormation {
                     checker
                         .typed
                         .traits
-                        .constants
-                        .as_mut()
-                        .unwrap()
+                        .constants_mut()?
                         .type_formation_uses
                         .push((site, implementation.owner, lifetimes, arguments));
                 }
@@ -1332,34 +1327,22 @@ impl ConstantFormation {
     }
 
     pub(in crate::names::types) fn conformance(&mut self, checker: &mut Checker<'_>) -> Result<()> {
-        checker
-            .typed
-            .traits
-            .constants
-            .as_mut()
-            .unwrap()
-            .early_conformance = HashSet::default();
+        checker.typed.traits.constants_mut()?.early_conformance = HashSet::default();
         for index in 0..checker.typed.traits.implementations.len() {
             let implementation = checker.typed.traits.implementations[index];
             let owner = implementation.owner;
             if checker.graph.def(owner).site.is_none() {
                 continue;
             }
-            let constants = checker.typed.traits.constants.as_ref().unwrap();
+            let constants = checker.typed.traits.constants()?;
             let count = constants.implementations(owner).len();
             for index in 0..count {
-                let choice = checker
-                    .typed
-                    .traits
-                    .constants
-                    .as_ref()
-                    .unwrap()
-                    .implementations(owner)[index];
+                let choice = checker.typed.traits.constants()?.implementations(owner)[index];
                 if choice.declaration == choice.selected {
                     continue;
                 }
-                let source = checker.graph.def(choice.selected).site.unwrap();
-                let actual = checker.typed.definitions[choice.selected.index()].unwrap();
+                let source = checker.graph.def(choice.selected).source_site()?;
+                let actual = checker.typed.definition_type(choice.selected)?;
                 let actual = self.normalize_override(checker, owner, choice.selected, actual)?;
                 let expected = checker.constant_type_in_trait(
                     source,

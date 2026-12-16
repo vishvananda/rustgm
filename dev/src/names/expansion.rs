@@ -70,6 +70,10 @@ enum DiagnosticContext {
 }
 
 impl ExpansionError {
+    pub(crate) fn is_internal(&self) -> bool {
+        self.error.is_internal()
+    }
+
     pub(super) fn has_message(&self, message: &str) -> bool {
         self.error.message == message
     }
@@ -86,6 +90,22 @@ impl ExpansionError {
             }
         }
         writeln!(out, "ERROR: {self}")
+    }
+}
+
+impl From<super::Missing> for ExpansionError {
+    #[cold]
+    fn from(missing: super::Missing) -> Self {
+        Error::from(missing).into()
+    }
+}
+
+// The source and graph limits have already been enforced. A compiler index
+// that still cannot fit its representation is an implementation failure.
+impl From<std::num::TryFromIntError> for ExpansionError {
+    #[cold]
+    fn from(_: std::num::TryFromIntError) -> Self {
+        Error::internal("integer exceeds compiler representation").into()
     }
 }
 
@@ -433,7 +453,7 @@ impl Expanded {
         error: Error,
         context: Option<Context>,
     ) -> ExpansionError {
-        if error.expanded_location {
+        if error.expanded_location || error.is_internal() {
             return error.into();
         }
         let at = Location {

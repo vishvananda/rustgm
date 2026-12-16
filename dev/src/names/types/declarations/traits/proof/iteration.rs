@@ -9,7 +9,12 @@ impl TraitProof {
         goal: &Goal,
         (conversion, subject): (bool, Option<TypeId>),
     ) -> Result<Outcome> {
-        let header = checker.graph.iteration.as_ref().unwrap().0;
+        let header = checker
+            .graph
+            .iteration
+            .as_ref()
+            .ok_or(Missing("iteration protocol"))?
+            .0;
         let Some(cursor) = subject.or_else(|| terms.root(goal.subject).concrete()) else {
             return Ok(Outcome::Deferred);
         };

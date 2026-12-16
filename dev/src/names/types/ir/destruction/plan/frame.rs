@@ -86,7 +86,7 @@ impl Planner {
         let mut flags = Vec::new();
         let mut steps = Vec::new();
         for &(local, field) in &owners[..fresh] {
-            let first = steps.len() as u32;
+            let first = u32::try_from(steps.len())?;
             steps.push(Step::Field(0, Some(locals[local.index()].ty), None));
             actions.push(FrameAction {
                 state: 0,
@@ -105,12 +105,12 @@ impl Planner {
                 self.work = self.work.checked_sub(1).ok_or_else(|| error(BUDGET))?;
                 if let Some(slot) = self.slot[local.index()] {
                     let slot = slot.get() as usize - 1;
-                    let first = steps.len() as u32;
+                    let first = u32::try_from(steps.len())?;
                     if self.parts.contains(local) {
                         let parts = self.parts.slots(local);
                         let start = self.whole + parts.start;
                         for (part, cell) in (start..self.whole + parts.end).enumerate() {
-                            self.frame_flag(cell, local, Some(part as u32), &mut flags);
+                            self.frame_flag(cell, local, Some(u32::try_from(part)?), &mut flags);
                         }
                         self.parts
                             .frame_steps(
@@ -125,10 +125,10 @@ impl Planner {
                         let flag = self.frame_flag(slot, local, None, &mut flags);
                         steps.push(Step::Field(0, Some(locals[local.index()].ty), flag));
                     }
-                    let end = steps.len() as u32;
+                    let end = u32::try_from(steps.len())?;
                     if first != end {
                         actions.push(FrameAction {
-                            state: index as u32 + 3,
+                            state: u32::try_from(index)? + 3,
                             field: owners[slot].1,
                             steps: first..end,
                         });

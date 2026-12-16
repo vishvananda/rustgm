@@ -108,14 +108,17 @@ impl Evaluation<'_, '_> {
                 SimdReduction::Binary { operator, .. } => {
                     acc =
                         scalar_result(SimdArithmetic::Binary(operator), primitive, acc, lane, None)
-                            .unwrap();
+                            .map_err(|message| self.invalid_simd_lane(source, message))?;
                 }
                 SimdReduction::Extremum { maximum } => {
                     let Primitive::Integer(kind) = primitive else {
                         unreachable!()
                     };
                     let cmp = if maximum { BinaryOp::Gt } else { BinaryOp::Lt };
-                    if integer_binary(cmp, kind, kind, lane, acc, false).unwrap() != 0 {
+                    if integer_binary(cmp, kind, kind, lane, acc, false)
+                        .map_err(|message| self.invalid_simd_lane(source, message))?
+                        != 0
+                    {
                         acc = lane;
                     }
                 }
@@ -146,9 +149,9 @@ impl Evaluation<'_, '_> {
         let Primitive::Integer(mask_kind) = self.primitive(mask.lane) else {
             unreachable!()
         };
-        let last = self.values.pop().unwrap();
-        let pointer = self.values.pop().unwrap();
-        let first = self.values.pop().unwrap();
+        let last = pop_value(&mut self.values)?;
+        let pointer = pop_value(&mut self.values)?;
+        let first = pop_value(&mut self.values)?;
         let (input, _, masks) = simd::memory_operands(operation, &[first, pointer, last]);
         let masks = (self.simd_array(masks, mask_ty, source)?, mask_kind);
         let values = self.simd_array(input, value_ty, source)?;
@@ -365,7 +368,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn const_simd_array(&mut self, vector: TypeId, source: Site) -> Result<Value> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         self.simd_array(value, vector, source)
     }
 

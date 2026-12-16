@@ -310,7 +310,7 @@ impl Checker<'_> {
                     .checker
                     .typed
                     .function_body(instance.def)
-                    .unwrap();
+                    .ok_or(Missing("checked function body"))?;
                 let key = Key::Body {
                     index: function.facts,
                     context: BodyEvaluation::RuntimePromotion,

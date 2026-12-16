@@ -170,7 +170,7 @@ impl HeaderResultInputs {
             // When the result facts are the first early publication, also
             // retain the owner's ordinary elaboration at this boundary.
             self.assumptions.clear();
-            let source = checker.graph.def(owner).site.unwrap();
+            let source = checker.graph.def(owner).source_site()?;
             self.assumptions
                 .extend_owner(checker, owner, source, Some(&mut self.trace))?;
             if !self.trace.derived.is_empty() {
@@ -194,7 +194,7 @@ impl HeaderResultInputs {
             return Ok(range.clone());
         }
         checker.require_trait_environment(definition)?;
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let types = &checker.typed.types;
         let identity = checker.typed.traits.identities[&definition];
         let start = self.members.len();
@@ -288,9 +288,7 @@ impl RecursiveResultHeaders {
             .checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .where_contract(member)
             .len();
         if count <= 2 {
@@ -301,9 +299,7 @@ impl RecursiveResultHeaders {
                     .checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .where_contract(member)[index];
                 if matches!(predicate, Predicate::ProjectionEq(..) | Predicate::Trait(_))
                     && !recursive.checker.has_erased_binder(site)
@@ -467,9 +463,7 @@ impl Assumptions {
                 && checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .where_contract(member)
                     .is_empty()
             {
@@ -589,7 +583,7 @@ impl Assumptions {
         if checker.header_readiness.is_some() {
             checker.require_written_result_contract(member)?;
         }
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let written = results.written_contract(member);
         let where_clause = results.where_contract(member);
         if (written.is_empty() && where_clause.is_empty())
@@ -656,9 +650,7 @@ impl Assumptions {
                 let written = checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .written_contract(member)
                     .to_vec();
                 checker.retain_formal_member_contract(member, &written, &mut equations.trace)?;
@@ -787,7 +779,7 @@ impl Assumptions {
         }
         // A candidate may demand a result absent from the written graph.
         // Elaborate that member under its exact caller premise.
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let mut predicates: Vec<_> = results
             .written_contract(member)
             .iter()
@@ -1027,21 +1019,17 @@ impl Checker<'_> {
         let mut assumptions = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .member_assumptions
             .take()
             .unwrap_or_default();
         assumptions.clear();
-        let source = self.graph.def(member).site.unwrap();
+        let source = self.graph.def(member).source_site()?;
         let result = assumptions.extend_member(self, member, source, written, trace);
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .member_assumptions = Some(assumptions);
         result

@@ -34,6 +34,11 @@ impl Term {
         (self.0 & Self::CANONICAL != 0).then(|| TypeId::new((self.0 & !Self::CANONICAL) as usize))
     }
 
+    pub(super) fn resolved_type(self) -> Result<TypeId, super::Missing> {
+        self.concrete()
+            .ok_or(super::Missing("concrete type after inference"))
+    }
+
     pub(super) fn in_local_run(self, first: Self, count: usize) -> bool {
         self.concrete().is_none() && (self.0.wrapping_sub(first.0) as usize) < count
     }

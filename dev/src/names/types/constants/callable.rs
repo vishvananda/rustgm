@@ -226,7 +226,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn invoke_const_value(&mut self, call: Call) -> Result<()> {
-        let receiver = self.place_stack.pop().unwrap();
+        let receiver = self.pop_place()?;
         let subject = self.specialize_call_type(call.source, call.subject)?;
         let subject = self.specialize_associated_type(call.source, subject)?;
         let subject = self.reveal_const_callable(call.source, subject)?;
@@ -404,12 +404,22 @@ impl Evaluation<'_, '_> {
         slot: u32,
     ) -> Result<Place> {
         let typed = &self.checker.typed;
-        let Shape::Tuple(fields) = typed.types.get(receiver.ty.unwrap()) else {
+        let Shape::Tuple(fields) = typed
+            .types
+            .get(receiver.ty.ok_or(Missing("type of a constant place"))?)
+        else {
             unreachable!()
         };
         let ty = typed.types.lists.get(fields)[slot as usize];
         let place = self.capture_field(site, receiver, ty, AggregateOp::TupleField(slot))?;
-        if self.checker.typed.environment(id).unwrap().fields[slot as usize].owned {
+        if self
+            .checker
+            .typed
+            .environment(id)
+            .ok_or(Missing("parameter environment"))?
+            .fields[slot as usize]
+            .owned
+        {
             Ok(place)
         } else {
             let value = self.pattern_place_value(place, site)?;
@@ -424,7 +434,8 @@ impl Evaluation<'_, '_> {
         ty: TypeId,
         field: AggregateOp,
     ) -> Result<Place> {
-        let projection = StorageProjection::Field(place.ty.unwrap(), field);
+        let projection =
+            StorageProjection::Field(place.ty.ok_or(Missing("type of a constant place"))?, field);
         if let Some(place) = self.project_pattern_place(place, ty, projection) {
             Ok(place)
         } else {
@@ -455,7 +466,11 @@ impl Evaluation<'_, '_> {
             );
             return Ok(());
         }
-        let count = typed.environment(id).unwrap().fields.len();
+        let count = typed
+            .environment(id)
+            .ok_or(Missing("parameter environment"))?
+            .fields
+            .len();
         let mut fields = Vec::with_capacity(count);
         for index in 0..count {
             fields.push(self.form_const_capture(source, id, index)?);
@@ -472,7 +487,9 @@ impl Evaluation<'_, '_> {
     fn form_const_capture(&mut self, site: Site, id: ClosureId, index: usize) -> Result<Value> {
         let active = self.active_capture();
         let typed = &self.checker.typed;
-        let env = typed.environment(id).unwrap();
+        let env = typed
+            .environment(id)
+            .ok_or(Missing("parameter environment"))?;
         let field = &env.fields[index];
         let (root, root_ty, owned, storage) =
             (field.root, field.root_ty, field.owned, field.storage);
@@ -480,9 +497,9 @@ impl Evaluation<'_, '_> {
         let (mut place, suffix) = if let Some((parent, receiver)) = active
             && let Some(&(slot, suffix)) = typed
                 .environment(parent)
-                .unwrap()
+                .ok_or(Missing("parameter environment"))?
                 .formations
-                .get(&(site, index as u32))
+                .get(&(site, u32::try_from(index)?))
         {
             (self.capture_place(site, parent, receiver, slot)?, suffix)
         } else {
@@ -501,7 +518,11 @@ impl Evaluation<'_, '_> {
             (self.local_place(slot, ty), full_path)
         };
         for step in full_path - suffix..full_path {
-            let env = self.checker.typed.environment(id).unwrap();
+            let env = self
+                .checker
+                .typed
+                .environment(id)
+                .ok_or(Missing("parameter environment"))?;
             let (projection, ty) = env.path(&env.fields[index])[step];
             place = match projection {
                 CaptureProjection::Field(selection) => {

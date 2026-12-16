@@ -93,7 +93,7 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let (_, goal) = work.pending.pop().unwrap();
+        let (_, goal) = work.pending.pop().ok_or(Missing("pending obligation"))?;
         let Some(selection) =
             self.stage_opaque_implementation(source, &goal, id, goal.lifetimes)?
         else {
@@ -153,7 +153,7 @@ impl Body<'_, '_> {
                     .typed
                     .opaque_returns
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("opaque return table"))?
                     .overrides
                     .contains_key(&(implementation.owner, id.index))
                 && self
@@ -193,7 +193,9 @@ impl Body<'_, '_> {
                 .drain(..)
                 .map(|predicate| (self.regions.root, source, predicate)),
         );
-        let start = self.dispatch_proof_position().unwrap();
+        let start = self
+            .dispatch_proof_position()
+            .ok_or(Missing("dispatch proof position"))?;
         let work = &mut self.scratch.trait_work;
         let typed = &mut self.checker.typed;
         typed.regions.extend(
@@ -226,7 +228,7 @@ impl Body<'_, '_> {
             .push_explicit_binder(proof, 0);
 
         Ok(Some(OpaqueImplementation {
-            proof: proof as u32,
+            proof: u32::try_from(proof)?,
             evidence,
         }))
     }
@@ -240,14 +242,14 @@ impl Body<'_, '_> {
     ) -> Result<TypeId> {
         let selected = self
             .select_call_opaques(source, method, result, evidence)?
-            .unwrap();
+            .ok_or(Missing("opaque call result"))?;
         let selected = self.finish_term(selected)?;
         Ok(self
             .scratch
             .trait_work
             .witness_captures
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("witness captures"))?
             .rewrite_type(&mut self.checker.typed.types, selected))
     }
 

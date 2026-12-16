@@ -85,7 +85,7 @@ impl Checker<'_> {
         let typed = &self.typed;
         Ok(GeneratorContract {
             item: member,
-            option: typed.definitions[option.index()].unwrap(),
+            option: typed.definition_type(option)?,
             variants: [some, none].map(|variant| typed.aggregates.constructors[&variant].1),
         })
     }

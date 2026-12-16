@@ -65,7 +65,10 @@ impl Evaluation<'_, '_> {
                 })
             }
         });
-        let work = self.pattern_ranges.as_mut().unwrap();
+        let work = self
+            .pattern_ranges
+            .as_mut()
+            .ok_or(Missing("pattern ranges"))?;
         work.active.remove(&id);
         let range = range?;
         work.completed.insert(id, range);

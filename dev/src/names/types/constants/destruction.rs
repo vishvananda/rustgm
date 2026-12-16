@@ -75,12 +75,19 @@ impl Evaluation<'_, '_> {
             let count = control.bindings.len();
             (count > mark).then(|| (control.bindings[count - 1].0, count - 1))
         }) {
-            let slot = self.control.as_ref().unwrap().locals[&def];
+            let slot = self
+                .control
+                .as_ref()
+                .ok_or(Missing("constant evaluation control state"))?
+                .locals[&def];
             let ty = self.checker.typed.definitions[def.index()];
             if let Some(ty) = ty {
                 self.drop_const_slot(source, slot, ty)?;
             }
-            self.control.as_mut().unwrap().restore(next);
+            self.control
+                .as_mut()
+                .ok_or(Missing("constant evaluation control state"))?
+                .restore(next);
         }
         Ok(())
     }

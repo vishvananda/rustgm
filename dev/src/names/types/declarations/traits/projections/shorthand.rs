@@ -120,7 +120,11 @@ impl Annotation<'_, '_> {
                 .associated_types
                 .get(&site)
                 .map(|&(def, _)| def);
-            (path.next().unwrap(), path.next().unwrap(), parameter)
+            (
+                path.next().ok_or(Missing("path component"))?,
+                path.next().ok_or(Missing("path component"))?,
+                parameter,
+            )
         };
         let Some(parameter) = parameter else {
             if qualified.is_none()
@@ -150,7 +154,7 @@ impl Annotation<'_, '_> {
                     if let Some((declaration, application)) = selected
                         && self.checker.family(declaration).is_some()
                     {
-                        let nesting = self.frames.len().saturating_sub(1) as u32;
+                        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
                         let mut found = Some((declaration, application));
                         self.rebase_shorthand(&mut found, nesting);
                         return self.apply_shorthand(site, member, found, nesting).map(Some);
@@ -167,7 +171,7 @@ impl Annotation<'_, '_> {
                     {
                         // An in-scope premise can leave this result abstract.
                         // Keep the written projection until the bound is proved.
-                        let nesting = self.frames.len().saturating_sub(1) as u32;
+                        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
                         let mut found = Some(selected);
                         self.rebase_shorthand(&mut found, nesting);
                         return self.apply_shorthand(site, member, found, nesting).map(Some);
@@ -180,9 +184,7 @@ impl Annotation<'_, '_> {
                             .checker
                             .typed
                             .traits
-                            .results
-                            .as_ref()
-                            .unwrap()
+                            .results()?
                             .find_definition(owner, declaration)
                             == Some(member_def)
                         && let Some(result) = self.checker.typed.definitions[member_def.index()]
@@ -191,7 +193,7 @@ impl Annotation<'_, '_> {
                         // The alias uses the impl's lifetime scope. A nested
                         // callable predicate must keep those captures outside.
                         self.inherit_type_lifetimes(self.checker.graph.def(member_def).site);
-                        let nesting = (self.frames.len() - 1) as u32;
+                        let nesting = u32::try_from(self.frames.len() - 1)?;
                         self.substitutions.reset();
                         let result = self.substitutions.rewrite(
                             &mut self.checker.typed.types,
@@ -218,9 +220,7 @@ impl Annotation<'_, '_> {
                             .checker
                             .typed
                             .traits
-                            .results
-                            .as_ref()
-                            .unwrap()
+                            .results()?
                             .find_definition(owner, member)
                             == Some(member_def)
                         && let Some(result) = self.checker.typed.definitions[member_def.index()]
@@ -230,9 +230,9 @@ impl Annotation<'_, '_> {
                         let mut application = Some((member, goal));
                         self.rebase_shorthand(
                             &mut application,
-                            self.frames.len().saturating_sub(1) as u32,
+                            u32::try_from(self.frames.len().saturating_sub(1))?,
                         );
-                        let (_, goal) = application.unwrap();
+                        let (_, goal) = application.ok_or(Missing("application"))?;
                         let types = &mut self.checker.typed.types;
                         let original = types.intern(Shape::Projection(
                             member,
@@ -303,7 +303,7 @@ impl Annotation<'_, '_> {
             .modules
             .file(name_site.file)
             .name(name_site.node);
-        let nesting = self.frames.len().saturating_sub(1) as u32;
+        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
         if kind == Kind::SelfType {
             let published = self
                 .checker
@@ -568,9 +568,7 @@ impl Annotation<'_, '_> {
                 self.checker
                     .typed
                     .traits
-                    .results
-                    .as_mut()
-                    .unwrap()
+                    .results_mut()?
                     .projections
                     .impl_shorthand_bounds
                     .get_or_insert_with(Box::default)
@@ -596,7 +594,7 @@ impl Annotation<'_, '_> {
         let Some(results) = &self.checker.typed.traits.results else {
             return Ok(None);
         };
-        let source = self.checker.graph.def(owner).site.unwrap();
+        let source = self.checker.graph.def(owner).source_site()?;
         let parent = self
             .projection_parent
             .or_else(|| self.checker.typed.associated.method_predicate_owner(owner));
@@ -604,14 +602,12 @@ impl Annotation<'_, '_> {
             let mut bounds = HashMap::default();
             self.shorthand_paths(source, &mut bounds);
             if let Some(parent) = parent {
-                self.shorthand_paths(self.checker.graph.def(parent).site.unwrap(), &mut bounds);
+                self.shorthand_paths(self.checker.graph.def(parent).source_site()?, &mut bounds);
             }
             self.checker
                 .typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .shorthand_bounds
                 .insert(owner, bounds);
@@ -625,9 +621,7 @@ impl Annotation<'_, '_> {
             .checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .projections
             .shorthand_bounds[&owner]
             .get(&parameter)
@@ -700,7 +694,7 @@ impl Annotation<'_, '_> {
         {
             self.shorthand
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("shorthand projections"))?
                 .selected
                 .insert(key, selected);
         }
@@ -736,7 +730,14 @@ impl Annotation<'_, '_> {
         let binder = binder
             .map(|(source, bounds)| self.checker.nominal_binder(source, bounds))
             .transpose()?;
-        if depth >= 256 || !self.shorthand.as_mut().unwrap().active.insert(path) {
+        if depth >= 256
+            || !self
+                .shorthand
+                .as_mut()
+                .ok_or(Missing("shorthand projections"))?
+                .active
+                .insert(path)
+        {
             return Err(self
                 .checker
                 .error(site, "cycle in associated type normalization"));
@@ -755,7 +756,11 @@ impl Annotation<'_, '_> {
         if scoped {
             self.frames.pop();
         }
-        self.shorthand.as_mut().unwrap().active.remove(&path);
+        self.shorthand
+            .as_mut()
+            .ok_or(Missing("shorthand projections"))?
+            .active
+            .remove(&path);
         let mut push = |lower: &mut Self, goal| {
             let goal = rebase_callable_goal(
                 &mut lower.checker.typed.types,
@@ -793,7 +798,7 @@ impl Annotation<'_, '_> {
         name: NameId,
     ) -> Result<bool> {
         let checker = &*self.checker;
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         if results.declaration(definition, name).is_some() {
             return Ok(true);
         }
@@ -826,7 +831,7 @@ impl Annotation<'_, '_> {
             return Ok(*available);
         }
         let available = self.search_shorthand_inheritance(site, definition, name)?;
-        let results = self.checker.typed.traits.results.as_mut().unwrap();
+        let results = self.checker.typed.traits.results_mut()?;
         results
             .projections
             .shorthand_inheritance
@@ -854,7 +859,7 @@ impl Annotation<'_, '_> {
             if traits
                 .results
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("associated type table"))?
                 .declaration(definition, name)
                 .is_some()
             {

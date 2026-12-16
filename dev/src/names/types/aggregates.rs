@@ -554,7 +554,7 @@ impl AggregateDeclarations {
         }
         for &id in definitions {
             let def = checker.graph.def(id);
-            let source = def.site.unwrap();
+            let source = def.site.ok_or(Missing("local definition site"))?;
             if matches!(def.kind, Kind::Constructor | Kind::Variant) {
                 // A unit or tuple variant has separate type and value names.
                 // Both select the same variant, with the value definition
@@ -580,7 +580,7 @@ impl AggregateDeclarations {
             ) {
                 continue;
             }
-            let index = checker.typed.aggregates.nominals.len() as u32;
+            let index = u32::try_from(checker.typed.aggregates.nominals.len())?;
             let arity = checker
                 .typed
                 .contracts
@@ -797,7 +797,7 @@ impl AggregateDeclarations {
                 _ => unreachable!(),
             }
         }
-        let first = checker.typed.aggregates.variants.len() as u32;
+        let first = u32::try_from(checker.typed.aggregates.variants.len())?;
         if repr.simd_limit != 0 && !repr.simd {
             return Err(checker.error(source, "a SIMD lane limit requires SIMD representation"));
         }
@@ -865,7 +865,7 @@ impl AggregateDeclarations {
                 }
             }
         }
-        let end = checker.typed.aggregates.variants.len() as u32;
+        let end = u32::try_from(checker.typed.aggregates.variants.len())?;
         if is_union {
             if !fields_present {
                 return Err(checker.error(source, "union requires at least one field"));
@@ -939,7 +939,7 @@ impl AggregateDeclarations {
         mut deferred_fields: Option<&mut Vec<Site>>,
     ) -> Result<u32> {
         let module = checker.graph.scope(checker.graph.def(def).scope).module;
-        let first = checker.typed.aggregates.fields.len() as u32;
+        let first = u32::try_from(checker.typed.aggregates.fields.len())?;
         let mut names = crate::fasthash::HashSet::default();
         let mut normalization = String::new();
         let file = checker.graph.modules.file(source.file);
@@ -953,7 +953,10 @@ impl AggregateDeclarations {
         } else {
             members.next()
         } {
-            let (name, access, annotation) = checker.syntax(site).field().unwrap();
+            let (name, access, annotation) = checker
+                .syntax(site)
+                .field()
+                .ok_or(Missing("field syntax"))?;
             if let Some(name) = name {
                 let raw = file.source.spelling(name);
                 let normalized = crate::interner::normalize(raw, &mut normalization);
@@ -994,8 +997,8 @@ impl AggregateDeclarations {
             // constructor inputs still follow declaration order.
             checker.typed.aggregates.fields[first as usize..].reverse();
         }
-        let id = checker.typed.aggregates.variants.len() as u32;
-        let end = checker.typed.aggregates.fields.len() as u32;
+        let id = u32::try_from(checker.typed.aggregates.variants.len())?;
+        let end = u32::try_from(checker.typed.aggregates.fields.len())?;
         checker.typed.aggregates.variants.push(Variant {
             source,
             owner,

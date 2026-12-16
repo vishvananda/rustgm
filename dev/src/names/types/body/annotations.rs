@@ -70,9 +70,9 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn local_annotation(&mut self, source: Site) -> Result<Term> {
-        let first = self.checker.typed.regions.len() as u32;
+        let first = u32::try_from(self.checker.typed.regions.len())?;
         let ty = self.lower_body_annotation(declarations::BodyAnnotation::LocalType(source))?;
-        let end = self.checker.typed.regions.len() as u32;
+        let end = u32::try_from(self.checker.typed.regions.len())?;
         if self.checker.inspect_generics && first != end {
             self.checker.typed.retain_local_annotation_facts(first..end);
         }

@@ -34,7 +34,10 @@ impl Body<'_, '_> {
             application.lifetimes,
             application.arguments,
         ));
-        let results = work.projected_results.as_mut().unwrap();
+        let results = work
+            .projected_results
+            .as_mut()
+            .ok_or(Missing("projected results"))?;
         let mut equation = results.dispatch_equation.take().unwrap_or_default();
         let result =
             work.assumptions
@@ -57,7 +60,12 @@ impl Body<'_, '_> {
         self.reserve_associated_receiver(source, receiver, binders);
         self.retain_quantified_dispatch_equation(source, result, &mut equation)?;
         let callable = self.projected_callable_result(result);
-        let results = self.scratch.trait_work.projected_results.as_mut().unwrap();
+        let results = self
+            .scratch
+            .trait_work
+            .projected_results
+            .as_mut()
+            .ok_or(Missing("projected results"))?;
         results.dispatch_equation = Some(equation);
         results.last_application = Some(ProjectedApplication {
             key: ProjectedApplicationKey::Assumed(projection),
@@ -75,7 +83,9 @@ impl Body<'_, '_> {
         result: TypeId,
         equation: &mut DispatchEquation,
     ) -> Result<()> {
-        let start = self.dispatch_proof_position().unwrap();
+        let start = self
+            .dispatch_proof_position()
+            .ok_or(Missing("dispatch proof position"))?;
         equation.compare_result(self.checker, source, result)?;
         let compared = equation.result_regions();
         self.checker.typed.regions.extend(
@@ -83,7 +93,7 @@ impl Body<'_, '_> {
                 .iter()
                 .map(|&(left, right)| RegionFact::equality(self.regions.root, source, left, right)),
         );
-        let (clause, bindings) = equation.selected().unwrap();
+        let (clause, bindings) = equation.selected().ok_or(Missing("selected clause"))?;
         self.retain_dispatch_equation_opening(
             source,
             clause,

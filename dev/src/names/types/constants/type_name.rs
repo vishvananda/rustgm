@@ -13,7 +13,7 @@ impl Evaluation<'_, '_> {
         let [Argument::Type(ty)] = types.arguments.get(args) else {
             unreachable!()
         };
-        let ty = ty.concrete().unwrap();
+        let ty = ty.resolved_type()?;
         let promotion = self.active.is_empty() && !self.retaining_promotion;
         let storage = self.products.storage(promotion);
         if let Some(&value) = storage

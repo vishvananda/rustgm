@@ -73,7 +73,10 @@ impl Evaluation<'_, '_> {
         let control = self.control.get_or_insert_with(Box::default);
         let calls = control.trait_calls.get_or_insert_with(Box::default);
         let item = checker.source_clone_item(source, field, &mut calls.terms)?;
-        let method = checker.graph.role(Role::CloneFn).unwrap();
+        let method = checker
+            .graph
+            .role(Role::CloneFn)
+            .ok_or(Missing("language item"))?;
         self.values.push(borrowed);
         self.tasks.push(Task::TupleClone(TupleClone {
             index: index + 1,

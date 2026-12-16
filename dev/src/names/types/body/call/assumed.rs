@@ -76,7 +76,11 @@ impl Body<'_, '_> {
         selected: BoundCallable,
     ) -> Result<()> {
         let (role, _) = selected.kind.source_method();
-        let definition = self.checker.graph.role(role).unwrap();
+        let definition = self
+            .checker
+            .graph
+            .role(role)
+            .ok_or(Missing("language item"))?;
         self.checker.require_trait_environment(definition)?;
         let goal = Goal::from_application(
             &self.checker.typed.types,
@@ -135,7 +139,7 @@ impl Body<'_, '_> {
             let [Argument::Type(input)] = types.arguments.get(bound.arguments) else {
                 unreachable!()
             };
-            let input = input.concrete().unwrap();
+            let input = input.resolved_type()?;
             let mut rank = None;
             let (signature, body_regions) = if let Shape::Tuple(parameters) = types.get(input) {
                 let key = (
@@ -369,7 +373,11 @@ impl Body<'_, '_> {
                 adjustment.borrow = Some(self.scratch.terms.defer_structure(shape, &[]));
             }
             if self.allocate_universal_aliases(site) {
-                self.scratch.bound_calls.as_mut().unwrap().alias_source = Some(site);
+                self.scratch
+                    .bound_calls
+                    .as_mut()
+                    .ok_or(Missing("bound calls"))?
+                    .alias_source = Some(site);
             }
             let applied = self.apply_assumed_call_opening(opening);
             let result = self.prove_assumed_call(site, applied, opening.input)?;
@@ -378,10 +386,14 @@ impl Body<'_, '_> {
             let [Argument::Type(tuple)] = types.arguments.get(applied.arguments) else {
                 unreachable!()
             };
-            let Shape::Tuple(inputs) = types.get(tuple.concrete().unwrap()) else {
+            let Shape::Tuple(inputs) = types.get(tuple.resolved_type()?) else {
                 unreachable!()
             };
-            let work = self.scratch.bound_calls.as_mut().unwrap();
+            let work = self
+                .scratch
+                .bound_calls
+                .as_mut()
+                .ok_or(Missing("bound calls"))?;
             work.inputs.clear();
             work.inputs
                 .extend(types.lists.get(inputs).iter().copied().map(Term::from));
@@ -479,7 +491,7 @@ impl Body<'_, '_> {
                 (application.lifetimes, application.arguments),
                 region,
             )
-            .unwrap();
+            .ok_or(Missing("async bound future"))?;
         let Shape::Function {
             parameters,
             binders,

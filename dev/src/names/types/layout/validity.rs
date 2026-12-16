@@ -159,7 +159,7 @@ impl Queries {
             if let Shape::Aggregate(_, nominal, ..) = typed.types.get(ty)
                 && let Some(range) = typed.aggregates.restrictions.get(&nominal)
             {
-                let layout = work.layouts.get(ty).unwrap();
+                let layout = work.layouts.get(ty).ok_or(Missing("computed layout"))?;
                 let max = u128::MAX >> (128 - 8 * layout.size.clamp(1, 16));
                 let mask = fills(
                     |bits| contains(range.start.unwrap_or(0), range.end.unwrap_or(max), bits),
@@ -282,7 +282,12 @@ fn leaf(
             let base = types.storage_base(base);
             let bits = match (types.get(base), domain) {
                 (Shape::Primitive(kind), Some(domain)) => {
-                    let (start, end) = types.type_patterns.as_ref().unwrap().get(domain).bounds();
+                    let (start, end) = types
+                        .type_patterns
+                        .as_ref()
+                        .ok_or(Missing("type patterns"))?
+                        .get(domain)
+                        .bounds();
                     fills(
                         |bits| {
                             ranks::rank(kind, bits)

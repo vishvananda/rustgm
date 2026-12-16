@@ -78,8 +78,7 @@ impl Body<'_, '_> {
             |def| (def == formal).then_some(goal.subject.into()),
         )
         .apply_reusing(result, &mut self.scratch.call_substitution)?
-        .concrete()
-        .unwrap();
+        .resolved_type()?;
         let substitutions = &mut self.scratch.substitutions;
         substitutions.nominal(types, result, &[opened]);
         if self
@@ -151,8 +150,15 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let pending = self.scratch.trait_work.pending.pop().unwrap();
-        let start = self.dispatch_proof_position().unwrap();
+        let pending = self
+            .scratch
+            .trait_work
+            .pending
+            .pop()
+            .ok_or(Missing("pending trait obligation"))?;
+        let start = self
+            .dispatch_proof_position()
+            .ok_or(Missing("dispatch proof position"))?;
         let outcome = self.prove_body_trait(source, &pending.1)?;
         let Outcome::Proven(Evidence::Implemented {
             implementation,
@@ -392,7 +398,9 @@ impl Body<'_, '_> {
             let identity = RegionFact::equality(root, source, region, region);
             typed.regions.extend([identity, identity]);
         }
-        let start = self.dispatch_proof_position().unwrap();
+        let start = self
+            .dispatch_proof_position()
+            .ok_or(Missing("dispatch proof position"))?;
         self.retain_opaque_method_binder(source, start, binders, captures);
         Ok(())
     }

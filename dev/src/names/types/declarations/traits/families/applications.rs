@@ -65,7 +65,7 @@ impl Annotation<'_, '_> {
         goal: Goal,
     ) -> Result<Term> {
         let family = self.lower_family_arguments(member, member, def)?;
-        let nesting = self.frames.len().saturating_sub(1) as u32;
+        let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
         if self.local_projections.is_some() && self.regions.is_some() {
             let args = self.checker.typed.types.arguments.get(family.1).to_vec();
             return self.apply_deferred_family_projection(FamilyDemand {
@@ -300,7 +300,7 @@ impl Checker<'_> {
         if self.typed.contracts.quantifiers.is_none()
             || !self
                 .family(member)
-                .unwrap()
+                .ok_or(Missing("associated type family"))?
                 .predicates
                 .iter()
                 .any(|&(_, predicate)| quantified_outlives(&self.typed, predicate))
@@ -449,14 +449,7 @@ impl Checker<'_> {
         (regions, arguments): (List, List),
         (nesting, signature_binders): (u32, Option<u32>),
     ) -> Result<Option<TypeId>> {
-        let Some(definition) = self
-            .typed
-            .traits
-            .results
-            .as_ref()
-            .unwrap()
-            .find_definition(owner, member)
-        else {
+        let Some(definition) = self.typed.traits.results()?.find_definition(owner, member) else {
             return Ok(None);
         };
         if self.generics.alias_is_active(definition) {
@@ -484,7 +477,8 @@ impl Checker<'_> {
         lifetimes.extend_from_slice(self.typed.types.region_lists.get(regions));
         let family_arguments = self.typed.types.arguments.get(arguments).to_vec();
         let parent = self.rigid_arguments(owner);
-        let self_type = self.typed.definitions[owner.index()].unwrap();
+        let self_type = self.typed.definitions[owner.index()]
+            .ok_or(Missing("type of a resolved definition"))?;
         let mut env =
             TypeEnvironment::new(self, site, (owner, self_type), owner, &lifetimes, &parent);
         env.inherited = Some((definition, &family_arguments));
@@ -761,12 +755,10 @@ impl Checker<'_> {
         } else {
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .families
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("associated type families"))?
                 .pending_closed
                 .push((site, projection));
         }
@@ -807,24 +799,20 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .families
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type families"))?
             .closed_work
             .take()
             .unwrap_or_default();
         let result = work.check(self, site, member, goal, family);
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .families
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type families"))?
             .closed_work = Some(work);
         result
     }
@@ -867,9 +855,7 @@ impl Checker<'_> {
         let definition = self
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(owner, member)
             .ok_or_else(|| {
                 self.error(site, "implementation is missing a required associated type")
@@ -890,7 +876,8 @@ impl Checker<'_> {
         regions.extend_from_slice(types.region_lists.get(family_regions));
         let arguments = types.arguments.get(selected_arguments).to_vec();
         let family_arguments = types.arguments.get(family_arguments).to_vec();
-        let self_type = self.typed.definitions[owner.index()].unwrap();
+        let self_type = self.typed.definitions[owner.index()]
+            .ok_or(Missing("type of a resolved definition"))?;
         let mut env =
             TypeEnvironment::new(self, site, (owner, self_type), owner, &regions, &arguments);
         env.inherited = Some((definition, &family_arguments));
@@ -908,12 +895,10 @@ impl Checker<'_> {
         let work = &mut self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .families
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type families"))?
             .signature_views;
         let mut scratch = work.take().unwrap_or_default();
         let result = scratch
@@ -921,12 +906,10 @@ impl Checker<'_> {
             .and_then(|_| scratch.instantiate(self, site, selection, template, (inputs, 0)));
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .families
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type families"))?
             .signature_views = scratch.reusable().then_some(scratch);
         result
     }
@@ -1027,12 +1010,13 @@ impl ScopedFamilySubstitution {
                 if let Argument::Type(ty) = *argument {
                     *argument = self
                         .rebase
-                        .rewrite(types, ty.concrete().unwrap(), 0, &open)
+                        .rewrite(types, ty.resolved_type()?, 0, &open)
                         .into();
                 }
             }
         }
-        let self_type = checker.typed.definitions[owner.index()].unwrap();
+        let self_type = checker.typed.definitions[owner.index()]
+            .ok_or(Missing("type of a resolved definition"))?;
         let generics = &checker.generics;
         let arguments = &self.arguments;
         let family_arguments = &self.family_arguments;
@@ -1050,7 +1034,7 @@ impl ScopedFamilySubstitution {
         .with_family_lifetimes(&self.regions)
         .apply_reusing(result, &mut self.scratch);
         self.terms.reset();
-        Ok(applied?.concrete().unwrap())
+        Ok(applied?.resolved_type()?)
     }
 }
 
@@ -1082,8 +1066,19 @@ impl ClosedWork {
             &trait_arguments,
         );
         env.inherited = Some((member, &family_arguments));
-        for index in 0..env.checker.family(member).unwrap().predicates.len() {
-            let predicate = env.checker.family(member).unwrap().predicates[index].1;
+        for index in 0..env
+            .checker
+            .family(member)
+            .ok_or(Missing("associated type family"))?
+            .predicates
+            .len()
+        {
+            let predicate = env
+                .checker
+                .family(member)
+                .ok_or(Missing("associated type family"))?
+                .predicates[index]
+                .1;
             let predicate = env.predicate(predicate)?;
             Formation::require(
                 env.checker,
@@ -1112,7 +1107,7 @@ impl ClosedWork {
             let Argument::Type(ty) = argument else {
                 continue;
             };
-            let ty = ty.concrete().unwrap();
+            let ty = ty.resolved_type()?;
             if checker.generics.parameters[slot].sized && !checker.typed.types.sized(ty) {
                 return Err(checker.error(site, "generic argument must be sized"));
             }

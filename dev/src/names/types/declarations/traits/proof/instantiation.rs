@@ -70,7 +70,7 @@ pub(in crate::names::types::declarations::traits) fn instantiate_with_projection
     };
     for actual in &mut actuals {
         *actual = match *actual {
-            Argument::Type(term) => Argument::Type(substitute(checker, term.concrete().unwrap())?),
+            Argument::Type(term) => Argument::Type(substitute(checker, term.resolved_type()?)?),
             Argument::Const(ConstArgument::Parameter(def)) => owner
                 .and_then(|owner| checker.generics.argument(owner, arguments, def))
                 .unwrap_or(*actual),

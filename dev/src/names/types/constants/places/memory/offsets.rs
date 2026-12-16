@@ -296,11 +296,18 @@ impl Evaluation<'_, '_> {
 
     pub(super) fn pointer_extent(&mut self, mut place: Place, ty: TypeId) -> Result<Extent> {
         let slice_offset = if place.slice.is_some() {
-            let view = self.slice_view(place).unwrap();
+            let view = self
+                .slice_view(place)
+                .ok_or(Missing("constant slice view"))?;
             if view.first == 0 {
                 0
             } else {
-                let element = match self.checker.typed.types.get(place.ty.unwrap()) {
+                let element = match self
+                    .checker
+                    .typed
+                    .types
+                    .get(place.ty.ok_or(Missing("type of a constant place"))?)
+                {
                     Shape::Array(element, _) | Shape::Slice(element) => element,
                     Shape::Primitive(Primitive::Str) => Primitive::Integer(IntType::U8).ty(),
                     _ => unreachable!("a shifted slice view has typed backing storage"),

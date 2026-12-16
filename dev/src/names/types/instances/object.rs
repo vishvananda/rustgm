@@ -297,7 +297,11 @@ impl Selection {
         let tables = work
             .constant_tables
             .get_or_insert_with(Box::default)
-            .collect(typed, typed.data.as_ref().unwrap(), value);
+            .collect(
+                typed,
+                typed.data.as_ref().ok_or(Missing("constant data"))?,
+                value,
+            );
         for (concrete, object) in tables {
             self.request_object_conversion(checker, source, concrete, object, false)?;
         }
@@ -327,7 +331,11 @@ impl Selection {
         let values = work
             .constant_tables
             .get_or_insert_with(Box::default)
-            .body_inline(typed, typed.data.as_ref().unwrap(), source);
+            .body_inline(
+                typed,
+                typed.data.as_ref().ok_or(Missing("constant data"))?,
+                source,
+            );
         for (source, value) in values {
             self.request_constant_tables(checker, source, value)?;
         }
@@ -444,7 +452,10 @@ impl Selection {
         if checker.typed.types.portable_objects {
             self.select_object_views(checker, source, concrete, bounds, (concrete_key, key))?;
         }
-        let work = self.object_work.as_mut().unwrap();
+        let work = self
+            .object_work
+            .as_mut()
+            .ok_or(Missing("trait object work queue"))?;
         let types = &checker.typed.types;
         work.concretes.entry(key).or_default().push(concrete);
         for &(target, site) in work.upcasts.get(&key).into_iter().flatten() {
@@ -549,7 +560,10 @@ impl Selection {
     ) -> Result<()> {
         let objects = self.instances.objects.get_or_insert_with(Box::default);
         let views = objects.upcast_views.get_or_insert_with(Box::default);
-        let work = self.object_work.as_mut().unwrap();
+        let work = self
+            .object_work
+            .as_mut()
+            .ok_or(Missing("trait object work queue"))?;
         let targets = match views.entry(key) {
             std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::hash_map::Entry::Vacant(entry) => {
@@ -631,7 +645,7 @@ impl Selection {
         self.opaque_storage
             .complete(checker, &mut self.terms, &mut self.trait_proof)?;
         checker.prepare_applications()?;
-        let cleanups = self.cleanups.as_mut().unwrap();
+        let cleanups = self.cleanups.as_mut().ok_or(Missing("cleanups"))?;
         let start = self.methods.len();
         let recipe = cleanups.callable_storage_recipe(
             &checker.typed,
@@ -654,7 +668,7 @@ impl Selection {
         self.methods.truncate(start);
         self.object_work
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("trait object work queue"))?
             .recipes
             .insert(key, recipe);
         Ok(Some(recipe))

@@ -128,7 +128,7 @@ impl Checker<'_> {
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<()> {
         if let Some(fields) = &self.pending_fields {
-            for index in 0..fields.states.len() as u32 {
+            for index in 0..u32::try_from(fields.states.len())? {
                 let source = self.typed.aggregates.nominals[index as usize].source;
                 self.complete_nominal_fields(index, source, terms, facts)?;
             }
@@ -136,12 +136,12 @@ impl Checker<'_> {
             // published. Finish the remaining signatures from the complete
             // field templates, in variant order.
             let mut parameters = ConstructorWork::default();
-            for variant in 0..self.typed.aggregates.variants.len() as u32 {
+            for variant in 0..u32::try_from(self.typed.aggregates.variants.len())? {
                 self.complete_field_constructor(variant, &mut parameters);
                 if self
                     .pending_fields
                     .as_ref()
-                    .unwrap()
+                    .ok_or(Missing("pending fields"))?
                     .constructors
                     .is_empty()
                 {
@@ -195,7 +195,10 @@ impl Checker<'_> {
             State::Active | State::TailActive => return Ok(None),
             State::Pending => {}
         }
-        let pending = self.pending_fields.as_ref().unwrap();
+        let pending = self
+            .pending_fields
+            .as_ref()
+            .ok_or(Missing("pending fields"))?;
         let annotation = pending.annotations[field as usize - pending.first_field];
         if self.graph.unwrapped(annotation).is_some_and(|annotation| {
             matches!(
@@ -212,7 +215,10 @@ impl Checker<'_> {
         }) {
             return Ok(None);
         }
-        let fields = self.pending_fields.as_mut().unwrap();
+        let fields = self
+            .pending_fields
+            .as_mut()
+            .ok_or(Missing("pending fields"))?;
         if fields.active == 128 {
             return Err(self.error(site, "aggregate field work budget exhausted"));
         }
@@ -227,7 +233,10 @@ impl Checker<'_> {
             self.nominal_annotation(&mut Terms::default(), &mut Vec::new(), def, annotation)?;
         self.typed.aggregates.fields[field as usize].ty = ty;
         self.record_projected_field(index, ty);
-        let fields = self.pending_fields.as_mut().unwrap();
+        let fields = self
+            .pending_fields
+            .as_mut()
+            .ok_or(Missing("pending fields"))?;
         fields.states[index as usize] = State::TailComplete;
         fields.active -= 1;
         Ok(Some(ty))
@@ -240,7 +249,10 @@ impl Checker<'_> {
         terms: &mut Terms,
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<()> {
-        let fields = self.pending_fields.as_mut().unwrap();
+        let fields = self
+            .pending_fields
+            .as_mut()
+            .ok_or(Missing("pending fields"))?;
         let state = fields.states[index as usize];
         match state {
             State::Complete => return Ok(()),
@@ -280,14 +292,20 @@ impl Checker<'_> {
                 if Some(field) == complete_tail {
                     continue;
                 }
-                let pending = self.pending_fields.as_ref().unwrap();
+                let pending = self
+                    .pending_fields
+                    .as_ref()
+                    .ok_or(Missing("pending fields"))?;
                 let annotation = pending.annotations[field as usize - pending.first_field];
                 let ty = self.nominal_annotation(terms, facts, def, annotation)?;
                 self.typed.aggregates.fields[field as usize].ty = ty;
                 self.record_projected_field(index, ty);
             }
         }
-        let fields = self.pending_fields.as_mut().unwrap();
+        let fields = self
+            .pending_fields
+            .as_mut()
+            .ok_or(Missing("pending fields"))?;
         fields.states[index as usize] = State::Complete;
         fields.active -= 1;
         Ok(())

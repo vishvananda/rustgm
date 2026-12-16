@@ -137,7 +137,9 @@ impl BodyCrate {
                                         "x86 intrinsic immediate is out of range",
                                     ));
                                 };
-                                *immediates.next().unwrap() = byte;
+                                *immediates
+                                    .next()
+                                    .ok_or(crate::names::Missing("immediate operand"))? = byte;
                             }
                             if operation == Operation::Prefetch {
                                 let def = self

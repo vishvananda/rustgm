@@ -93,7 +93,10 @@ impl Body<'_, '_> {
         work.assumptions.extend_storage_projection_contracts(
             self.checker,
             self.regions.root,
-            work.storage_outlives.as_mut().unwrap().drain(),
+            work.storage_outlives
+                .as_mut()
+                .ok_or(Missing("storage outlives"))?
+                .drain(),
         )?;
         let derived = &work.assumptions.derived[first..];
         if !derived.is_empty() {
@@ -314,10 +317,12 @@ impl Body<'_, '_> {
                 .peek()
                 .is_some_and(|record| record.storage_index as usize == index)
             {
-                let record = returned.next().unwrap();
+                let record = returned.next().ok_or(Missing("return type"))?;
                 if let Some(slot) = record.forwarded {
-                    let forwarded =
-                        &mut work.forwarded.as_mut().unwrap()[(slot.get() - 1) as usize];
+                    let forwarded = &mut work
+                        .forwarded
+                        .as_mut()
+                        .ok_or(Missing("forwarded arguments"))?[(slot.get() - 1) as usize];
                     let destination = forwarded
                         .destination
                         .map(|term| self.resolve_term(term))
@@ -630,8 +635,8 @@ impl Body<'_, '_> {
         ) {
             return Ok(None);
         }
-        let prefix = segments.next().unwrap();
-        let member = segments.next().unwrap();
+        let prefix = segments.next().ok_or(Missing("path segment"))?;
+        let member = segments.next().ok_or(Missing("path segment"))?;
         let value = self.projected_value_member(segments)?;
         self.with_constant_qualifier(site, |body| {
             let ty = body.lower_body_annotation(BodyAnnotation::Shorthand {
@@ -662,7 +667,7 @@ impl Body<'_, '_> {
         if segments.len() < 2 {
             return Ok(None);
         }
-        let member = segments.next().unwrap();
+        let member = segments.next().ok_or(Missing("path segment"))?;
         let value = self.projected_value_member(segments)?;
         self.with_constant_qualifier(site, |body| {
             let ty = body.lower_body_annotation(BodyAnnotation::Qualified {
@@ -676,7 +681,7 @@ impl Body<'_, '_> {
     }
 
     fn projected_value_member(&self, mut segments: impl Iterator<Item = Site>) -> Result<Site> {
-        let member = segments.next().unwrap();
+        let member = segments.next().ok_or(Missing("path segment"))?;
         if segments.next().is_some() {
             return Err(self.checker.error(
                 member,
@@ -709,7 +714,7 @@ impl Body<'_, '_> {
         operand: Term,
         original: Term,
     ) -> Result<(Term, Option<Shape<Term>>)> {
-        let ty = self.normalize_required_type(source, original.concrete().unwrap())?;
+        let ty = self.normalize_required_type(source, original.resolved_type()?)?;
         let (actual, shape) = self.shape(ty.into());
         if self.checker.for_bodies
             && matches!(shape, Some(Shape::Reference(..)))
@@ -1283,7 +1288,12 @@ impl Body<'_, '_> {
         };
         let mut publication = ProjectionPublication::default();
         for index in projections {
-            let work = self.scratch.local_projections.pending.as_ref().unwrap();
+            let work = self
+                .scratch
+                .local_projections
+                .pending
+                .as_ref()
+                .ok_or(Missing("pending work"))?;
             let subject = work
                 .call_projection_subject(
                     &mut self.checker.typed.types,
@@ -1312,7 +1322,12 @@ impl Body<'_, '_> {
                     _ => {}
                 }
             }
-            let work = self.scratch.local_projections.pending.as_ref().unwrap();
+            let work = self
+                .scratch
+                .local_projections
+                .pending
+                .as_ref()
+                .ok_or(Missing("pending work"))?;
             let eager = opaque || work.is_iterator_result(self.checker.graph, index);
             let closures = &self.scratch.pending_closures;
             let proof = self
@@ -1320,7 +1335,7 @@ impl Body<'_, '_> {
                 .local_projections
                 .pending
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("pending work"))?
                 .advance_call_result(
                     self.checker,
                     &mut self.scratch.terms,
@@ -1380,10 +1395,19 @@ impl Body<'_, '_> {
                 self.scratch
                     .borrowed_family_calls
                     .get_or_insert_with(Box::default)
-                    .insert(callee, (signature, receiver.borrow_term.unwrap()));
+                    .insert(
+                        callee,
+                        (
+                            signature,
+                            receiver.borrow_term.ok_or(Missing("borrowed type"))?,
+                        ),
+                    );
             } else {
                 let base = self.scratch.terms.root(receiver.base);
-                self.retain_receiver_shape(base, receiver.borrow.unwrap());
+                self.retain_receiver_shape(
+                    base,
+                    receiver.borrow.ok_or(Missing("borrow information"))?,
+                );
             }
         }
         if self.checker.has_region_free_projected_method(callee) {
@@ -1616,7 +1640,7 @@ impl Body<'_, '_> {
             } else {
                 site
             };
-            if family_requirements.contains(&(index as u32))
+            if family_requirements.contains(&u32::try_from(index)?)
                 && let Some(fact) =
                     RegionFact::family_requirement(self.regions.root, site, predicate)
             {

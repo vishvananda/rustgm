@@ -323,7 +323,8 @@ impl Checker<'_> {
                             .children(owner, fields)
                             .filter_map(|site| self.graph.unwrapped(site))
                         {
-                            let (_, _, annotation) = self.syntax(field).field().unwrap();
+                            let (_, _, annotation) =
+                                self.syntax(field).field().ok_or(Missing("field syntax"))?;
                             self.alias_dependencies(
                                 field.child(annotation),
                                 &mut syntax,
@@ -348,7 +349,9 @@ impl Checker<'_> {
             }
             match item.kind {
                 ItemKind::Function { .. } if destructor => {
-                    let signature = drop_signatures.remove(&id).unwrap();
+                    let signature = drop_signatures
+                        .remove(&id)
+                        .ok_or(Missing("drop signatures entry"))?;
                     self.declare_function(
                         id,
                         source,
@@ -1133,7 +1136,7 @@ impl Checker<'_> {
         if !self.for_regions {
             return self.item_annotation(terms, facts, site);
         }
-        let owner = self.graph.def(def).site.unwrap();
+        let owner = self.graph.def(def).source_site()?;
         let Syntax::Item(item, _) = self.syntax(owner) else {
             unreachable!()
         };
@@ -1164,7 +1167,7 @@ impl Checker<'_> {
         {
             lower.projection_alias = Some(def);
         }
-        let ty = lower.lower(site, 0)?.concrete().unwrap();
+        let ty = lower.lower(site, 0)?.resolved_type()?;
         let written_lifetimes = lower.written_lifetimes != 0;
         if lower.erased_binders != 0 {
             self.record_erased_binder(site);
@@ -1237,7 +1240,7 @@ impl Checker<'_> {
     ) -> Result<TypeId> {
         let term = Annotation::new(self, terms, facts, None, None).lower(site, 0)?;
         self.publish_type_facts(facts);
-        Ok(term.concrete().unwrap())
+        Ok(term.resolved_type()?)
     }
 
     fn publish_type_facts(&mut self, facts: &mut Vec<(Site, Term)>) {
@@ -1701,7 +1704,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         self.frames.push(binder);
         let enclosing_callable = self.callable_frame;
         if pointer && self.callable_frame.is_none() {
-            self.callable_frame = NonZeroU32::new(self.frames.len() as u32);
+            self.callable_frame = NonZeroU32::new(u32::try_from(self.frames.len())?);
         }
         let family_scope = pointer
             && self.checker.for_lowir
@@ -1710,12 +1713,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
         if family_scope {
             self.local_projections
                 .as_mut()
-                .unwrap()
-                .begin_family_scope(self.frames.len().saturating_sub(1) as u32);
+                .ok_or(Missing("local projections"))?
+                .begin_family_scope(u32::try_from(self.frames.len().saturating_sub(1))?);
         }
         let (inputs, result_lifetime) =
             self.lower_signature_inputs(&parameters, depth, pointer, receiver_parameters)?;
-        let current = self.frames.last_mut().unwrap();
+        let current = self.frames.last_mut().ok_or(Missing("active frame"))?;
         current.mode = LifetimeMode::Output;
         current.ambiguous = false;
         current.candidate = result_lifetime;
@@ -1749,12 +1752,16 @@ impl<'a, 'g> Annotation<'a, 'g> {
             None => UNIT.into(),
         };
         if asynchronous {
-            result = self.lower_async_return(declaration.unwrap(), source, result)?;
+            result = self.lower_async_return(
+                declaration.ok_or(Missing("member declaration"))?,
+                source,
+                result,
+            )?;
         }
         if family_scope {
             self.local_projections
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("local projections"))?
                 .end_family_scope(inputs.iter().copied());
         }
         self.opaque_result_frame = saved_opaque_frame;
@@ -1762,7 +1769,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         if self.checker.for_regions && !pointer && !self.signature_predicates_ready {
             self.lower_signature_predicates(source, generics, where_clause)?;
         }
-        let mut binder = self.frames.pop().unwrap();
+        let mut binder = self.frames.pop().ok_or(Missing("active frame"))?;
         let callable_binders = binder.next;
         let quantified = self.checker.inspect_generics
             && self
@@ -1837,7 +1844,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         let (mut candidate, mut count) = (None, 0);
         let mut receiver_lifetime = None;
         for &param in parameters {
-            let current = self.frames.last_mut().unwrap();
+            let current = self.frames.last_mut().ok_or(Missing("active frame"))?;
             current.mode = LifetimeMode::Input;
             current.candidate = None;
             current.ambiguous = false;
@@ -1854,12 +1861,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     let ty = self.lower(site, depth + 1)?;
                     match self
                         .checker
-                        .receiver_output_region(ty.concrete().unwrap(), target)
+                        .receiver_output_region(ty.resolved_type()?, target)
                     {
                         Ok(region) => receiver_lifetime = region,
                         Err(()) => count += 2,
                     }
-                    let frame = self.frames.last_mut().unwrap();
+                    let frame = self.frames.last_mut().ok_or(Missing("active frame"))?;
                     frame.candidate = None;
                     frame.ambiguous = false;
                     ty
@@ -1875,7 +1882,10 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     if elide_output {
                         receiver_lifetime = Some(region);
                     }
-                    self.frames.last_mut().unwrap().candidate = None;
+                    self.frames
+                        .last_mut()
+                        .ok_or(Missing("active frame"))?
+                        .candidate = None;
                     self.structure(Shape::Reference(mutable, region, target.into()), &[])
                 }
             };
@@ -1883,7 +1893,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 self.checker.complete_parameter_declarations(owner)?;
             }
             inputs.push(ty);
-            let current = self.frames.last().unwrap();
+            let current = self.frames.last().ok_or(Missing("active frame"))?;
             if !current.ambiguous && current.candidate.is_some() {
                 // Elision chooses one input parameter. Two parameters can
                 // name the same lifetime without identifying a unique input.
@@ -1932,10 +1942,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 Predicate::Region(Region::Bound { depth: 0, index }, Region::Static)
             } else {
                 let def = self.checker.bindings[&generic];
-                Predicate::Type(
-                    self.checker.typed.definitions[def.index()].unwrap(),
-                    Region::Static,
-                )
+                Predicate::Type(self.checker.typed.definition_type(def)?, Region::Static)
             };
             self.lower_outlives(generic, syntax.bounds, subject, (false, false), None)?;
         }
@@ -1995,7 +2002,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             let ty = ty?;
             self.retain_callable_predicate_subject(subject, ty);
             template = self.retain_trait_predicate_subject(subject, ty, start);
-            Predicate::Type(ty.concrete().unwrap(), Region::Static)
+            Predicate::Type(ty.resolved_type()?, Region::Static)
         };
         let written = (
             self.erased_binders != before,
@@ -2029,7 +2036,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
         where_clause: Children,
     ) -> Result<()> {
         let original = std::mem::replace(
-            &mut self.frames.last_mut().unwrap().mode,
+            &mut self.frames.last_mut().ok_or(Missing("active frame"))?.mode,
             LifetimeMode::Predicate,
         );
         let scoped_facts = self.scoped_facts.take();
@@ -2037,7 +2044,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             .lower_predicates(source, generics, where_clause)
             .and_then(|_| self.lower_anonymous_input_bounds());
         self.scoped_facts = scoped_facts;
-        self.frames.last_mut().unwrap().mode = original;
+        self.frames.last_mut().ok_or(Missing("active frame"))?.mode = original;
         self.signature_predicates_ready = true;
         result
     }
@@ -2130,7 +2137,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     .typed
                     .opaque_returns
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("opaque return table"))?
                     .record_quantified_group(opaque, start - first..self.predicates.len() - first);
             }
         }
@@ -2360,7 +2367,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                         ty = scoped;
                     }
                     self.checker.check_self_arguments(site)?;
-                    let nesting = self.frames.len().saturating_sub(1) as u32;
+                    let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
                     if nesting != 0 {
                         self.substitutions.reset();
                         ty = self.substitutions.rewrite(&mut self.checker.typed.types, ty, 0,
@@ -2727,7 +2734,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             elements.push(self.lower(child, depth)?);
         }
         if let Some((owner, method, inputs)) = signature {
-            let binders = self.frames.last().unwrap().next;
+            let binders = self.frames.last().ok_or(Missing("active frame"))?.next;
             self.checker
                 .retain_inherited_header_input(owner, method, binders, inputs, &elements);
         }
@@ -2748,7 +2755,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             return self.tuple_type(site, list, depth, None);
         }
         let mut nodes = self.checker.children(site, list);
-        let first = nodes.next().unwrap();
+        let first = nodes.next().ok_or(Missing("syntax node"))?;
         let second = nodes.next();
         drop(nodes);
         let shape = match flavor {
@@ -2766,7 +2773,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             TypeFlavor::Slice => Shape::Slice(self.lower(first, depth)?),
             TypeFlavor::Array => {
                 let element = self.lower(first, depth)?;
-                self.array_type(site, second.unwrap(), element)?
+                self.array_type(site, second.ok_or(Missing("second operand"))?, element)?
             }
             TypeFlavor::PointerConst | TypeFlavor::PointerMut => Shape::Pointer(
                 matches!(flavor, TypeFlavor::PointerMut),
@@ -2863,10 +2870,13 @@ impl<'a, 'g> Annotation<'a, 'g> {
                         index
                     })
                 } else {
-                    frame.enclosing_closure_names.as_ref().unwrap()[def]
+                    frame
+                        .enclosing_closure_names
+                        .as_ref()
+                        .ok_or(Missing("enclosing closure names"))?[def]
                 };
                 Region::Bound {
-                    depth: (depth - frame_index - 1) as u32,
+                    depth: u32::try_from(depth - frame_index - 1)?,
                     index,
                 }
             };
@@ -2905,7 +2915,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 )
             }),
             LifetimeMode::ClosureContextInput => {
-                let region = self.regions.as_mut().unwrap().fresh(
+                let region = self.regions.as_mut().ok_or(Missing("region facts"))?.fresh(
                     &mut self.checker.typed.regions,
                     site,
                     origin,
@@ -2913,13 +2923,15 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 frame.observe(region);
                 Ok(region)
             }
-            LifetimeMode::ClosureOutput => Ok(self.regions.as_mut().unwrap().fresh(
-                &mut self.checker.typed.regions,
-                site,
-                RegionOrigin::ClosureResult,
-            )),
+            LifetimeMode::ClosureOutput => {
+                Ok(self.regions.as_mut().ok_or(Missing("region facts"))?.fresh(
+                    &mut self.checker.typed.regions,
+                    site,
+                    RegionOrigin::ClosureResult,
+                ))
+            }
             LifetimeMode::Local => {
-                let unit = self.regions.as_mut().unwrap();
+                let unit = self.regions.as_mut().ok_or(Missing("region facts"))?;
                 if let Some(region) = self.checker.planned_annotation(site, unit.root) {
                     return Ok(region);
                 }

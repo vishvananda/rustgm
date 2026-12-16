@@ -24,7 +24,7 @@ impl Annotation<'_, '_> {
             self.frames.truncate(outer);
             return result;
         }
-        let binder = self.frames.pop().unwrap();
+        let binder = self.frames.pop().ok_or(Missing("active frame"))?;
         for (_, predicate) in &mut self.predicates[start..] {
             if matches!(predicate, Predicate::ForAll(_)) {
                 return Err(self

@@ -255,7 +255,11 @@ impl Body<'_, '_> {
                 ))
         {
             let region = self.region_var(source, RegionOrigin::ExpressionBorrow);
-            let shape = Shape::Reference(selection.borrow.unwrap(), region, selection.base);
+            let shape = Shape::Reference(
+                selection.borrow.ok_or(Missing("borrow information"))?,
+                region,
+                selection.base,
+            );
             Some(self.scratch.terms.defer_structure(shape, &[]))
         } else {
             selection.borrow_term.or_else(|| {
@@ -318,7 +322,7 @@ impl Body<'_, '_> {
                 .opaque_lookups
                 .get_or_insert_with(Box::default)
                 .push(OpaqueLookup {
-                    method: self.scratch.method_calls.len() as u32,
+                    method: u32::try_from(self.scratch.method_calls.len())?,
                     signature,
                     argument_borrows: selection.argument_borrows,
                 });

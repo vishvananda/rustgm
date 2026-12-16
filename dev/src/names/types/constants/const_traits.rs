@@ -253,7 +253,7 @@ impl Evaluation<'_, '_> {
                 return Err(checker.const_impl_failure(
                     site,
                     implementation.owner,
-                    goal.subject.concrete().unwrap(),
+                    goal.subject.resolved_type()?,
                     capture,
                     NON_CONST_METHOD,
                 ));

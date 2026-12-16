@@ -668,8 +668,8 @@ impl<'g> Checker<'g> {
         for (krate, artifact) in inputs.artifacts().iter().enumerate() {
             for ordinal in 0..artifact.inline_count() {
                 inline_ids.push(crate::names::metadata::InlineId {
-                    krate: krate as u32,
-                    ordinal: ordinal as u32,
+                    krate: u32::try_from(krate)?,
+                    ordinal: u32::try_from(ordinal)?,
                 });
             }
         }
@@ -708,7 +708,11 @@ impl<'g> Checker<'g> {
             self.typed.imported_bodies[&def].verify(&mut checks)?;
         }
         for id in inline_ids {
-            self.typed.imported_inline.as_ref().unwrap()[&id].verify(self, source, &mut checks)?;
+            self.typed
+                .imported_inline
+                .as_ref()
+                .ok_or(Missing("imported inline"))?[&id]
+                .verify(self, source, &mut checks)?;
         }
         Ok(())
     }

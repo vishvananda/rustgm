@@ -403,10 +403,8 @@ impl Checker<'_> {
                 {
                     continue;
                 }
-                let Shape::Item(_, signature, ..) = self
-                    .typed
-                    .types
-                    .get(self.typed.definitions[def.index()].unwrap())
+                let Shape::Item(_, signature, ..) =
+                    self.typed.types.get(self.typed.definition_type(def)?)
                 else {
                     unreachable!();
                 };
@@ -580,7 +578,7 @@ impl Checker<'_> {
                 continue;
             };
             let param = self.generics.parameters[slot];
-            let ty = ty.concrete().unwrap();
+            let ty = ty.resolved_type()?;
             if param.sized && (keep_satisfied || !types.sized(ty)) {
                 predicates.push(Predicate::Capability(ty, Capability::Sized, cause));
             }
@@ -687,12 +685,12 @@ impl Checker<'_> {
                 Predicate::Capability(ty, capability, _) => {
                     let ty = annotation
                         .substitute_generic_type(site, owner, ty, &lifetimes, &arguments)?;
-                    Predicate::Capability(ty.concrete().unwrap(), capability, cause)
+                    Predicate::Capability(ty.resolved_type()?, capability, cause)
                 }
                 Predicate::Type(ty, region) => {
                     let ty = annotation
                         .substitute_generic_type(site, owner, ty, &lifetimes, &arguments)?;
-                    Predicate::Type(ty.concrete().unwrap(), substitute_region(region))
+                    Predicate::Type(ty.resolved_type()?, substitute_region(region))
                 }
                 Predicate::Region(a, b) => {
                     Predicate::Region(substitute_region(a), substitute_region(b))
@@ -704,12 +702,10 @@ impl Checker<'_> {
                 Predicate::ProjectionEq(left, right) => Predicate::ProjectionEq(
                     annotation
                         .substitute_generic_type(site, owner, left, &lifetimes, &arguments)?
-                        .concrete()
-                        .unwrap(),
+                        .resolved_type()?,
                     annotation
                         .substitute_generic_type(site, owner, right, &lifetimes, &arguments)?
-                        .concrete()
-                        .unwrap(),
+                        .resolved_type()?,
                 ),
                 Predicate::WellFormed(_) => unreachable!(),
             };
@@ -789,7 +785,7 @@ impl Checker<'_> {
                         .extend(self.children(predicate, bounds));
                 }
             }
-            let range_start = self.generics.parameters.len() as u32;
+            let range_start = u32::try_from(self.generics.parameters.len())?;
             let (mut value_parameter, mut default_seen) = (false, false);
             for &site in &parameters {
                 let Syntax::Generic(id) = self.syntax(site) else {
@@ -824,7 +820,7 @@ impl Checker<'_> {
                 self.typed.generic_parameters.push(parameter);
                 self.generics
                     .indices
-                    .insert(parameter, self.generics.parameters.len() as u32);
+                    .insert(parameter, u32::try_from(self.generics.parameters.len())?);
                 let (mut required, mut sized) = (0, false);
                 if matches!(generic.kind, GenericKind::Type) {
                     let bounds = || {
@@ -870,7 +866,7 @@ impl Checker<'_> {
                 }
                 self.generics.declarations.insert(
                     DefId::new(index),
-                    (range_start, self.generics.parameters.len() as u32),
+                    (range_start, u32::try_from(self.generics.parameters.len())?),
                 );
             }
         }
@@ -883,13 +879,13 @@ impl Checker<'_> {
         owner: DefId,
         parameters: &[(DefId, DefId)],
     ) -> Result<()> {
-        let start = self.generics.parameters.len() as u32;
+        let start = u32::try_from(self.generics.parameters.len())?;
         self.generics
             .anonymous_starts
             .get_or_insert_with(Box::default)
             .insert(owner, start);
         for &(_, def) in parameters {
-            let site = self.graph.def(def).site.unwrap();
+            let site = self.graph.def(def).source_site()?;
             let Syntax::TraitType(true, bounds) = self.syntax(site) else {
                 unreachable!()
             };
@@ -898,7 +894,7 @@ impl Checker<'_> {
             self.typed.generic_parameters.push(def);
             self.generics
                 .indices
-                .insert(def, self.generics.parameters.len() as u32);
+                .insert(def, u32::try_from(self.generics.parameters.len())?);
             self.generics.parameters.push(ParameterDecl {
                 def,
                 owner,
@@ -1120,7 +1116,7 @@ impl Checker<'_> {
                 if self.inspect_semantics
                     || self.type_table && self.graph.requests_feature("repr_simd")
                 {
-                    let ordinal = (index - self.generics.range(owner).start) as u32;
+                    let ordinal = u32::try_from(index - self.generics.range(owner).start)?;
                     self.typed
                         .types
                         .parameter_origins
@@ -1144,7 +1140,7 @@ impl Checker<'_> {
             .any(|param| matches!(param.kind, GenericKind::Type) && !used.contains(&param.def))
         {
             return Err(self.error(
-                self.graph.def(owner).site.unwrap(),
+                self.graph.def(owner).source_site()?,
                 "unused type parameter in alias",
             ));
         }
@@ -1217,7 +1213,7 @@ impl Checker<'_> {
             let Some(Argument::Type(default)) = self.generics.defaults.get(&param.def) else {
                 continue;
             };
-            let default = default.concrete().unwrap();
+            let default = default.resolved_type()?;
             if types.has_parameters(default) {
                 continue;
             }
@@ -1262,7 +1258,7 @@ impl Checker<'_> {
         if self.typed.traits.schemas.contains_key(&owner) {
             self.require_trait_identity(owner)?;
         }
-        let site = param.default.unwrap();
+        let site = param.default.ok_or(Missing("default type"))?;
         let value = match param.kind {
             GenericKind::Type => self
                 .lower_nominal_annotation(
@@ -1282,7 +1278,7 @@ impl Checker<'_> {
         if self.header_readiness.is_some()
             && let Argument::Type(ty) = value
             && let Shape::Projection(member, subject, ..) =
-                self.typed.types.get(ty.concrete().unwrap())
+                self.typed.types.get(ty.resolved_type()?)
             && let Some(schema) = self.typed.traits.schemas.get(&owner)
             && matches!(self.typed.types.get(subject), Shape::Parameter(def, _) if def == schema.self_def)
         {
@@ -1457,7 +1453,13 @@ impl Annotation<'_, '_> {
         lifetimes: &[Region],
     ) -> Result<Term> {
         let default = if self.uses_container_object_default(site, parameter) {
-            match self.checker.generics.object_defaults.as_ref().unwrap()[&parameter] {
+            match self
+                .checker
+                .generics
+                .object_defaults
+                .as_ref()
+                .ok_or(Missing("object defaults"))?[&parameter]
+            {
                 ObjectDefault::Static => Some(Region::Static),
                 ObjectDefault::Parameter(index) => lifetimes.get(index as usize).copied(),
                 ObjectDefault::Ambiguous => {
@@ -1508,8 +1510,7 @@ impl Annotation<'_, '_> {
         )
         .with_region_arguments(lifetimes)
         .apply_reusing(ty, scratch)?
-        .concrete()
-        .unwrap();
+        .resolved_type()?;
         // The written application is structural. The local phase still
         // checks all of its projection parents for each use.
         if let Some(key) = key {
@@ -1607,7 +1608,7 @@ impl Annotation<'_, '_> {
             Argument::Type(term) => Argument::Type(self.substitute_generic_type(
                 site,
                 def,
-                term.concrete().unwrap(),
+                term.resolved_type()?,
                 lifetimes,
                 arguments,
             )?),
@@ -1708,7 +1709,7 @@ impl Checker<'_> {
         aliases.sort_unstable();
         let source_sysroot = self.graph.has_source_sysroot();
         for &def in &aliases {
-            let source = self.graph.def(def).site.unwrap();
+            let source = self.graph.def(def).source_site()?;
             let Syntax::Item(id, _) = self.syntax(source) else {
                 unreachable!()
             };
@@ -1746,7 +1747,7 @@ impl Checker<'_> {
             if self.typed.definitions[alias.index()].is_some() {
                 continue;
             }
-            let site = self.graph.def(alias).site.unwrap();
+            let site = self.graph.def(alias).source_site()?;
             if let Some(value) = value {
                 self.complete_parameter_declarations(alias)?;
                 let binder = self

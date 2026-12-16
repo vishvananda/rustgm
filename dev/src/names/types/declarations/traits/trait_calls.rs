@@ -9,11 +9,18 @@ impl Checker<'_> {
     ) -> Result<TypeId> {
         use crate::names::source_bindings::Role;
 
-        let method = self.graph.role(Role::CloneFn).unwrap();
-        let owner = self.graph.role(Role::Clone).unwrap();
+        let method = self
+            .graph
+            .role(Role::CloneFn)
+            .ok_or(Missing("language item"))?;
+        let owner = self
+            .graph
+            .role(Role::Clone)
+            .ok_or(Missing("language item"))?;
         let subject = self.typed.traits.schemas[&owner].self_def;
         let types = &mut self.typed.types;
-        let original = self.typed.definitions[method.index()].unwrap();
+        let original = self.typed.definitions[method.index()]
+            .ok_or(Missing("type of a resolved definition"))?;
         let Shape::Item(_, signature, ..) = types.get(original) else {
             unreachable!()
         };

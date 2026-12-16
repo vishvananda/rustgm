@@ -103,7 +103,7 @@ impl Body<'_, '_> {
         let (poll, poll_sig, state) = self.implicit_trait_call(site, poll, future, executes)?;
         self.settle_pattern_input(state)?;
         let item = self.await_poll_result(site, state)?;
-        let index = self.scratch.await_plans.len() as u32;
+        let index = u32::try_from(self.scratch.await_plans.len())?;
         self.scratch.await_plans.push(AwaitPlan {
             conversion: (conversion, conversion_sig),
             poll: (poll, poll_sig),
@@ -146,7 +146,7 @@ impl Body<'_, '_> {
         );
         let poll = (self.finish_term(poll.0)?, self.finish_term(poll.1)?);
         let plans = &mut self.checker.typed.await_plans;
-        let index = plans.len() as u32;
+        let index = u32::try_from(plans.len())?;
         plans.push(AwaitPlan { conversion, poll });
         Ok(index)
     }
@@ -273,7 +273,9 @@ impl Body<'_, '_> {
         result: Term,
         check: impl FnOnce(&mut Self) -> Result<()>,
     ) -> Result<()> {
-        let (def, _) = suspension.block_capture().unwrap();
+        let (def, _) = suspension
+            .block_capture()
+            .ok_or(Missing("suspension block capture"))?;
         let outer = std::mem::replace(&mut self.suspension, suspension);
         if let Some((parent, _)) = outer.block_capture() {
             self.enclosing_resumables
@@ -289,7 +291,10 @@ impl Body<'_, '_> {
         self.return_type = outer_result;
         self.suspension = outer;
         if outer.block_capture().is_some() {
-            self.enclosing_resumables.as_mut().unwrap().pop();
+            self.enclosing_resumables
+                .as_mut()
+                .ok_or(Missing("enclosing resumables"))?
+                .pop();
         }
         let captures = std::mem::replace(&mut self.scratch.capture_uses, enclosing_captures);
         checked?;

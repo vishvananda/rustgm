@@ -966,7 +966,7 @@ impl Products {
                             ranks::rank(primitive, u128::from_ne_bytes(bits)).ok_or_else(|| {
                                 graph.type_diagnostic(source, "NaN is not a valid pattern value")
                             })?;
-                        let range = patterns.ranges.len() as u32;
+                        let range = u32::try_from(patterns.ranges.len())?;
                         patterns.ranges.push(ranks::Ranks {
                             low: rank,
                             high: rank,
@@ -1012,7 +1012,7 @@ impl Products {
                                 }
                                 Shape::Aggregate(..) => {
                                     let variant = &checker.typed.aggregates.variants
-                                        [variant.unwrap() as usize];
+                                        [variant.ok_or(Missing("variant"))? as usize];
                                     let field = variant.fields.start + index as u32;
                                     let ty = checker
                                         .resolve_applied_field(source, input, field)?
@@ -1343,8 +1343,10 @@ impl Evaluation<'_, '_> {
                     debug_assert_eq!(self.values.len(), start + 1);
                     let value = storage.union(
                         variant,
-                        self.record_fields.pop().unwrap(),
-                        self.values.pop().unwrap(),
+                        self.record_fields
+                            .pop()
+                            .ok_or(Missing("record fields entry"))?,
+                        pop_value(&mut self.values)?,
                     );
                     self.values.push(value);
                     return Ok(());
@@ -1371,7 +1373,10 @@ impl Evaluation<'_, '_> {
                             self.products.storage(promotion).fields[first + index],
                             Value::Unfilled
                         ) {
-                            let base = self.products.element(base, index as u64).unwrap();
+                            let base = self
+                                .products
+                                .element(base, index as u64)
+                                .ok_or(Missing("element"))?;
                             self.products.storage(promotion).fields[first + index] = base;
                         }
                     }
@@ -1389,7 +1394,7 @@ impl Evaluation<'_, '_> {
                 storage.pack(Some(variant), self.values.drain(start..))
             }
             Task::Repeat(length) => {
-                let element = self.values.pop().unwrap();
+                let element = pop_value(&mut self.values)?;
                 storage.push(Product::Repeat { element, length })
             }
         };

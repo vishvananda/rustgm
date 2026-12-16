@@ -108,15 +108,18 @@ impl Checker<'_> {
         let mut syntax = Vec::new();
         let mut dependencies = Vec::new();
         for Candidate { def, owner: slot } in candidates {
-            let (owner, header) = self.early_inherent.as_ref().unwrap().headers[&slot].clone();
-            let source = self.graph.def(def).site.unwrap();
+            let (owner, header) = self
+                .early_inherent
+                .as_ref()
+                .ok_or(Missing("early inherent method table"))?
+                .headers[&slot]
+                .clone();
+            let source = self.graph.def(def).source_site()?;
             let item = self.item(source).clone();
             let declared = self.typed.definitions[def.index()].is_some();
             let receiver = if declared {
-                let Shape::Item(_, signature, ..) = self
-                    .typed
-                    .types
-                    .get(self.typed.definitions[def.index()].unwrap())
+                let Shape::Item(_, signature, ..) =
+                    self.typed.types.get(self.typed.definition_type(def)?)
                 else {
                     unreachable!()
                 };
@@ -146,7 +149,10 @@ impl Checker<'_> {
                 self.note_early_function_declaration();
                 receiver
             };
-            let work = self.early_inherent.as_mut().unwrap();
+            let work = self
+                .early_inherent
+                .as_mut()
+                .ok_or(Missing("early inherent method table"))?;
             work.members.insert(
                 def,
                 Member {
@@ -165,7 +171,11 @@ impl Checker<'_> {
                 .or_default()
                 .insert(def, closed);
         }
-        self.early_inherent.as_mut().unwrap().active.remove(&key);
+        self.early_inherent
+            .as_mut()
+            .ok_or(Missing("early inherent method table"))?
+            .active
+            .remove(&key);
         Ok(())
     }
 }

@@ -123,7 +123,8 @@ impl Body<'_, '_> {
                 let site = self.scratch.nodes[index].0;
                 (
                     site,
-                    self.checker.typed.facts[site.file.index()][site.node.index()].unwrap(),
+                    self.checker.typed.facts[site.file.index()][site.node.index()]
+                        .ok_or(Missing("expression type"))?,
                 )
             } else if index < locals {
                 // Destructuring can read a field without an expression of
@@ -135,7 +136,7 @@ impl Body<'_, '_> {
                         .def(def)
                         .site
                         .unwrap_or(self.regions.root),
-                    self.checker.typed.definitions[def.index()].unwrap(),
+                    self.checker.typed.definition_type(def)?,
                 )
             } else {
                 // A by-value receiver reached by autoderef has the inner

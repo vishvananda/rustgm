@@ -432,7 +432,12 @@ impl Body<'_, '_> {
             // Output is declared on FnOnce. First check whether the
             // receiver and full input tuple supply it, then report a
             // remaining Fn or FnMut permission failure independently.
-            let call_traits = self.checker.graph.call_traits.as_ref().unwrap();
+            let call_traits = self
+                .checker
+                .graph
+                .call_traits
+                .as_ref()
+                .ok_or(Missing("call traits"))?;
             goal.definition =
                 call_traits.definitions[crate::names::external::CallTrait::Once as usize];
             let terms = &mut self.scratch.terms;
@@ -863,7 +868,7 @@ impl Body<'_, '_> {
                 .trait_work
                 .ordered_callable_proofs
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("ordered callable proofs"))?
                 .receivers
                 .insert(site, receiver);
         }
@@ -1117,7 +1122,7 @@ impl Body<'_, '_> {
                 .local_projections
                 .captured_signature_calls
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("captured signature calls"))?
                 .items[index];
             let (site, item) = self.scratch.generic_items[entry as usize];
             if !self
@@ -1502,7 +1507,7 @@ impl Body<'_, '_> {
         let [Argument::Type(tuple)] = types.arguments.get(goal.arguments) else {
             unreachable!()
         };
-        let tuple = tuple.concrete().unwrap();
+        let tuple = tuple.resolved_type()?;
         // Build the structural key used to compare call results. The original
         // goal still opens its universals before checking the actual equality.
         let lifetimes = &mut self.scratch.call_binders;
@@ -1658,7 +1663,7 @@ impl Body<'_, '_> {
                     .contracts
                     .scoped_proofs
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("scoped proofs"))?
                     .steps
                     .push(Step {
                         source,

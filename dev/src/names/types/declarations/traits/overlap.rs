@@ -160,7 +160,7 @@ impl HeaderChecks {
             owner,
             application: derived,
             methods: (0, 0),
-            universals: types.region_lists.get(lifetimes).len() as u32,
+            universals: u32::try_from(types.region_lists.get(lifetimes).len())?,
         };
         self.terms.reset();
         let mut projections = Vec::new();
@@ -303,7 +303,7 @@ impl OverlapProof {
                         Argument::Type(term)
                             if terms.shape(types, terms.find_root(term)).is_none() =>
                         {
-                            let declared = checker.typed.definitions[formal.def.index()].unwrap();
+                            let declared = checker.typed.definition_type(formal.def)?;
                             terms.relate(types, term, declared.into(), Relation::Equal, true)
                         }
                         Argument::Const(value)
@@ -349,7 +349,9 @@ impl OverlapProof {
         for &(_, application) in &premises {
             let types = &checker.typed.types;
             let goal = Goal::from_application(types, application);
-            let shape = terms.shape(types, goal.subject).unwrap();
+            let shape = terms
+                .shape(types, goal.subject)
+                .ok_or(Missing("type shape"))?;
             checker.demand_impls_for_shape(source, goal.definition, Some(shape))?;
             let head = Head::of_shape(&checker.typed.types, goal.subject, shape);
             if Self::negative_candidates(checker, goal.definition, head)
@@ -631,7 +633,7 @@ impl OverlapProof {
         key: Option<Application>,
     ) -> Result<bool> {
         let types = &mut checker.typed.types;
-        let shape = terms.shape(types, root).unwrap();
+        let shape = terms.shape(types, root).ok_or(Missing("type shape"))?;
         let head = Head::of_shape(types, root, shape);
         let exact = key.and_then(|key| {
             selection::exact_arguments(types, key.arguments).then_some(key.arguments)

@@ -36,9 +36,7 @@ impl Selection {
         {
             return Ok(false);
         }
-        let Shape::Item(_, signature, ..) =
-            types.get(checker.typed.definitions[def.index()].unwrap())
-        else {
+        let Shape::Item(_, signature, ..) = types.get(checker.typed.definition_type(def)?) else {
             unreachable!()
         };
         let Shape::Function { result, .. } = types.get(signature) else {
@@ -234,7 +232,7 @@ impl Selection {
             .and_then(|symbols| symbols.get(&(requester, item)))
             .or_else(|| self.instances.symbols.get(&item))
             .copied()
-            .unwrap();
+            .ok_or(Missing("scoped symbols entry"))?;
 
         // Native Rust-call expands the final tuple into its field operands.
         // This call already has those operands in source order.

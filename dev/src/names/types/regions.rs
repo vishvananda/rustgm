@@ -1049,7 +1049,7 @@ impl Proof {
             if let super::declarations::generics::Argument::Type(argument) = argument {
                 self.relate_type(
                     typed,
-                    argument.concrete().unwrap(),
+                    argument.resolved_type()?,
                     shorter,
                     (false, false),
                     source,

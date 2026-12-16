@@ -461,7 +461,7 @@ impl Associated {
                 .resize_with(self.inventory.owners.len(), || None);
             self.publish_source_methods(checker, terms, facts, &source_methods, false)?;
             if source_types && let Some(def) = checker.graph.role(Role::DropGlue) {
-                let source = checker.graph.def(def).site.unwrap();
+                let source = checker.graph.def(def).source_site()?;
                 checker.require_const_function(def, source)?;
             }
             for index in 0..self.inventory.owners.len() {
@@ -484,7 +484,11 @@ impl Associated {
                 checker.require_impl_predicates(index)?;
             }
         }
-        self.headers = checker.header_readiness.take().unwrap().headers;
+        self.headers = checker
+            .header_readiness
+            .take()
+            .ok_or(Missing("header readiness entry"))?
+            .headers;
         checker.typed.traits.release_candidate_arguments();
         Ok(())
     }
@@ -623,7 +627,12 @@ impl Associated {
             }
             checker.require_impl_target(index, terms, facts)?;
             checker.require_impl_predicates(index)?;
-            let Some(header) = checker.header_readiness.as_ref().unwrap().headers[index].clone()
+            let Some(header) = checker
+                .header_readiness
+                .as_ref()
+                .ok_or(Missing("header readiness state"))?
+                .headers[index]
+                .clone()
             else {
                 continue;
             };
@@ -703,7 +712,10 @@ impl Checker<'_> {
         terms: &mut Terms,
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<()> {
-        let readiness = self.header_readiness.as_mut().unwrap();
+        let readiness = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         let entry = &mut readiness.owners[index];
         if !matches!(entry.state, State::TargetPending) {
             return Ok(());
@@ -722,7 +734,10 @@ impl Checker<'_> {
         {
             self.retain_scoped_constant_target(definition, header.target);
         }
-        let readiness = self.header_readiness.as_mut().unwrap();
+        let readiness = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         if readiness.pending.is_some()
             && let Some(target) = lowered.as_ref().map(|header| header.target)
         {
@@ -744,18 +759,26 @@ impl Checker<'_> {
 
     fn require_impl_application(&mut self, index: usize) -> Result<()> {
         self.require_impl_target(index, &mut Terms::default(), &mut Vec::new())?;
-        let readiness = self.header_readiness.as_mut().unwrap();
+        let readiness = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         let entry = &mut readiness.owners[index];
         if !matches!(entry.state, State::Target) {
             return Ok(());
         }
         entry.state = State::ApplicationActive;
         let owner = entry.owner;
-        let mut header = readiness.headers[index].take().unwrap();
+        let mut header = readiness.headers[index]
+            .take()
+            .ok_or(Missing("headers entry"))?;
         readiness.revision += 1;
         self.typed.types.publication_revision += 1;
         let (application, inputs) = owner.lower_application(self, &mut header)?;
-        let ready = self.header_readiness.as_mut().unwrap();
+        let ready = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         if ready.pending.is_some() && application.is_some() {
             let entry = &ready.owners[index];
             let target = (entry.head, entry.target);
@@ -768,21 +791,26 @@ impl Checker<'_> {
 
     fn require_impl_predicates(&mut self, index: usize) -> Result<()> {
         self.require_impl_application(index)?;
-        let readiness = self.header_readiness.as_mut().unwrap();
+        let readiness = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         let entry = &mut readiness.owners[index];
         if matches!(entry.state, State::Complete) {
             return Ok(());
         }
         let owner = entry.owner;
         let def = owner.self_def;
-        let source = self.graph.def(def).site.unwrap();
+        let source = self.graph.def(def).source_site()?;
         let State::Application(application, inputs) =
             std::mem::replace(&mut entry.state, State::ApplicationActive)
         else {
             return Err(self.error(source, "cycle in implementation header dependencies"));
         };
         entry.state = State::PredicatesActive(application);
-        let mut header = readiness.headers[index].take().unwrap();
+        let mut header = readiness.headers[index]
+            .take()
+            .ok_or(Missing("headers entry"))?;
         let has_constants = readiness.constants.contains(&def);
         readiness.revision += 1;
         self.typed.types.publication_revision += 1;
@@ -833,13 +861,14 @@ impl Checker<'_> {
         if has_constants && header.binder.next != 0 {
             self.typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .binders
                 .insert(def, header.binder.clone());
         }
-        let readiness = self.header_readiness.as_mut().unwrap();
+        let readiness = self
+            .header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?;
         if readiness.pending.is_some() {
             let head = readiness.owners[index].head;
             readiness.update_candidate(&self.typed.types, index, (head, None), None, true);
@@ -847,7 +876,7 @@ impl Checker<'_> {
         readiness.owners[index].state = State::Complete;
         readiness.headers[index] = Some(header);
         if let Some(members) = readiness.inherent.remove(&def) {
-            let target = self.typed.definitions[def.index()].unwrap();
+            let target = self.typed.definition_type(def)?;
             for &(name, _) in &members {
                 if !readiness.inherent_exact.insert((target, name)) {
                     return Err(self.error(
@@ -925,12 +954,16 @@ impl Checker<'_> {
         while let Some(owner) = self
             .header_readiness
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("header readiness state"))?
             .next_candidate(&buckets, after)
         {
             after = Some(owner);
             self.spend_trait_work(source)?;
-            let index = self.header_readiness.as_ref().unwrap().owner_index(owner);
+            let index = self
+                .header_readiness
+                .as_ref()
+                .ok_or(Missing("header readiness state"))?
+                .owner_index(owner);
             self.require_impl_target(index, &mut Terms::default(), &mut Vec::new())?;
             if let Some(target) = self.typed.definitions[owner.index()]
                 && !matches!(self.typed.types.get(target), Shape::Projection(..))
@@ -1034,7 +1067,10 @@ impl Checker<'_> {
         }
         readiness.depth += 1;
         let result = self.complete_inherent_constant_targets(source, &buckets);
-        self.header_readiness.as_mut().unwrap().depth -= 1;
+        self.header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?
+            .depth -= 1;
         result
     }
 
@@ -1051,12 +1087,16 @@ impl Checker<'_> {
         while let Some(owner) = self
             .header_readiness
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("header readiness state"))?
             .next_candidate(buckets, after)
         {
             after = Some(owner);
             self.spend_trait_work(source)?;
-            let index = self.header_readiness.as_ref().unwrap().owner_index(owner);
+            let index = self
+                .header_readiness
+                .as_ref()
+                .ok_or(Missing("header readiness state"))?
+                .owner_index(owner);
             self.require_impl_target(index, &mut terms, &mut facts)?;
         }
         Ok(())
@@ -1091,7 +1131,10 @@ impl Checker<'_> {
         }
         work.depth += 1;
         let result = self.complete_early_candidates(source, subject, buckets, goal, partial);
-        self.header_readiness.as_mut().unwrap().depth -= 1;
+        self.header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?
+            .depth -= 1;
         result
     }
 
@@ -1107,7 +1150,7 @@ impl Checker<'_> {
         while let Some(owner) = self
             .header_readiness
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("header readiness state"))?
             .next_candidate(buckets, after)
         {
             after = Some(owner);
@@ -1117,9 +1160,18 @@ impl Checker<'_> {
             {
                 continue;
             }
-            let index = self.header_readiness.as_ref().unwrap().owner_index(owner);
+            let index = self
+                .header_readiness
+                .as_ref()
+                .ok_or(Missing("header readiness state"))?
+                .owner_index(owner);
             self.require_impl_application(index)?;
-            let state = &self.header_readiness.as_ref().unwrap().owners[index].state;
+            let state = &self
+                .header_readiness
+                .as_ref()
+                .ok_or(Missing("header readiness state"))?
+                .owners[index]
+                .state;
             let application = match state {
                 State::Application(app, _) | State::PredicatesActive(app) => *app,
                 _ => None,
@@ -1208,7 +1260,7 @@ impl Checker<'_> {
             let index = self
                 .header_readiness
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("header readiness state"))?
                 .owner_index(schema.self_def);
             self.require_impl_predicates(index)?;
         }

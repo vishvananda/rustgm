@@ -174,7 +174,7 @@ impl SignatureInspection {
                 .children(source, parameters)
                 .filter_map(|site| checker.graph.unwrapped(site))
                 .nth(position)
-                .unwrap();
+                .ok_or(Missing("syntax child"))?;
             for &region in &self.walk.summary(&checker.typed, record.input).free {
                 if let Region::Bound { depth: 0, index } = region
                     && index < binders
@@ -278,7 +278,7 @@ impl SignatureInspection {
                 alias,
                 Region::Bound {
                     depth: 0,
-                    index: index as u32,
+                    index: u32::try_from(index)?,
                 },
             ));
         }
@@ -342,7 +342,7 @@ impl SignatureInspection {
                     body,
                     SignatureRegions {
                         next: unit.next,
-                        alias_count: aliases.len() as u32,
+                        alias_count: u32::try_from(aliases.len())?,
                         facts: facts.into_boxed_slice(),
                         requirements,
                     },

@@ -22,7 +22,12 @@ impl Checker<'_> {
             .as_ref()
             .map_or(0, |returns| returns.declarations.len());
         for index in 0..count {
-            let declaration = &self.typed.opaque_returns.as_ref().unwrap().declarations[index];
+            let declaration = &self
+                .typed
+                .opaque_returns
+                .as_ref()
+                .ok_or(Missing("opaque return table"))?
+                .declarations[index];
             let inherited = declaration.bounds.iter().any(|&(_, predicate)| {
                 let Predicate::Trait(goal) = predicate else {
                     return false;
@@ -64,7 +69,11 @@ impl Checker<'_> {
         (implementation, arguments, lifetimes): (Implementation, List, List),
         (terms, scratch, mode): (&mut Terms, &mut Scratch, OpaqueOverrideMode),
     ) -> Result<Option<Term>> {
-        let returns = self.typed.opaque_returns.as_ref().unwrap();
+        let returns = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?;
         let Some(selected) = returns.overrides.get(&(implementation.owner, id.index)) else {
             return Ok(None);
         };
@@ -303,14 +312,18 @@ impl Checker<'_> {
             .typed
             .opaque_returns
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .declarations
             .len();
         let mut slots = Vec::new();
         let mut scoped = Vec::new();
         for index in 0..count {
             let typed = &mut self.typed;
-            let opaque = &typed.opaque_returns.as_ref().unwrap().declarations[index];
+            let opaque = &typed
+                .opaque_returns
+                .as_ref()
+                .ok_or(Missing("opaque return table"))?
+                .declarations[index];
             let Shape::Opaque(id, ..) = typed.types.get(opaque.application) else {
                 unreachable!();
             };
@@ -362,7 +375,12 @@ impl Checker<'_> {
                 slots.dedup();
             }
             let outlives = typed.types.region_lists.intern(&slots);
-            typed.opaque_returns.as_mut().unwrap().declarations[index].outlives = outlives;
+            typed
+                .opaque_returns
+                .as_mut()
+                .ok_or(Missing("opaque return table"))?
+                .declarations[index]
+                .outlives = outlives;
             for clause in scoped.drain(..) {
                 typed.intern_quantified(clause);
             }
@@ -424,7 +442,12 @@ impl Checker<'_> {
             && opaque == subject
             && regions != List::EMPTY
             && self.borrowed_opaque_result_bound(id).is_some();
-        let declaration = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = self
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let mut predicates = declaration.bounds.to_vec();
         let types = &self.typed.types;
         let regions = declaration.region_arguments(types.region_lists.get(regions));
@@ -432,14 +455,14 @@ impl Checker<'_> {
         let parent = declaration.parent;
         let parent_count = parent.map_or(0, |owner| self.generics.range(owner).len());
         let (self_type, inherited, arguments) = if declaration.trait_result {
-            let schema = self.typed.traits.schemas[&parent.unwrap()];
+            let schema = self.typed.traits.schemas[&parent.ok_or(Missing("parent scope"))?];
             let (arguments, rest) = arguments.split_at(self.generics.range(id.owner).len());
             let (inherited, self_argument) = rest.split_at(parent_count);
             let Argument::Type(self_argument) = self_argument[0] else {
                 unreachable!()
             };
             (
-                (schema.self_def, self_argument.concrete().unwrap()),
+                (schema.self_def, self_argument.resolved_type()?),
                 inherited,
                 arguments,
             )

@@ -202,7 +202,10 @@ impl TraitProof {
             .as_ref()
             .map_or(0, |witnesses| witnesses.depth);
         let scope = self.open_callable_scopes(checker, source, scopes, lexical)?;
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation conditions"))?;
         work.flush(start);
         work.active_scope = scope;
         work.checks.push(ConditionCheck {
@@ -210,9 +213,11 @@ impl TraitProof {
             first: None,
             last: None,
         });
-        work.active_check = NonZeroU32::new(work.checks.len() as u32);
-        self.quantified_witnesses.as_mut().unwrap().depth =
-            work.groups.groups[scope as usize - 1].depth;
+        work.active_check = NonZeroU32::new(u32::try_from(work.checks.len())?);
+        self.quantified_witnesses
+            .as_mut()
+            .ok_or(Missing("quantified witnesses"))?
+            .depth = work.groups.groups[scope as usize - 1].depth;
 
         let depth = scopes.get(lexical).depth;
         let types = &mut checker.typed.types;
@@ -258,7 +263,7 @@ impl TraitProof {
                 debug_assert!(index < group.universals);
                 Region::Pending(NonZeroU32::new(group.first + index).unwrap())
             });
-        let first = self.next_witness.unwrap();
+        let first = self.next_witness.ok_or(Missing("next witness index"))?;
         let equalities = self.equalities.len();
         let result = self.select_constraint_result(
             checker,
@@ -268,10 +273,16 @@ impl TraitProof {
             (0, Normalization::Constraint),
         );
         let end = self.condition_position();
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation conditions"))?;
         work.flush(end);
         (work.active_scope, work.active_check) = parent;
-        self.quantified_witnesses.as_mut().unwrap().depth = original_depth;
+        self.quantified_witnesses
+            .as_mut()
+            .ok_or(Missing("quantified witnesses"))?
+            .depth = original_depth;
         Ok(result?.map(|result| {
             work.callable_rebase
                 .prepare(first, self.equalities[equalities..].iter().copied());
@@ -322,7 +333,10 @@ impl TraitProof {
         scopes: &mut LexicalScopes,
         lexical: u32,
     ) -> Result<u32> {
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation conditions"))?;
         let mut path = lexical;
         while path != 0 && scopes.get(path).proof == 0 {
             work.unopened_scopes.push(path);
@@ -336,12 +350,18 @@ impl TraitProof {
         while let Some(path) = self
             .implementation_conditions
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("implementation conditions"))?
             .unopened_scopes
             .pop()
         {
-            let first = self.next_witness.unwrap().get();
-            let work = self.implementation_conditions.as_mut().unwrap();
+            let first = self
+                .next_witness
+                .ok_or(Missing("next witness index"))?
+                .get();
+            let work = self
+                .implementation_conditions
+                .as_mut()
+                .ok_or(Missing("implementation conditions"))?;
             let binders = scopes.get(path).binders;
             parent = work.groups.append(first, binders, parent);
             scopes.set_proof(path, parent);
@@ -351,10 +371,13 @@ impl TraitProof {
                 .depth = depth - 1;
             if binders != 0 {
                 self.enter_quantified_witnesses(checker, source, binders)?;
-                let end = self.next_witness.unwrap().get();
+                let end = self
+                    .next_witness
+                    .ok_or(Missing("next witness index"))?
+                    .get();
                 self.implementation_conditions
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("implementation conditions"))?
                     .allocations
                     .push(Allocation {
                         scope: parent,
@@ -496,14 +519,17 @@ impl TraitProof {
                 first: None,
                 last: None,
             });
-            work.active_check = NonZeroU32::new(work.checks.len() as u32);
+            work.active_check = NonZeroU32::new(u32::try_from(work.checks.len())?);
             work.specialized.push(clause);
         }
         work.active_scope = scope;
         let result =
             self.check_condition_in_scope(checker, source, terms, assumptions, clause, opening);
         let end = self.condition_position();
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation conditions"))?;
         if inspect {
             work.flush(end);
             work.active_check = parent_check;
@@ -545,7 +571,10 @@ impl TraitProof {
                     checker,
                     source,
                     proof,
-                    (checkpoint.0.unwrap(), checkpoint.1),
+                    (
+                        checkpoint.0.ok_or(Missing("condition proof checkpoint"))?,
+                        checkpoint.1,
+                    ),
                 )?
             {
                 return Ok(Conditions::RegionMismatch);
@@ -583,9 +612,15 @@ impl TraitProof {
             self.enter_quantified_witnesses(checker, source, clause.regions)?;
             self.record_condition_allocation(first);
         } else {
-            self.quantified_witnesses.as_mut().unwrap().depth += 1;
+            self.quantified_witnesses
+                .as_mut()
+                .ok_or(Missing("quantified witnesses"))?
+                .depth += 1;
         }
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self
+            .implementation_conditions
+            .as_mut()
+            .ok_or(Missing("implementation conditions"))?;
         let group = work.groups.groups[work.active_scope as usize - 1];
         let predicate = clause.open(
             &mut checker.typed.types,
@@ -621,7 +656,10 @@ impl TraitProof {
                 clause.regions != 0,
             )
         };
-        self.quantified_witnesses.as_mut().unwrap().depth -= 1;
+        self.quantified_witnesses
+            .as_mut()
+            .ok_or(Missing("quantified witnesses"))?
+            .depth -= 1;
         result
     }
 

@@ -324,7 +324,11 @@ impl Checker<'_> {
         evaluation.prepare_inline_constants();
         functions.sort_unstable();
         for def in functions {
-            let function = *evaluation.checker.typed.function_body(def).unwrap();
+            let function = *evaluation
+                .checker
+                .typed
+                .function_body(def)
+                .ok_or(Missing("checked function body"))?;
             evaluation.validate(Key::Function(def), function.body)?;
         }
         let mut seen = HashSet::default();
@@ -336,7 +340,7 @@ impl Checker<'_> {
                 continue;
             }
             seen.clear();
-            starts.push((id, NonZeroU32::new(cache.len() as u32 + 1).unwrap()));
+            starts.push((id, table_slot(u32::try_from(cache.len())?)?));
             for index in nominal.variants.clone() {
                 let source = evaluation.checker.typed.aggregates.variants[index as usize].source;
                 let bits = evaluation
@@ -384,7 +388,17 @@ impl Checker<'_> {
     }
 }
 
+fn pop_value(values: &mut Vec<Value>) -> std::result::Result<Value, Missing> {
+    values.pop().ok_or(Missing("constant evaluation operand"))
+}
+
 impl Evaluation<'_, '_> {
+    fn pop_place(&mut self) -> std::result::Result<places::Place, Missing> {
+        self.place_stack
+            .pop()
+            .ok_or(Missing("constant evaluation place"))
+    }
+
     fn complete_constant_patterns(
         &mut self,
     ) -> Result<(
@@ -523,7 +537,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
     ) -> Result<Value> {
         let mut steps = 0;
         while self.tasks.len() > floor {
-            let task = self.tasks.pop().unwrap();
+            let task = self.tasks.pop().ok_or(Missing("evaluation task"))?;
             steps += 1;
             if steps > 16_000_000 {
                 return Err(self
@@ -605,7 +619,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 }
                 Task::Complete(key) => {
                     self.active.remove(&key);
-                    let value = *self.values.last().unwrap();
+                    let value = *self.values.last().ok_or(Missing("operand"))?;
                     match key {
                         Key::Variant(index) => {
                             self.active_discriminants -= 1;
@@ -630,7 +644,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     self.complete_layouts.insert(ty);
                 }
                 Task::Discard => {
-                    self.values.pop().unwrap();
+                    pop_value(&mut self.values)?;
                 }
                 Task::Eval(site) => {
                     if let Some(&target) = self.pointer_coercions.get(&site) {
@@ -673,7 +687,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::MatchConst(site) => self.match_const(site)?,
                 Task::Select(site, yes, no, mark) => self.select_const_branch(site, yes, no, mark),
                 Task::Logical(site, op, rhs) => {
-                    let lhs = self.values.pop().unwrap().bits();
+                    let lhs = pop_value(&mut self.values)?.bits();
                     if (lhs != 0) == (op == BinaryOp::And) {
                         self.tasks.push(Task::Eval(site.child(rhs)));
                     } else {
@@ -681,7 +695,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     }
                 }
                 Task::Implicit(kind, site) => {
-                    let previous = self.values.pop().unwrap().bits();
+                    let previous = pop_value(&mut self.values)?.bits();
                     if previous == int_max(kind) {
                         return Err(self.checker.error(
                             site,
@@ -692,13 +706,13 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         .push(Value::scalar(previous.wrapping_add(1) & mask(kind)));
                 }
                 Task::EnumCast(from, to) => {
-                    let discr = self.values.pop().unwrap().bits();
+                    let discr = pop_value(&mut self.values)?.bits();
                     self.values
                         .push(Value::scalar(extend(discr, from) & mask(to)));
                 }
             }
         }
-        Ok(self.values.pop().unwrap())
+        Ok(pop_value(&mut self.values)?)
     }
 
     fn retained_storage_bytes(&self) -> usize {
@@ -1656,7 +1670,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 };
                 self.products.share(value);
                 if self.const_value_moves(site, self.constant_type(site))? {
-                    let slot = self.local_slot(site).unwrap();
+                    let slot = self.local_slot(site).ok_or(Missing("local slot"))?;
                     self.metadata_store_slot(slot, Value::Unfilled);
                 }
                 self.values.push(value);
@@ -1885,7 +1899,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         let Operation::Unary(op, ty, literal) = self.operations[&site] else {
             unreachable!()
         };
-        let value = self.values.pop().unwrap().bits();
+        let value = pop_value(&mut self.values)?.bits();
         let result = self.scalar_unary(site, (op, ty, literal), value)?;
         self.values.push(Value::scalar(result));
         Ok(())
@@ -1920,8 +1934,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         let Operation::Binary(op, left, right) = self.operations[&site] else {
             unreachable!()
         };
-        let b = self.values.pop().unwrap().bits();
-        let a = self.values.pop().unwrap().bits();
+        let b = pop_value(&mut self.values)?.bits();
+        let a = pop_value(&mut self.values)?.bits();
         let value = self.scalar_binary(site, (op, left, right), (a, b), discriminant)?;
         self.values.push(Value::scalar(value));
         Ok(())
@@ -1985,7 +1999,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         ) {
             return Ok(());
         }
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         if matches!(kind, Cast::IntegerToPointer) {
             let Primitive::Integer(kind) = self.primitive(from) else {
                 unreachable!()

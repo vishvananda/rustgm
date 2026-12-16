@@ -41,7 +41,7 @@ impl Checker<'_> {
             let next_fn = self.typed.functions.get(function).copied();
             let next_init = self.typed.initializers.get(initializer).copied();
             let offsets = self.typed.fact_offsets();
-            let facts = self.typed.body_facts.len() as u32;
+            let facts = u32::try_from(self.typed.body_facts.len())?;
             let contract_start = (self.typed.contracts.uses.len(), self.typed.regions.len());
             match (next_fn, next_init) {
                 (None, None) => break,

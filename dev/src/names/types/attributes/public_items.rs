@@ -146,19 +146,22 @@ impl Checker<'_> {
             let levels = self
                 .attributes
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("checked attributes"))?
                 .levels_at(graph, site.file, at);
             if active(&levels)
                 && self.multiple_upcast_supertraits(DefId::new(index), &mut compatible)?
             {
-                self.attributes.as_mut().unwrap().lint(
-                    graph,
-                    site.file,
-                    at,
-                    lint,
-                    levels,
-                    "dyn-compatible trait has multiple direct supertraits",
-                )?;
+                self.attributes
+                    .as_mut()
+                    .ok_or(Missing("checked attributes"))?
+                    .lint(
+                        graph,
+                        site.file,
+                        at,
+                        lint,
+                        levels,
+                        "dyn-compatible trait has multiple direct supertraits",
+                    )?;
             }
         }
         Ok(())

@@ -61,7 +61,8 @@ impl Body<'_, '_> {
         let Syntax::Call(callee, _) = self.checker.syntax(rhs) else {
             return Ok(None);
         };
-        let method = ComparisonMethod::from_binary(op).unwrap();
+        let method =
+            ComparisonMethod::from_binary(op).ok_or(Missing("trait method for a comparison"))?;
         let Some(definition) = self.source_comparison_trait(method) else {
             return Ok(None);
         };
@@ -138,7 +139,8 @@ impl Body<'_, '_> {
         {
             return Ok(None);
         }
-        let method = ComparisonMethod::from_binary(op).unwrap();
+        let method =
+            ComparisonMethod::from_binary(op).ok_or(Missing("trait method for a comparison"))?;
         let source = self.source_comparison_trait(method);
         let (definition, declaration) = if let Some(definition) = source {
             if !self.checker.typed.traits.schemas.contains_key(&definition) {
@@ -167,9 +169,17 @@ impl Body<'_, '_> {
             (definition, declaration)
         } else {
             self.checker.reserve_comparison();
-            let header = self.checker.graph.comparison.as_ref().unwrap();
+            let header = self
+                .checker
+                .graph
+                .comparison
+                .as_ref()
+                .ok_or(Missing("comparison operators"))?;
             (
-                header.declaration(method.owner()).unwrap().definition,
+                header
+                    .declaration(method.owner())
+                    .ok_or(Missing("trait declaration"))?
+                    .definition,
                 header.method(method),
             )
         };

@@ -25,9 +25,7 @@ impl LocalProjections {
         let typed = &checker.typed;
         let Some(template) = typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(owner, member)
             .and_then(|def| typed.definitions[def.index()])
         else {

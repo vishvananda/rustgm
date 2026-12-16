@@ -38,7 +38,7 @@ impl Body<'_, '_> {
         let borrowed = self.comparison_places(op);
         let mut value = self.expression_in_context(left, hint, reachable, borrowed)?;
         while self.scratch.infix.len() > base {
-            let frame = self.scratch.infix.pop().unwrap();
+            let frame = self.scratch.infix.pop().ok_or(Missing("infix entry"))?;
             value = self.binary_right(frame, value, reachable)?;
         }
         Ok(value)

@@ -331,7 +331,7 @@ impl Library {
                 function,
             });
             if group.canonical != def {
-                let site = graph.def(def).site.unwrap();
+                let site = graph.def(def).source_site()?;
                 if group.defined && defined {
                     return Err(graph.type_diagnostic(
                         site,
@@ -984,7 +984,8 @@ fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
                     "external symbol spelling must be nonempty and NUL-free",
                 ));
             }
-            let name = String::from_utf8(bytes.into_owned()).unwrap();
+            let name = String::from_utf8(bytes.into_owned())
+                .map_err(|_| Missing("valid UTF-8 in a decoded string literal"))?;
             let selected = if kind == LinkName {
                 &mut entry.link_name
             } else {
@@ -1063,7 +1064,7 @@ impl Checker<'_> {
             return Ok(());
         }
         if !self.graph.requests_feature("extern_types") {
-            let site = self.graph.def(self.graph.foreign_types[0]).site.unwrap();
+            let site = self.graph.def(self.graph.foreign_types[0]).source_site()?;
             return Err(self.error(
                 site,
                 "foreign type requires extern_types or exact token allowance",
@@ -1266,7 +1267,7 @@ impl Checker<'_> {
                 .graph
                 .expansion
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("macro expansion state"))?
                 .allows_callable_abi_at(site.file, self.span(site).start, flag)
         {
             return Err(self.error(site, diagnostic));

@@ -196,7 +196,7 @@ impl Body<'_, '_> {
         self.scratch
             .folded_calls
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("folded calls"))?
             .witnesses
             .entry((site, application))
             .or_insert((implementation.application.lifetimes, lifetimes));
@@ -219,7 +219,11 @@ impl Body<'_, '_> {
         let (item, Some(Shape::Item(owner, _, arguments, _))) = self.shape(item) else {
             unreachable!()
         };
-        let calls = self.scratch.folded_calls.as_mut().unwrap();
+        let calls = self
+            .scratch
+            .folded_calls
+            .as_mut()
+            .ok_or(Missing("folded calls"))?;
         let mut actuals = std::mem::take(&mut calls.arguments);
         actuals.clear();
         actuals.extend_from_slice(self.scratch.terms.item_arguments(
@@ -233,8 +237,14 @@ impl Body<'_, '_> {
                 Argument::Const(value) => Argument::Const(self.scratch.terms.const_root(value)),
             };
         }
-        let mut openings =
-            std::mem::take(&mut self.scratch.folded_calls.as_mut().unwrap().openings);
+        let mut openings = std::mem::take(
+            &mut self
+                .scratch
+                .folded_calls
+                .as_mut()
+                .ok_or(Missing("folded calls"))?
+                .openings,
+        );
         openings.clear();
         openings.extend_from_slice(self.checker.typed.types.region_lists.get(call.early));
         let env = substitute::Substitution {
@@ -247,7 +257,11 @@ impl Body<'_, '_> {
         if let Some(selected) = call.selected {
             self.retain_item_region_markers(partial, selected.arguments, selected.static_argument);
         }
-        let calls = self.scratch.folded_calls.as_mut().unwrap();
+        let calls = self
+            .scratch
+            .folded_calls
+            .as_mut()
+            .ok_or(Missing("folded calls"))?;
         if calls.items.is_empty() {
             self.scratch.folded_calls = None;
         } else {
@@ -301,7 +315,7 @@ impl Body<'_, '_> {
             let types = &mut self.checker.typed.types;
             let argument = |parameter| generics.argument(owner, arguments, parameter);
             let bound = if reuse {
-                cache.as_ref().unwrap().roots[index]
+                cache.as_ref().ok_or(Missing("cached result"))?.roots[index]
             } else {
                 let bound = declarations::generics::substitute::Substitute::new(
                     types,
@@ -311,8 +325,7 @@ impl Body<'_, '_> {
                     argument,
                 )
                 .apply_reusing(projection, &mut self.scratch.call_substitution)?
-                .concrete()
-                .unwrap();
+                .resolved_type()?;
                 if let Some(cache) = &mut cache {
                     cache.roots.push(bound);
                 }
@@ -332,8 +345,7 @@ impl Body<'_, '_> {
                 )
                 .with_region_arguments(env.arguments)
                 .apply_reusing(projection, &mut self.scratch.call_substitution)?
-                .concrete()
-                .unwrap()
+                .resolved_type()?
             };
             if completed {
                 self.retain_folded_result_witness(
@@ -361,7 +373,11 @@ impl Body<'_, '_> {
         arguments: &[Argument],
     ) -> Result<()> {
         let parent = self.checker.folded_equation_parent(opened);
-        let calls = self.scratch.folded_calls.as_mut().unwrap();
+        let calls = self
+            .scratch
+            .folded_calls
+            .as_mut()
+            .ok_or(Missing("folded calls"))?;
         let Some(&(header, witnesses)) = calls.witnesses.get(&(site, parent)) else {
             return Ok(());
         };

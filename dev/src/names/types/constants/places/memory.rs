@@ -67,7 +67,7 @@ impl Evaluation<'_, '_> {
                 "source transmute requires equal source and destination sizes",
             ));
         }
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let image = self.image_with_value(size, value, input, source)?;
         let value = self.decode_image(&image, 0, result, source, 0)?;
         if output.references() {
@@ -137,7 +137,7 @@ impl Evaluation<'_, '_> {
                     self.transfer_layout(parent)?;
                     self.memory_layout
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("constant memory layout"))?
                         .layouts
                         .field_offset(parent, field)
                 }
@@ -145,7 +145,7 @@ impl Evaluation<'_, '_> {
                     self.transfer_layout(parent)?;
                     self.memory_layout
                         .as_ref()
-                        .unwrap()
+                        .ok_or(Missing("constant memory layout"))?
                         .layouts
                         .tuple_offset(parent, index)
                 }
@@ -227,7 +227,7 @@ impl Evaluation<'_, '_> {
         place: Place,
         source: Site,
     ) -> Result<Value> {
-        let owner = place.ty.unwrap();
+        let owner = place.ty.ok_or(Missing("type of a constant place"))?;
         let ty = if place.inline_index != u64::MAX {
             let Shape::Array(element, _) = self.checker.typed.types.get(owner) else {
                 unreachable!()
@@ -249,12 +249,17 @@ impl Evaluation<'_, '_> {
     ) -> Result<()> {
         self.storage_projections.clear();
         let ty = if place.inline_index != u64::MAX {
-            let Shape::Array(element, _) = self.checker.typed.types.get(place.ty.unwrap()) else {
+            let Shape::Array(element, _) = self
+                .checker
+                .typed
+                .types
+                .get(place.ty.ok_or(Missing("type of a constant place"))?)
+            else {
                 unreachable!()
             };
             element
         } else {
-            place.ty.unwrap()
+            place.ty.ok_or(Missing("type of a constant place"))?
         };
         let extent = self.transfer_extent(place, ty)?;
         let size = self.transfer_layout(ty)?.size;
@@ -319,7 +324,12 @@ impl Evaluation<'_, '_> {
         let count = self.values.get(first + 2).copied();
         self.values.truncate(first);
         if operation == MemoryOp::SwapNonoverlapping {
-            return self.swap_nonoverlapping(source, ty, pointer, second.unwrap());
+            return self.swap_nonoverlapping(
+                source,
+                ty,
+                pointer,
+                second.ok_or(Missing("second operand"))?,
+            );
         }
         if let Some(count) = count {
             return self.counted_memory(
@@ -327,7 +337,7 @@ impl Evaluation<'_, '_> {
                 source,
                 ty,
                 pointer,
-                second.unwrap(),
+                second.ok_or(Missing("second operand"))?,
                 count.bits() as u64,
             );
         }

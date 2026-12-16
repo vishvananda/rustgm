@@ -28,8 +28,8 @@ impl Evaluation<'_, '_> {
                 .typed
                 .raw_pointer_parts(self.checker.graph, data_type, result, metadata)
                 .map_err(|error| self.checker.error(source, error))?;
-            let word = self.values.pop().unwrap();
-            let data = self.values.pop().unwrap();
+            let word = pop_value(&mut self.values)?;
+            let data = pop_value(&mut self.values)?;
             let address = match data {
                 Value::Pointer(id) => self.products.pointer(id).address,
                 Value::Reference(id) => PointerAddress::Referent(id),
@@ -58,7 +58,7 @@ impl Evaluation<'_, '_> {
             self.checker
                 .error(source, "unsupported raw pointer metadata")
         })?;
-        let data = self.values.pop().unwrap();
+        let data = pop_value(&mut self.values)?;
         match kind {
             MetadataWord::Thin => Ok(Value::scalar(0)),
             MetadataWord::Length => {

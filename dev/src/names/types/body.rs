@@ -680,7 +680,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 .checker
                 .attributes
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("checked attributes"))?
                 .checks_projected_discard(self.checker.graph, &self.checker.typed, site, ty);
             let contracts = if projected {
                 self.prepare_trait_assumptions()?;
@@ -700,7 +700,11 @@ impl<'a, 'g> Body<'a, 'g> {
             } else {
                 None
             };
-            let attributes = self.checker.attributes.as_mut().unwrap();
+            let attributes = self
+                .checker
+                .attributes
+                .as_mut()
+                .ok_or(Missing("checked attributes"))?;
             attributes.discard_type(
                 self.checker.graph,
                 &self.checker.typed,
@@ -1665,9 +1669,7 @@ impl<'a, 'g> Body<'a, 'g> {
             self.checker
                 .typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .parameter_uses
                 .entry(self.regions.root)
                 .or_default()
@@ -1875,19 +1877,31 @@ impl<'a, 'g> Body<'a, 'g> {
         if let Some(index) = labeled {
             if self.scratch.controls[index].reference_breaks.is_some() {
                 if matches!(self.shape(term).1, Some(Shape::Reference(..))) {
-                    self.push_reference_break(index, (term, tail.unwrap()));
+                    self.push_reference_break(
+                        index,
+                        (term, tail.ok_or(Missing("reference tail"))?),
+                    );
                 } else if !self.is_never(term) {
                     self.coerce(
                         term,
-                        self.scratch.controls[index].ty.unwrap().0,
+                        self.scratch.controls[index]
+                            .ty
+                            .ok_or(Missing("type of a constant place"))?
+                            .0,
                         tail.unwrap_or(site),
                         site,
                     )?;
                 }
                 let control = &self.scratch.controls[index];
-                let (first, _) = control.reference_breaks.unwrap();
+                let (first, _) = control
+                    .reference_breaks
+                    .ok_or(Missing("reference breaks"))?;
                 term = if control.contextual_reference {
-                    self.join_contextual_breaks(site, first, control.expected.unwrap())?
+                    self.join_contextual_breaks(
+                        site,
+                        first,
+                        control.expected.ok_or(Missing("expected"))?,
+                    )?
                 } else {
                     self.join_reference_breaks(site, first)?
                 };
@@ -2028,7 +2042,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 )?;
             }
             if let Some(otherwise) = otherwise {
-                let input = initializer.unwrap();
+                let input = initializer.ok_or(Missing("initializer"))?;
                 let pattern = self.select_pattern(pattern, ty, Some(input))?;
                 self.checker
                     .typed
@@ -2105,7 +2119,7 @@ impl<'a, 'g> Body<'a, 'g> {
         if let Some(ty) = self.planned_projection_argument(site) {
             self.scratch.annotations.push((site, ty.into()));
             self.scratch.annotation_roots.push(AnnotationRoot {
-                index: (self.scratch.annotations.len() - 1) as u32,
+                index: u32::try_from(self.scratch.annotations.len() - 1)?,
                 capability: CapabilityCause::NominalArgument,
                 nominal_checked: false,
             });
@@ -2139,7 +2153,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.elaborate_local_result_contracts()?;
         if self.checker.for_regions {
             self.scratch.annotation_roots.push(AnnotationRoot {
-                index: (self.scratch.annotations.len() - 1) as u32,
+                index: u32::try_from(self.scratch.annotations.len() - 1)?,
                 capability: CapabilityCause::NominalArgument,
                 nominal_checked: false,
             });
@@ -2260,7 +2274,8 @@ impl<'a, 'g> Body<'a, 'g> {
                 self.fresh_reference_join(site, reference)
             };
             if self.checker.for_regions {
-                let target = Reference::from_shape(self.shape(common).1).unwrap();
+                let target = Reference::from_shape(self.shape(common).1)
+                    .ok_or(Missing("reference shape"))?;
                 for (source, term, reference) in [(then, left, lhs), (otherwise, right, rhs)] {
                     let relation = self.relate_referents(reference, target, site)?;
                     let adjustment = if self.checker.for_loans
@@ -2340,8 +2355,8 @@ impl<'a, 'g> Body<'a, 'g> {
                 target,
                 right_operand,
             )?;
-            lhs = Reference::from_shape(left_shape).unwrap();
-            rhs = Reference::from_shape(right_shape).unwrap();
+            lhs = Reference::from_shape(left_shape).ok_or(Missing("reference shape"))?;
+            rhs = Reference::from_shape(right_shape).ok_or(Missing("reference shape"))?;
         }
         // The join and the declared type have identical referents. Check
         // each branch's referent once and publish both lifetime obligations.
@@ -2497,7 +2512,11 @@ impl<'a, 'g> Body<'a, 'g> {
         } else {
             let term = if let Some((first, _)) = control.reference_breaks {
                 if control.contextual_reference {
-                    self.join_contextual_breaks(site, first, control.expected.unwrap())?
+                    self.join_contextual_breaks(
+                        site,
+                        first,
+                        control.expected.ok_or(Missing("expected"))?,
+                    )?
                 } else {
                     self.join_reference_breaks(site, first)?
                 }
@@ -2531,7 +2550,7 @@ impl<'a, 'g> Body<'a, 'g> {
     fn join_reference_breaks(&mut self, site: Site, first: NonZeroU32) -> Result<Term> {
         let first_term = self.scratch.reference_breaks[first.get() as usize - 1].term;
         let (first_term, first_shape) = self.shape(first_term);
-        let mut common = Reference::from_shape(first_shape).unwrap();
+        let mut common = Reference::from_shape(first_shape).ok_or(Missing("reference shape"))?;
         let mut next = self.scratch.reference_breaks[first.get() as usize - 1].next;
         let mut distinct = false;
         while let Some(id) = next {
@@ -2544,8 +2563,11 @@ impl<'a, 'g> Body<'a, 'g> {
             let (term, shape) = self.shape(term);
             if term != first_term {
                 distinct = true;
-                let joined =
-                    self.reference_join(common, Reference::from_shape(shape).unwrap(), site)?;
+                let joined = self.reference_join(
+                    common,
+                    Reference::from_shape(shape).ok_or(Missing("reference shape"))?,
+                    site,
+                )?;
                 if self.checker.for_lowir && joined.referent != common.referent {
                     return Err(self.checker.error(source, "incompatible types"));
                 }
@@ -2556,7 +2578,7 @@ impl<'a, 'g> Body<'a, 'g> {
             return Ok(first_term);
         }
         let target = self.fresh_reference_join(site, common);
-        common = Reference::from_shape(self.shape(target).1).unwrap();
+        common = Reference::from_shape(self.shape(target).1).ok_or(Missing("reference shape"))?;
         next = Some(first);
         while let Some(id) = next {
             let &ReferenceBreak {
@@ -2565,7 +2587,8 @@ impl<'a, 'g> Body<'a, 'g> {
                 next: following,
             } = &self.scratch.reference_breaks[id.get() as usize - 1];
             next = following;
-            let actual = Reference::from_shape(self.shape(term).1).unwrap();
+            let actual =
+                Reference::from_shape(self.shape(term).1).ok_or(Missing("reference shape"))?;
             let relation = self.relate_referents(actual, common, source)?;
             if actual.mutable != common.mutable || relation.unsize {
                 self.record_reborrow(
@@ -2596,7 +2619,7 @@ impl<'a, 'g> Body<'a, 'g> {
         expected: Term,
     ) -> Result<Term> {
         let (expected, shape) = self.shape(expected);
-        let target = Reference::from_shape(shape).unwrap();
+        let target = Reference::from_shape(shape).ok_or(Missing("reference shape"))?;
         // The result must cover the enclosing use. The provisional common
         // type checks the incoming breaks before selecting the reborrows
         // that feed that result. A break of the determined type stays a move

@@ -60,7 +60,7 @@ impl Checker<'_> {
         {
             match argument {
                 Argument::Type(ty) => {
-                    known.extend(types.constraining_inputs(ty.concrete().unwrap()));
+                    known.extend(types.constraining_inputs(ty.resolved_type()?));
                 }
                 Argument::Const(ConstArgument::Parameter(def)) => {
                     known.insert(def);
@@ -341,7 +341,7 @@ impl HeaderChecks {
             .graph
             .iteration
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("iteration protocol"))?
             .0
             .iterator
             .definition;

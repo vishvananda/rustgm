@@ -144,7 +144,10 @@ impl Evaluation<'_, '_> {
         control.calls.push((source, ConstantFrame::Callable(item)));
         self.retain_caller(caller);
         let result = body.execute_constant(self, source, arguments, steps);
-        self.control.as_mut().unwrap().pop_call();
+        self.control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?
+            .pop_call();
         result
     }
 
@@ -185,7 +188,13 @@ impl Evaluation<'_, '_> {
                 )
             })?;
         let key = (item, id);
-        if let Some(&value) = self.control.as_ref().unwrap().imported_inline.get(&key) {
+        if let Some(&value) = self
+            .control
+            .as_ref()
+            .ok_or(Missing("constant evaluation control state"))?
+            .imported_inline
+            .get(&key)
+        {
             return Ok((value, false));
         }
         if let query::Access::Query(checker) | query::Access::Complete(checker) = &mut self.checker
@@ -233,7 +242,10 @@ impl Evaluation<'_, '_> {
                 ));
             }
         }
-        let control = self.control.as_mut().unwrap();
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?;
         if control.calls.len() >= 128 {
             return Err(self
                 .checker
@@ -241,11 +253,19 @@ impl Evaluation<'_, '_> {
         }
         control.calls.push((source, item));
         let result = self.evaluate_inline_value(source, &inline, ty, steps, native);
-        self.control.as_mut().unwrap().calls.pop();
+        self.control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?
+            .calls
+            .pop();
         let value = result?;
         self.validate_retained_storage(source, ty, value)?;
         let typed = TypedValue { ty, value };
-        let values = &mut self.control.as_mut().unwrap().imported_inline;
+        let values = &mut self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?
+            .imported_inline;
         if values.len() < 65_536 {
             values.insert(key, typed);
         }
@@ -291,8 +311,18 @@ impl Evaluation<'_, '_> {
         id: InlineId,
         steps: &mut usize,
     ) -> Result<ConstantPlace> {
-        let control = self.control.as_ref().unwrap();
-        let key = (control.calls.last().unwrap().1, id);
+        let control = self
+            .control
+            .as_ref()
+            .ok_or(Missing("constant evaluation control state"))?;
+        let key = (
+            control
+                .calls
+                .last()
+                .ok_or(Missing("active constant call"))?
+                .1,
+            id,
+        );
         let referent = if let Some(&referent) = control
             .imported_promotions
             .as_ref()
@@ -312,7 +342,7 @@ impl Evaluation<'_, '_> {
             };
             self.control
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("constant evaluation control state"))?
                 .imported_promotions
                 .get_or_insert_with(Box::default)
                 .insert(key, referent);
@@ -413,9 +443,18 @@ impl Evaluation<'_, '_> {
         source: Site,
         parameter: DefId,
     ) -> Result<Value> {
-        let item = self.control.as_ref().unwrap().calls.last().unwrap().1;
+        let item = self
+            .control
+            .as_ref()
+            .ok_or(Missing("constant evaluation control state"))?
+            .calls
+            .last()
+            .ok_or(Missing("active constant call"))?
+            .1;
         let types = &self.checker.typed.types;
-        let (def, arguments, _) = item.parts(types).unwrap();
+        let (def, arguments, _) = item
+            .parts(types)
+            .ok_or(Missing("constant application arguments"))?;
         let arguments = types.arguments.get(arguments);
         let templates = &self.checker.typed.templates;
         let argument = match item {
@@ -535,7 +574,10 @@ impl Evaluation<'_, '_> {
         site: Site,
         more_slots: usize,
     ) -> Result<()> {
-        let control = self.control.as_ref().unwrap();
+        let control = self
+            .control
+            .as_ref()
+            .ok_or(Missing("constant evaluation control state"))?;
         let slot_bytes =
             std::mem::size_of::<Value>() + std::mem::size_of::<Option<std::num::NonZeroU32>>();
         let bytes = self.products.storage_bytes() + (control.slots.len() + more_slots) * slot_bytes;
@@ -634,7 +676,12 @@ impl Checker<'_> {
                         .insert((instance.symbol, id));
                     continue;
                 }
-                let inline = &evaluation.checker.typed.imported_inline.as_ref().unwrap()[&id];
+                let inline = &evaluation
+                    .checker
+                    .typed
+                    .imported_inline
+                    .as_ref()
+                    .ok_or(Missing("imported inline"))?[&id];
                 let owner = if inline.shared_promotion() {
                     instance.def
                 } else {
@@ -644,7 +691,12 @@ impl Checker<'_> {
                     .get_or_insert_with(Box::default)
                     .insert((owner, id), value);
             }
-            evaluation.control.as_mut().unwrap().calls.pop();
+            evaluation
+                .control
+                .as_mut()
+                .ok_or(Missing("constant evaluation control state"))?
+                .calls
+                .pop();
         }
         data.products = evaluation.products;
         self.typed.data = Some(data);

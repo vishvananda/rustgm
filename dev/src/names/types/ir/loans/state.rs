@@ -196,7 +196,10 @@ impl State {
                 .two_phase
                 .get(&(cx.body.values.first() + entry.value.index()))
             {
-                self.activations.entry(call).or_default().push(loan as u32);
+                self.activations
+                    .entry(call)
+                    .or_default()
+                    .push(u32::try_from(loan)?);
             }
         }
         self.provenance

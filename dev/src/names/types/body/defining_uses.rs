@@ -30,7 +30,7 @@ impl Body<'_, '_> {
         owner: DefId,
         declared: TypeId,
     ) -> Result<Option<Term>> {
-        let source = self.checker.graph.def(owner).site.unwrap();
+        let source = self.checker.graph.def(owner).source_site()?;
         if self
             .checker
             .graph
@@ -93,7 +93,12 @@ impl Body<'_, '_> {
             let hidden = self.finish_term(term)?;
             let hidden = self.prove_opaque_result(id, Some(application), hidden, (None, false))?;
             let template = self.named_hidden_template(source, id, application, hidden)?;
-            let returns = self.checker.typed.opaque_returns.as_mut().unwrap();
+            let returns = self
+                .checker
+                .typed
+                .opaque_returns
+                .as_mut()
+                .ok_or(Missing("opaque return table"))?;
             let declaration = returns.get_mut(id);
             if declaration
                 .hidden
@@ -112,12 +117,12 @@ impl Body<'_, '_> {
                 "function does not define its declared opaque aliases",
             ));
         }
-        let result = self.finish_term(self.return_type.unwrap())?;
+        let result = self.finish_term(self.return_type.ok_or(Missing("return type"))?)?;
         self.checker
             .typed
             .opaque_returns
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .alias_body_results
             .get_or_insert_with(Box::default)
             .insert(definition.owner, result);
@@ -136,7 +141,12 @@ impl Body<'_, '_> {
         let Shape::Opaque(_, _, used_regions, used_arguments) = types.get(application) else {
             unreachable!()
         };
-        let declared = typed.opaque_returns.as_ref().unwrap().get(id).application;
+        let declared = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id)
+            .application;
         let Shape::Opaque(_, _, alias_regions, alias_arguments) = types.get(declared) else {
             unreachable!()
         };
@@ -167,7 +177,7 @@ impl Body<'_, '_> {
             .zip(types.arguments.get(alias_arguments))
         {
             let parameter = match argument {
-                Argument::Type(term) => match types.get(term.concrete().unwrap()) {
+                Argument::Type(term) => match types.get(term.resolved_type()?) {
                     Shape::Parameter(parameter, _) => parameter,
                     _ => return Err(argument_error()),
                 },

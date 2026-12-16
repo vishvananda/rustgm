@@ -43,7 +43,7 @@ impl LocalProjections {
             if let Some(site) = self.alias_initializer(index) {
                 self.uses
                     .as_mut()
-                    .unwrap()
+                    .ok_or(Missing("recorded uses"))?
                     .captured_initializers
                     .get_or_insert_with(Box::default)
                     .insert(site);
@@ -66,7 +66,7 @@ impl LocalProjections {
         }
         self.uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("recorded uses"))?
             .captured_inputs
             .get_or_insert_with(Box::default)
             .entry(subject)

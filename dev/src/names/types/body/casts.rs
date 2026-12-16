@@ -51,8 +51,8 @@ impl Body<'_, '_> {
                 (Some(Shape::Reference(..)), Some(Shape::Reference(..)))
                     if self.checker.for_lowir =>
                 {
-                    let from = Reference::from_shape(from).unwrap();
-                    let to = Reference::from_shape(to).unwrap();
+                    let from = Reference::from_shape(from).ok_or(Missing("reference shape"))?;
+                    let to = Reference::from_shape(to).ok_or(Missing("reference shape"))?;
                     self.reference_cast(site, operand, (root, from), (target, to))?;
                     PendingOp::Known(Operation::Cast(Cast::ReferenceUnsize, root, target))
                 }
@@ -111,7 +111,7 @@ impl Body<'_, '_> {
                     .variable_class(self.scratch.terms.find_root(pointee))
                     .is_some()
             {
-                let index = self.scratch.operations.len() as u32;
+                let index = u32::try_from(self.scratch.operations.len())?;
                 self.scratch
                     .inferred_pointer_casts
                     .get_or_insert_with(Box::default)
@@ -245,8 +245,10 @@ impl Body<'_, '_> {
                 let Syntax::Cast(operand, _) = self.checker.syntax(site) else {
                     unreachable!()
                 };
-                let from = Reference::from_shape(self.shape(source.into()).1).unwrap();
-                let to = Reference::from_shape(self.shape(target.into()).1).unwrap();
+                let from = Reference::from_shape(self.shape(source.into()).1)
+                    .ok_or(Missing("reference shape"))?;
+                let to = Reference::from_shape(self.shape(target.into()).1)
+                    .ok_or(Missing("reference shape"))?;
                 self.reference_cast(
                     site,
                     site.child(operand),

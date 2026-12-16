@@ -152,7 +152,7 @@ impl Checker<'_> {
         for (owner, _, site, clause, mut enclosing) in bounds {
             if previous != Some(owner) {
                 assumptions.clear();
-                let source = self.graph.def(owner).site.unwrap();
+                let source = self.graph.def(owner).source_site()?;
                 assumptions.extend_owner(self, owner, source, None)?;
                 previous = Some(owner);
             }
@@ -160,7 +160,7 @@ impl Checker<'_> {
             if let Some(Shape::Aggregate(_, _, regions, _)) =
                 self.typed.definitions[owner.index()].map(|ty| types.get(ty))
             {
-                enclosing = types.region_lists.get(regions).len() as u32;
+                enclosing = u32::try_from(types.region_lists.get(regions).len())?;
             }
             solver.check_call_result_bound(
                 self,
@@ -340,7 +340,7 @@ impl Annotation<'_, '_> {
                         .substitutions
                         .rewrite(
                             types,
-                            signature.concrete().unwrap(),
+                            signature.resolved_type()?,
                             0,
                             &super::super::quantified::shift_trait_subject,
                         )
@@ -377,7 +377,7 @@ impl Annotation<'_, '_> {
             .into_iter()
             .map(|ty| ty.concrete().unwrap())
             .collect();
-        let result = result.concrete().unwrap();
+        let result = result.resolved_type()?;
         if !explicit {
             self.substitutions.reset();
             subject =
@@ -393,9 +393,11 @@ impl Annotation<'_, '_> {
         let output = source_output.unwrap_or_else(|| headers.unwrap().output);
         let mut projection_subject = subject;
         if object && let Some(kind) = self.checker.graph.call_trait(definition) {
-            let (self_def, args_def) = headers.unwrap().parameters[kind as usize];
-            projection_subject = self.checker.typed.definitions[self_def.index()].unwrap();
-            let argument = self.checker.typed.definitions[args_def.index()].unwrap();
+            let (self_def, args_def) = headers.ok_or(Missing("headers"))?.parameters[kind as usize];
+            projection_subject = self.checker.typed.definitions[self_def.index()]
+                .ok_or(Missing("type of a resolved definition"))?;
+            let argument = self.checker.typed.definitions[args_def.index()]
+                .ok_or(Missing("type of a resolved definition"))?;
             let arguments = types.arguments.intern(&[argument.into()]);
             types.intern(Shape::Projection(
                 output,
@@ -433,8 +435,13 @@ impl Annotation<'_, '_> {
             // Inspection publishes each consequence and its proof. LowIR
             // derives the weaker callable premises when it builds a scope,
             // and the Output declaration already guarantees Sized.
-            let kind = self.checker.graph.call_trait(definition).unwrap();
-            for &definition in &headers.unwrap().definitions[kind as usize + 1..] {
+            let kind = self
+                .checker
+                .graph
+                .call_trait(definition)
+                .ok_or(Missing("callable trait"))?;
+            for &definition in &headers.ok_or(Missing("headers"))?.definitions[kind as usize + 1..]
+            {
                 self.predicates.push((
                     bound,
                     Predicate::Trait(Application {

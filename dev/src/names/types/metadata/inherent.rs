@@ -319,7 +319,13 @@ impl Checker<'_> {
         {
             return Ok(());
         }
-        let (krate, _) = self.graph.metadata.as_ref().unwrap().locate(root).unwrap();
+        let (krate, _) = self
+            .graph
+            .metadata
+            .as_ref()
+            .ok_or(Missing("metadata table"))?
+            .locate(root)
+            .ok_or(Missing("metadata entry"))?;
         self.with_metadata_templates(site, |checker, work| {
             let artifact = work.artifact(krate);
             let mut row = artifact.primitive_member_row(start);

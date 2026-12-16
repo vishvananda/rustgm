@@ -679,7 +679,10 @@ impl Selection {
                 continue;
             };
             if self.value_callables.len() > work.value_start as usize {
-                let (site, callable) = self.value_callables.pop().unwrap();
+                let (site, callable) = self
+                    .value_callables
+                    .pop()
+                    .ok_or(Missing("callable value"))?;
                 self.select_value_callable(checker, site, callable)?;
                 continue;
             }
@@ -737,7 +740,7 @@ impl Selection {
                         }
                         work.cleanup = Some((start, start));
                     }
-                    let (start, next) = work.cleanup.as_mut().unwrap();
+                    let (start, next) = work.cleanup.as_mut().ok_or(Missing("cleanup state"))?;
                     if *next != self.methods.len() {
                         let (method, owner) = self.methods[*next];
                         *next += 1;
@@ -756,7 +759,10 @@ impl Selection {
                 let ordinary = work.instance.is_none();
                 self.direct_closures.truncate(work.direct_start as usize);
                 if work.instance.is_some() {
-                    *self.active.get_mut(&work.def).unwrap() -= 1;
+                    *self
+                        .active
+                        .get_mut(&work.def)
+                        .ok_or(Missing("active query"))? -= 1;
                 }
                 self.work.pop();
                 if ordinary {
@@ -785,7 +791,7 @@ impl Selection {
                     self.visit_inline_value(checker, site)?;
                 }
                 NodeLink::ImportedConstant(id) => {
-                    let use_ = typed.traits.constants.as_ref().unwrap().imported_use(id);
+                    let use_ = typed.traits.constants()?.imported_use(id);
                     let owner = (work.def, work.instance);
                     let operand = declarations::traits::constants::ConstantOperand::Imported(id);
                     self.select_constant_operand(
@@ -985,7 +991,7 @@ impl Selection {
                 {
                     // A concrete call in a published provider body can point to
                     // an imported body that needs a client-side instance.
-                    let item = typed.definitions[def.index()].unwrap();
+                    let item = typed.definition_type(def)?;
                     let owner = work.def;
                     let requester = work
                         .instance
@@ -1013,7 +1019,7 @@ impl Selection {
                 }
                 NodeLink::Direct(def) => {
                     if let Some(operation) = checker.native_target_intrinsic(def) {
-                        let item = checker.typed.definitions[def.index()].unwrap();
+                        let item = checker.typed.definition_type(def)?;
                         self.select_target_intrinsic(checker, site, def, item, operation)?;
                         continue;
                     }
@@ -1093,7 +1099,7 @@ impl Selection {
                 receiver,
             } => (site, closure, receiver),
         };
-        let work = self.work.last().unwrap();
+        let work = self.work.last().ok_or(Missing("work item"))?;
         let application = (work.def, work.arguments);
         let Shape::Closure(id, _, arguments, _) = checker.typed.types.get(closure) else {
             unreachable!()
@@ -1205,7 +1211,7 @@ impl Selection {
             return Ok(());
         }
         if let Some(operation) = checker.graph.atomic_op(def) {
-            let declared = checker.typed.definitions[def.index()].unwrap();
+            let declared = checker.typed.definition_type(def)?;
             let Shape::Item(_, signature, ..) = checker.typed.types.get(declared) else {
                 unreachable!()
             };
@@ -1510,7 +1516,7 @@ impl Selection {
             let vector =
                 simd::arithmetic_intrinsic(types, &checker.typed.aggregates, result, arithmetic)
                     .map_err(|message| checker.error(site, message))?;
-            IntrinsicOp::SimdArithmetic(packed, u16::try_from(vector.count).unwrap(), vector.lane)
+            IntrinsicOp::SimdArithmetic(packed, u16::try_from(vector.count)?, vector.lane)
         } else if let Some(reduction) = reduction {
             let Shape::Function {
                 parameters, result, ..
@@ -1526,14 +1532,14 @@ impl Selection {
                 reduction,
             )
             .map_err(|message| checker.error(site, message))?;
-            IntrinsicOp::SimdReduction(packed, u16::try_from(vector.count).unwrap(), vector.lane)
+            IntrinsicOp::SimdReduction(packed, u16::try_from(vector.count)?, vector.lane)
         } else if operation.simd_mask() {
             let (vector, mask) =
                 simd::mask_intrinsic(types, &checker.typed.aggregates, signature, operation)
                     .map_err(|message| checker.error(site, message))?;
             IntrinsicOp::SimdMask(
                 packed,
-                u16::try_from(vector.count).unwrap(),
+                u16::try_from(vector.count)?,
                 vector.width as u8,
                 mask.map_or(0, |mask| mask.width as u8),
             )
@@ -1541,7 +1547,7 @@ impl Selection {
             let (vector, _, pointee) =
                 simd::pointer_intrinsic(types, &checker.typed.aggregates, signature, operation)
                     .map_err(|message| checker.error(site, message))?;
-            IntrinsicOp::SimdPointer(packed, u16::try_from(vector.count).unwrap(), pointee)
+            IntrinsicOp::SimdPointer(packed, u16::try_from(vector.count)?, pointee)
         } else if operation.simd_conversion() || comparing {
             let Shape::Function {
                 parameters, result, ..
@@ -1561,7 +1567,7 @@ impl Selection {
                 Shape::Primitive(kind) => kind,
                 _ => unreachable!(),
             };
-            let count = u16::try_from(result.count).unwrap();
+            let count = u16::try_from(result.count)?;
             if comparing {
                 IntrinsicOp::SimdCompare(
                     packed,
@@ -1589,9 +1595,9 @@ impl Selection {
             )
             .map_err(|message| checker.error(site, message))?;
             IntrinsicOp::SimdShuffle {
-                input: u16::try_from(input.count).unwrap(),
-                output: u16::try_from(output.count).unwrap(),
-                width: u8::try_from(input.width).unwrap(),
+                input: u16::try_from(input.count)?,
+                output: u16::try_from(output.count)?,
+                width: u8::try_from(input.width)?,
             }
         } else if operation.simd_memory() {
             let Shape::Function { parameters, .. } = types.get(signature) else {
@@ -1603,15 +1609,15 @@ impl Selection {
                     .map_err(|message| checker.error(site, message))?;
             IntrinsicOp::SimdMemory {
                 operation: packed,
-                lanes: u16::try_from(value.count).unwrap(),
-                width: u8::try_from(value.width).unwrap(),
-                mask_width: u8::try_from(mask.width).unwrap(),
+                lanes: u16::try_from(value.count)?,
+                width: u8::try_from(value.width)?,
+                mask_width: u8::try_from(mask.width)?,
             }
         } else {
             let vector =
                 simd::lane_intrinsic(types, &checker.typed.aggregates, signature, operation)
                     .map_err(|message| checker.error(site, message))?;
-            IntrinsicOp::SimdLane(packed, u16::try_from(vector.count).unwrap())
+            IntrinsicOp::SimdLane(packed, u16::try_from(vector.count)?)
         };
         self.select_intrinsic(
             def,
@@ -1688,7 +1694,7 @@ impl Selection {
                 &mut self.terms,
                 &mut self.trait_proof,
                 site,
-                goal.subject.concrete().unwrap(),
+                goal.subject.resolved_type()?,
             )?
             .into();
         self.terms.reset();
@@ -1710,11 +1716,16 @@ impl Selection {
             if matches!(checker.typed.types.get(cursor), Shape::Generator(..)) {
                 return Ok((method, arguments, lifetimes));
             }
-            let header = checker.graph.iteration.as_ref().unwrap().0;
+            let header = checker
+                .graph
+                .iteration
+                .as_ref()
+                .ok_or(Missing("iteration protocol"))?
+                .0;
             let conversion = method == header.into_iterator.method;
             if let Some(identity) = self.resolve_slice_cursor(
                 checker,
-                goal.subject.concrete().unwrap(),
+                goal.subject.resolved_type()?,
                 (item, cursor),
                 conversion,
             ) {
@@ -1733,11 +1744,11 @@ impl Selection {
                 let next = checker
                     .graph
                     .range_next_method(&checker.typed.types, item)
-                    .unwrap();
+                    .ok_or(Missing("range iterator method"))?;
                 return Ok((next, List::EMPTY, List::EMPTY));
             }
             let types = &mut checker.typed.types;
-            let Shape::Reference(true, _, referent) = types.get(goal.subject.concrete().unwrap())
+            let Shape::Reference(true, _, referent) = types.get(goal.subject.resolved_type()?)
             else {
                 unreachable!();
             };
@@ -1891,7 +1902,7 @@ impl Selection {
                     def,
                     symbol,
                     signature,
-                    ordinal: self.next_instance_ordinal as u32,
+                    ordinal: u32::try_from(self.next_instance_ordinal)?,
                     arguments: storage,
                     substitution: InstanceSubstitution::Owned(Substitution::default()),
                     capture_calls: None,
@@ -1977,10 +1988,10 @@ impl Selection {
             next: range.next,
             end: range.end,
             cleanup: None,
-            closure_start: self.closure_demands.len() as u32,
-            direct_start: self.direct_closures.len() as u32,
-            direct_next: self.direct_closures.len() as u32,
-            value_start: self.value_callables.len() as u32,
+            closure_start: u32::try_from(self.closure_demands.len())?,
+            direct_start: u32::try_from(self.direct_closures.len())?,
+            direct_next: u32::try_from(self.direct_closures.len())?,
+            value_start: u32::try_from(self.value_callables.len())?,
             completed_inline: false,
             links: range.kind,
         });
@@ -2011,7 +2022,7 @@ impl Selection {
         Ok(Instance {
             def: source.def,
             symbol,
-            ordinal: self.next_instance_ordinal as u32,
+            ordinal: u32::try_from(self.next_instance_ordinal)?,
             signature: source.signature,
             arguments: source.arguments,
             substitution: source.substitution.reuse(substitution_storage),
@@ -2083,7 +2094,7 @@ impl Selection {
             (&mut self.terms, &mut self.scalar_ids),
         )?;
         self.storage.charge(bytes, checker, site)?;
-        body.ordinal = self.next_instance_ordinal as u32;
+        body.ordinal = u32::try_from(self.next_instance_ordinal)?;
         Ok(body)
     }
 }

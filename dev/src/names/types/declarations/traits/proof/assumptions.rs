@@ -82,9 +82,9 @@ impl CertifiedInputs {
             let types = &checker.typed.types;
             let argument = types.arguments.get(arguments)[index];
             let resolved = if let Argument::Type(ty) = argument
-                && types.contains_projection(ty.concrete().unwrap())
+                && types.contains_projection(ty.resolved_type()?)
             {
-                let mut root = [ty.concrete().unwrap()];
+                let mut root = [ty.resolved_type()?];
                 assumptions.normalize_equations(checker, source, &mut root, nesting)?;
                 if checker.typed.types.contains_projection(root[0]) {
                     self.lists.insert(key, None);
@@ -578,7 +578,7 @@ impl Assumptions {
         if (checker.for_lowir || checker.inspect_traits)
             && let Some((def, scoped)) = checker.scoped_method_self(owner)
         {
-            self.self_view = Some((scoped, checker.typed.definitions[def.index()].unwrap()));
+            self.self_view = Some((scoped, checker.typed.definition_type(def)?));
         }
         let mut pending = self.collect(checker, checker.owner_predicates(owner).iter().copied());
         let folded_signature = trace
@@ -987,8 +987,12 @@ impl Assumptions {
             }
             if let Some(kind) = checker.graph.call_trait(goal.definition) {
                 checker.spend_trait_work(context)?;
-                for &definition in
-                    &checker.graph.call_traits.as_ref().unwrap().definitions[kind as usize + 1..]
+                for &definition in &checker
+                    .graph
+                    .call_traits
+                    .as_ref()
+                    .ok_or(Missing("call traits"))?
+                    .definitions[kind as usize + 1..]
                 {
                     let weaker = Application { definition, ..goal };
                     if discard || self.seen.insert(weaker) {
@@ -1269,13 +1273,16 @@ impl Assumptions {
             };
             if let Some(arguments) = inputs.resolve(self, checker, context, goal.arguments, 1)? {
                 let predicate = Predicate::Trait(Application { arguments, ..goal });
-                self.quantified.as_mut().unwrap().insert(
-                    &checker.typed.types,
-                    regions::quantified::Clause {
-                        predicate,
-                        ..clause
-                    },
-                );
+                self.quantified
+                    .as_mut()
+                    .ok_or(Missing("quantified predicates"))?
+                    .insert(
+                        &checker.typed.types,
+                        regions::quantified::Clause {
+                            predicate,
+                            ..clause
+                        },
+                    );
             }
         }
         Ok(())

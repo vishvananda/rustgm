@@ -426,7 +426,7 @@ impl Checker<'_> {
         captured: Region,
         slots: &mut u32,
     ) -> Result<Option<TypeId>> {
-        let projections = &mut self.typed.traits.results.as_mut().unwrap().projections;
+        let projections = &mut self.typed.traits.results_mut()?.projections;
         let mut work = projections.scratch.take().unwrap_or_default();
         let cached = projections.executable_normalized.get(&projection).copied();
         let checkpoint = self.typed.types.checkpoint();
@@ -442,7 +442,7 @@ impl Checker<'_> {
             }
             self.typed.types.rewind(checkpoint);
         }
-        let projections = &mut self.typed.traits.results.as_mut().unwrap().projections;
+        let projections = &mut self.typed.traits.results_mut()?.projections;
         if let Ok(Some(result)) = result {
             *slots = work.regions.declaration_witness_base().get() - 1;
             projections.executable_normalized.insert(projection, result);

@@ -325,7 +325,10 @@ impl Checker<'_> {
             return Ok(());
         }
         self.complete_const_schemas(ty, before_projected_storage)?;
-        let queries = self.const_queries.as_mut().unwrap();
+        let queries = self
+            .const_queries
+            .as_mut()
+            .ok_or(Missing("const queries"))?;
         let typed = &mut self.typed;
         if queries.properties.states.len() < typed.types.shapes.len() {
             queries
@@ -545,8 +548,13 @@ impl Checker<'_> {
             // while the declaration's applied field types are completed.
             let parent = fields.active.replace(ReferentFieldDemand::default());
             let result = self.prepare_const_referent_declarations(site, nominal);
-            let fields = self.const_queries().referent_fields.as_mut().unwrap();
-            let demand = std::mem::replace(&mut fields.active, parent).unwrap();
+            let fields = self
+                .const_queries()
+                .referent_fields
+                .as_mut()
+                .ok_or(Missing("referent fields"))?;
+            let demand = std::mem::replace(&mut fields.active, parent)
+                .ok_or(Missing("active referent fields"))?;
             let prepared = result?.then_some(demand);
             fields.prepared.insert(referent, prepared);
             prepared
@@ -556,7 +564,7 @@ impl Checker<'_> {
                 .const_queries()
                 .referent_fields
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("referent fields"))?
                 .active
             {
                 parent.record(index);
@@ -610,7 +618,10 @@ impl Checker<'_> {
             self.complete_text_patterns_from(patterns)?;
         }
         let typed = &mut self.typed;
-        let queries = self.const_queries.as_mut().unwrap();
+        let queries = self
+            .const_queries
+            .as_mut()
+            .ok_or(Missing("const queries"))?;
         queries.scratch.push(scratch);
         let key = Key::Function(def);
         queries.facts.contracts.capture(key, typed, contracts);
@@ -770,7 +781,10 @@ impl Checker<'_> {
         if self.for_lowir {
             self.complete_text_patterns_from(patterns)?;
         }
-        let queries = self.const_queries.as_mut().unwrap();
+        let queries = self
+            .const_queries
+            .as_mut()
+            .ok_or(Missing("const queries"))?;
         queries.scratch.push(scratch);
         if let Key::Argument(_) | Key::Variant(_) = key {
             self.typed.check_const_contract(
@@ -965,7 +979,11 @@ impl SchemaWalk {
         root: TypeId,
         mut before_projected_storage: Option<&mut dyn FnMut(&mut Types)>,
     ) -> Result<()> {
-        let &(source, _) = checker.const_queries().active.last().unwrap();
+        let &(source, _) = checker
+            .const_queries()
+            .active
+            .last()
+            .ok_or(Missing("active query"))?;
         let mut budget = 1_000_000usize;
         self.pending.push((root, 0));
         while let Some(&(ty, field)) = self.pending.last() {
@@ -1016,14 +1034,20 @@ impl SchemaWalk {
             if let Some(child) =
                 super::super::layout::dependency(&typed.types, &typed.aggregates, ty, field)
             {
-                self.pending.last_mut().unwrap().1 += 1;
+                self.pending
+                    .last_mut()
+                    .ok_or(Missing("pending obligation"))?
+                    .1 += 1;
                 self.pending.push((child, 0));
             } else {
                 self.pending.pop();
                 if let Some((index, args)) = aggregate
                     && args != store::List::EMPTY
                 {
-                    *self.active_applications.get_mut(&index).unwrap() -= 1;
+                    *self
+                        .active_applications
+                        .get_mut(&index)
+                        .ok_or(Missing("active trait application"))? -= 1;
                 }
             }
         }
@@ -1080,7 +1104,11 @@ impl Evaluation<'_, '_> {
         let Access::Query(checker) = &mut self.checker else {
             return Ok(());
         };
-        let facts = &checker.const_queries.as_ref().unwrap().facts;
+        let facts = &checker
+            .const_queries
+            .as_ref()
+            .ok_or(Missing("const queries"))?
+            .facts;
         if matches!(key, Key::Argument(_) | Key::Body { .. })
             || facts.ranges.contains_key(&key)
             || checker.const_facts.get(key).is_some()
@@ -1115,7 +1143,9 @@ impl Evaluation<'_, '_> {
                 };
                 let ty = Primitive::Integer(nominal.repr.integer.unwrap_or(IntType::Isize)).ty();
                 (
-                    variant.source.child(variant.expression.unwrap()),
+                    variant
+                        .source
+                        .child(variant.expression.ok_or(Missing("expression"))?),
                     ty,
                     def,
                     QueryKind::Ordinary,

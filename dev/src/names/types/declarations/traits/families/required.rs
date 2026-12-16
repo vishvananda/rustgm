@@ -99,7 +99,7 @@ impl RequiredBounds {
         if self.uses.is_empty() {
             return Ok(());
         }
-        let source = checker.graph.def(method).site.unwrap();
+        let source = checker.graph.def(method).source_site()?;
         let scratch = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
         let universals = checker
@@ -185,9 +185,11 @@ impl RequiredBounds {
             if !changed && edges[indices[0]].inferred.is_some() {
                 continue;
             }
-            let source = checker.graph.def(member).site.unwrap();
+            let source = checker.graph.def(member).source_site()?;
             checker.spend_trait_work(source)?;
-            let family = checker.family(member).unwrap();
+            let family = checker
+                .family(member)
+                .ok_or(Missing("associated type family"))?;
             let (owner, universals) = (family.parent, family.regions);
             let mut available = family.predicates.clone();
             available.extend(
@@ -362,7 +364,7 @@ impl RequiredBounds {
         depth: u32,
         first: usize,
     ) -> Result<()> {
-        let formal = checker.typed.definitions[member.index()].unwrap();
+        let formal = checker.typed.definition_type(member)?;
         let Shape::Projection(_, self_type, captures, formal_args) =
             checker.typed.types.get(formal)
         else {
@@ -506,12 +508,17 @@ impl RequiredBounds {
         let mut members: Vec<_> = self.required.keys().copied().collect();
         members.sort_unstable();
         for member in members {
-            let bounds = self.required.remove(&member).unwrap();
+            let bounds = self
+                .required
+                .remove(&member)
+                .ok_or(Missing("required member"))?;
             if bounds.is_empty() {
                 continue;
             }
-            let source = checker.graph.def(member).site.unwrap();
-            let family = checker.family(member).unwrap();
+            let source = checker.graph.def(member).source_site()?;
+            let family = checker
+                .family(member)
+                .ok_or(Missing("associated type family"))?;
             let (owner, universals) = (family.parent, family.regions);
             let written = family.predicates.clone();
             self.start(checker, owner, source, universals, &written)?;

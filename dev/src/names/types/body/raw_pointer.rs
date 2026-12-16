@@ -175,7 +175,7 @@ impl Body<'_, '_> {
                 Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str)) => {
                     return Ok(Metadata::Length);
                 }
-                Some(Shape::Object(..)) => return Ok(Metadata::Vtable(root.concrete().unwrap())),
+                Some(Shape::Object(..)) => return Ok(Metadata::Vtable(root.resolved_type()?)),
                 Some(Shape::Aggregate(_, nominal, ..)) => {
                     if self.checker.for_lowir
                         && self.checker.graph.has_source_sysroot()

@@ -36,7 +36,10 @@ impl Evaluation<'_, '_> {
         let values = self.associated_values.get_or_insert_with(Box::default);
         let mut checks = std::mem::take(&mut values.dependencies);
         let result = checks.check(self, source, dispatch, check, body, scope);
-        self.associated_values.as_mut().unwrap().dependencies = checks;
+        self.associated_values
+            .as_mut()
+            .ok_or(Missing("associated values"))?
+            .dependencies = checks;
         result
     }
 }
@@ -119,7 +122,7 @@ impl Checks {
                 })?;
             let root = typed.initializers[index].value;
             evaluation.require_facts(Key::Initializer(index))?;
-            let facts = evaluation.checker.typed.traits.constants.as_ref().unwrap();
+            let facts = evaluation.checker.typed.traits.constants()?;
             if pattern && let Some(params) = facts.parameter_uses.get(&root) {
                 for &(site, def) in params {
                     if evaluation.selected_parameter(selection, def).is_none() {
@@ -131,9 +134,11 @@ impl Checks {
             }
             let len = facts.dependencies.get(&root).map_or(0, Vec::len);
             for index in (0..len).rev() {
-                let facts = evaluation.checker.typed.traits.constants.as_ref().unwrap();
+                let facts = evaluation.checker.typed.traits.constants()?;
                 let site = facts.dependencies[&root][index];
-                let (declared, selected) = facts.use_at(site).unwrap();
+                let (declared, selected) = facts
+                    .use_at(site)
+                    .ok_or(Missing("associated constant use"))?;
                 let scope = if pattern {
                     scope.map(|scope| ReplayScope {
                         blame: root,

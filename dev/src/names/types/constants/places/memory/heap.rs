@@ -6,8 +6,8 @@ impl Evaluation<'_, '_> {
         &mut self,
         source: Site,
     ) -> Result<Value> {
-        let align = self.values.pop().unwrap().bits();
-        let size = self.values.pop().unwrap().bits() as u64;
+        let align = pop_value(&mut self.values)?.bits();
+        let size = pop_value(&mut self.values)?.bits() as u64;
         let align = u32::try_from(align)
             .ok()
             .filter(|align| align.is_power_of_two())
@@ -57,9 +57,9 @@ impl Evaluation<'_, '_> {
         &mut self,
         source: Site,
     ) -> Result<Value> {
-        let align = self.values.pop().unwrap().bits();
-        let size = self.values.pop().unwrap().bits();
-        let pointer = self.values.pop().unwrap();
+        let align = pop_value(&mut self.values)?.bits();
+        let size = pop_value(&mut self.values)?.bits();
+        let pointer = pop_value(&mut self.values)?;
         let (id, extent, allocation) = self.const_heap_extent(pointer, source)?;
         if !align.is_power_of_two() || align > u128::from(u32::MAX) {
             return Err(self
@@ -109,7 +109,7 @@ impl Evaluation<'_, '_> {
         &mut self,
         source: Site,
     ) -> Result<Value> {
-        let pointer = self.values.pop().unwrap();
+        let pointer = pop_value(&mut self.values)?;
         let (id, extent, allocation) = self.const_heap_extent(pointer, source)?;
         if extent.offset != 0 {
             return Err(self.checker.error(

@@ -86,7 +86,10 @@ impl Body<'_, '_> {
                         .get(&(definition, name))
                         .is_some_and(|&method| self.owned_opaque_member(method).is_some())
             });
-        self.direct_receiver.as_mut().unwrap().owned_constructor = selected;
+        self.direct_receiver
+            .as_mut()
+            .ok_or(Missing("direct receiver"))?
+            .owned_constructor = selected;
         Ok(selected)
     }
 

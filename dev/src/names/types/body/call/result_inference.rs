@@ -634,7 +634,13 @@ impl Body<'_, '_> {
         let Some(output) = self.checker.graph.role(Role::FnOnceOutput) else {
             return Ok(());
         };
-        let declaration = self.checker.typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = self
+            .checker
+            .typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         if declaration.parent.is_some() || arguments == store::List::EMPTY {
             return Ok(());
         }
@@ -792,7 +798,11 @@ impl Body<'_, '_> {
         closed: bool,
     ) -> Result<Option<Term>> {
         let typed = &self.checker.typed;
-        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         // A trait method's result is refined by dispatch. Inherent
         // results already carry their parent's arguments in place.
         if declaration.trait_result
@@ -820,7 +830,11 @@ impl Body<'_, '_> {
             terms.deferred_arguments(arguments)
         }
         .to_vec();
-        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(Missing("opaque return table"))?
+            .get(id);
         let parent = declaration.parent;
         let regions = declaration.region_arguments(typed.types.region_lists.get(regions));
         let generics = &self.checker.generics;

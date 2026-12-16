@@ -265,9 +265,7 @@ impl LocalProjections {
                 let Some(definition) = checker
                     .typed
                     .traits
-                    .results
-                    .as_ref()
-                    .unwrap()
+                    .results()?
                     .find_definition(implementation.owner, projection.member)
                 else {
                     return Ok(false);

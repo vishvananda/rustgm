@@ -194,12 +194,13 @@ impl Checker<'_> {
                 "a wrapping type pattern requires two range alternatives",
             ));
         }
-        let first = operands.next().unwrap();
-        let second = operands.next().unwrap();
+        let first = operands.next().ok_or(Missing("operand"))?;
+        let second = operands.next().ok_or(Missing("operand"))?;
         drop(operands);
         let first = self.type_pattern_range(site.child(first), base, primitive)?;
         let second = self.type_pattern_range(site.child(second), base, primitive)?;
-        let maximum = ranks::numeric_max(primitive).unwrap();
+        let maximum =
+            ranks::numeric_max(primitive).ok_or(Missing("numeric bound for a type pattern"))?;
         let (form, start, end) = if first.0 == 0 && second.1 == maximum {
             (Form::LowerFirst, second.0, first.1)
         } else if second.0 == 0 && first.1 == maximum {
@@ -262,7 +263,7 @@ impl Checker<'_> {
                 })?
             }
         } else {
-            ranks::numeric_max(primitive).unwrap()
+            ranks::numeric_max(primitive).ok_or(Missing("numeric bound for a type pattern"))?
         };
         if start > end {
             return Err(self.error(

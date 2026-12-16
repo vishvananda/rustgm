@@ -234,7 +234,7 @@ impl Checker<'_> {
                 _ => owner.self_def,
             };
             let typed = &self.typed;
-            let subject = typed.definitions[owner.self_def.index()].unwrap();
+            let subject = typed.definition_type(owner.self_def)?;
             for _ in 0..depth {
                 let Shape::Reference(_, _, child) = typed.types.get(receiver) else {
                     break;
@@ -248,9 +248,7 @@ impl Checker<'_> {
             if receiver == subject || self.legacy_reference_input(receiver).is_none() {
                 continue;
             }
-            let Shape::Item(_, sig, ..) =
-                typed.types.get(typed.definitions[method.index()].unwrap())
-            else {
+            let Shape::Item(_, sig, ..) = typed.types.get(typed.definition_type(method)?) else {
                 unreachable!()
             };
             let Shape::Function { binders, .. } = typed.types.get(sig) else {

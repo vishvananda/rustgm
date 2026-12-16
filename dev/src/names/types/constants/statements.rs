@@ -281,7 +281,9 @@ impl Evaluation<'_, '_> {
                 if usage == Use::Place {
                     self.tasks.extend([
                         EvalTask::Control(Task::DiscardPlace),
-                        EvalTask::Place(PlaceTask::Eval(site.child(value.unwrap()))),
+                        EvalTask::Place(PlaceTask::Eval(
+                            site.child(value.ok_or(Missing("evaluated value"))?),
+                        )),
                     ]);
                 } else if !self.checker.bindings.contains_key(&pattern)
                     && !matches!(self.checker.syntax(pattern), Syntax::Wildcard)
@@ -308,8 +310,11 @@ impl Evaluation<'_, '_> {
             ]),
             Syntax::Label(_, body) => {
                 let label = self.checker.bindings[&site];
-                let mark = self.pattern_binding_mark() as u32;
-                let (values, places) = (self.values.len() as u32, self.place_stack.len() as u32);
+                let mark = u32::try_from(self.pattern_binding_mark())?;
+                let (values, places) = (
+                    u32::try_from(self.values.len())?,
+                    u32::try_from(self.place_stack.len())?,
+                );
                 self.tasks.extend([
                     EvalTask::Control(Task::EndLabel {
                         source: site,
@@ -381,21 +386,31 @@ impl Evaluation<'_, '_> {
                 self.finish_const_bindings(source, mark as usize)?;
             }
             Task::EndCall { mark, .. } => {
-                let source = self.control.as_ref().unwrap().calls.last().unwrap().0;
+                let source = self
+                    .control
+                    .as_ref()
+                    .ok_or(Missing("constant evaluation control state"))?
+                    .calls
+                    .last()
+                    .ok_or(Missing("active constant call"))?
+                    .0;
                 self.finish_const_bindings(source, mark)?;
-                self.control.as_mut().unwrap().pop_call();
+                self.control
+                    .as_mut()
+                    .ok_or(Missing("constant evaluation control state"))?
+                    .pop_call();
             }
             Task::DropValue(source) => {
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 self.discard_const_value(source, value, self.constant_type(source))?;
                 self.push_const_unit();
             }
             Task::DiscardPlace => {
-                self.place_stack.pop().unwrap();
+                self.pop_place()?;
                 self.push_const_unit();
             }
             Task::Bind(pattern) => {
-                let value = self.values.pop().unwrap();
+                let value = pop_value(&mut self.values)?;
                 if let Some(&def) = self.checker.bindings.get(&pattern) {
                     self.control
                         .get_or_insert_with(Box::default)
@@ -424,7 +439,7 @@ impl Evaluation<'_, '_> {
             }
             Task::Guard => self.finish_const_guard()?,
             Task::LoopTest(site, body, mark) => {
-                if self.values.pop().unwrap().bits() != 0 {
+                if pop_value(&mut self.values)?.bits() != 0 {
                     self.queue_loop_body(site, body, mark);
                 } else {
                     self.restore_pattern_bindings(mark);
@@ -432,7 +447,7 @@ impl Evaluation<'_, '_> {
                 }
             }
             Task::LoopBody(site, ..) => {
-                self.values.pop().unwrap();
+                pop_value(&mut self.values)?;
                 self.tasks.push(EvalTask::Eval(site));
             }
             Task::Transfer(site, transfer) => self.transfer(site, transfer)?,
@@ -455,7 +470,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn transfer(&mut self, site: Site, transfer: Transfer) -> Result<()> {
-        let result = self.values.pop().unwrap();
+        let result = pop_value(&mut self.values)?;
         while let Some(task) = self.tasks.pop() {
             match task {
                 EvalTask::Control(Task::EndBlock(_, mark)) => {
@@ -539,7 +554,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn assign_const(&mut self, site: Site) -> Result<()> {
-        let place = self.place_stack.pop().unwrap();
+        let place = self.pop_place()?;
         let Some(operation) = self.operations.get(&site) else {
             return Err(self.checker.error(site, "unsupported constant assignment"));
         };
@@ -562,7 +577,8 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(diagnostic, "cannot assign through a shared reference"));
         }
-        let operation = assignment_parts(self.operations[&site]).unwrap();
+        let operation =
+            assignment_parts(self.operations[&site]).ok_or(Missing("assignment operands"))?;
         let previous = (operation.0 != BinaryOp::Assign).then(|| self.values.pop().unwrap());
         let value = self.assigned_value(site, operation, previous)?;
         if operation.0 == BinaryOp::Assign
@@ -605,7 +621,7 @@ impl Evaluation<'_, '_> {
         (op, lhs, rhs): (BinaryOp, TypeId, TypeId),
         previous: Option<Value>,
     ) -> Result<Value> {
-        let value = self.values.pop().unwrap();
+        let value = pop_value(&mut self.values)?;
         let Some(previous) = previous else {
             return Ok(value);
         };

@@ -334,7 +334,9 @@ impl Evaluation<'_, '_> {
         (key, root): (Key, Site),
         (promotion, context): (bool, Option<BodyEvaluation>),
     ) -> Result<()> {
-        let (item, usage) = self.operator_call_kind(site).unwrap();
+        let (item, usage) = self
+            .operator_call_kind(site)
+            .ok_or(Missing("operator call kind"))?;
         let call = self
             .const_item_call(site, item, None)
             .filter(|call| {
@@ -468,7 +470,9 @@ impl Evaluation<'_, '_> {
         }
         let key = Key::Function(call.def);
         self.require_facts(key)?;
-        let function = self.checked_const_body(call.def).unwrap();
+        let function = self
+            .checked_const_body(call.def)
+            .ok_or(Missing("checked constant body"))?;
         self.eligibility.push((key, function.body));
         Ok(())
     }
@@ -606,19 +610,19 @@ impl Evaluation<'_, '_> {
         self.validate_const_callable_bounds(call.source, item, None)?;
         let item = self.select_const_trait_item(call.source, item)?;
         if let Some(ty) = self.const_drop_target(call.source, item)? {
-            let receiver = self.values.pop().unwrap();
+            let receiver = pop_value(&mut self.values)?;
             self.const_drop_reference(call.source, receiver, ty)?;
             self.push_const_unit();
             return Ok(());
         }
         if self.is_const_trivial_clone(item) {
-            let receiver = self.values.pop().unwrap();
+            let receiver = pop_value(&mut self.values)?;
             let result = self.const_trivial_clone(call.source, receiver)?;
             self.values.push(result);
             return Ok(());
         }
         if let Some(tuple) = self.const_tuple_clone_result(item) {
-            let receiver = self.values.pop().unwrap();
+            let receiver = pop_value(&mut self.values)?;
             self.queue_tuple_clone(call.source, tuple, receiver);
             return Ok(());
         }
@@ -725,7 +729,8 @@ impl Evaluation<'_, '_> {
         self.values.truncate(first);
         let mut arguments_to_bind = std::mem::take(&mut control.call_arguments);
 
-        let (_, arguments, _) = super::metadata::constant_application(&typed.types, item).unwrap();
+        let (_, arguments, _) = super::metadata::constant_application(&typed.types, item)
+            .ok_or(Missing("constant application"))?;
         // The call template includes impl parameters before the method's own
         // parameters. Its entries are sorted by definition, not by position.
         let count = typed.templates.get(&function.def).map_or(0, |template| {
@@ -745,8 +750,19 @@ impl Evaluation<'_, '_> {
                 | ConstArgument::Aggregate { .. }
                 | ConstArgument::Variant { .. } => self.bound_const_argument(argument),
                 ConstArgument::Parameter(outer) => {
-                    if let Some(&slot) = self.control.as_ref().unwrap().locals.get(&outer) {
-                        Some(self.control.as_ref().unwrap().slots[slot as usize])
+                    if let Some(&slot) = self
+                        .control
+                        .as_ref()
+                        .ok_or(Missing("constant evaluation control state"))?
+                        .locals
+                        .get(&outer)
+                    {
+                        Some(
+                            self.control
+                                .as_ref()
+                                .ok_or(Missing("constant evaluation control state"))?
+                                .slots[slot as usize],
+                        )
                     } else if let Some(argument) = self.associated_parameter(outer) {
                         self.bound_const_argument(argument)
                     } else {
@@ -761,7 +777,10 @@ impl Evaluation<'_, '_> {
             .ok_or_else(|| self.checker.error(source, "invalid const enum argument"))?;
             arguments_to_bind.push((def, value));
         }
-        let control = self.control.as_mut().unwrap();
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant evaluation control state"))?;
         while let Some((def, value)) = arguments_to_bind.pop() {
             control.bind(def, value);
         }
@@ -799,7 +818,7 @@ impl Evaluation<'_, '_> {
             .roots
             .get(roots, pattern, |&root| root)
             .ok_or_else(|| self.unsupported_pattern(pattern))?;
-        let place = self.place_stack.pop().unwrap();
+        let place = self.pop_place()?;
         let source = self.checker.typed.patterns.nodes[pattern.index()].source;
         let value = self.pattern_place_value(place, source)?;
         let input = PatternInput {
@@ -865,7 +884,11 @@ impl Evaluation<'_, '_> {
             Syntax::Match(input, _) => {
                 let selected = self.const_match(site)?;
                 let patterns = &self.checker.typed.patterns;
-                let children = &mut self.pattern_index.as_mut().unwrap().qualification;
+                let children = &mut self
+                    .pattern_index
+                    .as_mut()
+                    .ok_or(Missing("pattern index"))?
+                    .qualification;
                 for index in selected.arms.indices().rev() {
                     let arm = patterns.arms[index];
                     Self::validate_const_text_pattern(&self.checker, children, root, arm.pattern)?;
@@ -879,7 +902,11 @@ impl Evaluation<'_, '_> {
                 let Some(pattern) = self.const_condition(site) else {
                     return Ok(false);
                 };
-                let children = &mut self.pattern_index.as_mut().unwrap().qualification;
+                let children = &mut self
+                    .pattern_index
+                    .as_mut()
+                    .ok_or(Missing("pattern index"))?
+                    .qualification;
                 Self::validate_const_text_pattern(&self.checker, children, root, pattern)?;
                 input
             }
@@ -917,7 +944,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn match_const(&mut self, site: Site) -> Result<()> {
-        let place = self.place_stack.pop().unwrap();
+        let place = self.pop_place()?;
         let arms = self.const_match(site)?.arms;
         self.match_const_from(site, place, arms.start as usize, None)
     }
@@ -982,8 +1009,12 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn finish_const_guard(&mut self) -> Result<()> {
-        let mut attempt = self.const_guards().pending.pop().unwrap();
-        if self.values.pop().unwrap().bits() != 0 {
+        let mut attempt = self
+            .const_guards()
+            .pending
+            .pop()
+            .ok_or(Missing("pending obligation"))?;
+        if pop_value(&mut self.values)?.bits() != 0 {
             let arm = self.checker.typed.patterns.arms[attempt.arm];
             self.commit_const_pattern_moves(attempt.mark)?;
             self.eval_const_arm(arm.value, attempt.mark);
@@ -1015,7 +1046,7 @@ impl Evaluation<'_, '_> {
         pattern: PatternId,
         source: Site,
     ) -> Result<bool> {
-        let place = self.place_stack.pop().unwrap();
+        let place = self.pop_place()?;
         let value = self.pattern_place_value(place, source)?;
         let input = PatternInput {
             value,
@@ -1108,7 +1139,10 @@ impl Evaluation<'_, '_> {
             _ => return Ok(()),
         };
         if place.origin.is_some() || place.through.is_some() {
-            let control = self.control.as_mut().unwrap();
+            let control = self
+                .control
+                .as_mut()
+                .ok_or(Missing("constant evaluation control state"))?;
             let binding = control.bindings.len();
             control
                 .pattern_moves
@@ -1364,7 +1398,9 @@ impl Evaluation<'_, '_> {
                 && place.raw == RawPlace::Slice
                 && let Some(index) = match field.member {
                     Member::Index(index) => Some(store::array_length(index)),
-                    Member::FromEnd(offset) => Some(sequence_length.unwrap() - u64::from(offset)),
+                    Member::FromEnd(offset) => {
+                        Some(sequence_length.ok_or(Missing("sequence length"))? - u64::from(offset))
+                    }
                     _ => None,
                 }
             {
@@ -1391,7 +1427,8 @@ impl Evaluation<'_, '_> {
                     self.pattern_element_projection(ty, view, store::array_length(index))
                 }
                 Member::FromEnd(offset) => {
-                    let index = sequence_length.unwrap() - u64::from(offset);
+                    let index =
+                        sequence_length.ok_or(Missing("sequence length"))? - u64::from(offset);
                     self.pattern_element_projection(ty, view, index)
                 }
                 Member::Subslice(prefix, suffix) if let Some(view) = view => {

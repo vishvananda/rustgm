@@ -143,7 +143,7 @@ impl Checker<'_> {
         if !application.contains_projection(&self.typed.types) {
             return Ok(application);
         }
-        let source = self.graph.def(owner).site.unwrap();
+        let source = self.graph.def(owner).source_site()?;
         let ItemKind::Impl {
             target,
             trait_path: Some(path),
@@ -155,7 +155,7 @@ impl Checker<'_> {
         let mut work = self
             .header_readiness
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("header readiness state"))?
             .predicate_shapes
             .take()
             .unwrap_or_default();
@@ -207,11 +207,14 @@ impl Checker<'_> {
         let mut roots = work.shapes.roots.iter().copied();
         for argument in &mut work.shapes.arguments {
             if let Argument::Type(ty) = argument {
-                *ty = roots.next().unwrap().into();
+                *ty = roots.next().ok_or(Missing("root expression"))?.into();
             }
         }
         let arguments = self.typed.types.arguments.intern(&work.shapes.arguments);
-        self.header_readiness.as_mut().unwrap().predicate_shapes = Some(work);
+        self.header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?
+            .predicate_shapes = Some(work);
         if subject[0] != application.subject || arguments != application.arguments {
             self.record_normalized_impl_header(owner);
         }
@@ -328,7 +331,7 @@ impl DeclarationAliases {
         for (index, &alias) in self.regions.iter().enumerate() {
             let bound = Region::Bound {
                 depth: 0,
-                index: index as u32,
+                index: u32::try_from(index)?,
             };
             for (left, right) in [(alias, bound), (bound, alias)] {
                 proof.predicate(
@@ -416,7 +419,7 @@ impl Checker<'_> {
         {
             return Ok(());
         }
-        let source = self.graph.def(owner).site.unwrap();
+        let source = self.graph.def(owner).source_site()?;
         let mut trace = Elaboration::default();
         Assumptions::default().extend_owner(self, owner, source, Some(&mut trace))?;
         for &(_, predicate) in &trace.derived {
@@ -432,9 +435,7 @@ impl Checker<'_> {
             {
                 self.typed
                     .traits
-                    .results
-                    .as_mut()
-                    .unwrap()
+                    .results_mut()?
                     .retain_inherited_header_equation(member);
             }
         }
@@ -498,14 +499,8 @@ impl Checker<'_> {
             while let Some((_, member)) =
                 bounded_members.next_if(|&(bound_owner, _)| bound_owner == owner)
             {
-                written_bounds.extend_from_slice(
-                    self.typed
-                        .traits
-                        .results
-                        .as_ref()
-                        .unwrap()
-                        .written_contract(member),
-                );
+                written_bounds
+                    .extend_from_slice(self.typed.traits.results()?.written_contract(member));
                 if self.inspect_traits {
                     written_members.push((member, written_bounds.len()));
                 }
@@ -543,7 +538,7 @@ impl Checker<'_> {
                     let header = self.graph.comparison.as_ref()?;
                     header.trait_kind(owner).map(|_| header.source)
                 })
-                .unwrap();
+                .ok_or(Missing("iteration entry"))?;
             let signature = self.typed.definitions[owner.index()].and_then(|ty| {
                 if let Shape::Item(_, signature, ..) = self.typed.types.get(ty) {
                     Some(signature)
@@ -782,20 +777,18 @@ impl Checker<'_> {
         let annotations = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .predicate_annotations
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("predicate annotations"))?
             .remove(&owner)
-            .unwrap();
-        let source = self.graph.def(owner).site.unwrap();
+            .ok_or(Missing("predicate annotation"))?;
+        let source = self.graph.def(owner).source_site()?;
         let mut work = self
             .header_readiness
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("header readiness state"))?
             .predicate_shapes
             .take()
             .unwrap_or_default();
@@ -823,16 +816,17 @@ impl Checker<'_> {
             }
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .predicate_annotations
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("predicate annotations"))?
                 .insert(owner, annotations);
         }
-        self.header_readiness.as_mut().unwrap().predicate_shapes = Some(work);
+        self.header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?
+            .predicate_shapes = Some(work);
         Ok(())
     }
 
@@ -850,7 +844,7 @@ impl Checker<'_> {
                 let Argument::Type(signature) = argument else {
                     unreachable!()
                 };
-                let signature = signature.concrete().unwrap();
+                let signature = signature.resolved_type()?;
                 if !types.well_formed(signature) {
                     return Err(self.error(site, "call trait signature must be well-formed"));
                 }
@@ -866,7 +860,7 @@ impl Checker<'_> {
             .zip(arguments)
         {
             if let Argument::Type(term) = *actual {
-                let argument = term.concrete().unwrap();
+                let argument = term.resolved_type()?;
                 if !types.well_formed(argument) {
                     return Err(self.error(site, "trait argument must be well-formed"));
                 }
@@ -1197,7 +1191,7 @@ impl AssumptionShapes {
                 self.arguments.push(match argument {
                     Argument::Type(ty) => self
                         .rewrite
-                        .rewrite(types, ty.concrete().unwrap(), 0, &erase)
+                        .rewrite(types, ty.resolved_type()?, 0, &erase)
                         .into(),
                     argument => argument,
                 });

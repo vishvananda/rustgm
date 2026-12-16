@@ -51,7 +51,10 @@ impl CaptureWork {
         graph: &Graph,
         owner: DefId,
     ) -> Result<Vec<Pending>> {
-        let returns = typed.opaque_returns.as_ref().unwrap();
+        let returns = typed
+            .opaque_returns
+            .as_ref()
+            .ok_or(crate::names::Missing("opaque return table"))?;
         let mut pending = Vec::new();
         for index in returns.indices(owner) {
             let opaque = &returns.declarations[index as usize];
@@ -374,7 +377,9 @@ impl TypedCrate {
                         let Shape::Closure(id, ..) = self.types.get(capture.hidden) else {
                             continue;
                         };
-                        let closure = self.closure_body(id.symbol()).unwrap();
+                        let closure = self
+                            .closure_body(id.symbol())
+                            .ok_or(crate::names::Missing("checked closure body"))?;
                         model.clear();
                         self.build_function(graph, &mut model, &mut scratch, closure);
                         self.prove_function_regions(
@@ -406,7 +411,7 @@ impl TypedCrate {
                 );
                 self.opaque_returns
                     .as_mut()
-                    .unwrap()
+                    .ok_or(crate::names::Missing("opaque return table"))?
                     .get_mut(capture.id)
                     .hidden = Some(template);
             }
@@ -464,7 +469,10 @@ impl TypedCrate {
             PromotionOwner::Inline(_) => unreachable!(),
         });
         if !promotions.is_empty() {
-            let data = self.data.as_mut().unwrap();
+            let data = self
+                .data
+                .as_mut()
+                .ok_or(crate::names::Missing("constant data"))?;
             promotions.append(&mut data.inspected_promotions);
             data.inspected_promotions = promotions;
         }
@@ -689,9 +697,10 @@ impl TypedCrate {
         model: &mut Model,
         proof: &mut Proof,
     ) -> Result<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         proof.retain_conditional_copies(self, graph, body.source)?;
-        let values = &model.values[body.values.indices()];
+        let body_values = body.values.indices();
+        let values = &model.values[body_values.clone()];
         let moves = values.iter().filter_map(|value| {
             matches!(value.kind, Rvalue::Read(_, ReadKind::Move)).then_some(value.ty)
         });
@@ -715,7 +724,7 @@ impl TypedCrate {
             moves.chain(drop_candidates.into_iter().flatten()),
         )?;
         if !copies.is_empty() {
-            for value in &mut model.values[body.values.indices()] {
+            for value in &mut model.values[body_values] {
                 if let Rvalue::Read(_, kind @ ReadKind::Move) = &mut value.kind
                     && copies.contains(&value.ty)
                 {
@@ -745,7 +754,7 @@ impl TypedCrate {
         mut alignments: Option<&mut Alignments>,
         const_owned_backing: bool,
     ) -> Result<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         for statement in &model.statements[model.statement_start..] {
             let site = body.source.child(statement.source);
             if let Instruction::Eval(id) = statement.kind {

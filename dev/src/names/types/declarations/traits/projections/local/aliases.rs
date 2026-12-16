@@ -342,7 +342,7 @@ impl LocalProjections {
                     receiver,
                     &applied,
                     unit,
-                    aliases.unwrap(),
+                    aliases.ok_or(Missing("alias table"))?,
                 )?)
             } else {
                 self.open_alias_result(
@@ -451,9 +451,7 @@ impl LocalProjections {
         let typed = &checker.typed;
         let Some(template) = typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(implementation.owner, member)
             .and_then(|def| typed.definitions[def.index()])
         else {
@@ -536,9 +534,7 @@ impl LocalProjections {
         let lifetimes = typed.types.region_lists.get(goal.lifetimes);
         let Some(template) = typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(owner, member)
             .and_then(|def| typed.definitions[def.index()])
         else {
@@ -594,7 +590,10 @@ impl LocalProjections {
         arguments: &[Argument],
         alias: QuantifiedAlias,
     ) -> Result<()> {
-        let work = self.quantified_aliases.as_mut().unwrap();
+        let work = self
+            .quantified_aliases
+            .as_mut()
+            .ok_or(Missing("quantified aliases"))?;
         for (_, opened) in &mut work.captures {
             *opened = unit.fresh(
                 &mut checker.typed.regions,

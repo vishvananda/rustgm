@@ -17,9 +17,7 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -106,13 +104,7 @@ impl Checker<'_> {
         if !matches!(result, Ok(Some(_))) && revision == self.type_publication_revision() {
             self.typed.types.rewind(bounds);
         }
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        self.typed.traits.results_mut()?.projections.scratch = Some(work);
         result
     }
 
@@ -194,14 +186,7 @@ impl Checker<'_> {
         if !self.typed.types.contains_projection(ty) {
             return Ok(ty);
         }
-        let storage = &mut self
-            .typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .storage_types;
+        let storage = &mut self.typed.traits.results_mut()?.projections.storage_types;
         match storage.entry(ty) {
             std::collections::hash_map::Entry::Occupied(entry) => {
                 return (*entry.get())
@@ -269,14 +254,7 @@ impl Checker<'_> {
             .finish(&mut self.typed.types, root)
             .map_err(|failure| self.error(site, failure.message()))?;
         let complete = !self.typed.types.contains_projection(result);
-        let storage = &mut self
-            .typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .storage_types;
+        let storage = &mut self.typed.traits.results_mut()?.projections.storage_types;
         if complete {
             storage.insert(ty, Some(result));
         } else {
@@ -294,9 +272,7 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -336,13 +312,7 @@ impl Checker<'_> {
             )
             .map(Some)
         })();
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        self.typed.traits.results_mut()?.projections.scratch = Some(work);
         result
     }
 
@@ -363,7 +333,7 @@ impl Checker<'_> {
         (member, goal): (DefId, Application),
         body_binders: u32,
     ) -> Result<Option<TypeId>> {
-        let results = self.typed.traits.results.as_ref().unwrap();
+        let results = self.typed.traits.results()?;
         if let Some(&ty) = results
             .projections
             .executable_normalized
@@ -393,9 +363,7 @@ impl Checker<'_> {
             // The public opaque interface declares this associated storage.
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .projections
                 .executable_normalized
                 .insert(projection, result);
@@ -437,9 +405,7 @@ impl Checker<'_> {
         };
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .executable_normalized
             .insert(projection, result);
@@ -478,9 +444,7 @@ impl Checker<'_> {
         let mut work = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .scratch
             .take()
@@ -494,13 +458,7 @@ impl Checker<'_> {
             goal,
             &mut work.regions,
         );
-        self.typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .projections
-            .scratch = Some(work);
+        self.typed.traits.results_mut()?.projections.scratch = Some(work);
         evidence
     }
 

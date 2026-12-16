@@ -430,7 +430,7 @@ impl Annotation<'_, '_> {
                 _ => unreachable!(),
             }
         }
-        Ok(principal.unwrap())
+        Ok(principal.ok_or(Missing("principal"))?)
     }
 
     fn object_lifetime(
@@ -659,7 +659,12 @@ impl Checker<'_> {
                 contract.parents.push(parent);
             }
             self.check_object_interface(source, goal.definition)?;
-            let interfaces = self.typed.traits.object_interfaces.as_ref().unwrap();
+            let interfaces = self
+                .typed
+                .traits
+                .object_interfaces
+                .as_ref()
+                .ok_or(Missing("object interfaces"))?;
             contract.required.extend(
                 interfaces[&goal.definition]
                     .required
@@ -668,8 +673,12 @@ impl Checker<'_> {
             );
             if let Some(kind) = self.graph.call_trait(goal.definition) {
                 if let Some(next) = CallTrait::ALL.get(kind as usize + 1) {
-                    let definition =
-                        self.graph.call_traits.as_ref().unwrap().definitions[*next as usize];
+                    let definition = self
+                        .graph
+                        .call_traits
+                        .as_ref()
+                        .ok_or(Missing("call traits"))?
+                        .definitions[*next as usize];
                     pending.push(Parent {
                         application: Application { definition, ..goal },
                         ..parent
@@ -775,7 +784,7 @@ impl Checker<'_> {
         for &argument in self.typed.types.arguments.get(inputs.arguments) {
             if let Argument::Type(ty) = argument {
                 used.extend(
-                    walk.summary(&self.typed, ty.concrete().unwrap())
+                    walk.summary(&self.typed, ty.resolved_type()?)
                         .free
                         .iter()
                         .copied(),
@@ -795,8 +804,13 @@ impl Checker<'_> {
 
     fn check_object_interface(&mut self, source: Site, definition: DefId) -> Result<()> {
         self.prepare_object_interface(definition)?;
-        if let Some((def, reason)) =
-            self.typed.traits.object_interfaces.as_ref().unwrap()[&definition].incompatible
+        if let Some((def, reason)) = self
+            .typed
+            .traits
+            .object_interfaces
+            .as_ref()
+            .ok_or(Missing("object interfaces"))?[&definition]
+            .incompatible
         {
             let ordinal =
                 super::super::super::store::declaration_number(def, &self.typed.generic_parameters);
@@ -823,7 +837,7 @@ impl Checker<'_> {
                 .traits
                 .object_interfaces
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("object interfaces"))?
                 .insert(definition, interface);
         }
         Ok(())
@@ -862,7 +876,12 @@ impl Checker<'_> {
                 None => {}
             }
             self.prepare_object_interface(def)?;
-            if self.typed.traits.object_interfaces.as_ref().unwrap()[&def]
+            if self
+                .typed
+                .traits
+                .object_interfaces
+                .as_ref()
+                .ok_or(Missing("object interfaces"))?[&def]
                 .incompatible
                 .is_some()
             {
@@ -1013,7 +1032,11 @@ impl Checker<'_> {
             }
             let Some(name) = item.name else { continue };
             let file = self.graph.modules.file(member.file);
-            let name = self.graph.names.find(file.source.spelling(name)).unwrap();
+            let name = self
+                .graph
+                .names
+                .find(file.source.spelling(name))
+                .ok_or(Missing("find"))?;
             let opt_out = self.object_sized_opt_out(member, item, schema.self_def);
             let generics = self.children(member, item.generics).len() != 0;
             match &item.kind {
@@ -1021,11 +1044,9 @@ impl Checker<'_> {
                     let def = self
                         .typed
                         .traits
-                        .results
-                        .as_ref()
-                        .unwrap()
+                        .results()?
                         .declaration(definition, name)
-                        .unwrap();
+                        .ok_or(Missing("trait declaration"))?;
                     if generics {
                         interface.incompatible = Some((def, "has a generic associated type"));
                         break;
@@ -1046,7 +1067,11 @@ impl Checker<'_> {
                         .graph
                         .binding(crate::names::Key {
                             context: 0,
-                            scope: self.graph.def(definition).members.unwrap(),
+                            scope: self
+                                .graph
+                                .def(definition)
+                                .members
+                                .ok_or(Missing("members"))?,
                             name,
                             namespace: Namespace::Value,
                         })

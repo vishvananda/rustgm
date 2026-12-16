@@ -727,7 +727,7 @@ impl Body<'_, '_> {
                     .body_regions
                     .shared_closure_inputs
                     .as_deref_mut()
-                    .unwrap()
+                    .ok_or(Missing("shared closure inputs"))?
                     .dependent
                     .insert(shared, self.regions.root);
             } else {

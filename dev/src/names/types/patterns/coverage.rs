@@ -125,7 +125,8 @@ impl Checker<'_> {
             let input = if let Some(first) = m.arms.indices().next() {
                 patterns.nodes[patterns.arms[first].pattern.index()].input
             } else {
-                self.typed.facts[m.input.file.index()][m.input.node.index()].unwrap()
+                self.typed.facts[m.input.file.index()][m.input.node.index()]
+                    .ok_or(Missing("expression type"))?
             };
             let mut query = Coverage::new(self, &mut facts, &mut graph, m.module);
             let arms = patterns.arms[m.arms.indices()]

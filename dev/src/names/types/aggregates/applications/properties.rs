@@ -27,7 +27,10 @@ impl Checker<'_> {
         let work = self.storage_properties.get_or_insert_with(Box::default);
         let previous = std::mem::replace(&mut work.demand_properties, true);
         let result = check(self);
-        self.storage_properties.as_mut().unwrap().demand_properties = previous;
+        self.storage_properties
+            .as_mut()
+            .ok_or(Missing("storage properties"))?
+            .demand_properties = previous;
         result
     }
 
@@ -113,7 +116,10 @@ impl Checker<'_> {
         let previous = work.normalizing.replace(owner);
         let revision = work.revision;
         let result = self.normalize_storage_fields(owner, nominal, false);
-        let work = self.storage_properties.as_mut().unwrap();
+        let work = self
+            .storage_properties
+            .as_mut()
+            .ok_or(Missing("storage properties"))?;
         work.normalizing = previous;
         Ok(result? || work.revision != revision)
     }
@@ -151,7 +157,10 @@ impl Checker<'_> {
         work.depth += 1;
         let mut pending = std::mem::take(&mut work.pending);
         let result = self.walk_storage_properties(site, ty, normalizing, &mut pending);
-        let work = self.storage_properties.as_mut().unwrap();
+        let work = self
+            .storage_properties
+            .as_mut()
+            .ok_or(Missing("storage properties"))?;
         for (ty, ..) in pending.drain(..) {
             work.states.remove(&ty);
         }
@@ -183,7 +192,10 @@ impl Checker<'_> {
                     | Shape::Tuple(_)
                     | Shape::Array(..)
                     | Shape::DependentArray(..) => {
-                        let work = self.storage_properties.as_mut().unwrap();
+                        let work = self
+                            .storage_properties
+                            .as_mut()
+                            .ok_or(Missing("storage properties"))?;
                         if let Some(&state) = work.states.get(&child) {
                             *ready &= state == State::Complete;
                         } else {
@@ -198,7 +210,10 @@ impl Checker<'_> {
                 continue;
             }
             let (ty, ready) = (*ty, *ready);
-            let work = self.storage_properties.as_mut().unwrap();
+            let work = self
+                .storage_properties
+                .as_mut()
+                .ok_or(Missing("storage properties"))?;
             if ready {
                 complete_nominal_properties(
                     &mut self.typed.types,

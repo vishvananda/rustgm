@@ -12,7 +12,7 @@ impl Body<'_, '_> {
                 .checker
                 .attributes
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("checked attributes"))?
                 .unsafe_operation(self.checker.graph, site),
             UnsafeContext::Block => Ok(()),
         }
@@ -98,7 +98,7 @@ impl Body<'_, '_> {
                         referent
                     }
                     _ => {
-                        let step = self.scratch.deref_steps.len() as u32;
+                        let step = u32::try_from(self.scratch.deref_steps.len())?;
                         let Some(referent) = self.overloaded_deref(
                             site,
                             operand.term,
@@ -296,7 +296,7 @@ impl Body<'_, '_> {
         self.checker
             .attributes
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("checked attributes"))?
             .mutable_static_reference(self.checker.graph, site)
     }
 }

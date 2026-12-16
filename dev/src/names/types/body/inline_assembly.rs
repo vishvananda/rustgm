@@ -65,7 +65,13 @@ impl Body<'_, '_> {
         inputs: Children,
         reachable: bool,
     ) -> Result<(Value, Vec<Term>)> {
-        let spec = self.checker.typed.inline_assembly.as_ref().unwrap()[template as usize].clone();
+        let spec = self
+            .checker
+            .typed
+            .inline_assembly
+            .as_ref()
+            .ok_or(Missing("inline assembly"))?[template as usize]
+            .clone();
         self.checker.typed.requires_unwind |= spec.may_unwind();
         let arena = &self.checker.graph.modules.file(site.file).arena;
         let mut expressions = arena.children(inputs);
@@ -93,7 +99,7 @@ impl Body<'_, '_> {
             if !operand.input {
                 continue;
             }
-            let input = site.child(expressions.next().unwrap());
+            let input = site.child(expressions.next().ok_or(Missing("expression"))?);
             let reachable = reachable && !diverges;
             let value = if operand.class == OperandClass::Symbol {
                 self.inline_assembly_symbol(input, reachable)?
@@ -166,7 +172,13 @@ impl Body<'_, '_> {
     ) -> Result<Value> {
         let (packet_value, types) =
             self.inline_assembly_inputs(packet, template, inputs, reachable)?;
-        let spec = self.checker.typed.inline_assembly.as_ref().unwrap()[template as usize].clone();
+        let spec = self
+            .checker
+            .typed
+            .inline_assembly
+            .as_ref()
+            .ok_or(Missing("inline assembly"))?[template as usize]
+            .clone();
         let mut types = types.into_iter();
         let labelled = spec.labels != 0;
         let mut output_types =
@@ -184,7 +196,7 @@ impl Body<'_, '_> {
             if !operand.output || operand.discard {
                 continue;
             }
-            let write = site.child(writes.next().unwrap());
+            let write = site.child(writes.next().ok_or(Missing("recorded write"))?);
             let Syntax::AssemblyAssignment(_, result) = self.checker.syntax(write) else {
                 unreachable!();
             };

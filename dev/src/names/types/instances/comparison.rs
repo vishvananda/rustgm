@@ -30,7 +30,9 @@ impl Selection {
         let Some(kind) = header.method_kind(instance.def) else {
             return Ok(());
         };
-        let owner = header.declaration(kind.owner()).unwrap();
+        let owner = header
+            .declaration(kind.owner())
+            .ok_or(Missing("trait declaration"))?;
         let arguments = instance.arguments;
         let inputs = checker.typed.types.arguments.get(arguments);
         let input_type = |input: &Argument| match input {
@@ -192,7 +194,7 @@ impl Selection {
                 EqualityFields::Nominal(fields) => checker
                     .typed
                     .aggregates
-                    .field_type(subject, fields.start + index as u32),
+                    .field_type(subject, fields.start + u32::try_from(index)?),
             };
             items.push(self.comparison_callable(
                 checker,
@@ -219,10 +221,12 @@ impl Selection {
         rhs: Option<TypeId>,
     ) -> Result<TypeId> {
         let def = header.method(method);
-        let owner = header.declaration(method.owner()).unwrap();
+        let owner = header
+            .declaration(method.owner())
+            .ok_or(Missing("trait declaration"))?;
         let rhs = owner.rhs.map(|_| rhs.unwrap_or(subject));
         let typed = &mut checker.typed;
-        let item = typed.definitions[def.index()].unwrap();
+        let item = typed.definition_type(def)?;
         let Shape::Item(_, signature, ..) = typed.types.get(item) else {
             unreachable!()
         };

@@ -135,7 +135,7 @@ impl Body<'_, '_> {
             .trait_work
             .projected_results
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("projected results"))?
             .family_trait_slots
             .push((source, slots));
         Ok(Some(self.record_specialized_associated_item(

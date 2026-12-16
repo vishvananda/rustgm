@@ -108,8 +108,7 @@ impl TraitProof {
                         &target_regions,
                         &target_arguments,
                     )?
-                    .concrete()
-                    .unwrap();
+                    .resolved_type()?;
                 }
                 _ => return Ok(false),
             }
@@ -234,7 +233,7 @@ impl TraitProof {
             return Ok(Outcome::Missing);
         };
         let from = application.subject;
-        let to = target.concrete().unwrap();
+        let to = target.resolved_type()?;
         let proven = Outcome::Proven(Evidence::Builtin);
         match (types.get(from), types.get(to)) {
             (Shape::Array(left, _) | Shape::DependentArray(left, _), Shape::Slice(right)) => {

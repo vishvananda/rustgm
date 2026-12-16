@@ -511,7 +511,11 @@ impl<'g> Body<'_, 'g> {
             let LocalStorageView {
                 term,
                 operands: (first, end),
-            } = self.scratch.local_storage_views.as_ref().unwrap()[index];
+            } = self
+                .scratch
+                .local_storage_views
+                .as_ref()
+                .ok_or(Missing("local storage views"))?[index];
             self.scratch
                 .terms
                 .finish_known(&mut self.checker.typed.types, term)
@@ -934,7 +938,7 @@ impl<'g> Body<'_, 'g> {
             .selection
             .borrow_origins
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("borrow origins"))?
             .current = previous;
         result
     }
@@ -1302,7 +1306,7 @@ impl<'g> Body<'_, 'g> {
                 .scratch
                 .terms
                 .list_child(&self.checker.typed.types, input, list, index);
-            self.add_field(child, ty, Member::Tuple(index as u32));
+            self.add_field(child, ty, Member::Tuple(u32::try_from(index)?));
         }
         let fields = self.finish_fields(scratch_start, mode)?;
         Ok(Kind::Product {
@@ -1656,10 +1660,7 @@ impl<'g> Body<'_, 'g> {
         let str_ty = Primitive::Str.ty();
         let literal_referent = match kind {
             StringKind::Utf8 => str_ty,
-            StringKind::Bytes => self
-                .make_array(u8_ty.into(), len as u64)
-                .concrete()
-                .unwrap(),
+            StringKind::Bytes => self.make_array(u8_ty.into(), len as u64).resolved_type()?,
             StringKind::C => {
                 return Err(self
                     .checker

@@ -39,13 +39,30 @@ use crate::source::{Offset, Span};
 use crate::syntax::{BinaryOp, Children, NodeId, Syntax, UnaryOp};
 
 use super::{
-    DefId, Error, ExpansionError, FileId, Graph, Key, Namespace, ROOT_SCOPE, Site, Target,
+    DefId, Error, ExpansionError, FileId, Graph, Key, Missing, Namespace, ROOT_SCOPE, Site, Target,
 };
 use store::{Region, TypeId, Types};
 
 type Result<T> = std::result::Result<T, ExpansionError>;
 
+/// Encode a zero-based table position in an optional nonzero handle.
+fn table_slot(index: u32) -> Result<NonZeroU32> {
+    NonZeroU32::MIN
+        .checked_add(index)
+        .ok_or_else(|| Error::internal("table position exceeds nonzero handle range").into())
+}
+
 pub(super) const METADATA_PRIMITIVES: usize = store::Primitive::ALL.len();
+
+impl TypedCrate {
+    fn definition_type(&self, def: DefId) -> std::result::Result<TypeId, Missing> {
+        self.definitions
+            .get(def.index())
+            .copied()
+            .flatten()
+            .ok_or(Missing("type of a resolved definition"))
+    }
+}
 
 impl Graph {
     pub(super) fn ensure_primitives(&mut self) {
@@ -722,7 +739,7 @@ impl Graph {
     pub(crate) fn loans(&self, warnings: &mut Vec<Warning>) -> Result<ir::LoanInspection> {
         let (typed, attributes) =
             self.check_types(Some(attributes::Attributes::check(self)?), TypeMode::Loans)?;
-        *warnings = attributes.unwrap().warnings;
+        *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_loans(self)
     }
 
@@ -734,7 +751,7 @@ impl Graph {
             Some(attributes::Attributes::check(self)?),
             TypeMode::Regions,
         )?;
-        *warnings = attributes.unwrap().warnings;
+        *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_regions(self)
     }
 
@@ -749,7 +766,10 @@ impl Graph {
             Some(attributes::Attributes::check(self)?),
             TypeMode::Semantics(view),
         )?;
-        Ok((typed, attributes.unwrap().warnings))
+        Ok((
+            typed,
+            attributes.ok_or(Missing("checked attributes"))?.warnings,
+        ))
     }
 
     pub(crate) fn typecheck(&mut self, warnings: &mut Vec<Warning>) -> Result<TypedCrate> {
@@ -773,19 +793,25 @@ impl Graph {
             Some(attributes::Attributes::check(self)?),
             TypeMode::Patterns,
         )?;
-        Ok((typed, attributes.unwrap().warnings))
+        Ok((
+            typed,
+            attributes.ok_or(Missing("checked attributes"))?.warnings,
+        ))
     }
 
     pub(crate) fn build_bodies(&self) -> Result<ir::BodyCrate> {
         let (typed, attributes) =
             self.check_types(Some(attributes::Attributes::check(self)?), TypeMode::Bodies)?;
-        Ok(typed.build_bodies(self, attributes.unwrap().warnings))
+        Ok(typed.build_bodies(
+            self,
+            attributes.ok_or(Missing("checked attributes"))?.warnings,
+        ))
     }
 
     pub(crate) fn ownership(&self, warnings: &mut Vec<Warning>) -> Result<ir::Ownership> {
         let (typed, attributes) =
             self.check_types(Some(attributes::Attributes::check(self)?), TypeMode::Bodies)?;
-        *warnings = attributes.unwrap().warnings;
+        *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_ownership(self)
     }
 
@@ -829,7 +855,7 @@ impl Graph {
             Some(attributes::Attributes::check(self)?),
             TypeMode::Constants { source_core },
         )?;
-        *warnings = attributes.unwrap().warnings;
+        *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_constant_bodies(self)?;
         Ok(typed)
     }
@@ -1052,7 +1078,9 @@ impl Graph {
         library.names.extend(specialization_names);
         program.set_linkage_symbols(prefix, library.names);
         if let Err(def) = program.reconcile_exact_symbols(&symbol_collision_sites) {
-            return Err(symbol_collision_sites.remove(&def).unwrap());
+            return Err(symbol_collision_sites
+                .remove(&def)
+                .ok_or(Missing("symbol collision site"))?);
         }
         program.select_object_spellings();
         Ok((program, metadata))
@@ -2017,4 +2045,16 @@ impl TypedCrate {
 
 fn site_key(site: Site) -> (usize, usize) {
     (site.file.index(), site.node.index())
+}
+
+#[cfg(test)]
+mod handle_tests {
+    use super::table_slot;
+
+    #[test]
+    fn nonzero_table_slots_check_the_upper_boundary() {
+        assert!(table_slot(0).is_ok_and(|slot| slot.get() == 1));
+        assert!(table_slot(u32::MAX - 1).is_ok_and(|slot| slot.get() == u32::MAX));
+        assert!(table_slot(u32::MAX).is_err_and(|error| error.is_internal()));
+    }
 }

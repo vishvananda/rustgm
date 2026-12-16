@@ -125,15 +125,15 @@ impl Body<'_, '_> {
                 .scratch
                 .opaque_capture_uses
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("opaque capture uses"))?
                 .parent_arguments
                 .take()
-                .unwrap();
+                .ok_or(Missing("opaque capture uses entry"))?;
             self.record_delayed_argument_borrows(&mut group, start);
             self.scratch
                 .opaque_capture_uses
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("opaque capture uses"))?
                 .parent_arguments = Some(group);
         } else if let Some(borrows) = retained_borrows {
             self.record_delayed_argument_borrows(borrows, start);
@@ -200,8 +200,11 @@ impl Body<'_, '_> {
         mut next: Option<NonZeroU32>,
     ) -> Result<()> {
         while let Some(index) = next {
-            let (index, following) =
-                self.scratch.delayed_argument_borrows.as_ref().unwrap()[index.get() as usize - 1];
+            let (index, following) = self
+                .scratch
+                .delayed_argument_borrows
+                .as_ref()
+                .ok_or(Missing("delayed argument borrows"))?[index.get() as usize - 1];
             let (source, term, ..) = self.scratch.region_coercions[index as usize];
             self.scratch
                 .terms

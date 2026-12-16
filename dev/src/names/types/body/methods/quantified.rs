@@ -91,7 +91,10 @@ impl Body<'_, '_> {
         } else {
             false
         };
-        self.retain_receiver_shape(receiver.base, receiver.borrow.unwrap());
+        self.retain_receiver_shape(
+            receiver.base,
+            receiver.borrow.ok_or(Missing("borrow information"))?,
+        );
         let item =
             self.specialize_open_associated_item(site, method, item, arguments, (true, None))?;
         Ok((item, scoped))

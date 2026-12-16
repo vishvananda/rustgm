@@ -236,7 +236,11 @@ impl Body<'_, '_> {
             diverges |= value.diverges;
             count += 1;
         }
-        let element = if widened { common.unwrap() } else { element };
+        let element = if widened {
+            common.ok_or(Missing("common type"))?
+        } else {
+            element
+        };
         for index in mark..self.scratch.join_operands.len() {
             let (source, value) = self.scratch.join_operands[index];
             self.coerce(value, element, source, site)?;
@@ -332,7 +336,7 @@ impl Body<'_, '_> {
                 }
                 Task::Build(original, mut shape, count, first) => {
                     if let Shape::Function { result, .. } = &mut shape {
-                        *result = fields.pop().unwrap();
+                        *result = fields.pop().ok_or(Missing("field"))?;
                     }
                     let start = fields.len() - count;
                     let field = if first == self.regions.next {
@@ -349,7 +353,7 @@ impl Body<'_, '_> {
                 }
             }
         }
-        let result = fields.pop().unwrap();
+        let result = fields.pop().ok_or(Missing("field"))?;
         Ok((result != input).then_some(result))
     }
 
@@ -796,7 +800,7 @@ impl Body<'_, '_> {
                 let value = self.expression(index, hint, reachable)?;
                 // The operand owns any dereferences it recorded. Only the
                 // steps appended from here belong to this receiver.
-                let first = self.scratch.deref_steps.len() as u32;
+                let first = u32::try_from(self.scratch.deref_steps.len())?;
                 if source_index
                     && !sequence
                     && self
@@ -809,7 +813,7 @@ impl Body<'_, '_> {
                     while shape.is_some()
                         && !self.can_index_through_receiver(site, subject, value.term)?
                     {
-                        let count = self.scratch.deref_steps.len() as u32 - first;
+                        let count = u32::try_from(self.scratch.deref_steps.len())? - first;
                         let Some(target) = self.overloaded_deref(
                             site,
                             subject,
@@ -838,7 +842,7 @@ impl Body<'_, '_> {
                         }
                     }
                 }
-                let derefs = self.scratch.deref_steps.len() as u32 - first;
+                let derefs = u32::try_from(self.scratch.deref_steps.len())? - first;
                 if references != 0 || derefs != 0 {
                     self.checker.typed.autoderefs.insert(site, references);
                 }
@@ -857,7 +861,7 @@ impl Body<'_, '_> {
                         &[Argument::Type(usize_ty.into())],
                     );
                     self.coerce(value.term, expected, index, index)?;
-                    let element = match shape.unwrap() {
+                    let element = match shape.ok_or(Missing("aggregate shape"))? {
                         Shape::Array(element, _)
                         | Shape::DependentArray(element, _)
                         | Shape::Slice(element) => element,
@@ -1006,12 +1010,12 @@ impl Body<'_, '_> {
             .file(site.file)
             .source
             .spelling(name);
-        let first = self.scratch.deref_steps.len() as u32;
+        let first = u32::try_from(self.scratch.deref_steps.len())?;
         let mut subject = value.term;
         let mut private_field = false;
         let (owner, shape, selection, count) = loop {
             let (owner, shape, references) = self.project_references(subject)?;
-            let count = self.scratch.deref_steps.len() as u32 - first;
+            let count = u32::try_from(self.scratch.deref_steps.len())? - first;
             let selection = self.projected_field(owner, shape, name);
             if let Ok(selection) = selection {
                 if matches!(selection, AggregateOp::Field(index)
@@ -1051,7 +1055,12 @@ impl Body<'_, '_> {
             if let Some(error) = self.unresolved_callable_result(owner) {
                 return Err(error);
             }
-            return Err(self.checker.error(site, selection.unwrap_err()));
+            return Err(self.checker.error(
+                site,
+                selection
+                    .err()
+                    .ok_or(Missing("field selection diagnostic"))?,
+            ));
         };
         if write
             && self.checker.typed.autoderefs.contains_key(&site)
@@ -1395,7 +1404,11 @@ impl Body<'_, '_> {
         let mut selected = vec![None; if is_union { 0 } else { range.len() }];
         let mut diverges = false;
         for field in active_fields() {
-            let field = self.checker.graph.unwrapped(site.child(field)).unwrap();
+            let field = self
+                .checker
+                .graph
+                .unwrapped(site.child(field))
+                .ok_or(Missing("active syntax node"))?;
             let Syntax::FieldInit(name, value) = self.checker.syntax(field) else {
                 unreachable!()
             };
@@ -1715,8 +1728,8 @@ impl Body<'_, '_> {
             unreachable!()
         };
         let mut segments = self.checker.children(site, segments).rev();
-        let path = segments.next().unwrap();
-        let prefix = segments.next().unwrap();
+        let path = segments.next().ok_or(Missing("path segment"))?;
+        let prefix = segments.next().ok_or(Missing("path segment"))?;
         self.check_associated_qualifiers(segments)?;
         let subject = self.alias_associated_subject(site, alias)?;
         if let Some(value) = self.primitive_associated_value(site, path, subject)? {

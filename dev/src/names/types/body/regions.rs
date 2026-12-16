@@ -66,7 +66,7 @@ impl Body<'_, '_> {
                 crate::names::Kind::Variant | crate::names::Kind::Constructor
             )
         {
-            return self.nominal_value(site, term.concrete().unwrap());
+            return self.nominal_value(site, term.resolved_type()?);
         }
         let Some(Shape::Item(def, signature, ..)) = shape else {
             return Ok(self.projection_value(original, term));
@@ -78,7 +78,7 @@ impl Body<'_, '_> {
         if path_def != def {
             return Ok(self.projection_value(original, term));
         }
-        let signature = signature.concrete().unwrap();
+        let signature = signature.resolved_type()?;
         let constructor = self
             .checker
             .typed
@@ -326,7 +326,7 @@ impl Body<'_, '_> {
         );
         self.require_item_predicates(site, def, (generic, lifetime_bound), arguments);
         if constructor {
-            let specialized = specialized.concrete().unwrap();
+            let specialized = specialized.resolved_type()?;
             if generic {
                 self.scratch
                     .generic_predicates
@@ -500,7 +500,7 @@ impl Body<'_, '_> {
         {
             // Written projections live in the caller's environment. Form
             // them before substituting the item's early lifetime slots.
-            let arguments = plan.take().unwrap();
+            let arguments = plan.take().ok_or(Missing("region argument plan"))?;
             *output =
                 Some(self.value_arguments(site, self.generic_owner(def), &arguments.written)?);
         }
@@ -2528,7 +2528,7 @@ impl Body<'_, '_> {
                         ..
                     }),
                 ) => {
-                    let nested = environments.len() as u32 + 1;
+                    let nested = u32::try_from(environments.len())? + 1;
                     environments.push(context);
                     pending.push((x, y, nested));
                     Some((a, b, nested))

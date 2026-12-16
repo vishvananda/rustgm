@@ -39,7 +39,7 @@ impl Body<'_, '_> {
             return Ok(None);
         }
         let implementation = self.checker.inherent.methods[&method];
-        let target = self.checker.typed.definitions[implementation.index()].unwrap();
+        let target = self.checker.typed.definition_type(implementation)?;
         let Shape::Aggregate(_, _, impl_regions, _) = types.get(target) else {
             return Ok(None);
         };
@@ -53,7 +53,7 @@ impl Body<'_, '_> {
                 .arities
                 .get(&implementation)
                 .copied()
-                != Some(count as u32)
+                != Some(u32::try_from(count)?)
             || !self.checker.parameterized(implementation)
         {
             return Ok(None);
@@ -93,7 +93,7 @@ impl Body<'_, '_> {
         let opened = self.open_associated_item(site, method, captures, true)?;
         let implementation = self.checker.inherent.methods[&method];
         let mut arguments = self.value_arguments(site, implementation, &[])?;
-        let target = self.checker.typed.definitions[implementation.index()].unwrap();
+        let target = self.checker.typed.definition_type(implementation)?;
         let target = self.inherent_target(target, captures);
         let generics = &self.checker.generics;
         let pattern = Substitute::new(

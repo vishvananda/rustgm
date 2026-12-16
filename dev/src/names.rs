@@ -81,17 +81,43 @@ pub(crate) struct Error {
     file: FileId,
     offset: Offset,
     message: String,
-    layout_type: Option<u32>,
+    subject: ErrorSubject,
     expanded_location: bool,
 }
 
+#[derive(Debug)]
+enum ErrorSubject {
+    Source,
+    Layout(u32),
+    Invariant,
+}
+
+/// A required fact was absent after its producing phase completed.
+/// Carry only a static description on the successful path through `ok_or`.
+struct Missing(&'static str);
+
+impl From<Missing> for Error {
+    #[cold]
+    fn from(Missing(fact): Missing) -> Self {
+        Self::internal(format!("missing {fact}"))
+    }
+}
+
 impl Error {
+    #[cold]
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
+        Self {
+            subject: ErrorSubject::Invariant,
+            ..Self::new(FileId(NonZeroU32::MIN), 0, message)
+        }
+    }
+
     fn new(file: FileId, offset: Offset, message: impl Into<String>) -> Self {
         Self {
             file,
             offset,
             message: message.into(),
-            layout_type: None,
+            subject: ErrorSubject::Source,
             expanded_location: false,
         }
     }
@@ -103,9 +129,13 @@ impl Error {
 
     fn layout(ty: u32, message: &'static str) -> Self {
         Self {
-            layout_type: Some(ty),
+            subject: ErrorSubject::Layout(ty),
             ..Self::new(FileId::new(0), 0, message)
         }
+    }
+
+    pub(crate) fn is_internal(&self) -> bool {
+        matches!(self.subject, ErrorSubject::Invariant)
     }
 
     fn source(file: FileId, error: SourceError) -> Self {
@@ -127,10 +157,13 @@ impl Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(ty) = self.layout_type {
-            return write!(f, "type {ty}: {}", self.message);
+        match self.subject {
+            ErrorSubject::Invariant => write!(f, "internal compiler error: {}", self.message),
+            ErrorSubject::Layout(ty) => write!(f, "type {ty}: {}", self.message),
+            ErrorSubject::Source => {
+                write!(f, "file {}: {}: {}", self.file, self.offset, self.message)
+            }
         }
-        write!(f, "file {}: {}: {}", self.file, self.offset, self.message)
     }
 }
 
@@ -257,6 +290,13 @@ struct Definition {
     members: Option<ScopeId>,
     namespace: Namespace,
     kind: Kind,
+}
+
+impl Definition {
+    fn source_site(&self) -> std::result::Result<Site, Missing> {
+        self.site
+            .ok_or(Missing("source site of a local definition"))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

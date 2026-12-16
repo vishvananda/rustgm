@@ -114,7 +114,7 @@ impl LocalProjections {
         let application = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?
-            .unwrap();
+            .ok_or(Missing("resolved projection"))?;
         Self::original(
             checker,
             member,
@@ -124,7 +124,10 @@ impl LocalProjections {
             },
         );
         let original = Self::original(checker, member, application);
-        let work = self.quantified_aliases.as_mut().unwrap();
+        let work = self
+            .quantified_aliases
+            .as_mut()
+            .ok_or(Missing("quantified aliases"))?;
         let types = &mut checker.typed.types;
         let open = |region, inner| match region {
             Region::Bound { depth, index } if depth == nesting + inner => {

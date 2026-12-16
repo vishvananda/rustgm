@@ -69,7 +69,7 @@ impl Annotation<'_, '_> {
                 self.projection_requirement = requirement;
                 let family = family?;
                 let projection = self.checker.family_projection(member, parent, family);
-                let nesting = self.frames.len().saturating_sub(1) as u32;
+                let nesting = u32::try_from(self.frames.len().saturating_sub(1))?;
                 let defining_result = equality.is_some()
                     && matches!(
                         self.checker.typed.types.get(parent.subject),
@@ -150,13 +150,7 @@ impl Annotation<'_, '_> {
         result_site: Site,
         projection: (Application, Option<Shape<TypeId>>),
     ) -> Result<TypeId> {
-        self.checker
-            .typed
-            .traits
-            .results
-            .as_mut()
-            .unwrap()
-            .has_equations = true;
+        self.checker.typed.traits.results_mut()?.has_equations = true;
         let before = self.erased_binders;
         let outer = self.projection_equality.replace(projection);
         let requirement = self.projection_requirement;
@@ -170,7 +164,7 @@ impl Annotation<'_, '_> {
         let result = self.lower(result_site, 0);
         self.projection_equality = outer;
         self.projection_requirement = requirement;
-        let result = result?.concrete().unwrap();
+        let result = result?.resolved_type()?;
         if self.erased_binders != before {
             self.checker.record_erased_binder(site);
         }
@@ -279,7 +273,7 @@ impl Annotation<'_, '_> {
         self.predicates.push((bound, Predicate::Trait(application)));
         self.retain_trait_predicate_template(template);
         for (site, value, member, result) in equations {
-            let result = result.unwrap();
+            let result = result.ok_or(Missing("result type"))?;
             let projection = Shape::Projection(
                 member,
                 application.subject,

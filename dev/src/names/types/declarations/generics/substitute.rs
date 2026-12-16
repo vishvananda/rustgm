@@ -277,9 +277,7 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
                     for index in 0..count {
                         let argument = self.walk.types.arguments.get(goal.arguments)[index];
                         arguments.push(match argument {
-                            Argument::Type(ty) => {
-                                self.quantified_type(ty.concrete().unwrap())?.into()
-                            }
+                            Argument::Type(ty) => self.quantified_type(ty.resolved_type()?)?.into(),
                             Argument::Const(ConstArgument::Parameter(def)) => {
                                 (self.argument)(def).unwrap_or(argument)
                             }

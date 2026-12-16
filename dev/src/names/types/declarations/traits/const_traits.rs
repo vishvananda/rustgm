@@ -257,7 +257,7 @@ impl Checker<'_> {
                 let normalized = proof.normalize_application(
                     self,
                     site,
-                    assumptions.as_ref().unwrap(),
+                    assumptions.as_ref().ok_or(Missing("assumptions entry"))?,
                     bound,
                 )?;
                 if bound != normalized
@@ -271,7 +271,7 @@ impl Checker<'_> {
             terms.reset();
             let goal = Goal::from_application(&self.typed.types, bound);
             let chosen = if let Some(owner) = scope {
-                let assumptions = assumptions.as_ref().unwrap();
+                let assumptions = assumptions.as_ref().ok_or(Missing("assumptions entry"))?;
                 if self.inherit_unconditional_const_parents(site, owner, bound, assumptions)? {
                     continue;
                 }
@@ -718,7 +718,7 @@ impl Checker<'_> {
                 scope.extend(self, owner, site)?;
                 assumptions = Some(scope);
             }
-            let scope = assumptions.as_mut().unwrap();
+            let scope = assumptions.as_mut().ok_or(Missing("assumptions entry"))?;
             scope.extend_projection_contracts(self, site, goal.subject)?;
             let self_view = self.scoped_method_self(owner);
             if !self.const_premises_imply(site, goal, candidates, (Some(scope), self_view))? {

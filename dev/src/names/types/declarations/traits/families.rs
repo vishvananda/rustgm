@@ -121,7 +121,7 @@ pub(super) fn check_parameters(
     definition: DefId,
     imported_regions: u32,
 ) -> Result<()> {
-    let defined = checker.graph.def(definition).site.unwrap();
+    let defined = checker.graph.def(definition).source_site()?;
     let Some(declared) = checker.graph.def(declaration).site else {
         return check_imported_parameters(
             checker,
@@ -354,9 +354,14 @@ impl Checker<'_> {
         for (member, inputs, outputs) in members {
             if inputs {
                 written.clear();
-                written.extend_from_slice(&self.family(member).unwrap().predicates);
+                written.extend_from_slice(
+                    &self
+                        .family(member)
+                        .ok_or(Missing("associated type family"))?
+                        .predicates,
+                );
                 assumptions.clear();
-                let source = self.graph.def(member).site.unwrap();
+                let source = self.graph.def(member).source_site()?;
                 assumptions.extend_member(self, member, source, &written, &mut trace)?;
             }
             if outputs {
@@ -400,27 +405,27 @@ impl Checker<'_> {
     }
 
     fn family_layout(&self, def: DefId) -> Result<(Binder, Binder)> {
-        let parent = self.family(def).unwrap().parent;
-        let site = self.graph.def(parent).site.unwrap();
+        let parent = self.family(def).ok_or(Missing("family"))?.parent;
+        let site = self.graph.def(parent).source_site()?;
         let mut binder = self.nominal_binder(site, self.item(site).generics)?;
         if let Some(&count) = self.typed.contracts.arities.get(&parent) {
             binder.next = count;
         }
-        let site = self.graph.def(def).site.unwrap();
+        let site = self.graph.def(def).source_site()?;
         let family = self.nominal_binder(site, self.item(site).generics)?;
         Ok((binder, family))
     }
 
     fn family_own_regions(&self, def: DefId) -> Result<u32> {
         if self.graph.def(def).site.is_none() {
-            let family = self.family(def).unwrap();
+            let family = self.family(def).ok_or(Missing("family"))?;
             return Ok(family.regions - family.captures);
         }
         self.family_layout(def).map(|(_, own)| own.next)
     }
 
     pub(super) fn family_binder(&mut self, def: DefId, mut parent: Binder) -> Result<Binder> {
-        let site = self.graph.def(def).site.unwrap();
+        let site = self.graph.def(def).source_site()?;
         let family = self.nominal_binder(site, self.item(site).generics)?;
         let captures = parent.next;
         for (name, mut lifetime) in family.names {
@@ -431,15 +436,13 @@ impl Checker<'_> {
         let member = self
             .typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .families
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("associated type families"))?
             .members
             .get_mut(&def)
-            .unwrap();
+            .ok_or(Missing("associated type family member"))?;
         member.captures = captures;
         member.regions = parent.next;
         Ok(parent)
@@ -496,7 +499,7 @@ impl Checker<'_> {
     ) -> Result<TypeId> {
         let (binder, _) = self.family_layout(def)?;
         let binder = self.family_binder(def, binder)?;
-        let site = self.graph.def(def).site.unwrap();
+        let site = self.graph.def(def).source_site()?;
         let item = self.item(site).clone();
         let defer_contract = self.inspect_generics
             && self
@@ -510,12 +513,10 @@ impl Checker<'_> {
             // clauses. Form the quantified contract during header checking.
             self.typed
                 .traits
-                .results
-                .as_mut()
-                .unwrap()
+                .results_mut()?
                 .families
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("associated type families"))?
                 .pending_definition_contracts
                 .push(def);
         }
@@ -527,7 +528,7 @@ impl Checker<'_> {
             lower.lower_family_definition_contract(def, site, &item)?;
         }
         lower.frames[0].mode = super::super::LifetimeMode::Output;
-        let ty = lower.lower(value, 0)?.concrete().unwrap();
+        let ty = lower.lower(value, 0)?.resolved_type()?;
         let erased = lower.erased_binders != 0;
         let lifetimes = lower.written_lifetimes != 0;
         if erased {
@@ -557,10 +558,10 @@ impl Checker<'_> {
         let mut terms = Terms::default();
         let mut facts = Vec::new();
         for def in pending {
-            let parent = self.family(def).unwrap().parent;
+            let parent = self.family(def).ok_or(Missing("family"))?.parent;
             let (binder, _) = self.family_layout(def)?;
             let binder = self.family_binder(def, binder)?;
-            let site = self.graph.def(def).site.unwrap();
+            let site = self.graph.def(def).source_site()?;
             let item = self.item(site).clone();
             let mut lower = Annotation::new(self, &mut terms, &mut facts, None, None);
             lower.frames.push(binder);
@@ -610,7 +611,7 @@ impl Formation {
         definition: DefId,
         (solver, terms): (&mut TraitProof, &mut Terms),
     ) -> Result<()> {
-        let site = checker.graph.def(definition).site.unwrap();
+        let site = checker.graph.def(definition).source_site()?;
         self.defined_inputs.clear();
         let universals = checker
             .family(definition)
@@ -619,8 +620,8 @@ impl Formation {
                 family.regions
             });
         self.prepare_contract(checker, implementation, declaration, definition, universals)?;
-        let source = checker.graph.def(implementation.owner).site.unwrap();
-        let result = checker.typed.definitions[definition.index()].unwrap();
+        let source = checker.graph.def(implementation.owner).source_site()?;
+        let result = checker.typed.definition_type(definition)?;
         if !checker.typed.types.well_formed(result) {
             return Err(checker.error(site, "associated type definition must be well-formed"));
         }
@@ -683,7 +684,7 @@ impl Formation {
         definition: DefId,
         universals: u32,
     ) -> Result<()> {
-        let site = checker.graph.def(definition).site.unwrap();
+        let site = checker.graph.def(definition).source_site()?;
         let goal = implementation.application;
         let captures = implementation.universals;
         let types = &checker.typed.types;
@@ -722,16 +723,20 @@ impl Formation {
             .family(declaration)
             .map_or(0, |family| family.predicates.len());
         for index in 0..count {
-            let (source, predicate) = env.checker.family(declaration).unwrap().predicates[index];
+            let (source, predicate) = env
+                .checker
+                .family(declaration)
+                .ok_or(Missing("family"))?
+                .predicates[index];
             self.declared_inputs
                 .push((source, env.predicate(predicate)?));
         }
-        let formal = env.checker.typed.definitions[declaration.index()].unwrap();
-        let result = env.checker.typed.definitions[definition.index()].unwrap();
+        let formal = env.checker.typed.definition_type(declaration)?;
+        let result = env.checker.typed.definition_type(definition)?;
         let replacement = [(declaration, result.into())];
         env.replace_associated = true;
         env.extra = &replacement;
-        let contracts = env.checker.typed.traits.results.as_ref().unwrap();
+        let contracts = env.checker.typed.traits.results()?;
         self.outputs.clear();
         self.outputs
             .extend(contracts.contract(&env.checker.typed.types, declaration, formal));

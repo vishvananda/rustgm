@@ -164,9 +164,7 @@ impl BodyProjections {
         ) || !checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .header_outlives(member)
             .is_empty()
         {
@@ -239,7 +237,7 @@ impl BodyProjections {
                 };
                 (implementation, applied.arguments)
             };
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let Some(template) = results
             .find_definition(implementation.owner, member)
             .and_then(|def| checker.typed.definitions[def.index()])
@@ -713,7 +711,7 @@ impl LocalProjections {
             HeaderScope {
                 unit: regions.map(|(unit, _)| unit),
                 kind: scope,
-                publish: Some(self.requests.len() as u32),
+                publish: Some(u32::try_from(self.requests.len())?),
                 caller_proves,
                 projected_source,
                 result_input,
@@ -745,7 +743,7 @@ impl LocalProjections {
                 || nesting == 0 && checker.typed.opaque_returns.is_some()
                 || checker.graph.iteration_trait(goal.definition).is_some())
         {
-            let index = self.requests.len() as u32;
+            let index = u32::try_from(self.requests.len())?;
             self.uses
                 .get_or_insert_with(Box::default)
                 .deferred_calls
@@ -775,6 +773,28 @@ impl LocalProjections {
         Ok(result)
     }
 
+    // A sole visible implementation cannot fix an unknown receiver until
+    // the invocation's operands have had a chance to supply its type.
+    fn awaits_call_operands(
+        checker: &Checker<'_>,
+        terms: &Terms,
+        site: Site,
+        goal: &Goal,
+        scope: &HeaderScope<'_>,
+    ) -> bool {
+        checker.for_lowir
+            && !checker.inspect_traits
+            && scope.publish.is_some()
+            && matches!(scope.kind, ProjectionScope::Opened)
+            && matches!(
+                checker.syntax(site),
+                Syntax::Call(..) | Syntax::MethodCall(..) | Syntax::GenericMethodCall(..)
+            )
+            && terms
+                .shape(&checker.typed.types, terms.find_root(goal.subject))
+                .is_none()
+    }
+
     fn select_request(
         &mut self,
         checker: &mut Checker<'_>,
@@ -792,20 +812,7 @@ impl LocalProjections {
         aliases: Option<&mut regions::BodyAliases<'_>>,
     ) -> Result<Option<(Selected, Term)>> {
         *escapes_binder = false;
-        if checker.for_lowir
-            && !checker.inspect_traits
-            && scope.publish.is_some()
-            && matches!(scope.kind, ProjectionScope::Opened)
-            && matches!(
-                checker.syntax(site),
-                Syntax::Call(..) | Syntax::MethodCall(..) | Syntax::GenericMethodCall(..)
-            )
-            && terms
-                .shape(&checker.typed.types, terms.find_root(goal.subject))
-                .is_none()
-        {
-            // The invocation's operands can supply the subject. A sole
-            // visible implementation cannot pick its type before that.
+        if Self::awaits_call_operands(checker, terms, site, goal, &scope) {
             return Ok(None);
         }
         let mut fixed = None;
@@ -968,7 +975,11 @@ impl LocalProjections {
             && let Some(element) =
                 pending_integer_range(checker.graph, &checker.typed.types, terms, goal.subject)
         {
-            let (iteration, _) = checker.graph.iteration.as_deref().unwrap();
+            let (iteration, _) = checker
+                .graph
+                .iteration
+                .as_deref()
+                .ok_or(Missing("iteration protocol"))?;
             let result = if declaration == iteration.into_iter {
                 goal.subject
             } else {
@@ -1465,7 +1476,7 @@ impl LocalProjections {
                 ProjectionScope::Opened | ProjectionScope::LifetimeField
             );
         let callable_header = scope.kind.is_callable();
-        let result_contracts = checker.typed.traits.results.as_ref().unwrap();
+        let result_contracts = checker.typed.traits.results()?;
         let header_receiver = callable_header
             && (checker.has_scoped_header_receiver(declaration)
                 || matches!(scope.kind, ProjectionScope::InheritedCallable));
@@ -1519,7 +1530,7 @@ impl LocalProjections {
             _ => None,
         };
         if retain_equalities && inputs == ProjectionInputs::Infer {
-            let results = checker.typed.traits.results.as_ref().unwrap();
+            let results = checker.typed.traits.results()?;
             if !results.where_contract(declaration).is_empty() {
                 Self::original(checker, declaration, implementation.application);
             }
@@ -1546,9 +1557,7 @@ impl LocalProjections {
         let definition = checker
             .typed
             .traits
-            .results
-            .as_ref()
-            .unwrap()
+            .results()?
             .find_definition(owner, declaration)
             .ok_or_else(|| {
                 checker.error(
@@ -1707,7 +1716,7 @@ impl LocalProjections {
                 checker,
                 source,
                 &selected.applied.lifetimes,
-                witness.unwrap(),
+                witness.ok_or(Missing("witness"))?,
                 regions,
             )?;
             let subject = implementation.application.subject;
@@ -1925,7 +1934,7 @@ impl LocalProjections {
                     ),
                 )?;
             }
-            let results = checker.typed.traits.results.as_ref().unwrap();
+            let results = checker.typed.traits.results()?;
             let inherited = matches!(request.scope, ProjectionScope::InheritedCallable);
             if request.projected_source.is_none()
                 && (!results.header_outlives(request.declaration).is_empty()
@@ -3060,7 +3069,7 @@ impl LocalProjections {
         application: Application,
         source: Site,
     ) -> Result<()> {
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let results = checker.typed.traits.results()?;
         let requirements = results.header_outlives(member);
         if requirements.is_empty() {
             return Ok(());

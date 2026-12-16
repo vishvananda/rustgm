@@ -25,7 +25,7 @@ impl Checker<'_> {
         let [Argument::Type(target)] = *types.arguments.get(arguments) else {
             return Err(self.error(site, "incorrect async drop language item application"));
         };
-        self.prepare_async_drop_storage(site, id, target.concrete().unwrap(), &mut Vec::new())
+        self.prepare_async_drop_storage(site, id, target.resolved_type()?, &mut Vec::new())
     }
 
     fn prepare_async_drop_storage(
@@ -141,7 +141,7 @@ impl Checker<'_> {
         let Some((_, UNIT)) = self.typed.async_function(method) else {
             return Err(self.error(site, declarations::opaque::ASYNC_DROP_BACKEND));
         };
-        let original = self.typed.definitions[method.index()].unwrap();
+        let original = self.typed.definition_type(method)?;
         let Shape::Item(_, signature, ..) = self.typed.types.get(original) else {
             unreachable!()
         };
@@ -178,7 +178,10 @@ impl Checker<'_> {
         let Shape::Opaque(owner, _, _, captures) = self.typed.types.get(result) else {
             unreachable!()
         };
-        let frame = self.typed.named_future_storage(owner, captures).unwrap();
+        let frame = self
+            .typed
+            .named_future_storage(owner, captures)
+            .ok_or(Missing("named future storage"))?;
         let types = &mut self.typed.types;
         Ok(Some(AsyncDropBody {
             constructor: types.intern(Shape::Item(method, signature, arguments, lifetimes)),
@@ -335,9 +338,9 @@ impl Selection {
                 .types
                 .async_drop_bodies
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("async drop bodies"))?
                 .get_mut(&frame)
-                .unwrap()
+                .ok_or(Missing("async drop body"))?
                 .resume = Some((resume, poll));
         }
         let recipe = if checker.typed.types.storage_needs_drop(target) {

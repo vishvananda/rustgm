@@ -49,7 +49,7 @@ impl DropImpls {
         };
         let mut remaining = marked.as_ref().clone();
         for &owner in &self.definitions {
-            let site = checker.graph.def(owner).site.unwrap();
+            let site = checker.graph.def(owner).source_site()?;
             for parameter in checker
                 .children(site, checker.item(site).generics)
                 .filter_map(|site| checker.graph.unwrapped(site))
@@ -97,7 +97,7 @@ impl DropImpls {
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<(DefId, Method)> {
         let owner = checker.graph.def(self_def);
-        let site = owner.site.unwrap();
+        let site = owner.site.ok_or(Missing("local definition site"))?;
         checker.complete_parameter_declarations(self_def)?;
         let (target, binder, predicates) = checker.drop_target(site, self_def, terms, facts)?;
         let members = &self.members[&owner.scope];
@@ -115,7 +115,7 @@ impl DropImpls {
                 "Drop requires exactly one drop or pin_drop method and no other associated items",
             ));
         }
-        let source = def.site.unwrap();
+        let source = def.site.ok_or(Missing("local definition site"))?;
         let input = checker.drop_receiver(source, checker.item(source), target)?;
         checker.record_const_drop_method(method, self_def);
         if binder.next != 0 {
@@ -153,12 +153,12 @@ impl DropImpls {
         let mut bounds = DropBounds::default();
         for &self_def in &self.definitions {
             let owner = checker.graph.def(self_def);
-            let site = owner.site.unwrap();
+            let site = owner.site.ok_or(Missing("local definition site"))?;
             let method = if checker.inspect_semantics {
                 self.members[&owner.scope][0]
             } else {
                 let (method, signature) = self.header(checker, self_def, &mut terms, &mut facts)?;
-                let source = checker.graph.def(method).site.unwrap();
+                let source = checker.graph.def(method).source_site()?;
                 let item = checker.item(source).clone();
                 checker.declare_function(
                     method,
@@ -169,7 +169,7 @@ impl DropImpls {
                 )?;
                 method
             };
-            let target = checker.typed.definitions[self_def.index()].unwrap();
+            let target = checker.typed.definition_type(self_def)?;
             let Shape::Aggregate(_, nominal, ..) = checker.typed.types.get(target) else {
                 unreachable!();
             };
@@ -208,7 +208,7 @@ impl DropImpls {
             let predicates = checker.typed.contracts.signatures[&method]
                 .predicates
                 .clone();
-            let source = checker.graph.def(method).site.unwrap();
+            let source = checker.graph.def(method).source_site()?;
             bounds.generic_requirements(checker, (site, source), self_def, target, &predicates)?;
             bounds.check(checker, site, target, &predicates)?;
         }
@@ -235,9 +235,9 @@ impl DropImpls {
         let mut work = DropTraitCoverage::default();
         for &owner in &self.definitions {
             let definition = checker.graph.def(owner);
-            let site = definition.site.unwrap();
+            let site = definition.site.ok_or(Missing("local definition site"))?;
             let method = self.members[&definition.scope][0];
-            let target = checker.typed.definitions[owner.index()].unwrap();
+            let target = checker.typed.definition_type(owner)?;
             let Shape::Aggregate(nominal, ..) = checker.typed.types.get(target) else {
                 unreachable!();
             };
@@ -249,7 +249,7 @@ impl DropImpls {
                 continue;
             }
             let actual = checker.owner_predicates(method).to_vec();
-            let item = checker.typed.definitions[method.index()].unwrap();
+            let item = checker.typed.definition_type(method)?;
             let Shape::Item(_, signature, ..) = checker.typed.types.get(item) else {
                 unreachable!();
             };
@@ -265,7 +265,7 @@ impl DropImpls {
                 .into_iter()
                 .map(|predicate| (site, predicate))
                 .collect();
-            let method_site = checker.graph.def(method).site.unwrap();
+            let method_site = checker.graph.def(method).source_site()?;
             work.equalities.clear();
             work.check(
                 checker,
@@ -338,7 +338,7 @@ impl DropTraitCoverage {
             }
             for (index, &fixed) in self.nominal_lifetimes.iter().enumerate() {
                 if !fixed {
-                    self.regions.make_existential(index as u32, site);
+                    self.regions.make_existential(u32::try_from(index)?, site);
                 }
             }
         }
@@ -410,7 +410,7 @@ impl Method {
         let receiver = checker.typed.types.lists.get(parameters)[0];
         let Shape::Reference(true, lifetime, referent) = checker.typed.types.get(receiver) else {
             return Err(checker.error(
-                self.input.unwrap().0,
+                self.input.ok_or(Missing("input"))?.0,
                 "Drop receiver must have type &mut Self",
             ));
         };
@@ -418,7 +418,7 @@ impl Method {
             || referent != self.target
         {
             return Err(checker.error(
-                self.input.unwrap().0,
+                self.input.ok_or(Missing("input"))?.0,
                 "Drop receiver requires an independent lifetime and the exact Self type",
             ));
         }
@@ -479,7 +479,7 @@ impl TypedCrate {
         graph: &Graph,
     ) -> Result<()> {
         if let Some(method) = self.aggregates.destructors.values().copied().min() {
-            let source = graph.def(method).site.unwrap();
+            let source = graph.def(method).source_site()?;
             return Err(graph.type_diagnostic(source, "destruction requires a later assignment"));
         }
         Ok(())
@@ -592,8 +592,12 @@ impl Checker<'_> {
         let binder = self.nominal_binder(site, item.generics)?;
         let mut annotation = Annotation::new(self, terms, facts, None, None);
         annotation.frames.push(binder);
-        annotation.frames.last_mut().unwrap().mode = LifetimeMode::Input;
-        let target = annotation.lower(target_site, 0)?.concrete().unwrap();
+        annotation
+            .frames
+            .last_mut()
+            .ok_or(Missing("active frame"))?
+            .mode = LifetimeMode::Input;
+        let target = annotation.lower(target_site, 0)?.resolved_type()?;
         let arguments = match annotation.checker.typed.types.get(target) {
             Shape::Aggregate(def, _, arguments, _)
                 if annotation.checker.graph.def(def).site.is_some() =>
@@ -622,10 +626,14 @@ impl Checker<'_> {
             ));
         }
         annotation.checker.typed.definitions[self_def.index()] = Some(target);
-        annotation.frames.last_mut().unwrap().mode = LifetimeMode::Predicate;
+        annotation
+            .frames
+            .last_mut()
+            .ok_or(Missing("active frame"))?
+            .mode = LifetimeMode::Predicate;
         annotation.projection_owner = Some(self_def);
         annotation.lower_predicates(site, item.generics, item.where_clause)?;
-        let binder = annotation.frames.pop().unwrap();
+        let binder = annotation.frames.pop().ok_or(Missing("active frame"))?;
         let predicates = std::mem::take(&mut annotation.predicates);
         self.publish_type_facts(facts);
         Ok((target, binder, predicates))
@@ -1038,7 +1046,7 @@ impl DropBounds {
                     allowed.extend(
                         typed
                             .types
-                            .type_parameters(actual.concrete().unwrap())
+                            .type_parameters(actual.resolved_type()?)
                             .into_iter()
                             .map(|parameter| (parameter, region)),
                     );
@@ -1111,7 +1119,7 @@ impl DropBounds {
                 _ => unreachable!(),
             })
             .max()
-            .unwrap();
+            .ok_or(Missing("iter"))?;
         self.proof.start(universals, 0, &[]);
         self.proof.well_formed(typed, target, true, site);
         self.edges.clear();

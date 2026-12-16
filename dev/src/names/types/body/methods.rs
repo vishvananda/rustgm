@@ -491,7 +491,7 @@ impl Body<'_, '_> {
                 let subject = if let Some(actual) = actual {
                     actual
                 } else {
-                    let ty = self.checker.typed.definitions[nominal.index()].unwrap();
+                    let ty = self.checker.typed.definition_type(nominal)?;
                     self.nominal_value_at(prefix, ty, site)?
                 };
                 if let Some(item) = self.implicit_trait_value(site, prefix, method, subject)? {
@@ -540,7 +540,12 @@ impl Body<'_, '_> {
         };
         let term = if let Some(captures) = path_captures {
             self.check_method_availability(site, method)?;
-            self.captured_inherent_item(site, method, actual.unwrap(), &captures)?
+            self.captured_inherent_item(
+                site,
+                method,
+                actual.ok_or(Missing("actual type"))?,
+                &captures,
+            )?
         } else {
             self.inherent_item(
                 site,
@@ -581,7 +586,11 @@ impl Body<'_, '_> {
         if let Syntax::Path(_, segments) = self.checker.syntax(method)
             && self.checker.children(method, segments).len() > 1
         {
-            let projection = self.checker.children(method, segments).next().unwrap();
+            let projection = self
+                .checker
+                .children(method, segments)
+                .next()
+                .ok_or(Missing("syntax child"))?;
             return Err(self.checker.error(
                 projection,
                 "qualified trait has no prepared associated type",
@@ -1206,7 +1215,7 @@ impl Body<'_, '_> {
                 continue;
             }
             let implementation = self.checker.inherent.methods[&candidate];
-            let target = self.checker.typed.definitions[implementation.index()].unwrap();
+            let target = self.checker.typed.definition_type(implementation)?;
             let outcome = if let Some(actual) = actual {
                 if concrete == Some(target)
                     && !self.checker.parameterized(implementation)
@@ -1279,7 +1288,7 @@ impl Body<'_, '_> {
         self.check_method_availability(site, method)?;
         let implementation = self.checker.inherent.methods[&method];
         let capture = self.value_arguments(site, implementation, &[])?;
-        let target = self.checker.typed.definitions[implementation.index()].unwrap();
+        let target = self.checker.typed.definition_type(implementation)?;
         let arity = self
             .checker
             .typed
@@ -1389,7 +1398,10 @@ impl Body<'_, '_> {
                             .callback_receiver_regions
                             .get_or_insert_with(Box::default);
                         for slot in first..self.regions.next.get() {
-                            regions.insert(NonZeroU32::new(slot).unwrap(), None);
+                            regions.insert(
+                                NonZeroU32::new(slot).ok_or(Missing("nonzero method slot"))?,
+                                None,
+                            );
                         }
                     }
                     self.relate(actual, pattern, Relation::Coerce, site)?;
@@ -1631,7 +1643,7 @@ impl Body<'_, '_> {
             return Ok(actual);
         }
         let mut inherent_mismatch = false;
-        let first = self.scratch.deref_steps.len() as u32;
+        let first = u32::try_from(self.scratch.deref_steps.len())?;
         let selected = if let Some(name) = name {
             self.select_method_receiver(
                 site,
@@ -1643,7 +1655,7 @@ impl Body<'_, '_> {
         } else {
             None
         };
-        let deref_steps = first..self.scratch.deref_steps.len() as u32;
+        let deref_steps = first..u32::try_from(self.scratch.deref_steps.len())?;
         let overloaded = !deref_steps.is_empty();
         let Some((selection, mut receiver)) = selected else {
             let message = if let Some(name) = name
@@ -1773,10 +1785,7 @@ impl Body<'_, '_> {
             callable,
             arguments,
             context,
-            (
-                Some((receiver, receiver_constructor, deref_steps.clone())),
-                None,
-            ),
+            super::call::CallForm::Method(receiver, receiver_constructor, deref_steps.clone()),
         )?;
         if receiver.inspection == ReceiverInspection::AssociatedOutput
             && let Some(Shape::Opaque(id, _, regions, arguments)) = self.shape(receiver.base).1
@@ -2838,7 +2847,9 @@ impl Body<'_, '_> {
             }
             if self.checker.for_bodies && matches!(coercion, Some(RegionCoercion::ArrayToSlice)) {
                 let types = &mut self.checker.typed.types;
-                let Shape::Reference(mutable, region, _) = types.get(facts.borrow.unwrap()) else {
+                let Shape::Reference(mutable, region, _) =
+                    types.get(facts.borrow.ok_or(Missing("borrow information"))?)
+                else {
                     unreachable!()
                 };
                 let Shape::Reference(_, _, referent) = types.get(facts.receiver) else {

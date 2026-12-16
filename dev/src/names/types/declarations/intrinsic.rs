@@ -741,7 +741,11 @@ impl Graph {
             return Ok(());
         }
         let root = &self.modules.files[0];
-        let root_node = root.expansion.as_ref().unwrap().root;
+        let root_node = root
+            .expansion
+            .as_ref()
+            .ok_or(Missing("macro expansion state"))?
+            .root;
         let (mut no_core, mut rustc_attrs, mut intrinsics) = (false, false, false);
         for &(owner, attribute) in &root.configuration.name_attributes {
             if owner == root_node && root.configuration.is_active(owner) {
