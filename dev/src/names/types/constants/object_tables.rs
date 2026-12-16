@@ -1,6 +1,6 @@
 use super::{
-    Data, HashMap, HashSet, LocationRoot, PointerAddress, Sequence, Shape, Site, TypeId,
-    TypedCrate, TypedValue, Value,
+    Data, HashMap, HashSet, LocationRoot, Missing, PointerAddress, Result, Sequence, Shape, Site,
+    TypeId, TypedCrate, TypedValue, Value,
 };
 
 #[derive(Default)]
@@ -17,29 +17,28 @@ impl RuntimeTables {
         typed: &TypedCrate,
         data: &Data,
         body: Site,
-    ) -> Vec<(Site, TypedValue)> {
-        self.inline
-            .get_or_insert_with(|| {
-                let sources = typed.inline_constants.as_ref().unwrap();
-                let mut bodies = HashMap::<_, Vec<_>>::default();
-                for entry in &data.inline {
-                    if let Some(value) = entry.value() {
-                        bodies
-                            .entry(sources[&entry.source].owner)
-                            .or_default()
-                            .push((
-                                entry.source,
-                                TypedValue {
-                                    ty: entry.ty,
-                                    value,
-                                },
-                            ));
-                    }
+    ) -> Result<Vec<(Site, TypedValue)>> {
+        let bodies = if let Some(bodies) = &mut self.inline {
+            bodies
+        } else {
+            let mut bodies = HashMap::<_, Vec<_>>::default();
+            for entry in &data.inline {
+                if let Some(value) = entry.value() {
+                    bodies
+                        .entry(typed.inline_owner(entry.source)?)
+                        .or_default()
+                        .push((
+                            entry.source,
+                            TypedValue {
+                                ty: entry.ty,
+                                value,
+                            },
+                        ));
                 }
-                bodies
-            })
-            .remove(&body)
-            .unwrap_or_default()
+            }
+            self.inline.insert(bodies)
+        };
+        Ok(bodies.remove(&body).unwrap_or_default())
     }
 
     pub(in crate::names::types) fn collect(
@@ -47,10 +46,10 @@ impl RuntimeTables {
         typed: &TypedCrate,
         data: &Data,
         root: TypedValue,
-    ) -> Vec<(TypeId, TypeId)> {
+    ) -> Result<Vec<(TypeId, TypeId)>> {
         let mut tables = Vec::new();
         self.pending.push(root);
-        let types = &typed.types;
+        let store = &typed.types;
         while let Some(TypedValue { ty, value }) = self.pending.pop() {
             if !matches!(
                 value,
@@ -59,24 +58,24 @@ impl RuntimeTables {
             {
                 continue;
             }
-            let pointee = match types.get(ty) {
-                Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee)
-                    if !types.sized(pointee) =>
+            let target = match store.get(ty) {
+                Shape::Pointer(_, target) | Shape::Reference(_, _, target)
+                    if !store.sized(target) =>
                 {
                     typed
                         .aggregates
-                        .terminal_storage(types, pointee)
-                        .filter(|&tail| matches!(types.get(tail), Shape::Object(..)))
-                        .map(|tail| (pointee, tail))
+                        .terminal_storage(store, target)
+                        .filter(|&tail| matches!(store.get(tail), Shape::Object(..)))
+                        .map(|tail| (target, tail))
                 }
                 _ => None,
             };
             match value {
                 Value::Reference(id) => {
-                    if let Some((pointee, object)) = pointee
+                    if let Some((target, object)) = target
                         && let Some(from) = data.products.referent(id).ty
                         && let Some(concrete) =
-                            typed.aggregates.object_storage_source(types, from, pointee)
+                            typed.aggregates.object_storage_source(store, from, target)
                     {
                         tables.push((concrete, object));
                     }
@@ -86,9 +85,8 @@ impl RuntimeTables {
                     let pointer = data.pointer(id);
                     if let PointerAddress::Vtable { concrete, object } = pointer.address {
                         tables.push((concrete, object));
-                    }
-                    if let Some((_, object)) = pointee {
-                        tables.push((TypeId::new(pointer.metadata as usize), object));
+                    } else if let Some((_, object)) = target {
+                        tables.push((TypeId::new(usize::try_from(pointer.metadata)?), object));
                     }
                     if let Some(id) = pointer.address.referent() {
                         self.referent(data, id);
@@ -99,11 +97,11 @@ impl RuntimeTables {
                         .relocations()
                         .map(|(_, _, ty, value)| TypedValue { ty, value }),
                 ),
-                Value::Product(id) => self.product(typed, data, ty, id),
+                Value::Product(id) => self.product(typed, data, ty, id)?,
                 _ => unreachable!(),
             }
         }
-        tables
+        Ok(tables)
     }
 
     fn referent(&mut self, data: &Data, mut id: u32) {
@@ -131,37 +129,29 @@ impl RuntimeTables {
         }
     }
 
-    fn product(&mut self, typed: &TypedCrate, data: &Data, ty: TypeId, id: u32) {
+    fn product(&mut self, typed: &TypedCrate, data: &Data, ty: TypeId, id: u32) -> Result<()> {
         let (variant, sequence) = data.product(id);
-        let types = &typed.types;
-        let aggregates = &typed.aggregates;
         match sequence {
             Sequence::Fields(fields) => {
-                let shape = types.get(ty);
                 for (index, &value) in fields.iter().enumerate().rev() {
-                    let ty = match shape {
-                        Shape::Tuple(items) => types.lists.get(items)[index],
-                        Shape::Array(element, _) => element,
-                        Shape::Aggregate(..) => {
-                            let start = aggregates.variants[variant.unwrap() as usize].fields.start;
-                            aggregates.field_type(ty, start + index as u32)
-                        }
-                        _ => unreachable!(),
-                    };
+                    let ty = typed
+                        .constant_element_type(ty, variant, index)
+                        .ok_or(Missing("constant product field"))?;
                     self.pending.push(TypedValue { ty, value });
                 }
             }
             Sequence::Repeat(value, length) if length != 0 => {
-                let Shape::Array(ty, _) = types.get(ty) else {
-                    unreachable!();
+                let Shape::Array(ty, _) = typed.types.get(ty) else {
+                    return Err(Missing("repeated constant element type").into());
                 };
                 self.pending.push(TypedValue { ty, value });
             }
             Sequence::Union(field, value) => self.pending.push(TypedValue {
-                ty: aggregates.field_type(ty, field),
+                ty: typed.aggregates.field_type(ty, field),
                 value,
             }),
             Sequence::Repeat(..) => {}
         }
+        Ok(())
     }
 }

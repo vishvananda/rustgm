@@ -12,6 +12,7 @@ mod comparisons;
 mod heap;
 mod images;
 mod offsets;
+mod pointer_words;
 mod simd;
 mod slices;
 
@@ -271,9 +272,46 @@ impl Evaluation<'_, '_> {
         let ty = self.byte_place_type(place)?;
         let extent = self.transfer_extent(place, ty)?;
         let size = self.transfer_layout(ty)?.size;
+        self.check_byte_range(extent, size, source)?;
         self.edit_image(extent, place, source, |eval, image, offset| {
             image.clear(offset, usize::try_from(size)?);
             eval.encode_image(image, offset, value, ty, source, 0)
+        })
+    }
+
+    pub(super) fn store_byte_range(
+        &mut self,
+        view: super::SliceView,
+        id: u32,
+        source: Site,
+    ) -> Result<()> {
+        let backing = self.slice_backing_place(view);
+        let ty = backing.ty.ok_or(Missing("byte range backing type"))?;
+        let length = self
+            .checker
+            .typed
+            .types
+            .byte_array_length(ty)
+            .ok_or(Missing("byte range backing array"))?;
+        if view.first > length || view.length > length - view.first {
+            return Err(self
+                .checker
+                .error(source, "constant subarray is out of bounds"));
+        }
+        let mut extent = self.transfer_extent(backing, ty)?;
+        self.check_byte_range(extent, length, source)?;
+        extent.offset += view.first;
+        self.check_transfer_storage(backing, extent, view.length, source, true)?;
+        let length = usize::try_from(view.length)?;
+        // Snapshot before detaching the destination, even on a self-copy.
+        let bytes = self
+            .products
+            .image(id)
+            .byte_snapshot(0..length)
+            .ok_or(Missing("initialized byte range"))?;
+        self.edit_image(extent, backing, source, |_, image, offset| {
+            image.copy_from(offset, &bytes, 0, length);
+            Ok(())
         })
     }
 
@@ -300,7 +338,11 @@ impl Evaluation<'_, '_> {
             };
             return Err(self.checker.error(source, message));
         }
-        if extent.offset > extent.size || layout.size > extent.size - extent.offset {
+        self.check_byte_range(extent, layout.size, source)
+    }
+
+    fn check_byte_range(&self, extent: Extent, bytes: u64, source: Site) -> Result<()> {
+        if extent.offset > extent.size || bytes > extent.size - extent.offset {
             return Err(self
                 .checker
                 .error(source, "constant byte access is outside allocation bounds"));
@@ -398,7 +440,7 @@ impl Evaluation<'_, '_> {
             return Ok(());
         }
         let mut place = self.dereference_place(source, pointer)?;
-        place.materialize_index(&mut self.products, &self.checker.typed.types);
+        place.materialize_index(&mut self.products, &self.checker.typed.types)?;
         let extent = self.transfer_extent(place, ty)?;
         self.check_transfer_storage(place, extent, layout.size, source, second.is_some())?;
         self.check_transfer_range(extent, layout.size, source)?;
@@ -802,7 +844,7 @@ impl Evaluation<'_, '_> {
             ));
         }
         let mut place = self.dereference_place(source, pointer)?;
-        place.materialize_index(&mut self.products, &self.checker.typed.types);
+        place.materialize_index(&mut self.products, &self.checker.typed.types)?;
         let extent = self.transfer_extent(place, ty)?;
         if !extent.is_aligned(align) {
             return Err(self

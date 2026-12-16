@@ -44,7 +44,7 @@ impl Evaluation<'_, '_> {
             }
         }
         let mut place = self.dereference_place(source, pointer)?;
-        place.materialize_index(&mut self.products, &self.checker.typed.types);
+        place.materialize_index(&mut self.products, &self.checker.typed.types)?;
         let extent = self.transfer_extent(place, vector.lane)?;
         if !extent.is_aligned(align) {
             return Err(self.checker.error(alignment_site, UNALIGNED));
@@ -89,9 +89,9 @@ impl Evaluation<'_, '_> {
             self.edit_image(extent, place, source, |this, image, base| {
                 for index in 0..lanes {
                     if this.simd_mask_enabled(source, masks, index)? {
-                        let offset = base + (index * width) as usize;
+                        let offset = base + usize::try_from(index * width)?;
                         let value = this.simd_value(source, values, index)?;
-                        image.clear(offset, width as usize);
+                        image.clear(offset, usize::try_from(width)?);
                         this.encode_image(image, offset, value, vector.lane, source, 0)?;
                     }
                 }
@@ -105,7 +105,7 @@ impl Evaluation<'_, '_> {
                 if !this.simd_mask_enabled(source, masks, index)? {
                     return this.simd_value(source, values, index);
                 }
-                let offset = (extent.offset + index * width) as usize;
+                let offset = usize::try_from(extent.offset + index * width)?;
                 this.decode_image(image, offset, vector.lane, source, 0)
             })
         };

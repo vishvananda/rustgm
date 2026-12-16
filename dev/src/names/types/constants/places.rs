@@ -38,19 +38,24 @@ impl Place {
         }
     }
 
-    fn materialize_index(&mut self, products: &mut products::Products, types: &Types) {
+    fn materialize_index(
+        &mut self,
+        products: &mut products::Products,
+        types: &Types,
+    ) -> std::result::Result<(), Missing> {
         if self.inline_index != u64::MAX {
-            let owner = self.ty.unwrap();
+            let owner = self.ty.ok_or(Missing("indexed constant type"))?;
             let Shape::Array(element, _) = types.get(owner) else {
-                unreachable!()
+                return Err(Missing("indexed constant array"));
             };
             self.origin = Some(products.location_child(
-                self.origin.unwrap(),
+                self.origin.ok_or(Missing("indexed constant storage"))?,
                 StorageProjection::Index(owner, self.inline_index),
             ));
             self.ty = Some(element);
             self.inline_index = u64::MAX;
         }
+        Ok(())
     }
 
     fn projection_base(
@@ -58,7 +63,7 @@ impl Place {
         products: &mut products::Products,
         types: &Types,
     ) -> Option<NonZeroU32> {
-        self.materialize_index(products, types);
+        self.materialize_index(products, types).ok()?;
         self.origin.or_else(|| {
             self.ty?;
             self.through
@@ -90,7 +95,7 @@ pub(super) struct SliceView {
     pub(super) length: u64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::types) enum StorageProjection {
     Field(TypeId, AggregateOp),
     Index(TypeId, u64),
@@ -854,6 +859,7 @@ impl Evaluation<'_, '_> {
         use super::products::Sequence;
         match value {
             Value::Text(id) => Some(self.products.text(id).len() as u64),
+            Value::Image(id) => Some(self.products.image(id).len() as u64),
             Value::Product(id) => match self.products.product(id).1 {
                 Sequence::Fields(values) => Some(values.len() as u64),
                 Sequence::Repeat(_, length) => Some(length),
@@ -1015,6 +1021,21 @@ impl Evaluation<'_, '_> {
         view: SliceView,
     ) -> Result<Value> {
         let temporary = self.active.is_empty() && !self.retaining_promotion;
+        if let Value::Image(id) = value {
+            let start = usize::try_from(view.first)?;
+            let end = start
+                .checked_add(usize::try_from(view.length)?)
+                .ok_or(Missing("byte range end"))?;
+            let snapshot = self
+                .products
+                .image(id)
+                .byte_snapshot(start..end)
+                .ok_or_else(|| {
+                    self.checker
+                        .error(site, "constant subarray requires initialized array storage")
+                })?;
+            return Ok(self.products.save_image(None, snapshot, temporary));
+        }
         self.products
             .copy_array_range(value, view.first, view.length, temporary)
             .ok_or_else(|| {
@@ -1040,6 +1061,9 @@ impl Evaluation<'_, '_> {
             return Err(self
                 .checker
                 .error(site, "constant subarray assignment has the wrong length"));
+        }
+        if let Value::Image(id) = value {
+            return self.store_byte_range(view, id, site);
         }
         for index in 0..view.length {
             let element = self
@@ -1137,7 +1161,7 @@ impl Evaluation<'_, '_> {
             }
             LocationRoot::Static(initializer) => {
                 let init = self.checker.typed.initializers[initializer as usize];
-                self.check_static_read(site, init)?;
+                self.check_static_read(site, init, place.raw != RawPlace::None)?;
                 let key = Key::Initializer(initializer as usize);
                 let value = if let Some(value) = self.value(key) {
                     value
@@ -1217,7 +1241,7 @@ impl Evaluation<'_, '_> {
         mut place: Place,
         writable: bool,
     ) -> Result<Value> {
-        place.materialize_index(&mut self.products, &self.checker.typed.types);
+        place.materialize_index(&mut self.products, &self.checker.typed.types)?;
         if place.raw != RawPlace::None {
             place.raw = RawPlace::Derived;
         }
@@ -1401,7 +1425,7 @@ impl Evaluation<'_, '_> {
                     match self.products.location(id).root {
                         LocationRoot::Static(initializer) => {
                             let init = self.checker.typed.initializers[initializer as usize];
-                            self.check_static_read(init.value, init)?;
+                            self.check_static_read(root, init, place.raw != RawPlace::None)?;
                             self.tasks.extend([
                                 super::Task::Place(Task::LoadProjection(id)),
                                 super::Task::Need(Key::Initializer(initializer as usize)),
@@ -1759,7 +1783,7 @@ impl Evaluation<'_, '_> {
         if place.byte_addressed {
             return self.read_byte_place(place, source);
         }
-        let root = self.collect_place_projections(place);
+        let root = self.collect_place_projections(place)?;
         let mut value = self.live_local(root, slot).unwrap_or(Value::Unfilled);
         if let Value::Image(id) = value {
             return self.read_image_place(id, place, source);
@@ -1772,23 +1796,27 @@ impl Evaluation<'_, '_> {
         Ok(value)
     }
 
-    fn collect_place_projections(&mut self, place: Place) -> NonZeroU32 {
+    fn collect_place_projections(&mut self, place: Place) -> Result<NonZeroU32> {
         if place.inline_index != u64::MAX {
             self.storage_projections.push(StorageProjection::Index(
-                place.ty.unwrap(),
+                place.ty.ok_or(Missing("constant array projection type"))?,
                 place.inline_index,
             ));
         }
-        self.collect_projections(place.origin.unwrap())
+        self.collect_projections(place.origin.ok_or(Missing("constant storage origin"))?)
     }
 
-    fn collect_projections(&mut self, mut id: NonZeroU32) -> NonZeroU32 {
+    fn collect_projections(&mut self, mut id: NonZeroU32) -> Result<NonZeroU32> {
         while let Some(parent) = self.products.location(id).parent {
-            self.storage_projections
-                .push(self.products.location(id).projection.unwrap());
+            self.storage_projections.push(
+                self.products
+                    .location(id)
+                    .projection
+                    .ok_or(Missing("constant storage projection"))?,
+            );
             id = parent;
         }
-        id
+        Ok(id)
     }
 
     fn live_local(&self, root: NonZeroU32, slot: u32) -> Option<Value> {
@@ -1811,7 +1839,7 @@ impl Evaluation<'_, '_> {
     }
 
     fn read_projection(&mut self, id: NonZeroU32, mut value: Value, source: Site) -> Result<Value> {
-        self.collect_projections(id);
+        self.collect_projections(id)?;
         while let Some(projection) = self.storage_projections.pop() {
             value = self
                 .project_const_value(value, projection, source)?
@@ -1865,7 +1893,12 @@ impl Evaluation<'_, '_> {
         })
     }
 
-    pub(super) fn check_static_read(&self, site: Site, init: Initializer) -> Result<()> {
+    pub(super) fn check_static_read(
+        &self,
+        site: Site,
+        init: Initializer,
+        through_raw: bool,
+    ) -> Result<()> {
         if matches!(init.kind, InitializerKind::StaticMut) && !self.static_reads {
             if let Some(source) = self.executed_associated_initializer() {
                 return Err(self.checker.error(
@@ -1874,7 +1907,7 @@ impl Evaluation<'_, '_> {
                 ));
             }
             let source = self.execution_diagnostic_site(site);
-            if source != site {
+            if through_raw || source != site {
                 return Err(self.checker.error(
                     source,
                     "constant execution cannot read mutable static storage",
@@ -1886,6 +1919,50 @@ impl Evaluation<'_, '_> {
             ));
         }
         Ok(())
+    }
+
+    fn requires_image_store(
+        &self,
+        current: Value,
+        projection: StorageProjection,
+        replacement: Value,
+    ) -> bool {
+        if matches!(current, Value::Image(_)) {
+            return true;
+        }
+        let StorageProjection::Field(owner, AggregateOp::Field(field)) = projection else {
+            return false;
+        };
+        let typed = &self.checker.typed;
+        // An address taken before an enum assignment still names bytes at
+        // its original offset, even if that field is no longer selected.
+        let (variant, fields) = match current {
+            Value::Variant(_) => return true,
+            Value::Product(id) => self.products.product(id),
+            _ => return false,
+        };
+        if variant.is_some_and(|id| {
+            !typed.aggregates.variants[id as usize]
+                .fields
+                .contains(&field)
+        }) {
+            return true;
+        }
+        let Sequence::Union(active, previous) = fields else {
+            return false;
+        };
+        active != field
+            && (!self.storage_projections.is_empty()
+                || !matches!(
+                    (previous, replacement),
+                    (Value::Scalar(_), Value::Scalar(_))
+                )
+                || [active, field].into_iter().any(|member| {
+                    !matches!(
+                        typed.types.get(typed.aggregates.field_type(owner, member)),
+                        Shape::Primitive(_)
+                    )
+                }))
     }
 
     pub(super) fn write_const_place(
@@ -1907,7 +1984,7 @@ impl Evaluation<'_, '_> {
             ));
         }
         let location = if let Some(id) = place.origin {
-            let root = self.collect_place_projections(place);
+            let root = self.collect_place_projections(place)?;
             (self.products.location(id).root, Some(root))
         } else if let Some(id) = place.through {
             (LocationRoot::Referent(id.get() - 1), None)
@@ -1935,20 +2012,7 @@ impl Evaluation<'_, '_> {
         }
         let mut target = None;
         while let Some(projection) = self.storage_projections.pop() {
-            if let StorageProjection::Field(owner, AggregateOp::Field(field)) = projection
-                && let Value::Product(id) = result
-                && let products::Sequence::Union(active, previous) = self.products.product(id).1
-                && active != field
-                && (!self.storage_projections.is_empty()
-                    || !matches!((previous, value), (Value::Scalar(_), Value::Scalar(_)))
-                    || [active, field].into_iter().any(|field| {
-                        let typed = &self.checker.typed;
-                        !matches!(
-                            typed.types.get(typed.aggregates.field_type(owner, field)),
-                            Shape::Primitive(_)
-                        )
-                    }))
-            {
+            if self.requires_image_store(result, projection, value) {
                 return self.write_image_place(place, value, site);
             }
             if self.storage_projections.is_empty()
@@ -1969,7 +2033,7 @@ impl Evaluation<'_, '_> {
                 if let Some((product, index)) = target {
                     self.products.set_field(product, index, value);
                 } else {
-                    self.write_const_root(location.0, value);
+                    self.write_const_root(location.0, value)?;
                 }
                 return Ok(());
             }
@@ -1984,7 +2048,7 @@ impl Evaluation<'_, '_> {
                 self.products
                     .set_field(owner, field, Value::Product(product));
             } else {
-                self.write_const_root(location.0, Value::Product(product));
+                self.write_const_root(location.0, Value::Product(product))?;
             }
             target = Some((product, index));
             result = self
@@ -1994,7 +2058,7 @@ impl Evaluation<'_, '_> {
         if let Some((product, index)) = target {
             self.products.set_field(product, index, value);
         } else {
-            self.write_const_root(location.0, value);
+            self.write_const_root(location.0, value)?;
         }
         Ok(())
     }
@@ -2014,14 +2078,24 @@ impl Evaluation<'_, '_> {
         self.write_const_place(site, place, Value::Unfilled)
     }
 
-    fn write_const_root(&mut self, root: LocationRoot, value: Value) {
+    fn write_const_root(&mut self, root: LocationRoot, value: Value) -> Result<()> {
         match root {
             LocationRoot::Local(slot) => {
-                self.control.as_mut().unwrap().slots[slot as usize] = value;
+                let control = self
+                    .control
+                    .as_mut()
+                    .ok_or(Missing("constant local storage"))?;
+                *control
+                    .slots
+                    .get_mut(slot as usize)
+                    .ok_or(Missing("constant local slot"))? = value;
             }
             LocationRoot::Referent(id) => self.products.save_referent_value(id, value),
-            LocationRoot::Static(_) | LocationRoot::ImportedStatic(_) => unreachable!(),
+            LocationRoot::Static(_) | LocationRoot::ImportedStatic(_) => {
+                return Err(Missing("writable constant storage").into());
+            }
         }
+        Ok(())
     }
 
     pub(super) fn check_packed_borrows(&mut self) -> Result<()> {

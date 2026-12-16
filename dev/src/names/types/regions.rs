@@ -699,6 +699,28 @@ impl Proof {
         }
     }
 
+    pub(super) fn require_retained_borrows(
+        &mut self,
+        typed: &TypedCrate,
+        ty: TypeId,
+        source: Site,
+    ) {
+        // Only borrows introduced by this body can point into its frame.
+        // A generic type in a captured function signature does not need
+        // a static bound merely to store the function pointer.
+        if !typed.types.has_regions(ty) {
+            return;
+        }
+        let mut walk = std::mem::take(&mut self.walk);
+        for &region in &walk.outlives_summary(typed, ty).free {
+            if matches!(region, Region::Pending(_)) {
+                self.provenance(Some(region), Region::Static, source);
+            }
+        }
+        self.overflow |= walk.outlives_exhausted();
+        self.walk = walk;
+    }
+
     pub(super) fn provenance(&mut self, longer: Option<Region>, shorter: Region, source: Site) {
         if let Some(short) = self.resolve(shorter) {
             let long = longer.and_then(|r| self.resolve(r)).unwrap_or(1);

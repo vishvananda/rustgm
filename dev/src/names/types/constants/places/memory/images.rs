@@ -1,7 +1,7 @@
 use super::{
-    AggregateOp, ConstantPointer, Evaluation, Extent, HashSet, Key, Layout, LocationRoot, Missing,
-    NonZeroU32, Place, PointerAddress, Primitive, Result, Sequence, Shape, Site, StorageProjection,
-    TypeId, Value, store,
+    AggregateOp, Evaluation, Extent, HashSet, Key, Layout, LocationRoot, Missing, NonZeroU32,
+    Place, PointerAddress, Primitive, Result, Sequence, Shape, Site, StorageProjection, TypeId,
+    Value, store,
 };
 use crate::names::types::constants::image::{Image, MAX_BYTES};
 
@@ -128,7 +128,7 @@ impl Evaluation<'_, '_> {
             image,
             self.active.is_empty() && !self.retaining_promotion,
         );
-        self.write_const_root(self.products.location(id).root, value);
+        self.write_const_root(self.products.location(id).root, value)?;
         Ok(())
     }
 
@@ -159,7 +159,7 @@ impl Evaluation<'_, '_> {
             };
             image.swap_regions(None, offsets, size);
             let value = self.products.save_image(reuse, image, temporary);
-            self.write_const_root(self.products.location(a_root).root, value);
+            self.write_const_root(self.products.location(a_root).root, value)?;
             return Ok(());
         }
         let b_encoded = if matches!(right, Value::Image(_)) {
@@ -181,8 +181,8 @@ impl Evaluation<'_, '_> {
         left.swap_regions(Some(&mut right), offsets, size);
         let left = self.products.save_image(a_reuse, left, temporary);
         let right = self.products.save_image(b_reuse, right, temporary);
-        self.write_const_root(self.products.location(a_root).root, left);
-        self.write_const_root(self.products.location(b_root).root, right);
+        self.write_const_root(self.products.location(a_root).root, left)?;
+        self.write_const_root(self.products.location(b_root).root, right)?;
         Ok(())
     }
 
@@ -238,32 +238,13 @@ impl Evaluation<'_, '_> {
                 image.write_bytes(offset, self.products.text(id));
             }
             Value::Scalar(bits) => image.write_scalar(offset, size, u128::from_ne_bytes(bits)),
-            Value::Pointer(id)
-                if let PointerAddress::Absolute(address) = self.products.pointer(id).address =>
-            {
-                let metadata = self.products.pointer(id).metadata;
-                image.write_scalar(
-                    offset,
-                    size,
-                    u128::from(address) | u128::from(metadata) << 64,
-                );
-            }
-            Value::Pointer(_) | Value::Reference(_)
-                if self.checker.typed.slice_pointer_element(ty).is_some() =>
-            {
-                let length = if let Value::Pointer(id) = value {
-                    self.products.pointer(id).metadata
-                } else {
-                    self.constant_length(self.dereference_place(source, value)?, source)?
-                };
-                image.write_pointer(offset, 8, value, ty);
-                image.write_scalar(offset + 8, 8, length.into());
-            }
             Value::Pointer(_)
             | Value::Reference(_)
             | Value::Function(_)
             | Value::SpecializedFunction(_)
-            | Value::Constructor(..) => image.write_pointer(offset, size, value, ty),
+            | Value::Constructor(..) => {
+                self.encode_pointer_words(image, offset, size, value, ty, source)?;
+            }
             Value::Variant(variant) => {
                 self.image_tag(image, offset, ty, layout, variant, source)?;
             }
@@ -324,8 +305,10 @@ impl Evaluation<'_, '_> {
         let ty = self.checker.typed.types.revealed(ty).unwrap_or(ty);
         let size = usize::try_from(layout.size)?;
         let error = |s| self.checker.error(source, s);
+        if offset > image.len() || size > image.len() - offset {
+            return Err(error("constant byte access is outside allocation bounds"));
+        }
         let scalar = || image.scalar(offset, size);
-        let same = |left, right| self.same_provenance(left, right);
         match self.checker.typed.types.get(ty) {
             // Closure identity belongs to the type. Its bytes are exactly
             // the capture environment, including padding and provenance.
@@ -334,45 +317,7 @@ impl Evaluation<'_, '_> {
             }
             Shape::Pattern(base, restriction) => {
                 let value = self.decode_image(image, offset, base, source, depth + 1)?;
-                let valid = if let Some(id) = restriction {
-                    let (Shape::Primitive(primitive), Value::Scalar(bits)) =
-                        (self.checker.typed.types.get(base), value)
-                    else {
-                        unreachable!()
-                    };
-                    self.checker
-                        .typed
-                        .types
-                        .type_patterns
-                        .as_ref()
-                        .ok_or(Missing("type patterns"))?
-                        .get(id)
-                        .admits(primitive, u128::from_ne_bytes(bits))
-                } else {
-                    match value {
-                        Value::Scalar(bits) => u128::from_ne_bytes(bits) != 0,
-                        Value::Pointer(id) => !matches!(
-                            self.products.pointer(id).address,
-                            PointerAddress::Absolute(0)
-                        ),
-                        Value::Reference(_)
-                        | Value::Function(_)
-                        | Value::SpecializedFunction(_)
-                        | Value::Constructor(..) => true,
-                        _ => {
-                            return Err(self.checker.error(
-                                source,
-                                "constant non-null pattern requires a scalar value",
-                            ));
-                        }
-                    }
-                };
-                if !valid {
-                    return Err(self
-                        .checker
-                        .error(source, "constant typed load violates its scalar pattern"));
-                }
-                Ok(value)
+                self.check_pattern_value(value, base, restriction, source)
             }
             Shape::Primitive(primitive) => {
                 let bits = scalar().map_err(error)?;
@@ -393,115 +338,27 @@ impl Evaluation<'_, '_> {
                 Ok(Value::scalar(bits))
             }
             Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. } => {
-                if let Some(element) = self.checker.typed.slice_pointer_element(ty) {
-                    return self.decode_slice_image(image, offset, ty, element, source);
-                }
-                if let Some(value) = image.pointer(offset, size, same).map_err(error)? {
-                    return self.decode_image_pointer(value, ty, source);
-                }
-                let target = match self.checker.typed.types.get(ty) {
-                    Shape::Pointer(..) if size == 8 => None,
-                    Shape::Reference(_, _, target)
-                        if size == 8 && self.checker.typed.types.sized(target) =>
-                    {
-                        Some(target)
-                    }
-                    _ => return Err(error("constant typed load requires pointer provenance")),
-                };
-                let address = u64::try_from(scalar().map_err(error)?)?;
-                if let Some(target) = target {
-                    let layout = self.image_read_layout(target, source, 0)?;
-                    let issue = if address == 0 {
-                        Some("constant reference is null")
-                    } else if !address.is_multiple_of(u64::from(layout.align())) {
-                        Some("constant reference is unaligned")
-                    } else if layout.size != 0 {
-                        Some("constant reference is dangling without allocation provenance")
-                    } else {
-                        None
-                    };
-                    if let Some(issue) = issue {
-                        return Err(self.checker.error(source, issue));
-                    }
-                }
-                Ok(self.constant_pointer(ConstantPointer {
-                    address: PointerAddress::Absolute(address),
-                    metadata: 0,
-                }))
+                self.decode_pointer_words(image, offset, size, ty, source)
             }
             Shape::Aggregate(_, nominal, ..)
                 if self.checker.typed.aggregates.nominals[nominal as usize].is_union =>
             {
-                let info = &self.checker.typed.aggregates;
-                let variant = info.nominals[nominal as usize].variants.start;
-                let fields = info.variants[variant as usize].fields.clone();
-                image
-                    .validate_provenance(offset, size, same)
-                    .map_err(error)?;
-                let mut best: Option<(u64, u32, Value)> = None;
-                for field in fields {
-                    let child = self.checker.typed.aggregates.field_type(ty, field);
-                    let width = self.transfer_layout(child)?.size;
-                    if best.is_some_and(|(previous, ..)| previous >= width) {
-                        continue;
-                    }
-                    if let Ok(value) = self.decode_image(image, offset, child, source, depth + 1) {
-                        best = Some((width, field, value));
-                    }
-                }
-                let Some((_, field, value)) = best else {
-                    return Err(self.checker.error(
-                        source,
-                        "constant union scalar read uses uninitialized bytes",
-                    ));
-                };
-                Ok(self
-                    .products
-                    .storage(self.active.is_empty() && !self.retaining_promotion)
-                    .union(variant, field, value))
+                self.decode_union_image(image, (offset, ty, nominal), size, source, depth)
             }
             Shape::Aggregate(_, nominal, ..) => {
-                let info = &self.checker.typed.aggregates;
-                let variants = info.nominals[nominal as usize].variants.clone();
-                let niche = self
-                    .memory_layout
-                    .as_ref()
-                    .ok_or(Missing("constant memory layout"))?
-                    .layouts
-                    .nullable
-                    .get(&ty);
-                let variant = if let Some(niche) = niche {
-                    let types = &self.checker.typed.types;
-                    let bytes = niche.carrier.bytes(types);
-                    match image.scalar(offset, bytes) {
-                        Ok(bits) => {
-                            niche.decoded(variants.clone(), bits, u32::try_from(bytes * 8)?)
-                        }
-                        Err(_)
-                            if matches!(
-                                types.get(niche.carrier.base),
-                                Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. }
-                            ) && image
-                                .pointer(offset, bytes, same)
-                                .map_err(error)?
-                                .is_some() =>
-                        {
-                            niche.primary
-                        }
-                        Err(message) => return Err(error(message)),
-                    }
-                } else if let Some(tag) = layout.tag {
-                    let bits = image
-                        .scalar(offset, (tag.width() / 8) as usize)
-                        .map_err(error)?;
-                    self.image_variant(nominal, bits, tag.width(), source)?
-                } else {
-                    variants.start
-                };
-                let count = self.checker.typed.aggregates.variants[variant as usize]
-                    .fields
-                    .len();
-                self.decode_image_fields(image, (offset, ty, Some(variant)), count, source, depth)
+                self.decode_record_image(image, (offset, ty, nominal), layout, source, depth)
+            }
+            Shape::Array(element, _)
+                if element == Primitive::Integer(super::IntType::U8).ty()
+                    && image.has_provenance(offset..offset + size) =>
+            {
+                let snapshot = image.byte_snapshot(offset..offset + size).ok_or_else(|| {
+                    self.checker
+                        .error(source, "constant byte array contains uninitialized bytes")
+                })?;
+                self.has_transient_borrows = true;
+                let temporary = self.active.is_empty() && !self.retaining_promotion;
+                Ok(self.products.save_image(None, snapshot, temporary))
             }
             Shape::Array(_, length) => self.decode_image_fields(
                 image,
@@ -520,43 +377,150 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    fn decode_image_pointer(&mut self, value: Value, ty: TypeId, source: Site) -> Result<Value> {
-        match self.checker.typed.types.get(ty) {
-            Shape::Reference(mutable, _, target) => {
-                let place = self.dereference_place(source, value)?;
-                if !self.checker.typed.types.sized(target) {
-                    return Ok(value);
+    fn check_pattern_value(
+        &self,
+        value: Value,
+        base: TypeId,
+        restriction: Option<crate::names::types::type_patterns::PatternId>,
+        source: Site,
+    ) -> Result<Value> {
+        let valid = if let Some(id) = restriction {
+            let (Shape::Primitive(primitive), Value::Scalar(bits)) =
+                (self.checker.typed.types.get(base), value)
+            else {
+                return Err(Missing("scalar pattern representation").into());
+            };
+            self.checker
+                .typed
+                .types
+                .type_patterns
+                .as_ref()
+                .ok_or(Missing("type patterns"))?
+                .get(id)
+                .admits(primitive, u128::from_ne_bytes(bits))
+        } else {
+            match value {
+                Value::Scalar(bits) => u128::from_ne_bytes(bits) != 0,
+                Value::Pointer(id) => !matches!(
+                    self.products.pointer(id).address,
+                    PointerAddress::Absolute(0)
+                ),
+                Value::Reference(_)
+                | Value::Function(_)
+                | Value::SpecializedFunction(_)
+                | Value::Constructor(..) => true,
+                _ => {
+                    return Err(self
+                        .checker
+                        .error(source, "constant non-null pattern requires a scalar value"));
                 }
-                let extent = self.transfer_extent(place, target)?;
-                let layout = self.image_read_layout(target, source, 0)?;
-                self.check_transfer_lifetime(extent, source)?;
-                self.check_transfer_range(extent, layout.size, source)?;
-                if !extent.is_aligned(layout.align()) {
-                    let message = if mutable {
-                        "constant raw mutable reference is unaligned"
-                    } else {
-                        "constant raw shared reference is unaligned"
-                    };
-                    return Err(self.checker.error(source, message));
-                }
-                self.borrow_const_place(source, place, mutable)
             }
-            Shape::Function { .. }
-                if !matches!(
-                    value,
-                    Value::Function(_) | Value::SpecializedFunction(_) | Value::Constructor(..)
-                ) =>
-            {
-                Err(self.checker.error(
-                    source,
-                    "function pointer word lacks canonical callable identity",
-                ))
-            }
-            _ => Ok(value),
+        };
+        if !valid {
+            return Err(self
+                .checker
+                .error(source, "constant typed load violates its scalar pattern"));
         }
+        Ok(value)
     }
 
-    fn image_read_layout(&mut self, ty: TypeId, source: Site, depth: usize) -> Result<Layout> {
+    fn decode_union_image(
+        &mut self,
+        image: &Image,
+        (offset, ty, nominal): (usize, TypeId, u32),
+        size: usize,
+        source: Site,
+        depth: usize,
+    ) -> Result<Value> {
+        let error = |s| self.checker.error(source, s);
+        let info = &self.checker.typed.aggregates;
+        let variant = info.nominals[nominal as usize].variants.start;
+        let fields = info.variants[variant as usize].fields.clone();
+        image
+            .validate_provenance(offset, size, |a, b| self.same_provenance(a, b))
+            .map_err(error)?;
+        let mut best: Option<(u64, u32, Value)> = None;
+        for field in fields {
+            let child = self.checker.typed.aggregates.field_type(ty, field);
+            let width = self.transfer_layout(child)?.size;
+            if best.is_some_and(|(previous, ..)| previous >= width) {
+                continue;
+            }
+            if let Ok(value) = self.decode_image(image, offset, child, source, depth + 1) {
+                best = Some((width, field, value));
+            }
+        }
+        let Some((_, field, value)) = best else {
+            return Err(self.checker.error(
+                source,
+                "constant union scalar read uses uninitialized bytes",
+            ));
+        };
+        Ok(self
+            .products
+            .storage(self.active.is_empty() && !self.retaining_promotion)
+            .union(variant, field, value))
+    }
+
+    fn decode_record_image(
+        &mut self,
+        image: &Image,
+        (offset, ty, nominal): (usize, TypeId, u32),
+        layout: Layout,
+        source: Site,
+        depth: usize,
+    ) -> Result<Value> {
+        let error = |s| self.checker.error(source, s);
+        let info = &self.checker.typed.aggregates;
+        let variants = info.nominals[nominal as usize].variants.clone();
+        let niche = self
+            .memory_layout
+            .as_ref()
+            .ok_or(Missing("constant memory layout"))?
+            .layouts
+            .nullable
+            .get(&ty);
+        let variant = if let Some(niche) = niche {
+            let types = &self.checker.typed.types;
+            let bytes = niche.carrier.bytes(types);
+            if !image.fully_initialized(offset..offset + bytes) {
+                return Err(error("nullable carrier word is not fully initialized"));
+            }
+            match image.scalar(offset, bytes) {
+                Ok(bits) => niche.decoded(variants.clone(), bits, u32::try_from(bytes * 8)?),
+                Err(_)
+                    if matches!(
+                        types.get(niche.carrier.base),
+                        Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. }
+                    ) && image
+                        .pointer(offset, bytes, |a, b| self.same_provenance(a, b))
+                        .map_err(error)?
+                        .is_some() =>
+                {
+                    niche.primary
+                }
+                Err(message) => return Err(error(message)),
+            }
+        } else if let Some(tag) = layout.tag {
+            let bits = image
+                .scalar(offset, (tag.width() / 8) as usize)
+                .map_err(error)?;
+            self.image_variant(nominal, bits, tag.width(), source)?
+        } else {
+            variants.start
+        };
+        let count = self.checker.typed.aggregates.variants[variant as usize]
+            .fields
+            .len();
+        self.decode_image_fields(image, (offset, ty, Some(variant)), count, source, depth)
+    }
+
+    pub(super) fn image_read_layout(
+        &mut self,
+        ty: TypeId,
+        source: Site,
+        depth: usize,
+    ) -> Result<Layout> {
         let layout = self.image_layout(ty, source, depth)?;
         if !layout.inhabited() {
             return Err(self
@@ -700,44 +664,6 @@ impl Evaluation<'_, '_> {
             .pack(variant, values.into_iter()))
     }
 
-    pub(in crate::names::types::constants) fn same_provenance(
-        &self,
-        left: Value,
-        right: Value,
-    ) -> bool {
-        if left == right {
-            return true;
-        }
-        let symbolic = |value| match value {
-            Value::Reference(id) => Some((id, 0, 0)),
-            Value::Pointer(id) => {
-                let pointer = self.products.pointer(id);
-                match pointer.address {
-                    PointerAddress::Referent(id) => Some((id, 0, pointer.metadata)),
-                    PointerAddress::Subslice { referent, first } => {
-                        Some((referent, first, pointer.metadata))
-                    }
-                    _ => None,
-                }
-            }
-            _ => None,
-        };
-        if let Some(((left, first_left, meta_left), (right, first_right, meta_right))) =
-            symbolic(left).zip(symbolic(right))
-            && first_left == first_right
-            && meta_left == meta_right
-        {
-            if left == right {
-                return true;
-            }
-            let a = self.products.referent(left);
-            let b = self.products.referent(right);
-            a.origin.is_some() && a.origin == b.origin && a.writable == b.writable
-        } else {
-            false
-        }
-    }
-
     fn image_layout(&mut self, ty: TypeId, source: Site, depth: usize) -> Result<Layout> {
         if depth >= 128 {
             return Err(self
@@ -780,10 +706,8 @@ impl Evaluation<'_, '_> {
                 .filter(|variant| nominal.variants.contains(variant))
         };
         selected.ok_or_else(|| {
-            self.checker.error(
-                source,
-                "constant typed load has an invalid enum discriminant",
-            )
+            self.checker
+                .error(source, "constant enum read has an invalid discriminant")
         })
     }
 

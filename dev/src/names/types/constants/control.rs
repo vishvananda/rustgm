@@ -1300,6 +1300,7 @@ impl Evaluation<'_, '_> {
                 let length = match (view, value) {
                     (Some(view), _) => view.length,
                     (None, Value::Text(id)) => self.products.text(id).len() as u64,
+                    (None, Value::Image(id)) => self.products.image(id).len() as u64,
                     (None, Value::Product(id)) => match self.products.product(id).1 {
                         Sequence::Fields(fields) => fields.len() as u64,
                         Sequence::Repeat(_, length) => length,

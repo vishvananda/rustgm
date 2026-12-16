@@ -17,9 +17,9 @@ pub(in crate::names::types) struct Image {
 struct Fragment {
     pointer: Value,
     ty: TypeId,
-    first: u8,
-    length: u8,
-    width: u8,
+    first: usize,
+    length: usize,
+    width: usize,
 }
 
 impl Image {
@@ -56,6 +56,27 @@ impl Image {
         })
     }
 
+    pub(super) fn has_provenance(&self, range: Range<usize>) -> bool {
+        !range.is_empty() && self.fragments(range).next().is_some()
+    }
+
+    pub(super) fn fully_initialized(&self, range: Range<usize>) -> bool {
+        range.end <= self.bytes.len()
+            && Self::initialization_masks(range)
+                .all(|(word, mask)| self.initialized[word] & mask == mask)
+    }
+
+    // The fragment offsets stay relative to their original pointer word.
+    // Neither end of a transient byte range needs to be a word boundary.
+    pub(super) fn byte_snapshot(&self, range: Range<usize>) -> Option<Self> {
+        if !self.fully_initialized(range.clone()) {
+            return None;
+        }
+        let mut snapshot = Self::new(range.len());
+        snapshot.copy_from(0, self, range.start, range.len());
+        Some(snapshot)
+    }
+
     pub(super) fn initialized_bytes(&self, range: Range<usize>) -> Result<&[u8], &'static str> {
         if range.is_empty() {
             return Ok(&[]);
@@ -64,12 +85,10 @@ impl Image {
             .bytes
             .get(range.clone())
             .ok_or("constant byte comparison exceeds allocation bounds")?;
-        if self.fragments(range.clone()).next().is_some() {
+        if self.has_provenance(range.clone()) {
             return Err("constant byte comparison encounters pointer provenance");
         }
-        if !Self::initialization_masks(range)
-            .all(|(word, mask)| self.initialized[word] & mask == mask)
-        {
+        if !self.fully_initialized(range) {
             return Err("constant byte comparison reads uninitialized bytes");
         }
         Ok(bytes)
@@ -100,7 +119,7 @@ impl Image {
             .provenance
             .range(..range.start)
             .next_back()
-            .filter(|&(&start, part)| start + usize::from(part.length) > range.start);
+            .filter(|&(&start, part)| start + part.length > range.start);
         leading
             .into_iter()
             .chain(self.provenance.range(range))
@@ -121,18 +140,18 @@ impl Image {
                 self.provenance.insert(
                     start,
                     Fragment {
-                        length: (range.start - start) as u8,
+                        length: range.start - start,
                         ..part
                     },
                 );
             }
-            let end = start + usize::from(part.length);
+            let end = start + part.length;
             if end > range.end {
                 self.provenance.insert(
                     range.end,
                     Fragment {
-                        length: (end - range.end) as u8,
-                        first: part.first + (range.end - start) as u8,
+                        length: end - range.end,
+                        first: part.first + (range.end - start),
                         ..part
                     },
                 );
@@ -179,8 +198,8 @@ impl Image {
                 pointer,
                 ty,
                 first: 0,
-                length: size as u8,
-                width: size as u8,
+                length: size,
+                width: size,
             },
         );
         self.set_mask(start..start + size, true);
@@ -228,11 +247,14 @@ impl Image {
         &self,
     ) -> impl Iterator<Item = (usize, usize, TypeId, Value)> + '_ {
         self.provenance.iter().filter_map(|(&offset, part)| {
-            (part.first == 0).then_some((offset, usize::from(part.width), part.ty, part.pointer))
+            (part.first == 0).then_some((offset, part.width, part.ty, part.pointer))
         })
     }
 
     pub(super) fn copy_from(&mut self, target: usize, source: &Self, start: usize, size: usize) {
+        if size == 0 {
+            return;
+        }
         self.clear(target, size);
         self.bytes[target..target + size].copy_from_slice(&source.bytes[start..start + size]);
         let mut offset = 0;
@@ -251,12 +273,12 @@ impl Image {
         }
         for (offset, part) in source.fragments(start..start + size) {
             let lo = offset.max(start);
-            let hi = (offset + usize::from(part.length)).min(start + size);
+            let hi = (offset + part.length).min(start + size);
             self.provenance.insert(
                 target + lo - start,
                 Fragment {
-                    first: part.first + (lo - offset) as u8,
-                    length: (hi - lo) as u8,
+                    first: part.first + (lo - offset),
+                    length: hi - lo,
                     ..part
                 },
             );
@@ -291,10 +313,10 @@ impl Image {
     }
 
     pub(super) fn scalar(&self, start: usize, size: usize) -> Result<u128, &'static str> {
-        if self.fragments(start..start + size).next().is_some() {
-            return Err("constant image contains pointer provenance in a scalar");
+        if self.has_provenance(start..start + size) {
+            return Err("constant scalar read cannot turn symbolic pointer bytes into a number");
         }
-        if !(start..start + size).all(|index| self.initialized(index)) {
+        if !self.fully_initialized(start..start + size) {
             return Err("constant union scalar read uses uninitialized bytes");
         }
         let mut bits = [0; 16];
@@ -312,20 +334,19 @@ impl Image {
         let Some((offset, first)) = fragments.next() else {
             return Ok(None);
         };
-        let error = "constant image contains partial or misordered pointer provenance";
-        if offset != start || first.first != 0 || usize::from(first.width) != size {
+        let error = "constant pointer word has incomplete or misordered provenance";
+        if offset != start || first.first != 0 || first.width != size {
             return Err(error);
         }
-        let mut count = usize::from(first.length);
+        let mut count = first.length;
         for (offset, part) in fragments {
-            if offset != start + count
-                || usize::from(part.first) != count
-                || part.width != first.width
-                || !same(part.pointer, first.pointer)
-            {
+            if offset != start + count || part.first != count || part.width != first.width {
                 return Err(error);
             }
-            count += usize::from(part.length);
+            if !same(part.pointer, first.pointer) {
+                return Err("constant provenance word contains incompatible pointer fragments");
+            }
+            count += part.length;
         }
         if count != size {
             return Err(error);
@@ -345,12 +366,14 @@ impl Image {
         let end = start + size;
         let mut next = start;
         for (offset, part) in self.fragments(start..end) {
-            let width = usize::from(part.width);
+            let width = part.width;
             if offset < start || (offset >= next && width > end - offset) {
                 return Err("constant image contains partial or misordered pointer provenance");
             }
             if offset >= next {
-                self.pointer(offset, width, &same)?;
+                self.pointer(offset, width, &same).map_err(
+                    |_| "constant image contains partial or misordered pointer provenance",
+                )?;
                 next = offset + width;
             }
         }

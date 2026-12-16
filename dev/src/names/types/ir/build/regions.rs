@@ -465,6 +465,10 @@ impl TypedCrate {
         Ok(output)
     }
 
+    pub(in crate::names::types) fn check_constant_types(&self, graph: &Graph) -> Result<()> {
+        self.prove_body_regions(graph, ContractOutput::ConstantTypes)
+    }
+
     pub(in crate::names::types) fn check_constant_bodies(&mut self, graph: &Graph) -> Result<()> {
         let mut promotions = Vec::new();
         self.prove_body_regions(graph, ContractOutput::Constants(&mut promotions))?;
@@ -489,7 +493,8 @@ impl TypedCrate {
         inspect: bool,
     ) -> Result<()> {
         let mut groups = HashMap::<Site, Vec<_>>::default();
-        for (owner, source, ty) in self.inline_body_sources() {
+        for entry in self.inline_body_sources() {
+            let (owner, source, ty) = entry?;
             groups.entry(owner).or_default().push((source, ty));
         }
         if groups.is_empty() {
@@ -554,71 +559,64 @@ impl TypedCrate {
         let closures = matches!(output, ContractOutput::Constants(_))
             .then_some(self.closures.as_slice())
             .unwrap_or(&[]);
-        for function in self.functions.iter().chain(closures) {
-            let body = function.body;
-            model.plan_destruction = matches!(output, ContractOutput::Constants(_))
-                && graph.is_const_function(function.source);
+        let check_constants = matches!(
+            output,
+            ContractOutput::Constants(_) | ContractOutput::ConstantTypes
+        );
+        let mut finish_body = |model: &mut Model,
+                               proof: &mut Proof,
+                               body: Site,
+                               output: &mut ContractOutput<'_>|
+         -> Result<()> {
             if model.plan_destruction {
                 ownership.enable_destructor_checks();
+            }
+            match output {
+                ContractOutput::Regions(out) => {
+                    proof.finish(graph, out, body)?;
+                    proof.prove_capabilities(self, graph, body, [])?;
+                }
+                ContractOutput::Loans(_)
+                | ContractOutput::Constants(_)
+                | ContractOutput::ConstantTypes => {
+                    proof.check(graph, body)?;
+                    self.prove_capabilities(graph, model, proof)?;
+                    ownership.body(model, &model.bodies[0], &mut orders)?;
+                    if model.bodies[0].has(Body::DESTRUCTION) {
+                        let cleanup = cleanup.get_or_insert_with(Box::<SourceCleanup>::default);
+                        cleanup.check(graph, self, model, &ownership)?;
+                    }
+                    loans.body(graph, self, model, proof, output.loan_inspection())?;
+                    ownership.check_guard_aliases()?;
+                    self.inspect_body_promotions(model, output);
+                    orders.clear();
+                }
+            }
+            model.clear();
+            Ok(())
+        };
+        for function in self.functions.iter().chain(closures) {
+            let body = function.body;
+            model.plan_destruction = check_constants && graph.is_const_function(function.source);
+            if matches!(output, ContractOutput::ConstantTypes) && !model.plan_destruction {
+                continue;
             }
             let facts = inputs.function(self, &mut proof, function);
             if inspect_loans || has_borrow_places(facts) {
                 self.build_function(graph, &mut model, &mut scratch, function);
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
-            match &mut output {
-                ContractOutput::Regions(out) => {
-                    proof.finish(graph, out, body)?;
-                    proof.prove_capabilities(self, graph, body, [])?;
-                }
-                ContractOutput::Loans(_) | ContractOutput::Constants(_) => {
-                    proof.check(graph, body)?;
-                    self.prove_capabilities(graph, &mut model, &mut proof)?;
-                    ownership.body(&model, &model.bodies[0], &mut orders)?;
-                    if model.bodies[0].has(Body::DESTRUCTION) {
-                        let cleanup = cleanup.get_or_insert_with(Box::<SourceCleanup>::default);
-                        cleanup.check(graph, self, &mut model, &ownership)?;
-                    }
-                    loans.body(graph, self, &model, &proof, output.loan_inspection())?;
-                    ownership.check_guard_aliases()?;
-                    self.inspect_body_promotions(&model, &mut output);
-                    orders.clear();
-                }
-            }
-            model.clear();
+            finish_body(&mut model, &mut proof, body, &mut output)?;
         }
         for init in &self.initializers {
             let body = init.value;
-            model.plan_destruction = matches!(output, ContractOutput::Constants(_))
-                && self.check_initializer_destruction(init);
-            if model.plan_destruction {
-                ownership.enable_destructor_checks();
-            }
+            model.plan_destruction = check_constants && self.check_initializer_destruction(init);
             let facts = inputs.initializer(self, &mut proof, init);
             if inspect_loans || has_borrow_places(facts) {
                 self.build_initializer(graph, &mut model, &mut scratch, init);
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
-            match &mut output {
-                ContractOutput::Regions(out) => {
-                    proof.finish(graph, out, body)?;
-                    proof.prove_capabilities(self, graph, body, [])?;
-                }
-                ContractOutput::Loans(_) | ContractOutput::Constants(_) => {
-                    proof.check(graph, body)?;
-                    self.prove_capabilities(graph, &mut model, &mut proof)?;
-                    ownership.body(&model, &model.bodies[0], &mut orders)?;
-                    if model.bodies[0].has(Body::DESTRUCTION) {
-                        let cleanup = cleanup.get_or_insert_with(Box::<SourceCleanup>::default);
-                        cleanup.check(graph, self, &mut model, &ownership)?;
-                    }
-                    loans.body(graph, self, &model, &proof, output.loan_inspection())?;
-                    ownership.check_guard_aliases()?;
-                    self.inspect_body_promotions(&model, &mut output);
-                    orders.clear();
-                }
-            }
-            model.clear();
+            finish_body(&mut model, &mut proof, body, &mut output)?;
         }
         for &(def, signature) in &self.contracts.constructors {
             let (_, variant) = self.aggregates.constructors[&def];
@@ -631,7 +629,9 @@ impl TypedCrate {
                     proof.check(graph, source)?;
                     out.empty(source);
                 }
-                ContractOutput::Constants(_) => proof.check(graph, source)?,
+                ContractOutput::Constants(_) | ContractOutput::ConstantTypes => {
+                    proof.check(graph, source)?;
+                }
             }
         }
         Ok(())
@@ -880,6 +880,12 @@ impl InlineRegions {
             );
             builder.expand_inline_root = true;
             builder.finish();
+            // An inline constant can return a closure only if the
+            // environment survives the constant's local storage.
+            if let Shape::Closure(_, _, _, environment) = typed.types.get(ty) {
+                self.proof
+                    .require_retained_borrows(typed, environment, source);
+            }
             typed.place_contracts(
                 graph,
                 &self.model,
@@ -948,6 +954,7 @@ impl SourceCleanup {
 enum ContractOutput<'a> {
     Regions(&'a mut Contracts),
     Loans(&'a mut LoanInspection),
+    ConstantTypes,
     Constants(&'a mut Vec<(PromotionOwner, u32, TypedValue)>),
 }
 

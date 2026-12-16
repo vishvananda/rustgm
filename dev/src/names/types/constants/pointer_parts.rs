@@ -44,15 +44,15 @@ impl Evaluation<'_, '_> {
             };
             let metadata = match kind {
                 MetadataWord::Thin => 0,
-                MetadataWord::Length => word.bits() as u64,
+                MetadataWord::Length => u64::try_from(word.bits())?,
                 MetadataWord::Table(object) => self
                     .read_vtable_metadata(source, word, metadata, object)?
                     .index() as u64,
             };
             return Ok(self.constant_pointer(ConstantPointer { address, metadata }));
         }
-        let pointer = parameters[0];
-        let Shape::Pointer(_, pointee) = typed.types.get(pointer) else {
+        let input = parameters[0];
+        let Shape::Pointer(_, pointee) = typed.types.get(input) else {
             unreachable!()
         };
         // The declaration proves the result equation. Its portable body may
@@ -79,32 +79,68 @@ impl Evaluation<'_, '_> {
                 Ok(Value::scalar(length.into()))
             }
             MetadataWord::Table(object) => {
-                let typed = &self.checker.typed;
-                let concrete = match data {
-                    Value::Pointer(id) => TypeId::new(self.products.pointer(id).metadata as usize),
-                    Value::Reference(id) => self
-                        .products
-                        .referent(id)
-                        .ty
-                        .and_then(|ty| {
-                            typed
-                                .aggregates
-                                .object_storage_source(&typed.types, ty, pointee)
-                        })
-                        .ok_or_else(|| {
-                            self.checker
-                                .error(source, "constant pointer has no initialized vtable")
-                        })?,
-                    _ => {
-                        return Err(self
-                            .checker
-                            .error(source, "constant pointer has no initialized vtable"));
-                    }
-                };
-                let metadata = self.const_pointer_metadata_type(source, pointer, result)?;
+                let concrete = self.concrete_pointee(source, data, pointee)?;
+                let metadata = self.const_pointer_metadata_type(source, input, result)?;
                 self.build_vtable_metadata(source, metadata, concrete, object)
             }
         }
+    }
+
+    pub(super) fn concrete_pointee(
+        &self,
+        source: Site,
+        data: Value,
+        pointee: TypeId,
+    ) -> Result<TypeId> {
+        let typed = &self.checker.typed;
+        let concrete = match data {
+            Value::Pointer(id) => Some(TypeId::new(usize::try_from(
+                self.products.pointer(id).metadata,
+            )?)),
+            Value::Reference(id) => self.products.referent(id).ty.and_then(|ty| {
+                typed
+                    .aggregates
+                    .object_storage_source(&typed.types, ty, pointee)
+            }),
+            _ => None,
+        };
+        concrete.ok_or_else(|| {
+            self.checker
+                .error(source, "constant pointer has no initialized vtable")
+        })
+    }
+
+    pub(super) fn vtable_word(&mut self, concrete: TypeId, object: TypeId) -> Value {
+        // Vtable identity erases free lifetimes of the concrete type.
+        // Its nested binders, trait arguments and associated types remain.
+        let concrete = match &mut self.checker {
+            query::Access::Complete(checker) | query::Access::Query(checker) => {
+                checker.typed.types.intern_object_runtime_concrete(
+                    concrete,
+                    &mut super::regions::substitute::Substituter::default(),
+                )
+            }
+            query::Access::Read(checker) => checker.typed.types.object_runtime_concrete(concrete),
+        };
+        self.constant_pointer(ConstantPointer {
+            address: PointerAddress::Vtable { concrete, object },
+            metadata: 0,
+        })
+    }
+
+    pub(super) fn same_vtable_type(&self, left: TypeId, right: TypeId) -> bool {
+        let typed = &self.checker.typed;
+        let graph = self.checker.graph;
+        if let (Shape::Object(_, a), Shape::Object(_, b)) =
+            (typed.types.get(left), typed.types.get(right))
+            && typed.types.object_runtime_key(a) == typed.types.object_runtime_key(b)
+        {
+            return true;
+        }
+        left == right
+            || typed
+                .type_digest(graph, left)
+                .is_some_and(|digest| typed.type_digest(graph, right) == Some(digest))
     }
 
     fn const_pointer_metadata_type(
@@ -117,7 +153,7 @@ impl Evaluation<'_, '_> {
             query::Access::Complete(checker) | query::Access::Query(checker) => {
                 checker.normalize_pointer_metadata(site, pointer, metadata)
             }
-            _ => Ok(metadata),
+            query::Access::Read(_) => Ok(metadata),
         }
     }
 
@@ -154,10 +190,7 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "incorrect DynMetadata language item layout"));
         }
-        let pointer = self.constant_pointer(ConstantPointer {
-            address: PointerAddress::Vtable { concrete, object },
-            metadata: 0,
-        });
+        let pointer = self.vtable_word(concrete, object);
         let mut image = image::Image::new(8);
         image.write_pointer(0, 8, pointer, word);
         let value = self.decode_image(&image, 0, result, source, 0)?;
@@ -198,13 +231,7 @@ impl Evaluation<'_, '_> {
         let PointerAddress::Vtable { concrete, object } = self.products.pointer(id).address else {
             return Err(error());
         };
-        let typed = &self.checker.typed;
-        let graph = self.checker.graph;
-        if object != expected
-            && typed
-                .type_digest(graph, object)
-                .is_none_or(|digest| typed.type_digest(graph, expected) != Some(digest))
-        {
+        if !self.same_vtable_type(object, expected) {
             return Err(error());
         }
         Ok(concrete)

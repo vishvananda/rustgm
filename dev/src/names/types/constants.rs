@@ -1751,7 +1751,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Err(initializer) => {
                     let typed = &self.checker.typed;
                     let init = typed.initializers[initializer];
-                    self.check_static_read(site, init)?;
+                    self.check_static_read(site, init, false)?;
                     if matches!(
                         init.kind,
                         InitializerKind::Static | InitializerKind::StaticMut

@@ -305,7 +305,7 @@ impl Selection {
                 typed,
                 typed.data.as_ref().ok_or(Missing("constant data"))?,
                 value,
-            );
+            )?;
         for (concrete, object) in tables {
             self.request_object_conversion(checker, source, concrete, object, false)?;
         }
@@ -339,7 +339,7 @@ impl Selection {
                 typed,
                 typed.data.as_ref().ok_or(Missing("constant data"))?,
                 source,
-            );
+            )?;
         for (source, value) in values {
             self.request_constant_tables(checker, source, value)?;
         }

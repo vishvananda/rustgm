@@ -170,6 +170,13 @@ impl Checker<'_> {
             self.typed
                 .prepare_generator_frames(self.graph, self.for_lowir)?;
         }
+        if self.type_table
+            && (!self.typed.initializers.is_empty()
+                || !self.typed.aggregates.destructors.is_empty()
+                || self.typed.has_object_conversions)
+        {
+            self.typed.check_constant_types(self.graph)?;
+        }
         if self.for_lowir && self.typed.inline_constants.is_some() {
             self.typed
                 .check_inline_regions(self.graph, self.inspect_constants)?;

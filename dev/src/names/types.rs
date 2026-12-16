@@ -853,11 +853,14 @@ impl Graph {
     ) -> Result<TypedCrate> {
         self.resolve_source_intrinsics(source_core)?;
         self.reserve_anonymous_type_inputs();
-        let (mut typed, attributes) = self.check_types(
+        let library = linkage::Library::discover(self, false)?;
+        let (mut typed, _) = self.check_types_with_library(
             Some(attributes::Attributes::check(self)?),
             TypeMode::Constants { source_core },
+            Some(&library),
+            Some(warnings),
+            false,
         )?;
-        *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_constant_bodies(self)?;
         Ok(typed)
     }

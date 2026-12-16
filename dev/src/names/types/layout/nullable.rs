@@ -39,10 +39,13 @@ impl Nullable {
     ) -> u32 {
         let mask = u128::MAX >> (128 - width);
         let rank = bits.wrapping_sub(self.carrier.invalid()) & mask;
-        if rank >= (variants.len() - 1) as u128 {
+        let Ok(rank) = u32::try_from(rank) else {
+            return self.primary;
+        };
+        if rank >= variants.end - variants.start - 1 {
             return self.primary;
         }
-        let variant = variants.start + rank as u32;
+        let variant = variants.start + rank;
         variant + u32::from(variant >= self.primary)
     }
 }
@@ -150,7 +153,7 @@ impl Layouts {
         ty: TypeId,
         base: TypeId,
         domain: Option<PatternId>,
-    ) {
+    ) -> super::Result<()> {
         let raw = types.storage_base(base);
         let carrier = if let Some(domain) = domain {
             let Shape::Primitive(primitive) = types.get(raw) else {
@@ -161,7 +164,12 @@ impl Layouts {
                 Primitive::Char => 32,
                 _ => unreachable!(),
             };
-            let (start, end) = types.type_patterns.as_ref().unwrap().get(domain).bounds();
+            let (start, end) = types
+                .type_patterns
+                .as_ref()
+                .ok_or(super::Missing("type patterns"))?
+                .get(domain)
+                .bounds();
             let start = ranks::bits(primitive, start);
             let end = ranks::bits(primitive, end);
             invalid_value(start, end, width).map(|_| Niche::scalar(raw, start, end))
@@ -179,6 +187,7 @@ impl Layouts {
         if let Some(carrier) = carrier {
             self.carriers.insert(ty, carrier);
         }
+        Ok(())
     }
 
     pub(super) fn nullable_enum(
@@ -260,7 +269,7 @@ impl Layouts {
                         ty,
                         nominal,
                         &alternate.fields,
-                        (carrier.bytes(types) as u32, &mut layout),
+                        (u32::try_from(carrier.bytes(types)).ok()?, &mut layout),
                     )
                     .is_none()
             {
@@ -374,14 +383,12 @@ impl Layouts {
     ) {
         let nominal = &aggregates.nominals[index as usize];
         let repr = nominal.repr;
-        if nominal.is_union
-            || !repr.transparent
-                && !(graph.has_source_sysroot()
-                    && !nominal.is_enum
-                    && !repr.simd
-                    && repr.packed == 0
-                    && repr.align == 0)
-        {
+        let ordinary = graph.has_source_sysroot()
+            && !nominal.is_enum
+            && !repr.simd
+            && repr.packed == 0
+            && repr.align == 0;
+        if nominal.is_union || !(repr.transparent || ordinary) {
             return;
         }
         let [variant] = aggregates.variants(index) else {
@@ -491,7 +498,7 @@ impl Layouts {
             Shape::Primitive(Primitive::Char) if source => Some(Niche::scalar(
                 Primitive::Integer(IntType::U32).ty(),
                 0,
-                0x10ffff,
+                0x0010_ffff,
             )),
             _ => self.carriers.get(&ty).copied(),
         }

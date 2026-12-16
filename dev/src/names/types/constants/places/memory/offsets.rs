@@ -351,7 +351,7 @@ impl Evaluation<'_, '_> {
         Ok(extent)
     }
 
-    pub(in crate::names::types::constants::places) fn read_byte_place(
+    pub(in crate::names::types::constants) fn read_byte_place(
         &mut self,
         place: Place,
         source: Site,

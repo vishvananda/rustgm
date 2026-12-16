@@ -1492,7 +1492,7 @@ impl Layouts {
                 let Some(layout) = self.get(base) else {
                     return Ok(());
                 };
-                self.pattern_carrier(types, ty, base, constraint);
+                self.pattern_carrier(types, ty, base, constraint)?;
                 layout
             }
             Shape::Function { .. } => Layout::scalar(POINTER_BYTES),
@@ -1587,7 +1587,9 @@ impl Layouts {
                     layout
                 } else {
                     let layout = self.nominal(types, aggregates, graph, ty, index)?;
-                    if layout.inhabited()
+                    // A transparent wrapper can still carry a pointer niche
+                    // when a zero-sized field makes the payload uninhabited.
+                    if (layout.inhabited() || aggregates.nominals[index as usize].repr.transparent)
                         && graph.role(crate::names::source_bindings::Role::UnsafeCell) != Some(def)
                     {
                         self.record_carrier(types, aggregates, ty, index, graph);

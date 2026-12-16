@@ -87,13 +87,18 @@ impl RepeatOperands {
         typed: &TypedCrate,
         mut source: Site,
         instance: Option<&instances::Instance>,
-    ) -> bool {
-        let sources = typed.inline_constants.as_ref().unwrap();
+    ) -> Result<bool> {
+        let sources = typed
+            .inline_constants
+            .as_ref()
+            .ok_or(Missing("inline constant sources"))?;
         let skipped = loop {
             if let Some(&skipped) = self.skipped.get(&source) {
                 break skipped;
             }
-            let record = sources[&source];
+            let record = *sources
+                .get(&source)
+                .ok_or(Missing("inline constant source"))?;
             if record.repeat_type(typed, source).is_some_and(|ty| {
                 let ty = instance.map_or(ty, |instance| instance.ty(ty));
                 matches!(typed.types.get(ty), Shape::Array(_, [0, 0]))
@@ -113,7 +118,7 @@ impl RepeatOperands {
         };
         self.skipped
             .extend(self.ancestors.drain(..).map(|site| (site, skipped)));
-        skipped
+        Ok(skipped)
     }
 }
 
@@ -127,23 +132,40 @@ impl Checker<'_> {
             .typed
             .function_body(instance.def)
             .ok_or(Missing("checked function body"))?;
-        let work = work.get_or_insert_with(|| {
-            let sources = self.typed.inline_constants.as_ref().unwrap();
+        let work = if let Some(work) = work {
+            work
+        } else {
+            let sources = self
+                .typed
+                .inline_constants
+                .as_ref()
+                .ok_or(Missing("inline constant sources"))?;
             let mut pending = HashMap::<_, Vec<_>>::default();
-            for value in &self.typed.data.as_ref().unwrap().inline {
+            for value in &self
+                .typed
+                .data
+                .as_ref()
+                .ok_or(Missing("constant data"))?
+                .inline
+            {
                 if matches!(value.status, InlineStatus::Template) {
                     pending
-                        .entry(sources[&value.source].owner)
+                        .entry(
+                            sources
+                                .get(&value.source)
+                                .ok_or(Missing("inline constant source"))?
+                                .owner,
+                        )
                         .or_default()
                         .push(value.source);
                 }
             }
-            Box::new(InstanceInline {
+            work.insert(Box::new(InstanceInline {
                 pending,
                 repeated: sources.values().any(|source| source.repeat.is_some()),
                 initializers: None,
-            })
-        });
+            }))
+        };
         let Some(sources) = work.pending.get(&function.body) else {
             return Ok(());
         };
@@ -170,7 +192,7 @@ impl Checker<'_> {
             }
             inline.roots.extend(sources.iter().copied());
             for &source in sources {
-                if evaluation.skip_inline_repeat(source) {
+                if evaluation.skip_inline_repeat(source)? {
                     evaluation.validate(key, source)?;
                     continue;
                 }
@@ -191,24 +213,34 @@ impl Checker<'_> {
 }
 
 impl TypedCrate {
+    pub(super) fn inline_owner(&self, source: Site) -> Result<Site> {
+        self.inline_constants
+            .as_ref()
+            .and_then(|sources| sources.get(&source))
+            .map(|record| record.owner)
+            .ok_or_else(|| Missing("inline constant source").into())
+    }
+
     pub(in crate::names::types) fn inline_body_sources(
         &self,
-    ) -> impl Iterator<Item = (Site, Site, TypeId)> + '_ {
+    ) -> impl Iterator<Item = Result<(Site, Site, TypeId)>> + '_ {
         self.data.iter().flat_map(|data| {
             data.inline.iter().map(|entry| {
-                let owner = self.inline_constants.as_ref().unwrap()[&entry.source].owner;
-                (owner, entry.source, entry.ty)
+                let owner = self.inline_owner(entry.source)?;
+                Ok((owner, entry.source, entry.ty))
             })
         })
     }
 }
 
 impl Evaluation<'_, '_> {
-    fn skip_inline_repeat(&mut self, source: Site) -> bool {
+    fn skip_inline_repeat(&mut self, source: Site) -> Result<bool> {
         self.inline
             .as_mut()
             .and_then(|inline| inline.repeated.as_mut())
-            .is_some_and(|repeat| repeat.skipped(&self.checker.typed, source, self.instance))
+            .map_or(Ok(false), |repeat| {
+                repeat.skipped(&self.checker.typed, source, self.instance)
+            })
     }
 
     pub(super) fn prepare_inline_constants(&mut self) {
@@ -292,8 +324,8 @@ impl Evaluation<'_, '_> {
                 .inline
                 .as_ref()
                 .is_some_and(|work| work.roots.contains(&source));
-        if !closed
-            && !(context.is_some()
+        if !(closed
+            || context.is_some()
                 && self
                     .checker
                     .typed
@@ -383,7 +415,7 @@ impl Evaluation<'_, '_> {
                 .inline
                 .as_ref()
                 .and_then(|inline| inline.owners.get(&record.owner).copied().flatten());
-            let suppressed = self.skip_inline_repeat(source);
+            let suppressed = self.skip_inline_repeat(source)?;
             // Suppression removes execution. Its source body still occupies
             // a declaration ordinal, like a closed initializer.
             if suppressed || owner.is_some_and(|owner| owner.closed && owner.callable.is_none()) {
@@ -408,7 +440,15 @@ impl Evaluation<'_, '_> {
                     index: owner.facts,
                     context: BodyEvaluation::Inline,
                 };
-                if owner.closed && matches!(status, InlineStatus::Template) {
+                // The type view needs a closure's signature and capture
+                // checks, but does not demand the environment's bytes.
+                // Named initializers and value consumers still evaluate it.
+                let defer_environment = self.checker.type_table
+                    && matches!(
+                        self.checker.typed.types.get(self.constant_type(source)),
+                        Shape::Closure(..)
+                    );
+                if owner.closed && !defer_environment && matches!(status, InlineStatus::Template) {
                     self.root(key, source)?;
                     let evaluated = self.evaluate_tasks(source, false)?;
                     status = owner

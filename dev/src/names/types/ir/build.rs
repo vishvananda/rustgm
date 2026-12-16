@@ -1587,6 +1587,56 @@ impl<'a> Builder<'a> {
         }
     }
 
+    fn binding_value(&mut self, source: NodeId, def: DefId, ty: TypeId) -> Rvalue {
+        match self.graph.def(def).kind {
+            Kind::Function => Rvalue::Function(def),
+            Kind::Constructor | Kind::Variant => {
+                if matches!(self.typed.types.get(ty), Shape::Item(..)) {
+                    Rvalue::Function(def)
+                } else {
+                    Rvalue::Variant(self.typed.aggregates.constructors[&def].1)
+                }
+            }
+            Kind::Struct if self.typed.aggregates.constructors.contains_key(&def) => {
+                Rvalue::Variant(self.typed.aggregates.constructors[&def].1)
+            }
+            Kind::Const
+                if self
+                    .typed
+                    .traits
+                    .constants
+                    .as_ref()
+                    .is_some_and(|facts| facts.contains_use(self.body.source.child(source))) =>
+            {
+                Rvalue::AssociatedConstant(def, self.body.source.child(source))
+            }
+            Kind::Const => Rvalue::Constant(def),
+            Kind::Generic => self
+                .instance
+                .map_or(Rvalue::ConstParameter(def), |instance| {
+                    match instance.constant(def) {
+                        super::super::instances::InstanceConstant::Scalar(id) => Rvalue::Scalar(id),
+                        super::super::instances::InstanceConstant::Variant(variant) => {
+                            Rvalue::Variant(variant)
+                        }
+                        super::super::instances::InstanceConstant::Aggregate(id) => {
+                            Rvalue::AggregateArgument(id)
+                        }
+                    }
+                }),
+            _ => {
+                let place = self.captured_place(source).unwrap_or_else(|| {
+                    if self.typed.loan_profile {
+                        self.definition_place(def)
+                    } else {
+                        self.place(source, def)
+                    }
+                });
+                Rvalue::Read(place, self.read_kind(ty))
+            }
+        }
+    }
+
     fn expression(&mut self, source: NodeId, discarded: bool) {
         self.value = None;
         self.place = None;
@@ -1631,56 +1681,18 @@ impl<'a> Builder<'a> {
             {
                 self.eval(source, self.ty(source), Rvalue::Scalar(scalar));
             }
+            // The type view records a unit constructor as an operation
+            // in the same fact slot otherwise used for its binding.
+            Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
+                if let Some(Operation::Aggregate(AggregateOp::Constructor(variant))) =
+                    self.scratch.facts.operation_at(self.typed, source) =>
+            {
+                self.eval(source, self.ty(source), Rvalue::Variant(variant));
+            }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..) => {
                 let def = self.scratch.facts.definition(source).unwrap();
                 let ty = self.ty(source);
-                let kind = match self.graph.def(def).kind {
-                    Kind::Function => Rvalue::Function(def),
-                    Kind::Constructor | Kind::Variant => {
-                        if matches!(self.typed.types.get(self.ty(source)), Shape::Item(..)) {
-                            Rvalue::Function(def)
-                        } else {
-                            Rvalue::Variant(self.typed.aggregates.constructors[&def].1)
-                        }
-                    }
-                    Kind::Struct if self.typed.aggregates.constructors.contains_key(&def) => {
-                        Rvalue::Variant(self.typed.aggregates.constructors[&def].1)
-                    }
-                    Kind::Const
-                        if self.typed.traits.constants.as_ref().is_some_and(|facts| {
-                            facts.contains_use(self.body.source.child(source))
-                        }) =>
-                    {
-                        Rvalue::AssociatedConstant(def, self.body.source.child(source))
-                    }
-                    Kind::Const => Rvalue::Constant(def),
-                    Kind::Generic => {
-                        self.instance
-                            .map_or(Rvalue::ConstParameter(def), |instance| {
-                                match instance.constant(def) {
-                                    super::super::instances::InstanceConstant::Scalar(id) => {
-                                        Rvalue::Scalar(id)
-                                    }
-                                    super::super::instances::InstanceConstant::Variant(variant) => {
-                                        Rvalue::Variant(variant)
-                                    }
-                                    super::super::instances::InstanceConstant::Aggregate(id) => {
-                                        Rvalue::AggregateArgument(id)
-                                    }
-                                }
-                            })
-                    }
-                    _ => {
-                        let place = self.captured_place(source).unwrap_or_else(|| {
-                            if self.typed.loan_profile {
-                                self.definition_place(def)
-                            } else {
-                                self.place(source, def)
-                            }
-                        });
-                        Rvalue::Read(place, self.read_kind(ty))
-                    }
-                };
+                let kind = self.binding_value(source, def, ty);
                 self.eval(source, ty, kind);
                 if ty == NEVER {
                     self.terminate(source, Terminator::Unreachable);

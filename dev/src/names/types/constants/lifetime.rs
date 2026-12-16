@@ -32,6 +32,11 @@ impl Evaluation<'_, '_> {
                 Value::Product(id) => {
                     let (variant, fields) = self.products.product(id);
                     match fields {
+                        // A union stores the complete word. The byte array used to
+                        // initialize it is not itself a published array value.
+                        Sequence::Union(_, value @ Value::Image(_)) => {
+                            pending.push((ty, value, capture));
+                        }
                         Sequence::Union(field, value) => {
                             let child = self.checker.typed.aggregates.field_type(ty, field);
                             pending.push((child, value, capture));
@@ -66,6 +71,13 @@ impl Evaluation<'_, '_> {
                 }
                 Value::Image(id) => {
                     let image = self.products.image(id);
+                    if types.byte_array_length(ty).is_some() && image.has_provenance(0..image.len())
+                    {
+                        return Err(self.checker.error(
+                            root,
+                            "constant byte array cannot publish symbolic pointer bytes",
+                        ));
+                    }
                     image
                         .validate_provenance(0, image.len(), |a, b| self.same_provenance(a, b))
                         .map_err(|message| self.checker.error(root, message))?;
@@ -104,6 +116,15 @@ impl Evaluation<'_, '_> {
                 .closure_body(id.symbol())
                 .map_or(root, |closure| closure.source);
             return Err(self.checker.error(source, regions::OUTLIVES));
+        }
+        if place.byte_addressed
+            && let Shape::Reference(_, _, target) = self.checker.typed.types.get(ty)
+            && self.checker.typed.types.byte_array_length(target).is_some()
+        {
+            // A cast can expose a static pointer as bytes without ever
+            // loading the array. Check that selected range at publication.
+            let bytes = self.read_byte_place(place, root)?;
+            pending.push((target, bytes, capture));
         }
         if !pointer
             && !backing
