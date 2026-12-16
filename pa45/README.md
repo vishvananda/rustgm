@@ -79,6 +79,12 @@ Run the complete PA45 self-hosting gate (`pa45/tests/suite.json` and
 make -C pa45 test-self-hosting
 ```
 
+When the ladder reports a failed group, locate its first failing case in
+the saved evidence. In particular, a negative host-tool case must reject
+with the expected diagnostic. An abort is a different outcome. Follow
+[PA37’s replay procedure](../pa37/README.md#repeat-a-full-check) before
+rerunning the complete gate.
+
 Stage 1 runs the full assignment ladder, including the PA1–PA24 suites,
 without starting another PA37 build. The driver verifies saved work as in
 PA37, rebuilds stale generations and always repeats the byte comparison and

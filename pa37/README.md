@@ -93,6 +93,12 @@ after a later failure. A changed compiler, graph, tool, build setting or
 artifact invalidates the affected work. Keep the same artifact setting
 when retrying.
 
+For a failed case, save the first diagnostic, exact command, graph, compiler
+hash and optimization level. Replay the same input with the seed and the
+saved stage 1 binary. If they disagree, try one saved LowIR artifact at
+`-O0` and `-O3` to distinguish a lowering difference from an optimization
+effect. Use the original full command for qualification.
+
 The driver checks the complete PA1–PA24 grade for the exact stage 1 compiler,
 harness, fixtures, references and environment before reusing a suite.
 Single assignments and shorter ladders are progress checks. The final

@@ -58,6 +58,11 @@ excluded prefix/suffix counts justify disjoint captures, including nested rest
 slices. String patterns compare exact bytes after a length check. These checks
 must remain valid through guard retries and imaginary proof paths.
 
+Compare borrowing a field that holds a shared reference with copying that
+reference and reading through it. Identify the storage that each operation
+needs to keep live. In a loop, trace a loan across the back edge and check
+which iteration produced the reference used on the next pass.
+
 ## Reference execution
 
 Only the combined checked program can cross into LowIR. Sized references use

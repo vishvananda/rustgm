@@ -18,6 +18,12 @@ locals and their initialization state across suspension and resumption.
 Use the selected future and poll contracts for readiness, pending state,
 and completion.
 
+Exercise the state after `Ready` with one additional poll in a separate
+process. A poll after completion may panic, but safe code must remain
+memory-safe. Track body effects and destruction so a repeated move or drop
+is visible. Separately check cancellation while pending and unwinding from
+a poll that has already resumed.
+
 Compiler-generated coroutines preserve their resume input, yielded item,
 and returned value, with the actual `Coroutine` associated items and
 `CoroutineState` variants. Preserve the authored body of a `gen` block.

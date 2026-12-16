@@ -39,6 +39,14 @@ artifact and dependency identities.
   settings, target features, and artifact dependencies. Keep orchestration
   outside the typed frontend phases.
 
+Expand the same macro in two guests with different environment values.
+Give each guest its own `--source-guest-cfg NAME` scope. Compare omitting a
+variable with passing `--source-guest-env NAME=VARIABLE=` and then supplying
+a nonempty value. Check that changing one guest leaves the other unchanged.
+For a program that fails during startup, inspect which native libraries
+survived configuration, including the static CRT condition, before tracing
+its application code.
+
 ## Tool surface
 
 Accept explicit `--edition=2021` and `--edition=2024` on the compiler,

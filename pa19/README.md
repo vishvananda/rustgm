@@ -174,6 +174,11 @@ implementation and two applicable candidates. Add unrelated impls while
 keeping the receiver, arguments and premises fixed. If each query visits
 all of them, narrow the search before running a large graph.
 
+Repeat the call with a concrete receiver and then with a fresh lifetime or
+an extra bound. Check what the earlier proof assumed before reusing it.
+Two calls may print the same receiver type while relying on different
+premises.
+
 Resolve written paths before requesting library declarations. Renaming a
 local trait from `Sub` to `Add` should leave its role unchanged. Use a slice
 pattern to inspect a returned slice here. Associated results arrive in PA20,

@@ -48,6 +48,13 @@ the layout view, emitted loads and imported metadata before applying a more
 compact layout. A special representation for one enum can break ordinary
 enums if applied globally.
 
+Start with a client that imports core and calls one method. Grow the number
+of unused methods in a small provider, then vary the number of calls on a
+fixed receiver. Compare the bodies actually loaded and the work per call.
+For the same metadata inputs, compare ordinary import with
+`--metadata-self-check`. If only a library build fails, inspect which
+additional declarations and bodies that metadata profile has to publish.
+
 ## Prepare the core build
 
 Use the crate's Rust 2024 edition and Linux x86-64 panic-abort configuration.

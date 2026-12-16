@@ -93,6 +93,11 @@ entry points linkable by their specified names. A useful test links two
 clients that choose different const arguments at the same local index and
 checks both results. Silently selecting either body for both calls is wrong.
 
+Repeat this link with a closure from a generic provider body. Then try a
+provided method with a provider-side override. Call both clients through
+distinct exported entry points and check each result. A successful link
+alone can hide an accidental choice of the other client's specialization.
+
 ## Build and run a crate graph
 
 The [scalar client](tests/spec/scalar/client.rs) links two providers named

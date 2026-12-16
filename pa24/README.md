@@ -88,6 +88,16 @@ Try reusing one inferred closure on two temporary arguments, then repeat with
 longer-lived bindings and with two direct generic calls. Check which lifetime
 choices persist between calls.
 
+Before lowering a closure, try a call whose last argument fixes the type of
+the first argument's closure parameter. Call a method on that parameter.
+Compare the inferred and explicitly annotated versions. A numeric index
+inside the closure can likewise constrain a literal captured from outside.
+
+For a closure that moves a captured mutable reference out of its environment,
+compare a single consuming call, a second call and a call through a shared
+reference. Repeat with a closure that only reborrows the referent.
+Check which value remains owned after each call.
+
 ## Runtime and text contract
 
 Use PA11's `rustgm --emit-lowir` interface and input/output options.

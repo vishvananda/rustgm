@@ -59,6 +59,11 @@ with [a different grouping of the same arguments](tests/spec/binders/invariant-m
 Counting the lifetime parameters gives the same answer for both. Allow a
 consistent renaming and preserve the sharing required by invariant storage.
 
+Try passing a borrowed array to a function taking a slice. First write the
+slice type on a local binding, then let the call supply it. In both versions,
+check which borrow the result may outlive. Changing the annotation alone
+should never make a reference to expired storage usable.
+
 ## Text contract
 
 ```text

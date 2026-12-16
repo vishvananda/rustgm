@@ -73,6 +73,11 @@ Resolve qualified and unambiguous shorthand uses through typed declaration and
 selection facts. Default values and overrides retain distinct selected identities.
 Do not implement constant lookup by rendering an associated path and reparsing it.
 
+Try using an associated constant as an array length before calling any
+function in its crate. Compare a type that inherits the default with an
+implementation that overrides it. The selected value must already be
+available when the array type is checked.
+
 Validate declaration types and unused definitions; instantiate generic values in
 the selected owner's complete argument environment. Share evaluation for repeated
 demands of the same identity, diagnose dependency cycles and retain the existing
