@@ -5,7 +5,7 @@ use super::StringKind;
 use super::number::{Decimal, FloatType, IntType, Integer};
 use crate::lexer::Lexed;
 use crate::source::Relocation;
-use crate::source::{Diagnostic, Source, Span};
+use crate::source::{Diagnostic, Missing, Source, Span, output_index};
 
 #[derive(Clone, Copy)]
 enum Entry {
@@ -175,45 +175,51 @@ impl Store {
         id
     }
 
-    pub(crate) fn install(&mut self, source: &Self, id: u32, relocation: Relocation) -> u32 {
+    pub(crate) fn install(
+        &mut self,
+        source: &Self,
+        id: u32,
+        relocation: Relocation,
+    ) -> Result<u32, Missing> {
         let value = match source.entries[id as usize] {
             Entry::Extended(index) => {
-                let payload = |destination: &mut Self, value: &Payload| {
-                    let span = if value.pooled {
-                        let start = destination.decoded.len() as u32;
-                        destination.decoded.extend_from_slice(
-                            &source.decoded[value.span.start as usize..value.span.end as usize],
-                        );
-                        Span {
-                            start,
-                            end: destination.decoded.len() as u32,
-                        }
-                    } else {
-                        relocation.span(value.span)
+                let payload =
+                    |destination: &mut Self, value: &Payload| -> Result<Payload, Missing> {
+                        let span = if value.pooled {
+                            let start = output_index(destination.decoded.len())?;
+                            destination.decoded.extend_from_slice(
+                                &source.decoded[value.span.start as usize..value.span.end as usize],
+                            );
+                            Span {
+                                start,
+                                end: output_index(destination.decoded.len())?,
+                            }
+                        } else {
+                            relocation.span(value.span)
+                        };
+                        Ok(Payload {
+                            span,
+                            pooled: value.pooled,
+                        })
                     };
-                    Payload {
-                        span,
-                        pooled: value.pooled,
-                    }
-                };
                 let value = match &source.extended[index as usize] {
                     Extended::Integer(integer) => {
                         Extended::Integer(Integer::new(integer.magnitude(), integer.suffix))
                     }
                     Extended::Decimal(value, suffix) => {
-                        Extended::Decimal(payload(self, value), *suffix)
+                        Extended::Decimal(payload(self, value)?, *suffix)
                     }
-                    Extended::String(value, kind) => Extended::String(payload(self, value), *kind),
+                    Extended::String(value, kind) => Extended::String(payload(self, value)?, *kind),
                 };
-                let next = self.extended.len() as u32;
+                let next = output_index(self.extended.len())?;
                 self.extended.push(value);
                 Entry::Extended(next)
             }
             value => value,
         };
-        let index = self.entries.len() as u32;
+        let index = output_index(self.entries.len())?;
         self.entries.push(value);
-        index
+        Ok(index)
     }
 
     #[cfg(test)]

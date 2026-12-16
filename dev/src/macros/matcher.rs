@@ -212,7 +212,7 @@ impl Matcher<'_> {
                 scratch.generation = 1;
             }
             let token = self.input.token(position);
-            let mut token_name = None;
+            let token_name = std::cell::OnceCell::new();
             let mut fragment = None;
             let mut accepted = None;
             while let Some(state) = self.scratch.pending.pop() {
@@ -238,7 +238,7 @@ impl Matcher<'_> {
                         }
                     }
                     Inst::Name(kind, name) => {
-                        if self.name_matches(position, token, &mut token_name, kind, name) {
+                        if self.name_matches(position, token, &token_name, kind, name) {
                             self.scratch.next.push(state.next());
                         }
                     }
@@ -251,7 +251,7 @@ impl Matcher<'_> {
                     }
                     Inst::Leave => self.record_pending(state.next(), Event::Leave, position)?,
                     Inst::RepeatName { start, kind, name } => {
-                        if self.name_matches(position, token, &mut token_name, kind, name) {
+                        if self.name_matches(position, token, &token_name, kind, name) {
                             self.scratch.next.push(state.at(start));
                         }
                         self.scratch.pending.push(state.next());
@@ -274,7 +274,7 @@ impl Matcher<'_> {
                                     || {
                                         kind.can_begin(
                                             token.kind,
-                                            self.input.spelling(self.source, position),
+                                            token.spelling(self.source, position.byte),
                                             self.source.token_edition(
                                                 token.lexed(position.byte).token.span.start,
                                             ),
@@ -338,15 +338,17 @@ impl Matcher<'_> {
         &mut self,
         position: Position,
         token: Option<InputToken>,
-        cached: &mut Option<Option<NameId>>,
+        cached: &std::cell::OnceCell<Option<NameId>>,
         kind: Kind,
         name: NameId,
     ) -> bool {
-        token.is_some_and(|token| token.kind == kind)
-            && *cached.get_or_insert_with(|| {
-                self.names
-                    .find_spelling(self.input.spelling(self.source, position))
-            }) == Some(name)
+        token.is_some_and(|token| {
+            token.kind == kind
+                && *cached.get_or_init(|| {
+                    self.names
+                        .find_spelling(token.spelling(self.source, position.byte))
+                }) == Some(name)
+        })
     }
 
     fn literal_matches(&self, position: Position, literal: LiteralToken) -> bool {
@@ -376,11 +378,13 @@ impl Matcher<'_> {
     }
 
     fn composite_opaque(&self, start: Position, kind: FragmentKind) -> bool {
-        let next = self.input.next_tree(start);
-        if self.input.token(next).is_none() {
+        let Ok(next) = self.input.next_tree(start) else {
             return false;
-        }
-        let spelling = self.input.spelling(self.source, next);
+        };
+        let Some(token) = self.input.token(next) else {
+            return false;
+        };
+        let spelling = token.spelling(self.source, next.byte);
         match kind {
             FragmentKind::Expr | FragmentKind::Expr2021 => {
                 matches!(spelling, "as" | "?" | "." | "(" | "[" | ".." | "..=")
@@ -406,11 +410,11 @@ impl Matcher<'_> {
         let composite = forwarded && !kind.transparent() && self.composite_opaque(start, kind);
         let (end, parsed) = if forwarded && !kind.transparent() && !composite {
             (
-                self.input.next_tree(start),
+                self.input.next_tree(start)?,
                 NonZeroU32::new(Capture::FORWARDED),
             )
         } else if kind.transparent() {
-            (self.input.next_tree(start), None)
+            (self.input.next_tree(start)?, None)
         } else {
             self.parser_calls += 1;
             let parsed = self.parsed.get_or_insert_with(Box::default);

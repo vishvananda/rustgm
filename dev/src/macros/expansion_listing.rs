@@ -42,7 +42,7 @@ impl Expansion {
                     &mut out,
                     invocation
                         .input
-                        .capture_spelling(source, start, end, &mut spelling),
+                        .capture_spelling(source, start, end, &mut spelling)?,
                 )?;
                 let nodes = matched
                     .syntax(crate::source::output_index(id)?, source)
@@ -68,7 +68,7 @@ impl Expansion {
                             &mut out,
                             invocation
                                 .input
-                                .token_spelling(source, position, &mut spelling),
+                                .token_spelling(source, position, &mut spelling)?,
                         )?;
                         writeln!(out)?;
                     }

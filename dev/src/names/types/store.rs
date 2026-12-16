@@ -996,8 +996,8 @@ impl Types {
     ) -> TypeId {
         self.intern(Shape::Parameter(
             def,
-            u8::from(sized) * SIZED
-                | u8::from(copy) * COPY
+            (u8::from(sized) * SIZED)
+                | (u8::from(copy) * COPY)
                 | (u8::from(copy || clone) * CLONE)
                 | (u8::from(!copy) * NEEDS_DROP),
         ))
@@ -1011,7 +1011,7 @@ impl Types {
         (copy, clone): (bool, bool),
     ) -> TypeId {
         let flags = SIZED
-            | u8::from(copy) * COPY
+            | (u8::from(copy) * COPY)
             | (u8::from(copy || clone) * CLONE)
             | (u8::from(!copy) * NEEDS_DROP);
         self.intern(Shape::Opaque(id, flags, regions, arguments))
@@ -1030,8 +1030,8 @@ impl Types {
             ProjectionMember {
                 trait_def: definition,
                 formal: None,
-                properties: u8::from(sized) * SIZED
-                    | u8::from(!copy) * NEEDS_DROP
+                properties: (u8::from(sized) * SIZED)
+                    | (u8::from(!copy) * NEEDS_DROP)
                     | (u8::from(copy) * COPY)
                     | (u8::from(copy || clone) * CLONE),
                 written_outlives: false,

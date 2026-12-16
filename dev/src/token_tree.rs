@@ -1,5 +1,5 @@
 use crate::lexer::{Kind, Lexed, Lexer, Token};
-use crate::source::{Diagnostic, Offset, Source, Span, Spelling};
+use crate::source::{Diagnostic, Missing, Offset, Source, Span, Spelling, output_index};
 
 pub(crate) type TreeId = u32;
 
@@ -175,8 +175,11 @@ impl Forest {
         source: &Self,
         range: std::ops::Range<TreeId>,
         spans: crate::syntax::Relocation,
-    ) -> std::ops::Range<TreeId> {
-        let start = self.nodes.len() as TreeId;
+    ) -> Result<std::ops::Range<TreeId>, Missing> {
+        let start = output_index(self.nodes.len())?;
+        let end = start
+            .checked_add(range.end - range.start)
+            .ok_or(Missing("relocated token tree range"))?;
         self.nodes.extend(
             source.nodes[range.start as usize..range.end as usize]
                 .iter()
@@ -190,7 +193,7 @@ impl Forest {
                     },
                 }),
         );
-        start..self.nodes.len() as TreeId
+        Ok(start..end)
     }
     pub(crate) fn collect(source: &Source) -> Result<Self, Diagnostic> {
         let mut lexer = Lexer::new(source);
@@ -209,12 +212,12 @@ impl Forest {
         source: Spelling<'_>,
         next: impl FnMut() -> Result<Option<Lexed>, Diagnostic>,
     ) -> Result<std::ops::Range<TreeId>, Diagnostic> {
-        let start = self.nodes.len();
+        let start = self.end();
         if let Err(error) = self.collect_from(source, next, true) {
-            self.nodes.truncate(start);
+            self.nodes.truncate(start as usize);
             return Err(error);
         }
-        Ok(start as TreeId..self.nodes.len() as TreeId)
+        Ok(start..self.end())
     }
 
     fn collect_from(
@@ -239,8 +242,14 @@ impl Forest {
         }) = next()?
         {
             let Token { kind, span } = token;
-            // Every node accounts for at least one source byte.
-            let id = nodes.len() as TreeId;
+            // Reserve the sentinel for the exclusive end of a full forest.
+            let id = TreeId::try_from(nodes.len())
+                .ok()
+                .filter(|&id| id < NO_OPENER)
+                .ok_or(Diagnostic {
+                    offset: span.start,
+                    message: "token tree index limit exceeded",
+                })?;
             if kind == Kind::Punctuation {
                 let (delimiter, opening) = match source.byte(span.start) {
                     b'(' => (Delimiter::Paren, true),
@@ -327,11 +336,19 @@ impl Forest {
         self.roots().children(id)
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "collection and installation bound the forest length to TreeId::MAX"
+    )]
+    fn end(&self) -> TreeId {
+        self.nodes.len() as TreeId
+    }
+
     pub(crate) fn roots(&self) -> Siblings<'_> {
         Siblings {
             forest: self,
             next: 0,
-            end: self.nodes.len() as TreeId,
+            end: self.end(),
         }
     }
 
@@ -343,8 +360,8 @@ impl Forest {
         let mut open = NO_GROUP;
         let mut open_end = Offset::MAX;
         let mut depth = 0;
-        for index in 0..self.nodes.len() {
-            let id = index as TreeId;
+        for id in 0..self.end() {
+            let index = id as usize;
             let start = self.nodes[index].span.start;
             while start >= open_end {
                 open = self.nodes[open as usize].boundary;

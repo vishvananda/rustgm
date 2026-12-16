@@ -1,11 +1,10 @@
-use std::fmt;
 use std::ops::Range;
 
 use crate::lexer::{Kind, Lexed, Token};
 use crate::parser::{
     FragmentKind, FragmentScratch, OpaqueFragments, ParsedFragment, parse_fragment,
 };
-use crate::source::{Diagnostic, Offset, Source, Span, Spelling};
+use crate::source::{Diagnostic, Missing, Offset, Source, Span, Spelling};
 use crate::syntax::{Arena, Relocation};
 use crate::token_tree::{Forest, Style, TreeKind};
 
@@ -82,7 +81,7 @@ impl InputToken {
         }
     }
 
-    fn spelling(self, source: &Source, offset: u8) -> &str {
+    pub(super) fn spelling(self, source: &Source, offset: u8) -> &str {
         match self.form {
             Form::Plain | Form::Open | Form::Close => {
                 source.spelling(self.lexed(offset).token.span)
@@ -129,18 +128,17 @@ impl Doc {
             && bytes[n + 3 + body.len()..].iter().all(|&b| b == b'#')
     }
 
-    fn write(self, source: &Source, out: &mut impl fmt::Write) -> fmt::Result {
-        out.write_char('r')?;
+    fn write(self, source: &Source, out: &mut String) {
+        out.push('r');
         for _ in 0..self.hashes {
-            out.write_char('#')?;
+            out.push('#');
         }
-        out.write_char('"')?;
-        out.write_str(source.spelling(self.body))?;
-        out.write_char('"')?;
+        out.push('"');
+        out.push_str(source.spelling(self.body));
+        out.push('"');
         for _ in 0..self.hashes {
-            out.write_char('#')?;
+            out.push('#');
         }
-        Ok(())
     }
 }
 
@@ -148,15 +146,17 @@ pub(crate) struct Input {
     pub(super) tokens: Vec<InputToken>,
     docs: Vec<Doc>,
     eof: Offset,
+    end: Position,
 }
 
 impl Input {
-    pub(crate) fn collect(source: &Source, forest: &Forest, range: Range<u32>) -> Self {
+    pub(crate) fn collect(source: &Source, forest: &Forest, range: Range<u32>) -> Result<Self> {
         let outer = forest.nodes[range.start as usize].span;
         let mut input = Self {
             tokens: Vec::with_capacity(range.len() - 1),
             docs: Vec::new(),
             eof: outer.end - 1,
+            end: Position::new(0),
         };
         let mut open = Vec::new();
         for id in range.start + 1..range.end {
@@ -164,7 +164,7 @@ impl Input {
                 if id != end {
                     break;
                 }
-                input.close(index, span);
+                input.close(index, span)?;
                 open.pop();
             }
             let tree = &forest.nodes[id as usize];
@@ -182,20 +182,32 @@ impl Input {
                 }
                 TreeKind::Leaf(kind) => {
                     if let Some((style, body)) = tree.doc() {
-                        input.doc(source, style, kind, tree.span, body);
+                        input.doc(source, style, kind, tree.span, body)?;
                     } else {
-                        input.tokens.push(InputToken::plain(tree.lexed().unwrap()));
+                        let lexed = tree.lexed().ok_or(Diagnostic {
+                            offset: tree.span.start,
+                            message: "expected a macro input leaf",
+                        })?;
+                        input.tokens.push(InputToken::plain(lexed));
                     }
                 }
             }
         }
         for (_, index, span) in open.into_iter().rev() {
-            input.close(index, span);
+            input.close(index, span)?;
         }
-        input
+        input.end = Position::new(input.token_count()?);
+        Ok(input)
     }
 
-    fn close(&mut self, index: usize, span: Span) {
+    fn token_count(&self) -> Result<u32> {
+        u32::try_from(self.tokens.len()).map_err(|_| Diagnostic {
+            offset: self.eof,
+            message: "macro input token limit exceeded",
+        })
+    }
+
+    fn close(&mut self, index: usize, span: Span) -> Result<()> {
         self.tokens.push(InputToken::delimiter(
             Span {
                 start: span.end - 1,
@@ -203,12 +215,27 @@ impl Input {
             },
             Form::Close,
         ));
-        self.tokens[index].data = self.tokens.len() as u32;
+        self.tokens[index].data = self.token_count()?;
+        Ok(())
     }
 
-    fn doc(&mut self, source: &Source, style: Style, kind: Kind, origin: Span, body: Span) {
+    fn doc(
+        &mut self,
+        source: &Source,
+        style: Style,
+        kind: Kind,
+        origin: Span,
+        body: Span,
+    ) -> Result<()> {
         let inner = style == Style::Inner;
-        let end = self.tokens.len() as u32 + 6 + u32::from(inner);
+        let overflow = || Diagnostic {
+            offset: origin.start,
+            message: "macro input token limit exceeded",
+        };
+        let end = self
+            .token_count()?
+            .checked_add(6 + u32::from(inner))
+            .ok_or_else(overflow)?;
         let bytes = source.spelling(body).as_bytes();
         let mut hashes = 0;
         let mut run = None;
@@ -225,7 +252,7 @@ impl Input {
                 _ => run = None,
             }
         }
-        let doc = self.docs.len() as u32;
+        let doc = u32::try_from(self.docs.len()).map_err(|_| overflow())?;
         self.docs.push(Doc {
             body,
             kind,
@@ -250,10 +277,11 @@ impl Input {
                 });
             }
         }
+        Ok(())
     }
 
     pub(super) fn end(&self) -> Position {
-        Position::new(self.tokens.len() as u32)
+        self.end
     }
 
     pub(crate) fn token(&self, position: Position) -> Option<InputToken> {
@@ -279,14 +307,17 @@ impl Input {
         })
     }
 
-    pub(super) fn spelling<'a>(&self, source: &'a Source, position: Position) -> &'a str {
-        self.token(position)
-            .unwrap()
-            .spelling(source, position.byte)
+    fn required_token(&self, position: Position) -> Result<InputToken> {
+        self.token(position).ok_or(Diagnostic {
+            offset: self.eof,
+            message: "expected macro input token",
+        })
     }
 
     pub(super) fn matches(&self, source: &Source, position: Position, pattern: &str) -> bool {
-        let token = self.token(position).unwrap();
+        let Some(token) = self.token(position) else {
+            return false;
+        };
         if token.form == Form::DocRaw {
             self.docs[token.data as usize].matches(source, pattern)
         } else {
@@ -294,12 +325,12 @@ impl Input {
         }
     }
 
-    pub(super) fn next_tree(&self, position: Position) -> Position {
-        let token = self.token(position).unwrap();
+    pub(super) fn next_tree(&self, position: Position) -> Result<Position> {
+        let token = self.required_token(position)?;
         if matches!(token.form, Form::Open | Form::DocOpen) {
-            Position::new(token.data)
+            Ok(Position::new(token.data))
         } else {
-            Position::new(position.index + 1)
+            Ok(Position::new(position.index + 1))
         }
     }
 
@@ -308,13 +339,15 @@ impl Input {
         source: &'a Source,
         position: Position,
         out: &'a mut String,
-    ) -> &'a str {
-        let token = self.token(position).unwrap();
+    ) -> std::result::Result<&'a str, Missing> {
+        let token = self
+            .token(position)
+            .ok_or(Missing("captured macro token"))?;
         if token.form == Form::DocRaw {
-            self.docs[token.data as usize].write(source, out).unwrap();
-            out
+            self.docs[token.data as usize].write(source, out);
+            Ok(out)
         } else {
-            token.spelling(source, position.byte)
+            Ok(token.spelling(source, position.byte))
         }
     }
 
@@ -322,14 +355,15 @@ impl Input {
         &self,
         source: &Source,
         position: Position,
-        out: &mut impl fmt::Write,
-    ) -> fmt::Result {
-        let token = self.token(position).unwrap();
+        out: &mut String,
+    ) -> Result<()> {
+        let token = self.required_token(position)?;
         if token.form == Form::DocRaw {
-            self.docs[token.data as usize].write(source, out)
+            self.docs[token.data as usize].write(source, out);
         } else {
-            out.write_str(token.spelling(source, position.byte))
+            out.push_str(token.spelling(source, position.byte));
         }
+        Ok(())
     }
 
     pub(super) fn parse(
@@ -341,7 +375,7 @@ impl Input {
         scratch: &mut FragmentScratch,
         opaque: Option<&dyn OpaqueFragments>,
     ) -> Result<(Position, ParsedFragment, Option<SpellingImage>)> {
-        let first = self.token(start).unwrap();
+        let first = self.required_token(start)?;
         // A doc piece cannot begin `pub`, so visibility consumes no spelling.
         if first.is_generated() && first.form != Form::DocHash && kind != FragmentKind::Vis {
             return self.parse_generated(source, start, kind, arena, scratch, opaque);
@@ -357,7 +391,7 @@ impl Input {
             self.eof,
             opaque,
         )?;
-        Ok((tokens.position(next), syntax, None))
+        Ok((tokens.position(next)?, syntax, None))
     }
 
     fn parse_generated(
@@ -369,7 +403,7 @@ impl Input {
         scratch: &mut FragmentScratch,
         opaque: Option<&dyn OpaqueFragments>,
     ) -> Result<(Position, ParsedFragment, Option<SpellingImage>)> {
-        let first = self.token(start).unwrap();
+        let first = self.required_token(start)?;
         let end = if first.form == Form::DocOpen {
             first.data
         } else {
@@ -382,17 +416,17 @@ impl Input {
             message: "macro fragment spelling limit exceeded",
         };
         for index in start.index..end {
-            self.write_token(source, Position::new(index), &mut text)
-                .unwrap();
-            token_ends[(index - start.index) as usize] =
-                u32::try_from(text.len()).map_err(|_| limit())?;
+            self.write_token(source, Position::new(index), &mut text)?;
+            *token_ends
+                .get_mut((index - start.index) as usize)
+                .ok_or_else(limit)? = u32::try_from(text.len()).map_err(|_| limit())?;
             text.push(' ');
         }
         let image = SpellingImage {
             prefix: Source::from_bytes(text.into_bytes()).map_err(|_| limit())?,
             origin: first.origin,
             token_ends,
-            count: (end - start.index) as u8,
+            count: u8::try_from(end - start.index).map_err(|_| limit())?,
         };
         (source.len() - first.origin.end)
             .checked_add(image.prefix.len())
@@ -418,7 +452,7 @@ impl Input {
                 .start;
             error
         })?;
-        Ok((tokens.position(next), syntax, Some(image)))
+        Ok((tokens.position(next)?, syntax, Some(image)))
     }
 
     pub(super) fn fragment_tokens<'a>(
@@ -441,27 +475,37 @@ impl Input {
         start: Position,
         end: Position,
         out: &'a mut String,
-    ) -> &'a str {
+    ) -> std::result::Result<&'a str, Missing> {
         if start == end {
-            return "";
+            return Ok("");
         }
-        let count = end.index as usize + usize::from(end.byte != 0);
-        let tokens = &self.tokens[start.index as usize..count];
+        let count = end
+            .index
+            .checked_add(u32::from(end.byte != 0))
+            .ok_or(Missing("macro capture range"))?;
+        let tokens = self
+            .tokens
+            .get(start.index as usize..count as usize)
+            .ok_or(Missing("macro capture tokens"))?;
         let next_doc = self.docs.partition_point(|doc| doc.end <= start.index);
         if self
             .docs
             .get(next_doc)
-            .is_none_or(|doc| doc.start() as usize >= count)
+            .is_none_or(|doc| doc.start() >= count)
         {
             let start = self.offset(start);
             let end = if end.byte != 0 {
                 self.offset(end)
             } else {
-                tokens.last().unwrap().origin.end
+                tokens
+                    .last()
+                    .ok_or(Missing("macro capture end"))?
+                    .origin
+                    .end
             };
-            return source.spelling(Span { start, end });
+            return Ok(source.spelling(Span { start, end }));
         }
-        for index in start.index..count as u32 {
+        for index in start.index..count {
             if index != start.index {
                 out.push(' ');
             }
@@ -471,13 +515,17 @@ impl Input {
             };
             if index == end.index {
                 out.push_str(
-                    &self.spelling(source, position)[..usize::from(end.byte - position.byte)],
+                    &self
+                        .token(position)
+                        .ok_or(Missing("macro capture suffix"))?
+                        .spelling(source, position.byte)[..usize::from(end.byte - position.byte)],
                 );
             } else {
-                self.write_token(source, position, out).unwrap();
+                self.write_token(source, position, out)
+                    .map_err(|_| Missing("macro capture token"))?;
             }
         }
-        out
+        Ok(out)
     }
 }
 
@@ -563,19 +611,26 @@ impl<'a> Classified<'a> {
         }
     }
 
-    fn position(&self, next: Option<Offset>) -> Position {
+    fn position(&self, next: Option<Offset>) -> Result<Position> {
         let Some(next) = next else {
-            return self.input.end();
+            return Ok(self.input.end());
         };
         let (position, span) = self
             .recent
             .iter()
             .find(|(_, span)| (span.start..span.end).contains(&next))
-            .expect("cursor lookahead position");
-        Position {
-            byte: position.byte + (next - span.start) as u8,
-            ..*position
-        }
+            .ok_or(Diagnostic {
+                offset: next,
+                message: "macro lookahead outside token range",
+            })?;
+        let byte = u8::try_from(next - span.start)
+            .ok()
+            .and_then(|delta| position.byte.checked_add(delta))
+            .ok_or(Diagnostic {
+                offset: next,
+                message: "macro token byte limit exceeded",
+            })?;
+        Ok(Position { byte, ..*position })
     }
 }
 

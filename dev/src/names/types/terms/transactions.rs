@@ -94,9 +94,9 @@ impl Terms {
             .all(|change| match *change {
                 Undo::Type(term, previous) if (term.0 as usize) < checkpoint.entries => {
                     matches!((previous, self.entries[term.0 as usize]),
-                        (Entry::Variable { class: a, bottom: b, generic: c, .. },
-                         Entry::Variable { class: x, bottom: y, generic: z, .. })
-                        if (a, b, c) == (x, y, z))
+                        (Entry::Variable { class, bottom, generic, .. },
+                         Entry::Variable { class: next_class, bottom: next_bottom, generic: next_generic, .. })
+                        if (class, bottom, generic) == (next_class, next_bottom, next_generic))
                 }
                 Undo::Const(index, previous) if (index as usize) < checkpoint.consts => {
                     self.consts[index as usize] == previous

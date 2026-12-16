@@ -1251,8 +1251,8 @@ impl Checker<'_> {
                 ));
             }
             // Direct bounds on the written parameter contain no lifetime.
-            let available = u8::from(types.sized(default)) * SIZED
-                | u8::from(types.is_copy(default)) * COPY
+            let available = (u8::from(types.sized(default)) * SIZED)
+                | (u8::from(types.is_copy(default)) * COPY)
                 | (u8::from(types.is_clone(default)) * CLONE);
             let missing = param.required & (SIZED | COPY | CLONE) & !available;
             if missing != 0 {

@@ -10,16 +10,45 @@ pub type Open = fn() -> io::Result<Box<dyn Backend>>;
 /// A single, owned `LowIR` module. The implementation copies borrowed records
 /// during each call. Compiled bytes are borrowed from the final module.
 pub trait Backend {
+    /// Intern a symbol name and return its module-local identifier.
+    ///
+    /// # Errors
+    /// Returns an error if the name is too long or the backend cannot intern it.
     fn symbol(&self, name: &str) -> io::Result<u32>;
+
+    /// Attach a numeric property to a symbol.
+    ///
+    /// # Errors
+    /// Returns an error if the backend rejects the symbol or property.
     fn fact(&self, symbol: u32, key: u32, value: u32) -> io::Result<()>;
+
+    /// Set the symbol name that will appear in the object file.
+    ///
+    /// # Errors
+    /// Returns an error if the name is too long or the backend rejects the mapping.
     fn object_name(&self, symbol: u32, name: &str) -> io::Result<()>;
+
+    /// Register a calling convention and parameter layout.
+    ///
+    /// # Errors
+    /// Returns an error if the parameter count overflows or the signature is rejected.
     fn boundary(
         &self,
         result: u64,
         parameters: &[Parameter],
         boundary: &Boundary,
     ) -> io::Result<u32>;
+
+    /// Declare a function and its linkage.
+    ///
+    /// # Errors
+    /// Returns an error if the backend rejects the declaration.
     fn function(&self, symbol: u32, signature: u32, binding: u32, defined: bool) -> io::Result<()>;
+
+    /// Declare global storage and its initializer.
+    ///
+    /// # Errors
+    /// Returns an error if the initializer is too large or the declaration is rejected.
     fn global(
         &self,
         symbol: u32,
@@ -29,8 +58,23 @@ pub trait Backend {
         data: &[Data],
         imported: bool,
     ) -> io::Result<()>;
+
+    /// Install the instructions and local storage for a function.
+    ///
+    /// # Errors
+    /// Returns an error if a table is too large or the backend rejects the body.
     fn body(&self, symbol: u32, body: Body) -> io::Result<()>;
+
+    /// Validate the module and return its object bytes at the requested optimization level.
+    ///
+    /// # Errors
+    /// Returns an error if validation or compilation fails, or the object buffer is invalid.
     fn compile(&mut self, level: u32) -> io::Result<&[u8]>;
+
+    /// Register an inline assembly template and its operand constraints.
+    ///
+    /// # Errors
+    /// Returns an error if an input is too large or the backend rejects the template.
     fn assembly(&self, assembly: &Assembly<'_>) -> io::Result<u32>;
 }
 pub const NO_ID: u32 = u32::MAX;
@@ -185,6 +229,10 @@ pub struct Body {
     pub temps: u32,
 }
 
+/// Convert a record count or byte length to the backend's wire width.
+///
+/// # Errors
+/// Returns an error if the length exceeds `u32::MAX`.
 pub fn count(len: usize) -> io::Result<u32> {
     u32::try_from(len).map_err(io::Error::other)
 }

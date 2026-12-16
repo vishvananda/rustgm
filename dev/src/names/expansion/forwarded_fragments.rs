@@ -125,7 +125,12 @@ impl OpaqueFragments for OpaqueStore {
             from: entry.source_start,
             to: token.token.span.start,
         };
-        let installed = arena.install(original, end - fragment.nodes as usize..end, spans);
+        let installed = arena
+            .install(original, end - fragment.nodes as usize..end, spans)
+            .map_err(|_| Diagnostic {
+                offset: token.token.span.start,
+                message: "forwarded fragment exceeds its index limit",
+            })?;
         Ok(Visibility::Restricted(installed.node(path)))
     }
 
@@ -156,7 +161,12 @@ impl OpaqueFragments for OpaqueStore {
             from: entry.source_start,
             to: token.token.span.start,
         };
-        let installed = arena.install(original, start..root.index() + 1, relocation);
+        let installed = arena
+            .install(original, start..root.index() + 1, relocation)
+            .map_err(|_| Diagnostic {
+                offset: token.token.span.start,
+                message: "forwarded fragment exceeds its index limit",
+            })?;
         if let Some(side) = &fragment.side {
             let base = |start: usize, count: usize| {
                 let overflow = || Diagnostic {
@@ -253,29 +263,28 @@ impl Session<'_> {
         let capture = &matched.captures[id as usize];
         let span = input.capture_span(capture.start, capture.end);
         let source = &self.graph.modules.file(file_id).source;
-        let projected = matched
-            .syntax(id, source)
-            .and_then(|(parsed, arena, view)| {
-                if !matches!(view, crate::source::Spelling::Projected { .. }) {
-                    return None;
-                }
-                if let parser::fragment::FragmentRoot::Syntax(root) = parsed.root {
-                    let bounds = arena.node(root).span;
-                    return Some((bounds.start, view.snippet(bounds)));
-                }
-                if capture.kind == FragmentKind::Meta {
-                    // A projected meta starts inside a synthesized doc attribute.
-                    self.spelling.clear();
-                    let text = input.capture_spelling(
-                        source,
-                        capture.start,
-                        capture.end,
-                        &mut self.spelling,
-                    );
-                    return Some((0, text.to_owned()));
-                }
+        let projected = if let Some((parsed, arena, view)) = matched.syntax(id, source)
+            && matches!(view, crate::source::Spelling::Projected { .. })
+        {
+            if let parser::fragment::FragmentRoot::Syntax(root) = parsed.root {
+                let bounds = arena.node(root).span;
+                Some((bounds.start, view.snippet(bounds)))
+            } else if capture.kind == FragmentKind::Meta {
+                // A projected meta starts inside a synthesized doc attribute.
+                self.spelling.clear();
+                let text = input.capture_spelling(
+                    source,
+                    capture.start,
+                    capture.end,
+                    &mut self.spelling,
+                )?;
+                Some((0, text.to_owned()))
+            } else {
                 None
-            });
+            }
+        } else {
+            None
+        };
         let basis = projected.as_ref().map_or(span.start, |(start, _)| *start);
         let opaque = if let Some(opaque) = capture.forwarded(input) {
             opaque

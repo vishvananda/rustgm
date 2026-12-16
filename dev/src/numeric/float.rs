@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 
 use super::FloatType;
 use crate::operator::BinaryOp;
+use crate::source::Missing;
 
 const PREFIX_DIGITS: usize = 38;
 // An IEEE rounding midpoint is an integer of at most 114 bits times a
@@ -13,7 +14,7 @@ const PREFIX_DIGITS: usize = 38;
 const EXACT_DIGITS: usize = 11_600;
 
 struct Format {
-    fraction_bits: u32,
+    fraction_bits: u8,
     bias: i32,
 }
 
@@ -34,21 +35,22 @@ pub(crate) fn encoding(kind: FloatType) -> FloatEncoding {
 
 impl Format {
     fn infinity(&self) -> u128 {
-        ((2 * self.bias + 1) as u128) << self.fraction_bits
+        u128::from((2 * self.bias + 1).unsigned_abs()) << self.fraction_bits
     }
 }
 
-pub(crate) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
+pub(crate) fn to_bits(spelling: &str, fraction_bits: u8, bias: i32) -> Result<u128, Missing> {
     let format = Format {
         fraction_bits,
         bias,
     };
     let (significand, exponent) = spelling.split_once(['e', 'E']).unwrap_or((spelling, ""));
     let Some(first) = significand.find(|ch: char| matches!(ch, '1'..='9')) else {
-        return 0;
+        return Ok(0);
     };
-    let point = significand.find('.').unwrap_or(significand.len()) as i64;
-    let order = point - first as i64 - i64::from((first as i64) < point);
+    let point = significand.find('.').unwrap_or(significand.len());
+    let position = |offset| i64::try_from(offset).map_err(|_| Missing("decimal digit position"));
+    let order = position(point)? - position(first)? - i64::from(first < point);
     let order = order.saturating_add(decimal_exponent(exponent));
 
     // Decimal orders containing the smallest rounding midpoint and infinity
@@ -59,11 +61,12 @@ pub(crate) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
         (-4966, 4932)
     };
     if order < min {
-        return 0;
+        return Ok(0);
     }
     if order > max {
-        return format.infinity();
+        return Ok(format.infinity());
     }
+    let order = i32::try_from(order).map_err(|_| Missing("bounded decimal exponent"))?;
 
     let digits = || significand[first..].bytes().filter(|&byte| byte != b'.');
     let mut prefix = 0u128;
@@ -73,7 +76,7 @@ pub(crate) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
         prefix = prefix * 10 + u128::from(byte - b'0');
         count += 1;
     }
-    let power = order as i32 + 1 - count;
+    let power = order + 1 - count;
     let sticky = remaining.any(|byte| byte != b'0');
     let tail = if sticky { Tail::Short } else { Tail::None };
 
@@ -84,8 +87,11 @@ pub(crate) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
     } else {
         round(Big::<192>::from(prefix), power, tail, &format)
     };
-    rounded
-        .unwrap_or_else(|| round_exact(digits().skip(PREFIX_DIGITS), prefix, order as i32, &format))
+    if rounded.needs_more_digits {
+        round_exact(digits().skip(PREFIX_DIGITS), prefix, order, &format)
+    } else {
+        Ok(rounded.bits)
+    }
 }
 
 fn decimal_exponent(spelling: &str) -> i64 {
@@ -105,7 +111,7 @@ fn round_exact(
     prefix: u128,
     order: i32,
     format: &Format,
-) -> u128 {
+) -> Result<u128, Missing> {
     // At most 11600 decimal digits or 5^-power plus the quotient width.
     let mut numerator = Big::<608>::from(prefix);
     let mut count = PREFIX_DIGITS;
@@ -131,7 +137,24 @@ fn round_exact(
     } else {
         Tail::None
     };
-    round(numerator, order + 1 - count as i32, tail, format).expect("enough decimal digits")
+    let count = i32::try_from(count).map_err(|_| Missing("bounded decimal digit count"))?;
+    Ok(round(numerator, order + 1 - count, tail, format).bits)
+}
+
+// Only a short decimal prefix can require another pass. Binary arithmetic
+// and the bounded exact decimal conversion always produce final bits.
+struct Rounded {
+    bits: u128,
+    needs_more_digits: bool,
+}
+
+impl Rounded {
+    fn complete(bits: u128) -> Self {
+        Self {
+            bits,
+            needs_more_digits: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -146,11 +169,11 @@ fn round<const N: usize>(
     power: i32,
     tail: Tail,
     format: &Format,
-) -> Option<u128> {
+) -> Rounded {
     // Build N/D * 2^power, with the power of five on just one side.
     let mut denominator = Big::from(1);
     if power >= 0 {
-        numerator.mul_pow5(power as u32);
+        numerator.mul_pow5(power.unsigned_abs());
     } else {
         denominator.mul_pow5(power.unsigned_abs());
     }
@@ -163,35 +186,41 @@ fn round_ratio<const N: usize>(
     power: i32,
     tail: Tail,
     format: &Format,
-) -> Option<u128> {
+) -> Rounded {
     if numerator.len == 0 {
-        return Some(0);
+        return Rounded::complete(0);
     }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "the largest rounding workspace holds 608 limbs of 64 bits"
+    )]
     let ratio_log = numerator.bits() as i32 - denominator.bits() as i32;
     let below = if ratio_log >= 0 {
-        numerator.cmp_shifted(&denominator, ratio_log as usize) == Ordering::Less
+        numerator.cmp_shifted(&denominator, ratio_log.unsigned_abs() as usize) == Ordering::Less
     } else {
         denominator.cmp_shifted(&numerator, ratio_log.unsigned_abs() as usize) == Ordering::Greater
     };
     let exponent = power + ratio_log - i32::from(below);
     if exponent > format.bias {
-        return Some(format.infinity());
+        return Rounded::complete(format.infinity());
     }
 
     // Scale to the unit of the final significand. Subnormals use the same
     // unit as the smallest normal, so they round in this division too.
     let min_normal = 1 - format.bias;
-    if exponent < min_normal - format.fraction_bits as i32 - 1 {
-        return Some(0);
+    if exponent < min_normal - i32::from(format.fraction_bits) - 1 {
+        return Rounded::complete(0);
     }
-    let shift = power + format.fraction_bits as i32 - exponent.max(min_normal);
+    let shift = power + i32::from(format.fraction_bits) - exponent.max(min_normal);
     if shift >= 0 {
-        numerator.shl(shift as usize);
+        numerator.shl(shift.unsigned_abs() as usize);
     } else {
         denominator.shl(shift.unsigned_abs() as usize);
     }
     let quotient = numerator.div_rem(&denominator);
     numerator.shl(1);
+    let mut needs_more_digits = false;
     let up = match numerator.cmp_shifted(&denominator, 0) {
         Ordering::Greater => true,
         Ordering::Equal => quotient & 1 != 0 || !matches!(tail, Tail::None),
@@ -201,15 +230,32 @@ fn round_ratio<const N: usize>(
                 // 2^113 / 10^37. A distance of at least 1/258 from the
                 // midpoint is therefore sufficient to round the prefix.
                 denominator.sub_shifted(&numerator, 0);
-                if denominator.cmp_shifted(&numerator, 7) != Ordering::Greater {
-                    return None;
-                }
+                needs_more_digits = denominator.cmp_shifted(&numerator, 7) != Ordering::Greater;
             }
             false
         }
     };
-    let exponent_field = (exponent - min_normal).max(0) as u128;
-    Some((exponent_field << format.fraction_bits) + quotient + u128::from(up))
+    let exponent_field = u128::from((exponent - min_normal).max(0).unsigned_abs());
+    Rounded {
+        bits: (exponent_field << format.fraction_bits) + quotient + u128::from(up),
+        needs_more_digits,
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "extract the low limb of a 128-bit product or bit pattern"
+)]
+fn low_word(value: u128) -> u64 {
+    value as u64
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "extract the low 32 IEEE bits from the scalar bit pattern"
+)]
+fn single(value: u128) -> f32 {
+    f32::from_bits(value as u32)
 }
 
 // Limbs are little-endian and only the live prefix participates in arithmetic.
@@ -229,7 +275,7 @@ impl<const N: usize> Big<N> {
     }
 
     fn set_small(&mut self, value: u128) {
-        self.words[0] = value as u64;
+        self.words[0] = low_word(value);
         self.words[1] = (value >> 64) as u64;
         self.len = if self.words[1] != 0 {
             2
@@ -260,11 +306,11 @@ impl<const N: usize> Big<N> {
         let mut carry = u128::from(add);
         for word in &mut self.words[..self.len] {
             carry += u128::from(*word) * u128::from(factor);
-            *word = carry as u64;
+            *word = low_word(carry);
             carry >>= 64;
         }
         if carry != 0 {
-            self.words[self.len] = carry as u64;
+            self.words[self.len] = low_word(carry);
             self.len += 1;
         }
     }
@@ -400,7 +446,7 @@ impl Format {
     }
 
     fn sign_bit(&self) -> u128 {
-        ((2 * self.bias + 2) as u128) << self.fraction_bits
+        u128::from((2 * self.bias + 2).unsigned_abs()) << self.fraction_bits
     }
 
     fn nan(&self) -> u128 {
@@ -408,8 +454,7 @@ impl Format {
     }
 
     fn round_binary(&self, numerator: Big<8>, denominator: u128, power: i32) -> u128 {
-        round_ratio(numerator, Big::from(denominator), power, Tail::None, self)
-            .expect("a binary operation has no discarded decimal digits")
+        round_ratio(numerator, Big::from(denominator), power, Tail::None, self).bits
     }
 
     fn decode(&self, bits: u128) -> Decoded {
@@ -422,11 +467,15 @@ impl Format {
                 Class::Nan
             }
         } else {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "removing the sign and fraction leaves at most 15 IEEE exponent bits"
+            )]
             let exponent = (magnitude >> self.fraction_bits) as i32;
             let hidden = 1 << self.fraction_bits;
             Class::Finite {
                 significant: (magnitude & (hidden - 1)) | if exponent != 0 { hidden } else { 0 },
-                power: exponent.max(1) - self.bias - self.fraction_bits as i32,
+                power: exponent.max(1) - self.bias - i32::from(self.fraction_bits),
             }
         };
         Decoded { sign, class }
@@ -510,14 +559,11 @@ pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> 
 
     match kind {
         FloatType::F32 => {
-            return f32::from_bits(a as u32)
-                .mul_add(f32::from_bits(b as u32), f32::from_bits(c as u32))
-                .to_bits()
-                .into();
+            return single(a).mul_add(single(b), single(c)).to_bits().into();
         }
         FloatType::F64 => {
-            return f64::from_bits(a as u64)
-                .mul_add(f64::from_bits(b as u64), f64::from_bits(c as u64))
+            return f64::from_bits(low_word(a))
+                .mul_add(f64::from_bits(low_word(b)), f64::from_bits(low_word(c)))
                 .to_bits()
                 .into();
         }
@@ -530,8 +576,10 @@ pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> 
 
     let (mut product, product_power, mut addend, addend_power) =
         match (a.class, b.class, extra.class) {
-            (Nan, _, _) | (_, Nan, _) | (_, _, Nan) => return format.nan(),
-            (Infinite, Finite { significant: 0, .. }, _)
+            (Nan, _, _)
+            | (_, Nan, _)
+            | (_, _, Nan)
+            | (Infinite, Finite { significant: 0, .. }, _)
             | (Finite { significant: 0, .. }, Infinite, _) => return format.nan(),
             (Infinite, _, Infinite) | (_, Infinite, Infinite) if product_sign != extra.sign => {
                 return format.nan();
@@ -616,7 +664,7 @@ pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> 
 
 fn multiply_significands(a: u128, b: u128) -> Big<8> {
     let mut product = Big::from(a);
-    product.mul_add(b as u64, 0);
+    product.mul_add(low_word(b), 0);
     let mut high = Big::from(a);
     high.mul_add((b >> 64) as u64, 0);
     product.add_shifted(&high, 64);
@@ -650,7 +698,7 @@ fn truncated_magnitude(significant: u128, power: i32) -> Option<u128> {
     if significant == 0 {
         return Some(0);
     }
-    let shift = power as u32;
+    let shift = power.unsigned_abs();
     (shift <= significant.leading_zeros()).then(|| significant << shift)
 }
 
@@ -690,21 +738,21 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
     let right = format.decode(b);
     let xor_sign = if left.sign == right.sign { 0 } else { sign_bit };
     match (op, left.class, right.class) {
-        (_, Class::Nan, _) | (_, _, Class::Nan) => format.nan(),
         (Add | Sub, Class::Infinite, Class::Infinite) if xor_sign != 0 => format.nan(),
-        (Add | Sub, Class::Infinite, _) => a,
-        (Add | Sub, _, Class::Infinite) => b,
-        (Mul, Class::Infinite, Class::Finite { significant: 0, .. })
+        (_, Class::Nan, _)
+        | (_, _, Class::Nan)
+        | (Mul, Class::Infinite, Class::Finite { significant: 0, .. })
         | (Mul, Class::Finite { significant: 0, .. }, Class::Infinite)
         | (Div, Class::Infinite, Class::Infinite)
         | (Div, Class::Finite { significant: 0, .. }, Class::Finite { significant: 0, .. })
         | (Rem, Class::Infinite, _)
         | (Rem, _, Class::Finite { significant: 0, .. }) => format.nan(),
+        (Add | Sub, Class::Infinite, _) | (Rem, _, Class::Infinite) => a,
+        (Add | Sub, _, Class::Infinite) => b,
         (Mul | Div, Class::Infinite, _)
         | (Mul, _, Class::Infinite)
         | (Div, _, Class::Finite { significant: 0, .. }) => xor_sign | format.infinity(),
         (Div, _, Class::Infinite) => xor_sign,
-        (Rem, _, Class::Infinite) => a,
         (
             op,
             Class::Finite {
@@ -727,11 +775,11 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
                     return a;
                 }
                 let (large, small, shift, sign, large_bits) = if lp >= rp {
-                    (lhs, rhs, (lp - rp) as usize, left.sign, a)
+                    (lhs, rhs, lp.abs_diff(rp) as usize, left.sign, a)
                 } else {
-                    (rhs, lhs, (rp - lp) as usize, right.sign, b)
+                    (rhs, lhs, lp.abs_diff(rp) as usize, right.sign, b)
                 };
-                if shift > format.fraction_bits as usize + 3 {
+                if shift > usize::from(format.fraction_bits) + 3 {
                     return large_bits;
                 }
                 let mut large = Big::<8>::from(large);
@@ -757,7 +805,7 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
             Div => xor_sign | format.round_binary(Big::from(lhs), rhs, lp - rp),
             Rem => {
                 let (remainder, power) = if lp < rp {
-                    let shift = (rp - lp) as u32;
+                    let shift = lp.abs_diff(rp);
                     let Some(divisor) = rhs
                         .checked_shl(shift)
                         .filter(|_| shift <= rhs.leading_zeros())
@@ -767,7 +815,7 @@ pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
                     (lhs % divisor, lp)
                 } else {
                     let mut remainder = lhs % rhs;
-                    let mut shift = (lp - rp) as u32;
+                    let mut shift = lp.abs_diff(rp);
                     let headroom = rhs.leading_zeros();
                     while remainder != 0 && shift > 0 {
                         let bits = headroom.min(shift);

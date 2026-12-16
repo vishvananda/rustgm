@@ -1,3 +1,4 @@
+use crate::source::{Missing, output_index};
 use std::ops::Range;
 
 use super::items::{
@@ -31,7 +32,7 @@ impl Arena {
         original: &Arena,
         nodes: Range<usize>,
         spans: Relocation,
-    ) -> Installed {
+    ) -> Result<Installed, Missing> {
         self.install_nodes(original, nodes, spans, None)
     }
 
@@ -39,17 +40,17 @@ impl Arena {
         &mut self,
         original: &Arena,
         spans: Relocation,
-    ) -> (Installed, InstalledTables) {
+    ) -> Result<(Installed, InstalledTables), Missing> {
         let bases = InstalledTables {
-            trees: self.forest.nodes.len() as u32,
-            attributes: self.attributes.len() as u32,
-            captures: self.captures.len() as u32,
+            trees: output_index(self.forest.nodes.len())?,
+            attributes: output_index(self.attributes.len())?,
+            captures: output_index(self.captures.len())?,
         };
         self.forest.install(
             &original.forest,
-            0..original.forest.nodes.len() as u32,
+            0..output_index(original.forest.nodes.len())?,
             spans,
-        );
+        )?;
         self.captures.extend(
             original
                 .captures
@@ -62,10 +63,10 @@ impl Arena {
                 style: attr.style,
                 bracket: attr.bracket.map(|id| id + bases.trees),
             }));
-        (
-            self.install_nodes(original, 0..original.len(), spans, Some(bases)),
+        Ok((
+            self.install_nodes(original, 0..original.len(), spans, Some(bases))?,
             bases,
-        )
+        ))
     }
 
     fn install_nodes(
@@ -74,7 +75,7 @@ impl Arena {
         nodes: Range<usize>,
         spans: Relocation,
         tables: Option<InstalledTables>,
-    ) -> Installed {
+    ) -> Result<Installed, Missing> {
         let installed = Installed {
             old_start: nodes.start,
             new_start: self.len(),
@@ -89,10 +90,10 @@ impl Arena {
         };
         copy.arena.nodes.reserve(nodes.len());
         for node in &original.nodes[nodes] {
-            let kind = copy.syntax(node.kind);
+            let kind = copy.syntax(node.kind)?;
             copy.arena.push(spans.span(node.span), kind);
         }
-        installed
+        Ok(installed)
     }
 }
 
@@ -105,20 +106,22 @@ struct CopySyntax<'a> {
 }
 
 impl CopySyntax<'_> {
-    fn list(&mut self, children: Children) -> Children {
-        let n = |id| self.ids.node(id);
+    fn list(&mut self, children: Children) -> Result<Children, Missing> {
+        let relocate_node = |id| self.ids.node(id);
         let Some(key) = children.0 else {
-            return children;
+            return Ok(children);
         };
         let entries = &self.original.children[key.get() as usize - 1..];
         let count = entries[0].get() as usize;
         let start = self.arena.children.len();
-        let key = NonZeroU32::new((start + 1) as u32);
+        let key = NonZeroU32::new(output_index(start + 1)?);
         self.arena.children.push(entries[0]);
-        self.arena
-            .children
-            .extend(entries[1..=count].iter().map(|&child| n(NodeId(child)).0));
-        Children(key)
+        self.arena.children.extend(
+            entries[1..=count]
+                .iter()
+                .map(|&child| relocate_node(NodeId(child)).0),
+        );
+        Ok(Children(key))
     }
 
     fn visibility(&self, visibility: Visibility) -> Visibility {
@@ -128,43 +131,57 @@ impl CopySyntax<'_> {
         }
     }
 
-    fn capture(&mut self, id: u32) -> u32 {
+    fn capture(&mut self, id: u32) -> Result<u32, Missing> {
         if let Some(tables) = self.tables {
-            return tables.captures + id;
+            return tables
+                .captures
+                .checked_add(id)
+                .ok_or(Missing("relocated capture"));
         }
         let range = self.original.captures[id as usize].clone();
         let range = self
             .arena
             .forest
-            .install(&self.original.forest, range, self.spans);
-        let index = self.arena.captures.len() as u32;
+            .install(&self.original.forest, range, self.spans)?;
+        let index = output_index(self.arena.captures.len())?;
         self.arena.captures.push(range);
-        index
+        Ok(index)
     }
 
-    fn attributes(&mut self, start: u32, end: u32) -> Range<u32> {
+    fn attributes(&mut self, start: u32, end: u32) -> Result<Range<u32>, Missing> {
         if let Some(tables) = self.tables {
-            return start + tables.attributes..end + tables.attributes;
+            let offset = |index: u32| {
+                index
+                    .checked_add(tables.attributes)
+                    .ok_or(Missing("relocated attribute range"))
+            };
+            return Ok(offset(start)?..offset(end)?);
         }
-        let next = self.arena.attributes.len() as u32;
+        let next = output_index(self.arena.attributes.len())?;
         for attr in &self.original.attributes[start as usize..end as usize] {
-            let bracket = attr.bracket.map(|id| {
+            let bracket = if let Some(id) = attr.bracket {
                 let end = self.original.forest.nodes[id as usize].after(id);
-                self.arena
-                    .forest
-                    .install(&self.original.forest, id..end, self.spans)
-                    .start
-            });
+                Some(
+                    self.arena
+                        .forest
+                        .install(&self.original.forest, id..end, self.spans)?
+                        .start,
+                )
+            } else {
+                None
+            };
             self.arena.attributes.push(AttributeCapture {
                 span: self.spans.span(attr.span),
                 style: attr.style,
                 bracket,
             });
         }
-        next..next + (end - start)
+        Ok(next..next
+            .checked_add(end - start)
+            .ok_or(Missing("attribute range"))?)
     }
 
-    fn syntax(&mut self, kind: Syntax) -> Syntax {
+    fn syntax(&mut self, kind: Syntax) -> Result<Syntax, Missing> {
         use Syntax::{
             Applied, Arm, Array, AssemblyArguments, AssemblyAssignment, AssemblyOperand,
             AssemblyOutputs, AssemblyPointer, AssemblyRegisterValue, AssemblyValueOperand,
@@ -183,41 +200,48 @@ impl CopySyntax<'_> {
         };
         let ids = self.ids;
         let spans = self.spans;
-        let n = |id| ids.node(id);
-        let opt = |id: Option<NodeId>| id.map(n);
-        let s = |span| spans.span(span);
-        let field = |name: Option<FieldName>| name.map(|field| FieldName::new(s(field.span())));
-        match kind {
+        let relocate_node = |id| ids.node(id);
+        let opt = |id: Option<NodeId>| id.map(relocate_node);
+        let relocate_span = |span| spans.span(span);
+        let field =
+            |name: Option<FieldName>| name.map(|field| FieldName::new(relocate_span(field.span())));
+        Ok(match kind {
             Name | CrateRoot | EmptyStatement | Wildcard | RestPattern | InferType | NeverType
             | Variadic => kind,
-            Literal(id) => Literal(
-                self.arena
-                    .literals
-                    .install(&self.original.literals, id, spans),
-            ),
+            Literal(id) => Literal(self.arena.literals.install(
+                &self.original.literals,
+                id,
+                spans,
+            )?),
             DeferredLiteral(kind, offset) => DeferredLiteral(kind, spans.offset(offset)),
-            MethodName(name) => MethodName(s(name)),
-            Path(abs, list) => Path(abs, self.list(list)),
-            Group(child) => Group(n(child)),
-            Tuple(list) => Tuple(self.list(list)),
-            Array(list) => Array(self.list(list)),
-            Repeat(a, b) => Repeat(n(a), n(b)),
-            Unary(op, child) => Unary(op, n(child)),
+            MethodName(name) => MethodName(relocate_span(name)),
+            Path(abs, list) => Path(abs, self.list(list)?),
+            Group(child) => Group(relocate_node(child)),
+            Tuple(list) => Tuple(self.list(list)?),
+            Array(list) => Array(self.list(list)?),
+            Repeat(a, b) => Repeat(relocate_node(a), relocate_node(b)),
+            Unary(op, child) => Unary(op, relocate_node(child)),
             Binary(mut op, a, b) => {
                 op.start = spans.offset(op.start);
-                Binary(op, n(a), n(b))
+                Binary(op, relocate_node(a), relocate_node(b))
             }
             Range(inc, a, b) => Range(inc, opt(a), opt(b)),
-            Cast(a, b) => Cast(n(a), n(b)),
-            Call(fun, args) => Call(n(fun), self.list(args)),
-            MethodCall(receiver, name, args) => MethodCall(n(receiver), s(name), self.list(args)),
-            Index(a, b) => Index(n(a), n(b)),
-            Field(child, name) => Field(n(child), s(name)),
-            Struct(path, fields, base) => Struct(n(path), self.list(fields), opt(base)),
-            FieldInit(name, child) => FieldInit(s(name), n(child)),
-            Block(flavor, body, tail) => Block(flavor, self.list(body), opt(tail)),
-            TryBlock(child) => TryBlock(n(child)),
-            Statement(child, semicolon) => Statement(n(child), semicolon),
+            Cast(a, b) => Cast(relocate_node(a), relocate_node(b)),
+            Call(fun, args) => Call(relocate_node(fun), self.list(args)?),
+            MethodCall(receiver, name, args) => MethodCall(
+                relocate_node(receiver),
+                relocate_span(name),
+                self.list(args)?,
+            ),
+            Index(a, b) => Index(relocate_node(a), relocate_node(b)),
+            Field(child, name) => Field(relocate_node(child), relocate_span(name)),
+            Struct(path, fields, base) => {
+                Struct(relocate_node(path), self.list(fields)?, opt(base))
+            }
+            FieldInit(name, child) => FieldInit(relocate_span(name), relocate_node(child)),
+            Block(flavor, body, tail) => Block(flavor, self.list(body)?, opt(tail)),
+            TryBlock(child) => TryBlock(relocate_node(child)),
+            Statement(child, semicolon) => Statement(relocate_node(child), semicolon),
             Let {
                 super_let,
                 pattern,
@@ -226,23 +250,23 @@ impl CopySyntax<'_> {
                 otherwise,
             } => Let {
                 super_let,
-                pattern: n(pattern),
+                pattern: relocate_node(pattern),
                 ty: opt(ty),
                 value: opt(value),
                 otherwise: opt(otherwise),
             },
-            LetCondition(a, b) => LetCondition(n(a), n(b)),
-            If(a, b, c) => If(n(a), n(b), opt(c)),
-            Loop(child) => Loop(n(child)),
-            While(a, b) => While(n(a), n(b)),
-            For(a, b, c) => For(n(a), n(b), n(c)),
-            Label(name, body) => Label(s(name), n(body)),
+            LetCondition(a, b) => LetCondition(relocate_node(a), relocate_node(b)),
+            If(a, b, c) => If(relocate_node(a), relocate_node(b), opt(c)),
+            Loop(child) => Loop(relocate_node(child)),
+            While(a, b) => While(relocate_node(a), relocate_node(b)),
+            For(a, b, c) => For(relocate_node(a), relocate_node(b), relocate_node(c)),
+            Label(name, body) => Label(relocate_span(name), relocate_node(body)),
             Return(value) => Return(opt(value)),
             Yield(value) => Yield(opt(value)),
-            Break(label, value) => Break(label.map(s), opt(value)),
-            Continue(label) => Continue(label.map(s)),
-            Match(child, arms) => Match(n(child), self.list(arms)),
-            Arm(pattern, cond, body) => Arm(n(pattern), opt(cond), n(body)),
+            Break(label, value) => Break(label.map(relocate_span), opt(value)),
+            Continue(label) => Continue(label.map(relocate_span)),
+            Match(child, arms) => Match(relocate_node(child), self.list(arms)?),
+            Arm(pattern, cond, body) => Arm(relocate_node(pattern), opt(cond), relocate_node(body)),
             Closure {
                 moving,
                 asynchronous,
@@ -254,40 +278,44 @@ impl CopySyntax<'_> {
                 moving,
                 asynchronous,
                 static_,
-                parameters: self.list(parameters),
+                parameters: self.list(parameters)?,
                 result: opt(result),
-                body: n(body),
+                body: relocate_node(body),
             },
-            ConstClosure(child) => ConstClosure(n(child)),
-            Parameter(pattern, ty) => Parameter(n(pattern), opt(ty)),
-            Macro(path, capture) => Macro(n(path), self.capture(capture)),
-            Expansion(list, tail) => Expansion(self.list(list), opt(tail)),
+            ConstClosure(child) => ConstClosure(relocate_node(child)),
+            Parameter(pattern, ty) => Parameter(relocate_node(pattern), opt(ty)),
+            Macro(path, capture) => Macro(relocate_node(path), self.capture(capture)?),
+            Expansion(list, tail) => Expansion(self.list(list)?, opt(tail)),
             AssemblyArguments(templates, operands, options, abis) => {
-                AssemblyArguments(self.list(templates), self.list(operands), options, abis)
+                AssemblyArguments(self.list(templates)?, self.list(operands)?, options, abis)
             }
             AssemblyValueOperand(value, name, class) => {
-                AssemblyValueOperand(n(value), s(name), class)
+                AssemblyValueOperand(relocate_node(value), relocate_span(name), class)
             }
             AssemblyOperand(input, output, name, class, late) => {
-                AssemblyOperand(opt(input), opt(output), s(name), class, late)
+                AssemblyOperand(opt(input), opt(output), relocate_span(name), class, late)
             }
-            AssemblyAssignment(place, result) => AssemblyAssignment(n(place), n(result)),
-            AssemblyOutputs(packet, outputs) => AssemblyOutputs(n(packet), self.list(outputs)),
-            InlineAssembly(template, inputs) => InlineAssembly(template, self.list(inputs)),
+            AssemblyAssignment(place, result) => {
+                AssemblyAssignment(relocate_node(place), relocate_node(result))
+            }
+            AssemblyOutputs(packet, outputs) => {
+                AssemblyOutputs(relocate_node(packet), self.list(outputs)?)
+            }
+            InlineAssembly(template, inputs) => InlineAssembly(template, self.list(inputs)?),
             AssemblyWord(index, wide) => AssemblyWord(index, wide),
             AssemblyRegisterValue(index) => AssemblyRegisterValue(index),
             AssemblyPointer(index) => AssemblyPointer(index),
-            NakedAssembly(template, inputs) => NakedAssembly(template, self.list(inputs)),
-            GlobalAssembly(template, inputs) => GlobalAssembly(template, self.list(inputs)),
-            MemoryAssembly(op, inputs, order) => MemoryAssembly(op, self.list(inputs), order),
-            CpuId(inputs, reverse) => CpuId(inputs.map(n), reverse),
-            DivideWide(inputs, order) => DivideWide(inputs.map(n), order),
+            NakedAssembly(template, inputs) => NakedAssembly(template, self.list(inputs)?),
+            GlobalAssembly(template, inputs) => GlobalAssembly(template, self.list(inputs)?),
+            MemoryAssembly(op, inputs, order) => MemoryAssembly(op, self.list(inputs)?, order),
+            CpuId(inputs, reverse) => CpuId(inputs.map(relocate_node), reverse),
+            DivideWide(inputs, order) => DivideWide(inputs.map(relocate_node), order),
             FloatAssembly(op, inputs, order) => FloatAssembly(op, inputs.map(opt), order),
             MaskedAssembly(op, inputs, order) => MaskedAssembly(op, inputs.map(opt), order),
             StreamingStore(op, inputs, address_first) => {
-                StreamingStore(op, inputs.map(n), address_first)
+                StreamingStore(op, inputs.map(relocate_node), address_first)
             }
-            StreamingLoad(op, input) => StreamingLoad(op, n(input)),
+            StreamingLoad(op, input) => StreamingLoad(op, relocate_node(input)),
             ScalarAssembly(op, inputs, invert) => ScalarAssembly(op, inputs.map(opt), invert),
             Binding {
                 mutable,
@@ -297,50 +325,61 @@ impl CopySyntax<'_> {
             } => Binding {
                 mutable,
                 by_ref,
-                name: s(name),
+                name: relocate_span(name),
                 subpattern: opt(subpattern),
             },
-            Pattern(flavor, path, list) => Pattern(flavor, opt(path), self.list(list)),
-            ReferencePattern(mutable, pattern) => ReferencePattern(mutable, n(pattern)),
-            Type(flavor, list) => Type(flavor, self.list(list)),
-            Crate(list) => Crate(self.list(list)),
+            Pattern(flavor, path, list) => Pattern(flavor, opt(path), self.list(list)?),
+            ReferencePattern(mutable, pattern) => ReferencePattern(mutable, relocate_node(pattern)),
+            Type(flavor, list) => Type(flavor, self.list(list)?),
+            Crate(list) => Crate(self.list(list)?),
             Item(id, modifier) => {
-                let id = self.item(id);
-                let modifier = modifier.map(|modifier| self.modifier(modifier));
+                let id = self.item(id)?;
+                let modifier = modifier
+                    .map(|modifier| self.modifier(modifier))
+                    .transpose()?;
                 Item(id, modifier)
             }
             Attributed(start, end, child) => {
-                let range = self.attributes(start, end);
-                Attributed(range.start, range.end, n(child))
+                let range = self.attributes(start, end)?;
+                Attributed(range.start, range.end, relocate_node(child))
             }
-            Applied(base, args, result, parenthesized) => {
-                Applied(n(base), self.list(args), opt(result), parenthesized)
+            Applied(base, args, result, parenthesized) => Applied(
+                relocate_node(base),
+                self.list(args)?,
+                opt(result),
+                parenthesized,
+            ),
+            Qualified(a, b, c) => Qualified(relocate_node(a), opt(b), relocate_node(c)),
+            Constraint(name, equals, bounds) => {
+                Constraint(relocate_node(name), opt(equals), self.list(bounds)?)
             }
-            Qualified(a, b, c) => Qualified(n(a), opt(b), n(c)),
-            Constraint(name, equals, bounds) => Constraint(n(name), opt(equals), self.list(bounds)),
             Bound(relaxed, binders, ty, constant) => Bound(
                 relaxed,
-                binders.map(|list| self.list(list)),
-                n(ty),
+                binders.map(|list| self.list(list)).transpose()?,
+                relocate_node(ty),
                 constant,
             ),
-            Generic(id) => Generic(self.generic(id)),
+            Generic(id) => Generic(self.generic(id)?),
             Where(binders, ty, bounds) => Where(
-                binders.map(|list| self.list(list)),
-                n(ty),
-                self.list(bounds),
+                binders.map(|list| self.list(list)).transpose()?,
+                relocate_node(ty),
+                self.list(bounds)?,
             ),
-            FunctionType(id) => FunctionType(self.function_type(id)),
-            TraitType(opaque, bounds) => TraitType(opaque, self.list(bounds)),
-            PreciseCapture(list) => PreciseCapture(self.list(list)),
-            FieldDefinition(name, vis, ty) => FieldDefinition(field(name), vis, n(ty)),
+            FunctionType(id) => FunctionType(self.function_type(id)?),
+            TraitType(opaque, bounds) => TraitType(opaque, self.list(bounds)?),
+            PreciseCapture(list) => PreciseCapture(self.list(list)?),
+            FieldDefinition(name, vis, ty) => FieldDefinition(field(name), vis, relocate_node(ty)),
             RestrictedFieldDefinition(name, vis, ty) => {
-                RestrictedFieldDefinition(field(name), n(vis), n(ty))
+                RestrictedFieldDefinition(field(name), relocate_node(vis), relocate_node(ty))
             }
-            Variant(id) => Variant(self.variant(id)),
-            UseTree(id) => UseTree(self.use_tree(id)),
-            StructPattern(path, fields, rest) => StructPattern(n(path), self.list(fields), rest),
-            PatternField(name, pattern) => PatternField(s(name), n(pattern)),
+            Variant(id) => Variant(self.variant(id)?),
+            UseTree(id) => UseTree(self.use_tree(id)?),
+            StructPattern(path, fields, rest) => {
+                StructPattern(relocate_node(path), self.list(fields)?, rest)
+            }
+            PatternField(name, pattern) => {
+                PatternField(relocate_span(name), relocate_node(pattern))
+            }
             PatternRange(a, b, end) => PatternRange(
                 opt(a),
                 opt(b),
@@ -349,16 +388,20 @@ impl CopySyntax<'_> {
                     _ => end,
                 },
             ),
-            Receiver(mutable, name) => Receiver(mutable, s(name)),
-            GenericMethodCall(receiver, method, args) => {
-                GenericMethodCall(n(receiver), n(method), self.list(args))
+            Receiver(mutable, name) => Receiver(mutable, relocate_span(name)),
+            GenericMethodCall(receiver, method, args) => GenericMethodCall(
+                relocate_node(receiver),
+                relocate_node(method),
+                self.list(args)?,
+            ),
+            LayoutOffset(owner, path) => LayoutOffset(relocate_node(owner), relocate_node(path)),
+            FieldRepresentation(owner, path) => {
+                FieldRepresentation(relocate_node(owner), relocate_node(path))
             }
-            LayoutOffset(owner, path) => LayoutOffset(n(owner), n(path)),
-            FieldRepresentation(owner, path) => FieldRepresentation(n(owner), n(path)),
-        }
+        })
     }
 
-    fn item(&mut self, id: ItemId) -> ItemId {
+    fn item(&mut self, id: ItemId) -> Result<ItemId, Missing> {
         use ItemKind::{
             Const, Enum, ExternBlock, ExternCrate, ForeignType, Function, Impl, MacroDeclaration,
             MacroInvocation, MacroRules, Module, Static, Struct, Trait, TraitAlias, TypeAlias,
@@ -366,8 +409,8 @@ impl CopySyntax<'_> {
         };
         let item = &self.original.items.records[id.0 as usize];
         let ids = self.ids;
-        let n = |id| ids.node(id);
-        let opt = |id: Option<NodeId>| id.map(n);
+        let relocate_node = |id| ids.node(id);
+        let opt = |id: Option<NodeId>| id.map(relocate_node);
         let kind = match &item.kind {
             Function {
                 qualifiers,
@@ -384,13 +427,13 @@ impl CopySyntax<'_> {
                     safe: qualifiers.safe,
                     external: qualifiers.external,
                 },
-                parameters: self.list(*parameters),
+                parameters: self.list(*parameters)?,
                 result: opt(*result),
                 body: opt(*body),
             },
-            Struct(shape, list) => Struct(*shape, self.list(*list)),
-            Enum(list) => Enum(self.list(*list)),
-            Union(list) => Union(self.list(*list)),
+            Struct(shape, list) => Struct(*shape, self.list(*list)?),
+            Enum(list) => Enum(self.list(*list)?),
+            Union(list) => Union(self.list(*list)?),
             Trait {
                 constant,
                 unsafe_,
@@ -401,10 +444,10 @@ impl CopySyntax<'_> {
                 constant: *constant,
                 unsafe_: *unsafe_,
                 auto: *auto,
-                bounds: self.list(*bounds),
-                items: self.list(*items),
+                bounds: self.list(*bounds)?,
+                items: self.list(*items)?,
             },
-            TraitAlias(bounds) => TraitAlias(self.list(*bounds)),
+            TraitAlias(bounds) => TraitAlias(self.list(*bounds)?),
             Impl {
                 constant,
                 unsafe_,
@@ -417,10 +460,10 @@ impl CopySyntax<'_> {
                 unsafe_: *unsafe_,
                 negative: *negative,
                 trait_path: opt(*trait_path),
-                target: n(*target),
-                items: self.list(*items),
+                target: relocate_node(*target),
+                items: self.list(*items)?,
             },
-            Const(ty, value) => Const(n(*ty), opt(*value)),
+            Const(ty, value) => Const(relocate_node(*ty), opt(*value)),
             Static {
                 mutable,
                 unsafe_,
@@ -431,49 +474,62 @@ impl CopySyntax<'_> {
                 mutable: *mutable,
                 unsafe_: *unsafe_,
                 safe: *safe,
-                ty: n(*ty),
+                ty: relocate_node(*ty),
                 value: opt(*value),
             },
-            TypeAlias(bounds, ty) => TypeAlias(self.list(*bounds), opt(*ty)),
+            TypeAlias(bounds, ty) => TypeAlias(self.list(*bounds)?, opt(*ty)),
             ForeignType(span) => ForeignType(self.spans.span(*span)),
-            Module(unsafe_, items) => Module(*unsafe_, items.map(|list| self.list(list))),
-            Use(node) => Use(n(*node)),
-            ExternCrate(alias) => ExternCrate(alias.map(|span| self.spans.span(span))),
-            ExternBlock(unsafe_, abi, items) => ExternBlock(*unsafe_, opt(*abi), self.list(*items)),
-            MacroRules(capture) => MacroRules(self.capture(*capture)),
-            MacroDeclaration(matcher, body) => {
-                let matcher = matcher.and_then(|matcher| {
-                    std::num::NonZeroU32::new(self.capture(matcher.get() - 1) + 1)
-                });
-                MacroDeclaration(matcher, self.capture(*body))
+            Module(unsafe_, items) => {
+                Module(*unsafe_, items.map(|list| self.list(list)).transpose()?)
             }
-            MacroInvocation(call) => MacroInvocation(n(*call)),
+            Use(node) => Use(relocate_node(*node)),
+            ExternCrate(alias) => ExternCrate(alias.map(|span| self.spans.span(span))),
+            ExternBlock(unsafe_, abi, items) => {
+                ExternBlock(*unsafe_, opt(*abi), self.list(*items)?)
+            }
+            MacroRules(capture) => MacroRules(self.capture(*capture)?),
+            MacroDeclaration(matcher, body) => {
+                let matcher = if let Some(matcher) = matcher {
+                    let id = self
+                        .capture(matcher.get() - 1)?
+                        .checked_add(1)
+                        .ok_or(Missing("relocated matcher"))?;
+                    NonZeroU32::new(id)
+                } else {
+                    None
+                };
+                MacroDeclaration(matcher, self.capture(*body)?)
+            }
+            MacroInvocation(call) => MacroInvocation(relocate_node(*call)),
         };
         let copy = items::Item {
             name: item.name.map(|name| self.spans.span(name)),
             visibility: self.visibility(item.visibility),
-            generics: self.list(item.generics),
-            where_clause: self.list(item.where_clause),
+            generics: self.list(item.generics)?,
+            where_clause: self.list(item.where_clause)?,
             kind,
         };
-        let index = self.arena.items.records.len() as u32;
+        let index = output_index(self.arena.items.records.len())?;
         self.arena.items.records.push(copy);
-        ItemId(index)
+        Ok(ItemId(index))
     }
 
-    fn modifier(&mut self, id: ModifierId) -> ModifierId {
+    fn modifier(&mut self, id: ModifierId) -> Result<ModifierId, Missing> {
         let modifier = match self.original.items.modifiers[id.0.get() as usize - 1] {
             Modifier::Final(span) => Modifier::Final(self.spans.span(span)),
             Modifier::Default(span) => Modifier::Default(self.spans.span(span)),
             Modifier::ImplRestriction(path) => Modifier::ImplRestriction(self.ids.node(path)),
         };
         self.arena.items.modifiers.push(modifier);
-        ModifierId(NonZeroU32::new(self.arena.items.modifiers.len() as u32).unwrap())
+        let id = output_index(self.arena.items.modifiers.len())?;
+        Ok(ModifierId(
+            NonZeroU32::new(id).ok_or(Missing("installed modifier"))?,
+        ))
     }
 
-    fn generic(&mut self, id: u32) -> u32 {
+    fn generic(&mut self, id: u32) -> Result<u32, Missing> {
         let generic = &self.original.items.generics[id as usize];
-        let bounds = self.list(generic.bounds);
+        let bounds = self.list(generic.bounds)?;
         let copy = items::Generic {
             kind: generic.kind,
             name: self.spans.span(generic.name),
@@ -481,15 +537,15 @@ impl CopySyntax<'_> {
             ty: generic.ty.map(|node| self.ids.node(node)),
             default: generic.default.map(|node| self.ids.node(node)),
         };
-        let index = self.arena.items.generics.len() as u32;
+        let index = output_index(self.arena.items.generics.len())?;
         self.arena.items.generics.push(copy);
-        index
+        Ok(index)
     }
 
-    fn function_type(&mut self, id: u32) -> u32 {
+    fn function_type(&mut self, id: u32) -> Result<u32, Missing> {
         let fun = &self.original.items.function_types[id as usize];
-        let binders = fun.binders.map(|list| self.list(list));
-        let parameters = self.list(fun.parameters);
+        let binders = fun.binders.map(|list| self.list(list)).transpose()?;
+        let parameters = self.list(fun.parameters)?;
         let copy = items::FunctionType {
             unsafe_: fun.unsafe_,
             external: fun.external,
@@ -498,28 +554,28 @@ impl CopySyntax<'_> {
             binders,
             parameters,
         };
-        let index = self.arena.items.function_types.len() as u32;
+        let index = output_index(self.arena.items.function_types.len())?;
         self.arena.items.function_types.push(copy);
-        index
+        Ok(index)
     }
 
-    fn variant(&mut self, id: u32) -> u32 {
+    fn variant(&mut self, id: u32) -> Result<u32, Missing> {
         let variant = &self.original.items.variants[id as usize];
-        let fields = self.list(variant.fields);
+        let fields = self.list(variant.fields)?;
         let copy = items::Variant {
             name: self.spans.span(variant.name),
             shape: variant.shape,
             fields,
             discriminant: variant.discriminant.map(|node| self.ids.node(node)),
         };
-        let index = self.arena.items.variants.len() as u32;
+        let index = output_index(self.arena.items.variants.len())?;
         self.arena.items.variants.push(copy);
-        index
+        Ok(index)
     }
 
-    fn use_tree(&mut self, id: u32) -> u32 {
+    fn use_tree(&mut self, id: u32) -> Result<u32, Missing> {
         let tree = &self.original.items.use_trees[id as usize];
-        let children = self.list(tree.children);
+        let children = self.list(tree.children)?;
         let copy = items::UseTree {
             prefix: tree.prefix.map(|node| self.ids.node(node)),
             alias: tree.alias.map(|node| self.ids.node(node)),
@@ -527,8 +583,8 @@ impl CopySyntax<'_> {
             glob: tree.glob,
             group: tree.group,
         };
-        let index = self.arena.items.use_trees.len() as u32;
+        let index = output_index(self.arena.items.use_trees.len())?;
         self.arena.items.use_trees.push(copy);
-        index
+        Ok(index)
     }
 }

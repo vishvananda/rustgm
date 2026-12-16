@@ -220,7 +220,7 @@ pub(crate) fn analyze(
                     source,
                     &arena.forest,
                     arena.captures[capture as usize].clone(),
-                );
+                )?;
                 let matched = match_rules(
                     source,
                     source,

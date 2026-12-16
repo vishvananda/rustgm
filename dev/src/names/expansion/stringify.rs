@@ -115,7 +115,7 @@ impl Session<'_> {
             let source = &self.graph.modules.file(file).source;
             let spelling = if let Some((input, position)) = spelling {
                 scratch.clear();
-                input.token_spelling(source, position, &mut scratch)
+                input.token_spelling(source, position, &mut scratch)?
             } else {
                 source.spelling(token.span)
             };

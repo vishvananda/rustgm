@@ -2265,7 +2265,8 @@ impl Session<'_> {
         let file_id = task.site.file;
         let file = self.graph.modules.file(file_id);
         let range = file.arena.captures[capture as usize].clone();
-        let input = MacroInput::collect(&file.source, &file.arena.forest, range);
+        let input = MacroInput::collect(&file.source, &file.arena.forest, range)
+            .map_err(|error| self.diagnostic(file_id, error, Some(context)))?;
         let definition_file = match self.expansion.records[selected as usize].kind {
             MacroKind::Declarative { site, .. } => site.file,
             MacroKind::Imported(index) => self.expansion.imported_definitions[index as usize]
@@ -2325,7 +2326,7 @@ impl Session<'_> {
                             &self.graph.modules.file(file_id).source,
                             pos,
                             &mut self.spelling,
-                        );
+                        )?;
                         Some(spelling.to_owned())
                     } else {
                         None

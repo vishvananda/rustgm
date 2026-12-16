@@ -74,7 +74,7 @@ impl Decimal<'_> {
     pub(crate) fn to_bits(&self, target: FloatType) -> Result<u128, crate::source::Missing> {
         let spelling = self.spelling();
         Ok(match target {
-            FloatType::F16 => float::to_bits(spelling, 10, 15),
+            FloatType::F16 => float::to_bits(spelling, 10, 15)?,
             FloatType::F32 => spelling
                 .parse::<f32>()
                 .map_err(|_| crate::source::Missing("validated decimal"))?
@@ -85,7 +85,7 @@ impl Decimal<'_> {
                 .map_err(|_| crate::source::Missing("validated decimal"))?
                 .to_bits()
                 .into(),
-            FloatType::F128 => float::to_bits(spelling, 112, 16383),
+            FloatType::F128 => float::to_bits(spelling, 112, 16383)?,
         })
     }
 }

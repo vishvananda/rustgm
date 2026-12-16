@@ -128,7 +128,7 @@ impl Session<'_> {
             from: 0,
             to: generated.start,
         };
-        let (installed, bases) = target.arena.install_all(&source.arena, relocation);
+        let (installed, bases) = target.arena.install_all(&source.arena, relocation)?;
         target.configuration.install(
             &source.configuration,
             &installed,
