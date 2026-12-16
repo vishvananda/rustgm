@@ -95,7 +95,7 @@ impl TraitVisibility {
     pub(in crate::names::types) fn candidates(
         &mut self,
         graph: &Graph,
-        traits: &super::traits::Traits,
+        traits: &super::traits::TraitTable,
         site: Site,
         method: NameId,
     ) -> Result<List> {

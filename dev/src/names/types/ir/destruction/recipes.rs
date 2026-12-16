@@ -73,7 +73,7 @@ pub(in crate::names::types::ir) enum Kind {
 pub(in crate::names::types::ir) struct Recipes {
     choices: HashMap<TypeId, RecipeId>,
     arrays: HashMap<(RecipeId, u64), RecipeId>,
-    recipes: Vec<Recipe>,
+    entries: Vec<Recipe>,
     steps: Vec<Step>,
     variants: Vec<(u32, Range<u32>)>,
     frame_parts: Option<Box<HashMap<TypeId, FrameParts>>>,
@@ -103,13 +103,13 @@ impl Recipes {
     }
 
     pub(in crate::names::types::ir) fn start_table(&mut self) {
-        self.start_uses((u64::from(u32::MAX - 1) << 32) + self.recipes.len() as u64);
+        self.start_uses((u64::from(u32::MAX - 1) << 32) + self.entries.len() as u64);
     }
 
     fn start_uses(&mut self, next: u64) {
         let order = self.order.get_or_insert_with(Box::default);
         order.next = next;
-        order.first_uses.resize(self.recipes.len(), u64::MAX);
+        order.first_uses.resize(self.entries.len(), u64::MAX);
     }
 
     pub(in crate::names::types::ir) fn finish(
@@ -132,7 +132,7 @@ impl Recipes {
             .map(|(index, _)| RecipeId::new(index))
             .collect::<Result<_, _>>()?;
         roots.sort_unstable_by_key(|id| order.first_uses[id.index()]);
-        let mut numbers = vec![u32::MAX; self.recipes.len()];
+        let mut numbers = vec![u32::MAX; self.entries.len()];
         let mut children = Vec::new();
         let mut pending = Vec::new();
         let mut next = 0;
@@ -191,7 +191,7 @@ impl Recipes {
             + self.variants.len() * 6
             + self.frame_part_work
             + self
-                .recipes
+                .entries
                 .iter()
                 .map(|recipe| match recipe.kind {
                     Kind::Array(..) | Kind::Slice(Some(_)) => 30,
@@ -204,7 +204,7 @@ impl Recipes {
     }
 
     pub(in crate::names::types::ir) fn get(&self, id: RecipeId) -> &Recipe {
-        &self.recipes[id.index()]
+        &self.entries[id.index()]
     }
 
     pub(in crate::names::types::ir) fn steps(&self, range: Range<u32>) -> &[Step] {
@@ -249,7 +249,7 @@ impl Recipes {
                 self.pending.push((payload, 0));
                 self.complete_pending(typed, layouts)?;
             }
-            let Kind::OwnedBox(_, _, child) = &mut self.recipes[wrapper.index()].kind else {
+            let Kind::OwnedBox(_, _, child) = &mut self.entries[wrapper.index()].kind else {
                 unreachable!()
             };
             *child = Some(self.choices[&payload]);
@@ -344,8 +344,8 @@ impl Recipes {
         // Use the checked storage plan for the erased entry. The field steps
         // and selected user destructor already carry the concrete layout.
         let recipe = self.get(selected).clone();
-        let id = RecipeId::new(self.recipes.len())?;
-        self.recipes.push(recipe);
+        let id = RecipeId::new(self.entries.len())?;
+        self.entries.push(recipe);
         self.order
             .as_mut()
             .ok_or("missing recipe order")?
@@ -492,11 +492,11 @@ impl Recipes {
             }
             _ => unreachable!("only owning types need destruction"),
         };
-        let mut id = RecipeId::new(self.recipes.len())?;
+        let mut id = RecipeId::new(self.entries.len())?;
         if let Kind::Array(child, length) = kind {
             self.arrays.insert((child, length), id);
         }
-        self.recipes.push(Recipe {
+        self.entries.push(Recipe {
             method,
             method_type,
             layout,
@@ -509,8 +509,8 @@ impl Recipes {
             && typed.types.storage_needs_drop(payload)
         {
             let shell = id;
-            id = RecipeId::new(self.recipes.len())?;
-            self.recipes.push(Recipe {
+            id = RecipeId::new(self.entries.len())?;
+            self.entries.push(Recipe {
                 method: None,
                 method_type: None,
                 layout,
@@ -577,7 +577,7 @@ impl Recipes {
         // Include open-addressing storage and arena elements in the bound.
         let bytes = self.choices.capacity() * 16
             + self.arrays.capacity() * 32
-            + self.recipes.capacity() * size_of::<Recipe>()
+            + self.entries.capacity() * size_of::<Recipe>()
             + self.steps.capacity() * size_of::<Step>()
             + self.variants.capacity() * size_of::<(u32, Range<u32>)>()
             + self.frame_part_storage

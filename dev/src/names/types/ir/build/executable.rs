@@ -224,7 +224,7 @@ impl TypedCrate {
             storage_aliases,
             retained_storage,
             storage_limit,
-            drop_instances,
+            drop_methods,
             objects,
             comparison_calls,
             iterator_calls,
@@ -273,7 +273,7 @@ impl TypedCrate {
         crate_bodies.scoped_instance_symbols = scoped_symbols;
         crate_bodies.instance_names = instance_names;
         crate_bodies.storage_aliases = storage_aliases;
-        crate_bodies.drop_instances = drop_instances;
+        crate_bodies.drop_methods = drop_methods;
         crate_bodies.callable_adapter_base = ordinary_bodies;
         crate_bodies.install_object_instances(objects)?;
         Ok((crate_bodies, order, metadata))
@@ -889,7 +889,7 @@ impl TypedCrate {
             if self
                 .data
                 .as_ref()
-                .is_some_and(|data| data.folded_data.contains(&def))
+                .is_some_and(|data| data.folded_definitions.contains(&def))
             {
                 continue;
             }

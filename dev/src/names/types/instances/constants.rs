@@ -63,8 +63,8 @@ impl Selection {
                 && checker
                     .typed
                     .reflected_tables
-                    .as_ref()
-                    .is_none_or(|tables| tables.is_empty())
+                    .get()
+                    .is_none_or(std::collections::VecDeque::is_empty)
             {
                 break;
             }

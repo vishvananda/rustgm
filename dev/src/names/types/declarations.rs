@@ -177,7 +177,7 @@ pub(super) struct Annotation<'a, 'g> {
     projection_receiver: bool,
     signature_receivers: Option<Box<traits::projections::SignatureReceivers>>,
     projection_owner: Option<DefId>,
-    projection_annotation: Option<Site>,
+    projection_site: Option<Site>,
     impl_header: bool,
     projection_parent: Option<DefId>,
     projection_equality: Option<(traits::Application, Option<Shape<TypeId>>)>,
@@ -1142,7 +1142,10 @@ impl Checker<'_> {
             }
             let index = binder.allocate();
             binder.names.insert(
-                self.bindings[&generic],
+                *self
+                    .bindings
+                    .get(&generic)
+                    .ok_or(Missing("nominal lifetime binding"))?,
                 BoundLifetime {
                     index: Some(index),
                     ..BoundLifetime::default()
@@ -1351,7 +1354,7 @@ impl Checker<'_> {
         if annotation.checker.inspect_generics
             && let BodyAnnotation::LocalType(site) = source
         {
-            annotation.projection_annotation = Some(site);
+            annotation.projection_site = Some(site);
         }
         let term = match source {
             BodyAnnotation::Type(site) | BodyAnnotation::LocalType(site) => {
@@ -1589,7 +1592,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             projection_receiver: false,
             signature_receivers: None,
             projection_owner: None,
-            projection_annotation: None,
+            projection_site: None,
             impl_header: false,
             projection_parent: None,
             projection_equality: None,

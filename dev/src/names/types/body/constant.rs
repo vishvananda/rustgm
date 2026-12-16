@@ -294,7 +294,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn publish_pattern_selections(&mut self) -> FactResult<()> {
-        if let Some(sites) = &mut self.scratch.pattern_selections
+        if let Some(sites) = self.scratch.pattern_selections.get_mut()
             && !sites.is_empty()
         {
             self.checker
@@ -959,12 +959,12 @@ impl Body<'_, '_> {
         if self.const_query
             && self.checker.for_lowir
             && self.initializer.is_none()
-            && !self.const_argument_body
+            && !self.const_argument_needs_substitution
         {
             let typed = &self.checker.typed;
             // A selected callable result can require substitution even
             // when its final function pointer contains no regions.
-            self.const_argument_body = application.has_regions(&typed.types)
+            self.const_argument_needs_substitution = application.has_regions(&typed.types)
                 || matches!(typed.types.get(ty), Shape::Function { .. })
                     && owner.is_some_and(|implementation| implementation.arguments != List::EMPTY)
                     && typed.definitions[declaration.index()]
@@ -1066,7 +1066,7 @@ impl Body<'_, '_> {
                     opened.then_some(written_subject.unwrap_or(application.subject));
                 self.scratch
                     .pattern_selections
-                    .get_or_insert_with(Box::default)
+                    .ensure()
                     .push((site, replay_subject));
             }
         }
@@ -1197,7 +1197,7 @@ impl Body<'_, '_> {
         let term = goal.subject;
         self.scratch
             .deferred_constants
-            .get_or_insert_with(Box::default)
+            .ensure()
             .push(DeferredConstant {
                 site,
                 declaration,
@@ -1210,7 +1210,7 @@ impl Body<'_, '_> {
     pub(super) fn has_deferred_constant(&self, site: Site) -> bool {
         self.scratch
             .deferred_constants
-            .as_ref()
+            .get()
             .and_then(|pending| pending.last())
             .is_some_and(|constant| constant.site == site)
     }
@@ -1232,7 +1232,7 @@ impl Body<'_, '_> {
                     ConstantContext::Expression { reachable },
                 )?;
             }
-            self.scratch.deferred_constants = Some(pending);
+            self.scratch.deferred_constants.restore(pending);
         }
         Ok(())
     }

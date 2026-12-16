@@ -481,8 +481,7 @@ struct Members {
 
 fn component(parent: &mut [i32], region: u32) -> usize {
     let mut node = region as usize;
-    while parent[node] >= 0 {
-        let next = parent[node] as usize;
+    while let Ok(next) = usize::try_from(parent[node]) {
         if parent[next] >= 0 {
             parent[node] = parent[next];
         }

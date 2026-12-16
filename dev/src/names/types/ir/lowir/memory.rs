@@ -1,3 +1,4 @@
+use super::calls::IntrinsicCall;
 use super::model::{Binary, Cmp, Convert};
 use super::{
     Builder, Callee, End, Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol,
@@ -253,7 +254,7 @@ impl Lower<'_> {
         signature: TypeId,
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Option<Option<Operand>> {
+    ) -> IntrinsicCall {
         let Shape::Function { parameters, .. } = self.source.types.get(signature) else {
             unreachable!()
         };
@@ -262,21 +263,27 @@ impl Lower<'_> {
             unreachable!()
         };
         if self.object_layout(element).is_some() {
-            return None;
+            return IntrinsicCall::Ordinary;
         }
         let ty = self.abi_type(element);
         if ty == Ty::Void {
-            return Some(None);
+            return IntrinsicCall::Lowered(None);
         }
-        let pointer = self.values[inputs[0].index()]?;
+        let Some(pointer) = self.values[inputs[0].index()] else {
+            return IntrinsicCall::Ordinary;
+        };
         match operation {
-            MemoryOp::ReadVolatile => Some(Some(build.load_volatile(ty, pointer))),
-            MemoryOp::WriteVolatile => {
-                let value = self.values[inputs[1].index()]?;
-                build.store_volatile(ty, value, pointer);
-                Some(None)
+            MemoryOp::ReadVolatile => {
+                IntrinsicCall::Lowered(Some(build.load_volatile(ty, pointer)))
             }
-            _ => None,
+            MemoryOp::WriteVolatile => {
+                let Some(value) = self.values[inputs[1].index()] else {
+                    return IntrinsicCall::Ordinary;
+                };
+                build.store_volatile(ty, value, pointer);
+                IntrinsicCall::Lowered(None)
+            }
+            _ => IntrinsicCall::Ordinary,
         }
     }
 

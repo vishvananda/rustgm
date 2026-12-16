@@ -43,7 +43,7 @@ ALLOWED_DEPENDENCIES = {
 # modules. In particular names/types/body checks expressions, while the
 # control-flow graph is built in names/types/ir.
 MODULE_PHASE = {
-    "arena_index": "support", "edition": "support", "fasthash": "support",
+    "on_demand": "support", "arena_index": "support", "edition": "support", "fasthash": "support",
     "interner": "support", "source": "support", "identifier": "lex", "lexer": "lex",
     # cfg parses attributes from token trees after literal decoding.
     "assembly": "support", "numeric": "support", "operator": "support",

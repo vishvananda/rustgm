@@ -1548,9 +1548,9 @@ impl Annotation<'_, '_> {
                         result_input,
                     )
                 }
-                ProjectionUse::Written { .. } if self.projection_annotation.is_some() => (
+                ProjectionUse::Written { .. } if self.projection_site.is_some() => (
                     local::ProjectionSource::Annotation(
-                        self.projection_annotation
+                        self.projection_site
                             .ok_or(Missing("projection annotation"))?,
                     ),
                     false,

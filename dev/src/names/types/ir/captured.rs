@@ -113,7 +113,7 @@ impl Model {
         for aggregate in &mut source.aggregates {
             shift(&mut aggregate.fields, fields);
         }
-        if body.guard_body.is_some() {
+        if body.guard_index.is_some() {
             for statement in &mut source.statements {
                 offsets.instruction(&mut statement.kind);
             }
@@ -181,8 +181,8 @@ impl Body {
             .shift(output_index(model.projections.len())?)?;
         self.values.shift(output_index(model.values.len())?)?;
         self.blocks.shift(output_index(model.blocks.len())?)?;
-        if let Some(guard) = self.guard_body {
-            self.guard_body = Some(
+        if let Some(guard) = self.guard_index {
+            self.guard_index = Some(
                 guard
                     .checked_add(output_index(model.guard_bodies.len())?)
                     .ok_or(Missing("representable guard body"))?,

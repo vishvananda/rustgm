@@ -1,7 +1,7 @@
 use super::{
     Application, Argument, Checker, Class, ConstArgument, DefId, HashMap, Implementation, List,
-    Predicate, Region, Result, Shape, Site, Substitute, Term, Terms, Traits, TypeId, TypedCrate,
-    Types, store,
+    Predicate, Region, Result, Shape, Site, Substitute, Term, Terms, TraitTable, TypeId,
+    TypedCrate, Types, store,
 };
 
 type CandidateHead = (DefId, Head);
@@ -460,7 +460,7 @@ impl RigidPosition {
     }
 }
 
-impl Traits {
+impl TraitTable {
     fn candidate_group(&self, bucket: CandidateBucket, closed: bool) -> &[u32] {
         match bucket.1 {
             Some(head) => self.candidates_for((bucket.0, head), closed),
@@ -666,7 +666,7 @@ impl Head {
     }
 }
 
-impl Traits {
+impl TraitTable {
     pub(in crate::names::types) fn has_open_header(
         &self,
         types: &Types,

@@ -7,6 +7,7 @@ use crate::names::Kind;
 use crate::names::metadata::wire_index;
 use crate::names::types::instances::InstanceConstant;
 use crate::names::types::layout::OffsetStep;
+use crate::on_demand::OnDemand;
 
 impl Encode<'_> {
     pub(super) fn value(
@@ -445,7 +446,7 @@ impl Decode<'_, '_, '_> {
         &mut self,
         ty: TypeId,
         large_calls: &mut Vec<(u32, u32)>,
-        offset_steps: &mut Option<Box<Vec<OffsetStep>>>,
+        offset_steps: &mut OnDemand<Vec<OffsetStep>>,
     ) -> WireResult<Rvalue> {
         let projections = self.bounds.projections;
         Ok(match self.input.row.byte()? {
@@ -639,7 +640,7 @@ impl Decode<'_, '_, '_> {
                 if count == 0 {
                     return Err("metadata offset_of has an empty field path");
                 }
-                let offset_steps = offset_steps.get_or_insert_with(Box::default);
+                let offset_steps = offset_steps.ensure();
                 let start = wire_index(offset_steps.len())?;
                 for _ in 0..count {
                     offset_steps.push(OffsetStep {

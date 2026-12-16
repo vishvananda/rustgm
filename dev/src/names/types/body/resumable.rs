@@ -193,7 +193,7 @@ impl Body<'_, '_> {
             .scratch
             .terms
             .generator(&mut self.checker.typed.types, def, item, &arguments);
-        self.simple(site, Value::new(ty))
+        Ok(self.simple(site, Value::new(ty)))
     }
 
     pub(super) fn async_block(
@@ -234,7 +234,7 @@ impl Body<'_, '_> {
                 .operations
                 .push((site, PendingOp::Known(Operation::AsyncBlock)));
         }
-        self.simple(site, Value::new(frame))
+        Ok(self.simple(site, Value::new(frame)))
     }
 
     fn frame_arguments(&self) -> Vec<Argument> {
@@ -283,9 +283,7 @@ impl Body<'_, '_> {
             .ok_or(Missing("suspension block capture"))?;
         let outer = std::mem::replace(&mut self.suspension, suspension);
         if let Some((parent, _)) = outer.block_capture() {
-            self.enclosing_resumables
-                .get_or_insert_with(Box::default)
-                .push(parent);
+            self.enclosing_resumables.ensure().push(parent);
         }
         let enclosing_captures = self.scratch.capture_uses.take();
         let outer_result = self.return_type.replace(result);
@@ -297,7 +295,7 @@ impl Body<'_, '_> {
         self.suspension = outer;
         if outer.block_capture().is_some() {
             self.enclosing_resumables
-                .as_mut()
+                .get_mut()
                 .ok_or(Missing("enclosing resumables"))?
                 .pop();
         }

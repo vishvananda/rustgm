@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 mod body_attributes;
 pub(crate) use body_attributes::{
     BodyAttribute, BodyAttributeKind, Directive, Inline, Level, LinkageAttribute, MustUse,
@@ -154,7 +155,7 @@ pub(crate) const ABI_UNADJUSTED: u8 = 2;
 pub(crate) struct Configuration {
     pub(crate) name_attributes: Vec<(NodeId, NameAttribute)>,
     pub(crate) body_attributes: Vec<(NodeId, BodyAttribute)>,
-    coroutine_markers: Option<Box<Vec<(NodeId, Offset, bool)>>>,
+    coroutine_markers: OnDemand<Vec<(NodeId, Offset, bool)>>,
     pub(crate) owners: Vec<ConfiguredOwner>,
     pub(crate) effects: Vec<AttributeEffect>,
     // Only attributes selected by cfg_attr need a separate input range.
@@ -205,8 +206,9 @@ impl Configuration {
         Self {
             name_attributes: self.name_attributes[..end.name_attributes].to_vec(),
             body_attributes: self.body_attributes[..end.body_attributes].to_vec(),
-            coroutine_markers: (end.coroutine_markers != 0)
-                .then(|| Box::new(self.coroutine_markers()[..end.coroutine_markers].to_vec())),
+            coroutine_markers: OnDemand::from_slice(
+                &self.coroutine_markers()[..end.coroutine_markers],
+            ),
             owners: self.owners[..end.owners].to_vec(),
             effects: self.effects[..end.effects].to_vec(),
             selected_attributes: self.selected_attributes[..end.selected_attributes].to_vec(),
@@ -402,12 +404,12 @@ impl Configuration {
                     attribute.relocate(installed, tables.trees, spans),
                 )
             }));
-        if let Some(markers) = &source.coroutine_markers {
-            self.coroutine_markers
-                .get_or_insert_with(Box::default)
-                .extend(markers.iter().map(|&(owner, offset, word)| {
+        if let Some(markers) = source.coroutine_markers.get() {
+            self.coroutine_markers.ensure().extend(
+                markers.iter().map(|&(owner, offset, word)| {
                     (installed.node(owner), spans.offset(offset), word)
-                }));
+                }),
+            );
         }
         if !source.inactive.is_empty() {
             for i in 0..source_len {
@@ -424,14 +426,12 @@ impl Configuration {
     }
 
     pub(crate) fn coroutine_markers(&self) -> &[(NodeId, Offset, bool)] {
-        self.coroutine_markers.as_deref().map_or(&[], Vec::as_slice)
+        self.coroutine_markers.as_slice()
     }
 
     fn push_name_attribute(&mut self, owner: NodeId, attribute: NameAttribute) {
         if let NameAttribute::Coroutine(offset, word) = attribute {
-            self.coroutine_markers
-                .get_or_insert_with(Box::default)
-                .push((owner, offset, word));
+            self.coroutine_markers.ensure().push((owner, offset, word));
         } else {
             self.name_attributes.push((owner, attribute));
         }
@@ -722,17 +722,13 @@ pub(crate) fn configure_appended(
             effects: start..effect_index(configuration.effects.len())?,
         });
         if enabled {
-            push_roots(
-                &mut pending,
-                attachments,
-                attachment.first_attachment..index,
-            );
+            push_roots(&mut pending, attachments, attachment.subtree_start..index);
         } else {
             if options.body_attributes() {
                 validate_retained_attribute_literals(
                     source,
                     arena,
-                    &attachments[attachment.first_attachment as usize..index as usize],
+                    &attachments[attachment.subtree_start as usize..index as usize],
                 )?;
             }
             configuration.disable(arena.len(), attachment.first_node, attachment.owner);
@@ -1208,7 +1204,7 @@ fn push_roots(pending: &mut Vec<u32>, attachments: &[Attachment], range: Range<u
     while end > range.start {
         let root = end - 1;
         pending.push(root);
-        end = attachments[root as usize].first_attachment;
+        end = attachments[root as usize].subtree_start;
     }
 }
 

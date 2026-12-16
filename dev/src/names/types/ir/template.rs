@@ -660,8 +660,8 @@ impl ImportedBody {
         }
         deferred_locals |= next_live != model.locals.len();
         let proof = wire.read_proof(&mut model, proof_tag)?;
-        let guard_body = wire.extras(&mut model, header.kind)?;
-        if guard_body.is_some() && flags & Body::MOVES == 0 {
+        let guard_index = wire.extras(&mut model, header.kind)?;
+        if guard_index.is_some() && flags & Body::MOVES == 0 {
             return Err("metadata guard facts require move tracking");
         }
         let body = Body {
@@ -672,7 +672,7 @@ impl ImportedBody {
             flags,
             deferred_locals,
             portable_reborrows: wire.input.portable_source_body(header.def),
-            guard_body,
+            guard_index,
             locals: body_range(model.locals.len())?,
             projections: body_range(model.projections.len())?,
             values: body_range(model.values.len())?,
@@ -878,7 +878,7 @@ impl ImportedBody {
         target.scoped_copies.clear();
         let mut body = model.bodies[0].clone();
         body.shift_ranges(target)?;
-        let guard_locals = body.guard_body.map(|_| body.locals.first());
+        let guard_locals = body.guard_index.map(|_| body.locals.first());
         body.def = instance.symbol;
         body.kind = BodyKind::Function(instance.signature);
         body.result = result;

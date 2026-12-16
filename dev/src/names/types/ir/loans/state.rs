@@ -682,7 +682,7 @@ impl Transfer<'_, '_> {
                 let data = self.cx.value(value);
                 let access = match data.kind {
                     Rvalue::Read(place, kind) => {
-                        if self.cx.body.guard_body.is_some()
+                        if self.cx.body.guard_index.is_some()
                             && let Place::Local(local) = place
                             && matches!(
                                 self.cx.model.locals(self.cx.body)[local.index()].role,

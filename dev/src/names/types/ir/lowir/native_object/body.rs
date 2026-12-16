@@ -163,10 +163,7 @@ impl Body<'_> {
                 .collect(),
             temps: HashMap::default(),
             small_literals: HashMap::default(),
-            variadic: function
-                .variadic_classes
-                .as_deref()
-                .map_or(&[], Vec::as_slice),
+            variadic: function.variadic_classes.as_slice(),
         })
     }
 

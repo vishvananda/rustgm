@@ -728,10 +728,7 @@ impl Program {
         }
         let show = |operand| Show(body, operand);
         let memory = |memory| ShowMemory(body, self, memory);
-        let mut variadic_classes = body
-            .variadic_classes
-            .as_ref()
-            .map_or(&[][..], |classes| classes.as_slice());
+        let mut variadic_classes = body.variadic_classes.as_slice();
         let mut start = 0;
         for block in &body.blocks {
             writeln!(out, "  block ^{}:", block.id)?;

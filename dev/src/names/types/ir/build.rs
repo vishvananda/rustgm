@@ -437,7 +437,7 @@ impl TypedCrate {
             scoped_instance_symbols: None,
             instance_names: HashMap::default(),
             storage_aliases: None,
-            drop_instances: HashMap::default(),
+            drop_methods: HashMap::default(),
             symbolic_inputs,
             object_methods,
             object_instances: None,
@@ -772,7 +772,7 @@ impl<'a> Builder<'a> {
             flags: 0,
             deferred_locals: false,
             portable_reborrows: graph.source_provider() && graph.source_options.portable_bodies,
-            guard_body: None,
+            guard_index: None,
             locals: ArenaRange::start(model.locals.len())?,
             projections: ArenaRange::start(model.projections.len())?,
             values: ArenaRange::start(model.values.len())?,
@@ -883,7 +883,7 @@ impl<'a> Builder<'a> {
         {
             self.body.flags |= Body::MOVES;
             self.model.guard_bodies.push(self.guard_body);
-            self.body.guard_body = NonZeroU32::new(output_index(self.model.guard_bodies.len())?);
+            self.body.guard_index = NonZeroU32::new(output_index(self.model.guard_bodies.len())?);
         }
         for local in &self.model.locals[self.body.locals.indices()] {
             if let Some(def) = local.def {

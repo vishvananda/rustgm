@@ -400,7 +400,7 @@ impl Lower<'_> {
         let recipe = self.source.recipes.get(recipe);
         if let Some(mut method) = recipe.method {
             if let Some(owner) = recipe.method_type {
-                method = self.source.drop_instances[&(method, owner)];
+                method = self.source.drop_methods[&(method, owner)];
             }
             let method = self.addressable_callable(method);
             Self::drop_call(

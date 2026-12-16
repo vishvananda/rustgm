@@ -2,8 +2,8 @@ use super::super::generics::NominalApplications;
 use super::{
     Application, Argument, Assumptions, Checker, CoherenceCandidates, ConstArgument, DefId,
     GenericKind, Goal, HashMap, HashSet, HeaderChecks, Implementation, ItemKind, List, Members,
-    Missing, Predicate, Region, Result, Shape, Site, Terms, TraitProof, Traits, TypeEnvironment,
-    TypedCrate, overlap, projections, proof, regions, terms,
+    Missing, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TraitTable,
+    TypeEnvironment, TypedCrate, overlap, projections, proof, regions, terms,
 };
 use crate::names::api_policy::{
     DEFAULT, NEGATIVE, SPECIALIZATION_TRAIT, UNSAFE_SPECIALIZATION_MARKER,
@@ -24,7 +24,7 @@ pub(super) enum Mode {
     Full,
 }
 
-impl Traits {
+impl TraitTable {
     pub(in crate::names::types) fn specialization_parent(&self, owner: DefId) -> Option<Selection> {
         self.specialization.as_ref()?.parents.get(&owner).copied()
     }

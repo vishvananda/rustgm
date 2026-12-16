@@ -118,7 +118,7 @@ impl Checker<'_> {
         self.typed.contracts.promoted =
             self.promoted_borrows(&mut data, &mut deferred, publish.then_some(&mut metadata))?;
         if !metadata.is_empty() {
-            self.typed.metadata_promotions = Some(Box::new(metadata));
+            self.typed.metadata_promotions.restore(Box::new(metadata));
         }
         for (def, source, base) in deferred {
             self.typed

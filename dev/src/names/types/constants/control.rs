@@ -12,6 +12,7 @@ use super::{
 };
 use crate::names::source_bindings::Role;
 use crate::names::types::FactResult;
+use crate::on_demand::OnDemand;
 
 #[derive(Clone, Copy)]
 struct PatternInput<'a> {
@@ -79,7 +80,7 @@ pub(super) struct Control {
     pub(super) trait_calls: Option<Box<super::const_traits::Calls>>,
     call_arguments: Vec<(DefId, Value)>,
     guards: Option<Box<Guards>>,
-    pattern_moves: Option<Box<Vec<(usize, Site, Place)>>>,
+    pattern_moves: OnDemand<Vec<(usize, Site, Place)>>,
 }
 
 #[derive(Default)]
@@ -194,7 +195,7 @@ impl Control {
     }
 
     pub(super) fn restore(&mut self, mark: usize) {
-        if let Some(moves) = &mut self.pattern_moves {
+        if let Some(moves) = self.pattern_moves.get_mut() {
             moves.truncate(moves.partition_point(|&(binding, ..)| binding <= mark));
         }
         while self.bindings.len() > mark {
@@ -1169,7 +1170,7 @@ impl Evaluation<'_, '_> {
 
     fn commit_const_pattern_moves(&mut self, mark: usize) -> Result<()> {
         while let Some((_, source, place)) = self.control.as_mut().and_then(|control| {
-            let moves = control.pattern_moves.as_mut()?;
+            let moves = control.pattern_moves.get_mut()?;
             moves
                 .last()
                 .is_some_and(|&(binding, ..)| binding > mark)
@@ -1212,7 +1213,7 @@ impl Evaluation<'_, '_> {
             let binding = control.bindings.len();
             control
                 .pattern_moves
-                .get_or_insert_with(Box::default)
+                .ensure()
                 .push((binding, source, place));
         }
         Ok(())

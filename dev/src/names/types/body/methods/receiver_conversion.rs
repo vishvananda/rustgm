@@ -324,14 +324,11 @@ impl Body<'_, '_> {
             self.retain_quantified_receiver_comparison(selection, slots, callable, actual)?;
         }
         if selection.inspection == ReceiverInspection::OpaqueLookup || defer_inherent_borrow {
-            self.scratch
-                .opaque_lookups
-                .get_or_insert_with(Box::default)
-                .push(OpaqueLookup {
-                    method: u32::try_from(self.scratch.method_calls.len())?,
-                    signature,
-                    argument_borrows: selection.argument_borrows,
-                });
+            self.scratch.opaque_lookups.ensure().push(OpaqueLookup {
+                method: u32::try_from(self.scratch.method_calls.len())?,
+                signature,
+                argument_borrows: selection.argument_borrows,
+            });
         }
         self.scratch.method_calls.push(PendingMethodCall {
             source,

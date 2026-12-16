@@ -367,7 +367,7 @@ impl Walk {
                                         continue;
                                     }
                                     if let Some(applied) =
-                                        crate_data.aggregates.applied_field(ty, field).flatten()
+                                        crate_data.aggregates.applied_field(ty, field).resolved()
                                     {
                                         expanded_fields = true;
                                         stack.push((applied, depth, parent));

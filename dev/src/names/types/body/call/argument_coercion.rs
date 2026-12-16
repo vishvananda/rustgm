@@ -187,9 +187,7 @@ impl Body<'_, '_> {
             }
             // Argument evaluation can contain nested calls. Index only the
             // coercions owned by this argument, after evaluation finished.
-            let delayed = scratch
-                .delayed_argument_borrows
-                .get_or_insert_with(Box::default);
+            let delayed = scratch.delayed_argument_borrows.ensure();
             delayed.push((output_index(index)?, None));
             let next = NonZeroU32::new(output_index(delayed.len())?)
                 .ok_or(Missing("representable nonzero slot"))?;
@@ -210,7 +208,7 @@ impl Body<'_, '_> {
             let (index, following) = self
                 .scratch
                 .delayed_argument_borrows
-                .as_ref()
+                .get()
                 .ok_or(Missing("delayed argument borrows"))?[index.get() as usize - 1];
             let (source, term, ..) = self.scratch.region_coercions[index as usize];
             self.scratch
@@ -259,7 +257,7 @@ impl Body<'_, '_> {
         opaque_result: bool,
     ) -> Result<()> {
         let pending = if opaque_result {
-            let Some(borrows) = self.scratch.opaque_result_borrows.as_deref_mut() else {
+            let Some(borrows) = self.scratch.opaque_result_borrows.get_mut() else {
                 return Ok(());
             };
             borrows

@@ -112,7 +112,7 @@ impl Body<'_, '_> {
         let root = self.regions.root;
         self.scratch
             .inherent_path_equalities
-            .get_or_insert_with(Box::default)
+            .ensure()
             .extend(first.map(|&(left, right)| RegionFact::equality(root, root, left, right)));
         self.scratch.inferred_well_formed.push((site, pattern));
         arguments.extend(self.method_value_arguments(site, method)?);
@@ -144,7 +144,7 @@ impl Body<'_, '_> {
 
     pub(in crate::names::types::body) fn finish_inherent_path_equalities(&mut self) {
         // The item first proves its inherited predicates under the capture.
-        if let Some(equalities) = &mut self.scratch.inherent_path_equalities {
+        if let Some(equalities) = self.scratch.inherent_path_equalities.get_mut() {
             self.checker.typed.regions.append(equalities);
         }
     }

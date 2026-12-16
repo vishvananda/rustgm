@@ -123,7 +123,7 @@ impl Body<'_, '_> {
         )?;
         if early.is_empty() {
             if !generic {
-                self.queue_item_traits(site, def)?;
+                self.queue_item_traits(site, def);
             }
             return Ok(term);
         }

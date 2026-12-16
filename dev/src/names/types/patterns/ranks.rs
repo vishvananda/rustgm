@@ -1,4 +1,6 @@
 use crate::literal::number::FloatType;
+use crate::names::types::FactResult;
+use crate::source::Missing;
 
 use super::super::store::Primitive;
 
@@ -84,23 +86,35 @@ pub(super) fn maximum(ty: Primitive) -> Option<u128> {
     numeric_max(ty).map(|max| max + u128::from(matches!(ty, Primitive::Float(_))))
 }
 
-pub(in crate::names::types) fn describe(ty: Primitive, rank: u128) -> String {
+pub(in crate::names::types) fn describe(ty: Primitive, rank: u128) -> FactResult<String> {
     if matches!(ty, Primitive::Float(_)) && Some(rank) == maximum(ty) {
-        return "NaN".into();
+        return Ok("NaN".into());
     }
     let bits = bits(ty, rank);
-    match ty {
+    Ok(match ty {
         Primitive::Bool => (bits != 0).to_string(),
-        Primitive::Char => format!("{:?}", char::from_u32(bits as u32).unwrap()),
+        Primitive::Char => format!(
+            "{:?}",
+            u32::try_from(bits)
+                .ok()
+                .and_then(char::from_u32)
+                .ok_or(Missing("character pattern rank"))?
+        ),
         Primitive::Integer(kind) if kind.is_signed() => {
             let shift = 128 - kind.width();
-            (((bits << shift) as i128) >> shift).to_string()
+            (i128::from_ne_bytes((bits << shift).to_ne_bytes()) >> shift).to_string()
         }
-        Primitive::Float(FloatType::F32) => f32::from_bits(bits as u32).to_string(),
-        Primitive::Float(FloatType::F64) => f64::from_bits(bits as u64).to_string(),
+        Primitive::Float(FloatType::F32) => {
+            f32::from_bits(u32::try_from(bits).map_err(|_| Missing("f32 pattern rank"))?)
+                .to_string()
+        }
+        Primitive::Float(FloatType::F64) => {
+            f64::from_bits(u64::try_from(bits).map_err(|_| Missing("f64 pattern rank"))?)
+                .to_string()
+        }
         Primitive::Float(_) => format!("0x{bits:x}"),
         _ => bits.to_string(),
-    }
+    })
 }
 
 fn float_parts(kind: FloatType) -> (u128, u128) {

@@ -14,7 +14,7 @@ impl Body<'_, '_> {
     ) -> Result<Value> {
         if op.precedence() == ASSIGNMENT {
             let value = self.assign(site, op, left, right, reachable)?;
-            return self.simple(site, value);
+            return Ok(self.simple(site, value));
         }
         // Pratt parsing can produce a long left spine with shallow source
         // nesting. Keep only pending operators on the heap for that spine.
@@ -95,7 +95,7 @@ impl Body<'_, '_> {
             if let Some(value) =
                 self.comparison_call(site, op, [(left, lhs), (right, rhs)], reachable)?
             {
-                return self.simple(site, value);
+                return Ok(self.simple(site, value));
             }
             if self.scratch.capture_uses.is_some() {
                 self.capture_access(left, lhs.term, closure::CaptureAccess::Consume)?;
@@ -109,7 +109,7 @@ impl Body<'_, '_> {
             Some((right, rhs)),
             reachable,
         )? {
-            return self.simple(site, value);
+            return Ok(self.simple(site, value));
         }
         let comparison = op.precedence() == COMPARISON;
         let (result, left, right) = if logical {
@@ -136,12 +136,12 @@ impl Body<'_, '_> {
         self.scratch
             .operations
             .push((site, PendingOp::Known(Operation::Binary(op, left, right))));
-        self.simple(
+        Ok(self.simple(
             site,
             Value {
                 term: result,
                 diverges: lhs.diverges || (!logical && rhs.diverges),
             },
-        )
+        ))
     }
 }

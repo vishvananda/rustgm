@@ -45,7 +45,7 @@ impl Body<'_, '_> {
                 if self.has_pattern_condition(site.child(inner)) =>
             {
                 let value = self.pattern_condition(site.child(inner), reachable)?;
-                self.simple(site, value)?
+                self.simple(site, value)
             }
             Syntax::LetCondition(pattern, input) => {
                 self.checker.typed.patterns.chains.push(site);
@@ -69,7 +69,7 @@ impl Body<'_, '_> {
                         term: BOOL.into(),
                         diverges: value.diverges,
                     },
-                )?
+                )
             }
             _ => self.expect(site, BOOL.into(), site, reachable)?,
         };
@@ -86,7 +86,7 @@ impl Body<'_, '_> {
                     term: BOOL.into(),
                     diverges: value.diverges,
                 },
-            )?;
+            );
         }
         Ok(value)
     }

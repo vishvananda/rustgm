@@ -115,10 +115,7 @@ impl Body<'_, '_> {
                     .is_some()
             {
                 let index = u32::try_from(self.scratch.operations.len())?;
-                self.scratch
-                    .inferred_pointer_casts
-                    .get_or_insert_with(Box::default)
-                    .push(index);
+                self.scratch.inferred_pointer_casts.ensure().push(index);
             }
             self.scratch.operations.push((site, operation));
         }
@@ -156,7 +153,7 @@ impl Body<'_, '_> {
                 }
             }
         }
-        self.scratch.inferred_pointer_casts = Some(casts);
+        self.scratch.inferred_pointer_casts.restore(casts);
         Ok(())
     }
 

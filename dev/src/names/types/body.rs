@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 mod aggregate_expr;
 mod annotations;
 mod assignment;
@@ -216,9 +217,9 @@ pub(super) struct BodyScratch {
     folded_calls: Option<Box<generics::FoldedCalls>>,
     record_field_storage: Option<Box<projections::RecordFieldStorage>>,
     method_calls: Vec<methods::PendingMethodCall>,
-    opaque_lookups: Option<Box<Vec<methods::OpaqueLookup>>>,
-    local_storage_views: Option<Box<Vec<select::LocalStorageView>>>,
-    inherent_path_equalities: Option<Box<Vec<RegionFact>>>,
+    opaque_lookups: OnDemand<Vec<methods::OpaqueLookup>>,
+    local_storage_views: OnDemand<Vec<select::LocalStorageView>>,
+    inherent_path_equalities: OnDemand<Vec<RegionFact>>,
     union_destructor_fields: Option<Box<crate::fasthash::HashSet<Site>>>,
     indexed_references: Option<Box<crate::fasthash::HashSet<Site>>>,
     terms: Terms,
@@ -228,17 +229,17 @@ pub(super) struct BodyScratch {
     generic_items: Vec<(Site, Term)>,
     const_bound_work: Option<Box<generics::ConstBoundWork>>,
     transmute_calls: Vec<(Site, Term)>,
-    null_argument_calls: Option<Box<Vec<(Site, Term)>>>,
+    null_argument_calls: OnDemand<Vec<(Site, Term)>>,
     constant_qualifiers: Option<Box<constant::Qualifiers>>,
-    deferred_constants: Option<Box<Vec<constant::DeferredConstant>>>,
+    deferred_constants: OnDemand<Vec<constant::DeferredConstant>>,
     last_constant_array: Option<(declarations::traits::constants::ConstantUse, Term)>,
     last_dependent_array_field: Option<(TypeId, [u32; 2], Term)>,
     tuple_constant_results: Vec<(Site, TypeId)>,
-    pattern_selections: Option<Box<Vec<PatternSelection>>>,
+    pattern_selections: OnDemand<Vec<PatternSelection>>,
     nominal_formation_sites: HashMap<Site, generics::NominalFormationSites>,
     nominal_break_values: Option<Box<HashMap<Site, Vec<Site>>>>,
     callable_uses: Vec<(usize, Term)>,
-    deferred_callable_inference: Option<Box<Vec<(Site, Term, Term)>>>,
+    deferred_callable_inference: OnDemand<Vec<(Site, Term, Term)>>,
     nonproducing: crate::fasthash::HashSet<Site>,
     // One expression can open an implicit deref and a different written callable.
     generic_predicates: HashMap<(Site, DefId), Vec<Predicate>>,
@@ -257,7 +258,7 @@ pub(super) struct BodyScratch {
     operations: Vec<(Site, PendingOp)>,
     deref_steps: Vec<DerefStep<Term>>,
     raw_dereferences: Option<Box<crate::fasthash::HashSet<Site>>>,
-    inferred_pointer_casts: Option<Box<Vec<u32>>>,
+    inferred_pointer_casts: OnDemand<Vec<u32>>,
     for_calls: Vec<ForCalls<Term>>,
     await_plans: Vec<AwaitPlan<Term>>,
     infix: Vec<Infix>,
@@ -269,12 +270,12 @@ pub(super) struct BodyScratch {
     call_coercions: Vec<std::ops::Range<usize>>,
     pending_variadic_arguments: Vec<(Site, Term)>,
     object_arguments: Option<Box<call::ObjectArguments>>,
-    unsizing_values: Option<Box<Vec<coercion::UnsizingValue>>>,
+    unsizing_values: OnDemand<Vec<coercion::UnsizingValue>>,
     deferred_call_borrows: Vec<u32>,
-    opaque_result_borrows: Option<Box<Vec<u32>>>,
+    opaque_result_borrows: OnDemand<Vec<u32>>,
     opaque_capture_uses: Option<Box<opaque::CaptureUses>>,
     bound_calls: Option<Box<call::BoundCallWork>>,
-    delayed_argument_borrows: Option<Box<Vec<DelayedArgumentBorrow>>>,
+    delayed_argument_borrows: OnDemand<Vec<DelayedArgumentBorrow>>,
     local_input_borrows: Vec<u32>,
     tuple_call_inputs: Option<Box<HashMap<Site, Term>>>,
     local_input_children: Vec<Term>,
@@ -307,7 +308,7 @@ pub(super) struct BodyScratch {
     guard_binding_stack: Vec<DefId>,
     transfer_seen: bool,
     pending_closures: Vec<closure::Pending>,
-    inline_closure_outputs: Option<Box<std::collections::BTreeMap<u32, closure::InlineOutput>>>,
+    inline_closure_outputs: OnDemand<std::collections::BTreeMap<u32, closure::InlineOutput>>,
     late_closure_inputs: Option<Box<closure::LateInputs>>,
     pending_environments: Option<Box<closure::PendingEnvironments>>,
     wildcard_fields: Vec<AggregateOp>,
@@ -366,7 +367,7 @@ struct Body<'a, 'g> {
     module: ModuleId,
     return_type: Option<Term>,
     suspension: resumable::Suspension,
-    enclosing_resumables: Option<Box<Vec<DefId>>>,
+    enclosing_resumables: OnDemand<Vec<DefId>>,
     opaque_return: Option<(DefId, TypeId)>,
     named_opaque_definition: Option<Box<defining_uses::Definition>>,
     scoped_self: Option<(DefId, TypeId)>,
@@ -386,7 +387,7 @@ struct Body<'a, 'g> {
     const_function: bool,
     const_value_demand: Option<aggregate_expr::ValueDemand>,
     // A folded const argument can still contribute a checked body to LowIR numbering.
-    const_argument_body: bool,
+    const_argument_needs_substitution: bool,
     in_discriminant: bool,
     initializer: Option<DefId>,
     inline_parent: Option<Site>,
@@ -444,7 +445,7 @@ impl<'a, 'g> Body<'a, 'g> {
             values.clear();
         }
         scratch.locals.clear();
-        if let Some(calls) = &mut scratch.null_argument_calls {
+        if let Some(calls) = scratch.null_argument_calls.get_mut() {
             calls.clear();
         }
         if let Some(constructors) = &mut scratch.receiver_constructors {
@@ -467,22 +468,22 @@ impl<'a, 'g> Body<'a, 'g> {
             raw.clear();
         }
         scratch.deferred_call_borrows.clear();
-        if let Some(borrows) = &mut scratch.opaque_result_borrows {
+        if let Some(borrows) = scratch.opaque_result_borrows.get_mut() {
             borrows.clear();
         }
         if let Some(uses) = &mut scratch.opaque_capture_uses {
             uses.clear();
         }
-        if let Some(lookups) = &mut scratch.opaque_lookups {
+        if let Some(lookups) = scratch.opaque_lookups.get_mut() {
             lookups.clear();
         }
-        if let Some(locals) = &mut scratch.local_storage_views {
+        if let Some(locals) = scratch.local_storage_views.get_mut() {
             locals.clear();
         }
         if let Some(calls) = &mut scratch.bound_calls {
             calls.clear();
         }
-        if let Some(borrows) = &mut scratch.delayed_argument_borrows {
+        if let Some(borrows) = scratch.delayed_argument_borrows.get_mut() {
             borrows.clear();
         }
         scratch.local_input_borrows.clear();
@@ -574,7 +575,7 @@ impl<'a, 'g> Body<'a, 'g> {
             module,
             return_type,
             suspension: resumable::Suspension::None,
-            enclosing_resumables: None,
+            enclosing_resumables: OnDemand::default(),
             opaque_return: None,
             named_opaque_definition: None,
             scoped_self: None,
@@ -593,7 +594,7 @@ impl<'a, 'g> Body<'a, 'g> {
             legacy_const_argument: false,
             const_function: false,
             const_value_demand: None,
-            const_argument_body: false,
+            const_argument_needs_substitution: false,
             in_discriminant: false,
             initializer: None,
             inline_parent: None,
@@ -632,8 +633,11 @@ impl<'a, 'g> Body<'a, 'g> {
         let ty = self.resolve_term(term)?;
         if self.const_query {
             self.checker.require_const_type_properties(ty)?;
-            if self.checker.for_lowir && self.initializer.is_none() && !self.const_argument_body {
-                self.const_argument_body = self.checker.typed.types.has_regions(ty);
+            if self.checker.for_lowir
+                && self.initializer.is_none()
+                && !self.const_argument_needs_substitution
+            {
+                self.const_argument_needs_substitution = self.checker.typed.types.has_regions(ty);
             }
         }
         Ok(ty)
@@ -1229,9 +1233,9 @@ impl<'a, 'g> Body<'a, 'g> {
         }
     }
 
-    fn simple(&mut self, site: Site, value: Value) -> Result<Value> {
+    fn simple(&mut self, site: Site, value: Value) -> Value {
         self.record(site, value.term, None, None);
-        Ok(value)
+        value
     }
 
     fn expression(&mut self, site: Site, hint: Option<Term>, reachable: bool) -> Result<Value> {
@@ -1444,9 +1448,9 @@ impl<'a, 'g> Body<'a, 'g> {
                 return match item.kind {
                     crate::syntax::items::ItemKind::Const(..)
                     | crate::syntax::items::ItemKind::Static { .. } => {
-                        self.simple(site, Value::new(UNIT))
+                        Ok(self.simple(site, Value::new(UNIT)))
                     }
-                    _ if self.checker.type_table => self.simple(site, Value::new(UNIT)),
+                    _ if self.checker.type_table => Ok(self.simple(site, Value::new(UNIT))),
                     _ => Ok(Value::new(UNIT)),
                 };
             }
@@ -1588,7 +1592,7 @@ impl<'a, 'g> Body<'a, 'g> {
             }
             syntax => self.assembly_expression(syntax, site, hint, reachable)?,
         };
-        self.simple(site, value)
+        Ok(self.simple(site, value))
     }
 
     fn path(
@@ -1913,7 +1917,7 @@ impl<'a, 'g> Body<'a, 'g> {
             }
         }
         let value = self.inline_output_boundary(site, Value { term, diverges });
-        self.simple(site, value)
+        Ok(self.simple(site, value))
     }
 
     fn local(

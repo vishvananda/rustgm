@@ -7,7 +7,7 @@ use super::{
 use super::{Missing, Result};
 use crate::names::source_bindings::SourceIntrinsic;
 
-enum IntrinsicCall {
+pub(super) enum IntrinsicCall {
     Ordinary,
     Lowered(Option<Operand>),
 }
@@ -325,7 +325,7 @@ impl Lower<'_> {
                 _ => None,
             };
             if let Some(op) = op
-                && let Some(result) =
+                && let IntrinsicCall::Lowered(result) =
                     self.inline_volatile(op, signature, model.call_operands(args), build)
             {
                 return Ok(IntrinsicCall::Lowered(result));
@@ -382,7 +382,7 @@ impl Lower<'_> {
             && operation.volatile()
         {
             let inputs = model.call_operands(args);
-            if let Some(result) =
+            if let IntrinsicCall::Lowered(result) =
                 self.inline_volatile(operation, intrinsic.signature, inputs, build)
             {
                 return Ok(IntrinsicCall::Lowered(result));

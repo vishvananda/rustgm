@@ -428,7 +428,7 @@ impl Checker<'_> {
         }
         body.expect(source, ty.into(), source, true)?;
         body.finish()?;
-        let checked_body = body.const_argument_body;
+        let checked_body = body.const_argument_needs_substitution;
         self.prepare_applications()?;
         Ok(checked_body)
     }

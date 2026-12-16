@@ -41,9 +41,9 @@ pub(crate) enum Level {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Directive {
-    OnConst,
-    OnMove,
-    OnUnmatchedArgs,
+    Const,
+    Move,
+    UnmatchedArgs,
 }
 
 #[derive(Clone, Copy)]
@@ -235,13 +235,13 @@ impl BodyAttribute {
                     name: arena.forest.nodes[path.start as usize].span.start,
                 },
                 "on_const" => {
-                    DiagnosticDirective(Directive::OnConst, diagnostic_group().map(NonZeroU32::get))
+                    DiagnosticDirective(Directive::Const, diagnostic_group().map(NonZeroU32::get))
                 }
                 "on_move" => {
-                    DiagnosticDirective(Directive::OnMove, diagnostic_group().map(NonZeroU32::get))
+                    DiagnosticDirective(Directive::Move, diagnostic_group().map(NonZeroU32::get))
                 }
                 "on_unmatched_args" => DiagnosticDirective(
-                    Directive::OnUnmatchedArgs,
+                    Directive::UnmatchedArgs,
                     diagnostic_group().map(NonZeroU32::get),
                 ),
                 _ => return None,

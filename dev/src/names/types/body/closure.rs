@@ -752,7 +752,7 @@ impl Body<'_, '_> {
             result.map(|node| source.child(node)),
             hint,
         )?;
-        self.simple(source, value)
+        Ok(self.simple(source, value))
     }
 
     pub(super) fn closure(

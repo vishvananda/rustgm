@@ -419,7 +419,7 @@ impl BodyCrate {
                 methods.extend(recipe.method.map(|method| {
                     recipe
                         .method_type
-                        .map_or(method, |ty| self.drop_instances[&(method, ty)])
+                        .map_or(method, |ty| self.drop_methods[&(method, ty)])
                 }));
                 self.recipes.children(id, pending);
             }

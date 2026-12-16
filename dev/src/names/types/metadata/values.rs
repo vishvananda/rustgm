@@ -3,6 +3,7 @@ use super::{
     TypeEncoder, TypeId, TypedCrate, Types, WireResult, Writer, constants, is_scalar_value, store,
 };
 use crate::names::metadata::wire_index;
+use crate::on_demand::OnDemand;
 use constants::{ConstantPointer, PointerAddress, Reference, Sequence, TypedValue, Value};
 use store::Primitive;
 
@@ -80,7 +81,7 @@ pub(in crate::names::types) struct ValueGraph {
     fields: Vec<u32>,
     text: Vec<u8>,
     relocations: Option<Box<Relocations>>,
-    heap: Option<Box<Vec<HeapImage>>>,
+    heap: OnDemand<Vec<HeapImage>>,
 }
 
 #[derive(Default)]
@@ -165,7 +166,7 @@ impl TypedCrate {
             fields: Vec::new(),
             text: Vec::new(),
             relocations: None,
-            heap: None,
+            heap: OnDemand::default(),
         };
         let mut ids = HashMap::<(TypeId, Value), u32>::default();
         let mut allocations = HashMap::<u32, u32>::default();
@@ -177,7 +178,7 @@ impl TypedCrate {
             let value = match pending {
                 PendingValue::Value(value) => value,
                 PendingValue::HeapRelocations(image, heap) => {
-                    graph.heap.as_mut().ok_or("missing allocation graph")?[heap as usize]
+                    graph.heap.get_mut().ok_or("missing allocation graph")?[heap as usize]
                         .record_edges(data.image(image), &ids)?;
                     continue;
                 }
@@ -194,7 +195,7 @@ impl TypedCrate {
                     if let Value::Image(image) = value
                         && let Some(align) = data.heap_alignment(id)
                     {
-                        let images = graph.heap.get_or_insert_with(Box::default);
+                        let images = graph.heap.ensure();
                         let heap = wire_index(images.len())?;
                         let payload = data.image(image);
                         allocations.insert(id, wire_index(graph.nodes.len())?);
@@ -656,7 +657,7 @@ impl ValueGraph {
                 .map_or(0, |values| values.storage())
             + self
                 .heap
-                .as_deref()
+                .get()
                 .map_or(0, |heap| heap.iter().map(HeapImage::storage).sum::<usize>())
     }
 
@@ -803,7 +804,7 @@ impl ValueGraph {
                 ValueNode::Heap(index) => {
                     out.byte(18);
                     self.heap
-                        .as_ref()
+                        .get()
                         .and_then(|images| images.get(index as usize))
                         .ok_or("missing constant allocation image")?
                         .write(out)?;
@@ -826,7 +827,7 @@ impl ValueGraph {
             fields: Vec::new(),
             text: Vec::new(),
             relocations: None,
-            heap: None,
+            heap: OnDemand::default(),
         };
         for index in 0..count {
             let ty = input.ty(typed)?;
@@ -934,7 +935,7 @@ impl ValueGraph {
                     ValueNode::Callable(item)
                 }
                 18 if ty == Primitive::Integer(crate::literal::number::IntType::U8).ty() => {
-                    let heap = graph.heap.get_or_insert_with(Box::default);
+                    let heap = graph.heap.ensure();
                     let ordinal = wire_index(heap.len())?;
                     heap.push(HeapImage::read(&mut input.row, count)?);
                     ValueNode::Heap(ordinal)
@@ -1182,10 +1183,8 @@ impl ValueGraph {
             values.push(value);
         }
         for (id, index) in heap {
-            let image = &self
-                .heap
-                .as_ref()
-                .ok_or("missing imported allocation graph")?[index as usize];
+            let image =
+                &self.heap.get().ok_or("missing imported allocation graph")?[index as usize];
             storage
                 .restore_heap(
                     id,

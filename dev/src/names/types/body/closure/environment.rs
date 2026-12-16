@@ -7,6 +7,7 @@ use crate::names::external::CallTrait;
 use crate::names::types::FactResult;
 use crate::names::types::patterns::PatternId;
 use crate::names::types::regions::OUTLIVES;
+use crate::on_demand::OnDemand;
 use crate::source::output_index;
 
 mod pattern;
@@ -91,7 +92,7 @@ pub(in crate::names::types::body) struct Uses {
     dereference_regions: Vec<Region>,
     views: HashMap<Site, View>,
     pattern_paths: Option<Box<PatternPaths>>,
-    update_paths: Option<Box<Vec<(Site, UpdateSlots)>>>,
+    update_paths: OnDemand<Vec<(Site, UpdateSlots)>>,
     formations: HashMap<(Site, u32), u32>,
     next_use: usize,
     place_reads: HashMap<Site, (View, ReadType, usize)>,
@@ -702,7 +703,7 @@ impl Body<'_, '_> {
         if !routes.is_empty() {
             self.capture_uses()
                 .update_paths
-                .get_or_insert_with(Box::default)
+                .ensure()
                 .push((source, routes));
         }
         Ok(())

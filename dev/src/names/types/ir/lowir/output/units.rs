@@ -253,23 +253,23 @@ impl Symbols {
 
 #[derive(Default)]
 pub(super) struct Templates {
-    black_box_assembly: bool,
-    streaming_assembly: u32,
-    scalar_assembly: u16,
-    memory_assembly: u32,
-    float_assembly: u8,
-    masked_assembly: u16,
+    black_box: bool,
+    streaming: u32,
+    scalar: u16,
+    memory: u32,
+    float: u8,
+    masked: u16,
 }
 
 impl From<&Program> for Templates {
     fn from(program: &Program) -> Self {
         Self {
-            black_box_assembly: program.black_box_assembly,
-            streaming_assembly: program.streaming_assembly,
-            scalar_assembly: program.scalar_assembly,
-            memory_assembly: program.memory_assembly,
-            float_assembly: program.float_assembly,
-            masked_assembly: program.masked_assembly,
+            black_box: program.black_box_assembly,
+            streaming: program.streaming_assembly,
+            scalar: program.scalar_assembly,
+            memory: program.memory_assembly,
+            float: program.float_assembly,
+            masked: program.masked_assembly,
         }
     }
 }
@@ -283,19 +283,12 @@ impl Templates {
                 new.$field = additional;
             )+};
         }
-        retain_new!(
-            black_box_assembly,
-            streaming_assembly,
-            scalar_assembly,
-            memory_assembly,
-            float_assembly,
-            masked_assembly
-        );
+        retain_new!(black_box, streaming, scalar, memory, float, masked);
         new
     }
 
     pub(super) fn write(self, mut out: impl Write) -> io::Result<()> {
-        if self.black_box_assembly {
+        if self.black_box {
             writeln!(out, "assembly @asm0 intel readwrite 1 0 0 1 {{")?;
             writeln!(out, "  operand ptr 0 -1 1 0 0 {{")?;
             writeln!(out, "    alternative 1 0 -1 {{")?;
@@ -312,11 +305,11 @@ impl Templates {
 }}"
             )?;
         }
-        super::super::assembly::write_templates(&mut out, self.streaming_assembly)?;
-        super::super::scalar_assembly::write_templates(&mut out, self.scalar_assembly)?;
-        super::super::memory_assembly::write_templates(&mut out, self.memory_assembly)?;
-        super::super::float_assembly::write_templates(&mut out, self.float_assembly)?;
-        super::super::masked_assembly::write_templates(&mut out, self.masked_assembly)?;
+        super::super::assembly::write_templates(&mut out, self.streaming)?;
+        super::super::scalar_assembly::write_templates(&mut out, self.scalar)?;
+        super::super::memory_assembly::write_templates(&mut out, self.memory)?;
+        super::super::float_assembly::write_templates(&mut out, self.float)?;
+        super::super::masked_assembly::write_templates(&mut out, self.masked)?;
         Ok(())
     }
 }

@@ -1016,11 +1016,7 @@ impl TypedCrate {
             use super::super::regions::scoped_proofs::Layout;
             (!matches!(layout, Some(Layout::CallerCaptureBinder))).then_some(&proof.facts)
         });
-        let local_ranges = self
-            .contracts
-            .local_annotation_facts
-            .iter()
-            .flat_map(|ranges| ranges.iter());
+        let local_ranges = self.contracts.local_annotation_facts.as_slice().iter();
         let mut annotation_ranges = local_ranges.clone().peekable();
         let mut proof_facts = proof_ranges.clone().peekable();
         let facts = const_arguments
@@ -1058,8 +1054,9 @@ impl TypedCrate {
         let early = self
             .contracts
             .callable_annotations
+            .as_slice()
             .iter()
-            .flat_map(|indices| indices.iter().map(|&index| &self.regions[index as usize]));
+            .map(|&index| &self.regions[index as usize]);
         for fact in early {
             fact.write(out)?;
         }

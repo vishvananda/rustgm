@@ -97,7 +97,7 @@ impl TypedCrate {
         let field_ty = if ty == record.ty || arguments == List::EMPTY && regions == List::EMPTY {
             aggregates.field_type(ty, field)
         } else {
-            aggregates.applied_field(ty, field)??
+            aggregates.applied_field(ty, field).resolved()?
         };
         Some((field, field_ty))
     }

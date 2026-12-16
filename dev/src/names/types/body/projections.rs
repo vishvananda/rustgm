@@ -15,6 +15,7 @@ use super::{
 };
 use crate::fasthash::HashSet;
 use crate::names::types::FactResult;
+use crate::on_demand::OnDemand;
 use crate::source::output_index;
 use std::cell::RefCell;
 
@@ -33,7 +34,7 @@ pub(super) struct RecordFieldStorage {
     pending: Vec<RecordField>,
     completed: HashSet<(TypeId, u32)>,
     returned: Vec<ReturnedRecord>,
-    forwarded: Option<Box<Vec<ForwardedRecord>>>,
+    forwarded: OnDemand<Vec<ForwardedRecord>>,
 }
 
 #[derive(Clone, Copy)]
@@ -241,7 +242,7 @@ impl Body<'_, '_> {
         let forwarded = if start.field.path == store::List::EMPTY {
             None
         } else {
-            let records = work.forwarded.get_or_insert_with(Box::default);
+            let records = work.forwarded.ensure();
             records.push(ForwardedRecord {
                 path: start.field.path,
                 destination: None,
@@ -269,7 +270,7 @@ impl Body<'_, '_> {
                 if let Some(index) = record.forwarded
                     && let Some(inner) = work
                         .forwarded
-                        .as_ref()
+                        .get()
                         .ok_or(Missing("forwarded record fields"))?
                         [(index.get() - 1) as usize]
                         .inner
@@ -277,7 +278,7 @@ impl Body<'_, '_> {
                     self.scratch.generic_items.push((record.site, inner.into()));
                 }
             }
-            if let Some(records) = &mut work.forwarded {
+            if let Some(records) = work.forwarded.get_mut() {
                 records.clear();
             }
         }
@@ -307,7 +308,7 @@ impl Body<'_, '_> {
             .forwarded
             .ok_or(Missing("forwarded field destination"))?;
         work.forwarded
-            .as_mut()
+            .get_mut()
             .ok_or(Missing("forwarded record fields"))?[(index.get() - 1) as usize]
             .destination = Some(term);
         Ok(())
@@ -362,7 +363,7 @@ impl Body<'_, '_> {
                 if let Some(slot) = record.forwarded {
                     let forwarded = &mut work
                         .forwarded
-                        .as_mut()
+                        .get_mut()
                         .ok_or(Missing("forwarded arguments"))?[(slot.get() - 1) as usize];
                     let destination = forwarded
                         .destination
@@ -746,7 +747,7 @@ impl Body<'_, '_> {
         self.scratch
             .local_projections
             .equations
-            .get_or_insert_with(Box::default)
+            .ensure()
             .push((site, left, right));
     }
 
@@ -860,7 +861,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         self.check_projection_equalities(&mut equations)?;
-        self.scratch.local_projections.equations = Some(equations);
+        self.scratch.local_projections.equations.restore(equations);
         Ok(())
     }
 

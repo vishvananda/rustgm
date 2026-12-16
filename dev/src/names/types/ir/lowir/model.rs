@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::on_demand::OnDemand;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -604,7 +605,7 @@ pub(super) struct Function {
     pub(super) insts: Vec<Inst>,
     pub(super) calls: Vec<Call>,
     pub(super) args: Vec<Operand>,
-    pub(super) variadic_classes: Option<Box<Vec<(u32, ObjectClasses)>>>,
+    pub(super) variadic_classes: OnDemand<Vec<(u32, ObjectClasses)>>,
     pub(super) blocks: Vec<Block>,
     pub(super) literals: Vec<Literal>,
 }
@@ -940,7 +941,7 @@ impl Builder {
 
     pub(super) fn classify_variadic_operand(&mut self, position: usize, classes: ObjectClasses) {
         let index = (self.body.args.len() + position) as u32;
-        let rows = self.body.variadic_classes.get_or_insert_with(Box::default);
+        let rows = self.body.variadic_classes.ensure();
         debug_assert!(rows.last().is_none_or(|&(last, _)| last < index));
         rows.push((index, classes));
     }

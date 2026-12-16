@@ -398,7 +398,7 @@ impl Annotation<'_, '_> {
                     },
                 );
                 found = Some((member, Application { subject, ..goal }));
-            } else if self.projection_annotation.is_some()
+            } else if self.projection_site.is_some()
                 && nesting == 0
                 && let Some((candidate, binders)) = unused_binder
                 && Some(candidate) == found

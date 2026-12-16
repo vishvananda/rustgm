@@ -50,7 +50,7 @@ pub(in crate::names::types) struct Data {
     pub(in crate::names::types) imported_empty_repeats:
         Option<Box<HashSet<(DefId, crate::names::metadata::InlineId)>>>,
     pub(in crate::names::types) arguments: Vec<Value>,
-    pub(in crate::names::types) folded_data: HashSet<DefId>,
+    pub(in crate::names::types) folded_definitions: HashSet<DefId>,
     pub(super) named: Vec<NamedValue>,
     pub(in crate::names::types) imported: HashMap<DefId, TypedValue>,
     pub(super) promoted: HashMap<Site, TypedValue>,

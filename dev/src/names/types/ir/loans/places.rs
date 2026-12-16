@@ -275,7 +275,7 @@ impl Places {
     }
 
     pub(super) fn has_guard_origins(&self, cx: &Context<'_>, path: PathId) -> bool {
-        cx.body.guard_body.is_some()
+        cx.body.guard_index.is_some()
             && matches!(self[path].root, Root::Local(local) if !cx.model.guard_origins(cx.body, local).is_empty())
     }
 

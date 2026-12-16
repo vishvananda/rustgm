@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 use crate::source::output_index;
 mod aggregates;
 mod assembly;
@@ -574,7 +575,7 @@ pub(crate) struct TypedCrate {
     has_direct_source_call: bool,
     requires_unwind: bool,
     associated: declarations::receivers::Inventory,
-    traits: declarations::traits::Traits,
+    traits: declarations::traits::TraitTable,
     trait_aliases: Option<Box<declarations::traits::Aliases>>,
     normalized_nodes: Option<Box<HashMap<Site, (TypeId, TypeId)>>>,
     normalized_definitions: Option<Box<HashMap<DefId, (TypeId, TypeId)>>>,
@@ -643,8 +644,8 @@ pub(crate) struct TypedCrate {
     inline_constants: Option<Box<HashMap<Site, constants::InlineSource>>>,
     layout_offsets: Option<Box<HashMap<Site, Box<[layout::OffsetStep]>>>>,
     has_object_conversions: bool,
-    reflected_tables: Option<Box<std::collections::VecDeque<(Site, TypeId, TypeId)>>>,
-    metadata_promotions: Option<Box<Vec<constants::PromotionSource>>>,
+    reflected_tables: OnDemand<std::collections::VecDeque<(Site, TypeId, TypeId)>>,
+    metadata_promotions: OnDemand<Vec<constants::PromotionSource>>,
     source_constant_ids: Option<Box<[DefId]>>,
     imported_constants: HashMap<DefId, constants::TypedValue>,
     imported_value_graphs: HashMap<DefId, metadata::ValueGraph>,
@@ -1511,7 +1512,7 @@ impl Graph {
                 TypeMode::Loans | TypeMode::LowIr | TypeMode::Constants { .. }
             ),
             associated: declarations::receivers::Inventory::default(),
-            traits: declarations::traits::Traits::default(),
+            traits: declarations::traits::TraitTable::default(),
             trait_aliases: None,
             normalized_nodes: None,
             normalized_definitions: None,
@@ -1610,8 +1611,8 @@ impl Graph {
             inline_constants: None,
             layout_offsets: None,
             has_object_conversions: false,
-            reflected_tables: None,
-            metadata_promotions: None,
+            reflected_tables: OnDemand::default(),
+            metadata_promotions: OnDemand::default(),
             source_constant_ids: inspecting_source.then(|| {
                 self.definitions
                     .iter()

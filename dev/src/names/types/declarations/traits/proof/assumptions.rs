@@ -3,6 +3,7 @@ use super::{
     Result, Shape, Site, TypeEnvironment, TypeId, TypedCrate, Types, VecDeque, projections,
     quantified, regions, results,
 };
+use crate::on_demand::OnDemand;
 
 type ArgumentEquations = HashMap<(DefId, TypeId), Option<TypeId>>;
 
@@ -19,7 +20,7 @@ pub(in crate::names::types) struct Assumptions {
     pub(in crate::names::types::declarations::traits) result_contracts:
         Option<Box<ResultContracts>>,
     pub(super) equations: Option<Box<HashMap<TypeId, Option<TypeId>>>>,
-    pub(super) conflicting_equations: Option<Box<Vec<(TypeId, TypeId, bool)>>>,
+    pub(super) conflicting_equations: OnDemand<Vec<(TypeId, TypeId, bool)>>,
     pub(in crate::names::types::declarations::traits) quantified: Option<Box<quantified::Premises>>,
     pub(super) quantified_outlives: std::cell::OnceCell<Box<HashSet<regions::quantified::Id>>>,
     pub(in crate::names::types) implied: Vec<(Site, Predicate)>,
@@ -225,7 +226,7 @@ impl Assumptions {
         if let Some(equations) = &mut self.equations {
             equations.clear();
         }
-        if let Some(conflicts) = &mut self.conflicting_equations {
+        if let Some(conflicts) = self.conflicting_equations.get_mut() {
             conflicts.clear();
         }
         if let Some(quantified) = &mut self.quantified {

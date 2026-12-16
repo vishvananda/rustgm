@@ -1,7 +1,7 @@
 use super::{
     AdapterSource, Argument, BodyContext, BoundCall, CallTrait, CallableReceiver, CallableTarget,
-    Checker, ClosureTarget, DefId, List, MethodSlots, Missing, NonZeroU32, ObjectInputs, Region,
-    Result, Selection, Shape, Site, TypeId, Types, declarations, regions, store,
+    Checker, ClosureTarget, DefId, List, Missing, NonZeroU32, ObjectInputs, Region, Result,
+    Selection, Shape, Site, TypeId, Types, declarations, regions, store,
 };
 
 impl Selection {
@@ -128,39 +128,41 @@ impl Selection {
         let work = self.object_work.get_or_insert_with(Box::default);
         let types = &mut checker.typed.types;
         let runtime_key = types.intern_object_runtime_key(bounds, &mut work.regions);
-        let slot = match work.method_slots(checker.graph, &checker.typed, runtime_key, method) {
-            Some(MethodSlots::One(slot)) => Some(slot.index),
-            Some(MethodSlots::Multiple(slots)) => {
-                let types = &mut checker.typed.types;
-                let mut regions = regions::substitute::Substituter::default();
-                let expected = if source_callable {
-                    let Shape::Function { parameters, .. } = types.get(signature) else {
-                        return Err(Missing("source callable signature").into());
-                    };
-                    types.intern(Shape::Tuple(parameters))
-                } else {
-                    signature
+        let Some(slots) = work.method_slots(checker.graph, &checker.typed, runtime_key, method)
+        else {
+            return Ok(None);
+        };
+        let slot = if let Some(index) = slots.unique() {
+            Some(index)
+        } else {
+            let types = &mut checker.typed.types;
+            let mut regions = regions::substitute::Substituter::default();
+            let expected = if source_callable {
+                let Shape::Function { parameters, .. } = types.get(signature) else {
+                    return Err(Missing("source callable signature").into());
                 };
-                let expected = erased_signature(&mut regions, types, expected);
-                let mut selected = None;
-                for slot in slots.iter() {
-                    let inputs = types.object_bound_list(bounds)[slot.parent as usize]
-                        .inputs()
-                        .ok_or(Missing("object bound inputs"))?;
-                    let [Argument::Type(candidate)] = types.arguments.get(inputs.arguments) else {
-                        return Err(Missing("callable slot signature").into());
-                    };
-                    if erased_signature(&mut regions, types, candidate.resolved_type()?) == expected
-                        && selected.replace(slot.index).is_some()
-                    {
-                        return Err(
-                            checker.error(source, "multiple callable bounds apply to this value")
-                        );
-                    }
+                types.intern(Shape::Tuple(parameters))
+            } else {
+                signature
+            };
+            let expected = erased_signature(&mut regions, types, expected);
+            let mut selected = None;
+            for slot in slots.iter() {
+                let inputs = types.object_bound_list(bounds)[slot.parent as usize]
+                    .inputs()
+                    .ok_or(Missing("object bound inputs"))?;
+                let [Argument::Type(candidate)] = types.arguments.get(inputs.arguments) else {
+                    return Err(Missing("callable slot signature").into());
+                };
+                if erased_signature(&mut regions, types, candidate.resolved_type()?) == expected
+                    && selected.replace(slot.index).is_some()
+                {
+                    return Err(
+                        checker.error(source, "multiple callable bounds apply to this value")
+                    );
                 }
-                selected
             }
-            None => None,
+            selected
         };
         Ok(slot.map(|slot| (runtime_key, slot)))
     }

@@ -8,7 +8,7 @@ use super::{
     Annotation, Application, Argument, Assumptions, Binder, Checker, DefId, Dispatch, Evidence,
     HashMap, HashSet, Implementation, Initializer, InitializerKind, ItemKind, List, Missing,
     NameId, NodeId, OwnerKind, Predicate, Region, RegionUnit, Result, Shape, Site, Term, Terms,
-    TraitProof, Traits, TypeEnvironment, TypeId, TypedCrate, Types, Visibility, generics,
+    TraitProof, TraitTable, TypeEnvironment, TypeId, TypedCrate, Types, Visibility, generics,
     receivers, regions, store, terms,
 };
 
@@ -190,7 +190,7 @@ impl ConstantUse {
     }
 }
 
-impl Traits {
+impl TraitTable {
     pub(in crate::names::types) fn constant_impl(&self, owner: DefId) -> Option<Implementation> {
         let index = self
             .constants

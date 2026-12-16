@@ -34,7 +34,7 @@ impl TypedCrate {
         object: TypeId,
     ) {
         self.reflected_tables
-            .get_or_insert_with(Box::default)
+            .ensure()
             .push_back((source, concrete, object));
     }
 }

@@ -148,7 +148,7 @@ pub(in crate::names::types::ir) struct Paths {
     slots: Vec<Option<NonZeroU32>>,
     selections: Vec<Selection>,
     projections: Vec<Access>,
-    union_paths: HashSet<u32>,
+    union_members: HashSet<u32>,
     union_move_bits: Vec<u64>,
     stack: Vec<(u32, u32)>,
     temporaries: Vec<ValueId>,
@@ -168,7 +168,7 @@ impl Paths {
         self.slots.clear();
         self.selections.clear();
         self.projections.clear();
-        self.union_paths.clear();
+        self.union_members.clear();
         self.union_move_bits.clear();
         self.temporaries.clear();
     }
@@ -267,7 +267,7 @@ impl Paths {
                     && let ProjectionKind::Field { owner, .. } = projections[id.index()].kind
                     && !types.storage_needs_drop(owner)
                 {
-                    self.union_paths.insert(path);
+                    self.union_members.insert(path);
                 }
             }
         }
@@ -580,7 +580,7 @@ impl Paths {
             self.projections.push(access);
         }
         let bits = || {
-            self.union_paths
+            self.union_members
                 .iter()
                 .map(|&path| self.nodes[path as usize].bits.start as usize)
         };

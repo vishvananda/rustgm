@@ -1213,7 +1213,7 @@ impl Body<'_, '_> {
         self.scratch
             .trait_work
             .quantified
-            .get_or_insert_with(Box::default)
+            .ensure()
             .push(QuantifiedUse {
                 source,
                 clause,
@@ -1248,7 +1248,7 @@ impl Body<'_, '_> {
             }
         }
         pending.clear();
-        self.scratch.trait_work.quantified = Some(pending);
+        self.scratch.trait_work.quantified.restore(pending);
         Ok(())
     }
 

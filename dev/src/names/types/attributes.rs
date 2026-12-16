@@ -951,7 +951,7 @@ impl Attributes {
     pub(super) fn inherit_trait_marks(
         &mut self,
         graph: &Graph,
-        traits: &declarations::traits::Traits,
+        traits: &declarations::traits::TraitTable,
     ) {
         if !self
             .functions

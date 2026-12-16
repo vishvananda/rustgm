@@ -76,7 +76,7 @@ impl Body<'_, '_> {
                 .operations
                 .push((source, PendingOp::Known(Operation::Coroutine)));
         }
-        self.simple(source, Value::new(ty))
+        Ok(self.simple(source, Value::new(ty)))
     }
 }
 

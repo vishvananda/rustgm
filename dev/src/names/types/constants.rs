@@ -375,7 +375,7 @@ impl Checker<'_> {
         let (inline, inline_body_count) = evaluation.complete_inline_constants()?;
         evaluation.complete_source_associated()?;
         evaluation.check_packed_borrows()?;
-        let folded_data = evaluation.folded_data(&named);
+        let folded_definitions = evaluation.folded_definitions(&named);
         let products = std::mem::take(&mut evaluation.products);
         let associated = evaluation.associated_values.take();
         drop(evaluation);
@@ -392,7 +392,7 @@ impl Checker<'_> {
         self.complete_ordering_intrinsic()?;
         if retain {
             let mut data = Data::new(named, products, associated);
-            data.folded_data = folded_data;
+            data.folded_definitions = folded_definitions;
             data.inline = inline;
             data.inline_body_count = inline_body_count;
             if let Some(arguments) = &self.typed.argument_values {

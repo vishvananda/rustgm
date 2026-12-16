@@ -1,6 +1,7 @@
 use crate::fasthash::HashSet;
 use crate::names::metadata::wire_index;
 use crate::names::types::FactResult;
+use crate::on_demand::OnDemand;
 use crate::source::output_index;
 
 use super::{
@@ -420,7 +421,7 @@ impl TypedCrate {
         traits.implementations.sort_unstable();
         let mut inline = InlinePublication::collect(self, &exports)?;
         inline.add_promotions(self, &bodies)?;
-        self.metadata_promotions = None;
+        self.metadata_promotions = OnDemand::default();
         let deferred_native =
             self.deferred_native_bodies(graph, library, attributes, &bodies, &addresses);
         self.metadata_plan = Some(Box::new(ExportPlan {

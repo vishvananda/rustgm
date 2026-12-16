@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 mod binder_scope;
 mod borrow_slots;
 mod capabilities;
@@ -224,8 +225,8 @@ pub(super) struct Declarations {
     pub(super) scoped_proofs: Option<Box<scoped_proofs::ScopedProofs>>,
     pub(super) quantifiers: Option<Box<quantified::Arena>>,
     pub(super) annotations: Vec<(Site, Site, TypeId)>,
-    pub(super) callable_annotations: Option<Box<Vec<u32>>>,
-    pub(super) local_annotation_facts: Option<Box<Vec<Range<u32>>>>,
+    pub(super) callable_annotations: OnDemand<Vec<u32>>,
+    pub(super) local_annotation_facts: OnDemand<Vec<Range<u32>>>,
     pub(super) const_arguments: Option<Box<ConstArgumentEvidence>>,
 }
 

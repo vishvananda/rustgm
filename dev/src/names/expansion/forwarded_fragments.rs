@@ -184,7 +184,7 @@ impl OpaqueFragments for OpaqueStore {
             attachments.extend(side.attachments.iter().map(|attr| Attachment {
                 owner: installed.node(attr.owner),
                 first_node: installed.node(attr.first_node),
-                first_attachment: attr_base + attr.first_attachment,
+                subtree_start: attr_base + attr.subtree_start,
                 deferred_end: deferred_base + attr.deferred_end,
             }));
             deferred.extend(side.deferred.iter().map(|&id| installed.node(id)));

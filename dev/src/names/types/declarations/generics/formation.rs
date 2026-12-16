@@ -379,7 +379,7 @@ impl NominalApplications {
                                 .filter_map(|&field| {
                                     aggregates
                                         .applied_field(ty, field)
-                                        .flatten()
+                                        .resolved()
                                         .map(|ty| (ty, depth))
                                 }),
                         );

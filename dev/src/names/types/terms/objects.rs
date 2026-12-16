@@ -5,7 +5,7 @@ use super::{
 use crate::names::types::store::{ObjectBound, ObjectInputs};
 
 #[derive(Default)]
-pub(super) struct Objects {
+pub(super) struct ObjectTable {
     objects: Vec<(Region, List)>,
     bounds: Lists<ObjectBound<Term>>,
     canonical: Vec<ObjectBound>,
@@ -62,7 +62,7 @@ impl ObjectTerm {
     }
 }
 
-impl Objects {
+impl ObjectTable {
     pub(super) fn clear(&mut self) {
         self.objects.clear();
         self.bounds.clear();
@@ -302,12 +302,12 @@ impl Terms {
         &mut self,
         region: Region,
         bounds: &[ObjectBound<Term>],
-    ) -> Term {
+    ) -> crate::names::types::FactResult<Term> {
         let objects = self.objects.get_or_insert_with(Box::default);
-        let index = objects.objects.len() as u32;
+        let index = crate::source::output_index(objects.objects.len())?;
         let bounds = objects.bounds.intern(bounds);
         objects.objects.push((region, bounds));
-        self.push(Entry::Object(index))
+        Ok(self.push(Entry::Object(index)))
     }
 
     pub(in crate::names::types) fn defer_object_arguments(

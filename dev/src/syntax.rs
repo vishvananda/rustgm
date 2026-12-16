@@ -322,7 +322,7 @@ pub(crate) struct AttributeCapture {
 pub(crate) struct Attachment {
     pub(crate) owner: NodeId,
     pub(crate) first_node: NodeId,
-    pub(crate) first_attachment: u32,
+    pub(crate) subtree_start: u32,
     pub(crate) deferred_end: u32,
 }
 

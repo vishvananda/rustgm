@@ -382,8 +382,9 @@ fn enum_tag(
         // Unspecified Rust enum tags can use the narrow discriminant range.
         // Payload layout can enlarge the tag to avoid an alignment gap.
         let sign = 1u128 << (tag.width() - 1);
-        let lower = first as i128 - sign as i128;
-        let upper = last as i128 - sign as i128;
+        let signed = |rank: u128| i128::from_ne_bytes(rank.wrapping_sub(sign).to_ne_bytes());
+        let lower = signed(first);
+        let upper = signed(last);
         let minimal = if lower >= 0 {
             [1, 2, 4, 8]
                 .into_iter()

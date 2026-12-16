@@ -245,7 +245,7 @@ pub(super) struct Instances {
     pub(super) scoped_symbols: Option<Box<HashMap<(DefId, TypeId), DefId>>>,
     pub(super) storage_aliases: Option<Box<HashMap<DefId, DefId>>>,
     pub(super) ordinary: crate::fasthash::HashSet<DefId>,
-    pub(super) drop_instances: HashMap<(DefId, TypeId), DefId>,
+    pub(super) drop_methods: HashMap<(DefId, TypeId), DefId>,
     pub(super) retained_storage: usize,
     pub(super) storage_limit: usize,
     pub(super) cleanup_layout: Option<Box<layout::LayoutWork>>,
@@ -540,7 +540,7 @@ impl Checker<'_> {
                 .map_or(0, |symbols| {
                     symbols.len() * size_of::<(DefId, TypeId, DefId)>()
                 })
-            + selection.instances.drop_instances.len() * size_of::<(DefId, TypeId, DefId)>()
+            + selection.instances.drop_methods.len() * size_of::<(DefId, TypeId, DefId)>()
             + selection
                 .instances
                 .objects
@@ -625,7 +625,7 @@ impl Selection {
         if typed
             .data
             .as_ref()
-            .is_some_and(|data| data.folded_data.contains(&def))
+            .is_some_and(|data| data.folded_definitions.contains(&def))
         {
             return None;
         }
@@ -1019,7 +1019,7 @@ impl Selection {
                     if self.instances.ordinary.insert(def) {
                         self.push_body(crate_data, def)?;
                         if let Some(data) = &crate_data.data
-                            && (!data.folded_data.contains(&def)
+                            && (!data.folded_definitions.contains(&def)
                                 || crate_data.types.has_object_types())
                             && graph.def(def).site.is_some()
                         {
@@ -1057,7 +1057,7 @@ impl Selection {
             None => return self.next_object_table(checker),
             Some(RelocationDemand::Named(site, def)) => {
                 if let Some(data) = &checker.typed.data {
-                    if data.folded_data.contains(&def) {
+                    if data.folded_definitions.contains(&def) {
                         if checker.typed.types.has_object_types()
                             && let Some(entry) = data.local_named(def)
                         {
@@ -1138,7 +1138,7 @@ impl Selection {
         method: DefId,
         owner: TypeId,
     ) -> Result<()> {
-        if self.instances.drop_instances.contains_key(&(method, owner)) {
+        if self.instances.drop_methods.contains_key(&(method, owner)) {
             return Ok(());
         }
         if checker.typed.imported_symbols.contains_key(&method)
@@ -1148,9 +1148,7 @@ impl Selection {
                 .get(&method)
                 .is_none_or(|frame| !frame.has_parameters())
         {
-            self.instances
-                .drop_instances
-                .insert((method, owner), method);
+            self.instances.drop_methods.insert((method, owner), method);
             self.push_ordinary(&checker.typed, method)?;
             return Ok(());
         }
@@ -1171,9 +1169,7 @@ impl Selection {
             (method, arguments, lifetimes),
             BodyContext::Drop,
         )?;
-        self.instances
-            .drop_instances
-            .insert((method, owner), symbol);
+        self.instances.drop_methods.insert((method, owner), symbol);
         Ok(())
     }
 

@@ -96,7 +96,7 @@ impl Attributes {
     ) -> Result<()> {
         let item = graph.item_kind_at(site);
         let (feature, valid_owner, placement, format) = match kind {
-            Directive::OnConst => (
+            Directive::Const => (
                 "diagnostic_on_const",
                 matches!(
                     item,
@@ -109,7 +109,7 @@ impl Attributes {
                 "on_const requires a non-const trait implementation",
                 "invalid on_const format literal",
             ),
-            Directive::OnMove => (
+            Directive::Move => (
                 "diagnostic_on_move",
                 matches!(
                     item,
@@ -118,7 +118,7 @@ impl Attributes {
                 "on_move requires a struct, enum or union definition",
                 "invalid on_move format literal",
             ),
-            Directive::OnUnmatchedArgs => (
+            Directive::UnmatchedArgs => (
                 "diagnostic_on_unmatched_args",
                 matches!(
                     item,
@@ -152,9 +152,9 @@ impl Attributes {
         }
         let file = graph.modules.file(site.file);
         let names = match kind {
-            Directive::OnConst => directive_parameters(graph, site, "Self"),
-            Directive::OnMove => directive_parameters(graph, site, "This"),
-            Directive::OnUnmatchedArgs => vec!["This"],
+            Directive::Const => directive_parameters(graph, site, "Self"),
+            Directive::Move => directive_parameters(graph, site, "This"),
+            Directive::UnmatchedArgs => vec!["This"],
         };
         if let Some(group) = group {
             crate::syntax::configuration::validate_attribute_literal_group(
@@ -200,7 +200,7 @@ impl Attributes {
             }
             seen |= option;
             let (template, valid) = Template::parse(&value, |name| {
-                if name == "Self" && matches!(kind, Directive::OnMove) {
+                if name == "Self" && matches!(kind, Directive::Move) {
                     return Some(0);
                 }
                 names.iter().position(|&parameter| parameter == name)
@@ -223,20 +223,20 @@ impl Attributes {
             }
         }
         match kind {
-            Directive::OnConst => {
+            Directive::Const => {
                 self.const_diagnostics
                     .get_or_insert_with(Box::default)
                     .entry(site)
                     .or_insert(options);
             }
-            Directive::OnMove => {
+            Directive::Move => {
                 self.move_diagnostics
                     .get_or_insert_with(Box::default)
                     .0
                     .entry(site)
                     .or_insert(options);
             }
-            Directive::OnUnmatchedArgs => {}
+            Directive::UnmatchedArgs => {}
         }
         Ok(())
     }

@@ -465,7 +465,7 @@ impl Body<'_, '_> {
                 // written type hint on this call's immediate expression.
                 self.scratch
                     .deferred_callable_inference
-                    .get_or_insert_with(Box::default)
+                    .ensure()
                     .push((source, actual, expected));
             }
             inputs

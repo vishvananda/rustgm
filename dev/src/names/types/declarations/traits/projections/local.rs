@@ -14,6 +14,7 @@ use super::{
 };
 use crate::names::types::FactResult;
 use crate::names::types::terms::{Failure, Relation};
+use crate::on_demand::OnDemand;
 use crate::source::output_index;
 
 mod aliases;
@@ -62,7 +63,7 @@ pub(in crate::names::types) struct BodyProjections {
     pub(in crate::names::types) assumed_contracts: Vec<(Site, DefId, Application)>,
     pub(in crate::names::types) pending: Option<Box<LocalProjections>>,
     pub(in crate::names::types) spare: Option<Box<LocalProjections>>,
-    pub(in crate::names::types) equations: Option<Box<Vec<(Site, TypeId, TypeId)>>>,
+    pub(in crate::names::types) equations: OnDemand<Vec<(Site, TypeId, TypeId)>>,
     pub(in crate::names::types) ready_equations: Option<Box<HashSet<(Site, TypeId, TypeId)>>>,
     pub(in crate::names::types) callable_parents: Option<Box<(Option<Site>, Vec<Selection>)>>,
     pub(super) provenance: Option<Box<ProjectionProvenance>>,

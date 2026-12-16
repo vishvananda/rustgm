@@ -90,10 +90,7 @@ impl TypedCrate {
     fn retain_local_annotation_facts(&mut self, facts: std::ops::Range<u32>) {
         // Keep the checked facts in the body's graph. A range also retains
         // their place in the annotation phase of generic inspection.
-        let ranges = self
-            .contracts
-            .local_annotation_facts
-            .get_or_insert_with(Box::default);
+        let ranges = self.contracts.local_annotation_facts.ensure();
         if let Some(previous) = ranges
             .last_mut()
             .filter(|previous| previous.end == facts.start)
@@ -127,7 +124,7 @@ impl Checker<'_> {
             self.typed
                 .contracts
                 .callable_annotations
-                .get_or_insert_with(Box::default)
+                .ensure()
                 .extend((end - count..end).map(|index| index as u32));
         }
     }

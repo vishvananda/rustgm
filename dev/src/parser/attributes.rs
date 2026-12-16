@@ -8,7 +8,7 @@ use super::{FragmentKind, Parser, Result};
 #[derive(Clone, Copy)]
 pub(super) struct OwnerStart {
     pub(super) first_node: usize,
-    first_attachment: usize,
+    subtree_start: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -40,7 +40,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     pub(super) fn owner_start(&self) -> OwnerStart {
         OwnerStart {
             first_node: self.arena.len(),
-            first_attachment: self.attachments.len(),
+            subtree_start: self.attachments.len(),
         }
     }
 
@@ -176,7 +176,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             self.attachments.push(Attachment {
                 owner,
                 first_node: NodeId::new(owner_start.first_node),
-                first_attachment: self.table_index(owner_start.first_attachment)?,
+                subtree_start: self.table_index(owner_start.subtree_start)?,
                 deferred_end: self.table_index(self.deferred.len())?,
             });
         }

@@ -5,6 +5,7 @@ use super::{
     store,
 };
 use crate::names::external::CallTrait;
+use crate::on_demand::OnDemand;
 use declarations::traits::Application;
 use regions::{Predicate, quantified::Clause};
 use std::num::NonZeroU32;
@@ -129,17 +130,23 @@ struct Slot {
     parent: u32,
 }
 
-enum MethodSlots {
-    One(Slot),
-    Multiple(Box<Vec<Slot>>),
+// The common case needs no allocation. Preserve trait order when a
+// method appears more than once through different supertraits.
+struct MethodSlots {
+    first: Slot,
+    additional: OnDemand<Vec<Slot>>,
 }
 
 impl MethodSlots {
-    fn add(&mut self, slot: Slot) {
-        match self {
-            Self::One(first) => *self = Self::Multiple(Box::new(vec![*first, slot])),
-            Self::Multiple(slots) => slots.push(slot),
-        }
+    fn unique(&self) -> Option<u32> {
+        self.additional
+            .as_slice()
+            .is_empty()
+            .then_some(self.first.index)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Slot> {
+        std::iter::once(&self.first).chain(self.additional.as_slice())
     }
 }
 
@@ -172,12 +179,9 @@ impl ObjectWork {
         regions: List,
     ) -> Option<u32> {
         let slots = self.method_slots(graph, typed, runtime_key, method)?;
-        let MethodSlots::Multiple(slots) = slots else {
-            let MethodSlots::One(slot) = slots else {
-                unreachable!()
-            };
-            return Some(slot.index);
-        };
+        if let Some(index) = slots.unique() {
+            return Some(index);
+        }
         let args = &typed.types.arguments.get(arguments)[1..];
         let captures = typed.types.region_lists.get(regions);
         // Erasure preserves the order of the principal and supertraits.
@@ -224,9 +228,14 @@ impl ObjectWork {
                     };
                     match slots.entry(method) {
                         Entry::Vacant(entry) => {
-                            entry.insert(MethodSlots::One(slot));
+                            entry.insert(MethodSlots {
+                                first: slot,
+                                additional: OnDemand::default(),
+                            });
                         }
-                        Entry::Occupied(mut entry) => entry.get_mut().add(slot),
+                        Entry::Occupied(mut entry) => {
+                            entry.get_mut().additional.ensure().push(slot);
+                        }
                     }
                 }
                 entry.insert(slots)
@@ -429,8 +438,8 @@ impl Selection {
         if let Some((source, concrete, object)) = checker
             .typed
             .reflected_tables
-            .as_mut()
-            .and_then(|tables| tables.pop_front())
+            .get_mut()
+            .and_then(VecDeque::pop_front)
         {
             self.request_object_conversion(checker, source, concrete, object, true)?;
             return Ok(true);

@@ -22,6 +22,7 @@ mod macros;
 pub use names::{Analysis, WarningCode, analyze};
 mod names;
 mod numeric;
+mod on_demand;
 mod operator;
 mod parser;
 mod source;

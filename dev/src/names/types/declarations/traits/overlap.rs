@@ -31,7 +31,7 @@ fn has_definite_unsized_tail(
                 let aggregates = &checker.typed.aggregates;
                 if let Some(applied) = ty.concrete()
                     && let Some(field) = aggregates.struct_tail(nominal)
-                    && let Some(Some(tail)) = aggregates.applied_field(applied, field)
+                    && let Some(tail) = aggregates.applied_field(applied, field).resolved()
                 {
                     ty = tail.into();
                     continue;

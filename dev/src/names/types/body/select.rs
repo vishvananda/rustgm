@@ -501,7 +501,7 @@ impl<'g> Body<'_, 'g> {
     pub(super) fn remember_local_storage_view(&mut self, term: Term, (first, end): (usize, usize)) {
         self.scratch
             .local_storage_views
-            .get_or_insert_with(Box::default)
+            .ensure()
             .push(LocalStorageView {
                 term,
                 operands: (first as u32, end as u32),
@@ -509,11 +509,7 @@ impl<'g> Body<'_, 'g> {
     }
 
     pub(super) fn finish_local_storage_views(&mut self) -> Result<()> {
-        let count = self
-            .scratch
-            .local_storage_views
-            .as_ref()
-            .map_or(0, |views| views.len());
+        let count = self.scratch.local_storage_views.as_slice().len();
         for index in 0..count {
             let LocalStorageView {
                 term,
@@ -521,7 +517,7 @@ impl<'g> Body<'_, 'g> {
             } = self
                 .scratch
                 .local_storage_views
-                .as_ref()
+                .get()
                 .ok_or(Missing("local storage views"))?[index];
             self.scratch
                 .terms
@@ -529,7 +525,7 @@ impl<'g> Body<'_, 'g> {
                 .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
             self.finish_opaque_local_operands(first as usize..end as usize)?;
         }
-        if let Some(views) = &mut self.scratch.local_storage_views {
+        if let Some(views) = self.scratch.local_storage_views.get_mut() {
             views.clear();
         }
         Ok(())

@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 use std::fmt;
 
 use crate::edition::Edition;
@@ -64,7 +65,7 @@ pub(crate) struct Diagnostic {
 pub(crate) struct Source {
     text: String,
     edition: Edition,
-    token_editions: Option<Box<Vec<(Span, Edition)>>>,
+    token_editions: OnDemand<Vec<(Span, Edition)>>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -97,7 +98,7 @@ impl Source {
         Ok(Self {
             text,
             edition,
-            token_editions: None,
+            token_editions: OnDemand::default(),
         })
     }
 
@@ -106,7 +107,7 @@ impl Source {
     }
 
     pub(crate) fn token_edition(&self, at: Offset) -> Edition {
-        let Some(editions) = &self.token_editions else {
+        let Some(editions) = self.token_editions.get() else {
             return self.edition;
         };
         let end = editions.partition_point(|&(span, _)| span.start <= at);
@@ -119,9 +120,7 @@ impl Source {
 
     pub(crate) fn record_token_edition(&mut self, span: Span, edition: Edition) {
         if edition != self.edition {
-            self.token_editions
-                .get_or_insert_with(Box::default)
-                .push((span, edition));
+            self.token_editions.ensure().push((span, edition));
         }
     }
 
@@ -141,7 +140,7 @@ impl Source {
         Self {
             text: self.text[..end as usize].to_owned(),
             edition: self.edition,
-            token_editions: None,
+            token_editions: OnDemand::default(),
         }
     }
 

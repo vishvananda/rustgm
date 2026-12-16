@@ -75,7 +75,7 @@ impl Body<'_, '_> {
             if self.is_written_zero(arg) {
                 self.scratch
                     .null_argument_calls
-                    .get_or_insert_with(Box::default)
+                    .ensure()
                     .push((arg, signature));
             }
         }
@@ -100,7 +100,7 @@ impl Body<'_, '_> {
                 attributes.invalid_null_argument(self.checker.graph, arg)?;
             }
         }
-        self.scratch.null_argument_calls = Some(calls);
+        self.scratch.null_argument_calls.restore(calls);
         Ok(())
     }
 

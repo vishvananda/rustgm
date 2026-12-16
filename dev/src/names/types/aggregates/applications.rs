@@ -8,6 +8,7 @@ use super::{
     Result, Shape, Site, Terms, TypeId, TypedCrate, Types, has_independent_reference_region,
 };
 use crate::names::types::FactResult;
+use crate::names::types::aggregates::AppliedField;
 
 mod pointer_widths;
 mod properties;
@@ -683,9 +684,9 @@ impl Checker<'_> {
             unreachable!()
         };
         match aggregates.applied_field(owner, field) {
-            Some(Some(ty)) => return Ok(Some(ty)),
-            None => return Ok(None),
-            Some(None) => {}
+            AppliedField::Resolved(ty) => return Ok(Some(ty)),
+            AppliedField::Declared => return Ok(None),
+            AppliedField::Deferred => {}
         }
         // Properties can use the declaration while an exact consumer needs
         // the substituted type. Publish it in the existing field slot.

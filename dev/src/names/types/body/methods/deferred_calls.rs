@@ -117,16 +117,12 @@ impl Body<'_, '_> {
     pub(in crate::names::types::body) fn finish_opaque_lookups(&mut self) -> Result<()> {
         // The body has established each demanded receiver and producer
         // signature. Retain the lookup and invocation together in call order.
-        let count = self
-            .scratch
-            .opaque_lookups
-            .as_ref()
-            .map_or(0, |lookups| lookups.len());
+        let count = self.scratch.opaque_lookups.as_slice().len();
         for index in 0..count {
             let lookup = self
                 .scratch
                 .opaque_lookups
-                .as_ref()
+                .get()
                 .ok_or(Missing("opaque lookups"))?[index];
             let call = &self.scratch.method_calls[lookup.method as usize];
             let (callable, actual) = (call.callable, call.actual);
@@ -144,7 +140,7 @@ impl Body<'_, '_> {
                 self.finish_term(term)?;
             }
         }
-        if let Some(lookups) = &mut self.scratch.opaque_lookups {
+        if let Some(lookups) = self.scratch.opaque_lookups.get_mut() {
             lookups.clear();
         }
         Ok(())

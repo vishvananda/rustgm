@@ -260,7 +260,7 @@ pub(super) struct Terms {
     pub(super) never_fallback: TypeId,
     journal: Option<Box<Journal>>,
     observers: Option<Box<watch::Observers>>,
-    objects: Option<Box<objects::Objects>>,
+    objects: Option<Box<objects::ObjectTable>>,
 }
 
 impl Default for Terms {

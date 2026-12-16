@@ -3,6 +3,7 @@ use super::{
     TypedCrate, Types, aggregates, array_length, primitive_size,
 };
 use crate::names::source_bindings::{SimdArithmetic, SimdReduction, SourceIntrinsic};
+use crate::names::types::aggregates::AppliedField;
 use crate::names::types::store::List;
 
 impl Checker<'_> {
@@ -104,7 +105,7 @@ impl Checker<'_> {
                 self.prepare_application(ty)?;
             }
             let field = self.typed.aggregates.variants(nominal)[0].fields.start;
-            if self.typed.aggregates.applied_field(ty, field) == Some(None) {
+            if self.typed.aggregates.applied_field(ty, field) == AppliedField::Deferred {
                 self.resolve_applied_field(site, ty, field)?;
             }
         }

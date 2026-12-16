@@ -26,7 +26,7 @@ pub(super) struct SignatureProofWork {
     anchors: SignatureAnchors,
     path: Vec<u32>,
     groups: BinderGroups,
-    lexical: Option<Box<LexicalScopes>>,
+    lexical: LexicalScopes,
     written: Vec<Option<TypeId>>,
     outer: Vec<(Site, DefId, Application)>,
 }
@@ -160,7 +160,7 @@ impl Body<'_, '_> {
             .take()
             .unwrap_or_default();
         let mut pending = Vec::new();
-        let mut scopes = work.lexical.take().unwrap_or_default();
+        let mut scopes = std::mem::take(&mut work.lexical);
         for (source, ty) in inputs.into_iter().chain([(f.body, result)]) {
             if !self.checker.typed.types.contains_projection(ty) {
                 continue;
@@ -218,7 +218,7 @@ impl Body<'_, '_> {
             self.finish_signature_proof(source, start, steps, &work.groups)?;
         }
         scopes.clear();
-        work.lexical = Some(scopes);
+        work.lexical = scopes;
         self.scratch.trait_work.signature_projections = Some(work);
         Ok(())
     }
@@ -299,25 +299,25 @@ impl Body<'_, '_> {
         })
     }
 
-    pub(in crate::names::types::body) fn take_signature_scopes(&mut self) -> Box<LexicalScopes> {
+    pub(in crate::names::types::body) fn take_signature_scopes(&mut self) -> LexicalScopes {
         self.scratch
             .trait_work
             .signature_projections
             .as_mut()
-            .and_then(|work| work.lexical.take())
+            .map(|work| std::mem::take(&mut work.lexical))
             .unwrap_or_default()
     }
 
     pub(in crate::names::types::body) fn return_signature_scopes(
         &mut self,
-        mut scopes: Box<LexicalScopes>,
+        mut scopes: LexicalScopes,
     ) {
         scopes.clear();
         self.scratch
             .trait_work
             .signature_projections
             .get_or_insert_with(Box::default)
-            .lexical = Some(scopes);
+            .lexical = scopes;
     }
 
     pub(in crate::names::types::body) fn retain_applied_signature_projections(

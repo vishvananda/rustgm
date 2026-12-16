@@ -726,7 +726,9 @@ fn read_type_pattern(
     if (start > end) == (form == PatternForm::Range) || start.max(end) > maximum {
         return Err("invalid metadata type pattern bounds");
     }
-    Ok(patterns.intern(TypePattern::new(form, start, end)))
+    patterns
+        .intern(TypePattern::new(form, start, end))
+        .map_err(|_| "too many metadata type patterns")
 }
 
 pub(super) fn argument_types(

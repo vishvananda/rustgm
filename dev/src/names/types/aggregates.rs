@@ -81,6 +81,25 @@ pub(super) fn has_independent_reference_region(types: &Types, field: TypeId) -> 
         if !types.has_regions(referent) && !types.has_parameters(referent))
 }
 
+// A stored field without a type still needs the owner's substitutions.
+// A declaration without a slot can use its original type directly.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AppliedField {
+    Declared,
+    Deferred,
+    Resolved(TypeId),
+}
+
+impl AppliedField {
+    pub(super) fn resolved(self) -> Option<TypeId> {
+        if let Self::Resolved(ty) = self {
+            Some(ty)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Aggregates {
     pub(super) nominals: Vec<Nominal>,
@@ -273,7 +292,7 @@ impl Aggregates {
 
     pub(super) fn field_type(&self, owner: TypeId, field: u32) -> TypeId {
         self.applied_field(owner, field)
-            .flatten()
+            .resolved()
             .unwrap_or(self.fields[field as usize].ty)
     }
 
@@ -331,11 +350,11 @@ impl Aggregates {
         Some(start as usize + (offset.get() - 1) as usize)
     }
 
-    pub(super) fn applied_field(&self, owner: TypeId, field: u32) -> Option<Option<TypeId>> {
-        // The outer option records application storage. An empty stored slot
-        // can use the declaration for properties and needs substitution on use.
-        self.applied_field_slot(owner, field)
-            .map(|slot| self.field_types[slot])
+    pub(super) fn applied_field(&self, owner: TypeId, field: u32) -> AppliedField {
+        let Some(slot) = self.applied_field_slot(owner, field) else {
+            return AppliedField::Declared;
+        };
+        self.field_types[slot].map_or(AppliedField::Deferred, AppliedField::Resolved)
     }
 
     pub(super) fn cache_field_type(

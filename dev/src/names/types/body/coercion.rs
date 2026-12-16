@@ -1142,7 +1142,7 @@ impl Body<'_, '_> {
         if target == ReborrowTarget::OpaqueResultArgument {
             self.scratch
                 .opaque_result_borrows
-                .get_or_insert_with(Box::default)
+                .ensure()
                 .push(output_index(self.scratch.region_coercions.len())?);
         }
         let proof_source = if self.checker.for_lowir && target == ReborrowTarget::InferredJoin {

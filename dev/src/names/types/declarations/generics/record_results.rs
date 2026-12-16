@@ -1,4 +1,5 @@
 use super::{Argument, Checker, DefId, HashMap, HashSet, List, Shape, TypeId, regions};
+use crate::names::types::aggregates::AppliedField;
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct ProjectedRecordResult {
@@ -70,7 +71,7 @@ impl Checker<'_> {
         let mut matched = None;
         for &field in fields {
             let input = match crate_data.aggregates.applied_field(result, field) {
-                Some(None) => {
+                AppliedField::Deferred => {
                     let declared = crate_data.aggregates.fields[field as usize].ty;
                     let Some(applied) =
                         self.existing_forwarded_projection(def, declared, regions, arguments)

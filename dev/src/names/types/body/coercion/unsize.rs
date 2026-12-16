@@ -184,15 +184,12 @@ impl Body<'_, '_> {
         if self.open_numeric_unsizing(actual, expected) {
             // Keep the producer's type open until ordinary inference and
             // numeric fallback have determined the source of the coercion.
-            self.scratch
-                .unsizing_values
-                .get_or_insert_with(Box::default)
-                .push(UnsizingValue {
-                    source,
-                    diagnostic,
-                    actual,
-                    expected,
-                });
+            self.scratch.unsizing_values.ensure().push(UnsizingValue {
+                source,
+                diagnostic,
+                actual,
+                expected,
+            });
             return Ok(true);
         }
         self.widen_value((source, diagnostic), actual, expected)
@@ -245,7 +242,7 @@ impl Body<'_, '_> {
             self.coerce(actual.into(), expected, source, diagnostic)?;
         }
         if values.capacity() <= 256 {
-            self.scratch.unsizing_values = Some(values);
+            self.scratch.unsizing_values.restore(values);
         }
         Ok(())
     }

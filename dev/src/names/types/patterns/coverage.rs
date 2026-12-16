@@ -1531,7 +1531,8 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     high.checked_add(1).filter(|&rank| rank <= max)
                 }
             })
-            .map(|rank| ranks::describe(ty, rank));
+            .map(|rank| ranks::describe(ty, rank))
+            .transpose()?;
         Ok(Checked {
             missing,
             work: self.budget.reported_work(),
@@ -2683,13 +2684,13 @@ impl<'a, 'g> Coverage<'a, 'g> {
                         "other string".into()
                     }
                 }
-                Shape::Primitive(primitive) => ranks::describe(primitive, rank),
+                Shape::Primitive(primitive) => ranks::describe(primitive, rank)?,
                 Shape::Pattern(..) => {
                     let (_, primitive) = typed
                         .types
                         .scalar_pattern_storage(ty)
                         .ok_or(Missing("pattern scalar type"))?;
-                    ranks::describe(primitive, rank)
+                    ranks::describe(primitive, rank)?
                 }
                 _ => return Err(Missing("pattern decision domain").into()),
             };

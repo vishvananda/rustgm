@@ -363,7 +363,7 @@ impl Hasher for TypeHash {
     }
 
     fn write_isize(&mut self, value: isize) {
-        self.write_u64(value as u64);
+        self.write_u64(u64::from_ne_bytes((value as i64).to_ne_bytes()));
     }
 
     fn write(&mut self, mut bytes: &[u8]) {
@@ -567,7 +567,7 @@ pub(super) struct TypeCheckpoint {
     arguments: usize,
     families: usize,
     objects: usize,
-    patterns: u32,
+    patterns: usize,
     has_aggregates: bool,
     has_generic_aggregates: bool,
 }
@@ -1307,7 +1307,7 @@ impl Types {
             patterns: self
                 .type_patterns
                 .as_ref()
-                .map_or(0, |patterns| patterns.checkpoint() as u32),
+                .map_or(0, |patterns| patterns.checkpoint()),
             arguments: self.arguments.ordinary.checkpoint(),
             families: self
                 .arguments
@@ -1355,7 +1355,7 @@ impl Types {
         self.lists.rewind(checkpoint.lists);
         self.region_lists.rewind(checkpoint.regions);
         if let Some(patterns) = &mut self.type_patterns {
-            patterns.rewind(checkpoint.patterns as usize);
+            patterns.rewind(checkpoint.patterns);
         }
         if let Some(bounds) = &mut self.object_bounds {
             bounds.rewind(checkpoint.objects);

@@ -1249,8 +1249,12 @@ impl Body<'_, '_> {
         {
             let owner = owner.resolved_type()?;
             if arguments == List::EMPTY
-                && let Some(Some(applied)) =
-                    self.checker.typed.aggregates.applied_field(owner, field)
+                && let Some(applied) = self
+                    .checker
+                    .typed
+                    .aggregates
+                    .applied_field(owner, field)
+                    .resolved()
             {
                 return Ok(applied.into());
             }
@@ -1463,7 +1467,7 @@ impl Body<'_, '_> {
         let substitution = if projected_signature {
             substitution
                 .collect_projections(&mut pending)
-                .in_callable_scopes(scopes.as_deref_mut())
+                .in_callable_scopes(scopes.as_mut())
         } else {
             substitution
         };

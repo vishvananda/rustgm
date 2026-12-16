@@ -70,19 +70,23 @@ pub(super) struct TypePatterns {
 }
 
 impl TypePatterns {
-    pub(super) fn intern(&mut self, pattern: TypePattern) -> PatternId {
+    pub(super) fn intern(&mut self, pattern: TypePattern) -> FactResult<PatternId> {
         let hash = self.hash.hash_one(pattern);
         if let Some(&id) = self
             .interned
             .find(hash, |id| self.nodes[id.index()] == pattern)
         {
-            return id;
+            return Ok(id);
         }
-        let id = PatternId(NonZeroU32::new(self.nodes.len() as u32 + 1).unwrap());
+        let id = PatternId(
+            NonZeroU32::MIN
+                .checked_add(crate::source::output_index(self.nodes.len())?)
+                .ok_or(Missing("type pattern index"))?,
+        );
         self.nodes.push(pattern);
         self.interned
             .insert_unique(hash, id, |id| self.hash.hash_one(self.nodes[id.index()]));
-        id
+        Ok(id)
     }
 
     pub(super) fn get(&self, id: PatternId) -> &TypePattern {
@@ -94,12 +98,11 @@ impl TypePatterns {
     }
 
     pub(super) fn rewind(&mut self, checkpoint: usize) {
-        while self.nodes.len() > checkpoint {
-            let pattern = self.nodes.pop().unwrap();
-            let hash = self.hash.hash_one(pattern);
-            let id = PatternId(NonZeroU32::new(self.nodes.len() as u32 + 1).unwrap());
-            assert!(self.interned.remove(hash, |other| *other == id));
+        for index in (checkpoint..self.nodes.len()).rev() {
+            let hash = self.hash.hash_one(self.nodes[index]);
+            assert!(self.interned.remove(hash, |id| id.index() == index));
         }
+        self.nodes.truncate(checkpoint);
     }
 }
 
@@ -139,11 +142,11 @@ impl Types {
         let Shape::Primitive(primitive) = self.get(base) else {
             unreachable!()
         };
-        let pattern = *self.type_patterns.as_ref().unwrap().get(id);
+        let pattern = *self.type_patterns.as_ref().ok_or(fmt::Error)?.get(id);
         let (start, end) = pattern.bounds();
         let (start, end) = (
-            ranks::describe(primitive, start),
-            ranks::describe(primitive, end),
+            ranks::describe(primitive, start).map_err(|_| fmt::Error)?,
+            ranks::describe(primitive, end).map_err(|_| fmt::Error)?,
         );
         match pattern.form {
             Form::Range => write!(out, "{start}..={end}"),
@@ -172,7 +175,7 @@ impl Checker<'_> {
             .types
             .type_patterns
             .get_or_insert_with(Box::default)
-            .intern(pattern))
+            .intern(pattern)?)
     }
 
     fn lower_wrapping_pattern(

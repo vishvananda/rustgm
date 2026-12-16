@@ -183,7 +183,7 @@ impl Assumptions {
             .entry(left)
             .or_insert(Some(right));
         if *known != Some(right) {
-            if let Some(conflicts) = &mut self.conflicting_equations {
+            if let Some(conflicts) = self.conflicting_equations.get_mut() {
                 if let Some(previous) = *known {
                     conflicts.push((left, previous, false));
                 }
@@ -194,7 +194,7 @@ impl Assumptions {
     }
 
     pub(in crate::names::types::declarations) fn track_equation_conflicts(&mut self) {
-        self.conflicting_equations.get_or_insert_with(Box::default);
+        self.conflicting_equations.ensure();
     }
 
     pub(in crate::names::types::declarations) fn check_equation_conflicts(
@@ -204,7 +204,7 @@ impl Assumptions {
     ) -> Result<()> {
         let Some(conflicts) = self
             .conflicting_equations
-            .as_deref()
+            .get()
             .filter(|set| set.iter().any(|&(_, _, inherited)| inherited))
         else {
             return Ok(());

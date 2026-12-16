@@ -1,3 +1,4 @@
+use crate::on_demand::OnDemand;
 use crate::source::{Missing, output_index};
 pub(super) use build::resumable::{FramePlanner, GeneratorBody};
 mod build;
@@ -112,7 +113,7 @@ pub(crate) struct BodyCrate {
     scoped_instance_symbols: Option<Box<crate::fasthash::HashMap<(DefId, TypeId), DefId>>>,
     instance_names: crate::fasthash::HashMap<DefId, (DefId, usize)>,
     storage_aliases: Option<Box<crate::fasthash::HashMap<DefId, DefId>>>,
-    drop_instances: crate::fasthash::HashMap<(DefId, TypeId), DefId>,
+    drop_methods: crate::fasthash::HashMap<(DefId, TypeId), DefId>,
     symbolic_inputs: crate::fasthash::HashMap<DefId, super::store::List>,
     object_methods: crate::fasthash::HashMap<super::store::List, u32>,
     object_instances: Option<Box<super::instances::object::Objects>>,
@@ -186,7 +187,7 @@ struct Model {
     values: Vec<Value>,
     arguments: Vec<ValueId>,
     large_calls: Vec<(u32, u32)>,
-    offset_steps: Option<Box<Vec<super::layout::OffsetStep>>>,
+    offset_steps: OnDemand<Vec<super::layout::OffsetStep>>,
     imported_call_targets: Option<Box<crate::fasthash::HashMap<usize, DefId>>>,
     caller_sites: Vec<(u32, super::caller::PortableSite)>,
     caller_definitions: Option<Box<crate::fasthash::HashMap<DefId, super::caller::PortableSite>>>,
@@ -219,15 +220,13 @@ impl Model {
     }
 
     fn offset_steps(&self) -> &[super::layout::OffsetStep] {
-        self.offset_steps.as_deref().map_or(&[], Vec::as_slice)
+        self.offset_steps.as_slice()
     }
 
     fn extend_offset_steps(&mut self, steps: &[super::layout::OffsetStep]) -> BuildResult<u32> {
         let start = append_base(self.offset_steps(), steps)?;
         if !steps.is_empty() {
-            self.offset_steps
-                .get_or_insert_with(Box::default)
-                .extend_from_slice(steps);
+            self.offset_steps.ensure().extend_from_slice(steps);
         }
         Ok(start)
     }
@@ -253,7 +252,7 @@ struct Body {
     flags: u8,
     deferred_locals: bool,
     portable_reborrows: bool,
-    guard_body: Option<NonZeroU32>,
+    guard_index: Option<NonZeroU32>,
     locals: ArenaRange,
     projections: ArenaRange,
     values: ArenaRange,
@@ -761,7 +760,7 @@ impl Model {
     }
 
     fn guard_body(&self, body: &Body) -> Option<&GuardBody> {
-        body.guard_body
+        body.guard_index
             .map(|id| &self.guard_bodies[(id.get() - 1) as usize])
     }
 

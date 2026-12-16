@@ -2085,7 +2085,7 @@ impl Body<'_, '_> {
         if actual.concrete().is_none() {
             self.scratch
                 .opaque_result_borrows
-                .get_or_insert_with(Box::default)
+                .ensure()
                 .push(u32::try_from(self.scratch.region_coercions.len()).ok()?);
         }
         Some(self.scratch.terms.defer_structure(shape, &[]))

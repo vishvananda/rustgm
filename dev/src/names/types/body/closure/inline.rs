@@ -158,7 +158,7 @@ impl Body<'_, '_> {
         output.invocation = Some(self.inline_callable_signature(0, invocation));
         self.scratch
             .inline_closure_outputs
-            .get_or_insert_with(Box::default)
+            .ensure()
             .insert(id.0, output);
         self.inline_callable_signature(0, result)
     }
@@ -293,7 +293,7 @@ impl Body<'_, '_> {
         let Some(output) = self
             .scratch
             .inline_closure_outputs
-            .as_ref()
+            .get()
             .and_then(|outputs| outputs.get(&id.0).copied())
         else {
             return Ok(None);
@@ -311,7 +311,7 @@ impl Body<'_, '_> {
         };
         self.scratch
             .inline_closure_outputs
-            .as_mut()
+            .get_mut()
             .ok_or(Missing("inline closure outputs"))?
             .remove(&id.0);
         for term in [output.bound, output.witness, output.boundary] {

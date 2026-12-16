@@ -3,6 +3,7 @@ use super::{
     TypeId, complete_nominal_properties,
 };
 use crate::names::types::FactResult;
+use crate::names::types::aggregates::AppliedField;
 use crate::names::types::layout::dependency;
 use crate::names::types::store::UNIT;
 
@@ -329,7 +330,7 @@ impl Checker<'_> {
             let aggregates = &self.typed.aggregates;
             let field = aggregates.application_field_ids[index];
             let raw = match aggregates.applied_field(owner, field) {
-                Some(None)
+                AppliedField::Deferred
                     if demand_deferred
                         && self
                             .typed
@@ -340,7 +341,7 @@ impl Checker<'_> {
                     // storage query needs the projection for this application.
                     self.resolve_applied_field(site, owner, field)?
                 }
-                cached => cached.flatten(),
+                cached => cached.resolved(),
             };
             let Some(raw) = raw else { continue };
             let result = if self

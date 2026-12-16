@@ -1128,13 +1128,13 @@ impl Walk<'_> {
                     .result()
                     .map(|result| self.terms.root(self.selected(result, child)));
                 complete &= result.is_none_or(|result| result.concrete().is_some());
-                bound.map(
+                bound.try_map(
                     |inputs| store::ObjectInputs {
                         lifetimes: region_inputs,
                         ..inputs
                     },
-                    |_| result.unwrap(),
-                )
+                    |_| result.ok_or(crate::source::Missing("object equality result")),
+                )?
             } else {
                 bound.map(|inputs| inputs, |_| unreachable!())
             };
@@ -1146,13 +1146,13 @@ impl Walk<'_> {
         let result = if complete {
             work.canonical.clear();
             for (&bound, &end) in work.bounds.iter().zip(&work.ends) {
-                work.canonical.push(bound.map(
+                work.canonical.push(bound.try_map(
                     |inputs| store::ObjectInputs {
                         arguments: self.types.arguments.intern(&work.arguments[start..end]),
                         ..inputs
                     },
-                    |result| result.concrete().unwrap(),
-                ));
+                    Term::resolved_type,
+                )?);
                 start = end;
             }
             let bounds = self.types.intern_object_bounds(&work.canonical);
@@ -1170,7 +1170,7 @@ impl Walk<'_> {
                 );
                 start = end;
             }
-            self.terms.defer_object(region, &work.bounds)
+            self.terms.defer_object(region, &work.bounds)?
         };
         if work.arguments.capacity() <= 256 && work.bounds.capacity() <= 256 {
             self.scratch.object = Some(work);

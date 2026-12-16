@@ -499,7 +499,7 @@ impl Lower<'_> {
             && !empty
             && stride != 0
             && (projected_base
-                || body.guard_body.is_some() && self.unformed_guard_view(body, projection.base)))
+                || body.guard_index.is_some() && self.unformed_guard_view(body, projection.base)))
         .then(|| self.address(body, projection.base, build))
         .flatten();
         let out_of_bounds = build.cmp(Cmp::UGe, Ty::I64, index, length);

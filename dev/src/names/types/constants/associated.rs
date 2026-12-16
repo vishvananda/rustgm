@@ -324,7 +324,7 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn folded_data(&self, named: &[NamedValue]) -> HashSet<DefId> {
+    pub(super) fn folded_definitions(&self, named: &[NamedValue]) -> HashSet<DefId> {
         let mut work = RuntimeConstants::default();
         let mut folded = HashSet::default();
         for &index in &self.initializer_calls {

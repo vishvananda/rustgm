@@ -1,4 +1,5 @@
 use crate::names::types::FactResult;
+use crate::on_demand::OnDemand;
 mod bound_methods;
 mod callable_scopes;
 mod dispatch_diagnostic;
@@ -45,7 +46,7 @@ pub(super) struct TraitWork {
     pub(super) proof: TraitProof,
     inherent_probe: Option<Box<InherentProbe>>,
     pending: Vec<(Site, Goal)>,
-    quantified: Option<Box<Vec<quantified::QuantifiedUse>>>,
+    quantified: OnDemand<Vec<quantified::QuantifiedUse>>,
     quantified_binders: Option<Box<super::super::regions::scoped_proofs::BinderGroups>>,
     closed_nominal_quantifiers: Option<Box<HashSet<TypeId>>>,
     quantified_calls: Option<Box<quantified::QuantifiedCalls>>,
@@ -348,7 +349,7 @@ impl TraitWork {
             probe.invalidate();
         }
         self.pending.clear();
-        if let Some(quantified) = &mut self.quantified {
+        if let Some(quantified) = self.quantified.get_mut() {
             quantified.clear();
         }
         if let Some(specialized) = &mut self.specialized_callable_quantifiers {
@@ -1646,7 +1647,7 @@ impl Body<'_, '_> {
                 })
     }
 
-    pub(super) fn queue_item_traits(&mut self, site: Site, def: DefId) -> Result<()> {
+    pub(super) fn queue_item_traits(&mut self, site: Site, def: DefId) {
         for index in 0..self.checker.owner_predicates(def).len() {
             match self.checker.owner_predicates(def)[index].1 {
                 Predicate::Trait(goal) => self.queue_trait(site, goal),
@@ -1657,7 +1658,6 @@ impl Body<'_, '_> {
                 _ => {}
             }
         }
-        Ok(())
     }
 
     pub(super) fn queue_trait(&mut self, site: Site, goal: Application) {

@@ -1,8 +1,8 @@
 use super::{
     Annotation, Application, Argument, Assumptions, Checker, Children, DefId, GenericKind, Graph,
     HashMap, HashSet, Item, ItemKind, LifetimeMode, List, Missing, Namespace, NodeId, Predicate,
-    Region, Result, Shape, Site, Syntax, Terms, TraitProof, Traits, TypeEnvironment, TypeFlavor,
-    TypeId, Types, UNIT, generics, is_lifetime, regions,
+    Region, Result, Shape, Site, Syntax, Terms, TraitProof, TraitTable, TypeEnvironment,
+    TypeFlavor, TypeId, Types, UNIT, generics, is_lifetime, regions,
 };
 use crate::names::Kind;
 use crate::names::external::CallTrait;
@@ -1317,7 +1317,7 @@ impl Checker<'_> {
     }
 }
 
-impl Traits {
+impl TraitTable {
     pub(in crate::names::types) fn object_methods(&self, definition: DefId) -> &[DefId] {
         self.object_interfaces
             .as_ref()

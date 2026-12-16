@@ -177,7 +177,7 @@ impl Body<'_, '_> {
         let graph = self.checker.graph;
         let boundaries = self
             .enclosing_resumables
-            .as_deref()
+            .get()
             .into_iter()
             .flatten()
             .copied();

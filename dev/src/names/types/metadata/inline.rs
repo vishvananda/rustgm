@@ -118,7 +118,7 @@ impl InlinePublication {
         typed: &TypedCrate,
         bodies: &HashMap<DefId, BodyFlavor>,
     ) -> FactResult<()> {
-        let Some(records) = &typed.metadata_promotions else {
+        let Some(records) = typed.metadata_promotions.get() else {
             return Ok(());
         };
         let mut promotions = PromotionEntries {
@@ -126,7 +126,7 @@ impl InlinePublication {
             operands: Vec::new(),
             ordinals: HashMap::default(),
         };
-        for &record in records.iter() {
+        for &record in records {
             if !bodies
                 .get(&record.owner)
                 .is_some_and(|flavor| flavor.has_code() && !flavor.initializer())
@@ -258,7 +258,7 @@ pub(in crate::names::types) struct ImportedInline {
 }
 
 pub(in crate::names::types) enum InlinePayload {
-    Body(ir::ImportedBody),
+    Body(Box<ir::ImportedBody>),
     Value(ValueGraph),
     EmptyPromotion,
 }
@@ -346,12 +346,12 @@ impl<'g> Checker<'g> {
             None
         };
         let mut payload = match tag & !REPEATED_PAYLOAD {
-            0 => InlinePayload::Body(ir::ImportedBody::read_inline(
+            0 => InlinePayload::Body(Box::new(ir::ImportedBody::read_inline(
                 &mut self.typed,
                 owner,
                 (if promotion { INLINE_ROOT } else { id.ordinal }, ty),
                 &mut reader,
-            )?),
+            )?)),
             1 => InlinePayload::Value(ValueGraph::read(ty, &mut reader, &mut self.typed)?),
             2 if promotion && matches!(self.typed.types.get(ty), Shape::Array(_, [0, 0])) => {
                 InlinePayload::EmptyPromotion

@@ -226,7 +226,7 @@ pub(in crate::names::types) struct Dispatch {
     pub(in crate::names::types) selected: DefId,
 }
 
-impl Traits {
+impl TraitTable {
     pub(in crate::names::types) fn results(
         &self,
     ) -> std::result::Result<&results::AssociatedResults, Missing> {
@@ -318,7 +318,7 @@ impl Traits {
 }
 
 #[derive(Default)]
-pub(in crate::names::types) struct Traits {
+pub(in crate::names::types) struct TraitTable {
     pub(in crate::names::types) specialization: Option<Box<Specializations>>,
     pub(in crate::names::types) const_qualifications: Option<Box<ConstQualifications>>,
     pub(in crate::names::types) results: Option<Box<results::AssociatedResults>>,
@@ -2154,7 +2154,7 @@ struct CoherenceCandidates {
 }
 
 impl CoherenceCandidates {
-    fn new(traits: &Traits, graph: &crate::names::Graph) -> Self {
+    fn new(traits: &TraitTable, graph: &crate::names::Graph) -> Self {
         let mut wildcard_peers = HashMap::<DefId, Vec<u32>>::default();
         for (index, implementation) in traits.implementations.iter().enumerate() {
             let definition = implementation.application.definition;
@@ -2394,7 +2394,7 @@ impl HeaderChecks {
     }
 }
 
-impl Traits {
+impl TraitTable {
     fn candidates_for(&self, key: (DefId, selection::Head), closed: bool) -> &[u32] {
         let candidates = if closed {
             &self.open_candidates
