@@ -167,7 +167,7 @@ impl Checker<'_> {
             let method = input.next_identity(Kind::Function)?;
             let name = self.graph.def(method).name;
             let receiver = if input.row.boolean()? {
-                let start = artifact.payload_range(input.row.remaining()).start;
+                let start = artifact.payload_range(input.row.remaining())?.start;
                 if input.row.word()? as usize >= artifact.types.len() || input.row.word()? > 128 {
                     return Err("invalid metadata inherent receiver signature");
                 }

@@ -868,6 +868,11 @@ impl Graph {
         export_metadata: bool,
         libc: bool,
     ) -> Result<(ir::lowir::Program, Option<super::metadata::MetadataOutput>)> {
+        // In a standalone build all library policies are visible here.
+        // Source sysroots also use features from the graph being built.
+        if self.bootstrap_library() {
+            self.validate_feature_requests()?;
+        }
         if identity.is_none()
             && let Some(inputs) = &self.metadata
         {

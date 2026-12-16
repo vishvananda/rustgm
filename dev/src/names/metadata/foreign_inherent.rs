@@ -102,7 +102,7 @@ impl Graph {
                     }
                     inputs.reference(self, artifact, head)?
                 };
-                let start = artifact.payload_range(row.remaining()).start;
+                let start = artifact.payload_range(row.remaining())?.start;
                 let owner = artifact.read_local_ordinal(&mut row)?;
                 let member = artifact.read_local_ordinal(&mut row)?;
                 let definition = self.def(member);

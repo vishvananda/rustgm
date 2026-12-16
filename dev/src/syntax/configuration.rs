@@ -77,6 +77,7 @@ pub(crate) enum NameAttribute {
         ApiAttribute,
         Option<crate::token_tree::TreeId>,
         crate::source::Offset,
+        bool,
     ),
     SourceIntrinsic,
     SourceBuiltin(crate::source::Offset, Option<crate::token_tree::TreeId>),
@@ -306,10 +307,11 @@ impl Configuration {
                             end: end + tables.trees,
                         }
                     }
-                    NameAttribute::Api(kind, group, offset) => NameAttribute::Api(
+                    NameAttribute::Api(kind, group, offset, unsafe_wrapped) => NameAttribute::Api(
                         kind,
                         group.map(|id| id + tables.trees),
                         spans.offset(offset),
+                        unsafe_wrapped,
                     ),
                     NameAttribute::MacroUse(group) => {
                         NameAttribute::MacroUse(group.map(|id| id + tables.trees))
@@ -857,6 +859,8 @@ fn name_attribute(
                     ApiAttribute::NonExhaustive
                         | ApiAttribute::ConstStableIndirect
                         | ApiAttribute::ReservationImpl
+                        | ApiAttribute::SpecializationTrait
+                        | ApiAttribute::UnsafeSpecializationMarker
                         | ApiAttribute::Fundamental
                 ) =>
             {
@@ -864,7 +868,12 @@ fn name_attribute(
             }
             _ => None,
         };
-        return Some(NameAttribute::Api(api, group, record.span.start));
+        return Some(NameAttribute::Api(
+            api,
+            group,
+            record.span.start,
+            record.unsafe_wrapped,
+        ));
     }
     match word {
         "coroutine" if path.end == path.start + 1 => Some(NameAttribute::Coroutine(

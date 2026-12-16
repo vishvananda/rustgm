@@ -93,42 +93,69 @@ impl Options {
             b"--export-census" | b"--target-intrinsics" => {
                 self.target_census.parse(option, args)?;
             }
-            _ => {
-                let (value, limit) = if let Some(value) =
-                    option.strip_prefix(b"--source-contract-attempted-bytes=")
-                {
-                    (value, &mut self.source_contract.attempted)
-                } else if let Some(value) =
-                    option.strip_prefix(b"--source-contract-retained-bytes=")
-                {
-                    (value, &mut self.source_contract.retained)
-                } else {
-                    return Ok(false);
-                };
-                let bytes = std::str::from_utf8(value)
-                    .ok()
-                    .and_then(|value| value.parse().ok())
-                    .ok_or(Failure::Usage("invalid source contract byte limit"))?;
-                if limit.replace(bytes).is_some() {
-                    return Err(Failure::Usage(
-                        "expected at most one option per source contract byte limit",
-                    ));
-                }
-            }
+            _ => return self.parse_limit(option, args),
         }
         Ok(true)
     }
 
-    pub(super) fn validate(&self, lowir: bool, library: bool) -> Result<(), Failure> {
+    fn parse_limit(
+        &mut self,
+        option: &[u8],
+        args: &mut impl Iterator<Item = OsString>,
+    ) -> Result<bool, Failure> {
+        let mut parts = option.splitn(2, |&byte| byte == b'=');
+        let (slot, message) = match parts.next() {
+            Some(b"--source-contract-work-limit") => (
+                &mut self.source_contract.work,
+                "--source-contract-work-limit requires a decimal u32",
+            ),
+            Some(b"--source-contract-attempted-bytes") => (
+                &mut self.source_contract.attempted,
+                "--source-contract-attempted-bytes requires a decimal u32",
+            ),
+            Some(b"--source-contract-retained-bytes") => (
+                &mut self.source_contract.retained,
+                "--source-contract-retained-bytes requires a decimal u32",
+            ),
+            _ => return Ok(false),
+        };
+        if slot.is_some() {
+            return Err(Failure::Usage("duplicate source contract limit"));
+        }
+        let separate;
+        let bytes = if let Some(value) = parts.next() {
+            value
+        } else {
+            separate = args.next().ok_or(Failure::Usage(message))?;
+            separate.as_encoded_bytes()
+        };
+        let value = std::str::from_utf8(bytes)
+            .ok()
+            .filter(|s| s.as_bytes().iter().all(u8::is_ascii_digit))
+            .and_then(|s| s.parse().ok())
+            .ok_or(Failure::Usage(message))?;
+        *slot = Some(value);
+        Ok(true)
+    }
+
+    pub(super) fn validate(
+        &self,
+        lowir: bool,
+        library: bool,
+        names_view: bool,
+    ) -> Result<(), Failure> {
         if self.output.is_some() && !library {
             return Err(Failure::Usage("--metadata-output requires a LowIR library"));
         }
         if !lowir && !self.inputs.is_empty() {
             return Err(Failure::Usage("metadata inputs require --emit-lowir"));
         }
-        if !lowir && (self.native_links.is_some() || self.source_contract != Default::default()) {
+        if !lowir && self.native_links.is_some() {
+            return Err(Failure::Usage("native link output requires --emit-lowir"));
+        }
+        if !lowir && !names_view && self.source_contract != names::SourceContractLimits::default() {
             return Err(Failure::Usage(
-                "native link output and source contract limits require --emit-lowir",
+                "source contract limits require --emit-lowir or --emit-names",
             ));
         }
         if self.self_check && (!lowir || self.inputs.is_empty()) {

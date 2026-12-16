@@ -101,28 +101,52 @@ pub(crate) fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-pub(crate) struct Writer(Vec<u8>);
+pub(crate) struct Writer {
+    bytes: Vec<u8>,
+    overflow: bool,
+}
 
 impl Writer {
     pub(crate) fn new(tag: u8) -> Self {
-        Self(vec![0, 0, 0, 0, tag])
+        Self {
+            bytes: vec![0, 0, 0, 0, tag],
+            overflow: false,
+        }
+    }
+
+    // Keep an over-limit request from growing until the end of encoding.
+    // frame() rejects the entire message before anything reaches the socket.
+    fn append(&mut self, data: &[u8]) {
+        if data.len() > MAX_FRAME + 4 - self.bytes.len() {
+            self.overflow = true;
+        } else if !self.overflow {
+            self.bytes.extend_from_slice(data);
+        }
+    }
+
+    fn count(&mut self, len: usize) {
+        if let Ok(count) = u32::try_from(len) {
+            self.word(count);
+        } else {
+            self.overflow = true;
+        }
     }
 
     pub(crate) fn byte(&mut self, value: u8) {
-        self.0.push(value);
+        self.append(&[value]);
     }
 
     pub(crate) fn word(&mut self, value: u32) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.append(&value.to_le_bytes());
     }
 
     pub(crate) fn wide(&mut self, value: u64) {
-        self.0.extend_from_slice(&value.to_le_bytes());
+        self.append(&value.to_le_bytes());
     }
 
     pub(crate) fn text(&mut self, value: &str) {
-        self.word(value.len() as u32);
-        self.0.extend_from_slice(value.as_bytes());
+        self.count(value.len());
+        self.append(value.as_bytes());
     }
 
     pub(crate) fn optional_text(&mut self, value: Option<&str>) {
@@ -140,8 +164,11 @@ impl Writer {
     }
 
     pub(crate) fn stream(&mut self, trees: &[Tree]) {
-        self.word(trees.len() as u32);
+        self.count(trees.len());
         for tree in trees {
+            if self.overflow {
+                break;
+            }
             self.tree(tree);
             self.byte(tree.spacing);
             if let Node::Group(_, group) = &tree.kind
@@ -190,12 +217,13 @@ impl Writer {
     }
 
     pub(crate) fn frame(mut self) -> io::Result<Vec<u8>> {
-        let len = self.0.len() - 4;
-        if len > MAX_FRAME {
+        if self.overflow {
             return Err(invalid("frame exceeds the protocol limit"));
         }
-        self.0[..4].copy_from_slice(&(len as u32).to_le_bytes());
-        Ok(self.0)
+        let len =
+            u32::try_from(self.bytes.len() - 4).map_err(|_| invalid("frame length exceeds u32"))?;
+        self.bytes[..4].copy_from_slice(&len.to_le_bytes());
+        Ok(self.bytes)
     }
 }
 
@@ -227,12 +255,18 @@ impl<'a> Reader<'a> {
         }
     }
 
+    fn fixed<const N: usize>(&mut self) -> io::Result<[u8; N]> {
+        self.take(N)?
+            .try_into()
+            .map_err(|_| invalid("truncated frame"))
+    }
+
     pub(crate) fn word(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().unwrap()))
+        Ok(u32::from_le_bytes(self.fixed()?))
     }
 
     pub(crate) fn wide(&mut self) -> io::Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+        Ok(u64::from_le_bytes(self.fixed()?))
     }
 
     pub(crate) fn bytes(&mut self) -> io::Result<&'a [u8]> {

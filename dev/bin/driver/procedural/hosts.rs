@@ -31,7 +31,7 @@ struct Host {
 
 pub(crate) struct Hosts {
     paths: HashMap<String, u32>,
-    hosts: Vec<Host>,
+    providers: Vec<Host>,
     timeout: Duration,
     environment: HashMap<String, String>,
 }
@@ -46,10 +46,10 @@ impl Hosts {
             return Ok(None);
         }
         let mut hosts = Self {
-            hosts: Vec::new(),
+            providers: Vec::new(),
             paths: HashMap::with_capacity_and_hasher(
                 selection.interfaces.len(),
-                Default::default(),
+                crate::fasthash::Build,
             ),
             timeout: timeout.unwrap_or(Duration::from_secs(120)),
             environment: environment.cloned().unwrap_or_default(),
@@ -67,8 +67,11 @@ impl Hosts {
                 std::collections::hash_map::Entry::Vacant(build) => {
                     let (interface, executable) = build.key();
                     let data = std::fs::read(interface)?;
-                    let index = hosts.hosts.len() as u32;
-                    hosts.hosts.push(Host::decode(&data, executable.clone())?);
+                    let index = u32::try_from(hosts.providers.len())
+                        .map_err(|_| invalid("too many procedural macro hosts"))?;
+                    hosts
+                        .providers
+                        .push(Host::decode(&data, executable.clone())?);
                     *build.insert(index)
                 }
             };
@@ -80,7 +83,7 @@ impl Hosts {
 
 impl crate::procedural::Hosts for Hosts {
     fn has_item_macros(&self) -> bool {
-        self.hosts
+        self.providers
             .iter()
             .any(|host| host.entries.iter().any(|entry| entry.kind != Kind::Bang))
     }
@@ -97,14 +100,14 @@ impl crate::procedural::Hosts for Hosts {
 
     fn exports(&self, name: &str) -> Option<Vec<(&str, Kind, EntryKey)>> {
         let &host = self.paths.get(name)?;
-        let mut entries: Vec<_> = self.hosts[host as usize]
+        let mut entries: Vec<_> = self.providers[host as usize]
             .exports
             .iter()
             .flat_map(|(name, entries)| {
                 entries.iter().flatten().map(move |&entry| {
                     (
                         name.as_str(),
-                        self.hosts[host as usize].entries[entry as usize].kind,
+                        self.providers[host as usize].entries[entry as usize].kind,
                         EntryKey(host, entry),
                     )
                 })
@@ -116,17 +119,17 @@ impl crate::procedural::Hosts for Hosts {
 
     fn entry(&self, krate: &str, name: &str, kind: Kind) -> Option<EntryKey> {
         let &index = self.paths.get(krate)?;
-        let entry = self.hosts[index as usize].exports.get(name)?[kind as usize]?;
+        let entry = self.providers[index as usize].exports.get(name)?[kind as usize]?;
         Some(EntryKey(index, entry))
     }
 
     fn definition(&self, key: EntryKey) -> (&Path, Span) {
-        let host = &self.hosts[key.0 as usize];
+        let host = &self.providers[key.0 as usize];
         (&host.source, host.entries[key.1 as usize].span)
     }
 
     fn helpers(&self, key: EntryKey) -> &[Box<str>] {
-        &self.hosts[key.0 as usize].entries[key.1 as usize].helpers
+        &self.providers[key.0 as usize].entries[key.1 as usize].helpers
     }
 
     fn expand(
@@ -137,12 +140,14 @@ impl crate::procedural::Hosts for Hosts {
         attribute: Option<&[Tree]>,
         callbacks: &mut dyn Callbacks,
     ) -> Result<Vec<Tree>, String> {
-        let host = &mut self.hosts[entry.0 as usize];
+        let host = &mut self.providers[entry.0 as usize];
         let deadline = Instant::now() + self.timeout;
-        if host.process.is_none() {
-            host.process = Some(host.start(&self.environment, deadline)?);
-        }
-        let process = host.process.as_mut().unwrap();
+        let process = if let Some(process) = &mut host.process {
+            process
+        } else {
+            let process = host.start(&self.environment, deadline)?;
+            host.process.insert(process)
+        };
         let mut request = Writer::new(tag::EXPAND);
         request.word(entry.1);
         let kind = host.entries[entry.1 as usize].kind;
@@ -159,27 +164,29 @@ impl crate::procedural::Hosts for Hosts {
         let mut errors = Vec::new();
         loop {
             let mut frame = process.receive(deadline)?;
-            match frame.byte().map_err(describe_io)? {
+            match frame.byte().map_err(|error| describe_io(&error))? {
                 tag::CALL => {
-                    let method = frame.byte().map_err(describe_io)?;
+                    let method = frame.byte().map_err(|error| describe_io(&error))?;
                     let mut reply = Writer::new(tag::REPLY);
                     callbacks
                         .callback(method, &mut frame, &mut reply, &mut errors)
-                        .map_err(describe_io)?;
-                    frame.end().map_err(describe_io)?;
+                        .map_err(|error| describe_io(&error))?;
+                    frame.end().map_err(|error| describe_io(&error))?;
                     process.send(reply, deadline)?;
                 }
                 tag::NOTIFY => {
-                    notification(&mut frame, &mut errors).map_err(describe_io)?;
-                    frame.end().map_err(describe_io)?;
+                    notification(&mut frame, &mut errors).map_err(|error| describe_io(&error))?;
+                    frame.end().map_err(|error| describe_io(&error))?;
                 }
-                tag::PANIC => return Err(panic_message(&mut frame).map_err(describe_io)?),
+                tag::PANIC => {
+                    return Err(panic_message(&mut frame).map_err(|error| describe_io(&error))?);
+                }
                 tag::RESULT => {
-                    if frame.flag().map_err(describe_io)? {
-                        return Err(panic_message(&mut frame).map_err(describe_io)?);
+                    if frame.flag().map_err(|error| describe_io(&error))? {
+                        return Err(panic_message(&mut frame).map_err(|error| describe_io(&error))?);
                     }
-                    let output = frame.stream().map_err(describe_io)?;
-                    frame.end().map_err(describe_io)?;
+                    let output = frame.stream().map_err(|error| describe_io(&error))?;
+                    frame.end().map_err(|error| describe_io(&error))?;
                     return if errors.is_empty() {
                         Ok(output)
                     } else {
@@ -194,7 +201,7 @@ impl crate::procedural::Hosts for Hosts {
 
 impl Drop for Hosts {
     fn drop(&mut self) {
-        for host in &mut self.hosts {
+        for host in &mut self.providers {
             if let Some(process) = &mut host.process {
                 process.shutdown();
             }
@@ -211,7 +218,7 @@ impl Host {
         let identity = reader.text()?.to_owned();
         let _name = reader.text()?;
         let source = OsString::from_vec(reader.bytes()?.to_vec()).into();
-        let count = reader.word()? as usize;
+        let count = reader.word()?;
         let mut entries = Vec::new();
         let mut exports = HashMap::<String, [Option<u32>; 3]>::default();
         for index in 0..count {
@@ -227,7 +234,7 @@ impl Host {
             if start > end
                 || name.is_empty()
                 || exports.entry(name.to_owned()).or_default()[kind as usize]
-                    .replace(index as u32)
+                    .replace(index)
                     .is_some()
             {
                 return Err(invalid("invalid procedural macro entry"));
@@ -260,10 +267,10 @@ impl Host {
     ) -> Result<Process, String> {
         let mut process = Process::start(&self.executable, environment, deadline)?;
         let mut hello = process.receive(deadline)?;
-        let expected = hello.byte().map_err(describe_io)? == tag::HELLO
-            && hello.word().map_err(describe_io)? == protocol::VERSION
-            && hello.text().map_err(describe_io)? == self.identity
-            && hello.word().map_err(describe_io)? as usize == self.entries.len();
+        let expected = hello.byte().map_err(|error| describe_io(&error))? == tag::HELLO
+            && hello.word().map_err(|error| describe_io(&error))? == protocol::VERSION
+            && hello.text().map_err(|error| describe_io(&error))? == self.identity
+            && hello.word().map_err(|error| describe_io(&error))? as usize == self.entries.len();
         if !expected || hello.end().is_err() {
             return Err("the host and the interface describe different builds".into());
         }

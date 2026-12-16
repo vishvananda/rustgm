@@ -225,13 +225,12 @@ impl<'a> TokenReader<'a> {
                 Tree::ident(&text[if raw { 3 } else { 1 }..], raw, span, flags)
             }
             Kind::Punctuation => {
-                for (i, ch) in text.bytes().enumerate() {
-                    let start = token.span.start + i as u32;
+                for (start, ch) in (token.span.start..token.span.end).zip(text.bytes()) {
                     let span = locate(Span {
                         start,
                         end: start + 1,
                     });
-                    let internal = i + 1 < text.len();
+                    let internal = start + 1 < token.span.end;
                     self.stream.push(Tree::punct(
                         ch,
                         internal || joint,

@@ -171,6 +171,25 @@ enum Render {
     Object,
 }
 
+impl Render {
+    fn object_level(
+        &self,
+        no_text_fallback: bool,
+        level: Option<u32>,
+    ) -> Result<Option<u32>, Failure> {
+        if matches!(self, Self::Object) {
+            return Ok(Some(level.unwrap_or_default()));
+        }
+        if no_text_fallback {
+            return Err(Failure::Usage("--no-text-fallback requires --emit-object"));
+        }
+        if level.is_some() {
+            return Err(Failure::Usage("--object-opt-level requires --emit-object"));
+        }
+        Ok(None)
+    }
+}
+
 type LintSetting = (Box<str>, syntax::configuration::Level);
 
 #[derive(Default)]
@@ -227,7 +246,9 @@ impl Arguments {
                 );
             } else if bytes == b"--cap-lints" {
                 if args.next().as_deref() != Some(std::ffi::OsStr::new("allow")) {
-                    return Err(Failure::Usage("expected allow after --cap-lints"));
+                    return Err(Failure::Usage(
+                        "unsupported lint cap, expected allow after --cap-lints",
+                    ));
                 }
                 self.cap_lints = true;
             } else if bytes == b"--cap-lints=allow" {
@@ -307,7 +328,6 @@ impl Invocation {
             procedural,
         } = arguments;
         let count = matches!(render, Render::Count);
-        let emit_object = matches!(render, Render::Object);
         let edition = edition.unwrap_or_default();
         let source_core = crates.source_core.is_some();
         let mode = Self::configure_mode(
@@ -366,20 +386,18 @@ impl Invocation {
             )?;
         }
         source_graph.validate_macro_crate(procedural.crate_name.as_deref(), interface)?;
-        metadata.validate(lowir || interface, crates.library)?;
+        metadata.validate(
+            lowir || interface,
+            crates.library,
+            matches!(mode, Mode::Names(_)),
+        )?;
         if metadata.output.is_some() {
             crates.validate_export_edition(edition)?;
-        }
-        if no_text_fallback && !emit_object {
-            return Err(Failure::Usage("--no-text-fallback requires --emit-object"));
-        }
-        if object_opt.is_some() && !emit_object {
-            return Err(Failure::Usage("--object-opt-level requires --emit-object"));
         }
         Ok(Self {
             mode,
             count,
-            object_opt: emit_object.then(|| object_opt.unwrap_or_default()),
+            object_opt: render.object_level(no_text_fallback, object_opt)?,
             edition,
             source,
             output,
@@ -570,9 +588,15 @@ impl Invocation {
         } else {
             options
         };
-        if matches!(self.mode, Mode::Names(_)) {
-            return names::resolve(input, &mut FileSystem::new(files), options)
-                .map_err(Failure::Names);
+        // Source providers must check builtin declarations even for a
+        // names listing. Ordinary names requests keep their raw syntax.
+        if matches!(self.mode, Mode::Names(_)) && !self.source_core {
+            let graph = names::resolve(input, &mut FileSystem::new(files), options)
+                .map_err(Failure::Names)?;
+            graph
+                .check_contract_limits(self.source_options.contract_limits)
+                .map_err(Failure::Names)?;
+            return Ok(graph);
         }
         names::expand(
             input,
@@ -844,8 +868,8 @@ fn parse_edition(value: &[u8]) -> Result<Edition, Failure> {
     Edition::parse(value).ok_or(Failure::Usage("edition must be 2015, 2018, 2021 or 2024"))
 }
 
-/// Input access shared by root sources, module discovery and ma`include_bytes`.
-/// Paths passed to read may be relative for include_bytes! and token-only requests.
+/// Input access shared by root sources, module discovery and macro expansion.
+/// Paths passed to `read` may be relative for `include_bytes!` and token-only requests.
 trait SourceFiles {
     fn open_backend(&self) -> io::Result<Box<dyn crate::backend::Backend>>;
     fn canonicalize(&self, path: &Path) -> io::Result<PathBuf>;

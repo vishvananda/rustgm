@@ -650,6 +650,7 @@ pub(crate) fn expand(
     let mut names = Names::default();
     let modules = load::load(input, provider, options, &mut names, true)?;
     let mut graph = Graph::new(names, modules);
+    graph.check_contract_limits(source_options.contract_limits)?;
     graph.source_options = source_options;
     graph.source_options.overflow_checks = options.overflow_checks;
     let (crate_name, recursion_limit) = builtins::crate_settings(&graph, crate_name)?;

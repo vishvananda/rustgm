@@ -99,13 +99,15 @@ impl CrateIdentity {
     }
 
     pub(in crate::names) fn symbol_prefix(&self) -> String {
-        use std::fmt::Write as _;
-
+        const HEX: &[u8; 16] = b"0123456789abcdef";
         let mut prefix = String::from("rgc");
         for field in [&self.name, &self.disambiguator] {
-            write!(prefix, "${}_", field.len()).unwrap();
+            prefix.push('$');
+            prefix.push_str(&field.len().to_string());
+            prefix.push('_');
             for byte in field.bytes() {
-                write!(prefix, "{byte:02x}").unwrap();
+                prefix.push(char::from(HEX[usize::from(byte >> 4)]));
+                prefix.push(char::from(HEX[usize::from(byte & 15)]));
             }
         }
         prefix.push('$');
@@ -259,6 +261,201 @@ pub(super) struct SourcePrivacy {
     pub(super) values: Vec<(usize, Box<str>)>,
 }
 
+struct Templates {
+    bodies: Vec<BodyRow>,
+    inline: Vec<InlineRow>,
+    proofs: Vec<Range<u32>>,
+}
+
+impl Templates {
+    fn read(
+        input: &mut Reader<'_>,
+        prefix: &[u8],
+        definitions: &[Range<u32>],
+        payloads: &mut Payloads,
+        size: usize,
+    ) -> WireResult<Self> {
+        let mut next = wire_index(prefix.len())?;
+        let bodies = directory::read_bodies(input, definitions.len(), &mut next)?;
+        let inline = directory::read_inline(input, prefix, definitions, &mut next)?;
+        let count = input.count(1)?;
+        if count > bodies.len() + inline.len() {
+            return Err("too many metadata proofs");
+        }
+        let mut proofs = Vec::with_capacity(count);
+        for _ in 0..count {
+            let range = directory::payload_range(input, &mut next)?;
+            if range.len() < 8 {
+                return Err("invalid metadata proof length");
+            }
+            proofs.push(range);
+        }
+        payloads.validate(
+            prefix.len(),
+            size,
+            bodies.len() + inline.len() + proofs.len(),
+            next,
+        )?;
+        Ok(Self {
+            bodies,
+            inline,
+            proofs,
+        })
+    }
+}
+
+struct SourceSections {
+    source_roles: Vec<(source_bindings::Role, u32)>,
+    policies: Vec<(u32, api_policy::Policy)>,
+    policy_pool: Option<Arc<policies::Pool>>,
+    source_intrinsics: Vec<u32>,
+    incoherent_inherent_heads: Box<[u32]>,
+    source_slice_methods: Option<Box<[u32]>>,
+    source_ordinals: Option<Box<source_ordinals::Ordinals>>,
+    declaration_identities: u32,
+    defining_paths: Option<Box<defining_paths::Paths>>,
+}
+
+impl SourceSections {
+    fn read(
+        input: &mut Reader<'_>,
+        prefix: &[u8],
+        definitions: &[Range<u32>],
+        crate_name: &str,
+        builtins: u16,
+        indexed: bool,
+    ) -> WireResult<Self> {
+        let mut source_roles = if builtins & SOURCE_PROVIDER != 0 {
+            let roles = source_bindings::Roles::read(input, definitions.len())?;
+            if roles
+                .iter()
+                .any(|&(role, _)| role == source_bindings::Role::BeginPanic)
+            {
+                return Err("begin_panic metadata requires the standard library provider");
+            }
+            roles
+        } else {
+            Vec::new()
+        };
+        let mut policies = Vec::new();
+        let mut policy_pool = None;
+        if builtins & SOURCE_POLICIES != 0 && indexed {
+            policy_pool = Some(Arc::new(policies::Pool::read(input, definitions.len())?));
+        } else if builtins & SOURCE_POLICIES != 0 {
+            for _ in 0..input.count(9)? {
+                let ordinal = input.word()?;
+                if ordinal as usize >= definitions.len()
+                    || policies
+                        .last()
+                        .is_some_and(|(previous, _)| *previous >= ordinal)
+                {
+                    return Err("invalid metadata policy owner");
+                }
+                policies.push((ordinal, api_policy::Policy::read(input)?));
+            }
+        }
+        let source_intrinsics = Self::read_intrinsics(input, builtins, definitions.len())?;
+        let source_slice_methods = if builtins & SOURCE_SLICE_METHODS != 0 {
+            Some(Artifact::read_slice_methods(
+                input,
+                &source_roles,
+                definitions.len(),
+            )?)
+        } else {
+            None
+        };
+        let source_ordinals = if input.remaining().starts_with(b"ORD1") {
+            Some(Box::new(source_ordinals::Ordinals::read(
+                prefix,
+                definitions,
+                input,
+            )?))
+        } else {
+            None
+        };
+        let declaration_identities =
+            source_ordinals::read_identities(prefix, input, definitions.len())?;
+        let defining_paths = if matches!(
+            input.remaining().get(..4),
+            Some(b"ALC1" | b"INH1" | b"EDN1" | PANIC_PROFILE)
+        ) {
+            None
+        } else {
+            defining_paths::Paths::read(prefix, input, definitions.len())?.map(Box::new)
+        };
+        if builtins & SOURCE_PROVIDER == 0 && input.remaining().starts_with(b"ALC1") {
+            input.take(4)?;
+            source_roles = source_bindings::Roles::read(input, definitions.len())?;
+            if source_roles
+                .iter()
+                .any(|&(role, _)| !role.client_role(crate_name))
+            {
+                return Err("invalid supplemental source metadata role");
+            }
+        }
+        if !source_intrinsics.is_empty()
+            && builtins & SOURCE_PROVIDER == 0
+            && !source_roles
+                .iter()
+                .any(|&(role, _)| role == source_bindings::Role::OwnedBox)
+        {
+            return Err("intrinsic metadata requires a source provider");
+        }
+        let incoherent_inherent_heads = Self::read_inherent_heads(input, definitions.len())?;
+        Ok(Self {
+            source_roles,
+            policies,
+            policy_pool,
+            source_intrinsics,
+            incoherent_inherent_heads,
+            source_slice_methods,
+            source_ordinals,
+            declaration_identities,
+            defining_paths,
+        })
+    }
+
+    fn read_inherent_heads(input: &mut Reader<'_>, count: usize) -> WireResult<Box<[u32]>> {
+        if input.remaining().starts_with(b"INH1") {
+            input.take(4)?;
+            let mut heads = Vec::new();
+            for ordinal in input.indices()? {
+                if ordinal as usize >= count
+                    || heads.last().is_some_and(|&previous| previous >= ordinal)
+                {
+                    return Err("invalid incoherent inherent metadata owner");
+                }
+                heads.push(ordinal);
+            }
+            Ok(heads.into_boxed_slice())
+        } else {
+            Ok(Box::default())
+        }
+    }
+
+    fn read_intrinsics(
+        input: &mut Reader<'_>,
+        builtins: u16,
+        count: usize,
+    ) -> WireResult<Vec<u32>> {
+        let mut source_intrinsics = Vec::new();
+        if builtins & SOURCE_INTRINSICS != 0 {
+            for ordinal in input.indices()? {
+                if ordinal == 0
+                    || ordinal as usize >= count
+                    || source_intrinsics
+                        .last()
+                        .is_some_and(|&previous| previous >= ordinal)
+                {
+                    return Err("invalid metadata intrinsic owner");
+                }
+                source_intrinsics.push(ordinal);
+            }
+        }
+        Ok(source_intrinsics)
+    }
+}
+
 pub(super) struct ArtifactData {
     privacy: SourcePrivacy,
     bytes: Vec<u8>,
@@ -406,7 +603,6 @@ impl Artifact {
     fn read(bytes: Vec<u8>, mut payloads: Payloads) -> WireResult<Self> {
         let (mut input, version, prefix) = Self::read_header(&bytes)?;
         let indexed = version == wire::INDEXED_VERSION;
-        let mut next = wire_index(prefix.len())?;
         let identity = CrateIdentity::read(&mut input)?;
         let dependencies = (0..input.count(8)?)
             .map(|_| CrateIdentity::read(&mut input))
@@ -430,163 +626,37 @@ impl Artifact {
             None
         };
         let types = input.rows()?;
-        let mut proofs = Vec::new();
-        let (bodies, inline) = if indexed {
-            let bodies = directory::read_bodies(&mut input, definitions.len(), &mut next)?;
-            let inline = directory::read_inline(&mut input, prefix, &definitions, &mut next)?;
-            let count = input.count(1)?;
-            if count > bodies.len() + inline.len() {
-                return Err("too many metadata proofs");
-            }
-            proofs.reserve_exact(count);
-            for _ in 0..count {
-                let range = directory::payload_range(&mut input, &mut next)?;
-                if range.len() < 8 {
-                    return Err("invalid metadata proof length");
-                }
-                proofs.push(range);
-            }
-            payloads.validate(
-                prefix.len(),
-                bytes.len(),
-                bodies.len() + inline.len() + proofs.len(),
-                next,
-            )?;
-            (bodies, inline)
+        let Templates {
+            bodies,
+            inline,
+            proofs,
+        } = if indexed {
+            Templates::read(&mut input, prefix, &definitions, &mut payloads, bytes.len())?
         } else {
-            Self::legacy_templates(
+            let (bodies, inline) = Self::legacy_templates(
                 &bytes,
                 &mut input,
                 &definitions,
                 version == GENERATED_VERSION,
-            )?
+            )?;
+            Templates {
+                bodies,
+                inline,
+                proofs: Vec::new(),
+            }
         };
         let implementations = input.rows()?;
         let builtins = u16::from_le_bytes(input.fixed()?);
-        if builtins
-            & !(1
-                | AUTO_FLAGS
-                | MEMORY_FLAG
-                | ATOMIC_FLAG
-                | RESULT_FLAG
-                | ORDERING_FLAG
-                | OPTION_FLAG
-                | SOURCE_PROVIDER
-                | SOURCE_POLICIES
-                | SOURCE_INTRINSICS
-                | SOURCE_SLICE_METHODS
-                | EXPORTED_MACROS)
-            != 0
-        {
-            return Err("invalid metadata builtin flags");
-        }
-        let mut source_roles = if builtins & SOURCE_PROVIDER != 0 {
-            let roles = source_bindings::Roles::read(&mut input, definitions.len())?;
-            if roles
-                .iter()
-                .any(|&(role, _)| role == source_bindings::Role::BeginPanic)
-            {
-                return Err("begin_panic metadata requires the standard library provider");
-            }
-            roles
-        } else {
-            Vec::new()
-        };
-        let mut policies = Vec::new();
-        let mut policy_pool = None;
-        if builtins & SOURCE_POLICIES != 0 && version == wire::INDEXED_VERSION {
-            policy_pool = Some(Arc::new(policies::Pool::read(
-                &mut input,
-                definitions.len(),
-            )?));
-        } else if builtins & SOURCE_POLICIES != 0 {
-            for _ in 0..input.count(9)? {
-                let ordinal = input.word()?;
-                if ordinal as usize >= definitions.len()
-                    || policies
-                        .last()
-                        .is_some_and(|(previous, _)| *previous >= ordinal)
-                {
-                    return Err("invalid metadata policy owner");
-                }
-                policies.push((ordinal, api_policy::Policy::read(&mut input)?));
-            }
-        }
-        let mut source_intrinsics = Vec::new();
-        if builtins & SOURCE_INTRINSICS != 0 {
-            for ordinal in input.indices()? {
-                if ordinal == 0
-                    || ordinal as usize >= definitions.len()
-                    || source_intrinsics
-                        .last()
-                        .is_some_and(|&previous| previous >= ordinal)
-                {
-                    return Err("invalid metadata intrinsic owner");
-                }
-                source_intrinsics.push(ordinal);
-            }
-        }
-        let source_slice_methods = if builtins & SOURCE_SLICE_METHODS != 0 {
-            Some(Self::read_slice_methods(
-                &mut input,
-                &source_roles,
-                definitions.len(),
-            )?)
-        } else {
-            None
-        };
-        let source_ordinals = if !input.remaining().starts_with(b"ORD1") {
-            None
-        } else {
-            Some(Box::new(source_ordinals::Ordinals::read(
-                prefix,
-                &definitions,
-                &mut input,
-            )?))
-        };
-        let declaration_identities =
-            source_ordinals::read_identities(prefix, &mut input, definitions.len())?;
-        let defining_paths = if matches!(
-            input.remaining().get(..4),
-            Some(b"ALC1" | b"INH1" | b"EDN1" | PANIC_PROFILE)
-        ) {
-            None
-        } else {
-            defining_paths::Paths::read(prefix, &mut input, definitions.len())?.map(Box::new)
-        };
-        if builtins & SOURCE_PROVIDER == 0 && input.remaining().starts_with(b"ALC1") {
-            input.take(4)?;
-            source_roles = source_bindings::Roles::read(&mut input, definitions.len())?;
-            if source_roles
-                .iter()
-                .any(|&(role, _)| !role.client_role(&identity.name))
-            {
-                return Err("invalid supplemental source metadata role");
-            }
-        }
-        if !source_intrinsics.is_empty()
-            && builtins & SOURCE_PROVIDER == 0
-            && !source_roles
-                .iter()
-                .any(|&(role, _)| role == source_bindings::Role::OwnedBox)
-        {
-            return Err("intrinsic metadata requires a source provider");
-        }
-        let incoherent_inherent_heads = if input.remaining().starts_with(b"INH1") {
-            input.take(4)?;
-            let mut heads = Vec::new();
-            for ordinal in input.indices()? {
-                if ordinal as usize >= definitions.len()
-                    || heads.last().is_some_and(|&previous| previous >= ordinal)
-                {
-                    return Err("invalid incoherent inherent metadata owner");
-                }
-                heads.push(ordinal);
-            }
-            heads.into_boxed_slice()
-        } else {
-            Box::default()
-        };
+        // All 16 bits have assigned meanings. Validate each section as it
+        // is read, including the combinations allowed for a source client.
+        let sections = SourceSections::read(
+            &mut input,
+            prefix,
+            &definitions,
+            &identity.name,
+            builtins,
+            indexed,
+        )?;
         let edition = if input.remaining().starts_with(b"EDN1") {
             input.take(4)?;
             crate::edition::Edition::from_wire(input.byte()?).ok_or("invalid metadata edition")?
@@ -613,15 +683,15 @@ impl Artifact {
             proofs,
             implementations,
             builtins,
-            source_roles,
-            policies,
-            policy_pool,
-            source_intrinsics,
-            incoherent_inherent_heads,
-            source_slice_methods,
-            source_ordinals,
-            declaration_identities,
-            defining_paths,
+            source_roles: sections.source_roles,
+            policies: sections.policies,
+            policy_pool: sections.policy_pool,
+            source_intrinsics: sections.source_intrinsics,
+            incoherent_inherent_heads: sections.incoherent_inherent_heads,
+            source_slice_methods: sections.source_slice_methods,
+            source_ordinals: sections.source_ordinals,
+            declaration_identities: sections.declaration_identities,
+            defining_paths: sections.defining_paths,
         }));
         for (index, range) in artifact.types.iter().enumerate() {
             if artifact
@@ -725,13 +795,19 @@ impl Artifact {
             Ok(replay.then(|| range.clone()))
         } else {
             let bytes = row.bytes()?;
-            Ok(replay.then(|| self.payload_range(bytes)))
+            replay.then(|| self.payload_range(bytes)).transpose()
         }
     }
 
-    pub(super) fn payload_range(&self, payload: &[u8]) -> Range<u32> {
-        let start = payload.as_ptr() as usize - self.bytes.as_ptr() as usize;
-        start as u32..(start + payload.len()) as u32
+    pub(super) fn payload_range(&self, payload: &[u8]) -> WireResult<Range<u32>> {
+        let start = (payload.as_ptr() as usize)
+            .checked_sub(self.bytes.as_ptr() as usize)
+            .ok_or("metadata payload precedes its artifact")?;
+        let end = start
+            .checked_add(payload.len())
+            .filter(|&end| end <= self.bytes.len())
+            .ok_or("metadata payload exceeds its artifact")?;
+        Ok(wire_index(start)?..wire_index(end)?)
     }
 
     pub(super) fn def(&self, ordinal: usize) -> DefId {
@@ -1053,7 +1129,7 @@ impl MetadataInputs {
             .partition_point(|artifact| artifact.base <= def.index());
         let artifact = self.artifacts.get(pos.checked_sub(1)?)?;
         let ordinal = def.index() - artifact.base;
-        (ordinal < artifact.definitions.len()).then_some((pos - 1, ordinal as u32))
+        (ordinal < artifact.definitions.len()).then_some((pos - 1, u32::try_from(ordinal).ok()?))
     }
 
     pub(super) fn is_closure(&self, def: DefId) -> bool {

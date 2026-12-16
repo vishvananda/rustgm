@@ -112,10 +112,7 @@ impl Policy {
             return Err("reservation policy requires a trait impl");
         }
         if self.flags & FUNDAMENTAL != 0
-            && !matches!(
-                kind,
-                Kind::Trait | Kind::Struct | Kind::Constructor | Kind::Enum
-            )
+            && !matches!(kind, Kind::Trait | Kind::Struct | Kind::Constructor)
         {
             return Err("fundamental requires a trait or nominal type declaration");
         }
@@ -258,6 +255,11 @@ impl Policy {
                 return Ok(());
             }
         };
+        if flag & (FUNDAMENTAL | SPECIALIZATION_TRAIT | UNSAFE_SPECIALIZATION_MARKER) != 0
+            && self.flags & flag != 0
+        {
+            return Err("duplicate trait or type policy attribute");
+        }
         self.flags |= flag;
         Ok(())
     }
@@ -557,7 +559,7 @@ impl Graph {
                     {
                         continue;
                     }
-                    if group.is_some() || !self.requests_feature("rustc_attrs") {
+                    if group.is_some() || !self.permits_policy(site, offset, "rustc_attrs") {
                         return Err(Error::new(
                             site.file,
                             offset,
@@ -588,7 +590,7 @@ impl Graph {
                     {
                         continue;
                     }
-                    if !self.requests_feature("fundamental") {
+                    if !self.permits_policy(site, offset, "fundamental") {
                         return Err(Error::new(
                             site.file,
                             offset,
@@ -688,24 +690,16 @@ impl Graph {
                         unsafe_wrapped,
                     )?;
                 }
-                if let NameAttribute::Api(kind, group, offset) = attr
-                    && (staged
-                        || source
-                        || matches!(
-                            kind,
-                            ApiAttribute::NonExhaustive | ApiAttribute::Fundamental
-                        ))
+                if let NameAttribute::Api(kind, group, offset, wrapped) = attr
                     && file.configuration.is_active(owner)
                     && let Some(node) = file.unwrap(owner)
                 {
-                    local
-                        .policies
-                        .entry(Site {
-                            file: FileId::new(index),
-                            node,
-                        })
-                        .or_default()
-                        .push((kind, group, offset));
+                    let site = Site {
+                        file: FileId::new(index),
+                        node,
+                    };
+                    let policy = (kind, group, offset);
+                    self.collect_policy(&mut local, site, policy, wrapped, source || staged)?;
                 }
                 if staged
                     && let NameAttribute::UnstableFeatureBound(group) = attr
@@ -720,6 +714,72 @@ impl Graph {
             }
         }
         Ok(local)
+    }
+
+    fn permits_policy(&self, site: Site, at: Offset, feature: &str) -> bool {
+        self.requests_feature(feature)
+            || self
+                .expansion
+                .as_ref()
+                .is_some_and(|expansion| expansion.permits_feature(site.file, at, feature))
+    }
+
+    // Fields and statements have syntax owners but no top-level definition.
+    // Reject invalid attributes before the declaration pass loses those owners.
+    fn collect_policy(
+        &self,
+        local: &mut LocalAttributes,
+        site: Site,
+        attribute: Attribute,
+        wrapped: bool,
+        staged: bool,
+    ) -> Result {
+        use crate::syntax::items::ItemKind;
+        use ApiAttribute::{
+            ConstStable, ConstUnstable, Fundamental, NonExhaustive, Stable, Unstable,
+        };
+
+        let (kind, _, offset) = attribute;
+        let error = |message| Error::new(site.file, offset, message);
+        if wrapped {
+            return Err(error("library policy does not accept an unsafe wrapper"));
+        }
+        match kind {
+            Fundamental
+                if !matches!(
+                    self.item_kind_at(site),
+                    Some(ItemKind::Trait { .. } | ItemKind::Struct(..))
+                ) =>
+            {
+                return Err(error("fundamental requires a trait or struct declaration"));
+            }
+            Stable | Unstable | ConstStable | ConstUnstable => {
+                let owner = self.syntax(site);
+                if matches!(owner, Syntax::Let { .. } | Syntax::Statement(..)) {
+                    return Err(error("a statement cannot carry library stability"));
+                }
+                if owner.field().is_some() {
+                    if !staged {
+                        return Err(error("field stability requires staged_api"));
+                    }
+                    if matches!(kind, ConstStable | ConstUnstable) {
+                        return Err(error("fields cannot declare const stability"));
+                    }
+                    if local.policies.get(&site).is_some_and(|entries| {
+                        entries
+                            .iter()
+                            .any(|(previous, ..)| matches!(previous, Stable | Unstable))
+                    }) {
+                        return Err(error("duplicate stability attribute"));
+                    }
+                }
+            }
+            _ => {}
+        }
+        if staged || matches!(kind, NonExhaustive | Fundamental) {
+            local.policies.entry(site).or_default().push(attribute);
+        }
+        Ok(())
     }
 
     fn check_declared_const_stability(&self, def: DefId, site: Site, policy: &Policy) -> Result {
@@ -1036,7 +1096,7 @@ impl Graph {
                 if let NameAttribute::Api(
                     kind @ (ApiAttribute::Stable | ApiAttribute::Unstable),
                     Some(_),
-                    _,
+                    ..,
                 ) = attribute
                     && let Some(node) = file.unwrap(node)
                     && matches!(

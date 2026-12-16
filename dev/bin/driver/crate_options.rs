@@ -97,6 +97,24 @@ impl Options {
         Ok(true)
     }
 
+    fn supports_identity(&self, mode: &Mode) -> bool {
+        self.source_core.is_some() && matches!(mode, Mode::Names(_))
+            || matches!(
+                mode,
+                Mode::ExpandedCrate(_)
+                    | Mode::Types(_)
+                    | Mode::Semantics(..)
+                    | Mode::BodyIr(_)
+                    | Mode::LowIr(_)
+                    | Mode::Constants(_)
+                    | Mode::Layouts(_)
+                    | Mode::Patterns(_)
+                    | Mode::Ownership(_)
+                    | Mode::Loans(_)
+                    | Mode::Regions(_)
+            )
+    }
+
     pub(super) fn configure(
         &self,
         mode: &Mode,
@@ -113,20 +131,7 @@ impl Options {
         } = self;
         let library = self.library;
         let mut disambiguator = self.disambiguator.as_deref();
-        let crate_view = matches!(
-            mode,
-            Mode::ExpandedCrate(_)
-                | Mode::Types(_)
-                | Mode::Semantics(..)
-                | Mode::BodyIr(_)
-                | Mode::LowIr(_)
-                | Mode::Constants(_)
-                | Mode::Layouts(_)
-                | Mode::Patterns(_)
-                | Mode::Ownership(_)
-                | Mode::Loans(_)
-                | Mode::Regions(_)
-        );
+        let crate_view = self.supports_identity(mode);
         if crate_name.is_some() && !crate_view {
             return Err(Failure::Usage(
                 "--crate-name requires --emit-expanded-crate",
@@ -202,8 +207,13 @@ impl Options {
         options.sysroot = sysroot;
         options.inspect_types = matches!(mode, Mode::Types(_));
         options.inspect_headers = source_core && matches!(mode, Mode::Constants(_));
+        Self::configure_bodies(source_profile.as_deref(), options);
+        Ok(library_identity)
+    }
+
+    fn configure_bodies(profile: Option<&str>, options: &mut names::SourceOptions) {
         options.portable_bodies = matches!(
-            source_profile.as_deref(),
+            profile,
             Some(
                 "module-bodies-v13"
                     | "module-body-operations-v14"
@@ -212,12 +222,11 @@ impl Options {
             )
         );
         options.source_pointer_abi = matches!(
-            source_profile.as_deref(),
+            profile,
             Some("module-body-operations-v14" | "module-generated-bodies-v16")
         );
-        options.generated_bodies = source_profile.as_deref() == Some("module-generated-bodies-v16");
-        options.provided_method_bodies = source_profile.as_deref() == Some("provided-contracts-v1");
-        Ok(library_identity)
+        options.generated_bodies = profile == Some("module-generated-bodies-v16");
+        options.provided_method_bodies = profile == Some("provided-contracts-v1");
     }
 
     /// The original unprofiled source-core transport only declares Rust 2024.

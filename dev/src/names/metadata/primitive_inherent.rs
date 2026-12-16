@@ -26,7 +26,7 @@ impl Artifact {
         let count = primitive_count(row)?;
         let mut entries = Vec::with_capacity(count);
         for _ in 0..count {
-            let start = self.payload_range(row.remaining()).start;
+            let start = self.payload_range(row.remaining())?.start;
             let head = graph
                 .primitive_definition(u32::from(row.byte()?))
                 .ok_or("invalid metadata primitive receiver")?;

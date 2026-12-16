@@ -43,8 +43,9 @@ impl Printer {
                 }
                 Node::Punct(ch, _) => {
                     let (punct, size) = tree.punctuation(*ch, trees);
-                    self.text
-                        .push_str(std::str::from_utf8(&punct[..size]).unwrap());
+                    for &byte in &punct[..size] {
+                        self.text.push(char::from(byte));
+                    }
                     if size > 1 {
                         let last = &trees[size - 2];
                         trees = &trees[size - 1..];
@@ -133,7 +134,6 @@ impl Printer {
 fn space_between(left: &Tree, right: &Tree, edition: crate::edition::Edition) -> bool {
     match (&left.kind, &right.kind) {
         (Node::Punct(b'.', _), right) if !matches!(right, Node::Punct(..)) => false,
-        (Node::Punct(b'$', _), Node::Ident(..)) => false,
         (left, Node::Punct(b',' | b';' | b'.', _)) if !matches!(left, Node::Punct(..)) => false,
         (Node::Ident(name, raw), Node::Punct(b'!', _))
             if *raw || !crate::identifier::is_keyword(name, edition) =>
@@ -147,7 +147,8 @@ fn space_between(left: &Tree, right: &Tree, edition: crate::edition::Edition) ->
         {
             false
         }
-        (Node::Punct(b'#', _), Node::Group(Delimiter::Bracket, _)) => false,
+        (Node::Punct(b'$', _), Node::Ident(..))
+        | (Node::Punct(b'#', _), Node::Group(Delimiter::Bracket, _)) => false,
         _ => true,
     }
 }

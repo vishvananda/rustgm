@@ -569,14 +569,17 @@ impl Attributes {
     }
 
     fn levels_at(&self, graph: &Graph, mut file: FileId, mut at: Offset) -> Levels {
-        let expansion = graph.expansion.as_ref().unwrap();
         loop {
             let entries = &self.levels[file.index()];
             let end = entries.partition_point(|&(start, _)| start <= at);
             if let Some(levels) = end.checked_sub(1).and_then(|i| entries[i].1) {
                 return levels;
             }
-            let Some(caller) = expansion.invocation_at(file, at) else {
+            let Some(caller) = graph
+                .expansion
+                .as_ref()
+                .and_then(|expansion| expansion.invocation_at(file, at))
+            else {
                 return self.file_levels[file.index()];
             };
             (file, at) = caller;
@@ -722,7 +725,15 @@ impl Attributes {
                 }
             }
         }
-        if level == Level::Expect && named_lints != 0 {
+        if level == Level::Expect {
+            if named_lints == 0 {
+                return Err(Self::diagnostic(
+                    graph,
+                    file,
+                    at,
+                    "unsupported lint expectation requires an implemented lint producer",
+                ));
+            }
             self.expectations.get_or_insert_with(Box::default).record(
                 *levels,
                 expected,
@@ -1392,11 +1403,12 @@ impl Attributes {
         at: Offset,
         message: impl Into<String>,
     ) -> ExpansionError {
-        graph
-            .expansion
-            .as_ref()
-            .unwrap()
-            .diagnostic(graph, Error::new(file, at, message), None)
+        let error = Error::new(file, at, message);
+        if let Some(expansion) = &graph.expansion {
+            expansion.diagnostic(graph, error, None)
+        } else {
+            error.into()
+        }
     }
 }
 

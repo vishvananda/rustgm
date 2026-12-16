@@ -94,8 +94,60 @@ pub(crate) struct SourceOptions {
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct SourceContractLimits {
+    pub(crate) work: Option<u32>,
     pub(crate) attempted: Option<u32>,
     pub(crate) retained: Option<u32>,
+}
+
+impl Graph {
+    /// Account for source contracts in the active name table. A plain
+    /// declaration requiring no source policy consumes none of these caps.
+    /// Attempted storage includes inactive owners, retained storage only
+    /// the rows still visible after configuration.
+    pub(crate) fn check_contract_limits(&self, limits: SourceContractLimits) -> Result {
+        if limits == SourceContractLimits::default() {
+            return Ok(());
+        }
+        let mut work = 0_u64;
+        let mut attempted = 0_u64;
+        let mut retained = 0_u64;
+        for (index, file) in self.modules.files.iter().enumerate() {
+            for &(node, attr) in &file.configuration.name_attributes {
+                if !matches!(
+                    attr,
+                    NameAttribute::AllowUnstable { .. }
+                        | NameAttribute::SourceLanguage { .. }
+                        | NameAttribute::SourceBuiltin(..)
+                ) {
+                    continue;
+                }
+                let error =
+                    |message| Error::new(FileId::new(index), file.span(node).start, message);
+                work += 1;
+                if limits.work.is_some_and(|limit| work > u64::from(limit)) {
+                    return Err(error("source contract work budget exhausted"));
+                }
+                let bytes = size_of::<(NodeId, NameAttribute)>() as u64;
+                attempted += bytes;
+                if limits
+                    .attempted
+                    .is_some_and(|limit| attempted > u64::from(limit))
+                {
+                    return Err(error("source contract attempted storage budget exhausted"));
+                }
+                if file.configuration.active_node(&file.arena, node).is_some() {
+                    retained += bytes;
+                    if limits
+                        .retained
+                        .is_some_and(|limit| retained > u64::from(limit))
+                    {
+                        return Err(error("source contract retained storage budget exhausted"));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy)]

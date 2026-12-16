@@ -252,7 +252,7 @@ impl Invocation {
             guest.edition.unwrap_or(self.edition),
         )?;
         procedural::write_interface(
-            input,
+            &input,
             guest.cfg.as_ref().unwrap_or(cfg),
             &guest.name,
             &self.procedural,

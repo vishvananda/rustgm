@@ -18,8 +18,8 @@ use super::{
 const POLL: Duration = Duration::from_millis(2);
 
 pub(super) struct Process {
-    child: Child,
-    socket: Option<UnixStream>,
+    child: HostChild,
+    socket: UnixStream,
     frame: Vec<u8>,
 }
 
@@ -45,56 +45,66 @@ impl Process {
             .stdout(Stdio::from(stderr))
             .spawn()
             .map_err(start_error)?;
-        let mut host = Self {
-            child,
-            socket: None,
-            frame: Vec::new(),
-        };
-        host.socket = Some(loop {
+        // Own the child before waiting for its connection so a timeout or
+        // a failed handshake always reaps it.
+        let mut child = HostChild(child);
+        let socket = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if host.child.try_wait().map_err(start_error)?.is_some() {
+                    if child.0.try_wait().map_err(start_error)?.is_some() {
                         return Err("the host exited before connecting".into());
                     }
-                    std::thread::sleep(remaining(deadline).map_err(describe_io)?.min(POLL));
+                    std::thread::sleep(
+                        remaining(deadline)
+                            .map_err(|error| describe_io(&error))?
+                            .min(POLL),
+                    );
                 }
                 Err(error) => return Err(start_error(error)),
             }
-        });
-        Ok(host)
+        };
+        Ok(Self {
+            child,
+            socket,
+            frame: Vec::new(),
+        })
     }
 
     pub(super) fn send(&mut self, writer: Writer, deadline: Instant) -> Result<(), String> {
-        let frame = writer.frame().map_err(describe_io)?;
+        let frame = writer.frame().map_err(|error| describe_io(&error))?;
         Timed {
-            socket: self.socket.as_ref().unwrap(),
+            socket: &self.socket,
             deadline,
         }
         .write_all(&frame)
-        .map_err(describe_io)
+        .map_err(|error| describe_io(&error))
     }
 
     pub(super) fn receive(&mut self, deadline: Instant) -> Result<Reader<'_>, String> {
         let mut timed = Timed {
-            socket: self.socket.as_ref().unwrap(),
+            socket: &self.socket,
             deadline,
         };
         let mut prefix = [0; 4];
-        timed.read_exact(&mut prefix).map_err(describe_io)?;
+        timed
+            .read_exact(&mut prefix)
+            .map_err(|error| describe_io(&error))?;
         let len = u32::from_le_bytes(prefix) as usize;
         if !(1..=protocol::MAX_FRAME).contains(&len) {
             return Err("invalid frame length from procedural macro host".into());
         }
         self.frame.resize(len, 0);
-        timed.read_exact(&mut self.frame).map_err(describe_io)?;
+        timed
+            .read_exact(&mut self.frame)
+            .map_err(|error| describe_io(&error))?;
         Ok(Reader::new(&self.frame))
     }
 
     pub(super) fn shutdown(&mut self) {
         let deadline = Instant::now() + Duration::from_millis(40);
         if self.send(Writer::new(tag::SHUTDOWN), deadline).is_ok() {
-            while let Ok(None) = self.child.try_wait() {
+            while let Ok(None) = self.child.0.try_wait() {
                 let Ok(left) = remaining(deadline) else { break };
                 std::thread::sleep(left.min(POLL));
             }
@@ -102,11 +112,13 @@ impl Process {
     }
 }
 
-impl Drop for Process {
+struct HostChild(Child);
+
+impl Drop for HostChild {
     fn drop(&mut self) {
-        if matches!(self.child.try_wait(), Ok(None) | Err(_)) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        if matches!(self.0.try_wait(), Ok(None) | Err(_)) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
         }
     }
 }
@@ -143,7 +155,7 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
         .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))
 }
 
-pub(super) fn describe_io(error: io::Error) -> String {
+pub(super) fn describe_io(error: &io::Error) -> String {
     match error.kind() {
         io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => "the host timed out".into(),
         io::ErrorKind::UnexpectedEof
@@ -168,7 +180,7 @@ impl SocketDir {
             let path = tmp.join(format!("rgm-pm-{}-{nonce}", std::process::id()));
             match builder.create(&path) {
                 Ok(()) => return Ok(Self(path)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
             }
         }

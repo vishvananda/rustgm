@@ -24,17 +24,46 @@ struct Entry<'a> {
 }
 
 pub(in crate::driver) fn write_interface(
-    input: names::Input,
+    input: &names::Input,
     cfg: &cfg::Options,
     crate_name: &str,
     options: &Options,
 ) -> Result<(), Failure> {
-    let source = &input.source;
+    let (Some(identity), Some(harness_path), Some(interface_path)) = (
+        options.identity.as_deref(),
+        options.harness_output.as_ref(),
+        options.interface_output.as_ref(),
+    ) else {
+        return Err(Failure::Usage(
+            "procedural macro interface requires identity and both output paths",
+        ));
+    };
+    let mut names = Names::default();
+    let entries = collect_entries(&input.source, cfg, &mut names)?;
+    let io_error = |error| Failure::Write("procedural macro host", error);
+    let mut harness = Vec::new();
+    write_harness(&mut harness, identity, crate_name, &entries).map_err(io_error)?;
+    let mut interface = Vec::new();
+    let path = input.requested.as_os_str().as_encoded_bytes();
+    write_entries(&mut interface, identity, crate_name, path, &entries, &names)
+        .map_err(io_error)?;
+    std::fs::write(harness_path, harness).map_err(io_error)?;
+    std::fs::write(interface_path, interface).map_err(io_error)?;
+    Ok(())
+}
+
+fn collect_entries<'a>(
+    source: &'a crate::source::Source,
+    cfg: &cfg::Options,
+    names: &mut Names,
+) -> Result<Vec<Entry<'a>>, Failure> {
     let (arena, root, configuration) =
         parser::parse_named_crate(source, cfg).map_err(Failure::Diagnostic)?;
-    let root = configuration.active_node(&arena, root).unwrap();
+    let root = configuration
+        .active_node(&arena, root)
+        .ok_or_else(|| diagnostic(0, "inactive procedural macro crate"))?;
     let Syntax::Crate(items) = arena.node(root).kind else {
-        unreachable!()
+        return Err(diagnostic(0, "expected a procedural macro crate"));
     };
     let mut attributes = HashMap::default();
     for &(owner, attribute) in &configuration.name_attributes {
@@ -58,7 +87,7 @@ pub(in crate::driver) fn write_interface(
         }
     }
     let mut entries = Vec::with_capacity(attributes.len());
-    let mut names = Names::default();
+
     let mut exports = HashSet::default();
     for owner in arena.children(items) {
         let Some(node) = configuration.active_node(&arena, owner) else {
@@ -91,16 +120,11 @@ pub(in crate::driver) fn write_interface(
                 "invalid procedural macro entry signature",
             ));
         }
-        let span = item.name.unwrap();
+        let span = item.name.ok_or_else(invalid)?;
         let function = source.spelling(span);
         let (export, helpers) = match group {
-            Some(group) => derive(
-                source,
-                &arena,
-                arena.forest.group_contents(group),
-                &mut names,
-            )
-            .ok_or_else(|| diagnostic(offset, "invalid procedural macro derive signature"))?,
+            Some(group) => derive(source, &arena, arena.forest.group_contents(group), names)
+                .ok_or_else(|| diagnostic(offset, "invalid procedural macro derive signature"))?,
             None => (names.intern(function), Vec::new()),
         };
         if !exports.insert((kind, export)) {
@@ -120,17 +144,7 @@ pub(in crate::driver) fn write_interface(
             "procedural macro entries belong at the crate root",
         ));
     }
-    let identity = options.identity.as_deref().unwrap();
-    let io_error = |error| Failure::Write("procedural macro host", error);
-    let mut harness = Vec::new();
-    write_harness(&mut harness, identity, crate_name, &entries).map_err(io_error)?;
-    let mut interface = Vec::new();
-    let path = input.requested.as_os_str().as_encoded_bytes();
-    write_entries(&mut interface, identity, crate_name, path, &entries, &names)
-        .map_err(io_error)?;
-    std::fs::write(options.harness_output.as_ref().unwrap(), harness).map_err(io_error)?;
-    std::fs::write(options.interface_output.as_ref().unwrap(), interface).map_err(io_error)?;
-    Ok(())
+    Ok(entries)
 }
 
 fn derive(
