@@ -99,11 +99,8 @@ impl Evaluation<'_, '_> {
             }
             DynamicTail::Object => {
                 let concrete = if let Some(index) = metadata {
-                    typed
-                        .types
-                        .shapes
-                        .get(index as usize)
-                        .map(|_| TypeId::new(index as usize))
+                    let index = usize::try_from(index)?;
+                    typed.types.shapes.get(index).map(|_| TypeId::new(index))
                 } else {
                     let place = self.dereference_place(source, pointer)?;
                     place.ty.and_then(|from| {

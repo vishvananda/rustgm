@@ -584,13 +584,17 @@ impl Checker<'_> {
         &mut self,
         referent: TypeId,
     ) -> FactResult<()> {
-        let fields = self.const_queries().referent_fields.as_mut().unwrap();
+        let fields = self
+            .const_queries()
+            .referent_fields
+            .as_mut()
+            .ok_or(Missing("constant referent fields"))?;
         let ready = &mut fields
             .prepared
             .get_mut(&referent)
-            .unwrap()
+            .ok_or(Missing("prepared referent fields"))?
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("prepared referent constructor"))?
             .constructors_ready;
         if !std::mem::replace(ready, true) {
             self.finish_const_referent_constructors(referent)?;
@@ -812,13 +816,13 @@ impl Checker<'_> {
                     .peekable();
                 let inspect =
                     self.inspect_traits && (!facts.is_empty() || outlives.peek().is_some());
-                if (checked_body || inspect)
+                // Record checked bodies even when inspection is disabled.
+                let first = (checked_body || inspect)
                     && queries
                         .checked_argument_bodies
                         .get_or_insert_with(Box::default)
-                        .insert(site)
-                    && inspect
-                {
+                        .insert(site);
+                if first && inspect {
                     if let Some((_, QueryKind::AssociatedArgument(Some(initializer)))) =
                         queries.active.last()
                     {

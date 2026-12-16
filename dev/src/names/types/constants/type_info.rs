@@ -365,8 +365,11 @@ impl<'g> Info<'_, '_, 'g> {
         if fields.len() != N {
             return Err(self.schema_error());
         }
-        Ok(std::array::from_fn(|index| {
-            aggregates.field_type(ty, fields.start + index as u32)
+        let mut next = fields.start;
+        Ok(std::array::from_fn(|_| {
+            let ty = aggregates.field_type(ty, next);
+            next += 1;
+            ty
         }))
     }
 

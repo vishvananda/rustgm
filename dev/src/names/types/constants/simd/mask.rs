@@ -94,7 +94,7 @@ impl Evaluation<'_, '_> {
                 u128::from_ne_bytes(bytes) & (1 << index) != 0
             } else {
                 if index.is_multiple_of(8) {
-                    byte = this.numeric_simd_lane(source, input, index / 8)? as u8;
+                    byte = u8::try_from(this.numeric_simd_lane(source, input, index / 8)?)?;
                 }
                 byte & (1 << (index % 8)) != 0
             };

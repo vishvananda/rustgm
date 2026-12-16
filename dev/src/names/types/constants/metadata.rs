@@ -147,7 +147,7 @@ impl Evaluation<'_, '_> {
                 .error(source, "constant execution frame limit exceeded"));
         }
         control.calls.push((source, ConstantFrame::Callable(item)));
-        self.retain_caller(caller);
+        self.retain_caller(caller)?;
         let result = body.execute_constant(self, source, arguments, steps);
         self.control
             .as_mut()

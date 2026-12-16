@@ -457,7 +457,7 @@ impl Evaluation<'_, '_> {
                             InlineStatus::Instance(item, evaluated)
                         });
                 } else {
-                    self.index_facts(key);
+                    self.index_facts(key)?;
                     self.validate(key, source)?;
                 }
             }

@@ -3,7 +3,9 @@ use super::{
     HashSet, InitializerKind, IntType, Key, Missing, Operation, Result, Shape, Site, Syntax, Task,
     TypeId, TypedValue, UnaryOp, Value, instances, mask, query,
 };
+use crate::names::types::FactResult;
 use crate::names::types::store::array_length;
+use crate::source::output_index;
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct PromotionSource {
@@ -108,13 +110,13 @@ impl Checker<'_> {
         .then_some(operand)
     }
 
-    pub(in crate::names::types) fn complete_promotions(&mut self) {
+    pub(in crate::names::types) fn complete_promotions(&mut self) -> FactResult<()> {
         let mut data = self.typed.data.take().map(|data| *data).unwrap_or_default();
         let mut deferred = Vec::new();
         let mut metadata = Vec::new();
         let publish = self.library.is_some_and(|library| library.publish_metadata);
         self.typed.contracts.promoted =
-            self.promoted_borrows(&mut data, &mut deferred, publish.then_some(&mut metadata));
+            self.promoted_borrows(&mut data, &mut deferred, publish.then_some(&mut metadata))?;
         if !metadata.is_empty() {
             self.typed.metadata_promotions = Some(Box::new(metadata));
         }
@@ -122,7 +124,7 @@ impl Checker<'_> {
             self.typed
                 .templates
                 .get_mut(&def)
-                .unwrap()
+                .ok_or(Missing("promoted body template"))?
                 .promotions
                 .push((source, base));
         }
@@ -133,6 +135,7 @@ impl Checker<'_> {
         {
             self.typed.data = Some(Box::new(data));
         }
+        Ok(())
     }
 
     fn promoted_borrows(
@@ -140,7 +143,7 @@ impl Checker<'_> {
         data: &mut Data,
         deferred: &mut Vec<(DefId, Site, Site)>,
         mut metadata: Option<&mut Vec<PromotionSource>>,
-    ) -> HashSet<Site> {
+    ) -> FactResult<HashSet<Site>> {
         let mut promoted = HashSet::default();
         let mut evaluation = Evaluation::new(self);
         std::mem::swap(&mut evaluation.products, &mut data.products);
@@ -173,7 +176,7 @@ impl Checker<'_> {
         for (index, offsets) in self.typed.body_facts.windows(2).enumerate() {
             let start = offsets[0].operations as usize;
             let end = offsets[1].operations as usize;
-            let index = index as u32;
+            let index = output_index(index)?;
             let entry = initializers.next_if(|&(_, init)| init.facts == index);
             let initializer = entry.map(|(_, init)| init);
             let owner = functions
@@ -277,7 +280,7 @@ impl Checker<'_> {
         }
         data.products = evaluation.products;
         data.associated = evaluation.associated_values;
-        promoted
+        Ok(promoted)
     }
 
     pub(in crate::names::types) fn complete_instance_promotions(
@@ -728,7 +731,7 @@ impl Evaluation<'_, '_> {
         inspect: impl FnOnce(Value) -> T,
     ) -> Result<T> {
         if !std::mem::replace(indexed, true) {
-            self.index_facts(key);
+            self.index_facts(key)?;
         }
         self.tasks.push(Task::Eval(source));
         self.runtime_promotion = matches!(

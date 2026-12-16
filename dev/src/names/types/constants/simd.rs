@@ -38,7 +38,7 @@ impl Evaluation<'_, '_> {
             let stride = self.const_offset_stride(target_type)?;
             return self.map_simd_values(source, input, |this, index| {
                 let pointer = this.simd_value(source, pointers, index)?;
-                let count = this.numeric_simd_lane(source, offsets, index)? as u64;
+                let count = u64::try_from(this.numeric_simd_lane(source, offsets, index)?)?;
                 let displacement = stride.wrapping_mul(count);
                 if displacement == 0 {
                     Ok(pointer)
@@ -58,7 +58,7 @@ impl Evaluation<'_, '_> {
         }
         self.map_simd_values(source, output, |this, index| {
             if operation == SimdWithExposedProvenance {
-                let address = this.numeric_simd_lane(source, array, index)? as u64;
+                let address = u64::try_from(this.numeric_simd_lane(source, array, index)?)?;
                 Ok(this.constant_pointer(ConstantPointer {
                     address: PointerAddress::Absolute(address),
                     metadata: 0,
@@ -92,7 +92,10 @@ impl Evaluation<'_, '_> {
                 .map_err(|message| self.checker.error(source, message))?;
         let primitive = self.primitive(vector.lane);
         let seeded = matches!(reduction, SimdReduction::Binary { seeded: true, .. });
-        let initial = seeded.then(|| self.values.pop().unwrap().bits());
+        let initial = seeded
+            .then(|| pop_value(&mut self.values))
+            .transpose()?
+            .map(Value::bits);
         let array = self.const_simd_array(input, source)?;
         if let SimdReduction::Mask { all } = reduction {
             let Primitive::Integer(kind) = primitive else {
@@ -217,7 +220,7 @@ impl Evaluation<'_, '_> {
         let a = self.const_simd_array(input, source)?;
         let count = u64::from(vector.count);
         let select = |this: &mut Self, index| {
-            let index = this.numeric_simd_lane(source, indices, index)? as u64;
+            let index = u64::try_from(this.numeric_simd_lane(source, indices, index)?)?;
             let (array, lane) = if index < count {
                 (a, index)
             } else {
@@ -311,7 +314,8 @@ impl Evaluation<'_, '_> {
             let b = this.numeric_simd_lane(source, b, index)?;
             let yes = match from {
                 Primitive::Float(kind) => float_binary(op, kind, a, b),
-                Primitive::Integer(kind) => integer_binary(op, kind, kind, a, b, false).unwrap(),
+                Primitive::Integer(kind) => integer_binary(op, kind, kind, a, b, false)
+                    .map_err(|message| this.checker.error(source, message))?,
                 _ => unreachable!(),
             };
             Ok(if yes == 0 { 0 } else { mask(to_kind) })
@@ -487,7 +491,7 @@ fn scalar_result(
             _ => integer_binary(op, kind, kind, a, b, false),
         },
         (Funnel { left }, Primitive::Integer(kind)) => {
-            let shift = third.unwrap();
+            let shift = third.ok_or("missing SIMD shift amount")?;
             let width = u128::from(kind.width());
             if shift >= width {
                 return Err("constant SIMD funnel shift amount is out of range");
@@ -525,13 +529,10 @@ fn scalar_result(
                 },
             )
         }
-        (Float(operation), Primitive::Float(kind)) => Ok(super::intrinsic::const_float_math(
-            operation,
-            kind,
-            a,
-            Some(b),
-            third,
-        )),
+        (Float(operation), Primitive::Float(kind)) => {
+            super::intrinsic::const_float_math(operation, kind, a, Some(b), third)
+                .map_err(|missing| missing.0)
+        }
         _ => unreachable!(),
     }
 }

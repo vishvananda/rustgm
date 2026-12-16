@@ -131,7 +131,7 @@ impl Execution<'_> {
                 if first.index() <= last.index() {
                     eval.metadata_end_slots(
                         self.local(first) as usize..self.local(last) as usize + 1,
-                    );
+                    )?;
                 }
             }
             Instruction::EndStorage { first, last } => {
@@ -148,7 +148,7 @@ impl Execution<'_> {
                     self.local(local),
                     self.model.locals[local.index()].ty,
                 )?;
-                eval.metadata_store_slot(self.local(local), value);
+                eval.metadata_store_slot(self.local(local), value)?;
             }
             Instruction::Store(place, value) => {
                 let value = self.read(eval, Place::Temporary(value))?;
@@ -190,7 +190,7 @@ impl Execution<'_> {
                 let address = self.address(eval, place)?;
                 if self.model.guard_views[view as usize].by_ref {
                     let value = eval.metadata_borrow_place(self.site, address, false)?;
-                    eval.metadata_store_slot(self.local(local), value);
+                    eval.metadata_store_slot(self.local(local), value)?;
                 } else {
                     self.guard_aliases
                         .get_or_insert_with(Box::default)
@@ -263,7 +263,7 @@ impl Execution<'_> {
                     Ok(eval.metadata_product(Some(variant), ordered.into_iter()))
                 } else {
                     Ok(eval
-                        .metadata_product_slots(fields.iter().map(|&(_, id)| self.temporary(id))))
+                        .metadata_product_slots(fields.iter().map(|&(_, id)| self.temporary(id)))?)
                 }
             }
             Rvalue::Variant(variant) => Ok(Constant::Variant(variant)),

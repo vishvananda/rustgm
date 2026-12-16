@@ -10,7 +10,7 @@ impl Evaluation<'_, '_> {
         source: Site,
     ) -> Result<Value> {
         let align = pop_value(&mut self.values)?.bits();
-        let size = pop_value(&mut self.values)?.bits() as u64;
+        let size = u64::try_from(pop_value(&mut self.values)?.bits())?;
         let align = u32::try_from(align)
             .ok()
             .filter(|align| align.is_power_of_two())
@@ -21,7 +21,7 @@ impl Evaluation<'_, '_> {
         let image = self.new_uninitialized_image(size, source)?;
         let ty = Primitive::Integer(IntType::U8).ty();
         let temporary = self.active.is_empty() && !self.retaining_promotion;
-        let mut backing = Place::owned(self.products.save_image(None, image, temporary));
+        let mut backing = Place::owned(self.products.save_image(None, image, temporary)?);
         backing.ty = Some(ty);
         backing.writable = true;
         let Value::Reference(id) = self.products.storage(temporary).reference(backing) else {
@@ -30,7 +30,7 @@ impl Evaluation<'_, '_> {
         self.products.set_heap_allocation(
             id,
             HeapAllocation {
-                size: size as u32,
+                size: u32::try_from(size)?,
                 align,
                 state: HeapState::Live,
             },
@@ -95,7 +95,7 @@ impl Evaluation<'_, '_> {
             unreachable!()
         };
         if !self.products.image(image).shared {
-            self.products.detach_image(image);
+            self.products.detach_image(image)?;
         }
         self.products.save_referent_value(id, Value::Unfilled);
         self.products.set_heap_allocation(

@@ -6,6 +6,8 @@ use super::{
     LocationRoot, Missing, NonZeroU32, Operation, PointerAddress, Primitive, Result, Shape, Site,
     StorageProjection, Syntax, TypeId, TypedCrate, Value, places, pop_value, ranks,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 #[derive(Clone, Copy)]
 enum Product {
@@ -150,12 +152,12 @@ impl TypedCrate {
 }
 
 impl Storage {
-    fn push_image(&mut self, image: super::image::Image) -> Value {
+    fn push_image(&mut self, image: super::image::Image) -> FactResult<Value> {
         let images = self.images.get_or_insert_with(Box::default);
-        let id = images.entries.len() as u32 | self.tag;
+        let id = output_index(images.entries.len())? | self.tag;
         images.payload_bytes += image.storage_bytes();
         images.entries.push(image);
-        Value::Image(id)
+        Ok(Value::Image(id))
     }
 
     pub(in crate::names::types) fn restore_heap(
@@ -163,9 +165,9 @@ impl Storage {
         id: u32,
         align: u32,
         image: super::image::Image,
-    ) {
-        let size = image.len() as u32;
-        let value = self.push_image(image);
+    ) -> FactResult<()> {
+        let size = output_index(image.len())?;
+        let value = self.push_image(image)?;
         let id = id & !TEMPORARY;
         self.referents[id as usize].value = value;
         self.heap.get_or_insert_with(Box::default).insert(
@@ -176,6 +178,7 @@ impl Storage {
                 state: HeapState::Published,
             },
         );
+        Ok(())
     }
 
     fn push(&mut self, product: Product) -> Value {
@@ -530,22 +533,26 @@ impl Products {
         &storage.images.as_ref().unwrap().entries[(id & !TEMPORARY) as usize]
     }
 
-    pub(super) fn take_image(&mut self, id: u32) -> (Option<u32>, super::image::Image) {
+    pub(super) fn take_image(&mut self, id: u32) -> FactResult<(Option<u32>, super::image::Image)> {
         let image = self.image(id);
-        if image.shared {
+        Ok(if image.shared {
             let mut copy = image.clone();
             copy.shared = false;
             (None, copy)
         } else {
-            (Some(id), self.detach_image(id))
-        }
+            (Some(id), self.detach_image(id)?)
+        })
     }
 
-    pub(super) fn detach_image(&mut self, id: u32) -> super::image::Image {
-        let images = self.storage(id & TEMPORARY != 0).images.as_mut().unwrap();
+    pub(super) fn detach_image(&mut self, id: u32) -> FactResult<super::image::Image> {
+        let images = self
+            .storage(id & TEMPORARY != 0)
+            .images
+            .as_mut()
+            .ok_or(Missing("constant image storage"))?;
         let image = std::mem::take(&mut images.entries[(id & !TEMPORARY) as usize]);
         images.payload_bytes -= image.storage_bytes();
-        image
+        Ok(image)
     }
 
     pub(super) fn save_image(
@@ -553,15 +560,19 @@ impl Products {
         id: Option<u32>,
         image: super::image::Image,
         temporary: bool,
-    ) -> Value {
-        if let Some(id) = id {
-            let images = self.storage(id & TEMPORARY != 0).images.as_mut().unwrap();
+    ) -> FactResult<Value> {
+        Ok(if let Some(id) = id {
+            let images = self
+                .storage(id & TEMPORARY != 0)
+                .images
+                .as_mut()
+                .ok_or(Missing("constant image storage"))?;
             images.payload_bytes += image.storage_bytes();
             images.entries[(id & !TEMPORARY) as usize] = image;
             Value::Image(id)
         } else {
-            self.storage(temporary).push_image(image)
-        }
+            self.storage(temporary).push_image(image)?
+        })
     }
 
     fn replace_union(&mut self, id: &mut u32, product: Product) {

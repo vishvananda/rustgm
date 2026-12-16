@@ -1168,11 +1168,13 @@ impl ValueGraph {
                 .heap
                 .as_ref()
                 .ok_or("missing imported allocation graph")?[index as usize];
-            storage.restore_heap(
-                id,
-                image.align,
-                image.materialize(typed, &self.nodes, &values)?,
-            );
+            storage
+                .restore_heap(
+                    id,
+                    image.align,
+                    image.materialize(typed, &self.nodes, &values)?,
+                )
+                .map_err(|missing| missing.0)?;
         }
         values.pop().ok_or("metadata constant graph has no root")
     }

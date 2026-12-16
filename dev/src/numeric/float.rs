@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use super::FloatType;
+use super::{FloatType, low_word};
 use crate::operator::BinaryOp;
 use crate::source::Missing;
 
@@ -244,18 +244,14 @@ fn round_ratio<const N: usize>(
 
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "extract the low limb of a 128-bit product or bit pattern"
-)]
-fn low_word(value: u128) -> u64 {
-    value as u64
-}
-
-#[expect(
-    clippy::cast_possible_truncation,
     reason = "extract the low 32 IEEE bits from the scalar bit pattern"
 )]
-fn single(value: u128) -> f32 {
+pub(crate) fn single(value: u128) -> f32 {
     f32::from_bits(value as u32)
+}
+
+pub(crate) fn double(value: u128) -> f64 {
+    f64::from_bits(low_word(value))
 }
 
 // Limbs are little-endian and only the live prefix participates in arithmetic.
@@ -562,10 +558,7 @@ pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> 
             return single(a).mul_add(single(b), single(c)).to_bits().into();
         }
         FloatType::F64 => {
-            return f64::from_bits(low_word(a))
-                .mul_add(f64::from_bits(low_word(b)), f64::from_bits(low_word(c)))
-                .to_bits()
-                .into();
+            return double(a).mul_add(double(b), double(c)).to_bits().into();
         }
         FloatType::F16 | FloatType::F128 => {}
     }

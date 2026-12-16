@@ -4,10 +4,11 @@ use super::control::Call;
 use super::places::StorageProjection;
 use super::{
     AggregateOp, BinaryOp, ConstantPointer, Evaluation, FloatType, IntType, Key, Missing,
-    PointerAddress, Primitive, Result, Shape, Site, Task, TypeId, Value, extend, float_binary,
-    int_max, integer_binary, mask, pop_value, query,
+    PointerAddress, Primitive, Result, Shape, Site, Task, TypeId, Value, float_binary, int_max,
+    integer_binary, mask, pop_value, query, signed_value,
 };
 use crate::names::source_bindings::{FloatBits, IntArithmetic, SourceIntrinsic};
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::Argument;
 
 impl Evaluation<'_, '_> {
@@ -56,7 +57,7 @@ impl Evaluation<'_, '_> {
                     None
                 };
                 let first = pop_value(&mut self.values)?.bits();
-                Value::scalar(const_float_math(math, kind, first, second, third))
+                Value::scalar(const_float_math(math, kind, first, second, third)?)
             }
             operation
                 if let Some(operator) = operation.float_binary()
@@ -108,7 +109,7 @@ impl Evaluation<'_, '_> {
             Op::SizeOfVal | Op::AlignOfVal => {
                 self.const_value_layout(item, operation == Op::SizeOfVal, source)?
             }
-            Op::CallerLocation => self.const_caller_location(origin),
+            Op::CallerLocation => self.const_caller_location(origin)?,
             Op::PtrMetadata | Op::AggregateRawPtr => {
                 self.const_pointer_parts(source, item, operation == Op::AggregateRawPtr)?
             }
@@ -234,8 +235,8 @@ impl Evaluation<'_, '_> {
                 result?
             }
             Op::OffsetOf => {
-                let field = pop_value(&mut self.values)?.bits() as u32;
-                let variant = pop_value(&mut self.values)?.bits() as u32;
+                let field = u32::try_from(pop_value(&mut self.values)?.bits())?;
+                let variant = u32::try_from(pop_value(&mut self.values)?.bits())?;
                 let types = &self.checker.typed.types;
                 let Shape::Item(_, _, arguments, _) = types.get(item) else {
                     unreachable!()
@@ -497,7 +498,7 @@ impl Evaluation<'_, '_> {
                 plan.unsigned,
             );
         }
-        let operand = operand.bits() as u64;
+        let operand = u64::try_from(operand.bits())?;
         if operation == SourceIntrinsic::SliceGetUnchecked {
             let Shape::Item(_, signature, ..) = types.get(item) else {
                 unreachable!()
@@ -514,7 +515,7 @@ impl Evaluation<'_, '_> {
             let count = if plan.unsigned {
                 i128::from(operand)
             } else {
-                i128::from(operand as i64)
+                i128::from(i64::from_ne_bytes(operand.to_ne_bytes()))
             };
             self.const_checked_offset(source, pointer, plan.pointee, (count, stride))
         }
@@ -549,8 +550,8 @@ impl Evaluation<'_, '_> {
         }
 
         let insert = matches!(operation, SimdInsert | SimdInsertDyn);
-        let replacement = insert.then(|| self.values.pop().unwrap());
-        let index = pop_value(&mut self.values)?.bits() as u64;
+        let replacement = insert.then(|| pop_value(&mut self.values)).transpose()?;
+        let index = u64::try_from(pop_value(&mut self.values)?.bits())?;
         let vector = pop_value(&mut self.values)?;
         if index >= u64::from(plan.count) {
             self.runtime_fault = true;
@@ -559,7 +560,7 @@ impl Evaluation<'_, '_> {
                 .error(source, "SIMD lane index is out of bounds"));
         }
         if let Value::Image(id) = vector {
-            let offset = index as usize * plan.width as usize;
+            let offset = usize::try_from(index)? * plan.width as usize;
             return self.constant_image_lane(id, offset, plan.lane, replacement, source);
         }
         let array = self.products.element(vector, 0).ok_or_else(|| {
@@ -608,14 +609,17 @@ impl Evaluation<'_, '_> {
         Ok(Value::Product(vector))
     }
 
-    fn const_caller_location(&mut self, origin: CallSite) -> Value {
+    fn const_caller_location(&mut self, origin: CallSite) -> FactResult<Value> {
         let origin = self.caller_origin(origin);
         let values = self.caller_values.get_or_insert_with(Box::default);
         if let Some(&value) = values.get(&origin) {
-            return value;
+            return Ok(value);
         }
         let typed = &self.checker.typed;
-        let layout = typed.caller_layout.as_ref().unwrap();
+        let layout = typed
+            .caller_layout
+            .as_ref()
+            .ok_or(Missing("caller location layout"))?;
         let (path, position) = origin.resolve(self.checker.graph, &typed.patterns.text);
         let length = path.len() as u64;
         let mut bytes = path.into_owned().into_bytes();
@@ -642,7 +646,7 @@ impl Evaluation<'_, '_> {
         );
         let value = storage.owned_reference(layout.location, value);
         values.insert(origin, value);
-        value
+        Ok(value)
     }
 
     fn const_integer_intrinsic(
@@ -786,7 +790,11 @@ impl Evaluation<'_, '_> {
         let sign = u128::from(signed) << (width - 1);
         let rhs = (pop_value(&mut self.values)?.bits() & mask) ^ sign;
         let lhs = (pop_value(&mut self.values)?.bits() & mask) ^ sign;
-        let ordinal = (lhs.cmp(&rhs) as i8 + 1) as u32;
+        let ordinal = match lhs.cmp(&rhs) {
+            std::cmp::Ordering::Less => 0,
+            std::cmp::Ordering::Equal => 1,
+            std::cmp::Ordering::Greater => 2,
+        };
         Ok(Value::Variant(
             self.checker
                 .typed
@@ -861,13 +869,14 @@ pub(super) fn wrapping_integer(operator: BinaryOp, kind: IntType, lhs: u128, rhs
 pub(super) fn saturating_integer(add: bool, kind: IntType, lhs: u128, rhs: u128) -> u128 {
     let max = int_max(kind);
     if kind.is_signed() {
-        let (lhs, rhs) = (extend(lhs, kind) as i128, extend(rhs, kind) as i128);
+        let max = signed_value(max, kind);
+        let (lhs, rhs) = (signed_value(lhs, kind), signed_value(rhs, kind));
         let value = if add {
             lhs.saturating_add(rhs)
         } else {
             lhs.saturating_sub(rhs)
         };
-        value.clamp(-(max as i128) - 1, max as i128) as u128 & mask(kind)
+        u128::from_ne_bytes(value.clamp(!max, max).to_ne_bytes()) & mask(kind)
     } else if add {
         lhs.saturating_add(rhs).min(max)
     } else {
@@ -881,11 +890,16 @@ pub(super) fn const_float_math(
     first: u128,
     second: Option<u128>,
     third: Option<u128>,
-) -> u128 {
+) -> FactResult<u128> {
     use crate::names::source_bindings::FloatMath::{Ceil, Floor, Fma, Round, RoundEven, Trunc};
     use crate::numeric::float::{IntegralRounding, fused_multiply_add, round_to_integral};
     if let Some(bits) = operation.bits() {
-        return const_float_bits(bits, kind, first, second.unwrap());
+        return Ok(const_float_bits(
+            bits,
+            kind,
+            first,
+            second.ok_or(Missing("second floating-point operand"))?,
+        ));
     }
     let mode = match operation {
         Ceil => IntegralRounding::Ceil,
@@ -893,10 +907,17 @@ pub(super) fn const_float_math(
         Round => IntegralRounding::Away,
         RoundEven => IntegralRounding::Even,
         Trunc => IntegralRounding::Trunc,
-        Fma => return fused_multiply_add(kind, first, second.unwrap(), third.unwrap()),
+        Fma => {
+            return Ok(fused_multiply_add(
+                kind,
+                first,
+                second.ok_or(Missing("second floating-point operand"))?,
+                third.ok_or(Missing("third floating-point operand"))?,
+            ));
+        }
         _ => unreachable!("runtime-only math intrinsic"),
     };
-    round_to_integral(kind, first, mode)
+    Ok(round_to_integral(kind, first, mode))
 }
 
 fn const_float_bits(operation: FloatBits, kind: FloatType, a: u128, b: u128) -> u128 {

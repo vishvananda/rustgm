@@ -5,7 +5,9 @@ use super::{
     NonZeroU32, Operation, PointerAddress, Primitive, Range, Result, Sequence, Shape, Site, Syntax,
     TypeId, TypedCrate, Types, UnaryOp, Use, Value, pop_value, products, query, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::store::length_words;
+use crate::source::output_index;
 
 mod memory;
 mod raw;
@@ -499,7 +501,7 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn initializer_place(&mut self, initializer: usize) {
+    pub(super) fn initializer_place(&mut self, initializer: usize) -> FactResult<()> {
         let info = self.checker.typed.initializers[initializer];
         if matches!(
             info.kind,
@@ -507,13 +509,13 @@ impl Evaluation<'_, '_> {
         ) {
             let id = self
                 .products
-                .static_root(LocationRoot::Static(initializer.try_into().unwrap()));
+                .static_root(LocationRoot::Static(output_index(initializer)?));
             self.place_stack.push(Place {
                 origin: Some(id),
                 ty: Some(info.ty),
                 ..Place::owned(Value::Unfilled)
             });
-            return;
+            return Ok(());
         }
         let storage = if self.has_interior_mutability(info.ty) {
             Task::ConstantBacking(info.ty)
@@ -524,6 +526,7 @@ impl Evaluation<'_, '_> {
             super::Task::Place(storage),
             super::Task::Need(Key::Initializer(initializer)),
         ]);
+        Ok(())
     }
 
     pub(super) fn mutable_reference_operand(&self, site: Site) -> bool {
@@ -583,7 +586,7 @@ impl Evaluation<'_, '_> {
                 if !self.function_item(site) && self.imported_constant(site).is_none() =>
             {
                 if let Err(initializer) = self.path(site)? {
-                    self.initializer_place(initializer);
+                    self.initializer_place(initializer)?;
                 } else {
                     self.tasks.extend([Place(Task::Stored), evaluate]);
                 }
@@ -1034,7 +1037,7 @@ impl Evaluation<'_, '_> {
                     self.checker
                         .error(site, "constant subarray requires initialized array storage")
                 })?;
-            return Ok(self.products.save_image(None, snapshot, temporary));
+            return Ok(self.products.save_image(None, snapshot, temporary)?);
         }
         self.products
             .copy_array_range(value, view.first, view.length, temporary)
@@ -1504,7 +1507,7 @@ impl Evaluation<'_, '_> {
                     let source = self.specialized_constant_type(site)?;
                     let target = self.specialize_call_type(site, target)?;
                     let target = self.specialize_associated_type(site, target)?;
-                    self.convert_pointer(source, target);
+                    self.convert_pointer(source, target)?;
                 }
             }
             Task::Dereference(site) | Task::DereferenceReference(site) => {
@@ -1604,7 +1607,7 @@ impl Evaluation<'_, '_> {
                 if matches!(self.operations.get(&site), Some(Operation::IndexRange(..))) {
                     return Err(self.non_const_call(root, None));
                 }
-                let index = pop_value(&mut self.values)?.bits() as u64;
+                let index = u64::try_from(pop_value(&mut self.values)?.bits())?;
                 let mut place = self.pop_place()?;
                 let diagnostic = |evaluation: &Self| evaluation.index_diagnostic_site(root, site);
                 self.project_raw_alignment(&mut place)?;

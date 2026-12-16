@@ -115,7 +115,7 @@ impl Evaluation<'_, '_> {
         })?;
         let value = self.image_root_value(extent, place, source)?;
         let (reuse, mut image) = if let Value::Image(id) = value {
-            self.products.take_image(id)
+            self.products.take_image(id)?
         } else {
             (
                 None,
@@ -127,7 +127,7 @@ impl Evaluation<'_, '_> {
             reuse,
             image,
             self.active.is_empty() && !self.retaining_promotion,
-        );
+        )?;
         self.write_const_root(self.products.location(id).root, value)?;
         Ok(())
     }
@@ -154,11 +154,11 @@ impl Evaluation<'_, '_> {
         };
         if a_root == b_root {
             let (reuse, mut image) = match left {
-                Value::Image(id) => self.products.take_image(id),
+                Value::Image(id) => self.products.take_image(id)?,
                 _ => (None, a_encoded.ok_or(Missing("encoded left operand"))?),
             };
             image.swap_regions(None, offsets, size);
-            let value = self.products.save_image(reuse, image, temporary);
+            let value = self.products.save_image(reuse, image, temporary)?;
             self.write_const_root(self.products.location(a_root).root, value)?;
             return Ok(());
         }
@@ -171,16 +171,16 @@ impl Evaluation<'_, '_> {
             self.products.share(left);
         }
         let (a_reuse, mut left) = match left {
-            Value::Image(id) => self.products.take_image(id),
+            Value::Image(id) => self.products.take_image(id)?,
             _ => (None, a_encoded.ok_or(Missing("encoded left operand"))?),
         };
         let (b_reuse, mut right) = match right {
-            Value::Image(id) => self.products.take_image(id),
+            Value::Image(id) => self.products.take_image(id)?,
             _ => (None, b_encoded.ok_or(Missing("encoded right operand"))?),
         };
         left.swap_regions(Some(&mut right), offsets, size);
-        let left = self.products.save_image(a_reuse, left, temporary);
-        let right = self.products.save_image(b_reuse, right, temporary);
+        let left = self.products.save_image(a_reuse, left, temporary)?;
+        let right = self.products.save_image(b_reuse, right, temporary)?;
         self.write_const_root(self.products.location(a_root).root, left)?;
         self.write_const_root(self.products.location(b_root).root, right)?;
         Ok(())
@@ -358,7 +358,7 @@ impl Evaluation<'_, '_> {
                 })?;
                 self.has_transient_borrows = true;
                 let temporary = self.active.is_empty() && !self.retaining_promotion;
-                Ok(self.products.save_image(None, snapshot, temporary))
+                Ok(self.products.save_image(None, snapshot, temporary)?)
             }
             Shape::Array(_, length) => self.decode_image_fields(
                 image,

@@ -148,7 +148,7 @@ impl Checker<'_> {
         }
         self.complete_constants()?;
         if self.for_regions {
-            self.complete_promotions();
+            self.complete_promotions()?;
         }
         self.complete_text_patterns()?;
         self.typed

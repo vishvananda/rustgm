@@ -41,7 +41,7 @@ impl Evaluation<'_, '_> {
         let size = if equality {
             self.transfer_layout(ty)?.size
         } else {
-            pop_value(&mut self.values)?.bits() as u64
+            u64::try_from(pop_value(&mut self.values)?.bits())?
         };
         let right = pop_value(&mut self.values)?;
         let left = pop_value(&mut self.values)?;
@@ -62,20 +62,27 @@ impl Evaluation<'_, '_> {
         } else {
             Some(self.comparison_image(b_extent, b, source)?)
         };
-        let range = |offset| offset as usize..(offset + size) as usize;
+        let size = usize::try_from(size)?;
+        let range = |offset: u64| -> Result<_> {
+            let start = usize::try_from(offset)?;
+            let end = start
+                .checked_add(size)
+                .ok_or(crate::source::Missing("constant byte range"))?;
+            Ok(start..end)
+        };
         let error = |message| self.checker.error(source, message);
         let a = left
-            .bytes(&self.products, range(a_extent.offset))
+            .bytes(&self.products, range(a_extent.offset)?)
             .map_err(error)?;
         let b = right
             .as_ref()
             .unwrap_or(&left)
-            .bytes(&self.products, range(b_extent.offset))
+            .bytes(&self.products, range(b_extent.offset)?)
             .map_err(error)?;
         let value = if equality {
             u32::from(a == b)
         } else {
-            a.cmp(b) as i32 as u32
+            u32::from_ne_bytes((a.cmp(b) as i32).to_ne_bytes())
         };
         Ok(Value::scalar(value.into()))
     }

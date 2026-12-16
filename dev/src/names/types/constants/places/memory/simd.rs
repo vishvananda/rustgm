@@ -111,9 +111,9 @@ impl Evaluation<'_, '_> {
         };
         let backing = self.image_root_value(extent, place, source)?;
         if let Value::Image(id) = backing {
-            let image = self.products.detach_image(id);
+            let image = self.products.detach_image(id)?;
             let result = read(self, &image);
-            self.products.save_image(Some(id), image, false);
+            self.products.save_image(Some(id), image, false)?;
             result
         } else {
             let image = self.image_with_value(extent.size, backing, extent.ty, source)?;

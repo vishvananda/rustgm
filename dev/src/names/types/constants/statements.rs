@@ -477,7 +477,7 @@ impl Evaluation<'_, '_> {
                 EvalTask::Control(Task::EndBlock(_, mark)) => {
                     self.finish_const_bindings(site, mark)?;
                 }
-                EvalTask::Control(Task::Guard) => self.cancel_const_guard(),
+                EvalTask::Control(Task::Guard) => self.cancel_const_guard()?,
                 EvalTask::Control(Task::EndLabel {
                     label,
                     mark,
@@ -611,7 +611,7 @@ impl Evaluation<'_, '_> {
         if operation.0 == BinaryOp::Assign {
             self.drop_const_slot(site, slot, operation.1)?;
         }
-        self.metadata_store_slot(slot, value);
+        self.metadata_store_slot(slot, value)?;
         self.push_const_unit();
         Ok(())
     }

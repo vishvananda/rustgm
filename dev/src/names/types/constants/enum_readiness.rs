@@ -1,4 +1,6 @@
 use super::{Cast, Evaluation, HashMap, HashSet, Key, Operation, Site, Syntax, Task};
+use crate::names::types::FactResult;
+use crate::source::Missing;
 
 #[derive(Default)]
 pub(super) struct Requirements {
@@ -54,11 +56,12 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    pub(super) fn finish_enum_requirements(&mut self, key: Key) {
+    pub(super) fn finish_enum_requirements(&mut self, key: Key) -> FactResult<()> {
         self.enum_requirements
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("enum requirements"))?
             .completed
             .insert(key);
+        Ok(())
     }
 }

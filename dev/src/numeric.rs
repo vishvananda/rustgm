@@ -1,6 +1,14 @@
 //! Target scalar kinds and arithmetic, independent of literal decoding.
 pub(crate) mod float;
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "extract the low limb of a 128-bit product or bit pattern"
+)]
+pub(crate) fn low_word(value: u128) -> u64 {
+    value as u64
+}
+
 macro_rules! suffixes {
     ($name:ident { $($variant:ident => $spelling:literal),+ $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

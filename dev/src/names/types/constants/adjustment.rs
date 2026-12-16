@@ -2,6 +2,8 @@ use super::{
     Adjustment, BodyEvaluation, Evaluation, Key, ReborrowKind, Result, Shape, Site, Task, TypeId,
     Value, places, pop_value, store,
 };
+use crate::names::types::FactResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 pub(super) struct AdjustmentRange {
@@ -109,7 +111,7 @@ impl Evaluation<'_, '_> {
         let from = self.specialized_constant_type(site)?;
         let target = self.specialize_call_type(site, target)?;
         let value = pop_value(&mut self.values)?;
-        let value = self.convert_wrapper_value(value, (from, target), (path, 0));
+        let value = self.convert_wrapper_value(value, (from, target), (path, 0))?;
         self.values.push(value);
         Ok(())
     }
@@ -119,9 +121,15 @@ impl Evaluation<'_, '_> {
         input: Value,
         (from, to): (TypeId, TypeId),
         (path, depth): (store::List, usize),
-    ) -> Value {
+    ) -> FactResult<Value> {
         let typed = &self.checker.typed;
-        let Some(&selected) = typed.unsize_paths.as_deref().unwrap().get(path).get(depth) else {
+        let Some(&selected) = typed
+            .unsize_paths
+            .as_deref()
+            .ok_or(Missing("unsizing path table"))?
+            .get(path)
+            .get(depth)
+        else {
             return self.convert_pointer_value(from, to, input);
         };
         let Shape::Aggregate(_, nominal, ..) = typed.types.get(from) else {
@@ -131,7 +139,10 @@ impl Evaluation<'_, '_> {
         let fields = typed.aggregates.variants[variant as usize].fields.clone();
         let stored = self.values.len();
         for (index, field) in fields.enumerate() {
-            let input = self.products.element(input, index as u64).unwrap();
+            let input = self
+                .products
+                .element(input, index as u64)
+                .ok_or(Missing("constant field"))?;
             let value = if field == selected {
                 let aggregates = &self.checker.typed.aggregates;
                 self.convert_wrapper_value(
@@ -141,7 +152,7 @@ impl Evaluation<'_, '_> {
                         aggregates.field_type(to, field),
                     ),
                     (path, depth + 1),
-                )
+                )?
             } else {
                 self.products.share(input);
                 input
@@ -149,8 +160,9 @@ impl Evaluation<'_, '_> {
             self.values.push(value);
         }
         let promotion = self.active.is_empty() && !self.retaining_promotion;
-        self.products
+        Ok(self
+            .products
             .storage(promotion)
-            .pack(Some(variant), self.values.drain(stored..))
+            .pack(Some(variant), self.values.drain(stored..)))
     }
 }

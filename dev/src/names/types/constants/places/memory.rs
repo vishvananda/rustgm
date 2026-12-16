@@ -225,13 +225,13 @@ impl Evaluation<'_, '_> {
         let Some(value) = replacement else {
             return self.decode_saved_image(id, offset, ty, site);
         };
-        let (original, mut image) = self.products.take_image(id);
+        let (original, mut image) = self.products.take_image(id)?;
         let result = self.encode_image(&mut image, offset, value, ty, site, 0);
         let stored = self.products.save_image(
             original,
             image,
             self.active.is_empty() && !self.retaining_promotion,
-        );
+        )?;
         result.map(|()| stored)
     }
 
@@ -244,9 +244,9 @@ impl Evaluation<'_, '_> {
     ) -> Result<Value> {
         // The decoder can publish pointer and aggregate values. Keep the
         // image outside the arena during that work, then restore its handle.
-        let image = self.products.detach_image(id);
+        let image = self.products.detach_image(id)?;
         let result = self.decode_image(&image, offset, ty, site, 0);
-        self.products.save_image(Some(id), image, false);
+        self.products.save_image(Some(id), image, false)?;
         result
     }
 

@@ -275,12 +275,15 @@ impl<'a> TypeName<'a, '_> {
                 let bits = u128::from_ne_bytes(bits);
                 match self.checker.typed.types.get(ty) {
                     Shape::Primitive(Primitive::Integer(kind)) if kind.is_signed() => {
-                        let shift = 128 - kind.width();
-                        write!(self.text, "{}", ((bits << shift) as i128) >> shift)?;
+                        write!(self.text, "{}", super::signed_value(bits, kind))?;
                     }
                     Shape::Primitive(Primitive::Bool) => write!(self.text, "{}", bits != 0)?,
                     Shape::Primitive(Primitive::Char) => {
-                        write!(self.text, "{:?}", char::from_u32(bits as u32).unwrap())?;
+                        let scalar = u32::try_from(bits)
+                            .ok()
+                            .and_then(char::from_u32)
+                            .ok_or(fmt::Error)?;
+                        write!(self.text, "{scalar:?}")?;
                     }
                     _ => write!(self.text, "{bits}")?,
                 }

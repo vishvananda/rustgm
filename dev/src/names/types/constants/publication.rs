@@ -7,6 +7,8 @@ use super::super::regions::Predicate;
 use super::{
     Checker, DefId, Graph, HashMap, HashSet, Shape, Site, TypeId, TypedCrate, Types, store,
 };
+use crate::names::types::FactResult;
+use crate::source::Missing;
 use store::List;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -256,25 +258,25 @@ impl Checker<'_> {
         body: Site,
         selection: ConstantUse,
         dependency: ConstantDispatch,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.typed;
         let Some(publication) = &mut typed.constant_publication else {
-            return;
+            return Ok(());
         };
         let Some(owner) = typed.traits.constant_owner(selection.declaration) else {
-            return;
+            return Ok(());
         };
         let Some(target) = typed.definitions[owner.self_def.index()] else {
-            return;
+            return Ok(());
         };
         let Shape::Aggregate(_, _, _, arguments) = typed.types.get(target) else {
-            return;
+            return Ok(());
         };
         let Ok(index) = typed
             .initializers
             .binary_search_by_key(&selection.declaration, |init| init.def)
         else {
-            return;
+            return Ok(());
         };
         let init = typed.initializers[index];
         publication.computation(body, init.value, arguments, selection);
@@ -291,8 +293,9 @@ impl Checker<'_> {
                 (body, selection),
                 dependency,
                 (init.ty, operand),
-            );
+            )?;
         }
+        Ok(())
     }
 }
 
@@ -303,13 +306,15 @@ impl Arguments {
         (body, caller): (Site, ConstantUse),
         dependency: ConstantDispatch,
         (result, operand): (TypeId, Option<TypeId>),
-    ) {
+    ) -> FactResult<()> {
         use ComputationView::{
             AppliedPremise, CalleeSelection, CallerSelection, DependencyArguments,
             DependencySelection, InitializerContract, InitializerStorage, PremiseEvidence,
             ResultContract, ResultStorage,
         };
-        let implementation = dependency.implementation.unwrap();
+        let implementation = dependency
+            .implementation
+            .ok_or(Missing("constant implementation"))?;
         let selected = dependency.selected;
         let caller_scope = |view| LifetimeScope::Computation(body, caller, view);
         let dependency_scope = |view| LifetimeScope::Computation(body, selected, view);
@@ -360,6 +365,7 @@ impl Arguments {
         let id = self.lifetime(selected.lifetimes, dependency_scope(DependencyArguments));
         self.dependencies.insert((selected, body), id);
         self.projection_work = Some(work);
+        Ok(())
     }
 
     fn collect_lifetime_projections(

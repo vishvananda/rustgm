@@ -1,3 +1,5 @@
+use crate::names::types::FactResult;
+use crate::source::output_index;
 mod arguments;
 mod associated;
 pub(super) use arguments::ArgumentValues;
@@ -308,7 +310,7 @@ impl Checker<'_> {
             let kind = nominal.repr.integer.unwrap_or(IntType::Isize);
             if !nominal.explicit && nominal.variants.len() as u128 > int_max(kind).saturating_add(1)
             {
-                let overflow = nominal.variants.start + (int_max(kind) + 1) as u32;
+                let overflow = nominal.variants.start + u32::try_from(int_max(kind) + 1)?;
                 return Err(self.error(
                     aggregates.variants[overflow as usize].source,
                     "implicit enum discriminant overflows its representation",
@@ -564,7 +566,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::CompleteAssociated(id) => self.finish_associated(id)?,
                 Task::CompleteInline(key) => self.finish_inline(key)?,
                 Task::ValidateInline(site) => self.validate_inline_storage(site)?,
-                Task::CompleteEnumRequirements(key) => self.finish_enum_requirements(key),
+                Task::CompleteEnumRequirements(key) => self.finish_enum_requirements(key)?,
                 Task::RestoreStaticReads(previous) => self.static_reads = previous,
                 Task::RestoreMemorySource(previous) => self.memory_source = previous,
                 Task::Need(key) => {
@@ -683,7 +685,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::Unary(site) => self.unary(site)?,
                 Task::Binary(site) => self.binary(site, discriminant)?,
                 Task::Cast(site) => self.cast(site)?,
-                Task::ConvertPointer(source, target) => self.convert_pointer(source, target),
+                Task::ConvertPointer(source, target) => self.convert_pointer(source, target)?,
                 Task::UnsizeValue(site, target, path) => {
                     self.unsize_wrapper_value(site, target, path)?;
                 }
@@ -693,7 +695,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::SliceLength(site) => self.loaded_slice_length(site)?,
                 Task::Control(task) => self.control_task(task, source)?,
                 Task::MatchConst(site) => self.match_const(site)?,
-                Task::Select(site, yes, no, mark) => self.select_const_branch(site, yes, no, mark),
+                Task::Select(site, yes, no, mark) => {
+                    self.select_const_branch(site, yes, no, mark)?;
+                }
                 Task::Logical(site, op, rhs) => {
                     let lhs = pop_value(&mut self.values)?.bits();
                     if (lhs != 0) == (op == BinaryOp::And) {
@@ -758,7 +762,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
 
     fn root(&mut self, key: Key, root: Site) -> Result<()> {
         self.require_facts(key)?;
-        self.index_facts(key);
+        self.index_facts(key)?;
         let first_borrow = self.packed_borrows.len();
         self.validate(key, root)?;
         let static_reads = match key {
@@ -805,11 +809,11 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         }
     }
 
-    fn index_facts(&mut self, key: Key) {
+    fn index_facts(&mut self, key: Key) -> FactResult<()> {
         if let Key::Function(def) = key
             && !self.indexed_functions.insert(def)
         {
-            return;
+            return Ok(());
         }
         if let Key::Body {
             index,
@@ -818,13 +822,18 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             && let Some(inline) = &mut self.inline
             && !inline.indexed_bodies.insert(index)
         {
-            return;
+            return Ok(());
         }
         self.index_operations(key);
         let range = self.range(key);
         let early = self.uses_query_facts(key);
         let (scalars, adjustments) = if early {
-            let facts = &self.checker.const_queries.as_ref().unwrap().facts;
+            let facts = &self
+                .checker
+                .const_queries
+                .as_ref()
+                .ok_or(Missing("constant queries"))?
+                .facts;
             (&facts.scalars, &facts.adjustments)
         } else {
             let typed = &self.checker.typed;
@@ -835,7 +844,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         for group in adjustments[range.adjustments.start as usize..range.adjustments.end as usize]
             .chunk_by(|a, b| a.0 == b.0)
         {
-            let end = offset + group.len() as u32;
+            let end = offset + output_index(group.len())?;
             let (count, typed) = group.iter().fold((0, false), |(count, typed), entry| {
                 (
                     count + usize::from(matches!(entry.1, Adjustment::Dereference)),
@@ -854,7 +863,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         },
                     );
             } else if count != 0 {
-                self.deref_coercions.insert(group[0].0, count as u32);
+                self.deref_coercions
+                    .insert(group[0].0, output_index(count)?);
             }
             offset = end;
             if let Some(&(site, _, target)) = group
@@ -864,6 +874,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 self.pointer_coercions.insert(site, target);
             }
         }
+        Ok(())
     }
 
     fn index_scalars(index: &mut HashMap<Site, Scalar>, range: Range<u32>, scalars: &[Scalar]) {
@@ -876,9 +887,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         }
     }
 
-    fn has_path_scalar(&mut self, key: Key, site: Site) -> bool {
+    fn has_path_scalar(&mut self, key: Key, site: Site) -> FactResult<bool> {
         if self.scalars.contains_key(&site) {
-            return true;
+            return Ok(true);
         }
         if self
             .checker
@@ -886,16 +897,22 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             .get(&site)
             .is_some_and(|&def| self.checker.typed.traits.constant_owner(def).is_none())
         {
-            return false;
+            return Ok(false);
         }
         let range = self.range(key);
         let scalars = if self.uses_query_facts(key) {
-            &self.checker.const_queries.as_ref().unwrap().facts.scalars
+            &self
+                .checker
+                .const_queries
+                .as_ref()
+                .ok_or(Missing("constant queries"))?
+                .facts
+                .scalars
         } else {
             &self.checker.typed.scalars
         };
         Self::index_scalars(&mut self.scalars, range.scalars, scalars);
-        self.scalars.contains_key(&site)
+        Ok(self.scalars.contains_key(&site))
     }
 
     fn range(&self, key: Key) -> ConstantRange {
@@ -963,7 +980,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             self.require_facts(key)?;
         }
         if matches!(key, Key::Function(_)) {
-            self.index_facts(key);
+            self.index_facts(key)?;
         } else if !repeated {
             self.index_operations(key);
         }
@@ -1037,8 +1054,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 }
                 match syntax {
                     Syntax::Literal(_) | Syntax::LayoutOffset(..) => {}
-                    Syntax::Path(..) | Syntax::Qualified(..) if self.has_path_scalar(key, site) => {
-                    }
+                    Syntax::Path(..) | Syntax::Qualified(..)
+                        if self.has_path_scalar(key, site)? => {}
                     Syntax::ConstClosure(inner) if !promotion => self.syntax.push(child(inner)),
                     Syntax::Closure { .. } if self.eligible_closure_formation(site, promotion) => {
                         self.symbolic |= self.deferred_const
@@ -1698,7 +1715,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 self.products.share(value);
                 if self.const_value_moves(site, self.constant_type(site))? {
                     let slot = self.local_slot(site).ok_or(Missing("local slot"))?;
-                    self.metadata_store_slot(slot, Value::Unfilled);
+                    self.metadata_store_slot(slot, Value::Unfilled)?;
                 }
                 self.values.push(value);
             }
@@ -2014,7 +2031,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             .instance
             .map_or((from, to), |instance| (instance.ty(from), instance.ty(to)));
         if matches!(kind, Cast::RawPointer) {
-            self.convert_pointer(from, to);
+            self.convert_pointer(from, to)?;
             return Ok(());
         }
         if matches!(
@@ -2031,7 +2048,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             let Primitive::Integer(kind) = self.primitive(from) else {
                 unreachable!()
             };
-            self.absolute_pointer(extend(value.bits(), kind) as u64);
+            self.absolute_pointer(crate::numeric::low_word(extend(value.bits(), kind)));
             return Ok(());
         }
         if matches!(kind, Cast::EnumToInteger) {
@@ -2077,16 +2094,21 @@ fn int_max(kind: IntType) -> u128 {
     mask(kind) >> u32::from(kind.is_signed())
 }
 
+// Interpret the target-width bit pattern as a signed value before arithmetic.
+fn signed_value(value: u128, kind: IntType) -> i128 {
+    let shift = 128 - kind.width();
+    i128::from_ne_bytes((value << shift).to_ne_bytes()) >> shift
+}
+
 fn extend(value: u128, kind: IntType) -> u128 {
     if kind.is_signed() {
-        let shift = 128 - kind.width();
-        (((value << shift) as i128) >> shift) as u128
+        u128::from_ne_bytes(signed_value(value, kind).to_ne_bytes())
     } else {
         value
     }
 }
 
-fn compare<T: PartialOrd>(op: BinaryOp, a: T, b: T) -> u128 {
+fn compare<T: PartialOrd + Copy>(op: BinaryOp, a: T, b: T) -> u128 {
     u128::from(match op {
         BinaryOp::Eq => a == b,
         BinaryOp::Ne => a != b,
@@ -2119,15 +2141,18 @@ pub(super) fn integer_binary(
             }
             return Ok(match op {
                 Shl => a << b & mask(kind),
-                _ if kind.is_signed() => ((extend(a, kind) as i128 >> b) as u128) & mask(kind),
+                _ if kind.is_signed() => {
+                    u128::from_ne_bytes((signed_value(a, kind) >> b).to_ne_bytes()) & mask(kind)
+                }
                 _ => a >> b,
             });
         }
         _ => {}
     }
     if kind.is_signed() {
-        let min = -(int_max(kind) as i128) - 1;
-        let (a, b) = (extend(a, kind) as i128, extend(b, kind) as i128);
+        let max = signed_value(int_max(kind), kind);
+        let min = !max;
+        let (a, b) = (signed_value(a, kind), signed_value(b, kind));
         let result = match op {
             Add => a.checked_add(b),
             Sub => a.checked_sub(b),
@@ -2144,8 +2169,8 @@ pub(super) fn integer_binary(
             _ => return Ok(compare(op, a, b)),
         };
         result
-            .filter(|&value| value >= min && value <= int_max(kind) as i128)
-            .map(|value| value as u128 & mask(kind))
+            .filter(|&value| value >= min && value <= max)
+            .map(|value| u128::from_ne_bytes(value.to_ne_bytes()) & mask(kind))
             .ok_or(OVERFLOW)
     } else {
         let result = match op {
@@ -2174,10 +2199,10 @@ fn float_width(kind: FloatType) -> u32 {
 fn float_binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
     use BinaryOp::{Add, Div, Mul, Rem, Sub};
     macro_rules! apply {
-        ($float:ty, $bits:ty) => {{
+        ($float:ty, $decode:ident) => {{
             let (a, b) = (
-                <$float>::from_bits(a as $bits),
-                <$float>::from_bits(b as $bits),
+                crate::numeric::float::$decode(a),
+                crate::numeric::float::$decode(b),
             );
             let value = match op {
                 Add => a + b,
@@ -2195,8 +2220,8 @@ fn float_binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
         }};
     }
     match kind {
-        FloatType::F32 => apply!(f32, u32),
-        FloatType::F64 => apply!(f64, u64),
+        FloatType::F32 => apply!(f32, single),
+        FloatType::F64 => apply!(f64, double),
         _ => crate::numeric::float::binary(op, kind, a, b),
     }
 }
@@ -2210,7 +2235,7 @@ pub(super) fn cast(from: Primitive, to: Primitive, bits: u128) -> u128 {
         (Integer(IntType::U8), Char) => bits,
         (Integer(from), Float(to)) => {
             let (negative, magnitude) = if from.is_signed() {
-                let signed = extend(bits, from) as i128;
+                let signed = signed_value(bits, from);
                 (signed < 0, signed.unsigned_abs())
             } else {
                 (false, bits)
@@ -2232,10 +2257,10 @@ pub(super) fn cast(from: Primitive, to: Primitive, bits: u128) -> u128 {
         }
         (Float(from), Float(to)) if from == to => bits,
         (Float(from), Float(to)) => match (from, to) {
-            (FloatType::F32, FloatType::F64) if f32::from_bits(bits as u32).is_nan() => {
+            (FloatType::F32, FloatType::F64) if float::single(bits).is_nan() => {
                 f64::NAN.to_bits().into()
             }
-            (FloatType::F64, FloatType::F32) if f64::from_bits(bits as u64).is_nan() => {
+            (FloatType::F64, FloatType::F32) if float::double(bits).is_nan() => {
                 f32::NAN.to_bits().into()
             }
             _ => float::convert(from, to, bits),

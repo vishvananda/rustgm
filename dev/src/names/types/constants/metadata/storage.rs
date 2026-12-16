@@ -3,6 +3,7 @@ use super::{
     PointerAddress, Primitive, Range, Result, Shape, Site, StorageProjection, TypeId, Value,
     extend, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::constants::ConstantPlace;
 
 impl Evaluation<'_, '_> {
@@ -36,8 +37,16 @@ impl Evaluation<'_, '_> {
         self.control.as_ref().unwrap().slots[slot as usize]
     }
 
-    pub(in crate::names::types) fn metadata_store_slot(&mut self, slot: u32, value: Value) {
-        self.control.as_mut().unwrap().slots[slot as usize] = value;
+    pub(in crate::names::types) fn metadata_store_slot(
+        &mut self,
+        slot: u32,
+        value: Value,
+    ) -> FactResult<()> {
+        self.control
+            .as_mut()
+            .ok_or(Missing("constant control stack"))?
+            .slots[slot as usize] = value;
+        Ok(())
     }
 
     pub(in crate::names::types) fn metadata_start_slot(&mut self, slot: u32, value: Value) {
@@ -46,10 +55,17 @@ impl Evaluation<'_, '_> {
         control.roots[slot as usize] = None;
     }
 
-    pub(in crate::names::types) fn metadata_end_slots(&mut self, slots: Range<usize>) {
-        let control = self.control.as_mut().unwrap();
+    pub(in crate::names::types) fn metadata_end_slots(
+        &mut self,
+        slots: Range<usize>,
+    ) -> FactResult<()> {
+        let control = self
+            .control
+            .as_mut()
+            .ok_or(Missing("constant control stack"))?;
         control.slots[slots.clone()].fill(Value::Unfilled);
         control.roots[slots].fill(None);
+        Ok(())
     }
 
     pub(in crate::names::types) fn metadata_end_slot(&mut self, slot: u32) {
@@ -186,14 +202,19 @@ impl Evaluation<'_, '_> {
     pub(in crate::names::types) fn metadata_product_slots(
         &mut self,
         slots: impl Iterator<Item = u32> + Clone,
-    ) -> Value {
-        let values = &self.control.as_ref().unwrap().slots;
+    ) -> FactResult<Value> {
+        let values = &self
+            .control
+            .as_ref()
+            .ok_or(Missing("constant control stack"))?
+            .slots;
         for slot in slots.clone() {
             self.products.share(values[slot as usize]);
         }
-        self.products
+        Ok(self
+            .products
             .storage(false)
-            .pack(None, slots.map(|slot| values[slot as usize]))
+            .pack(None, slots.map(|slot| values[slot as usize])))
     }
 
     pub(in crate::names::types) fn metadata_pointer_cast(
@@ -211,16 +232,19 @@ impl Evaluation<'_, '_> {
                 Shape::Reference(..),
                 Value::Pointer(_) | Value::Reference(_),
             ) if matches!(cast, Cast::ReferenceUnsize) => {
-                Ok(self.convert_pointer_value(from, to, value))
+                Ok(self.convert_pointer_value(from, to, value)?)
             }
             (
                 Shape::Pointer(..) | Shape::Reference(..),
                 Shape::Pointer(..),
                 Value::Pointer(_) | Value::Reference(_),
-            ) => Ok(self.convert_pointer_value(from, to, value)),
+            ) => Ok(self.convert_pointer_value(from, to, value)?),
             (Shape::Primitive(Primitive::Integer(kind)), Shape::Pointer(..), Value::Scalar(_)) => {
                 Ok(self.constant_pointer(ConstantPointer {
-                    address: PointerAddress::Absolute(extend(value.bits(), kind) as u64),
+                    address: PointerAddress::Absolute(crate::numeric::low_word(extend(
+                        value.bits(),
+                        kind,
+                    ))),
                     metadata: 0,
                 }))
             }

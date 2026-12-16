@@ -32,13 +32,8 @@ impl Info<'_, '_, '_> {
             return self.variant_record(kind, "Enum", |this, [generics, entries, _]| {
                 let generics = this.generics(generics, args)?;
                 let entries = this.slice(entries, members.len(), |this, entry, index| {
-                    this.enum_variant(
-                        entry,
-                        ty,
-                        variants.start + index as u32,
-                        index as u32,
-                        members[index],
-                    )
+                    let ordinal = u32::try_from(index)?;
+                    this.enum_variant(entry, ty, variants.start + ordinal, ordinal, members[index])
                 })?;
                 Ok([generics, entries, open])
             });
@@ -123,7 +118,7 @@ impl Info<'_, '_, '_> {
         self.slice(slice, count, |this, field, ordinal| {
             let step = OffsetStep {
                 variant: index,
-                field: ordinal as u32,
+                field: u32::try_from(ordinal)?,
             };
             let typed = &this.eval.checker.typed;
             let (_, ty) = typed

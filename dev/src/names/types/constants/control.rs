@@ -11,6 +11,7 @@ use super::{
     TypedValue, Types, Use, Value, pop_value, ranks, statements, store,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 
 #[derive(Clone, Copy)]
 struct PatternInput<'a> {
@@ -233,11 +234,15 @@ impl Evaluation<'_, '_> {
             .then(|| self.caller_origin(site))
     }
 
-    pub(super) fn retain_caller(&mut self, caller: Option<CallSite>) {
+    pub(super) fn retain_caller(&mut self, caller: Option<CallSite>) -> FactResult<()> {
         if let Some(caller) = caller {
-            let control = self.control.as_mut().unwrap();
+            let control = self
+                .control
+                .as_mut()
+                .ok_or(Missing("constant control stack"))?;
             control.callers.push((control.calls.len(), caller));
         }
+        Ok(())
     }
 
     pub(super) fn local_slot(&self, site: Site) -> Option<u32> {
@@ -728,7 +733,7 @@ impl Evaluation<'_, '_> {
         if !self.indexed_functions.contains(&def) {
             let key = Key::Function(def);
             self.require_facts(key)?;
-            self.index_facts(key);
+            self.index_facts(key)?;
         }
         // A value returned through impl Trait can immediately become a
         // field of a wrapper. Resolve its storage before laying out that
@@ -1090,10 +1095,15 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    pub(super) fn cancel_const_guard(&mut self) {
-        let attempt = self.const_guards().pending.pop().unwrap();
+    pub(super) fn cancel_const_guard(&mut self) -> FactResult<()> {
+        let attempt = self
+            .const_guards()
+            .pending
+            .pop()
+            .ok_or(Missing("pending constant guard"))?;
         self.restore_pattern_bindings(attempt.mark);
         self.const_guards().recycle(attempt.choices);
+        Ok(())
     }
 
     pub(super) fn match_const_condition(
@@ -1123,8 +1133,8 @@ impl Evaluation<'_, '_> {
         yes: NodeId,
         no: Option<NodeId>,
         mark: usize,
-    ) {
-        if self.values.pop().unwrap().bits() != 0 {
+    ) -> FactResult<()> {
+        if pop_value(&mut self.values)?.bits() != 0 {
             self.eval_const_arm(site.child(yes), mark);
         } else {
             self.restore_pattern_bindings(mark);
@@ -1134,6 +1144,7 @@ impl Evaluation<'_, '_> {
                 self.push_const_unit();
             }
         }
+        Ok(())
     }
 
     pub(super) fn eval_const_arm(&mut self, value: Site, mark: usize) {
@@ -1480,12 +1491,12 @@ impl Evaluation<'_, '_> {
                 }
                 Member::Nominal(field) => StorageProjection::Field(ty, AggregateOp::Field(field)),
                 Member::Index(index) => {
-                    self.pattern_element_projection(ty, view, store::array_length(index))
+                    self.pattern_element_projection(ty, view, store::array_length(index))?
                 }
                 Member::FromEnd(offset) => {
                     let index =
                         sequence_length.ok_or(Missing("sequence length"))? - u64::from(offset);
-                    self.pattern_element_projection(ty, view, index)
+                    self.pattern_element_projection(ty, view, index)?
                 }
                 Member::Subslice(prefix, suffix) if let Some(view) = view => {
                     let view = SliceView {
@@ -1585,15 +1596,18 @@ impl Evaluation<'_, '_> {
         ty: TypeId,
         view: Option<SliceView>,
         index: u64,
-    ) -> StorageProjection {
-        if let Some(view) = view {
+    ) -> FactResult<StorageProjection> {
+        Ok(if let Some(view) = view {
             StorageProjection::Index(
-                self.products.referent(view.referent).ty.unwrap(),
+                self.products
+                    .referent(view.referent)
+                    .ty
+                    .ok_or(Missing("constant referent type"))?,
                 view.first + index,
             )
         } else {
             StorageProjection::Index(ty, index)
-        }
+        })
     }
 
     pub(in crate::names::types) fn constant_text_matches(&self, value: Value, text: u32) -> bool {

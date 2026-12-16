@@ -10,6 +10,7 @@ use super::{
     Syntax, Task, TypeId, TypedCrate, TypedValue, Types, Value, instances, products, query,
     regions, store,
 };
+use crate::names::types::FactResult;
 
 mod dependencies;
 pub(super) mod patterns;
@@ -301,7 +302,7 @@ impl Evaluation<'_, '_> {
                 continue;
             }
             let scope = self.replay_scope(site);
-            self.queue_selected_constant(declared, dispatch, None, scope);
+            self.queue_selected_constant(declared, dispatch, None, scope)?;
             self.evaluate_tasks(site, false)?;
         }
         Ok(())
@@ -366,9 +367,9 @@ impl Evaluation<'_, '_> {
                     (Some(written), dispatch)
                 });
             self.check_dependencies(source, dispatch, dependencies::Check::Pattern, None, scope)?;
-            let id = self.queue_selected_constant(declared, dispatch, written, scope);
+            let id = self.queue_selected_constant(declared, dispatch, written, scope)?;
             let value = self.evaluate_tasks_above(source, false, floor)?;
-            self.retain_written_pattern(source, id);
+            self.retain_written_pattern(source, id)?;
             return Ok((value, source));
         }
         let index = self
@@ -385,13 +386,16 @@ impl Evaluation<'_, '_> {
         Ok((self.evaluate_tasks_above(value, false, floor)?, value))
     }
 
-    fn retain_written_pattern(&mut self, source: Site, id: u32) {
-        let values = self.associated_values.as_mut().unwrap();
+    fn retain_written_pattern(&mut self, source: Site, id: u32) -> FactResult<()> {
+        let values = self
+            .associated_values
+            .as_mut()
+            .ok_or(Missing("associated constant values"))?;
         let Some(inspection) = &mut values.inspection else {
-            return;
+            return Ok(());
         };
         if !inspection.replayed.contains(&id) {
-            return;
+            return Ok(());
         }
         let selected = values.instances[id as usize].dispatch.selected;
         let typed = &self.checker.typed;
@@ -400,9 +404,9 @@ impl Evaluation<'_, '_> {
             .constant_owner(selected.declaration)
             .is_some_and(|owner| matches!(owner.kind, OwnerKind::Inherent))
         {
-            return;
+            return Ok(());
         }
-        let constants = typed.traits.constants.as_ref().unwrap();
+        let constants = typed.traits.constants()?;
         if let Some(written) = constants.written_use(source)
             && written != selected
         {
@@ -410,6 +414,7 @@ impl Evaluation<'_, '_> {
             // Its value computation uses the captures opened for the initializer.
             inspection.written.entry(id).or_insert(written);
         }
+        Ok(())
     }
 
     pub(super) fn complete_initializers(
@@ -742,8 +747,7 @@ impl Evaluation<'_, '_> {
         let result = body
             .execute_constant(self, site, &[], &mut steps)
             .and_then(|value| {
-                let ty =
-                    self.metadata_type(site, self.checker.typed.definitions[def.index()].unwrap())?;
+                let ty = self.metadata_type(site, self.checker.typed.definition_type(def)?)?;
                 self.validate_retained_storage(site, ty, value)?;
                 Ok(value)
             });
@@ -819,7 +823,7 @@ impl Evaluation<'_, '_> {
                     scope.body,
                     values.instances[parent as usize].dispatch.selected,
                     dispatch,
-                );
+                )?;
             }
         }
         if independently_selected
@@ -835,7 +839,7 @@ impl Evaluation<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .insert(site);
         }
-        self.queue_selected_constant(declared, dispatch, None, scope);
+        self.queue_selected_constant(declared, dispatch, None, scope)?;
         Ok(true)
     }
 
@@ -916,14 +920,14 @@ impl Evaluation<'_, '_> {
         dispatch: ConstantDispatch,
         written: Option<ConstantUse>,
         scope: Option<ReplayScope>,
-    ) -> u32 {
+    ) -> FactResult<u32> {
         let typed = &self.checker.typed;
         if self.checker.inspect_traits
             && matches!(
                 typed
                     .traits
                     .constant_owner(declared.declaration)
-                    .unwrap()
+                    .ok_or(Missing("declared constant owner"))?
                     .kind,
                 OwnerKind::Trait(_)
             )
@@ -933,14 +937,18 @@ impl Evaluation<'_, '_> {
                     implementation.member(declared.declaration)
                 })
             });
-            self.record_associated_dispatch(declared, dispatch.selected);
+            self.record_associated_dispatch(declared, dispatch.selected)?;
         }
         let id = self.associated_id(dispatch, scope);
         self.tasks.push(Task::Associated(id, None, scope));
-        id
+        Ok(id)
     }
 
-    fn record_associated_dispatch(&mut self, declared: ConstantUse, selected: ConstantUse) {
+    fn record_associated_dispatch(
+        &mut self,
+        declared: ConstantUse,
+        selected: ConstantUse,
+    ) -> FactResult<()> {
         if let query::Access::Query(checker) | query::Access::Complete(checker) = &mut self.checker
         {
             // Nested declaration queries may suspend this evaluator and use
@@ -949,68 +957,86 @@ impl Evaluation<'_, '_> {
             checker
                 .typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .dispatches
                 .insert((declared, selected));
         }
+        Ok(())
     }
 
     fn rebase_owner_dependency(
         &self,
         dispatch: ConstantDispatch,
         parent: ConstantDispatch,
-    ) -> ConstantDispatch {
+    ) -> FactResult<ConstantDispatch> {
         let typed = &self.checker.typed;
         let child = dispatch.selected;
-        let captures = |value: ConstantDispatch| match value.implementation {
-            Some(implementation) => (
-                implementation.owner,
-                implementation.arguments,
-                implementation.lifetimes,
-            ),
-            None => (
-                typed
-                    .traits
-                    .constant_owner(value.selected.declaration)
-                    .unwrap()
-                    .self_def,
-                value.selected.arguments,
-                value.selected.lifetimes,
-            ),
+        let captures = |value: ConstantDispatch| -> FactResult<_> {
+            Ok(match value.implementation {
+                Some(implementation) => (
+                    implementation.owner,
+                    implementation.arguments,
+                    implementation.lifetimes,
+                ),
+                None => (
+                    typed
+                        .traits
+                        .constant_owner(value.selected.declaration)
+                        .ok_or(Missing("selected constant owner"))?
+                        .self_def,
+                    value.selected.arguments,
+                    value.selected.lifetimes,
+                ),
+            })
         };
-        let (owner, arguments, lifetimes) = captures(dispatch);
-        let (parent_owner, parent_arguments, _) = captures(parent);
+        let (owner, arguments, lifetimes) = captures(dispatch)?;
+        let (parent_owner, parent_arguments, _) = captures(parent)?;
         if owner != parent_owner || lifetimes != store::List::EMPTY || arguments == parent_arguments
         {
-            return dispatch;
+            return Ok(dispatch);
         }
         let arguments = typed.types.arguments.get(arguments);
         let definitions = &self.checker.generics.parameters[self.checker.generics.range(owner)];
-        let identity = arguments.iter().zip(definitions).all(|(argument, parameter)| match *argument {
-            Argument::Type(ty) => matches!(typed.types.get(ty.concrete().unwrap()), Shape::Parameter(def, _) if def == parameter.def),
-            Argument::Const(ConstArgument::Parameter(def)) => def == parameter.def,
-            Argument::Const(_) => false,
-        });
-        if !identity || arguments.len() != definitions.len() {
-            return dispatch;
+        if arguments.len() != definitions.len() {
+            return Ok(dispatch);
+        }
+        for (&argument, parameter) in arguments.iter().zip(definitions) {
+            let def = match argument {
+                Argument::Type(ty) => {
+                    let Shape::Parameter(def, _) = typed.types.get(ty.resolved_type()?) else {
+                        return Ok(dispatch);
+                    };
+                    def
+                }
+                Argument::Const(ConstArgument::Parameter(def)) => def,
+                Argument::Const(_) => return Ok(dispatch),
+            };
+            if def != parameter.def {
+                return Ok(dispatch);
+            }
         }
         // A sibling with the impl's rigid arguments inherits the active
         // captures. A trait default uses the complete trait application.
-        let owner_kind = typed.traits.constant_owner(child.declaration).unwrap().kind;
+        let owner_kind = typed
+            .traits
+            .constant_owner(child.declaration)
+            .ok_or(Missing("associated constant owner"))?
+            .kind;
         let selected = if matches!(owner_kind, OwnerKind::Trait(_)) {
-            parent.implementation.unwrap().member(child.declaration)
+            parent
+                .implementation
+                .ok_or(Missing("constant implementation"))?
+                .member(child.declaration)
         } else {
             ConstantUse {
                 arguments: parent_arguments,
                 ..child
             }
         };
-        ConstantDispatch {
+        Ok(ConstantDispatch {
             selected,
             implementation: parent.implementation,
-        }
+        })
     }
 
     fn associated_use_in_default(

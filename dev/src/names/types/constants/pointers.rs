@@ -1,4 +1,7 @@
 use super::{Evaluation, Operation, Shape, Site, Syntax, TypeId, UnaryOp, Value};
+use crate::names::types::FactResult;
+use crate::names::types::constants::pop_value;
+use crate::source::Missing;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::types) enum PointerAddress {
@@ -69,10 +72,11 @@ impl Evaluation<'_, '_> {
         self.values.push(value);
     }
 
-    pub(super) fn convert_pointer(&mut self, source: TypeId, target: TypeId) {
-        let value = self.values.pop().unwrap();
-        let pointer = self.convert_pointer_value(source, target, value);
+    pub(super) fn convert_pointer(&mut self, source: TypeId, target: TypeId) -> FactResult<()> {
+        let value = pop_value(&mut self.values)?;
+        let pointer = self.convert_pointer_value(source, target, value)?;
         self.values.push(pointer);
+        Ok(())
     }
 
     pub(super) fn reborrow_pointer_metadata(&mut self, original: Value, borrowed: Value) -> Value {
@@ -99,7 +103,7 @@ impl Evaluation<'_, '_> {
         source: TypeId,
         target: TypeId,
         value: Value,
-    ) -> Value {
+    ) -> FactResult<Value> {
         let typed = &self.checker.typed;
         let (Shape::Pointer(_, from) | Shape::Reference(_, _, from)) = typed.types.get(source)
         else {
@@ -111,7 +115,7 @@ impl Evaluation<'_, '_> {
         let target_wide = !typed.types.sized(to);
         let source_wide = !typed.types.sized(from);
         if source_wide == target_wide {
-            return value;
+            return Ok(value);
         }
         let metadata = if target_wide {
             if matches!(
@@ -121,13 +125,13 @@ impl Evaluation<'_, '_> {
                 typed
                     .aggregates
                     .object_storage_source(&typed.types, from, to)
-                    .unwrap()
+                    .ok_or(Missing("object storage source"))?
                     .index() as u64
             } else {
                 typed
                     .aggregates
                     .tail_array_length(&typed.types, from)
-                    .expect("selected pointer unsizing must supply a source array length")
+                    .ok_or(Missing("unsized tail length"))?
             }
         } else {
             0
@@ -137,6 +141,6 @@ impl Evaluation<'_, '_> {
             Value::Pointer(id) => self.products.pointer(id).address,
             _ => unreachable!("expected a constant pointer"),
         };
-        self.constant_pointer(ConstantPointer { address, metadata })
+        Ok(self.constant_pointer(ConstantPointer { address, metadata }))
     }
 }

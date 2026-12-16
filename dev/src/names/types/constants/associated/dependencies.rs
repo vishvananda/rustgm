@@ -2,6 +2,7 @@ use super::{
     Argument, ConstArgument, ConstantDispatch, ConstantUse, DefId, Evaluation, HashSet, Key,
     Missing, ReplayScope, Result, Site, selection,
 };
+use crate::names::types::FactResult;
 
 #[derive(Default)]
 pub(super) struct Checks {
@@ -159,7 +160,7 @@ impl Checks {
                 ) {
                     Ok((dependency, _)) => {
                         if pattern && evaluation.checker.inspect_traits {
-                            evaluation.retain_symbolic_pattern_dispatch(dispatch, dependency);
+                            evaluation.retain_symbolic_pattern_dispatch(dispatch, dependency)?;
                         }
                         self.work.push(Event::Enter(dependency, site));
                     }
@@ -182,7 +183,7 @@ impl Evaluation<'_, '_> {
         &mut self,
         parent: ConstantDispatch,
         dependency: ConstantDispatch,
-    ) {
+    ) -> FactResult<()> {
         let types = &self.checker.typed.types;
         if dependency.implementation.is_some()
             || !types
@@ -194,13 +195,14 @@ impl Evaluation<'_, '_> {
                     Argument::Const(value) => matches!(value, ConstArgument::Parameter(_)),
                 })
         {
-            return;
+            return Ok(());
         }
         // An inherent dependency in a symbolic pattern has a completed
         // selection even if evaluating the initializer skips that branch.
-        self.record_associated_dispatch(dependency.selected, dependency.selected);
+        self.record_associated_dispatch(dependency.selected, dependency.selected)?;
         if parent.implementation.is_none() {
-            self.record_associated_dispatch(parent.selected, parent.selected);
+            self.record_associated_dispatch(parent.selected, parent.selected)?;
         }
+        Ok(())
     }
 }

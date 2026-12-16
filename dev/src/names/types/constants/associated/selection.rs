@@ -279,7 +279,7 @@ impl Evaluation<'_, '_> {
         parent: ConstantDispatch,
     ) -> Result<ConstantDispatch> {
         if matches!(self.checker, query::Access::Read(_)) {
-            return Ok(self.rebase_owner_dependency(dispatch, parent));
+            return Ok(self.rebase_owner_dependency(dispatch, parent)?);
         }
         let captures = parent.selected;
         let types = &self.checker.typed.types;
