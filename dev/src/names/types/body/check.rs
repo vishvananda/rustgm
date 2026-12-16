@@ -66,7 +66,7 @@ impl Checker<'_> {
                         }
                         self.leave_opaque_body(function);
                     }
-                    if self.inspect_traits {
+                    if self.inspect_traits || self.type_table {
                         self.check_inspected_capabilities(
                             f.body,
                             f.def,
@@ -104,7 +104,7 @@ impl Checker<'_> {
                         scratch.transfer_seen = false;
                     }
                     self.prepare_applications()?;
-                    if self.inspect_traits {
+                    if self.inspect_traits || self.type_table {
                         self.check_inspected_capabilities(
                             init.value,
                             init.def,

@@ -1,5 +1,38 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::{DefId, Region, TypeId, TypedCrate, regions::types::Walk};
 use std::hash::Hash;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(in crate::names::types) enum ConstraintParameter {
+    Generic(DefId),
+    Lifetime(u32),
+}
+
+impl ConstraintParameter {
+    /// Only the enclosing declaration's lifetimes participate in its
+    /// parameter equations. A binder on a predicate introduces its own.
+    pub(in crate::names::types) fn lifetimes(
+        typed: &TypedCrate,
+        walk: &mut Walk,
+        ty: TypeId,
+        depth: u32,
+    ) -> Vec<Self> {
+        if !typed.types.has_regions(ty) {
+            return Vec::new();
+        }
+        walk.summary(typed, ty)
+            .free
+            .iter()
+            .filter_map(|&region| match region {
+                Region::Bound {
+                    depth: binder,
+                    index,
+                } if depth == binder => Some(Self::Lifetime(index)),
+                _ => None,
+            })
+            .collect()
+    }
+}
 
 pub(in crate::names::types) struct ParameterConstraints<P> {
     waiting: HashMap<P, Vec<usize>>,

@@ -8,7 +8,9 @@ pub(in crate::names::types) use formation::{
     NominalApplications, rebase_callable_goal, rebase_callable_requirement, rebase_callable_types,
     rewrite_goal_regions,
 };
-pub(in crate::names::types) use parameter_constraints::ParameterConstraints;
+pub(in crate::names::types) use parameter_constraints::{
+    ConstraintParameter, ParameterConstraints,
+};
 pub(in crate::names::types) use record_results::ProjectedRecordResult;
 pub(in crate::names::types) use signature_regions::SignatureRegions;
 pub(in crate::names::types) mod substitute;

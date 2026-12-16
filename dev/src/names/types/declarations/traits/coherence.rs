@@ -1,4 +1,4 @@
-use super::super::generics::ParameterConstraints;
+use super::super::generics::{ConstraintParameter as Parameter, ParameterConstraints};
 use super::selection::Head;
 use super::{
     Application, Argument, Checker, CoherenceCandidates, ConstArgument, DefId, HashSet,
@@ -76,12 +76,13 @@ impl Checker<'_> {
             .iter()
             .map(|parameter| parameter.def)
             .filter(|def| !known.contains(def))
+            .map(Parameter::Generic)
             .collect();
         if missing.is_empty() {
             return Ok(());
         }
-        let plan = self.associated_parameter_plan(target, application, predicates, &mut missing);
-        if !missing.is_empty() {
+        let plan = self.associated_parameter_plan(target, application, predicates, &mut missing)?;
+        if missing.iter().any(|p| matches!(p, Parameter::Generic(_))) {
             let message = if application.is_none_or(|goal| self.is_auto_trait(goal.definition)) {
                 "impl type and const parameters must constrain its target"
             } else {
@@ -102,12 +103,13 @@ impl Checker<'_> {
         target: TypeId,
         implemented: Option<Application>,
         predicates: &[(Site, Predicate)],
-        missing: &mut HashSet<DefId>,
-    ) -> Vec<u32> {
+        missing: &mut HashSet<Parameter>,
+    ) -> Result<Vec<u32>> {
         let mut equations = ParameterConstraints::default();
         let mut binders = regions::substitute::Substituter::default();
         let mut lifetime_inputs = None;
         let mut lifetime_walk = regions::types::Walk::default();
+        let mut output_walk = regions::types::Walk::constraining();
         for (index, &(site, predicate)) in predicates.iter().enumerate() {
             if self.has_erased_binder(site) {
                 continue;
@@ -117,9 +119,9 @@ impl Checker<'_> {
                 _ => None,
             };
             let predicate = quantified.map_or(predicate, |clause| clause.predicate);
-            let (inputs, right, callable) = match predicate {
+            let (subject, parameters, right, result_depth) = match predicate {
                 Predicate::ProjectionEq(left, right) => {
-                    let (member, parent) = self.projection_goal(left);
+                    let (_, parent) = self.projection_goal(left);
                     if let Some(implemented) =
                         implemented.filter(|goal| parent.definition == goal.definition)
                     {
@@ -140,77 +142,70 @@ impl Checker<'_> {
                             continue;
                         }
                     }
-                    let source_output = self
-                        .graph
-                        .role(crate::names::source_bindings::Role::FnOnceOutput)
-                        == Some(member);
-                    (
-                        (left, &[][..]),
-                        right,
-                        self.is_call_output(left) || source_output,
-                    )
+                    (left, &[][..], right, 0)
                 }
                 Predicate::Trait(goal) if self.graph.call_trait(goal.definition).is_some() => {
                     let types = &self.typed.types;
                     let [Argument::Type(signature)] = types.arguments.get(goal.arguments) else {
                         unreachable!();
                     };
-                    let (parameters, result) = match types.get(signature.concrete().unwrap()) {
+                    let (parameters, result) = match types.get(signature.resolved_type()?) {
                         Shape::Function {
                             parameters, result, ..
                         } => (parameters, result),
                         Shape::Tuple(_) => continue,
                         _ => unreachable!(),
                     };
-                    ((goal.subject, types.lists.get(parameters)), result, true)
+                    (goal.subject, types.lists.get(parameters), result, 1)
                 }
                 _ => continue,
             };
             let types = &self.typed.types;
+            let depth = u32::from(quantified.is_some());
             let mut outputs: Vec<_> = types
                 .constraining_inputs(right)
                 .into_iter()
-                .filter(|parameter| missing.contains(parameter))
+                .filter(|&def| missing.contains(&Parameter::Generic(def)))
+                .collect();
+            outputs.sort_unstable_by_key(|def| def.index());
+            let outputs: Vec<_> = outputs
+                .into_iter()
+                .map(Parameter::Generic)
+                .chain(Parameter::lifetimes(
+                    &self.typed,
+                    &mut output_walk,
+                    right,
+                    depth + result_depth,
+                ))
                 .collect();
             if outputs.is_empty() {
                 continue;
             }
-            if callable {
-                let known = lifetime_inputs.get_or_insert_with(|| {
-                    impl_lifetime_inputs(&self.typed, &mut lifetime_walk, target, implemented)
-                });
-                let dependencies = std::iter::once((inputs.0, u32::from(quantified.is_some())))
-                    .chain(
-                        inputs
-                            .1
-                            .iter()
-                            .map(|&ty| (ty, 1 + u32::from(quantified.is_some()))),
-                    );
-                // A fixed lifetime from the impl is part of the selection
-                // key. Late-bound input lifetimes belong to the predicate.
-                if dependencies.into_iter().any(|(ty, depth)| {
-                    lifetime_walk
-                        .summary(&self.typed, ty)
-                        .free
-                        .iter()
-                        .any(|region| {
-                            matches!(*region, Region::Bound { depth: level, index }
-                            if level == depth && !known.contains(&index))
-                        })
-                }) {
-                    continue;
+            // A lifetime in a projection key must come from the impl header
+            // or from an earlier equality. Keep lifetime-only outputs in the
+            // worklist so they can unlock dependent type and const results.
+            let mut inputs_used = Vec::new();
+            for (ty, binder) in std::iter::once((subject, depth))
+                .chain(parameters.iter().map(|&ty| (ty, depth + 1)))
+            {
+                inputs_used.extend(types.generic_inputs(ty).into_iter().map(Parameter::Generic));
+                for lifetime in Parameter::lifetimes(&self.typed, &mut lifetime_walk, ty, binder) {
+                    let known = lifetime_inputs.get_or_insert_with(|| {
+                        impl_lifetime_inputs(&self.typed, &mut output_walk, target, implemented)
+                    });
+                    if let Parameter::Lifetime(id) = lifetime
+                        && !known.contains(&id)
+                    {
+                        missing.insert(lifetime);
+                        inputs_used.push(lifetime);
+                    }
                 }
             }
-            outputs.sort_unstable_by_key(|def| def.index());
-            let mut inputs_used = types.generic_inputs(inputs.0);
-            for &ty in inputs.1 {
-                inputs_used.extend(types.generic_inputs(ty));
-            }
-            equations.add(index as u32, inputs_used, outputs, missing);
+            equations.add(u32::try_from(index)?, inputs_used, outputs, missing);
         }
         let mut plan = Vec::new();
         equations.resolve(missing, |index| plan.push(index));
-        plan
+        Ok(plan)
     }
 }
 

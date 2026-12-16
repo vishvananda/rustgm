@@ -1,15 +1,11 @@
-use super::super::super::declarations::generics::{Argument, ParameterConstraints};
+use super::super::super::declarations::generics::{
+    Argument, ConstraintParameter as Parameter, ParameterConstraints,
+};
 use super::{
     CONTRAVARIANT, COVARIANT, Checker, DefId, Equation, HashSet, INVARIANT, Predicate, Region,
     Result, Shape, Site, TypeId, TypedCrate, Types, Walk, compose, object_variance_inputs,
     referent,
 };
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Parameter {
-    Generic(DefId),
-    Lifetime(u32),
-}
 
 impl Checker<'_> {
     pub(super) fn validate_nominal_parameter_use(&self, equation: &Equation) -> Result<()> {
@@ -20,37 +16,33 @@ impl Checker<'_> {
         let Shape::Aggregate(_, _, _, args) = types.get(aggregate.ty) else {
             unreachable!()
         };
-        let unused_types = types
+        let mut missing = HashSet::default();
+        for (&argument, &variance) in types
             .arguments
             .get(args)
             .iter()
             .zip(&nominal.argument_variance)
-            .filter_map(|(&argument, &variance)| match argument {
-                Argument::Type(ty) if variance == 0 => {
-                    let Shape::Parameter(def, _) = types.get(ty.concrete().unwrap()) else {
-                        unreachable!()
-                    };
-                    Some(Parameter::Generic(def))
-                }
-                _ => None,
-            });
-        let unused_lifetimes =
-            nominal
-                .variance
-                .iter()
-                .enumerate()
-                .filter_map(|(index, &variance)| {
-                    (variance == 0).then_some(Parameter::Lifetime(index as u32))
-                });
-        let mut unused = unused_types.chain(unused_lifetimes);
-        let Some(first) = unused.next() else {
+        {
+            if let Argument::Type(ty) = argument
+                && variance == 0
+            {
+                let Shape::Parameter(def, _) = types.get(ty.resolved_type()?) else {
+                    return Err(super::Missing("nominal type parameter").into());
+                };
+                missing.insert(Parameter::Generic(def));
+            }
+        }
+        for (index, &variance) in nominal.variance.iter().enumerate() {
+            if variance == 0 {
+                missing.insert(Parameter::Lifetime(u32::try_from(index)?));
+            }
+        }
+        if missing.is_empty() {
             return Ok(());
-        };
-        let mut missing = HashSet::from_iter([first]);
-        missing.extend(unused);
+        }
         // An associated result can determine a bivariant parameter from
         // parameters used by the fields. This does not change its variance.
-        cover_projection_outputs(typed, &nominal.declared, &mut missing);
+        cover_projection_outputs(typed, &nominal.declared, &mut missing)?;
         if missing.is_empty() {
             return Ok(());
         }
@@ -70,7 +62,7 @@ fn cover_projection_outputs(
     typed: &TypedCrate,
     predicates: &[(Site, Predicate)],
     missing: &mut HashSet<Parameter>,
-) {
+) -> Result<()> {
     let lifetimes = missing
         .iter()
         .any(|param| matches!(param, Parameter::Lifetime(_)));
@@ -86,18 +78,11 @@ fn cover_projection_outputs(
             continue;
         };
         let region_parameters = |walk: &mut Walk, ty| {
-            let summary = lifetimes.then(|| walk.summary(typed, ty));
-            summary
-                .into_iter()
-                .flat_map(|summary| &summary.free)
-                .filter_map(|&region| match region {
-                    Region::Bound {
-                        depth: binder,
-                        index,
-                    } if binder == depth => Some(Parameter::Lifetime(index)),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
+            if lifetimes {
+                Parameter::lifetimes(typed, walk, ty, depth)
+            } else {
+                Vec::new()
+            }
         };
         let outputs: Vec<_> = typed
             .types
@@ -116,9 +101,10 @@ fn cover_projection_outputs(
             .into_iter()
             .map(Parameter::Generic)
             .chain(region_parameters(&mut left_walk, left));
-        equations.add(index as u32, inputs, outputs, missing);
+        equations.add(u32::try_from(index)?, inputs, outputs, missing);
     }
     equations.resolve(missing, |_| {});
+    Ok(())
 }
 
 #[derive(Default)]
