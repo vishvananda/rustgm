@@ -131,7 +131,7 @@ const CASES: [Case; 11] = [
     Case {
         name: "duplicate-parameter",
         items: &["pub enum Two<T, T> {\n    A(T),\n}\n"],
-        rejected: Some("duplicate type name `T`"),
+        rejected: Some("duplicate generic parameter"),
     },
 ];
 
@@ -209,7 +209,11 @@ fn check(folder: &str, cases: &[Case], core: Option<&str>) -> Result<Vec<String>
         let stderr = String::from_utf8_lossy(&output.stderr);
         let matches = match case.rejected {
             None => output.status.success(),
-            Some(message) => !output.status.success() && rejects(&stderr, message),
+            Some(message) => {
+                output.status.code() == Some(1)
+                    && output.stdout.is_empty()
+                    && rejects(&stderr, message)
+            }
         };
         if !matches {
             failures.push(format!(

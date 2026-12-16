@@ -15,7 +15,7 @@
 use std::{path::Path, process::Command};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-const UNUSED: &str = "nominal lifetime parameter is unused or only used recursively";
+const UNUSED_TYPE: &str = "nominal type parameter is unused or only used recursively";
 
 /// One ordinary crate and whether it is accepted.
 struct Case {
@@ -76,11 +76,12 @@ fn projection_clauses_constrain_otherwise_unused_parameters() -> Result {
         let matches = if case.accepted {
             output.status.success()
         } else {
-            !output.status.success()
+            output.status.code() == Some(1)
+                && output.stdout.is_empty()
                 && stderr.lines().any(|line| {
                     line.strip_prefix("ERROR: ")
                         .and_then(|rest| rest.rsplit_once(": "))
-                        .is_some_and(|(_, message)| message == UNUSED)
+                        .is_some_and(|(_, message)| message == UNUSED_TYPE)
                 })
         };
         if !matches {
