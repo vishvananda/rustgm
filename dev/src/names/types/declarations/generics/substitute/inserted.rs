@@ -41,9 +41,14 @@ impl Walk<'_> {
                 },
             )?
         };
-        // Preserve the original inference variable when no lifetime moved.
-        // Replacing it by its root would eagerly intern the enclosing type.
-        Ok(if shifted == root { term } else { shifted })
+        // Source graphs match trait obligations on the resolved argument.
+        // The bootstrap views keep an unchanged inference variable so the
+        // enclosing nominal type is interned in declaration order.
+        Ok(if shifted == root && !self.graph.has_source_sysroot() {
+            term
+        } else {
+            shifted
+        })
     }
 
     fn shift_open_insert(
