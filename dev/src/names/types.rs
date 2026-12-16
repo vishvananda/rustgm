@@ -1359,10 +1359,9 @@ impl Graph {
                                 .iter()
                                 .any(|generic| !matches!(generic.kind, GenericKind::Lifetime))
                         })),
-            for_loans: matches!(
-                mode,
-                TypeMode::Loans | TypeMode::LowIr | TypeMode::Constants { .. }
-            ),
+            // Use the same reference operations and coercions in the type
+            // listing as in lowering. Loan verification still runs on IR.
+            for_loans: for_lowir || mode == TypeMode::Loans,
             for_type_names: self
                 .source_intrinsics
                 .iter()

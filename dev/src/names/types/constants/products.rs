@@ -136,11 +136,9 @@ impl TypedCrate {
             Shape::Array(element, _) => Some(element),
             Shape::Tuple(fields) => self.types.lists.get(fields).get(index).copied(),
             Shape::Aggregate(..) => {
-                let variant = &self.aggregates.variants[variant? as usize];
-                Some(
-                    self.aggregates
-                        .field_type(ty, variant.fields.start + index as u32),
-                )
+                let variant = self.aggregates.variants.get(variant? as usize)?;
+                let field = variant.fields.clone().nth(index)?;
+                Some(self.aggregates.field_type(ty, field))
             }
             _ => None,
         }

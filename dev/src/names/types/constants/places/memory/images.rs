@@ -327,6 +327,11 @@ impl Evaluation<'_, '_> {
         let scalar = || image.scalar(offset, size);
         let same = |left, right| self.same_provenance(left, right);
         match self.checker.typed.types.get(ty) {
+            // Closure identity belongs to the type. Its bytes are exactly
+            // the capture environment, including padding and provenance.
+            Shape::Closure(_, _, _, environment) => {
+                self.decode_image(image, offset, environment, source, depth + 1)
+            }
             Shape::Pattern(base, restriction) => {
                 let value = self.decode_image(image, offset, base, source, depth + 1)?;
                 let valid = if let Some(id) = restriction {
@@ -837,6 +842,9 @@ impl Evaluation<'_, '_> {
                 layouts.get(child).ok_or(Missing("computed layout"))?.size * index as u64
             }
             Shape::Tuple(..) => layouts.tuple_offset(ty, u32::try_from(index)?),
+            Shape::Closure(_, _, _, environment) => {
+                layouts.tuple_offset(environment, u32::try_from(index)?)
+            }
             Shape::Aggregate(..) => layouts.field_offset(
                 ty,
                 typed.aggregates.variants[variant.ok_or(Missing("variant"))? as usize]
@@ -844,8 +852,8 @@ impl Evaluation<'_, '_> {
                     .start
                     + u32::try_from(index)?,
             ),
-            _ => unreachable!(),
+            _ => return Err(Missing("constant image field layout").into()),
         };
-        Ok((child, offset as usize))
+        Ok((child, usize::try_from(offset)?))
     }
 }

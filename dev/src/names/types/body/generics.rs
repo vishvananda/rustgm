@@ -1622,32 +1622,18 @@ impl Body<'_, '_> {
             // a generic result returns to the caller's own scope.
             self.call_regions(site, item, shape)?.0
         } else {
-            let arguments = self.scratch.terms.item_arguments(types, item, list);
             let template_has_regions = types.has_regions(base);
-            let typed = &self.checker.typed;
             let caller_regions = (!template_has_regions || !self.checker.for_lowir)
                 && signature.concrete().is_none_or(|ty| types.has_regions(ty))
-                && arguments.iter().any(|argument| {
-                    let Argument::Type(term) = *argument else {
-                        return false;
-                    };
-                    // Specialization shifts resolved source arguments under
-                    // the callable binder, including concrete roots of
-                    // inference terms. Use the same view before deciding
-                    // whether the invocation must open that binder.
-                    let term = if self.checker.graph.has_source_sysroot() {
-                        self.scratch.terms.find_root(term)
-                    } else {
-                        term
-                    };
-                    term.concrete().is_some_and(|ty| {
-                        has_caller_region(typed, &mut self.scratch.region_types, ty)
-                    })
-                });
+                && self.has_caller_regions(site, item, list)?;
             if !template_has_regions && !caller_regions {
                 return Ok(self.shape(signature));
             }
-            let arguments = arguments.to_vec();
+            let arguments = self
+                .scratch
+                .terms
+                .item_arguments(&self.checker.typed.types, item, list)
+                .to_vec();
             self.open_generic_template(
                 site,
                 (def, item),
@@ -1664,6 +1650,33 @@ impl Body<'_, '_> {
             self.scratch.inferred_well_formed.push((site, result));
         }
         Ok(opened)
+    }
+
+    fn has_caller_regions(&mut self, site: Site, item: Term, list: List) -> Result<bool> {
+        let typed = &self.checker.typed;
+        let types = &typed.types;
+        let terms = &mut self.scratch.terms;
+        let count = terms.item_arguments(types, item, list).len();
+        for index in 0..count {
+            let Argument::Type(argument) = terms.item_arguments(types, item, list)[index] else {
+                continue;
+            };
+            let root = terms.find_root(argument);
+            // An inferred tuple can already contain a reference from the
+            // caller. Use the same binder boundary as argument insertion.
+            let captured = if let Some(ty) = root.concrete() {
+                has_caller_region(typed, &mut self.scratch.region_types, ty)
+            } else {
+                terms.shape(types, root).is_some()
+                    && terms
+                        .has_free_bound_regions(types, root)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?
+            };
+            if captured {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn open_generic_template(
@@ -2429,6 +2442,7 @@ impl Body<'_, '_> {
                         } else {
                             ty
                         };
+                        let ty = self.caller_predicate_type(ty);
                         let source = self.outlives_argument_source(site, ty);
                         self.require_predicate(source, Predicate::Type(ty, region));
                     }
@@ -2472,6 +2486,34 @@ impl Body<'_, '_> {
         }
         self.scratch.callable_uses.clear();
         Ok(())
+    }
+
+    // Item bounds are obligations in the caller. A hole inferred from the
+    // input of a function pointer may still mention the caller's lifetime
+    // under that pointer's binder. Remove the extra depth only from free
+    // references. Higher-ranked lifetimes owned by the argument stay bound.
+    fn caller_predicate_type(&mut self, ty: TypeId) -> TypeId {
+        let slots = self.universal_slots;
+        if slots == 0 || !self.scratch.region_types.any_free_region(&self.checker.typed, ty, |region|
+            matches!(region, Region::Bound { depth, index } if depth != 0 && index < slots)
+        ) {
+            return ty;
+        }
+        self.scratch.substitutions.reset();
+        self.scratch.substitutions.rewrite(
+            &mut self.checker.typed.types,
+            ty,
+            0,
+            &|region, nesting| match region {
+                Region::Bound { depth, index } if depth > nesting && index < slots => {
+                    Region::Bound {
+                        depth: nesting,
+                        index,
+                    }
+                }
+                _ => region,
+            },
+        )
     }
 
     fn apply_item_predicate(

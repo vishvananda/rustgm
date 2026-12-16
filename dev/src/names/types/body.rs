@@ -1786,13 +1786,10 @@ impl<'a, 'g> Body<'a, 'g> {
         if !place {
             self.require_guard_copy(site, def, term)?;
         }
-        if self.checker.for_bodies
-            && (!self.checker.type_table
-                || matches!(
-                    self.checker.graph.def(def).kind,
-                    super::super::Kind::Local | super::super::Kind::Parameter
-                ))
-        {
+        // Inline constants build a body for region checking even during a
+        // type listing. Preserve their nonlocal references as well. The
+        // listing itself prints bindings only at their declaration sites.
+        if self.checker.for_bodies {
             let link = if self.retain_dependencies
                 && reachable
                 && matches!(self.checker.graph.def(def).kind, Kind::Const | Kind::Static)

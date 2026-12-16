@@ -18,27 +18,32 @@ impl Insertion {
 
 impl Walk<'_> {
     pub(super) fn shift_inserted(&mut self, term: Term, amount: u32) -> Result<Term> {
-        if amount == 0 || term.concrete().is_none() && !self.graph.has_source_sysroot() {
+        // A partially inferred argument may already contain caller lifetimes.
+        // Shift its known parts under the callee's binder in every crate.
+        if amount == 0 {
             return Ok(term);
         }
         let root = self.terms.find_root(term);
         self.shifted.reset();
-        if let Some(ty) = root.concrete() {
-            return Ok(self
-                .shifted
+        let shifted = if let Some(ty) = root.concrete() {
+            self.shifted
                 .rewrite(self.types, ty, 0, &|region, nesting| {
                     Insertion::region(amount, region, nesting)
                 })
-                .into());
-        }
-        self.shift_open_insert(
-            root,
-            (0, 0),
-            &mut Insertion {
-                amount,
-                mapped: HashMap::default(),
-            },
-        )
+                .into()
+        } else {
+            self.shift_open_insert(
+                root,
+                (0, 0),
+                &mut Insertion {
+                    amount,
+                    mapped: HashMap::default(),
+                },
+            )?
+        };
+        // Preserve the original inference variable when no lifetime moved.
+        // Replacing it by its root would eagerly intern the enclosing type.
+        Ok(if shifted == root { term } else { shifted })
     }
 
     fn shift_open_insert(
