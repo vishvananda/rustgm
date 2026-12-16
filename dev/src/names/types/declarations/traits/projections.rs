@@ -18,6 +18,7 @@ mod lifetime_fields;
 mod result_equations;
 pub(in crate::names::types::declarations) use result_equations::ConcreteCaptureScope;
 
+const ALIAS_SIZED: &str = "alias projection requires a Sized type argument";
 pub(super) const MISSING_IMPLEMENTATION: &str =
     "associated type requires an unambiguous implementation";
 pub(in crate::names::types) const ASSOCIATED_LIFETIME: &str = "associated type lifetime requirement is not satisfied: required lifetime does not outlive its target";
@@ -1288,9 +1289,10 @@ impl Annotation<'_, '_> {
             .as_ref()
             .and_then(|results| results.declaration(trait_def, name))
         else {
-            return Err(self
-                .checker
-                .error(site, "associated type is not a member of the trait"));
+            return Err(self.checker.error(
+                site,
+                "qualified trait has no prepared associated type with this name",
+            ));
         };
         if self.checker.family(declaration).is_some() {
             let subject = self.lower(site.child(subject), depth + 1)?;
@@ -1848,12 +1850,31 @@ impl Annotation<'_, '_> {
         } else {
             ProjectionInputs::Fixed
         };
-        self.finish_projection_substitution(
+        let applied = self.finish_projection_substitution(
             site,
             (root, context),
             pending,
             (nesting, false, inputs),
-        )
+        );
+        // Alias parameter bounds alone never reject an application. Once
+        // selection has failed, report an unsized concrete input at the use.
+        if let Err(error) = &applied
+            && inputs == ProjectionInputs::Infer
+            && error.has_message(MISSING_IMPLEMENTATION)
+            && self
+                .checker
+                .generics
+                .range(def)
+                .zip(arguments)
+                .any(|(index, argument)| {
+                    self.checker.generics.parameters[index].sized
+                        && matches!(argument, Argument::Type(term)
+                        if term.concrete().is_some_and(|ty| !self.checker.typed.types.sized(ty)))
+                })
+        {
+            return Err(self.checker.error(site, ALIAS_SIZED));
+        }
+        applied
     }
 
     pub(in crate::names::types) fn finish_projection_substitution(

@@ -328,7 +328,7 @@ impl Body<'_, '_> {
             Shape::Item(def, specialized, store::List::EMPTY, identity),
             &[],
         );
-        self.require_item_predicates(site, def, (generic, lifetime_bound), arguments);
+        self.require_item_predicates(site, def, (generic, lifetime_bound), arguments)?;
         if constructor {
             let specialized = specialized.resolved_type()?;
             if generic {
@@ -615,7 +615,7 @@ impl Body<'_, '_> {
         def: DefId,
         (generic, lifetime_bound): (bool, bool),
         arguments: &[Option<Region>],
-    ) {
+    ) -> Result<()> {
         let count = self.checker.typed.contracts.signatures[&def]
             .predicates
             .len();
@@ -701,14 +701,18 @@ impl Body<'_, '_> {
         self.scratch.substitutions.reset();
         for index in 0..count {
             let (_, predicate) = self.checker.typed.contracts.signatures[&def].predicates[index];
-            let subst = |r| {
+            let subst = |r| -> Result<Region> {
                 let Region::Bound { depth: 0, index } = r else {
-                    return r;
+                    return Ok(r);
                 };
-                arguments[index as usize].unwrap()
+                arguments
+                    .get(index as usize)
+                    .copied()
+                    .flatten()
+                    .ok_or_else(|| Missing("bound item lifetime").into())
             };
             let instantiated = match predicate {
-                Predicate::Region(a, b) => Predicate::Region(subst(a), subst(b)),
+                Predicate::Region(a, b) => Predicate::Region(subst(a)?, subst(b)?),
                 Predicate::WellFormed(_) => unreachable!(),
                 Predicate::Capability(ty, capability, cause) => Predicate::Capability(
                     self.scratch
@@ -721,7 +725,7 @@ impl Body<'_, '_> {
                     self.scratch
                         .substitutions
                         .apply(&mut self.checker.typed.types, ty, 0, &env),
-                    subst(b),
+                    subst(b)?,
                 ),
                 Predicate::Trait(goal) => {
                     Predicate::Trait(self.specialize_trait_regions(goal, &env))
@@ -782,14 +786,17 @@ impl Body<'_, '_> {
             } else if let Predicate::ProjectionEq(left, right) = instantiated {
                 self.queue_projection_equality(site, left, right);
             } else {
-                self.require_predicate(
-                    if lifetime_bound || self.checker.has_conditional_receiver(def) {
-                        site
-                    } else {
-                        self.regions.root
-                    },
-                    instantiated,
-                );
+                let source = if lifetime_bound || self.checker.has_conditional_receiver(def) {
+                    site
+                } else {
+                    self.regions.root
+                };
+                if let Predicate::Capability(ty, capability, cause) = instantiated {
+                    // Lifetime-only calls have no later type inference pass.
+                    self.require_capability(source, ty, capability, cause)?;
+                } else {
+                    self.require_predicate(source, instantiated);
+                }
             }
         }
         for index in 0..inherited {
@@ -808,6 +815,7 @@ impl Body<'_, '_> {
         if generic && supers != 0 {
             self.specialize_inherited_callable_quantifiers(site, def, supplied);
         }
+        Ok(())
     }
 
     fn record_mixed_item_result(

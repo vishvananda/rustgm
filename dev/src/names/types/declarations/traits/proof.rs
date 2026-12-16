@@ -225,6 +225,10 @@ pub(in crate::names::types) struct CapabilityFailure {
 }
 
 impl CapabilityFailure {
+    pub(super) fn requires_sized(self) -> bool {
+        self.capability == regions::Capability::Sized
+    }
+
     fn diagnostic(self) -> &'static str {
         regions::CapabilityCause::Argument.diagnostic(self.capability)
     }

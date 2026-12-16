@@ -161,6 +161,7 @@ pub(super) struct Annotation<'a, 'g> {
     substitutions: regions::substitute::Substituter,
     erased_binders: u32,
     written_lifetimes: u32,
+    bound_lifetime_uses: u32,
     signature_source: Option<Site>,
     signature_component: Option<Site>,
     callable_frame: Option<NonZeroU32>,
@@ -679,7 +680,7 @@ impl Checker<'_> {
             (captures, is_destructor),
             original.unwrap_or(written),
             predicates,
-        );
+        )?;
         if inspect_traits
             && !is_destructor
             && binder.next != 0
@@ -726,9 +727,7 @@ impl Checker<'_> {
         {
             self.record_folded_signature(id, original);
         }
-        if self.typed.types.contains_projection(signature) {
-            self.record_projected_signature(id, signature);
-        }
+        self.register_projected_body(id, signature, body.is_some());
         if let Some(receivers) = receiver_inputs {
             self.record_conditional_receiver_inputs(id, receivers.projections());
         }
@@ -869,6 +868,29 @@ impl Checker<'_> {
         span.start == span.end && matches!(self.syntax(pattern), Syntax::Wildcard)
     }
 
+    fn register_projected_body(&mut self, id: DefId, signature: TypeId, has_body: bool) {
+        if !self.typed.types.contains_projection(signature) {
+            return;
+        }
+        self.record_projected_signature(id, signature);
+        if !self.for_lowir || !has_body {
+            return;
+        }
+        // A lifetime-only where clause can select a result just as a
+        // type argument can. Check the generic body now and specialize
+        // the native signature under the demanded caller's proof.
+        if self.graph.def(id).kind == super::super::Kind::Function
+            && let Some(contract) = self.typed.contracts.signatures.get(&id)
+            && !contract.early.is_empty()
+            && contract.predicates.iter().any(|&(_, bound)| {
+                matches!(bound, Predicate::Trait(goal) if goal.has_regions(&self.typed.types))
+            })
+        {
+            self.typed.templates.entry(id)
+                .or_insert_with(|| instances::Template::new(std::iter::empty()));
+        }
+    }
+
     fn register_signature_contract(
         &mut self,
         id: DefId,
@@ -876,7 +898,7 @@ impl Checker<'_> {
         (captures, is_destructor): (u32, bool),
         written: Shape<TypeId>,
         predicates: Vec<(Site, Predicate)>,
-    ) {
+    ) -> Result<()> {
         if self.for_regions
             && (is_destructor
                 || captures != 0
@@ -884,28 +906,26 @@ impl Checker<'_> {
                 || !predicates.is_empty())
         {
             let constrained = self.signature_constraining_inputs(written, binder);
-            let mut early: Vec<_> = binder
-                .names
-                .iter()
-                .filter(|(_, lifetime)| {
-                    lifetime.index.unwrap() >= captures
-                        && (lifetime.predicate
-                            || lifetime.output
-                                && !constrained.as_ref().map_or(lifetime.input, |inputs| {
-                                    inputs[lifetime.index.unwrap() as usize]
-                                }))
-                })
-                .map(|(&def, lifetime)| {
-                    (
+            let mut early = Vec::new();
+            for (&def, lifetime) in &binder.names {
+                let index = lifetime.index.ok_or(Missing("signature lifetime index"))?;
+                if index >= captures
+                    && (lifetime.predicate
+                        || lifetime.output
+                            && !constrained
+                                .as_ref()
+                                .map_or(lifetime.input, |inputs| inputs[index as usize]))
+                {
+                    early.push((
                         def,
                         regions::EarlyParameter {
-                            index: lifetime.index.unwrap(),
+                            index,
                             input: lifetime.input,
                             output: lifetime.output,
                         },
-                    )
-                })
-                .collect();
+                    ));
+                }
+            }
             early.sort_unstable_by_key(|&(def, _)| def);
             self.typed.contracts.signatures.insert(
                 id,
@@ -922,6 +942,7 @@ impl Checker<'_> {
                 },
             );
         }
+        Ok(())
     }
 
     fn signature_constraining_inputs(
@@ -1544,6 +1565,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             substitutions: regions::substitute::Substituter::default(),
             erased_binders: 0,
             written_lifetimes: 0,
+            bound_lifetime_uses: 0,
             signature_source: None,
             signature_component: None,
             callable_frame: None,
@@ -1986,6 +2008,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
     fn lower_where(&mut self, site: Site, subject: NodeId, bounds: Children) -> Result<()> {
         let subject = site.child(subject);
         let before = self.erased_binders;
+        let parameters = self.bound_lifetime_uses;
         let lifetimes = self.written_lifetimes;
         let mut template = None;
         let predicate = if is_lifetime(self.checker, subject) {
@@ -2011,8 +2034,11 @@ impl<'a, 'g> Annotation<'a, 'g> {
             template = self.retain_trait_predicate_subject(subject, ty, start);
             Predicate::Type(ty.resolved_type()?, Region::Static)
         };
+        // A projection can normalize to a closed type while its written
+        // subject still depends on a lifetime parameter. Defer the bound
+        // until use. Explicit 'static alone does not defer a closed bound.
         let written = (
-            self.erased_binders != before,
+            self.erased_binders != before || self.bound_lifetime_uses != parameters,
             self.written_lifetimes != lifetimes,
         );
         // An aliased Self still has to meet the bound at formation.
@@ -2838,6 +2864,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
             let region = if self.checker.name(name) == "static" {
                 Region::Static
             } else {
+                self.bound_lifetime_uses += 1;
                 let def = self
                     .checker
                     .references

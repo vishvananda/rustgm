@@ -47,6 +47,23 @@ impl Body<'_, '_> {
         Ok(value)
     }
 
+    fn scalar_operand(&mut self, site: Site, term: super::Term) -> Result<super::Term> {
+        if let Some(ty) = self.scratch.terms.root(term).concrete()
+            && matches!(self.checker.typed.types.get(ty), Shape::Projection(..))
+        {
+            let selected = self.normalize_required_type(site, ty)?;
+            if self.checker.for_bodies
+                && matches!(self.checker.typed.types.get(selected), Shape::Primitive(_))
+            {
+                // Ownership and lowering consume the same scalar that the
+                // selected operator reads, including a generic parameter use.
+                self.record(site, selected.into(), None, None);
+            }
+            return Ok(selected.into());
+        }
+        Ok(term)
+    }
+
     fn binary_right(
         &mut self,
         Infix {
@@ -108,9 +125,13 @@ impl Body<'_, '_> {
             self.coerce(rhs.term, lhs.term, right, right)?;
             (BOOL.into(), lhs.term, lhs.term)
         } else {
-            self.operand_types(op, lhs.term, rhs.term, site)?;
-            let result = if comparison { BOOL.into() } else { lhs.term };
-            (result, lhs.term, rhs.term)
+            // Builtin operators need the selected operand types, even when
+            // both sides name the same associated type and unify unchanged.
+            let lhs = self.scalar_operand(left, lhs.term)?;
+            let rhs = self.scalar_operand(right, rhs.term)?;
+            self.operand_types(op, lhs, rhs, site)?;
+            let result = if comparison { BOOL.into() } else { lhs };
+            (result, lhs, rhs)
         };
         self.scratch
             .operations

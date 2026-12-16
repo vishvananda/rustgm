@@ -420,6 +420,26 @@ pub(super) enum ProjectionSource {
     Annotation(Site),
 }
 
+fn alias_size_failure(
+    checker: &Checker<'_>,
+    site: Site,
+    goal: Option<Application>,
+) -> &'static str {
+    let types = &checker.typed.types;
+    if goal.is_some_and(|goal| types.has_parameters(goal.subject)) {
+        return super::ALIAS_SIZED;
+    }
+    // At an inferred use, distinguish the selected default's own
+    // parameter requirement from the parent of a written projection.
+    if let Some(alias) = checker.resolved_type(site)
+        && let Some(body) = checker.typed.definitions[alias.index()]
+        && !types.contains_projection(body)
+    {
+        return regions::CapabilityCause::Argument.diagnostic(regions::Capability::Sized);
+    }
+    MISSING_VALIDATED_IMPLEMENTATION
+}
+
 struct HeaderScope<'a> {
     unit: Option<&'a mut RegionUnit>,
     kind: ProjectionScope,
@@ -2980,6 +3000,12 @@ impl LocalProjections {
             match status {
                 Conditions::Complete => {}
                 Conditions::Pending => return Ok(false),
+                Conditions::Rejected(Some(failure))
+                    if failure.requires_sized() && matches!(scope, ProjectionScope::Alias) =>
+                {
+                    let message = alias_size_failure(checker, site, application);
+                    return Err(sites.unresolved(checker, site, message));
+                }
                 Conditions::RejectedClosure {
                     closure,
                     lifetime: true,
