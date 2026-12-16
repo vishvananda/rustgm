@@ -268,7 +268,7 @@ impl Body<'_, '_> {
     pub(super) fn select_bound_signature(
         &mut self,
         site: Site,
-        candidates: BoundCandidates,
+        candidates: &BoundCandidates,
         arguments: Children,
         mut reachable: bool,
     ) -> Result<(BoundCallable, Option<Box<[Value]>>)> {

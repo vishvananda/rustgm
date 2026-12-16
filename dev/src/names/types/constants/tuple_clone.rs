@@ -5,6 +5,7 @@ use super::{
 };
 use crate::names::source_bindings::Role;
 
+#[derive(Clone, Copy)]
 pub(super) struct TupleClone {
     source: Site,
     tuple: TypeId,

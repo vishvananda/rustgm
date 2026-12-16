@@ -1037,7 +1037,7 @@ impl Graph {
             layouts.prepare_roots(&typed, &self, roots.into_iter())?;
         }
         let layouts = layouts.executable(&typed, &self, layout_count)?;
-        library.validate_weak_statics(&self, &typed, &layouts)?;
+        linkage::Library::validate_weak_statics(&self, &typed, &layouts)?;
         let native = ir::lowir::NativeTypes::new(&typed.types, &layouts);
         let mut generic_parameters = std::mem::take(&mut typed.generic_parameters);
         let imported_statics = std::mem::take(&mut typed.imported_statics);

@@ -100,7 +100,7 @@ impl FrameControl {
             _ => return Err("invalid metadata resume body type"),
         };
         let inputs = typed.types.lists.get(parameters);
-        self.validate_parameters(model.locals(body), inputs, parameter)?;
+        Self::validate_parameters(model.locals(body), inputs, parameter)?;
         let blocks = model.blocks(body);
         for block in blocks {
             match block.terminator {
@@ -132,7 +132,6 @@ impl FrameControl {
     }
 
     fn validate_parameters(
-        &self,
         locals: &[Local],
         inputs: &[TypeId],
         resume: Option<TypeId>,
@@ -187,7 +186,7 @@ impl FrameControl {
             {
                 return Err("invalid metadata await continuation");
             }
-            self.validate_poll(graph, typed, model, point, next, context)?;
+            Self::validate_poll(graph, typed, model, point, next, context)?;
         }
         if blocks
             .iter()
@@ -200,7 +199,6 @@ impl FrameControl {
     }
 
     fn validate_poll(
-        &self,
         graph: &Graph,
         typed: &TypedCrate,
         model: &Model,

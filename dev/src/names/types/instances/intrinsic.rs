@@ -196,14 +196,14 @@ impl IntrinsicOp {
             Self::Memory(op) => op.name(),
             Self::Atomic(op) => op.name(),
             Self::SourceAtomic(instance) => instance.intrinsic.name(),
-            Self::TypeAssertion(operation, _) => operation.name(),
+            Self::TypeAssertion(operation, _)
+            | Self::LayoutQuery(operation, _)
+            | Self::Pointer(operation, _)
+            | Self::Volatile(operation, _) => operation.name(),
             Self::NeedsDrop(_) => SourceIntrinsic::NeedsDrop.name(),
             Self::DropGlue(_) => "drop_glue",
             Self::AsyncDropStart(_) => "async_drop_in_place",
             Self::AsyncDropPoll(..) => "async_drop_poll",
-            Self::LayoutQuery(operation, _) => operation.name(),
-            Self::Pointer(operation, _) => operation.name(),
-            Self::Volatile(operation, _) => operation.name(),
             Self::Transmute => "transmute",
             Self::WriteBox(_) => SourceIntrinsic::WriteBoxViaMove.name(),
             Self::IntegerBits(bits, _) => match bits {

@@ -503,7 +503,7 @@ impl Checker<'_> {
         {
             (proof, Some(scope.blame))
         } else {
-            if !is_closed && !(replay && application.has_runtime_inputs(&self.typed)) {
+            if !(is_closed || replay && application.has_runtime_inputs(&self.typed)) {
                 return Err(self.error(site, SYMBOLIC));
             }
             closed.start(0, 0, &[]);

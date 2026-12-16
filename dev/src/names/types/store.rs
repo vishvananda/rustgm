@@ -1310,6 +1310,10 @@ impl Types {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "rewinding invalidates the saved table lengths, so a checkpoint must be consumed once"
+    )]
     pub(super) fn rewind(&mut self, checkpoint: TypeCheckpoint) {
         // An on-demand declaration can publish canonical IDs during a probe.
         if checkpoint.publication_revision != self.publication_revision {

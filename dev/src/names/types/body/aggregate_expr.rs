@@ -557,8 +557,8 @@ impl Body<'_, '_> {
             ) && matches!(self.shape(expected).1, Some(Shape::Function { .. }))
             {
                 self.coerce(value.term, expected, operand, operand)?;
-            } else if !self.is_never(value.term)
-                && !(self.checker.for_lowir
+            } else if !(self.is_never(value.term)
+                || self.checker.for_lowir
                     && self.discarded_raw_coercion(operand, value.term, expected)?)
             {
                 // The operand still executes, but supplies no values to the

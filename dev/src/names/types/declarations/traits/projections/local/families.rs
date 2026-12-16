@@ -436,7 +436,7 @@ impl LocalProjections {
         } else {
             0..0
         };
-        let borrowed_binders = self.borrowed_result_binders(
+        let borrowed_binders = Self::borrowed_result_binders(
             checker,
             (site, member),
             (prepare_borrowed_scope, written, nesting),
@@ -643,7 +643,6 @@ impl LocalProjections {
     }
 
     fn borrowed_result_binders(
-        &self,
         checker: &Checker<'_>,
         (site, member): (Site, DefId),
         (prepare_borrowed_scope, written, nesting): (bool, bool, u32),

@@ -208,15 +208,15 @@ pub(super) enum Relation {
 
 fn same_applied_constructor<T>(left: Shape<T>, right: Shape<T>) -> bool {
     match (left, right) {
-        (Shape::Aggregate(left, ..), Shape::Aggregate(right, ..)) => left == right,
-        (Shape::Opaque(left, ..), Shape::Opaque(right, ..)) => left == right,
-        (Shape::Future(left, ..), Shape::Future(right, ..)) => left == right,
-        (Shape::Coroutine(left, ..), Shape::Coroutine(right, ..)) => left == right,
+        (Shape::Aggregate(left, ..), Shape::Aggregate(right, ..))
+        | (Shape::Coroutine(left, ..), Shape::Coroutine(right, ..)) => left == right,
+        (Shape::Opaque(left, ..), Shape::Opaque(right, ..))
+        | (Shape::Future(left, ..), Shape::Future(right, ..)) => left == right,
         _ => false,
     }
 }
 
-fn applied_constructor<T>(shape: Shape<T>) -> (List, List) {
+fn applied_constructor<T: Copy>(shape: Shape<T>) -> (List, List) {
     match shape {
         Shape::Aggregate(_, _, regions, arguments)
         | Shape::Opaque(_, _, regions, arguments)

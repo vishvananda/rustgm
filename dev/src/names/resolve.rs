@@ -247,7 +247,9 @@ impl Resolver {
                     self.label_reference(site, scope, label)?;
                 }
             }
-            Syntax::Yield(value) => self.optional(file, value, scope, Value),
+            Syntax::Yield(value) | Syntax::Return(value) => {
+                self.optional(file, value, scope, Value);
+            }
             Syntax::FunctionType(_)
             | Syntax::Bound(..)
             | Syntax::Where(..)
@@ -380,7 +382,6 @@ impl Resolver {
                     .push(Work::PathArguments(Site { file, node: method }, scope));
                 self.push(file, value, scope, Value);
             }
-            Syntax::Return(value) => self.optional(file, value, scope, Value),
             Syntax::Parameter(_, ty) => self.optional(file, ty, scope, Type),
             Syntax::Literal(_)
             | Syntax::InferType

@@ -1424,10 +1424,10 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn product_task(&mut self, task: Task) -> Result<()> {
+    pub(super) fn product_task(&mut self, task: &Task) -> Result<()> {
         let promotion = self.active.is_empty() && !self.retaining_promotion;
         let storage = self.products.storage(promotion);
-        let value = match task {
+        let value = match *task {
             Task::Pack { start, call } => {
                 let variant = call
                     .then(|| {

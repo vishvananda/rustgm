@@ -168,7 +168,6 @@ impl Exceptions {
     }
 
     pub(super) fn end_cleanup(
-        &self,
         landing: BlockId,
         next: End,
         lower: &mut Lower<'_>,
@@ -267,7 +266,6 @@ impl Builder {
 
 impl Lower<'_> {
     pub(super) fn drop_call<const N: usize>(
-        &mut self,
         build: &mut Builder,
         target: Callee,
         signature: SignatureId,

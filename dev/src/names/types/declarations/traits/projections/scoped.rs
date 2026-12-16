@@ -3077,7 +3077,7 @@ impl ScopedProof {
         let Some(evidence) = self.solver.check_declaration_goal(
             (checker, source, &mut self.terms),
             &self.assumptions,
-            query,
+            &query,
             &mut self.regions,
             (false, 0),
         )?

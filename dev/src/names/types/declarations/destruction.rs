@@ -218,7 +218,13 @@ impl DropImpls {
                 .predicates
                 .clone();
             let source = checker.graph.def(method).source_site()?;
-            bounds.generic_requirements(checker, (site, source), self_def, target, &predicates)?;
+            DropBounds::generic_requirements(
+                checker,
+                (site, source),
+                self_def,
+                target,
+                &predicates,
+            )?;
             bounds.check(checker, site, target, &predicates)?;
         }
         if checker.inspect_semantics {
@@ -937,7 +943,6 @@ struct DropBounds {
 
 impl DropBounds {
     fn generic_requirements(
-        &mut self,
         checker: &mut Checker<'_>,
         (site, method): (Site, Site),
         owner: DefId,
@@ -1002,11 +1007,10 @@ impl DropBounds {
             .map_err(|_| {
                 checker.error(site, "Drop impl adds type requirements to its nominal type")
             })?;
-        self.check_generic_outlives(checker, site, target, &nominal_bounds, &impl_bounds)
+        Self::check_generic_outlives(checker, site, target, &nominal_bounds, &impl_bounds)
     }
 
     fn check_generic_outlives(
-        &self,
         checker: &Checker<'_>,
         site: Site,
         target: TypeId,

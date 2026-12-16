@@ -409,7 +409,7 @@ pub(in crate::names::types) fn closed_shape(types: &Types, ty: TypeId) -> Option
     (!types.has_regions(ty) && !types.has_parameters(ty)).then_some(ty)
 }
 
-pub(in crate::names::types) fn inherent_head<T>(
+pub(in crate::names::types) fn inherent_head<T: Copy>(
     graph: &Graph,
     types: &Types,
     shape: Shape<T>,
@@ -1357,8 +1357,8 @@ impl Checker<'_> {
         for depth in 0..=128 {
             let typed = &self.typed;
             let matching_head = match (typed.types.get(base), typed.types.get(target)) {
-                (Shape::Aggregate(a, ..), Shape::Aggregate(b, ..)) => a == b,
-                (Shape::Parameter(a, _), Shape::Parameter(b, _)) => a == b,
+                (Shape::Aggregate(a, ..), Shape::Aggregate(b, ..))
+                | (Shape::Parameter(a, _), Shape::Parameter(b, _)) => a == b,
                 _ => base == target,
             };
             if matching_head && !pointer {

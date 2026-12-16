@@ -134,8 +134,9 @@ impl<'a> TypeName<'a, '_> {
             Shape::Object(_, bounds) => self.object(types.object_bound_list(bounds), depth)?,
             Shape::Closure(id, ..) => self.closure(id, depth)?,
             Shape::Opaque(id, ..) | Shape::Future(id, ..) => self.path(id.owner),
-            Shape::Generator(def, ..) | Shape::Coroutine(def, _) => self.path(def),
-            Shape::Foreign(def) => self.path(def),
+            Shape::Generator(def, ..) | Shape::Coroutine(def, _) | Shape::Foreign(def) => {
+                self.path(def);
+            }
             Shape::Parameter(..) | Shape::Projection(..) | Shape::DependentArray(..) => {
                 self.text.push('_');
             }

@@ -50,6 +50,7 @@ enum ProofPayload {
     Inline(InlineId),
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum TemplateProof<'a> {
     Direct(&'a Proof),
     Inline(u32),
@@ -389,7 +390,7 @@ impl ImportedBody {
                 collect_roots: false,
                 inline_parent: INLINE_ROOT,
             };
-            return Self::read_model(typed, header, input);
+            return Self::read_model(typed, &header, input);
         }
         let Shape::Item(_, signature, ..) = typed
             .types
@@ -450,7 +451,7 @@ impl ImportedBody {
             .resumable()
             .then(|| frame_control::FrameControl::read(&mut input.row))
             .transpose()?;
-        let mut body = Self::read_model(typed, header, input)?;
+        let mut body = Self::read_model(typed, &header, input)?;
         if frame.is_some() || !dependencies.frames.is_empty() {
             body.generated = Some(Box::new(GeneratedBodies {
                 control: frame,
@@ -519,12 +520,12 @@ impl ImportedBody {
             collect_roots: false,
             inline_parent: parent,
         };
-        Self::read_model(typed, header, input)
+        Self::read_model(typed, &header, input)
     }
 
     fn read_model(
         typed: &mut TypedCrate,
-        header: BodyHeader,
+        header: &BodyHeader,
         input: &mut DeclarationReader<'_, '_>,
     ) -> WireResult<Self> {
         let source = input.source;
@@ -607,7 +608,7 @@ impl ImportedBody {
             } else if matches!(kind, Rvalue::MaskedAssembly(..)) {
                 wire.check_masked_assembly(&value, &model.values)?;
             } else if matches!(kind, Rvalue::FloatAssembly(..)) {
-                wire.check_float_assembly(&value, &model.values)?;
+                Decode::check_float_assembly(&value, &model.values)?;
             } else if let Rvalue::MemoryAssembly(op, first) = kind {
                 repeat_assemblies.push((index, op, first as usize, ty));
             } else if let Rvalue::InlineAssembly(assembly, first) = kind {

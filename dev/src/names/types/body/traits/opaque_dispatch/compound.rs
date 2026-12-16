@@ -48,6 +48,7 @@ pub(in crate::names::types::body) enum QualifiedOpaqueCall {
     Opened(Term),
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::names::types::body) struct CompoundPublication {
     signature: Term,
     borrows: Option<NonZeroU32>,

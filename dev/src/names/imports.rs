@@ -935,8 +935,7 @@ impl Resolver {
                 if new.ambiguous && !old.ambiguous {
                     return false;
                 }
-                old.ambiguous && !new.ambiguous
-                    || !new.ambiguous && old.def != new.def
+                !new.ambiguous && (old.ambiguous || old.def != new.def)
                     || self.graph.narrower_access(old.access, new.access) != old.access
             })
         });

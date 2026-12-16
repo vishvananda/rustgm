@@ -1442,8 +1442,9 @@ impl Layouts {
                 flags: layout.flags & !ALIGNED,
                 ..layout
             }),
-            Shape::Primitive(Primitive::Str) => Some(Layout::scalar(0)),
-            Shape::Object(..) | Shape::Foreign(_) => Some(Layout::scalar(0)),
+            Shape::Primitive(Primitive::Str) | Shape::Object(..) | Shape::Foreign(_) => {
+                Some(Layout::scalar(0))
+            }
             _ => self.unsized_prefixes.get(&ty).copied(),
         })
     }

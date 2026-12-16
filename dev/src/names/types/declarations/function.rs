@@ -30,8 +30,8 @@ impl Checker<'_> {
                     .push((param, pattern, def, ty, mutable));
             }
             if required_trait {
-                if !self.is_anonymous_trait_parameter(pattern)
-                    && !(self.inspect_source_types() && matches!(input, InputType::Annotation(_)))
+                if !(self.is_anonymous_trait_parameter(pattern)
+                    || self.inspect_source_types() && matches!(input, InputType::Annotation(_)))
                 {
                     self.record(param, ty, None);
                 }

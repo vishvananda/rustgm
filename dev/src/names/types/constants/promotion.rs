@@ -682,7 +682,6 @@ impl Evaluation<'_, '_> {
                 {
                     source.child(inner)
                 }
-                Syntax::Unary(UnaryOp::Deref, _) => return None,
                 Syntax::Field(base, _) if !self.checker.typed.autoderefs.contains_key(&source) => {
                     source.child(base)
                 }
@@ -699,7 +698,9 @@ impl Evaluation<'_, '_> {
                     }
                     base
                 }
-                Syntax::Field(..) | Syntax::Index(..) => return None,
+                Syntax::Unary(UnaryOp::Deref, _) | Syntax::Field(..) | Syntax::Index(..) => {
+                    return None;
+                }
                 _ => return Some(source),
             };
         }

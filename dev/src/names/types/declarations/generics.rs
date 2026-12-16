@@ -227,14 +227,14 @@ impl Generics {
         self.nominals_with_trait_bounds.insert(owner, quantified);
     }
 
-    pub(in crate::names::types) fn has_nominal_trait_bounds<T>(
+    pub(in crate::names::types) fn has_nominal_trait_bounds<T: Copy>(
         &self,
         shape: Option<Shape<T>>,
     ) -> bool {
         matches!(shape, Some(Shape::Aggregate(def, ..)) if self.nominals_with_trait_bounds.contains_key(&def))
     }
 
-    pub(in crate::names::types) fn nominal_has_quantifiers<T>(
+    pub(in crate::names::types) fn nominal_has_quantifiers<T: Copy>(
         &self,
         shape: Option<Shape<T>>,
     ) -> bool {

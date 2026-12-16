@@ -1330,7 +1330,8 @@ impl<'a, 'g> Body<'a, 'g> {
             {
                 self.expression_in_context(child(inner), hint, reachable, true)?
             }
-            Syntax::Expansion(statements, tail) => {
+            Syntax::Expansion(statements, tail)
+            | Syntax::Block(BlockFlavor::Plain, statements, tail) => {
                 return self.block(site, statements, tail, hint, reachable, None);
             }
             Syntax::Tuple(list) if self.checker.children(site, list).len() == 0 => Value::new(UNIT),
@@ -1350,9 +1351,6 @@ impl<'a, 'g> Body<'a, 'g> {
                 base.map(child),
                 reachable,
             )?,
-            Syntax::Block(BlockFlavor::Plain, statements, tail) => {
-                return self.block(site, statements, tail, hint, reachable, None);
-            }
             Syntax::Block(flavor @ (BlockFlavor::Gen | BlockFlavor::GenMove), statements, tail) => {
                 return self.generator(
                     site,

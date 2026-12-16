@@ -308,7 +308,7 @@ pub(crate) fn parse_expansion(
     span: Span,
     arena: &mut Arena,
     scratch: &mut FragmentScratch,
-    configured: (
+    (options, configuration, opaque, facts): (
         &crate::cfg::Options,
         &mut configuration::Configuration,
         &dyn OpaqueFragments,
@@ -321,8 +321,8 @@ pub(crate) fn parse_expansion(
     parser.arena = std::mem::take(arena);
     parser.scratch = std::mem::take(&mut scratch.scratch);
     parser.macro_events = Some(Vec::new());
-    parser.procedural_items = configured.0.procedural_items;
-    parser.opaque = Some(configured.2);
+    parser.procedural_items = options.procedural_items;
+    parser.opaque = Some(opaque);
     let first_node = parser.arena.len();
     let result = (|| {
         let root = match site {
@@ -381,13 +381,13 @@ pub(crate) fn parse_expansion(
         }
         configuration::configure_appended(
             source,
-            configured.0,
+            options,
             &mut parser.arena,
             &parser.attachments,
             &parser.deferred,
             true,
-            Some(configured.3),
-            configured.1,
+            Some(facts),
+            configuration,
             first_node,
         )?;
         Ok((root, std::mem::take(parser.required_events()?)))

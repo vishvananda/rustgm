@@ -134,7 +134,7 @@ impl From<ArgumentKey> for CandidateFilter {
 }
 
 impl ReferentHead {
-    fn of<T>(shape: Shape<T>) -> Option<Self> {
+    fn of<T: Copy>(shape: Shape<T>) -> Option<Self> {
         match shape {
             Shape::Aggregate(def, ..) => Some(Self::Nominal(def)),
             Shape::Array(..) | Shape::DependentArray(..) => Some(Self::Array),

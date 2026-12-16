@@ -9,7 +9,6 @@ use super::{
 
 impl Attributes {
     pub(super) fn check_primitive_documentation(
-        &self,
         graph: &Graph,
         site: Site,
         attr: BodyAttribute,

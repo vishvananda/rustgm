@@ -374,11 +374,9 @@ pub(in crate::names::types) fn pointer_intrinsic(
             SimdArithOffset,
             Shape::Pointer(_, pointee),
             Shape::Primitive(Primitive::Integer(Isize | Usize)),
-        ) => Ok((input, other, pointee)),
-        (SimdCastPtr, Shape::Pointer(..), Shape::Pointer(_, pointee)) => {
-            Ok((input, other, pointee))
-        }
-        (
+        )
+        | (SimdCastPtr, Shape::Pointer(..), Shape::Pointer(_, pointee))
+        | (
             SimdExposeProvenance,
             Shape::Pointer(_, pointee),
             Shape::Primitive(Primitive::Integer(Usize)),

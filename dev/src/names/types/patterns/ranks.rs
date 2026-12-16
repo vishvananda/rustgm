@@ -10,10 +10,9 @@ pub(in crate::names::types) struct Ranks {
 
 pub(in crate::names::types) fn rank(ty: Primitive, bits: u128) -> Option<u128> {
     Some(match ty {
-        Primitive::Bool => bits,
         Primitive::Char => bits - if bits >= 0xe000 { 0x800 } else { 0 },
         Primitive::Integer(kind) if kind.is_signed() => bits ^ (1 << (kind.width() - 1)),
-        Primitive::Integer(_) => bits,
+        Primitive::Bool | Primitive::Integer(_) => bits,
         Primitive::Float(kind) => {
             let (sign, inf) = float_parts(kind);
             let magnitude = bits & (sign - 1);
@@ -32,10 +31,9 @@ pub(in crate::names::types) fn rank(ty: Primitive, bits: u128) -> Option<u128> {
 
 pub(in crate::names::types) fn bits(ty: Primitive, rank: u128) -> u128 {
     match ty {
-        Primitive::Bool => rank,
         Primitive::Char => rank + if rank >= 0xd800 { 0x800 } else { 0 },
         Primitive::Integer(kind) if kind.is_signed() => rank ^ (1 << (kind.width() - 1)),
-        Primitive::Integer(_) => rank,
+        Primitive::Bool | Primitive::Integer(_) => rank,
         Primitive::Float(kind) => {
             let (sign, inf) = float_parts(kind);
             if rank < inf {

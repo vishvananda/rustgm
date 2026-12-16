@@ -401,7 +401,7 @@ impl Conformance {
         let selected =
             Self::selected_type_substitution(&self.selected_arguments, checker, terms, source)
                 .function_shape(actual, &mut self.signature_substitution)?;
-        self.family_results.retain_captured_override(
+        Results::retain_captured_override(
             &mut checker.typed.types,
             &mut self.substitutions,
             implementation.application,
@@ -411,7 +411,7 @@ impl Conformance {
         let types = &mut checker.typed.types;
         types.intern(structural);
         if forwarded.is_some() {
-            self.family_results.retain_forwarded_comparison(
+            Results::retain_forwarded_comparison(
                 types,
                 &mut self.substitutions,
                 implementation.application.subject,
@@ -523,7 +523,6 @@ impl Conformance {
 
 impl Results {
     fn retain_captured_override(
-        &mut self,
         types: &mut Types,
         substitute: &mut regions::substitute::Substituter,
         parent: Application,
@@ -625,7 +624,6 @@ impl Results {
     }
 
     fn retain_forwarded_comparison(
-        &mut self,
         types: &mut Types,
         substitute: &mut regions::substitute::Substituter,
         parent: TypeId,

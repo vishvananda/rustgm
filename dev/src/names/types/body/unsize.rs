@@ -422,9 +422,9 @@ fn abstract_storage(from: Option<Shape<Term>>, to: Option<Shape<Term>>) -> bool 
 
 fn can_widen_storage(from: Option<Shape<Term>>, to: Option<Shape<Term>>) -> bool {
     match (from, to) {
-        (Some(Shape::Array(..) | Shape::DependentArray(..)), Some(Shape::Slice(_))) => true,
         (Some(Shape::Aggregate(_, from, ..)), Some(Shape::Aggregate(_, to, ..))) => from == to,
-        (_, Some(Shape::Object(..))) => true,
+        (Some(Shape::Array(..) | Shape::DependentArray(..)), Some(Shape::Slice(_)))
+        | (_, Some(Shape::Object(..))) => true,
         _ => false,
     }
 }

@@ -36,6 +36,7 @@ pub(super) struct RecordFieldStorage {
     forwarded: Option<Box<Vec<ForwardedRecord>>>,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct ReturnedFieldStart {
     field: declarations::generics::ProjectedRecordResult,
     callable: Term,

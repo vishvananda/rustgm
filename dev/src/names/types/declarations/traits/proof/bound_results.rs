@@ -267,13 +267,12 @@ impl TraitProof {
         }
         let checkpoint = checker.typed.types.checkpoint();
         let proven =
-            self.prove_bound_requirements(checker, source, &self.requirements[requirements..]);
+            Self::prove_bound_requirements(checker, source, &self.requirements[requirements..]);
         checker.typed.types.rewind(checkpoint);
         proven
     }
 
     fn prove_bound_requirements(
-        &self,
         checker: &mut Checker<'_>,
         source: Site,
         requirements: &[Predicate],

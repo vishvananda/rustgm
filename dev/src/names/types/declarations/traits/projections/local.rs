@@ -2188,8 +2188,9 @@ impl LocalProjections {
                         .owner_predicates(implementation.owner)
                         .iter()
                         .any(|&(_, predicate)| match predicate {
-                            Predicate::Region(..) | Predicate::Type(..) => true,
-                            Predicate::ForAll(_) => true,
+                            Predicate::Region(..) | Predicate::Type(..) | Predicate::ForAll(_) => {
+                                true
+                            }
                             Predicate::Trait(application) => {
                                 application.has_regions(&checker.typed.types)
                             }

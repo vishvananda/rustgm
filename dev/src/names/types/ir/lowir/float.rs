@@ -238,7 +238,7 @@ impl Builder {
                 integer,
                 (a, b.unwrap()),
                 (maximum, propagate_nan),
-                encoding,
+                &encoding,
                 a_magnitude,
             ),
         };
@@ -251,7 +251,7 @@ impl Builder {
         ty: Ty,
         (a, b): (Operand, Operand),
         (maximum, propagate): (bool, bool),
-        encoding: crate::numeric::float::FloatEncoding,
+        encoding: &crate::numeric::float::FloatEncoding,
         a_magnitude: Operand,
     ) -> Operand {
         let sign = self.int(encoding.sign);

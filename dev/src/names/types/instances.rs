@@ -128,6 +128,7 @@ enum CaptureCalls {
     Imported(BTreeMap<u32, (TypeId, Option<DefId>)>),
 }
 
+#[derive(Clone, Copy)]
 struct BoundCall {
     signature: TypeId,
     borrow: Option<TypeId>,
@@ -351,6 +352,7 @@ struct Selection {
     object_work: Option<Box<object::ObjectWork>>,
 }
 
+#[derive(Clone, Copy)]
 enum BodyContext {
     Concrete,
     Drop,
@@ -1249,7 +1251,7 @@ impl Selection {
         let scoped = match requester {
             Some((owner, _))
                 if self.retains_callable_regions(&checker.typed, arguments)
-                    || owner == def && self.has_recursive_opaque_opening(&checker.typed, item)
+                    || owner == def && Self::has_recursive_opaque_opening(&checker.typed, item)
                     || self.retains_imported_inherent_regions(checker, site, item)? =>
             {
                 requester
@@ -1732,7 +1734,7 @@ impl Selection {
                 .ok_or(Missing("iteration protocol"))?
                 .0;
             let conversion = method == header.into_iterator.method;
-            if let Some(identity) = self.resolve_slice_cursor(
+            if let Some(identity) = Self::resolve_slice_cursor(
                 checker,
                 goal.subject.resolved_type()?,
                 (item, cursor),

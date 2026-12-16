@@ -104,15 +104,14 @@ impl TypeEncoder {
     ) {
         for &ty in &self.types[from..] {
             let arguments = match types.get(ty) {
-                Shape::Aggregate(def, _, _, arguments) | Shape::Item(def, _, arguments, _) => {
-                    exports.reference(graph, def);
-                    arguments
-                }
                 Shape::Opaque(id, _, _, arguments) | Shape::Future(id, _, arguments) => {
                     exports.reference(graph, id.owner);
                     arguments
                 }
-                Shape::Generator(def, _, arguments) | Shape::Coroutine(def, arguments) => {
+                Shape::Aggregate(def, _, _, arguments)
+                | Shape::Item(def, _, arguments, _)
+                | Shape::Generator(def, _, arguments)
+                | Shape::Coroutine(def, arguments) => {
                     exports.reference(graph, def);
                     arguments
                 }

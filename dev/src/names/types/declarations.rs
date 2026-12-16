@@ -624,7 +624,7 @@ impl Checker<'_> {
             .filter(|method| !method.destructor)
             .map_or(0, |method| method.binder.next);
         let (signature, binder) = lower.signature_parts(sig, 0, item.where_clause, impl_binder)?;
-        let (written, original) = lower.declaration_signature(signature)?;
+        let (written, original) = lower.declaration_signature(&signature)?;
         let mut predicates = std::mem::take(&mut lower.predicates);
         let receiver_inputs = lower.signature_receivers.take();
         drop(lower);
@@ -1074,8 +1074,9 @@ impl Checker<'_> {
                     }
                     _ => work.extend(self.children(site, list).rev()),
                 },
-                Syntax::Group(node) | Syntax::Attributed(_, _, node) => work.push(site.child(node)),
-                Syntax::Expansion(_, Some(node)) => work.push(site.child(node)),
+                Syntax::Group(node)
+                | Syntax::Attributed(_, _, node)
+                | Syntax::Expansion(_, Some(node)) => work.push(site.child(node)),
                 Syntax::FunctionType(id) => {
                     let signature = &self
                         .graph
@@ -1653,7 +1654,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
 
     fn declaration_signature(
         &mut self,
-        parts: SignatureParts,
+        parts: &SignatureParts,
     ) -> Result<(Shape<TypeId>, Option<Shape<TypeId>>)> {
         let shape = parts.shape.try_map(Term::resolved_type, |_| {
             self.terms

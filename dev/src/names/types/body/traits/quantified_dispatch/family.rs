@@ -134,7 +134,7 @@ impl Body<'_, '_> {
                 (true, true),
                 &mut self.scratch.call_substitution,
             )?;
-        self.mark_family_invocation(receiver, opened);
+        Self::mark_family_invocation(receiver, opened);
         self.scratch
             .trait_work
             .projected_results

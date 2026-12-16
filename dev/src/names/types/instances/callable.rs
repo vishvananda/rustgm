@@ -59,7 +59,7 @@ impl Selection {
         Ok(range.next != range.end)
     }
 
-    pub(super) fn has_recursive_opaque_opening(&self, typed: &TypedCrate, item: TypeId) -> bool {
+    pub(super) fn has_recursive_opaque_opening(typed: &TypedCrate, item: TypeId) -> bool {
         let Shape::Item(def, _, _, lifetimes) = typed.types.get(item) else {
             return false;
         };

@@ -179,7 +179,7 @@ impl Body<'_, '_> {
         borrows: &mut ArgumentBorrows,
         first: usize,
     ) -> FactResult<()> {
-        let scratch = &mut self.scratch;
+        let scratch = &mut *self.scratch;
         for index in first..scratch.region_coercions.len() {
             let (_, _, _, kind) = scratch.region_coercions[index];
             if !matches!(kind, RegionCoercion::Reborrow | RegionCoercion::SameShape) {

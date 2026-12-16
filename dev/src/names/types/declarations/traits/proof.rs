@@ -1089,7 +1089,7 @@ impl TraitProof {
         // Other in-scope views may differ in lifetime or trait arguments.
         if let Some(key) = key
             && checker.typed.types.has_object_types()
-            && self.object_evidence(&checker.typed.types, key)
+            && Self::object_evidence(&checker.typed.types, key)
         {
             return Ok(Outcome::Proven(Evidence::Assumed(key)));
         }

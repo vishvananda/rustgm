@@ -139,7 +139,7 @@ impl Scope {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum AnalysisError {
     Source(Diagnostic),
     Missing(&'static str),

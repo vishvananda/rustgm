@@ -171,7 +171,7 @@ impl Lower<'_> {
             build.store_memory(Ty::U8, packed, Memory::Pointer(address));
             Ok(())
         })?;
-        if lanes % 8 != 0 {
+        if !lanes.is_multiple_of(8) {
             let mut packed = zero;
             for bit in 0..lanes % 8 {
                 let offset = u32::from(lanes / 8 * 8 + bit) * u32::from(width);

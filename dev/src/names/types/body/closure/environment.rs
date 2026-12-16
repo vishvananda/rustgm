@@ -72,6 +72,7 @@ enum MoveCheck {
     Value(Site),
 }
 
+#[derive(Clone, Copy)]
 enum StorageDirection {
     Read,
     Write,
@@ -1811,7 +1812,7 @@ impl Body<'_, '_> {
                 &uses.paths,
                 &slots,
                 &mut fields,
-                borrows.anchors,
+                &borrows.anchors,
             )?;
         }
         let environment =
@@ -2021,7 +2022,7 @@ impl Body<'_, '_> {
         paths: &[Path],
         slots: &[Option<u32>],
         fields: &mut [Field<Term>],
-        borrows: HashMap<u32, Region>,
+        borrows: &HashMap<u32, Region>,
     ) -> Result<()> {
         let mut selected = Vec::<Option<u32>>::with_capacity(paths.len());
         for (index, path) in paths.iter().enumerate() {

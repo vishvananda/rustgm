@@ -501,8 +501,8 @@ impl Role {
             | Self::StructuralPartialEq
             | Self::Pointee
             | Self::FnPtr
-            | Self::RangeFull => Some(&[]),
-            Self::PanicFmt => Some(&[]),
+            | Self::RangeFull
+            | Self::PanicFmt => Some(&[]),
             Self::Fn
             | Self::FnMut
             | Self::FnOnce
@@ -527,8 +527,10 @@ impl Role {
             | Self::BitOr
             | Self::Shl
             | Self::Shr
-            | Self::OffsetOf => Some(&[Type]),
-            Self::Option | Self::BeginPanic | Self::Start => Some(&[Type]),
+            | Self::OffsetOf
+            | Self::Option
+            | Self::BeginPanic
+            | Self::Start => Some(&[Type]),
             Self::PanicLocation | Self::FormatArgument | Self::FormatArguments => Some(&[Lifetime]),
             _ => None,
         }

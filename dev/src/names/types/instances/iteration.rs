@@ -2,7 +2,6 @@ use super::{Checker, DefId, List, Result, Selection, Shape, Site, TypeId, store}
 
 impl Selection {
     pub(super) fn resolve_slice_cursor(
-        &mut self,
         checker: &mut Checker<'_>,
         subject: TypeId,
         (item, cursor): (TypeId, TypeId),

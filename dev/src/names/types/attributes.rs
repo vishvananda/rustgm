@@ -371,7 +371,7 @@ impl Attributes {
                     if let BodyAttributeKind::PrimitiveDocumentation { value, name_value } =
                         attr.kind
                     {
-                        result.check_primitive_documentation(
+                        Self::check_primitive_documentation(
                             graph,
                             site,
                             attr,

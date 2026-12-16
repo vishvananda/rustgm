@@ -514,7 +514,7 @@ impl TraitProof {
         };
         let input = terms.root(input);
         let required = match terms.shape(&checker.typed.types, input) {
-            Some(Shape::Tuple(_)) => self.call_tuple_signature(checker, terms, input).0,
+            Some(Shape::Tuple(_)) => Self::call_tuple_signature(checker, terms, input).0,
             _ if checker.graph.call_trait(goal.definition).is_some() => input,
             None => return Ok(Outcome::Deferred),
             _ => return Ok(Outcome::Missing),
@@ -566,7 +566,7 @@ impl TraitProof {
         if !capture_supports(checker, terms, subject.into(), kind) {
             return Ok(None);
         }
-        let (signature, output) = self.call_tuple_signature(checker, terms, tuple);
+        let (signature, output) = Self::call_tuple_signature(checker, terms, tuple);
         let prior_mismatch = std::mem::take(&mut self.callable_lifetime_mismatch);
         let outcome = (|| {
             let outcome = self.prove_call_signature(
@@ -730,7 +730,7 @@ impl TraitProof {
         }
         // The caller can use this result before its nested type arguments
         // are known. No free bound region crosses the function frame.
-        let (required, output) = self.call_tuple_signature(checker, terms, inputs);
+        let (required, output) = Self::call_tuple_signature(checker, terms, inputs);
         let proof = self.prove_call_signature(
             checker,
             source,
@@ -743,7 +743,6 @@ impl TraitProof {
     }
 
     fn call_tuple_signature(
-        &self,
         checker: &mut Checker<'_>,
         terms: &mut Terms,
         tuple: Term,

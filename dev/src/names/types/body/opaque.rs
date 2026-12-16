@@ -76,6 +76,7 @@ struct InherentCaptureBorrows {
     pending: Vec<Option<InherentCaptureBorrow>>,
 }
 
+#[derive(Clone, Copy)]
 struct InherentCaptureBorrow {
     source: Site,
     base: Term,

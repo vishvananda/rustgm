@@ -407,7 +407,7 @@ impl AggregateDeclarations {
             if self.deferred_fields.is_none() {
                 checker.complete_nominal_predicates(def, source, &item)?;
             }
-            self.complete(checker, def, ty, item.kind, terms, facts)?;
+            self.complete(checker, def, ty, &item.kind, terms, facts)?;
         }
         self.finish(checker)
     }
@@ -716,7 +716,7 @@ impl AggregateDeclarations {
         checker: &mut Checker<'_>,
         def: DefId,
         ty: TypeId,
-        kind: ItemKind,
+        kind: &ItemKind,
         terms: &mut Terms,
         facts: &mut Vec<(Site, Term)>,
     ) -> Result<()> {
@@ -818,8 +818,8 @@ impl AggregateDeclarations {
         }
         let (mut explicit, mut explicit_nonunit) = (false, false);
         let (mut nonunit, mut fields_present) = (false, false);
-        for (variant, fields) in Self::field_lists(checker.graph, source, &kind) {
-            let (form, expression) = match kind {
+        for (variant, fields) in Self::field_lists(checker.graph, source, kind) {
+            let (form, expression) = match *kind {
                 ItemKind::Struct(form, _) => (form, None),
                 ItemKind::Union(_) => (Form::Record, None),
                 _ => {

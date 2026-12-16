@@ -198,8 +198,7 @@ impl Recipes {
                     Kind::Sum(..) => 9,
                     Kind::Deferred(_) | Kind::Product(..) | Kind::Slice(None) => 4,
                     Kind::Future(..) => 16,
-                    Kind::Object => 12,
-                    Kind::OwnedBox(..) => 12,
+                    Kind::Object | Kind::OwnedBox(..) => 12,
                 })
                 .sum::<usize>()
     }

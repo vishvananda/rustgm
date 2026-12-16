@@ -46,8 +46,8 @@ impl Checker<'_> {
         if operation.transmute() {
             return self.validate_transmute_declaration(def, source, signature, constant && !body);
         }
-        if !valid_form
-            && !(self.graph.source_options.inspect_headers
+        if !(valid_form
+            || self.graph.source_options.inspect_headers
                 && operation.direct()
                 && body
                 && constant == operation.declaration_const())
@@ -307,7 +307,7 @@ impl Checker<'_> {
             (Op::Abort | Op::Unreachable, []) => result == store::NEVER,
             (Op::CallerLocation, []) => self.caller_location_type(result).is_some(),
             (Op::ColdPath | Op::Breakpoint, []) => result == UNIT,
-            (Op::OverflowChecks, []) => result == boolean,
+            (Op::OverflowChecks | Op::UbChecks, []) => result == boolean,
             (Op::SizeOf | Op::AlignOf | Op::VariantCount, []) => result == usize_ty && formals[0].sized,
             (Op::SizeOfVal | Op::AlignOfVal, [ptr]) => result == usize_ty && !formals[0].sized && pointer_to_first(*ptr, false),
             (Op::VtableSize | Op::VtableAlign, [table]) => result == usize_ty
@@ -358,7 +358,6 @@ impl Checker<'_> {
             (Op::WriteBytes | Op::VolatileFill, [target, value, count]) =>
                 pointer_to_first(*target, true) && *value == u8_ty && *count == usize_ty && result == UNIT,
             (Op::Assume, [condition]) => *condition == boolean && result == UNIT,
-            (Op::UbChecks, []) => result == boolean,
             (Op::Forget, [input]) => Some(*input) == first && result == UNIT,
             (Op::PrefetchReadData | Op::PrefetchWriteData | Op::PrefetchReadInstruction | Op::PrefetchWriteInstruction, [pointer]) =>
                 matches!(types.get(*pointer), Shape::Pointer(false, target) if Some(target) == first) && result == UNIT,
@@ -394,7 +393,7 @@ impl Checker<'_> {
             (Op::SimdExtract | Op::SimdExtractDyn, [vector, index]) =>
                 Some(*vector) == first && *index == u32_ty && Some(result) == second,
             (Op::SimdSplat, [lane]) => Some(*lane) == second && Some(result) == first,
-            (Op::SimdCast | Op::SimdAs, [input]) => Some(*input) == first && Some(result) == second,
+            (Op::SimdCast | Op::SimdAs | Op::SimdCastPtr | Op::SimdExposeProvenance | Op::SimdWithExposedProvenance, [input]) => Some(*input) == first && Some(result) == second,
             (Op::SimdEq | Op::SimdNe | Op::SimdLt | Op::SimdLe | Op::SimdGt | Op::SimdGe, [a, b]) =>
                 a == b && Some(*a) == first && Some(result) == second,
             (Op::SimdShuffle, [a, b, index]) => a == b && Some(*a) == first && Some(*index) == second && Some(result) == third,
@@ -404,14 +403,11 @@ impl Checker<'_> {
             (Op::SimdReduceAddOrdered | Op::SimdReduceMulOrdered, [vector, initial]) =>
                 Some(*vector) == first && Some(*initial) == second && *initial == result,
             (Op::SimdReduceAddUnordered | Op::SimdReduceMulUnordered | Op::SimdReduceMin | Op::SimdReduceMax
-                | Op::SimdReduceAnd | Op::SimdReduceOr | Op::SimdReduceXor, [vector]) => Some(*vector) == first && Some(result) == second,
+                | Op::SimdReduceAnd | Op::SimdReduceOr | Op::SimdReduceXor | Op::SimdBitmask, [vector]) => Some(*vector) == first && Some(result) == second,
             (Op::SimdReduceAll | Op::SimdReduceAny, [vector]) => Some(*vector) == first && result == boolean,
-            (Op::SimdBitmask, [vector]) => Some(*vector) == first && Some(result) == second,
             (Op::SimdSelect | Op::SimdSelectBitmask, [mask, yes, no]) =>
                 Some(*mask) == first && Some(*yes) == second && *yes == *no && *yes == result,
             (Op::SimdArithOffset, [ptr, offset]) => Some(*ptr) == first && Some(*offset) == second && *ptr == result,
-            (Op::SimdCastPtr | Op::SimdExposeProvenance | Op::SimdWithExposedProvenance, [input]) =>
-                Some(*input) == first && Some(result) == second,
             _ => false,
         };
         if valid {

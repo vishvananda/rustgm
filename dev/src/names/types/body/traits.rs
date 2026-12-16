@@ -2694,8 +2694,9 @@ impl Body<'_, '_> {
         };
         let use_body_source =
             match goal.origin {
-                Some(GoalOrigin::ProjectedNominal) => !self.checker.inspect_traits,
-                Some(GoalOrigin::PatternConstant) => !self.checker.inspect_traits,
+                Some(GoalOrigin::ProjectedNominal | GoalOrigin::PatternConstant) => {
+                    !self.checker.inspect_traits
+                }
                 _ => operand.is_none()
                     && !work.proof.requirements.is_empty()
                     && (projected_tail_call(self.checker, self.regions.root, site)
@@ -3049,6 +3050,7 @@ fn projected_tail_call(checker: &Checker<'_>, body: Site, site: Site) -> bool {
             .is_some_and(|&def| checker.has_projected_signature(def))
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct BoundChoice {
     pub(super) declaration: DefId,
     application: Application,

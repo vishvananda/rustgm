@@ -451,13 +451,12 @@ impl TypedCrate {
                     continue;
                 }
                 let index = order.map_or(def.index(), |order| order.number(def));
-                self.write_definition(graph, out, def, ty, index, false)?;
+                Self::write_definition(graph, out, def, ty, index, false)?;
             }
         }
         Ok(definitions)
     }
     fn write_definition(
-        &self,
         graph: &Graph,
         out: &mut impl Write,
         def: DefId,
@@ -1081,8 +1080,10 @@ impl Operation<TypeId> {
             }
             Self::Predicate => unreachable!("predicate edges are specific to LowIR"),
             Self::Await(plan) => writeln!(out, "operation {site} await plan={plan}"),
-            Self::Generator | Self::AsyncBlock | Self::Coroutine => Ok(()),
-            Self::CompoundCall(..)
+            Self::Generator
+            | Self::AsyncBlock
+            | Self::Coroutine
+            | Self::CompoundCall(..)
             | Self::OperatorCall(..)
             | Self::ComparisonCall(..)
             | Self::IndexCall(..)

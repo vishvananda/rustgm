@@ -109,11 +109,11 @@ impl Checker<'_> {
                 .iter()
                 .zip(arguments)
                 .all(|(parameter, &argument)| match (parameter.kind, argument) {
-                    (GenericKind::Type, Argument::Type(_)) => true,
                     (GenericKind::Const, Argument::Const(ConstArgument::Scalar { ty, .. })) => {
                         self.generics.const_parameter(parameter.def) == Some(ty)
                     }
-                    (GenericKind::Const, Argument::Const(ConstArgument::Parameter(_))) => true,
+                    (GenericKind::Type, Argument::Type(_))
+                    | (GenericKind::Const, Argument::Const(ConstArgument::Parameter(_))) => true,
                     _ => false,
                 })
     }

@@ -506,13 +506,12 @@ impl std::ops::Index<PathId> for Places {
 fn selections_overlap(left: Step, right: Step) -> bool {
     use Step::{Field, FromEnd, Index, Range, Subslice, Tuple};
     match (left, right) {
-        (Tuple(a), Tuple(b)) | (Field(a), Field(b)) => a == b,
         (Index(a), Index(b)) => a == b,
         (Index(index), Range(start, end)) | (Range(start, end), Index(index)) => {
             (offset(start)..offset(end)).contains(&offset(index))
         }
         (Range(a, b), Range(c, d)) => offset(a) < offset(d) && offset(c) < offset(b),
-        (FromEnd(a, _), FromEnd(b, _)) => a == b,
+        (Tuple(a), Tuple(b)) | (Field(a), Field(b)) | (FromEnd(a, _), FromEnd(b, _)) => a == b,
         (Index(i), FromEnd(tail, minimum)) | (FromEnd(tail, minimum), Index(i)) => {
             offset(i) >= u64::from(minimum.saturating_sub(tail))
         }

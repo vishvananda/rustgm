@@ -110,6 +110,7 @@ pub(super) enum NominalFieldUse {
     ForwardedStorage,
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum NominalRequirementContext {
     Annotation(Option<CapabilityCause>),
     Value {

@@ -88,7 +88,7 @@ impl Annotation<'_, '_> {
                 }),
             });
         }
-        self.apply_family_projection(site, def, goal, family, nesting, true)
+        self.apply_family_projection(site, def, &goal, family, nesting, true)
     }
 
     pub(in crate::names::types::declarations::traits) fn apply_deferred_family_projection(
@@ -125,14 +125,14 @@ impl Annotation<'_, '_> {
                 self.checker
                     .error(site, "associated family arguments remain unresolved")
             })?;
-        self.apply_family_projection(site, member, goal, family, nesting, template.is_none())
+        self.apply_family_projection(site, member, &goal, family, nesting, template.is_none())
     }
 
     pub(in crate::names::types::declarations::traits) fn apply_family_projection(
         &mut self,
         site: Site,
         def: DefId,
-        goal: Goal,
+        goal: &Goal,
         family: (List, List),
         nesting: u32,
         written: bool,

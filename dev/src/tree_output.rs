@@ -42,7 +42,7 @@ pub(crate) fn analyze<'a>(
     Ok((forest, attributes))
 }
 
-#[inline(always)]
+#[inline]
 fn write_tree(
     source: &Source,
     output: &mut impl Write,

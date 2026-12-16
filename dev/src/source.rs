@@ -55,7 +55,7 @@ pub(crate) fn output_index(index: usize) -> Result<u32, Missing> {
     u32::try_from(index).map_err(|_| Missing("representable output index"))
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Diagnostic {
     pub(crate) offset: Offset,
     pub(crate) message: &'static str,
@@ -67,7 +67,7 @@ pub(crate) struct Source {
     token_editions: Option<Box<Vec<(Span, Edition)>>>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum SourceError {
     InvalidUtf8(usize),
     TooLong,

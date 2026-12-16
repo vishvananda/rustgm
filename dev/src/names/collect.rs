@@ -517,7 +517,9 @@ impl Resolver {
             ItemKind::Enum(..) => (Some(Kind::Enum), Namespace::Type, true, true),
             ItemKind::Trait { .. } => (Some(Kind::Trait), Namespace::Type, true, true),
             ItemKind::TraitAlias(_) => (Some(Kind::TraitAlias), Namespace::Type, true, false),
-            ItemKind::Impl { .. } => (None, Namespace::Type, true, false),
+            ItemKind::Impl { .. } | ItemKind::ExternBlock(..) => {
+                (None, Namespace::Type, true, false)
+            }
             ItemKind::Const(..) => (Some(Kind::Const), Namespace::Value, true, false),
             ItemKind::Static { .. } => (Some(Kind::Static), Namespace::Value, true, false),
             ItemKind::TypeAlias(..) => (Some(Kind::Alias), Namespace::Type, true, false),
@@ -525,7 +527,6 @@ impl Resolver {
             ItemKind::MacroRules(..) | ItemKind::MacroDeclaration(..) => {
                 (Some(Kind::Macro), Namespace::Macro, false, false)
             }
-            ItemKind::ExternBlock(..) => (None, Namespace::Type, true, false),
             ItemKind::Module(..) => {
                 if collecting {
                     let child = *self

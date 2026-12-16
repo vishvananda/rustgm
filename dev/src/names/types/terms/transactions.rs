@@ -45,6 +45,10 @@ impl Terms {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "resolving a transaction consumes its checkpoint to prevent a second commit or rollback"
+    )]
     pub(in crate::names::types) fn resolve_checkpoint(
         &mut self,
         checkpoint: Checkpoint,

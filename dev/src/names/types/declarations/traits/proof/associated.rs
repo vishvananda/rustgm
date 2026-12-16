@@ -374,7 +374,7 @@ impl TraitProof {
         lifetimes: &mut [Option<Region>],
     ) -> Result<()> {
         let select = checker.graph.has_source_sysroot();
-        if !select && !(assumptions.source_body && assumptions.has_equations()) {
+        if !(select || assumptions.source_body && assumptions.has_equations()) {
             return Ok(());
         }
         // An associated reference can determine a lifetime absent from

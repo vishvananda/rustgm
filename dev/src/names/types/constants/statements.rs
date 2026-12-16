@@ -356,8 +356,8 @@ impl Evaluation<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn control_task(&mut self, task: Task, root: Site) -> Result<()> {
-        match task {
+    pub(super) fn control_task(&mut self, task: &Task, root: Site) -> Result<()> {
+        match *task {
             Task::Block(site, statements, index, tail) => {
                 let next = self
                     .checker
@@ -502,7 +502,7 @@ impl Evaluation<'_, '_> {
                     self.place_stack.truncate(places);
                     self.values.push(result);
                     return self.control_task(
-                        Task::EndCall {
+                        &Task::EndCall {
                             mark,
                             values,
                             places,

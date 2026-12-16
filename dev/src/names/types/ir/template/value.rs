@@ -277,17 +277,15 @@ impl Decode<'_, '_, '_> {
         }
         let kind = op.describe().operand;
         match (kind, input) {
-            // Aggregate register operands have already been checked against
-            // their SIMD layout by the producer.
-            (Float32 | Float64 | Vector16 | Vector32 | Vector64, Some(Shape::Aggregate(..))) => {
-                Ok(())
-            }
             (Int32 | Int64, Some(Shape::Primitive(Primitive::Integer(width))))
                 if width.width() == kind.bytes() * 8 =>
             {
                 Ok(())
             }
-            (Float32, Some(Shape::Primitive(Primitive::Float(crate::numeric::FloatType::F32))))
+            // Aggregate register operands have already been checked against
+            // their SIMD layout by the producer.
+            (Float32 | Float64 | Vector16 | Vector32 | Vector64, Some(Shape::Aggregate(..)))
+            | (Float32, Some(Shape::Primitive(Primitive::Float(crate::numeric::FloatType::F32))))
             | (Float64, Some(Shape::Primitive(Primitive::Float(crate::numeric::FloatType::F64)))) => {
                 Ok(())
             }
@@ -366,7 +364,7 @@ impl Decode<'_, '_, '_> {
             .ok_or(message)
     }
 
-    pub(super) fn check_float_assembly(&self, value: &Value, previous: &[Value]) -> WireResult<()> {
+    pub(super) fn check_float_assembly(value: &Value, previous: &[Value]) -> WireResult<()> {
         let Rvalue::FloatAssembly(op, inputs) = value.kind else {
             unreachable!()
         };

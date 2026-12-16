@@ -6,7 +6,7 @@ use crate::names::metadata::{ImplHead, ImplRow};
 use store::Primitive;
 use terms::Term;
 
-pub(super) fn impl_head<T>(shape: Shape<T>) -> Option<ImplHead> {
+pub(super) fn impl_head<T: Copy>(shape: Shape<T>) -> Option<ImplHead> {
     Some(match shape {
         Shape::Parameter(..) => ImplHead::Blanket,
         Shape::Aggregate(def, ..) => ImplHead::Nominal(def),

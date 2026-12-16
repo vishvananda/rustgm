@@ -3,6 +3,7 @@ use super::{
     Result, Shape, Site, StorageProjection, TypeId, Value, store,
 };
 
+#[derive(Clone, Copy)]
 enum Displacement {
     InBounds(i64),
     Wrapping(u64),

@@ -1996,7 +1996,7 @@ impl Body<'_, '_> {
         let covariant = self
             .method_receiver_shape(declaration)
             .is_some_and(|(ty, depth)| self.covariant_receiver(ty, depth));
-        if !result_input && !(covariant && self.trait_receiver_has_context(declaration)) {
+        if !(result_input || covariant && self.trait_receiver_has_context(declaration)) {
             return Ok(subject);
         }
         // The selected trait's other inputs, conditions and result can constrain Self.
@@ -2902,8 +2902,9 @@ impl Body<'_, '_> {
         let graph = self.checker.graph;
         loop {
             match self.checker.syntax(site) {
-                Syntax::Applied(name, ..) => site = site.child(name),
-                Syntax::Qualified(_, _, name) => site = site.child(name),
+                Syntax::Applied(name, ..) | Syntax::Qualified(_, _, name) => {
+                    site = site.child(name);
+                }
                 Syntax::Path(_, segments) => {
                     site = self.checker.children(site, segments).next_back()?;
                 }

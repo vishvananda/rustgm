@@ -418,71 +418,72 @@ impl Library {
         let mut regions = regions::substitute::Substituter::default();
         // Normalization can intern erased types. Visit aliases in discovery
         // order so their type IDs are independent of hash iteration order.
-        let mismatch = pending
-            .into_iter()
-            .filter_map(|def| {
-                let canonical = self.aliases[&def];
-                let a = crate_data.definitions[def.index()].unwrap();
-                let b = crate_data.definitions[canonical.index()].unwrap();
-                let types = &mut crate_data.types;
-                let compatible = match (types.get(a), types.get(b)) {
-                    (Shape::Item(_, a, ..), Shape::Item(_, b, ..)) => {
-                        let boundary = |types: &Types, signature| {
-                            let Shape::Function {
-                                parameters,
-                                result,
-                                abi,
-                                variadic,
-                                ..
-                            } = types.get(signature)
-                            else {
-                                unreachable!()
-                            };
-                            (
-                                parameters,
-                                result,
-                                if abi.uses_sysv() { Abi::C } else { abi },
-                                variadic,
-                            )
+        let mut mismatch = None;
+        for def in pending {
+            let canonical = self.aliases[&def];
+            let a = crate_data.definitions[def.index()].ok_or(Missing("alias definition type"))?;
+            let b = crate_data.definitions[canonical.index()]
+                .ok_or(Missing("canonical definition type"))?;
+            let types = &mut crate_data.types;
+            let compatible = match (types.get(a), types.get(b)) {
+                (Shape::Item(_, a, ..), Shape::Item(_, b, ..)) => {
+                    let boundary = |types: &Types, signature| {
+                        let Shape::Function {
+                            parameters,
+                            result,
+                            abi,
+                            variadic,
+                            ..
+                        } = types.get(signature)
+                        else {
+                            unreachable!()
                         };
-                        let (a_inputs, a_result, a_abi, a_variadic) = boundary(types, a);
-                        let (b_inputs, b_result, b_abi, b_variadic) = boundary(types, b);
-                        a_abi == b_abi
-                            && a_variadic == b_variadic
-                            && ((a_inputs, a_result) == (b_inputs, b_result)
-                                || (a_abi == Abi::C
-                                    && self.imports.contains_key(&def)
-                                    && self.imports.contains_key(&canonical)
-                                    && same_c_operand(types, a_result, b_result)
-                                    && {
-                                        let left = types.lists.get(a_inputs);
-                                        let right = types.lists.get(b_inputs);
-                                        left.len() == right.len()
-                                            && left
-                                                .iter()
-                                                .zip(right)
-                                                .all(|(&l, &r)| same_c_operand(types, l, r))
-                                    })
-                                || regions.with_erased_callable_binders(|regions| {
-                                    let erase = |_, _| Region::Erased;
-                                    let a = regions.rewrite(types, a, 0, &erase);
-                                    let b = regions.rewrite(types, b, 0, &erase);
-                                    boundary(types, a) == boundary(types, b)
-                                }))
-                    }
-                    _ => {
-                        graph.mutable_static(def) == graph.mutable_static(canonical)
-                            && (a == b
-                                || regions.with_erased_callable_binders(|regions| {
-                                    let erase = |_, _| Region::Erased;
-                                    regions.rewrite(types, a, 0, &erase)
-                                        == regions.rewrite(types, b, 0, &erase)
-                                }))
-                    }
-                };
-                (!compatible).then_some(def)
-            })
-            .min();
+                        (
+                            parameters,
+                            result,
+                            if abi.uses_sysv() { Abi::C } else { abi },
+                            variadic,
+                        )
+                    };
+                    let (a_inputs, a_result, a_abi, a_variadic) = boundary(types, a);
+                    let (b_inputs, b_result, b_abi, b_variadic) = boundary(types, b);
+                    a_abi == b_abi
+                        && a_variadic == b_variadic
+                        && ((a_inputs, a_result) == (b_inputs, b_result)
+                            || (a_abi == Abi::C
+                                && self.imports.contains_key(&def)
+                                && self.imports.contains_key(&canonical)
+                                && same_c_operand(types, a_result, b_result)
+                                && {
+                                    let left = types.lists.get(a_inputs);
+                                    let right = types.lists.get(b_inputs);
+                                    left.len() == right.len()
+                                        && left
+                                            .iter()
+                                            .zip(right)
+                                            .all(|(&l, &r)| same_c_operand(types, l, r))
+                                })
+                            || regions.with_erased_callable_binders(|regions| {
+                                let erase = |_, _| Region::Erased;
+                                let a = regions.rewrite(types, a, 0, &erase);
+                                let b = regions.rewrite(types, b, 0, &erase);
+                                boundary(types, a) == boundary(types, b)
+                            }))
+                }
+                _ => {
+                    graph.mutable_static(def) == graph.mutable_static(canonical)
+                        && (a == b
+                            || regions.with_erased_callable_binders(|regions| {
+                                let erase = |_, _| Region::Erased;
+                                regions.rewrite(types, a, 0, &erase)
+                                    == regions.rewrite(types, b, 0, &erase)
+                            }))
+                }
+            };
+            if !compatible {
+                mismatch = Some(mismatch.map_or(def, |old| std::cmp::min(old, def)));
+            }
+        }
         if let Some(def) = mismatch {
             let message = "incompatible declarations of the same exact symbol";
             let site = graph
@@ -525,7 +526,6 @@ impl Library {
     }
 
     pub(super) fn validate_weak_statics(
-        &self,
         graph: &Graph,
         typed: &TypedCrate,
         layouts: &layout::Layouts,

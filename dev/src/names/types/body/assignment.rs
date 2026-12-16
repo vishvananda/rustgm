@@ -174,8 +174,8 @@ impl Body<'_, '_> {
         if self.checker.for_lowir
             && !left.diverges
             && !operand.diverges
-            && !(self.scalar_operator_operand(left.term)
-                && self.scalar_operator_operand(operand.term))
+            && (!self.scalar_operator_operand(left.term)
+                || !self.scalar_operator_operand(operand.term))
         {
             self.implicit_assignment(source, op, left.term, operand.term, reachable)?;
             return Ok((operand, true));

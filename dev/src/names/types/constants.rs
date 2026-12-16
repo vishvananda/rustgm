@@ -547,7 +547,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         discriminant: bool,
         floor: usize,
     ) -> Result<Value> {
-        let mut steps = 0;
+        let mut steps = 0_u32;
         while self.tasks.len() > floor {
             let task = self.tasks.pop().ok_or(Missing("evaluation task"))?;
             steps += 1;
@@ -556,7 +556,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     .checker
                     .error(source, "constant execution step limit exceeded"));
             }
-            if steps & 255 == 0 && self.retained_storage_bytes() > 64 * 1024 * 1024 {
+            if steps.is_multiple_of(256) && self.retained_storage_bytes() > 64 * 1024 * 1024 {
                 return Err(self
                     .checker
                     .error(source, "constant execution storage limit exceeded"));
@@ -682,8 +682,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     }
                 }
                 Task::EvalUnadjusted(site) => self.eval(site)?,
-                Task::Product(task) => self.product_task(task)?,
-                Task::Place(task) => self.place_task(task, source)?,
+                Task::Product(task) => self.product_task(&task)?,
+                Task::Place(task) => self.place_task(&task, source)?,
                 Task::Unary(site) => self.unary(site)?,
                 Task::Binary(site) => self.binary(site, discriminant)?,
                 Task::Cast(site) => self.cast(site)?,
@@ -695,7 +695,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::InvokeConstValue(call) => self.invoke_const_value(call)?,
                 Task::TupleClone(task) => self.clone_tuple_field(task)?,
                 Task::SliceLength(site) => self.loaded_slice_length(site)?,
-                Task::Control(task) => self.control_task(task, source)?,
+                Task::Control(task) => self.control_task(&task, source)?,
                 Task::MatchConst(site) => self.match_const(site)?,
                 Task::Select(site, yes, no, mark) => {
                     self.select_const_branch(site, yes, no, mark)?;

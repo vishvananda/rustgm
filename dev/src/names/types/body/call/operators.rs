@@ -1042,8 +1042,8 @@ impl Body<'_, '_> {
         demand: Option<PlaceDemand>,
         executes: bool,
     ) -> Result<Option<Term>> {
-        if !self.checker.for_lowir
-            && !(self.checker.type_table && self.checker.graph.has_source_sysroot())
+        if !(self.checker.for_lowir
+            || self.checker.type_table && self.checker.graph.has_source_sysroot())
         {
             return Ok(None);
         }

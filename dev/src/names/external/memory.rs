@@ -125,7 +125,7 @@ impl Graph {
     pub(in crate::names) fn memory_builtin_ordinal(&self, def: DefId) -> Option<u32> {
         let header = self.memory.as_ref()?;
         let ordinal = def.index().checked_sub(header.declarations[0].0.index())?;
-        (ordinal < header.declarations.len() * 2).then_some(ordinal as u32)
+        (ordinal < header.declarations.len() * 2).then_some(u32::try_from(ordinal).ok()?)
     }
 
     pub(in crate::names) fn memory_builtin_definition(&self, ordinal: u32) -> Option<DefId> {
@@ -134,7 +134,7 @@ impl Graph {
             .as_ref()?
             .declarations
             .get(ordinal as usize / 2)?;
-        Some(if ordinal % 2 == 0 {
+        Some(if ordinal.is_multiple_of(2) {
             function
         } else {
             parameter

@@ -284,7 +284,7 @@ impl TypedCrate {
                 && (declaration.kind != crate::names::Kind::Variant
                     || declaration.namespace == Namespace::Value)
             {
-                self.write_definition(
+                Self::write_definition(
                     graph,
                     &mut out,
                     def,

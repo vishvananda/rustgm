@@ -1117,15 +1117,14 @@ impl Body<'_, '_> {
             .flatten();
         let borrow = if let Some(borrow) = assumed_result {
             borrow
-        } else if !nested
-            && !matches!(
+        } else if !(nested
+            || matches!(
                 target,
                 ReborrowTarget::DeferredArgument
                     | ReborrowTarget::InferredReceiverArgument
                     | ReborrowTarget::OpaqueResultArgument
             )
-            && !(target == ReborrowTarget::Result
-                && self.captured_signature_result(source).is_some())
+            || target == ReborrowTarget::Result && self.captured_signature_result(source).is_some())
             && actual.concrete().is_some()
             && expected.concrete().is_some()
         {

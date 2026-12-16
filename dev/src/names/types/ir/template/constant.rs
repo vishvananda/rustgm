@@ -69,8 +69,9 @@ impl Execution<'_> {
                 self.step(eval, statement.kind, arguments)?;
             }
             match current.terminator {
-                Terminator::Jump(next) | Terminator::FalseEdge(next, _) => block = next,
-                Terminator::Invoke(_, next, _)
+                Terminator::Jump(next)
+                | Terminator::FalseEdge(next, _)
+                | Terminator::Invoke(_, next, _)
                 | Terminator::CheckBounds(_, next, _)
                 | Terminator::DropScope(next, _) => block = next,
                 Terminator::Branch(condition, yes, no) => {

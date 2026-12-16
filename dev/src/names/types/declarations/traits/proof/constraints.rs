@@ -69,6 +69,7 @@ impl SignatureEquations {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(in crate::names::types) enum ProjectionEqualityScope {
     Declaration { depth: u32, preserve_witness: bool },
     CallableQuantified,

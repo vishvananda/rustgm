@@ -799,7 +799,7 @@ impl<'g> Checker<'g> {
         native_symbol: bool,
     ) -> WireResult<()> {
         let flags = input.row.byte()?;
-        if flags & !(63 | FOREIGN_UNWIND) != 0 || flags & 9 == 9 || flags & 48 == 32 {
+        if flags & !(0x3f | FOREIGN_UNWIND) != 0 || flags & 0x09 == 0x09 || flags & 0x30 == 0x20 {
             return Err("invalid metadata function frame flags");
         }
         if flags & FOREIGN_UNWIND != 0 {

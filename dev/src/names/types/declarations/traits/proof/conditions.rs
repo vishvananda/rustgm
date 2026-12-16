@@ -162,6 +162,10 @@ impl ImplementationConditions {
         }
     }
 
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "restoring conditions consumes the saved cursor and truncation points so they cannot be replayed"
+    )]
     fn restore(&mut self, checkpoint: ConditionCheckpoint) {
         self.cursor = checkpoint.cursor;
         self.groups.groups.truncate(checkpoint.groups);

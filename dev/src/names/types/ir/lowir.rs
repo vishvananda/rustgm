@@ -1419,7 +1419,7 @@ impl Lower<'_> {
                 Terminator::Unreachable => End::Unreachable,
             };
             if let Some(landing) = cleanup {
-                exceptions.end_cleanup(landing, end, self, &mut build);
+                unwind::Exceptions::end_cleanup(landing, end, self, &mut build);
             } else {
                 build.end(end);
             }
@@ -1484,19 +1484,13 @@ impl Lower<'_> {
         let locals = model.locals(body);
         self.slots.resize(locals.len(), None);
         let mut local_order = std::mem::take(&mut self.local_order);
-        if body.deferred_locals {
+        let (deferred, ordinary) = if body.deferred_locals {
             record_local_order(model, body, &mut local_order);
-        }
-        for ordinal in 0..if body.deferred_locals {
-            local_order.len()
+            (local_order.as_slice(), 0)
         } else {
-            locals.len()
-        } {
-            let index = if body.deferred_locals {
-                local_order[ordinal].index()
-            } else {
-                ordinal
-            };
+            (&[][..], locals.len())
+        };
+        for index in deferred.iter().map(|id| id.index()).chain(0..ordinary) {
             // A new live range can reuse the same slot. Coroutine resumes
             // reload one ABI input even when several blocks mark it live.
             if saved_locals.get(index).copied().unwrap_or(false)

@@ -405,8 +405,9 @@ fn trait_argument_buckets(
 fn written_head(checker: &Checker<'_>, mut source: Site) -> Head {
     loop {
         match checker.syntax(source) {
-            Syntax::Group(child) | Syntax::Attributed(_, _, child) => source = source.child(child),
-            Syntax::Expansion(_, Some(child)) => source = source.child(child),
+            Syntax::Group(child)
+            | Syntax::Attributed(_, _, child)
+            | Syntax::Expansion(_, Some(child)) => source = source.child(child),
             Syntax::Type(flavor, _) => {
                 return match flavor {
                     TypeFlavor::Tuple => Head::Tuple,

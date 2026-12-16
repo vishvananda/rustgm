@@ -442,7 +442,7 @@ impl Provenance {
                         query.cursor = Cursor::Load(pointer, location);
                         self.work.push(query);
                     } else {
-                        output.push(resolve_suffix(places, path, query));
+                        output.push(resolve_suffix(places, path, &query));
                     }
                 }
                 Cursor::Load(path, location) if !places[path].dereference => {
@@ -452,7 +452,7 @@ impl Provenance {
                             if matches!(binding.role, LocalRole::Parameter(_)) && !binding.mutable {
                                 // A caller value in an immutable parameter slot has
                                 // no other reaching definition.
-                                output.push(fallback(places, query));
+                                output.push(fallback(places, &query));
                             } else {
                                 extend_fields(places, path, &mut query.fields, budget)?;
                                 let track = query.fields.is_empty()
@@ -460,7 +460,7 @@ impl Provenance {
                                         cx.types.get(binding.ty),
                                         Shape::Reference(true, ..)
                                     );
-                                self.load(points, places, query, local, location, track, budget)?;
+                                self.load(points, places, &query, local, location, track, budget)?;
                             }
                         }
                         Root::Value(value) => {
@@ -468,7 +468,7 @@ impl Provenance {
                             query.cursor = Cursor::Value(value);
                             self.work.push(query);
                         }
-                        Root::Static(_) => output.push(fallback(places, query)),
+                        Root::Static(_) => output.push(fallback(places, &query)),
                     }
                 }
                 Cursor::Value(value) => {
@@ -483,7 +483,7 @@ impl Provenance {
                         self.value(cx, points, places, (value, location), query, output, budget)?;
                     }
                 }
-                Cursor::Load(..) | Cursor::External => output.push(fallback(places, query)),
+                Cursor::Load(..) | Cursor::External => output.push(fallback(places, &query)),
             }
         }
         output.sort_unstable();
@@ -499,7 +499,7 @@ impl Provenance {
         &mut self,
         points: &Points,
         places: &mut Places,
-        query: Query,
+        query: &Query,
         local: LocalId,
         location: Location,
         track: bool,
@@ -606,7 +606,7 @@ impl Provenance {
         budget: &mut Budget,
     ) -> Check<()> {
         let Some(location) = self.values[value.index()] else {
-            output.push(fallback(places, query));
+            output.push(fallback(places, &query));
             return Ok(());
         };
         if query.read_line != Some(points.straight_line_head(location.block)) {
@@ -663,7 +663,7 @@ impl Provenance {
                     .iter()
                     .find(|&&(key, _)| key == field)
                 else {
-                    output.push(fallback(places, query));
+                    output.push(fallback(places, &query));
                     return Ok(());
                 };
                 query.cursor = Cursor::Value(*input);
@@ -677,7 +677,7 @@ impl Provenance {
             Rvalue::Call { args, .. } => {
                 let Some((result, mutable)) = returned_reference(cx, value, &query.fields, budget)?
                 else {
-                    output.push(fallback(places, query));
+                    output.push(fallback(places, &query));
                     return Ok(());
                 };
                 let mut from_argument = false;
@@ -721,12 +721,12 @@ impl Provenance {
                     }
                 }
                 if !from_argument {
-                    output.push(fallback(places, query));
+                    output.push(fallback(places, &query));
                 }
                 return Ok(());
             }
             _ => {
-                output.push(fallback(places, query));
+                output.push(fallback(places, &query));
                 return Ok(());
             }
         }
@@ -772,7 +772,7 @@ impl Provenance {
             // that reference using the reference value's identity.
             let root = places.intern(Place::Temporary(value));
             let referent = places.project(root, Step::Deref(borrow.mutable()));
-            output.push(resolve_suffix(places, referent, query));
+            output.push(resolve_suffix(places, referent, &query));
         } else {
             query.cursor = Cursor::Address(path, location);
             self.work.push(query);
@@ -877,11 +877,11 @@ fn extend_fields(
     Ok(())
 }
 
-fn fallback(places: &mut Places, query: Query) -> Candidate {
+fn fallback(places: &mut Places, query: &Query) -> Candidate {
     resolve_suffix(places, query.fallback, query)
 }
 
-fn resolve_suffix(places: &mut Places, path: PathId, query: Query) -> Candidate {
+fn resolve_suffix(places: &mut Places, path: PathId, query: &Query) -> Candidate {
     let (path, visit) = query
         .opaque
         .unwrap_or_else(|| (suffix_path(places, path, &query.suffix), Visit::Unknown));

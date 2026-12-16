@@ -22,9 +22,8 @@ impl Globs {
 
     pub(super) fn get(&self, id: ImportId) -> Option<Binding> {
         match self {
-            Self::Empty => None,
             Self::One(binding) if binding.origin == Origin::Glob(id) => Some(*binding),
-            Self::One(_) => None,
+            Self::Empty | Self::One(_) => None,
             Self::Many(values) => values.by_import.get(&id).map(|index| values.ordered[index]),
         }
     }

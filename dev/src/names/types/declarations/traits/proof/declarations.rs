@@ -85,7 +85,7 @@ impl TraitProof {
         self.check_declaration_goal(
             (checker, source, terms),
             assumptions,
-            goal,
+            &goal,
             regions,
             (open, depth),
         )
@@ -95,7 +95,7 @@ impl TraitProof {
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
-        goal: Goal,
+        goal: &Goal,
         regions: &mut regions::Proof,
         (open, depth): (bool, u32),
     ) -> Result<Option<Evidence>> {
@@ -109,12 +109,12 @@ impl TraitProof {
         };
         self.next_witness = Some(regions.declaration_witness_base());
         self.start_quantified_witnesses(depth);
-        let mut outcome = self.select(checker, source, terms, assumptions, &goal)?;
+        let mut outcome = self.select(checker, source, terms, assumptions, goal)?;
         if self.witness_mode == WitnessMode::Opened
             && matches!(outcome, Outcome::Missing | Outcome::Deferred)
         {
             self.witness_mode = WitnessMode::Matched;
-            outcome = self.select(checker, source, terms, assumptions, &goal)?;
+            outcome = self.select(checker, source, terms, assumptions, goal)?;
         }
         let Outcome::Proven(evidence) = outcome else {
             return Ok(None);

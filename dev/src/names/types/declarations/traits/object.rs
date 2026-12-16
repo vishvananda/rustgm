@@ -1436,7 +1436,7 @@ impl Checker<'_> {
 }
 
 impl TraitProof {
-    pub(super) fn object_evidence(&self, types: &Types, key: Application) -> bool {
+    pub(super) fn object_evidence(types: &Types, key: Application) -> bool {
         let Shape::Object(_, bounds) = types.get(key.subject) else {
             return false;
         };

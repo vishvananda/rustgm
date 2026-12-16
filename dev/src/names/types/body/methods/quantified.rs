@@ -106,7 +106,6 @@ impl Body<'_, '_> {
     }
 
     pub(in crate::names::types::body) fn mark_family_invocation(
-        &self,
         receiver: &mut SelectedReceiver,
         signature: Term,
     ) {

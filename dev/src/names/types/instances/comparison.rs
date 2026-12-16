@@ -69,7 +69,7 @@ impl Selection {
                 _ => None,
             };
             if let Some(fields) = fields {
-                let calls = self.field_equality_calls(checker, site, header, subject, fields)?;
+                let calls = self.field_equality_calls(checker, site, header, subject, &fields)?;
                 return self.record_comparison(
                     site,
                     checker,
@@ -184,9 +184,9 @@ impl Selection {
         site: Site,
         header: &ComparisonHeader,
         subject: TypeId,
-        fields: EqualityFields,
+        fields: &EqualityFields,
     ) -> Result<List> {
-        let count = match &fields {
+        let count = match fields {
             EqualityFields::Tuple(fields) => checker.typed.types.lists.get(*fields).len(),
             EqualityFields::Nominal(fields) => fields.len(),
         };
@@ -195,7 +195,7 @@ impl Selection {
         let mut items = Vec::with_capacity(count);
         let parent_depth = self.work.len();
         for index in 0..count {
-            let ty = match &fields {
+            let ty = match fields {
                 EqualityFields::Tuple(fields) => checker.typed.types.lists.get(*fields)[index],
                 EqualityFields::Nominal(fields) => checker
                     .typed

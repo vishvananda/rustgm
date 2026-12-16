@@ -489,11 +489,10 @@ impl Configuration {
 impl Arena {
     fn restore_configured_tails(&mut self, first_node: usize, cfg: &Configuration) {
         for index in first_node..self.len() {
-            let (statements, tail) = match self.nodes[index].kind {
-                Syntax::Block(_, statements, tail) | Syntax::Expansion(statements, tail) => {
-                    (statements, tail)
-                }
-                _ => continue,
+            let (Syntax::Block(_, statements, tail) | Syntax::Expansion(statements, tail)) =
+                self.nodes[index].kind
+            else {
+                continue;
             };
             if tail.is_some_and(|node| cfg.is_active_syntax(self, node))
                 || !cfg.is_active(NodeId::new(index))

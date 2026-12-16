@@ -422,7 +422,7 @@ impl Body<'_, '_> {
             (arguments, reachable),
             (callee.diverges, tracked.is_some()),
             &adjustment,
-            CallInputPlan {
+            &CallInputPlan {
                 receiver,
                 signature,
                 parameters,
@@ -528,7 +528,7 @@ impl Body<'_, '_> {
         self.record_call(
             (site, callee_source),
             signature,
-            adjustment,
+            &adjustment,
             callable,
             (executes, deferred_pointer, deref_steps),
             (
@@ -614,7 +614,7 @@ impl Body<'_, '_> {
         (arguments, reachable): (Children, bool),
         (mut diverges, track_terms): (bool, bool),
         adjustment: &CalleeAdjustment,
-        plan: CallInputPlan,
+        plan: &CallInputPlan,
     ) -> Result<CheckedCallInputs> {
         let CallInputPlan {
             receiver,
@@ -646,7 +646,7 @@ impl Body<'_, '_> {
             closure_input,
             unsize_result,
             indirect,
-        } = plan;
+        } = *plan;
         let borrowed_inferred_self = matches!(reference_self, ReferenceSelf::BorrowedInferred);
         let reference_self_path = matches!(reference_self, ReferenceSelf::Opened);
         let deferred_pointer = borrowed_result_inputs > 1;
@@ -1277,7 +1277,7 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn check_variadic_argument<T>(&self, arg: Site, shape: Shape<T>) -> Result<()> {
+    fn check_variadic_argument<T: Copy>(&self, arg: Site, shape: Shape<T>) -> Result<()> {
         use crate::literal::number::{FloatType, IntType};
         match shape {
             Shape::Primitive(
@@ -1609,7 +1609,7 @@ impl Body<'_, '_> {
                 || self.is_open_call_type_argument(parameter)
         });
         let reborrow = opaque_argument.unwrap_or_else(|| {
-            self.call_argument_coercion(
+            Self::call_argument_coercion(
                 trait_input,
                 context.defer_reborrow
                     || defer_later_borrows
@@ -1909,7 +1909,7 @@ impl Body<'_, '_> {
                     self.call_operand_candidates(site, subject, shape)?
             {
                 let (selected, operands) =
-                    self.select_bound_signature(site, candidates, arguments, reachable)?;
+                    self.select_bound_signature(site, &candidates, arguments, reachable)?;
                 if boxed {
                     self.validate_boxed_call(site, subject, selected)?;
                 }
@@ -2091,7 +2091,7 @@ impl Body<'_, '_> {
         &mut self,
         (site, source): (Site, Site),
         signature: Term,
-        adjustment: CalleeAdjustment,
+        adjustment: &CalleeAdjustment,
         callable: Option<Term>,
         (executes, deferred_pointer, deref_steps): (bool, bool, std::ops::Range<u32>),
         (borrows, opaque, retained_result): (
@@ -2112,7 +2112,7 @@ impl Body<'_, '_> {
             if reflection
                 && self.inline_parent.is_none()
                 && self.initializer.is_none()
-                && !(self.const_query && !self.const_function)
+                && (!self.const_query || self.const_function)
                 && (self.scratch.closure_body
                     || self.scratch.closure_contract_owner.is_none_or(|owner| {
                         !graph.policy_flag(owner, crate::names::api_policy::COMPTIME)
@@ -2157,7 +2157,7 @@ impl Body<'_, '_> {
         } else if let (Some(borrows), Some(result)) = (borrows, retained_result) {
             self.retain_opaque_call((site, source), callable, (signature, result), borrows)?;
         }
-        self.remember_assumed_call(site, signature, &adjustment, borrows)?;
+        self.remember_assumed_call(site, signature, adjustment, borrows)?;
         let bound = executes
             && self.retain_dependencies
             && matches!(adjustment.demand, CalleeDemand::Bound(_));
@@ -2813,7 +2813,6 @@ impl Body<'_, '_> {
     }
 
     fn call_argument_coercion(
-        &self,
         trait_input: bool,
         defer_reborrow: bool,
         borrowed_inferred_self: bool,
@@ -2880,7 +2879,7 @@ impl Body<'_, '_> {
     ) -> Option<CallTemplate> {
         let quantified = (self.checker.for_lowir || self.checker.inspect_generics)
             && self.checker.typed.contracts.quantifiers.is_some();
-        if !quantified && !(self.checker.for_lowir && has_trait_context) {
+        if !(quantified || self.checker.for_lowir && has_trait_context) {
             return None;
         }
         let Shape::Item(def, _, arguments, _) = shape? else {

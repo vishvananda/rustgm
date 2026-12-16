@@ -78,6 +78,7 @@ pub(super) enum UnionAccess {
     Subfield,
 }
 
+#[derive(Clone, Copy)]
 enum Member {
     Field(u32),
     Boundary(u64),
@@ -293,7 +294,10 @@ impl Paths {
         {
             selection = Some(match (base, projection.kind) {
                 (Selection::Union(parent, _), _) => Selection::Union(parent, UnionAccess::Subfield),
-                (Selection::Indexed(array), _) => Selection::Indexed(array),
+                (Selection::Indexed(array), _)
+                | (Selection::Path(array), ProjectionKind::Index { .. }) => {
+                    Selection::Indexed(array)
+                }
                 (range @ Selection::Elements { indexed: true, .. }, _) => range,
                 (Selection::Path(parent), ProjectionKind::Field { owner, .. })
                     if aggregates.is_union(types, owner) =>
@@ -348,7 +352,6 @@ impl Paths {
                         indexed: false,
                     }
                 }
-                (Selection::Path(array), ProjectionKind::Index { .. }) => Selection::Indexed(array),
                 (
                     Selection::Elements {
                         array, start, end, ..

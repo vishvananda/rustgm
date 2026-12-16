@@ -198,8 +198,7 @@ impl Template {
                 labels += 1;
                 continue;
             }
-            if !operand.input && !operand.output
-                || (operand.late || operand.discard) && !operand.output
+            if !operand.output && (!operand.input || operand.late || operand.discard)
                 || operand.class.explicit().is_some_and(|reg| {
                     reg.clobber_only().is_some() && (!operand.discard || operand.input)
                 })

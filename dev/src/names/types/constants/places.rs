@@ -1341,8 +1341,8 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    pub(super) fn place_task(&mut self, task: Task, root: Site) -> Result<()> {
-        match task {
+    pub(super) fn place_task(&mut self, task: &Task, root: Site) -> Result<()> {
+        match *task {
             Task::Eval(site) => self.place_expression(site, true)?,
             Task::Stored => self
                 .place_stack

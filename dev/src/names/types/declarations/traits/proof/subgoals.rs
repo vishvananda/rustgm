@@ -720,7 +720,6 @@ impl ClosedTypeWalk {
             | Shape::Array(child, _)
             | Shape::DependentArray(child, _)
             | Shape::Slice(child) => work.push((child, depth)),
-            Shape::Reference(..) => return false,
             Shape::Tuple(items) => {
                 work.extend(types.lists.get(items).iter().map(|&ty| (ty, depth)));
             }
@@ -739,7 +738,7 @@ impl ClosedTypeWalk {
                 );
                 work.push((result, depth + 1));
             }
-            Shape::Function { .. } => return false,
+            Shape::Reference(..) | Shape::Function { .. } => return false,
             Shape::Aggregate(_, _, regions, arguments)
             | Shape::Item(_, _, arguments, regions)
             | Shape::Opaque(_, _, regions, arguments) => {

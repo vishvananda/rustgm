@@ -61,13 +61,12 @@ impl CheckedParents {
             Evidence::Builtin | Evidence::BuiltinOperator(_) | Evidence::BuiltinIterator { .. } => {
                 return true;
             }
-            Evidence::Assumed(_) => return false,
             Evidence::Implemented {
                 implementation,
                 arguments,
                 lifetimes: List::EMPTY,
             } => (implementation.owner, arguments),
-            Evidence::Implemented { .. } => return false,
+            Evidence::Assumed(_) | Evidence::Implemented { .. } => return false,
         };
         let arguments = if types.arguments.get(arguments) == self.rigid {
             None
