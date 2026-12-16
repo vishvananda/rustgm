@@ -4,6 +4,7 @@ use super::{
     BinaryOp, Body, Builder, Callee, Cast, End, Lower, Memory, Operand, Primitive, Shape, Slot, Ty,
     TypeId, ValueId, bits, primitive,
 };
+use super::{Missing, Result};
 use crate::names::source_bindings::{FloatBits, SimdArithmetic, SimdReduction, SourceIntrinsic};
 use crate::names::types::constants::{Sequence, Value as Constant};
 
@@ -77,7 +78,8 @@ impl Lower<'_> {
         if !from.vector() || !to.vector() {
             return false;
         }
-        let target = self.simd_result((output, result), build);
+        let target = build.object(to.size, to.align());
+        self.objects.insert(output, target);
         build.copy_object(
             from.size,
             from.align().min(to.align()),
@@ -93,18 +95,26 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         args: &[ValueId],
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let source = LaneStorage::Slot(self.objects[&args[0]]);
-        let target = LaneStorage::Slot(self.simd_result(result, build));
+        let target = LaneStorage::Slot(self.simd_result(result, build)?);
         let (from, to) = match operation {
             SourceIntrinsic::SimdExposeProvenance => (Ty::Ptr, Ty::I64),
             SourceIntrinsic::SimdWithExposedProvenance => (Ty::I64, Ty::Ptr),
             _ => (Ty::Ptr, Ty::Ptr),
         };
-        let offset = (operation == SourceIntrinsic::SimdArithOffset).then(|| {
+        let offset = if operation == SourceIntrinsic::SimdArithOffset {
             let offsets = LaneStorage::Slot(self.objects[&args[1]]);
-            (offsets, self.layouts.get(pointee).unwrap().size)
-        });
+            Some((
+                offsets,
+                self.layouts
+                    .get(pointee)
+                    .ok_or(Missing("SIMD pointee layout"))?
+                    .size,
+            ))
+        } else {
+            None
+        };
         simd_lanes(build, lanes, |build, at| {
             let source = source.lane(build, from, at);
             let target = target.lane(build, to, at);
@@ -123,7 +133,10 @@ impl Lower<'_> {
                 value = build.copy(to, value);
             }
             build.store_memory(to, value, target);
-        });
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
     pub(super) fn simd_reduce(
@@ -132,7 +145,7 @@ impl Lower<'_> {
         (lane, count): (TypeId, u16),
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Operand {
+    ) -> Result<Operand> {
         let (ty, signed) = self.ty(lane);
         let input = self.objects[&inputs[0]];
         if let SimdReduction::Mask { all } = reduction
@@ -143,7 +156,7 @@ impl Lower<'_> {
             let bits = build.vector(VectorOp::ByteSignMask, value, None);
             let expected = build.int(if all { 65535 } else { 0 });
             let flag = build.cmp(if all { Cmp::Eq } else { Cmp::Ne }, Ty::I32, bits, expected);
-            return build.convert(Convert::Trunc, Ty::I1, Ty::I64, flag);
+            return Ok(build.convert(Convert::Trunc, Ty::I1, Ty::I64, flag));
         }
         let mask = matches!(reduction, SimdReduction::Mask { .. });
         let acc_ty = if mask { Ty::I64 } else { ty };
@@ -152,9 +165,11 @@ impl Lower<'_> {
         } else {
             inputs
                 .get(1)
-                .map(|initial| self.values[initial.index()].unwrap())
+                .map(|&initial| self.operand(initial))
+                .transpose()?
         };
         let first = u16::from(initial.is_none());
+        let bytes = simd_width(ty.width())?;
         let mut apply = |build: &mut Builder, acc, value| match reduction {
             SimdReduction::Binary { operator, .. } if ty.wide_float() => {
                 self.float_binary(operator, ty, acc, value, build)
@@ -164,12 +179,7 @@ impl Lower<'_> {
             }
             SimdReduction::Mask { all } => {
                 let zero = build.int(0);
-                let enabled = build.cmp(
-                    Cmp::Lt,
-                    lane_storage_type((ty.width() / 8) as u8),
-                    value,
-                    zero,
-                );
+                let enabled = build.cmp(Cmp::Lt, lane_storage_type(bytes), value, zero);
                 build.binary(
                     if all { Binary::And } else { Binary::Or },
                     Ty::I64,
@@ -178,8 +188,12 @@ impl Lower<'_> {
                 )
             }
             SimdReduction::Extremum { maximum } => {
-                let operator = if maximum { BinaryOp::Gt } else { BinaryOp::Lt };
-                let compare = super::scalar::comparison(operator, signed).unwrap();
+                let compare = match (maximum, signed) {
+                    (true, true) => Cmp::Gt,
+                    (true, false) => Cmp::UGt,
+                    (false, true) => Cmp::Lt,
+                    (false, false) => Cmp::ULt,
+                };
                 let keep = build.cmp(compare, ty, value, acc);
                 let mask = lane_mask(build, ty, keep);
                 select_lane_bits(build, ty, mask, value, acc)
@@ -209,14 +223,15 @@ impl Lower<'_> {
                 let current = build.load(acc_ty, acc);
                 let next = apply(build, current, value);
                 build.store(acc_ty, next, acc);
-            });
+                Ok(())
+            })?;
             build.load(acc_ty, acc)
         };
-        if mask {
+        Ok(if mask {
             build.convert(Convert::Trunc, Ty::I1, Ty::I64, value)
         } else {
             value
-        }
+        })
     }
 
     pub(super) fn simd_shuffle(
@@ -225,7 +240,7 @@ impl Lower<'_> {
         (body, result, ty): (&Body, ValueId, TypeId),
         args: &[ValueId],
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let lane = match width {
             1 => Ty::U8,
             2 => Ty::U16,
@@ -234,35 +249,44 @@ impl Lower<'_> {
         };
         // Bound the amount of unrolled IR independently of the actual vector size.
         if output <= MAX_UNROLLED_SHUFFLE {
-            let CheckedOperand::Shuffle(indices) =
-                self.intrinsic_operands[&(body.values.first() + result.index())]
+            let Some(&CheckedOperand::Shuffle(indices)) = self
+                .intrinsic_operands
+                .get(&(body.values.first() + result.index()))
             else {
-                unreachable!()
+                return Err(Missing("checked SIMD shuffle operand").into());
             };
-            let indices = self.source.shuffle_lanes(indices).unwrap();
+            let indices = self
+                .source
+                .shuffle_lanes(indices)
+                .ok_or(Missing("SIMD shuffle indices"))?;
             let inputs = [self.objects[&args[0]], self.objects[&args[1]]];
-            let layout = self.object_layout(ty).unwrap();
-            let slot = build.object(layout.size, layout.align());
-            self.objects.insert(result, slot);
+            let slot = self.simd_result((result, ty), build)?;
             let width = u32::from(width);
             let input = u32::from(input);
+            if input == 0 {
+                return Err(Missing("SIMD shuffle input lanes").into());
+            }
             for dest in 0..u32::from(output) {
                 let value = match indices {
-                    Sequence::Fields(fields) => fields[dest as usize],
+                    Sequence::Fields(fields) => *fields
+                        .get(dest as usize)
+                        .ok_or(Missing("SIMD shuffle input"))?,
                     Sequence::Repeat(value, _) => value,
-                    Sequence::Union(..) => unreachable!(),
+                    Sequence::Union(..) => return Err(Missing("SIMD shuffle sequence").into()),
                 };
-                let index = shuffle_index(value).unwrap();
+                let index = shuffle_index(value).ok_or(Missing("SIMD shuffle index"))?;
                 let from = constant_lane(
                     build,
-                    inputs[(index / input) as usize],
+                    *inputs
+                        .get((index / input) as usize)
+                        .ok_or(Missing("SIMD shuffle source"))?,
                     (index % input) * width,
                 );
                 let bits = build.load_memory(lane, from);
                 let to = constant_lane(build, slot, dest * width);
                 build.store_memory(lane, bits, to);
             }
-            return;
+            return Ok(());
         }
         let a = build.memory_address(Memory::Slot(self.objects[&args[0]]));
         let b = build.memory_address(Memory::Slot(self.objects[&args[1]]));
@@ -296,7 +320,9 @@ impl Lower<'_> {
                 build.current = selected;
                 build.load(lane, value)
             },
-        );
+        )?;
+
+        Ok(())
     }
 
     pub(super) fn simd_memory(
@@ -305,12 +331,12 @@ impl Lower<'_> {
         (output, result): (ValueId, TypeId),
         args: &[ValueId],
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let (value, pointer, mask) =
             crate::names::types::layout::simd::memory_operands(operation, args);
         let value = self.objects[&value];
         let pointers = if operation.simd_masked_memory() {
-            LaneStorage::Address(self.values[pointer.index()].unwrap())
+            LaneStorage::Address(self.operand(pointer)?)
         } else {
             LaneStorage::Slot(self.objects[&pointer])
         };
@@ -319,8 +345,11 @@ impl Lower<'_> {
         let value = if writes {
             value
         } else {
-            let layout = self.object_layout(result).unwrap();
-            let slot = self.simd_result((output, result), build);
+            let layout = self
+                .object_layout(result)
+                .ok_or(Missing("SIMD result layout"))?;
+            let slot = build.object(layout.size, layout.align());
+            self.objects.insert(output, slot);
             build.copy_object(
                 layout.size,
                 layout.align(),
@@ -358,7 +387,10 @@ impl Lower<'_> {
             build.store_memory(lane_ty, bits, to);
             build.end(End::Jump(next));
             build.current = next;
-        });
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
     pub(super) fn simd_arithmetic(
@@ -368,21 +400,21 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         inputs: &[ValueId],
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let (ty, signed) = self.ty(lane);
         let float_abs = ty.is_float() && matches!(operation, SimdArithmetic::Absolute);
         let negate_bits = ty.wide_float() && matches!(operation, SimdArithmetic::Negate);
         let ty = if float_abs || negate_bits {
             match ty.width() {
                 32 => Ty::U32,
-                width => lane_storage_type((width / 8) as u8),
+                width => lane_storage_type(simd_width(width)?),
             }
         } else if matches!(ty, Ty::U8 | Ty::U16 | Ty::U32) {
-            lane_storage_type((ty.width() / 8) as u8)
+            lane_storage_type(simd_width(ty.width())?)
         } else {
             ty
         };
-        let target = self.simd_result(result, build);
+        let target = self.simd_result(result, build)?;
         let output_first = matches!(
             operation,
             SimdArithmetic::Negate | SimdArithmetic::Absolute | SimdArithmetic::Bits(_)
@@ -418,65 +450,78 @@ impl Lower<'_> {
                     None,
                 )
             };
-            let [a, b, c] = values;
-            let a = a.unwrap();
-            let value = match operation {
-                SimdArithmetic::Binary(op) if ty.wide_float() => {
-                    self.float_binary(op, ty, a, b.unwrap(), build)
-                }
-                SimdArithmetic::Binary(BinaryOp::Rem) if ty.is_float() => {
-                    let (symbol, signature) = self.remainder(ty);
-                    build
-                        .call(Callee::Direct(symbol), signature, ty, [a, b.unwrap()])
-                        .unwrap()
-                }
-                SimdArithmetic::Binary(op) => {
-                    build.binary(simd_binary(op, signed), ty, a, b.unwrap())
-                }
-                SimdArithmetic::Negate if !negate_bits => build.unary(Unary::Neg, ty, a),
-                SimdArithmetic::Negate | SimdArithmetic::Absolute => {
-                    let sign_bit = 1u128 << (ty.width() - 1);
-                    let (operation, bits) = if matches!(operation, SimdArithmetic::Negate) {
-                        (Binary::Xor, sign_bit)
-                    } else {
-                        (Binary::And, sign_bit - 1)
-                    };
-                    let bits = build.int(bits);
-                    build.binary(operation, ty, a, bits)
-                }
-                SimdArithmetic::Extremum { maximum } if ty.wide_float() => build.float_bits(
-                    FloatBits::Extremum {
-                        maximum,
-                        propagate_nan: false,
-                    },
-                    ty.float_kind().unwrap(),
-                    &[a, b.unwrap()],
-                ),
-                SimdArithmetic::Extremum { maximum } => {
-                    float_extremum(build, ty, maximum, a, b.unwrap())
-                }
-                SimdArithmetic::Saturating { add } => {
-                    saturating_lane(build, add, ty, signed, a, b.unwrap())
-                }
-                SimdArithmetic::Bits(operation) => bits::lower_simd(build, operation, ty, a),
-                SimdArithmetic::Float(operation) => {
-                    let kind = ty.float_kind().unwrap();
-                    if let Some(c) = c {
-                        self.float_math(operation, kind, &[a, b.unwrap(), c], build)
-                    } else {
-                        self.float_math(operation, kind, &[a], build)
-                    }
-                }
-                SimdArithmetic::Funnel { left } => {
-                    funnel_shift(build, ty, left, a, b.unwrap(), c.unwrap())
-                }
-                SimdArithmetic::CarrylessMultiply => carryless_multiply(build, ty, a, b.unwrap()),
-            };
+            let value =
+                self.arithmetic_lane(build, operation, (ty, signed, negate_bits), values)?;
             let destination = destination.unwrap_or_else(|| target.lane(build, ty, at));
             build.store_memory(ty, value, destination);
-        });
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
+    fn arithmetic_lane(
+        &mut self,
+        build: &mut Builder,
+        operation: SimdArithmetic,
+        (ty, signed, negate_bits): (Ty, bool, bool),
+        values: [Option<Operand>; 3],
+    ) -> Result<Operand> {
+        let [a, b, c] = values;
+        let a = a.ok_or(Missing("first SIMD operand"))?;
+        let b = b.ok_or(Missing("second SIMD operand"));
+        Ok(match operation {
+            SimdArithmetic::Binary(op) if ty.wide_float() => {
+                self.float_binary(op, ty, a, b?, build)
+            }
+            SimdArithmetic::Binary(BinaryOp::Rem) if ty.is_float() => {
+                let (symbol, signature) = self.remainder(ty);
+                build
+                    .call(Callee::Direct(symbol), signature, ty, [a, b?])
+                    .ok_or(Missing("SIMD remainder result"))?
+            }
+            SimdArithmetic::Binary(op) => build.binary(simd_binary(op, signed), ty, a, b?),
+            SimdArithmetic::Negate if !negate_bits => build.unary(Unary::Neg, ty, a),
+            SimdArithmetic::Negate | SimdArithmetic::Absolute => {
+                let sign_bit = 1u128 << (ty.width() - 1);
+                let (operation, bits) = if matches!(operation, SimdArithmetic::Negate) {
+                    (Binary::Xor, sign_bit)
+                } else {
+                    (Binary::And, sign_bit - 1)
+                };
+                let bits = build.int(bits);
+                build.binary(operation, ty, a, bits)
+            }
+            SimdArithmetic::Extremum { maximum } if ty.wide_float() => build.float_bits(
+                FloatBits::Extremum {
+                    maximum,
+                    propagate_nan: false,
+                },
+                ty.float_kind().ok_or(Missing("SIMD floating point lane"))?,
+                &[a, b?],
+            ),
+            SimdArithmetic::Extremum { maximum } => float_extremum(build, ty, maximum, a, b?),
+            SimdArithmetic::Saturating { add } => saturating_lane(build, add, ty, signed, a, b?),
+            SimdArithmetic::Bits(operation) => bits::lower_simd(build, operation, ty, a),
+            SimdArithmetic::Float(operation) => {
+                let kind = ty.float_kind().ok_or(Missing("SIMD floating point lane"))?;
+                if let Some(c) = c {
+                    self.float_math(operation, kind, &[a, b?, c], build)
+                } else {
+                    self.float_math(operation, kind, &[a], build)
+                }
+            }
+            SimdArithmetic::Funnel { left } => funnel_shift(
+                build,
+                ty,
+                left,
+                a,
+                b?,
+                c.ok_or(Missing("third SIMD operand"))?,
+            ),
+            SimdArithmetic::CarrylessMultiply => carryless_multiply(build, ty, a, b?),
+        })
+    }
     pub(super) fn simd_compare(
         &mut self,
         operation: BinaryOp,
@@ -484,9 +529,9 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         inputs: &[ValueId],
         build: &mut Builder,
-    ) {
-        let (from, signed) = primitive(from).unwrap();
-        let (to, _) = primitive(to).unwrap();
+    ) -> Result<()> {
+        let (from, signed) = primitive(from).ok_or(Missing("SIMD input lane type"))?;
+        let (to, _) = primitive(to).ok_or(Missing("SIMD output lane type"))?;
         if lanes == 16
             && from.width() == 8
             && to.width() == 8
@@ -500,14 +545,15 @@ impl Lower<'_> {
                 BinaryOp::Lt => build.vector(VectorOp::CompareGreaterBytes, b, Some(a)),
                 _ => build.vector(VectorOp::CompareGreaterBytes, a, Some(b)),
             };
-            let target = self.simd_result(result, build);
+            let target = self.simd_result(result, build)?;
             build.store(Ty::V128, bytes, target);
-            return;
+            return Ok(());
         }
-        let compare = super::scalar::comparison(operation, signed).unwrap();
+        let compare =
+            super::scalar::comparison(operation, signed).ok_or(Missing("SIMD comparison"))?;
         let a = LaneStorage::new(build, self.objects[&inputs[0]], lanes);
         let b = LaneStorage::new(build, self.objects[&inputs[1]], lanes);
-        let target = self.simd_result(result, build);
+        let target = self.simd_result(result, build)?;
         let target = LaneStorage::new(build, target, lanes);
         simd_lanes(build, lanes, |build, at| {
             let left = a.lane(build, from, at);
@@ -523,7 +569,10 @@ impl Lower<'_> {
             let value = lane_mask(build, to, flag);
             let target = target.lane(build, to, at);
             build.store_memory(to, value, target);
-        });
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
     pub(super) fn simd_cast(
@@ -533,9 +582,9 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         input: ValueId,
         build: &mut Builder,
-    ) {
-        let from = primitive(from).unwrap();
-        let to = primitive(to).unwrap();
+    ) -> Result<()> {
+        let from = primitive(from).ok_or(Missing("SIMD input lane type"))?;
+        let to = primitive(to).ok_or(Missing("SIMD output lane type"))?;
         let kind = match (from.0.is_float(), to.0.is_float()) {
             (true, true) => Cast::FloatToFloat,
             (true, false) => Cast::FloatToInteger,
@@ -543,7 +592,7 @@ impl Lower<'_> {
             (false, false) => Cast::IntegerToInteger,
         };
         let input = LaneStorage::new(build, self.objects[&input], lanes);
-        let target = self.simd_result(result, build);
+        let target = self.simd_result(result, build)?;
         let target = LaneStorage::new(build, target, lanes);
         simd_lanes(build, lanes, |build, at| {
             let input = input.lane(build, from.0, at);
@@ -568,14 +617,23 @@ impl Lower<'_> {
                 build.scalar_cast(kind, to, from, value)
             };
             build.store_memory(to.0, value, target);
-        });
+            Ok(())
+        })?;
+
+        Ok(())
     }
 
-    fn simd_result(&mut self, (output, result): (ValueId, TypeId), build: &mut Builder) -> Slot {
-        let layout = self.object_layout(result).unwrap();
+    fn simd_result(
+        &mut self,
+        (output, result): (ValueId, TypeId),
+        build: &mut Builder,
+    ) -> Result<Slot> {
+        let layout = self
+            .object_layout(result)
+            .ok_or(Missing("SIMD result layout"))?;
         let slot = build.object(layout.size, layout.align());
         self.objects.insert(output, slot);
-        slot
+        Ok(slot)
     }
 
     fn map_simd_lanes(
@@ -585,10 +643,8 @@ impl Lower<'_> {
         (output, result): (ValueId, TypeId),
         build: &mut Builder,
         mut lane: impl FnMut(&mut Self, &mut Builder, Operand) -> Operand,
-    ) {
-        let layout = self.object_layout(result).unwrap();
-        let result = build.object(layout.size, layout.align());
-        self.objects.insert(output, result);
+    ) -> Result<()> {
+        let result = self.simd_result((output, result), build)?;
         let result = build.memory_address(Memory::Slot(result));
         for_simd_lanes(build, 0..lanes, from.width() / 8, |build, at| {
             let value = lane(self, build, at);
@@ -596,6 +652,8 @@ impl Lower<'_> {
             let dst = build.byte_index(result, dst_offset);
             build.store_memory(to, value, Memory::Pointer(dst));
         });
+
+        Ok(())
     }
 
     pub(super) fn simd_lane(
@@ -605,12 +663,12 @@ impl Lower<'_> {
         (body, output, result): (&Body, ValueId, TypeId),
         inputs: &[ValueId],
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         use SourceIntrinsic::{SimdInsert, SimdInsertDyn, SimdSplat};
         if operation == SimdSplat {
             let lane = self.ty(self.source.model.value(body, inputs[0]).ty).0;
-            let slot = self.simd_result((output, result), build);
-            let value = self.values[inputs[0].index()].unwrap();
+            let slot = self.simd_result((output, result), build)?;
+            let value = self.operand(inputs[0])?;
             if lanes == 16 && lane.width() == 8 {
                 // Repeat the low byte in both halves, including for negative i8.
                 let byte = build.convert(Convert::ZExt, Ty::I64, lane, value);
@@ -619,20 +677,23 @@ impl Lower<'_> {
                 let half = build.vector(VectorOp::FromI64, word, None);
                 let vector = build.vector(VectorOp::UnpackLowI64, half, Some(half));
                 build.store(Ty::V128, vector, slot);
-                return None;
+                return Ok(None);
             }
             let target = LaneStorage::new(build, slot, lanes);
             simd_lanes(build, lanes, |build, at| {
                 let address = target.lane(build, lane, at);
                 build.store_memory(lane, value, address);
-            });
-            return None;
+                Ok(())
+            })?;
+            return Ok(None);
         }
 
         let input = self.objects[&inputs[0]];
         let insert = matches!(operation, SimdInsert | SimdInsertDyn);
         let (slot, lane) = if insert {
-            let layout = self.object_layout(result).unwrap();
+            let layout = self
+                .object_layout(result)
+                .ok_or(Missing("SIMD result layout"))?;
             let slot = build.object(layout.size, layout.align());
             self.objects.insert(output, slot);
             build.copy_object(
@@ -647,14 +708,15 @@ impl Lower<'_> {
         };
         let width = lane.width() / 8;
         let address = if operation.simd_immediate().is_some() {
-            let CheckedOperand::Lane(index) =
-                self.intrinsic_operands[&(body.values.first() + output.index())]
+            let Some(&CheckedOperand::Lane(index)) = self
+                .intrinsic_operands
+                .get(&(body.values.first() + output.index()))
             else {
-                unreachable!()
+                return Err(Missing("checked SIMD lane operand").into());
             };
             constant_lane(build, slot, index * width)
         } else {
-            let index = self.values[inputs[1].index()].unwrap();
+            let index = self.operand(inputs[1])?;
             let index = build.convert(Convert::ZExt, Ty::I64, Ty::U32, index);
             let offset = if width == 1 {
                 index
@@ -665,12 +727,12 @@ impl Lower<'_> {
             let start = build.memory_address(Memory::Slot(slot));
             Memory::Pointer(build.byte_index(start, offset))
         };
-        if insert {
-            build.store_memory(lane, self.values[inputs[2].index()].unwrap(), address);
+        Ok(if insert {
+            build.store_memory(lane, self.operand(inputs[2])?, address);
             None
         } else {
             Some(build.load_memory(lane, address))
-        }
+        })
     }
 }
 
@@ -691,19 +753,29 @@ fn constant_lane(build: &mut Builder, slot: Slot, offset: u32) -> Memory {
     }
 }
 
-fn simd_lanes(build: &mut Builder, count: u16, mut lane: impl FnMut(&mut Builder, LaneIndex)) {
+fn simd_lanes(
+    build: &mut Builder,
+    count: u16,
+    mut lane: impl FnMut(&mut Builder, LaneIndex) -> Result<()>,
+) -> Result<()> {
     if count <= MAX_UNROLLED_LANES {
         for index in 0..count {
-            lane(build, LaneIndex::Immediate(index));
+            lane(build, LaneIndex::Immediate(index))?;
         }
     } else {
         simd_lane_loop(build, count, |build, index| {
-            lane(build, LaneIndex::Dynamic(index));
-        });
+            lane(build, LaneIndex::Dynamic(index))
+        })?;
     }
+
+    Ok(())
 }
 
-fn simd_lane_loop(build: &mut Builder, count: u16, lane: impl FnOnce(&mut Builder, Operand)) {
+fn simd_lane_loop(
+    build: &mut Builder,
+    count: u16,
+    lane: impl FnOnce(&mut Builder, Operand) -> Result<()>,
+) -> Result<()> {
     let index = build.slot(Ty::I64);
     let zero = build.int(0);
     build.store(Ty::I64, zero, index);
@@ -717,12 +789,14 @@ fn simd_lane_loop(build: &mut Builder, count: u16, lane: impl FnOnce(&mut Builde
     let more = build.cmp(Cmp::ULt, Ty::I64, at, count);
     build.end(End::Branch(more, each, done));
     build.current = each;
-    lane(build, at);
+    lane(build, at)?;
     let one = build.int(1);
     let next = build.binary(Binary::Add, Ty::I64, at, one);
     build.store(Ty::I64, next, index);
     build.end(End::Jump(test));
     build.current = done;
+
+    Ok(())
 }
 
 fn read_lane(build: &mut Builder, ty: Ty, base: Operand, offset: Operand) -> Operand {
@@ -730,6 +804,9 @@ fn read_lane(build: &mut Builder, ty: Ty, base: Operand, offset: Operand) -> Ope
     build.load_memory(ty, Memory::Pointer(address))
 }
 
+fn simd_width(bits: u32) -> Result<u8> {
+    u8::try_from(bits / 8).map_err(|_| Missing("SIMD lane byte width").into())
+}
 fn lane_storage_type(width: u8) -> Ty {
     match width {
         1 => Ty::I8,

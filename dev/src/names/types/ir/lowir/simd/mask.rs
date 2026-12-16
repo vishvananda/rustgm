@@ -1,8 +1,9 @@
 use super::{
     Binary, Body, Builder, Cast, Cmp, Convert, LaneIndex, LaneStorage, Lower, MAX_UNROLLED_LANES,
-    Memory, Operand, SourceIntrinsic, Ty, TypeId, Unary, ValueId, VectorOp, constant_lane,
+    Memory, Operand, Slot, SourceIntrinsic, Ty, TypeId, Unary, ValueId, VectorOp, constant_lane,
     lane_mask, lane_storage_type, select_lane_bits, simd_lane_loop, simd_lanes,
 };
+use super::{Missing, Result};
 
 impl Lower<'_> {
     pub(in super::super) fn simd_mask(
@@ -11,30 +12,22 @@ impl Lower<'_> {
         result: (ValueId, TypeId),
         (body, inputs): (&Body, &[ValueId]),
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         let lane = lane_storage_type(width);
         if operation == SourceIntrinsic::SimdBitmask {
             return self.pack_simd_mask(lanes, width, result, inputs[0], build);
         }
         let [mask, yes, no] = *inputs else {
-            unreachable!()
+            return Err(Missing("SIMD mask operands").into());
         };
         let yes = self.objects[&yes];
         let no = self.objects[&no];
-        let target = self.simd_result(result, build);
+        let target = self.simd_result(result, build)?;
         let packed = operation == SourceIntrinsic::SimdSelectBitmask;
-        if !packed && mask_width == width && u16::from(width) * lanes == 16 {
-            let mask = build.load(Ty::V128, self.objects[&mask]);
-            let yes = build.load(Ty::V128, yes);
-            let no = build.load(Ty::V128, no);
-            let zero = build.int(0);
-            let zero = build.vector(VectorOp::FromI32, zero, None);
-            let inverse = build.vector(VectorOp::CompareEqualBytes, mask, Some(zero));
-            let yes = build.vector(VectorOp::And, yes, Some(mask));
-            let no = build.vector(VectorOp::And, no, Some(inverse));
-            let result = build.vector(VectorOp::Or, yes, Some(no));
-            build.store(Ty::V128, result, target);
-            return None;
+        if !packed && mask_width == width && u32::from(width) * u32::from(lanes) == 16 {
+            let mask = *self.objects.get(&mask).ok_or(Missing("SIMD vector mask"))?;
+            select_vector(build, mask, yes, no, target);
+            return Ok(None);
         }
         let mask_slot = self.objects.get(&mask).copied();
         let mask_scalar = self.values[mask.index()];
@@ -50,7 +43,9 @@ impl Lower<'_> {
         let mut last_byte = None;
         simd_lanes(build, lanes, |build, at| {
             let flag = if !packed {
-                let address = mask.unwrap().lane(build, mask_ty, at);
+                let address = mask
+                    .ok_or(Missing("SIMD mask storage"))?
+                    .lane(build, mask_ty, at);
                 let value = build.load_memory(mask_ty, address);
                 build.scalar_cast(Cast::IntegerToInteger, (lane, true), (mask_ty, true), value)
             } else if let LaneIndex::Immediate(i) = at {
@@ -61,9 +56,11 @@ impl Lower<'_> {
                     let value = match last_byte {
                         Some((prev, value)) if prev == byte => value,
                         _ => {
-                            let address =
-                                mask.unwrap()
-                                    .lane(build, Ty::U8, LaneIndex::Immediate(byte));
+                            let address = mask.ok_or(Missing("SIMD mask storage"))?.lane(
+                                build,
+                                Ty::U8,
+                                LaneIndex::Immediate(byte),
+                            );
                             let value = build.load_memory(Ty::U8, address);
                             last_byte = Some((byte, value));
                             value
@@ -85,7 +82,11 @@ impl Lower<'_> {
                 } else {
                     let three = build.int(3);
                     let byte = build.binary(Binary::UShr, Ty::I64, i, three);
-                    let address = mask.unwrap().lane(build, Ty::U8, LaneIndex::Dynamic(byte));
+                    let address = mask.ok_or(Missing("SIMD mask storage"))?.lane(
+                        build,
+                        Ty::U8,
+                        LaneIndex::Dynamic(byte),
+                    );
                     let value = build.load_memory(Ty::U8, address);
                     let seven = build.int(7);
                     let bit = build.binary(Binary::And, Ty::I64, i, seven);
@@ -107,8 +108,9 @@ impl Lower<'_> {
             let value = select_lane_bits(build, lane, flag, yes, no);
             let target = target.lane(build, lane, at);
             build.store_memory(lane, value, target);
-        });
-        None
+            Ok(())
+        })?;
+        Ok(None)
     }
 
     fn pack_simd_mask(
@@ -118,7 +120,7 @@ impl Lower<'_> {
         (output, result): (ValueId, TypeId),
         input: ValueId,
         build: &mut Builder,
-    ) -> Option<Operand> {
+    ) -> Result<Option<Operand>> {
         let input = self.objects[&input];
         let zero = build.int(0);
         if self.object_layout(result).is_none() {
@@ -126,17 +128,17 @@ impl Lower<'_> {
             if lanes == 16 && width == 1 && matches!(ty, Ty::I16 | Ty::U16) {
                 let value = build.load(Ty::V128, input);
                 let bits = build.vector(VectorOp::ByteSignMask, value, None);
-                return Some(build.convert(Convert::Trunc, ty, Ty::I32, bits));
+                return Ok(Some(build.convert(Convert::Trunc, ty, Ty::I32, bits)));
             }
             let mut packed = zero;
             for lane in 0..lanes {
                 let address = constant_lane(build, input, u32::from(lane) * u32::from(width));
                 packed = pack_bit(build, ty, lane, packed, address);
             }
-            return Some(packed);
+            return Ok(Some(packed));
         }
 
-        let target = self.simd_result((output, result), build);
+        let target = self.simd_result((output, result), build)?;
         let bytes = lanes.div_ceil(8);
         if lanes <= MAX_UNROLLED_LANES {
             for byte in 0..bytes {
@@ -149,7 +151,7 @@ impl Lower<'_> {
                 let address = constant_lane(build, target, byte.into());
                 build.store_memory(Ty::U8, packed, address);
             }
-            return None;
+            return Ok(None);
         }
 
         let source = build.memory_address(Memory::Slot(input));
@@ -167,7 +169,8 @@ impl Lower<'_> {
             }
             let address = build.byte_index(output, byte);
             build.store_memory(Ty::U8, packed, Memory::Pointer(address));
-        });
+            Ok(())
+        })?;
         if lanes % 8 != 0 {
             let mut packed = zero;
             for bit in 0..lanes % 8 {
@@ -178,8 +181,21 @@ impl Lower<'_> {
             let address = constant_lane(build, target, u32::from(bytes - 1));
             build.store_memory(Ty::U8, packed, address);
         }
-        None
+        Ok(None)
     }
+}
+
+fn select_vector(build: &mut Builder, mask: Slot, yes: Slot, no: Slot, target: Slot) {
+    let mask = build.load(Ty::V128, mask);
+    let yes = build.load(Ty::V128, yes);
+    let no = build.load(Ty::V128, no);
+    let zero = build.int(0);
+    let zero = build.vector(VectorOp::FromI32, zero, None);
+    let inverse = build.vector(VectorOp::CompareEqualBytes, mask, Some(zero));
+    let yes = build.vector(VectorOp::And, yes, Some(mask));
+    let no = build.vector(VectorOp::And, no, Some(inverse));
+    let result = build.vector(VectorOp::Or, yes, Some(no));
+    build.store(Ty::V128, result, target);
 }
 
 fn pack_bit(build: &mut Builder, ty: Ty, lane: u16, acc: Operand, address: Memory) -> Operand {

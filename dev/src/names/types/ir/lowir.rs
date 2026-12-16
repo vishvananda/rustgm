@@ -630,7 +630,7 @@ impl BodyCrate {
                             lower.volatile_procedure(symbol, intrinsic.signature, op, element)
                         }
                         IntrinsicOp::Atomic(op) => {
-                            lower.atomic_procedure(symbol, intrinsic.signature, op)
+                            lower.atomic_procedure(symbol, intrinsic.signature, op)?
                         }
                         IntrinsicOp::DropGlue(recipe) => {
                             lower.drop_glue_procedure(symbol, intrinsic.signature, recipe)
@@ -1150,7 +1150,7 @@ impl Lower<'_> {
         self.projections
             .resize(body.projections.indices().len(), None);
         self.demand_projections(body, order);
-        self.prepare_selections(body);
+        self.prepare_selections(body)?;
         let mut build = Builder::new(blocks.len());
         // Bootstrap programs retain their specified aggregate copy form.
         build.vector_copies = self.vector_copies;
@@ -1304,7 +1304,7 @@ impl Lower<'_> {
                         if let Some(target) = cleanup {
                             exceptions.begin_invoke(&mut build, target);
                         }
-                        self.checked_projection(body, statement.source, id, &mut build);
+                        self.checked_projection(body, statement.source, id, &mut build)?;
                         if cleanup.is_some() {
                             build.end_unwind_region();
                         }
@@ -1725,7 +1725,7 @@ impl Lower<'_> {
                 };
                 build.cmp(cmp, Ty::I64, length, limit)
             }
-            Rvalue::RangeTest(place, range) => self.test_range(body, place, range, build),
+            Rvalue::RangeTest(place, range) => self.test_range(body, place, range, build)?,
             Rvalue::Function(def) => {
                 debug_assert!(
                     matches!(self.source.types.get(value.ty), Shape::Item(target, ..) if target == def)
@@ -1799,7 +1799,7 @@ impl Lower<'_> {
             }
             Rvalue::Borrow(place, _) => return Ok(self.borrow(body, place, value.ty, id, build)),
             Rvalue::Aggregate(index) => {
-                self.aggregate_value(body, id, index, build);
+                self.aggregate_value(body, id, index, build)?;
                 return Ok(None);
             }
             Rvalue::Variant(variant) => {
@@ -1811,7 +1811,7 @@ impl Lower<'_> {
                 return Ok(None);
             }
             Rvalue::Repeat(input) => {
-                self.repeat(body, id, input, build);
+                self.repeat(body, id, input, build)?;
                 return Ok(None);
             }
             Rvalue::Constant(def) => return Ok(self.constant_value(def, id, build)),
@@ -1833,7 +1833,9 @@ impl Lower<'_> {
                     build,
                 ));
             }
-            Rvalue::VariantTest(place, variant) => self.test_variant(body, place, variant, build),
+            Rvalue::VariantTest(place, variant) => {
+                self.test_variant(body, place, variant, build)?
+            }
             Rvalue::Constrain(input) => {
                 if let Some(&slot) = self.objects.get(&input) {
                     self.objects.insert(id, slot);

@@ -1,3 +1,4 @@
+use super::{Missing, Result};
 use crate::syntax::BinaryOp;
 
 use super::super::{AggregateOp, ProjectionId, ProjectionKind};
@@ -91,7 +92,7 @@ impl Lower<'_> {
         }
         if let Some(nullable) = self.layouts.nullable.get(&ty) {
             let native = self.carrier_type(nullable.carrier.base);
-            let layout = self.layouts.get(ty).unwrap();
+            let layout = self.layouts.get(ty)?;
             return (layout.size == u64::from(native.width().div_ceil(8))).then_some(native);
         }
         let Shape::Aggregate(_, id, _, _) = self.source.types.get(ty) else {
@@ -105,8 +106,8 @@ impl Lower<'_> {
         }
         let layout = self.layouts.get(ty)?;
         let tag = layout.tag?;
-        (u64::from(tag.width() / 8) == layout.size)
-            .then(|| primitive(Primitive::Integer(tag)).unwrap().0)
+        let (native, _) = primitive(Primitive::Integer(tag))?;
+        (u64::from(tag.width() / 8) == layout.size).then_some(native)
     }
 
     pub(super) fn carrier_type(&self, ty: TypeId) -> Ty {
@@ -317,11 +318,11 @@ impl Lower<'_> {
         result
     }
 
-    pub(super) fn prepare_selections(&mut self, body: &Body) {
+    pub(super) fn prepare_selections(&mut self, body: &Body) -> Result<()> {
         self.selections.clear();
         let model = &self.source.model;
         let Some(facts) = model.guard_body(body) else {
-            return;
+            return Ok(());
         };
         for &id in &model.selections[facts.selections.indices()] {
             let mut anchor = Place::Projection(id);
@@ -344,10 +345,12 @@ impl Lower<'_> {
             while let Some(base) = self.projection_work.pop() {
                 offset += self
                     .projection_offset(model.projection(body, base).kind)
-                    .unwrap();
+                    .ok_or(Missing("selection field offset"))?;
                 self.selections.insert(base, Selection { anchor, offset });
             }
         }
+
+        Ok(())
     }
 
     fn projection_offset(&self, kind: ProjectionKind) -> Option<u64> {
@@ -385,9 +388,9 @@ impl Lower<'_> {
         source: super::super::NodeId,
         id: ProjectionId,
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         if self.resume_capture_projection(id) {
-            return;
+            return Ok(());
         }
         let projection = self.source.model.projection(body, id);
         if matches!(
@@ -400,7 +403,7 @@ impl Lower<'_> {
                         .source
                         .aggregates
                         .box_storage(&self.source.types, owner)
-                        .unwrap();
+                        .ok_or(Missing("box storage"))?;
                     let base = self.require_address(body, projection.base, build);
                     self.box_payload(base, owner, field, payload, build)
                 } else {
@@ -408,24 +411,35 @@ impl Lower<'_> {
                 };
                 self.projections[id.index()] = Some(address);
             }
-            return;
+            return Ok(());
         }
         if let ProjectionKind::Slice(selection) = projection.kind {
             let base = self.require_address(body, projection.base, build);
             let ty = self.place_type(body, projection.base);
             self.projections[id.index()] = Some(self.slice_projection(base, ty, selection, build));
-            return;
+            return Ok(());
         }
         // The hidden receiver's field addresses dominate the source uses,
         // including reads and cleanup after a partial move.
         if self.capture_field(body, projection) {
             self.address(body, Place::Projection(id), build);
-            return;
+            return Ok(());
         }
+        self.checked_index(body, source, id, build)
+    }
+
+    fn checked_index(
+        &mut self,
+        body: &Body,
+        source: super::super::NodeId,
+        id: ProjectionId,
+        build: &mut Builder,
+    ) -> Result<()> {
+        let projection = self.source.model.projection(body, id);
         let ProjectionKind::Index { array, index } = projection.kind else {
-            return;
+            return Ok(());
         };
-        let index = self.values[index.index()].unwrap();
+        let index = self.operand(index)?;
         let (element, length, slice, empty) = match self.source.types.get(array) {
             Shape::Array(element, length) => (
                 element,
@@ -440,17 +454,35 @@ impl Lower<'_> {
                                         if arguments != crate::names::types::store::List::EMPTY))),
             ),
             Shape::Slice(element) => {
-                let base = self.address(body, projection.base, build).unwrap();
-                (element, base.metadata.unwrap(), Some(base), false)
+                let base = self
+                    .address(body, projection.base, build)
+                    .ok_or(Missing("indexed slice address"))?;
+                (
+                    element,
+                    base.metadata.ok_or(Missing("indexed slice length"))?,
+                    Some(base),
+                    false,
+                )
             }
             Shape::Primitive(Primitive::Str) => {
-                let base = self.address(body, projection.base, build).unwrap();
+                let base = self
+                    .address(body, projection.base, build)
+                    .ok_or(Missing("indexed slice address"))?;
                 let byte = Primitive::Integer(crate::numeric::IntType::U8).ty();
-                (byte, base.metadata.unwrap(), Some(base), false)
+                (
+                    byte,
+                    base.metadata.ok_or(Missing("indexed slice length"))?,
+                    Some(base),
+                    false,
+                )
             }
-            _ => unreachable!(),
+            _ => return Err(Missing("indexable array or slice").into()),
         };
-        let stride = self.layouts.get(element).unwrap().size;
+        let layout = self
+            .layouts
+            .get(element)
+            .ok_or(Missing("indexed element layout"))?;
+        let stride = layout.size;
         let address_used = self.addressed.get(id.index()).copied().unwrap_or(false);
         let borrowed_base = matches!(projection.base, Place::Projection(id)
             if matches!(self.source.model.projection(body, id).kind, ProjectionKind::Dereference { .. }));
@@ -472,13 +504,13 @@ impl Lower<'_> {
         let out_of_bounds = build.cmp(Cmp::UGe, Ty::I64, index, length);
         self.guard_index_bounds(build, (body, source), out_of_bounds, [index, length]);
         if self.saved_array_index(projection.kind).is_some() {
-            return;
+            return Ok(());
         }
         if stride == 0 && !(address_used && (slice.is_some() || borrowed_base)) {
             if let Some(Place::Static(def)) = self.source.model.place_root(body, projection.base) {
                 self.static_address(def);
             }
-            return;
+            return Ok(());
         }
         let stride_operand = build.int(stride.into());
         let offset = build.binary(Binary::Mul, Ty::I64, index, stride_operand);
@@ -492,10 +524,11 @@ impl Lower<'_> {
                     .flatten()
             })
             .unwrap_or_else(|| {
-                let layout = self.layouts.get(element).unwrap();
                 Address::slot(build.object(layout.size, layout.align()), layout.align())
             });
         self.projections[id.index()] = Some(address.indexed(build, offset, stride));
+
+        Ok(())
     }
 
     fn resume_capture_projection(&self, id: ProjectionId) -> bool {
@@ -578,16 +611,16 @@ impl Lower<'_> {
         id: ValueId,
         index: u32,
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let model = &self.source.model;
         let ty = model.value(body, id).ty;
         let Some(layout) = self.object_layout(ty) else {
-            return;
+            return Ok(());
         };
         let aggregate = &model.aggregates[index as usize];
         let fields = &model.fields[aggregate.fields.start as usize..aggregate.fields.end as usize];
         let wide_fields = if matches!(self.source.types.get(ty), Shape::Tuple(_)) {
-            self.wide_float_fields(body, fields, build)
+            self.wide_float_fields(body, fields, build)?
         } else {
             Vec::new()
         };
@@ -599,20 +632,25 @@ impl Lower<'_> {
             let captures = fields
                 .iter()
                 .map(|&(field, value)| (field, FrameInput::Value(value)));
-            self.initialize_dormant_frame(storage, captures, target, build);
-            return;
+            self.initialize_dormant_frame(storage, captures, target, build)?;
+            return Ok(());
         }
         if self.source.aggregates.is_union(&self.source.types, ty) {
             let &[(field, value)] = fields else {
-                unreachable!()
+                return Err(Missing("union initializer").into());
             };
             let field_ty = self.source.aggregates.field_type(ty, field);
             self.store_value(build, field_ty, value, target);
-            return;
+            return Ok(());
         }
         let Some(variant) = aggregate.variant else {
             let stride = match self.source.types.get(ty) {
-                Shape::Array(element, _) => Some(self.layouts.get(element).unwrap().size),
+                Shape::Array(element, _) => Some(
+                    self.layouts
+                        .get(element)
+                        .ok_or(Missing("array element layout"))?
+                        .size,
+                ),
                 _ => None,
             };
             for &(field, value) in fields {
@@ -625,8 +663,11 @@ impl Lower<'_> {
                 // product. store_value emits no write for their values.
                 let address = target.offset(build, offset);
                 if wide_fields.peek().is_some_and(|&(index, _)| index == field) {
-                    let (_, source) = wide_fields.next().unwrap();
-                    let layout = self.layouts.get(field_ty).unwrap();
+                    let (_, source) = wide_fields.next().ok_or(Missing("wide field storage"))?;
+                    let layout = self
+                        .layouts
+                        .get(field_ty)
+                        .ok_or(Missing("wide field layout"))?;
                     build.copy_object(
                         layout.size,
                         address.align.min(layout.align()),
@@ -637,7 +678,7 @@ impl Lower<'_> {
                     self.store_value(build, field_ty, value, address);
                 }
             }
-            return;
+            return Ok(());
         };
         self.store_tag(build, slot, ty, layout, variant);
         let range = self.source.aggregates.variants[variant as usize]
@@ -656,12 +697,14 @@ impl Lower<'_> {
             if native == Ty::Void {
                 continue;
             }
-            let value = self.field_values[ordinal].unwrap();
+            let value = self.field_values[ordinal].ok_or(Missing("aggregate field operand"))?;
             if let Some(operand) = self.values[value.index()] {
                 self.require_nonzero(build, field, operand);
             }
             self.store_value(build, ty, value, target);
         }
+
+        Ok(())
     }
 
     pub(super) fn initialize_dormant_frame(
@@ -670,18 +713,15 @@ impl Lower<'_> {
         captures: impl Iterator<Item = (u32, FrameInput)>,
         target: Address,
         build: &mut Builder,
-    ) {
+    ) -> Result<()> {
         let Shape::Tuple(fields) = self.source.types.get(storage) else {
-            unreachable!()
+            return Err(Missing("frame field storage").into());
         };
         let mut captures = captures.peekable();
         for (index, &field) in self.source.types.lists.get(fields).iter().enumerate() {
-            if captures
-                .peek()
-                .is_some_and(|&(slot, _)| slot as usize == index)
-            {
-                let (_, capture) = captures.next().unwrap();
-                let offset = self.layouts.tuple_offset(storage, index as u32);
+            let index = u32::try_from(index).map_err(|_| Missing("frame field index"))?;
+            if let Some((_, capture)) = captures.next_if(|&(slot, _)| slot == index) {
+                let offset = self.layouts.tuple_offset(storage, index);
                 let address = target.offset(build, offset);
                 match capture {
                     FrameInput::Value(value) => self.store_value(build, field, value, address),
@@ -704,12 +744,14 @@ impl Lower<'_> {
                 // The initial tag is zero. Scalar spills get deterministic
                 // bytes while their storage remains logically uninitialized.
                 let native = self.ty(field).0;
-                let offset = self.layouts.tuple_offset(storage, index as u32);
+                let offset = self.layouts.tuple_offset(storage, index);
                 let address = target.offset(build, offset);
                 let zero = build.zero(native);
                 build.store_memory(native, zero, address.memory);
             }
         }
+
+        Ok(())
     }
 
     fn wide_float_fields(
@@ -717,19 +759,19 @@ impl Lower<'_> {
         body: &Body,
         fields: &[(u32, ValueId)],
         build: &mut Builder,
-    ) -> Vec<(u32, Slot)> {
+    ) -> Result<Vec<(u32, Slot)>> {
         let mut slots = Vec::new();
         for &(field, value) in fields {
             let ty = self.source.model.value(body, value).ty;
             let native = self.ty(ty).0;
             if native.wide_float() {
-                let layout = self.layouts.get(ty).unwrap();
+                let layout = self.layouts.get(ty).ok_or(Missing("value layout"))?;
                 let slot = build.object(layout.size, layout.align());
-                build.store(native, self.values[value.index()].unwrap(), slot);
+                build.store(native, self.operand(value)?, slot);
                 slots.push((field, slot));
             }
         }
-        slots
+        Ok(slots)
     }
 
     pub(super) fn test_range(
@@ -738,30 +780,36 @@ impl Lower<'_> {
         place: Place,
         range: u32,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> Result<Operand> {
         use crate::names::types::patterns::ranks;
 
         let input = self.place_type(body, place);
-        let (storage, primitive) = self.source.types.scalar_pattern_storage(input).unwrap();
+        let (storage, primitive) = self
+            .source
+            .types
+            .scalar_pattern_storage(input)
+            .ok_or(Missing("scalar pattern storage"))?;
         let bounds = self.source.pattern_ranges[range as usize];
         let ty = self.ty(storage);
         let value = if let Place::Temporary(value) = place {
-            self.values[value.index()].unwrap()
+            self.operand(value)?
         } else {
-            let address = self.address(body, place, build).unwrap();
+            let address = self
+                .address(body, place, build)
+                .ok_or(Missing("pattern input address"))?;
             build.load_memory(ty.0, address.memory)
         };
         let low = ranks::bits(primitive, bounds.low);
         let high = ranks::bits(primitive, bounds.high);
         if low == high {
             let expected = build.scalar_literal(ty.0, low);
-            return build.scalar_binary(BinaryOp::Eq, ty, ty.0, value, expected);
+            return Ok(build.scalar_binary(BinaryOp::Eq, ty, ty.0, value, expected));
         }
         let low = build.scalar_literal(ty.0, low);
         let lower = build.scalar_binary(BinaryOp::Ge, ty, ty.0, value, low);
         let high = build.scalar_literal(ty.0, high);
         let upper = build.scalar_binary(BinaryOp::Le, ty, ty.0, value, high);
-        build.binary(Binary::And, Ty::I1, lower, upper)
+        Ok(build.binary(Binary::And, Ty::I1, lower, upper))
     }
 
     pub(super) fn test_variant(
@@ -770,24 +818,30 @@ impl Lower<'_> {
         place: Place,
         variant: u32,
         build: &mut Builder,
-    ) -> Operand {
+    ) -> Result<Operand> {
         let ty = self.place_type(body, place);
-        let layout = self.layouts.get(ty).unwrap();
+        let layout = self.layouts.get(ty).ok_or(Missing("value layout"))?;
         if let Some(nullable) = self.layouts.nullable.get(&ty) {
-            let address = self.address(body, place, build).unwrap();
+            let address = self
+                .address(body, place, build)
+                .ok_or(Missing("pattern input address"))?;
             let native = self.carrier_type(nullable.carrier.base);
             let value = build.load_memory(native, address.memory);
-            return self.test_niche(build, *nullable, native, value, variant);
+            return Ok(self.test_niche(build, *nullable, native, value, variant));
         }
         let Some(tag) = layout.tag else {
-            return build.int(1);
+            return Ok(build.int(1));
         };
-        let address = self.address(body, place, build).unwrap();
-        let native = primitive(Primitive::Integer(tag)).unwrap().0;
+        let address = self
+            .address(body, place, build)
+            .ok_or(Missing("pattern input address"))?;
+        let native = primitive(Primitive::Integer(tag))
+            .ok_or(Missing("variant tag type"))?
+            .0;
         let value = build.load_memory(native, address.memory);
         let bits = self.tag_bits(tag, variant);
         let expected = build.int(bits);
-        build.cmp(Cmp::Eq, native, value, expected)
+        Ok(build.cmp(Cmp::Eq, native, value, expected))
     }
 
     pub(super) fn tag_bits(&self, tag: IntType, variant: u32) -> u128 {
@@ -818,13 +872,19 @@ impl Lower<'_> {
         build.cmp(Cmp::UGe, native, rank, count)
     }
 
-    pub(super) fn repeat(&mut self, body: &Body, id: ValueId, input: ValueId, build: &mut Builder) {
+    pub(super) fn repeat(
+        &mut self,
+        body: &Body,
+        id: ValueId,
+        input: ValueId,
+        build: &mut Builder,
+    ) -> Result<()> {
         let ty = self.source.model.value(body, id).ty;
         let Some(layout) = self.object_layout(ty) else {
-            return;
+            return Ok(());
         };
         let Shape::Array(element, length) = self.source.types.get(ty) else {
-            unreachable!()
+            return Err(Missing("repeated array type").into());
         };
         let length = array_length(length);
         let slot = build.object(layout.size, layout.align());
@@ -832,11 +892,15 @@ impl Lower<'_> {
         let target = Address::slot(slot, layout.align());
         if length == 1 {
             self.store_value(build, element, input, target);
-            return;
+            return Ok(());
         }
 
         let length = build.int(length.into());
-        let stride = self.layouts.get(element).unwrap().size;
+        let stride = self
+            .layouts
+            .get(element)
+            .ok_or(Missing("array element layout"))?
+            .size;
         let bytes = build.int(stride.into());
         let counter = build.slot(Ty::I64);
         let zero = build.int(0);
@@ -858,6 +922,8 @@ impl Lower<'_> {
         build.store(Ty::I64, next, counter);
         build.end(End::Jump(header));
         build.current = exit;
+
+        Ok(())
     }
 
     pub(super) fn store_tag(

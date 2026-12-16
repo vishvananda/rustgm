@@ -40,9 +40,7 @@ impl Lower<'_> {
         let operand_type = self.source.types.callable_leaf(callee_type);
         if let Shape::Item(method, ..) = self.source.types.get(operand_type)
             && self.source.async_call_methods.contains(&Some(method))
-            && self
-                .lower_async_closure_method(body, (id, result_ty), args, build)
-                .is_some()
+            && self.lower_async_closure_method(body, (id, result_ty), args, build)?
         {
             return Ok(None);
         }
@@ -343,7 +341,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 model.call_operands(args),
                 build,
-            )));
+            )?));
         }
         if let IntrinsicCall::Lowered(result) =
             self.lower_simd_call(body, (id, result_ty), (intrinsic, args), build)?
@@ -425,7 +423,7 @@ impl Lower<'_> {
                 (body, id, result_ty),
                 model.call_operands(args),
                 build,
-            )));
+            )?));
         }
         if let Intrinsic {
             operation: IntrinsicOp::SimdArithmetic(operation, lanes, lane),
@@ -441,7 +439,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 model.call_operands(args),
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         if let Intrinsic {
@@ -455,7 +453,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 model.call_operands(args)[0],
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         if let Intrinsic {
@@ -472,7 +470,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 model.call_operands(args),
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         if let Intrinsic {
@@ -490,7 +488,7 @@ impl Lower<'_> {
                 (body, id, result_ty),
                 model.call_operands(args),
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         if let Intrinsic {
@@ -509,7 +507,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 model.call_operands(args),
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         if let Intrinsic {
@@ -526,7 +524,7 @@ impl Lower<'_> {
                     (lane, lanes),
                     model.call_operands(args),
                     build,
-                ),
+                )?,
             )));
         }
         if let Intrinsic {
@@ -539,7 +537,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 (body, model.call_operands(args)),
                 build,
-            )));
+            )?));
         }
         if let Intrinsic {
             operation: IntrinsicOp::SimdPointer(operation, lanes, pointee),
@@ -552,7 +550,7 @@ impl Lower<'_> {
                 (id, result_ty),
                 inputs,
                 build,
-            );
+            )?;
             return Ok(IntrinsicCall::Lowered(None));
         }
         Ok(IntrinsicCall::Ordinary)
