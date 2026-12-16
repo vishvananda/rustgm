@@ -154,7 +154,7 @@ impl Evaluation<'_, '_> {
             argument,
         );
         if !lifetimes.is_empty() {
-            substitute = substitute.with_const_body_regions(&lifetimes);
+            substitute = substitute.with_const_body_regions(&lifetimes)?;
         }
         let selected = substitute.apply(ty)?.resolved_type()?;
         if control.specialized.len() < 65_536 {

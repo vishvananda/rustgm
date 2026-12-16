@@ -5,6 +5,7 @@ use super::{
     Predicate, QuantifierId, Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term,
     Terms, TraitProof, TypeId, Types, UNIT, UNSATISFIED, declarations, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::TypedCrate;
 use crate::names::types::declarations::generics::substitute::Substitute;
 use crate::names::types::declarations::traits::ProjectionEqualityScope;
@@ -482,11 +483,16 @@ impl Body<'_, '_> {
         site: Site,
         owner: DefId,
         captures: &[Region],
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.checker.typed;
         let mut specialized = Vec::new();
         let quantifiers = typed.traits.inherited_callable_quantifiers(owner);
-        let clauses = &typed.contracts.quantifiers.as_ref().unwrap().clauses;
+        let clauses = &typed
+            .contracts
+            .quantifiers
+            .as_ref()
+            .ok_or(Missing("contract quantifiers"))?
+            .clauses;
         for (index, &id) in quantifiers.iter().enumerate() {
             let mut clause = clauses[id.0 as usize];
             let original = clause;
@@ -509,6 +515,7 @@ impl Body<'_, '_> {
                 .get_or_insert_with(Box::default)
                 .insert((site, owner), specialized);
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn prove_inherited_callable_quantifiers(
@@ -1387,7 +1394,7 @@ impl Body<'_, '_> {
         let mut inline = [Region::Erased; 4];
         let mut wide = Vec::new();
         let lifetimes =
-            self.open_quantified_lifetimes(site, clause.regions, (&mut inline, &mut wide));
+            self.open_quantified_lifetimes(site, clause.regions, (&mut inline, &mut wide))?;
         let call_output = self.checker.call_output_predicate(clause.predicate);
         let closed = if matches!(clause.predicate, Predicate::ProjectionEq(..))
             && let Some(ty) = call_output
@@ -1610,7 +1617,7 @@ impl Body<'_, '_> {
         let mut inline = [Region::Erased; 4];
         let mut wide = Vec::new();
         let lifetimes =
-            self.open_quantified_lifetimes(site, clause.regions, (&mut inline, &mut wide));
+            self.open_quantified_lifetimes(site, clause.regions, (&mut inline, &mut wide))?;
         let origin = GoalOrigin::Quantified {
             sourced: false,
             retain_assumption,
@@ -1715,14 +1722,16 @@ impl Body<'_, '_> {
         site: Site,
         universals: u32,
         storage: (&'a mut [Region; 4], &'a mut Vec<Region>),
-    ) -> &'a [Region] {
+    ) -> FactResult<&'a [Region]> {
         let first = self.regions.next.get();
         self.allocate_quantified_lifetimes(site, universals);
         let slots = item_region_slots(universals as usize, storage, Region::Erased);
         for (slot, region) in slots.iter_mut().zip(first..self.regions.next.get()) {
-            *slot = Region::Pending(NonZeroU32::new(region).unwrap());
+            *slot = Region::Pending(
+                NonZeroU32::new(region).ok_or(Missing("representable nonzero slot"))?,
+            );
         }
-        slots
+        Ok(slots)
     }
 
     fn allocate_quantified_lifetimes(&mut self, site: Site, universals: u32) {

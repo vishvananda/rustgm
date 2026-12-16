@@ -149,7 +149,7 @@ impl Annotation<'_, '_> {
                 let file = self.checker.graph.modules.file(site.file);
                 if file.name(prefix.node) == self.checker.graph.def(owner).name {
                     if self.checker.inspect_source_types() {
-                        self.push_type_fact(prefix, goal.subject.into());
+                        self.push_type_fact(prefix, goal.subject.into())?;
                     }
                     // The resolver already found the impl's alias. Validate
                     // the trait lookup before using that definition directly.
@@ -294,7 +294,7 @@ impl Annotation<'_, '_> {
             self.checker.check_self_arguments(prefix)?;
         }
         if self.checker.inspect_source_types() {
-            self.push_type_fact(prefix, subject.into());
+            self.push_type_fact(prefix, subject.into())?;
         }
         let name = self
             .checker

@@ -2,6 +2,8 @@ use super::{
     Checker, DefId, HashMap, List, Missing, Primitive, Result, Role, Selection, Shape, Site,
     TypeId, ir, store,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::ops::Range;
 
 #[derive(Clone, Copy)]
@@ -38,9 +40,9 @@ pub(in crate::names::types) struct AsyncDropComponents {
 }
 
 impl AsyncDropComponents {
-    pub(super) fn assign_storage(&mut self, storage: &mut Vec<TypeId>) {
+    pub(super) fn assign_storage(&mut self, storage: &mut Vec<TypeId>) -> FactResult<()> {
         if let ComponentsKind::Array { ref mut cursor, .. } = self.kind {
-            *cursor = storage.len() as u32;
+            *cursor = output_index(storage.len())?;
             storage.push(Primitive::Integer(crate::literal::number::IntType::Usize).ty());
         }
         let mut slots = HashMap::default();
@@ -53,6 +55,7 @@ impl AsyncDropComponents {
                 });
             }
         }
+        Ok(())
     }
 }
 

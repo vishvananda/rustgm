@@ -313,7 +313,7 @@ impl Evaluation<'_, '_> {
             if env == store::UNIT {
                 return self.execute_imported_const(source, origin, closure, arguments, steps);
             }
-            let environment = match self.checker.typed.closure_kind(id) {
+            let environment = match self.checker.typed.closure_kind(id)? {
                 CallTrait::Once => self.pattern_place_value(receiver, source)?,
                 borrow => {
                     self.borrow_const_place(source, receiver, borrow == CallTrait::Mutable)?

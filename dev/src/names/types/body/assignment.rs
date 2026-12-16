@@ -256,7 +256,7 @@ impl Body<'_, '_> {
                 .checker
                 .error(source, declarations::traits::UNSATISFIED));
         };
-        self.checker.reserve_assignment_method(header);
+        self.checker.reserve_assignment_method(header)?;
         let region = self.region_var(source, RegionOrigin::Inference);
         let terms = &mut self.scratch.terms;
         let types = &mut self.checker.typed.types;

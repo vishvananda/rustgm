@@ -2,7 +2,9 @@ use super::{
     Access, AccessRoute, AggregateOp, Body, HashMap, Path, PatternId, PatternPaths, Projection,
     Region, Result, Shape, Site, Syntax, View,
 };
+use crate::names::types::FactResult;
 use crate::names::types::patterns::{Capture, Edges, Kind, Member};
+use crate::source::Missing;
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn select_capture_pattern(
@@ -17,10 +19,10 @@ impl Body<'_, '_> {
             return Ok(());
         };
         if view.exact {
-            self.mention_elided_capture_place(subject, view.path);
+            self.mention_elided_capture_place(subject, view.path)?;
         } else {
             // A computed index must run even when the pattern reads no value.
-            let input = self.selected_term_pattern(pattern).input;
+            let input = self.selected_term_pattern(pattern)?.input;
             self.require_capture(subject, view, input, Access::Read)?;
         }
         if self.capture_selected_pattern(pattern, view)? && view.exact {
@@ -33,7 +35,11 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn mention_elided_capture_place(&mut self, subject: Site, mut path: u32) {
+    pub(super) fn mention_elided_capture_place(
+        &mut self,
+        subject: Site,
+        mut path: u32,
+    ) -> FactResult<()> {
         if !self
             .checker
             .typed
@@ -41,9 +47,13 @@ impl Body<'_, '_> {
             .get_or_insert_with(Box::default)
             .elide_place(subject)
         {
-            return;
+            return Ok(());
         }
-        let uses = self.scratch.capture_uses.as_mut().unwrap();
+        let uses = self
+            .scratch
+            .capture_uses
+            .as_mut()
+            .ok_or(Missing("capture uses"))?;
         uses.elided_place = true;
         let root = uses.paths[path as usize].root;
         let fields = &mut self.scratch.wildcard_fields;
@@ -57,29 +67,40 @@ impl Body<'_, '_> {
         }
         fields.reverse();
         if self.suspension.block_capture().is_some() {
-            self.record_resumable_mention(root);
-            return;
+            self.record_resumable_mention(root)?;
+            return Ok(());
         }
-        let mut lexical = self.closure_lexical.as_ref().unwrap();
+        let mut lexical = self
+            .closure_lexical
+            .as_ref()
+            .ok_or(Missing("lexical closure state"))?;
         while !lexical.locals.contains_key(&root) {
             let Some(enclosing) = lexical.enclosing else {
                 break;
             };
             lexical = enclosing;
         }
-        let mentions = self.checker.typed.closure_mentions.as_mut().unwrap();
+        let mentions = self
+            .checker
+            .typed
+            .closure_mentions
+            .as_mut()
+            .ok_or(Missing("closure mentions"))?;
         let fields = mentions.insert(lexical.source, root, fields);
         mentions.route(
-            self.closure_lexical.as_ref().unwrap(),
+            self.closure_lexical
+                .as_ref()
+                .ok_or(Missing("lexical closure state"))?,
             lexical.source,
             root,
             fields,
         );
+        Ok(())
     }
 
     // Return whether the pattern actually tests or binds from the subject.
     fn capture_selected_pattern(&mut self, pattern: PatternId, view: View) -> Result<bool> {
-        let node = self.selected_term_pattern(pattern);
+        let node = self.selected_term_pattern(pattern)?;
         if matches!(node.kind, Kind::Wildcard)
             && matches!(
                 self.checker.syntax(node.source),
@@ -200,7 +221,7 @@ impl Body<'_, '_> {
                     _ => None,
                 };
                 if let Some(selection) = selection {
-                    let ty = self.selected_term_pattern(field.pattern).input;
+                    let ty = self.selected_term_pattern(field.pattern)?.input;
                     next.path = self.capture_uses().project(
                         view.path,
                         Projection::Field(selection),

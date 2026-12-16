@@ -116,7 +116,7 @@ impl Selection {
         callable: ConstantCallable,
     ) -> Result<()> {
         match callable {
-            ConstantCallable::Ordinary(def) => self.push_ordinary(&checker.typed, def),
+            ConstantCallable::Ordinary(def) => self.push_ordinary(&checker.typed, def)?,
             ConstantCallable::Specialized(item) => match checker.typed.types.get(item) {
                 Shape::Item(def, _, arguments, ..) => {
                     self.select_callable(checker, site, None, item, def, arguments)?;

@@ -341,7 +341,7 @@ impl Body<'_, '_> {
             .push((site, PendingOp::Known(Operation::For(index))));
         self.push_control(site, ControlKind::ForBody, None, label);
         self.expect(site.child(body), UNIT.into(), site.child(body), executes)?;
-        self.pop_control(label);
+        self.pop_control(label)?;
         Ok(Value {
             term: UNIT.into(),
             diverges: input.diverges,

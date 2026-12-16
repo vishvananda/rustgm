@@ -1,4 +1,5 @@
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 
 use super::declarations::generics::Argument;
 use super::{
@@ -382,7 +383,7 @@ impl Checker<'_> {
         function: Function,
         opaque: TypeId,
         output: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let Shape::Opaque(id, _, regions, arguments) = self.typed.types.get(opaque) else {
             unreachable!()
         };
@@ -393,7 +394,7 @@ impl Checker<'_> {
         self.typed
             .opaque_returns
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get_mut(id)
             .hidden = Some(ty);
         if !self.type_table {
@@ -402,5 +403,6 @@ impl Checker<'_> {
                 .get_or_insert_with(Box::default)
                 .insert(function.def, (ty, output));
         }
+        Ok(())
     }
 }

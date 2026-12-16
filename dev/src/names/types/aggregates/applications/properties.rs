@@ -2,6 +2,7 @@ use super::{
     ApplicationWork, ArenaRange, Argument, Checker, HashMap, List, Missing, Result, Shape, Site,
     TypeId, complete_nominal_properties,
 };
+use crate::names::types::FactResult;
 use crate::names::types::layout::dependency;
 use crate::names::types::store::UNIT;
 
@@ -182,7 +183,7 @@ impl Checker<'_> {
         stack: &mut Vec<(TypeId, usize, bool)>,
     ) -> Result<bool> {
         self.spend_trait_work(site)?;
-        self.start_storage_properties(root);
+        self.start_storage_properties(root)?;
         stack.push((root, 0, true));
         self.prepare_storage_fields(root)?;
         while let Some((ty, cursor, ready)) = stack.last_mut() {
@@ -203,7 +204,7 @@ impl Checker<'_> {
                             *ready &= state == State::Complete;
                         } else {
                             self.spend_trait_work(site)?;
-                            self.start_storage_properties(child);
+                            self.start_storage_properties(child)?;
                             stack.push((child, 0, true));
                             self.prepare_storage_fields(child)?;
                         }
@@ -239,12 +240,16 @@ impl Checker<'_> {
         unreachable!()
     }
 
-    fn start_storage_properties(&mut self, ty: TypeId) {
-        let work = self.storage_properties.as_mut().unwrap();
+    fn start_storage_properties(&mut self, ty: TypeId) -> FactResult<()> {
+        let work = self
+            .storage_properties
+            .as_mut()
+            .ok_or(Missing("storage properties"))?;
         work.states.insert(ty, State::Active);
         // Even the queried type can have been interned by an impl probe.
         work.revision += 1;
         self.typed.types.publication_revision += 1;
+        Ok(())
     }
 
     fn storage_property_child(&self, ty: TypeId, cursor: usize) -> Option<TypeId> {
@@ -349,7 +354,9 @@ impl Checker<'_> {
             };
             if result != raw {
                 changed = true;
-                self.typed.aggregates.cache_field_type(owner, field, result);
+                self.typed
+                    .aggregates
+                    .cache_field_type(owner, field, result)?;
             }
         }
         Ok(changed)

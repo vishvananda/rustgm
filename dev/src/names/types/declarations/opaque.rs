@@ -6,8 +6,10 @@ use super::{
     generics, instances, is_lifetime, regions, table_slot,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
 use crate::names::{AnonymousTypeInputs, ModuleId, ScopeId};
 use crate::names::{Definition, Kind};
+use crate::source::output_index;
 use std::num::NonZeroU32;
 use std::ops::Range;
 
@@ -56,19 +58,38 @@ pub(in crate::names::types) struct OpaqueReturn {
     pub(in crate::names::types) region_map: Option<Box<[Option<NonZeroU32>]>>,
 }
 
+impl crate::names::types::TypedCrate {
+    pub(in crate::names::types) fn opaque_declaration(
+        &self,
+        id: OpaqueId,
+    ) -> FactResult<&OpaqueReturn> {
+        self.opaque_returns
+            .as_ref()
+            .and_then(|returns| returns.declarations.get(id.index as usize))
+            .ok_or(Missing("opaque return declaration"))
+    }
+}
+
 impl OpaqueReturns {
     pub(in crate::names::types) fn quantified_group(
         &self,
         id: OpaqueId,
         index: usize,
-    ) -> Range<usize> {
-        let groups = &self.quantified.as_ref().unwrap()[&id.index];
+    ) -> FactResult<Range<usize>> {
+        let groups = self
+            .quantified
+            .as_ref()
+            .and_then(|groups| groups.get(&id.index))
+            .ok_or(Missing("quantified return groups"))?;
         let group = if index == 0 {
             &groups.first
         } else {
-            &groups.rest[index - 1]
+            groups
+                .rest
+                .get(index - 1)
+                .ok_or(Missing("quantified return group"))?
         };
-        group.start as usize..group.end as usize
+        Ok(group.start as usize..group.end as usize)
     }
 
     pub(in crate::names::types) fn quantified_groups(
@@ -86,9 +107,9 @@ impl OpaqueReturns {
         &mut self,
         id: OpaqueId,
         group: Range<usize>,
-    ) {
+    ) -> FactResult<()> {
         if !group.is_empty() {
-            let group = group.start as u32..group.end as u32;
+            let group = output_index(group.start)?..output_index(group.end)?;
             self.quantified
                 .get_or_insert_with(Box::default)
                 .entry(id.index)
@@ -98,6 +119,7 @@ impl OpaqueReturns {
                     rest: Vec::new(),
                 });
         }
+        Ok(())
     }
 
     fn reserve(&mut self, owner: DefId, mut declaration: OpaqueReturn) -> OpaqueId {
@@ -170,8 +192,16 @@ impl OpaqueReturns {
         self.owners.contains_key(&owner)
     }
 
-    pub(in crate::names::types) fn record_body_result(&mut self, owner: DefId, result: TypeId) {
-        self.owners.get_mut(&owner).unwrap().compound_result = Some(result);
+    pub(in crate::names::types) fn record_body_result(
+        &mut self,
+        owner: DefId,
+        result: TypeId,
+    ) -> FactResult<()> {
+        self.owners
+            .get_mut(&owner)
+            .ok_or(Missing("opaque return owner"))?
+            .compound_result = Some(result);
+        Ok(())
     }
 
     pub(in crate::names::types) fn compound_result(&self, owner: DefId) -> Option<TypeId> {
@@ -596,7 +626,10 @@ impl Checker<'_> {
         {
             return Err(ERROR);
         }
-        let opaque = self.typed.opaque_returns.as_ref().unwrap().get(id);
+        let opaque = self
+            .typed
+            .opaque_declaration(id)
+            .map_err(|missing| missing.0)?;
         let [
             (_, Predicate::Trait(future)),
             (_, Predicate::ProjectionEq(output, UNIT)),

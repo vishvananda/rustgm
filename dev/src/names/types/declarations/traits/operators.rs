@@ -195,7 +195,7 @@ impl Checker<'_> {
                 results.record_library_method(method, output);
             }
             let projection =
-                types.formal_projection(output, application, (List::EMPTY, List::EMPTY));
+                types.formal_projection(output, application, (List::EMPTY, List::EMPTY))?;
             self.typed.definitions[output.index()] = Some(projection);
             projection
         } else if header.operator == Operator::Index(true) {
@@ -211,7 +211,7 @@ impl Checker<'_> {
                 index.output.ok_or(Missing("Index output"))?,
                 parent,
                 (List::EMPTY, List::EMPTY),
-            )
+            )?
         } else {
             UNIT
         };

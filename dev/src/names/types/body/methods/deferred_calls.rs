@@ -1,4 +1,5 @@
 use super::{Body, DefId, List, Missing, Predicate, Region, Result, Shape, Syntax, TypeId};
+use crate::names::types::FactResult;
 
 impl Body<'_, '_> {
     pub(super) fn inspects_opaque_body_call(
@@ -83,23 +84,23 @@ impl Body<'_, '_> {
     pub(in crate::names::types::body) fn retains_opaque_receiver_borrows(
         &self,
         result: TypeId,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let Some(name) = self
             .direct_receiver
             .as_ref()
             .and_then(|context| context.method)
         else {
-            return false;
+            return Ok(false);
         };
         let typed = &self.checker.typed;
         let Shape::Opaque(id, _, regions, List::EMPTY) = typed.types.get(result) else {
-            return false;
+            return Ok(false);
         };
         if regions == List::EMPTY || self.const_query {
-            return false;
+            return Ok(false);
         }
-        let opaque = typed.opaque_returns.as_ref().unwrap().get(id);
-        opaque.bounds.iter().any(|&(_, bound)| {
+        let opaque = typed.opaque_declaration(id)?;
+        Ok(opaque.bounds.iter().any(|&(_, bound)| {
             let Predicate::Trait(goal) = bound else {
                 return false;
             };
@@ -110,7 +111,7 @@ impl Body<'_, '_> {
                     .method_names
                     .get(&(goal.definition, name))
                     .is_some_and(|&method| self.closed_shared_receiver_method(method))
-        })
+        }))
     }
 
     pub(in crate::names::types::body) fn finish_opaque_lookups(&mut self) -> Result<()> {

@@ -146,7 +146,7 @@ impl Selection {
         {
             if !self.instances.ordinary.contains(&handler) {
                 checker.demand_imported_declaration(handler, site)?;
-                self.push_ordinary(&checker.typed, handler);
+                self.push_ordinary(&checker.typed, handler)?;
             }
         }
         Ok(symbol)

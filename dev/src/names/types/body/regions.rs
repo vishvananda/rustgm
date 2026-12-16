@@ -5,6 +5,7 @@ use super::{
     RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp,
     declarations, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::traits::Application;
 use crate::names::types::declarations::{generics::Argument, path_lifetimes};
 use crate::names::types::regions::{
@@ -813,7 +814,7 @@ impl Body<'_, '_> {
             }
         }
         if generic && supers != 0 {
-            self.specialize_inherited_callable_quantifiers(site, def, supplied);
+            self.specialize_inherited_callable_quantifiers(site, def, supplied)?;
         }
         Ok(())
     }
@@ -1119,7 +1120,7 @@ impl Body<'_, '_> {
         mutable: bool,
         referent: Term,
         planned_borrow: bool,
-    ) -> Term {
+    ) -> FactResult<Term> {
         let region = self.region_var(source, RegionOrigin::LocalInput);
         let deferred = self.checker.inspect_semantics
             && mutable
@@ -1158,13 +1159,13 @@ impl Body<'_, '_> {
                 .local_projections
                 .captured_signature_calls
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("captured signature calls"))?
                 .sites
                 .get_mut(&source)
-                .unwrap()
+                .ok_or(Missing("captured signature call site"))?
                 .local_input = Some(expected);
         }
-        expected
+        Ok(expected)
     }
 
     pub(super) fn fresh_projected_callable_local(
@@ -1459,7 +1460,7 @@ impl Body<'_, '_> {
                     .terms
                     .defer_nominal(def, index, fresh, types.arguments.get(arguments));
             if forwarded {
-                self.retain_forwarded_record_destination(term);
+                self.retain_forwarded_record_destination(term)?;
             }
             self.scratch.inferred_well_formed.push((site, term));
             return Ok(Some(term));
@@ -1947,12 +1948,12 @@ impl Body<'_, '_> {
             if let (Shape::Reference(_, a, _), Shape::Reference(_, b, _)) =
                 (self.checker.typed.types.get(from), result_type)
             {
-                self.require_predicate(site, Predicate::Region(a, leave_callable(b)));
+                self.require_predicate(site, Predicate::Region(a, leave_callable(b)?));
             }
         }
         if let Some(input) = input {
             let region = self.region_var(site, RegionOrigin::Inference);
-            self.require_predicate(site, Predicate::Region(leave_callable(input), region));
+            self.require_predicate(site, Predicate::Region(leave_callable(input)?, region));
         }
         Ok(())
     }
@@ -2690,12 +2691,14 @@ fn hole_region(region: Region, mut context: u32, environments: &[u32]) -> HoleRe
     }
 }
 
-fn leave_callable(region: Region) -> Region {
-    match region {
+fn leave_callable(region: Region) -> FactResult<Region> {
+    Ok(match region {
         Region::Bound { depth, index } => Region::Bound {
-            depth: depth.checked_sub(1).expect("opened a monomorphic callable"),
+            depth: depth
+                .checked_sub(1)
+                .ok_or(Missing("outer callable depth"))?,
             index,
         },
         other => other,
-    }
+    })
 }

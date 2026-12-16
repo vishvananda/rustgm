@@ -8,6 +8,7 @@ use super::{Checker, DefId, Graph, HashMap, Result, Site, TypeId, Types, regions
 use crate::fasthash::HashSet;
 use crate::names::external::ComparisonTrait;
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 
 pub(super) const PARTIAL_EQ: u8 = 1;
 pub(super) const EQ: u8 = 2;
@@ -36,7 +37,7 @@ impl Equality {
         aggregates: &Aggregates,
         ty: TypeId,
         eq: bool,
-    ) -> bool {
+    ) -> FactResult<bool> {
         self.supports_in_environment(types, aggregates, ty, eq, false)
     }
 
@@ -47,9 +48,9 @@ impl Equality {
         ty: TypeId,
         eq: bool,
         assume_derive_parameters: bool,
-    ) -> bool {
+    ) -> FactResult<bool> {
         if let Some(&complete) = self.completed.get(&(ty, eq)) {
-            return complete;
+            return Ok(complete);
         }
         self.visited.clear();
         self.nodes.clear();
@@ -95,7 +96,7 @@ impl Equality {
                     if valid {
                         for &argument in types.arguments.get(arguments) {
                             if let Argument::Type(ty) = argument {
-                                self.depend(next, ty.concrete().unwrap(), eq);
+                                self.depend(next, ty.resolved_type()?, eq);
                             }
                         }
                         for variant in aggregates.variants(nominal) {
@@ -122,7 +123,7 @@ impl Equality {
         }
         self.completed
             .extend(self.nodes.iter().map(|node| ((node.ty, eq), node.valid)));
-        self.nodes[0].valid
+        Ok(self.nodes[0].valid)
     }
 
     fn node(&mut self, ty: TypeId) -> usize {
@@ -303,7 +304,7 @@ impl Checker<'_> {
                     subject,
                     false,
                     generic,
-                );
+                )?;
             let total = flags & EQ == 0
                 || equality.supports_in_environment(
                     &typed.types,
@@ -311,7 +312,7 @@ impl Checker<'_> {
                     subject,
                     true,
                     generic,
-                );
+                )?;
             for (kind, proven) in [
                 (ComparisonTrait::PartialEq, partial),
                 (ComparisonTrait::Eq, total),

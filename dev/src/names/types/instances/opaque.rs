@@ -274,7 +274,7 @@ impl Storage {
             if let Some((resume, _)) = checker.typed.imported_async_closure_frame(frame) {
                 checker.require_poll_contract(site)?;
                 checker.demand_imported_body(resume, site)?;
-                let arguments = checker.typed.async_closure_arguments(frame);
+                let arguments = checker.typed.async_closure_arguments(frame)?;
                 let (instance, bytes) = Instance::specialize_application(
                     checker,
                     site,

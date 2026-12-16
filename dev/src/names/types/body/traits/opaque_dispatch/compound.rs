@@ -2,6 +2,7 @@ use super::{
     Argument, Body, ConstArgument, Evidence, GoalOrigin, HashMap, List, Missing, NonZeroU32,
     Outcome, Region, Result, Shape, Site, Syntax, Term, TypeId, declarations,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::substitute::Substitution;
 
 type Override = (declarations::traits::Implementation, List, List);
@@ -320,21 +321,21 @@ impl Body<'_, '_> {
         &mut self,
         source: Site,
         force: bool,
-    ) {
+    ) -> FactResult<()> {
         let Some(work) = self
             .scratch
             .opaque_capture_uses
             .as_mut()
             .and_then(|uses| uses.compound_dispatch.as_mut())
         else {
-            return;
+            return Ok(());
         };
         let Some(call) = work
             .active
             .last_mut()
             .filter(|call| call.source == source && matches!(call.phase, CallPhase::Waiting))
         else {
-            return;
+            return Ok(());
         };
         if !force {
             let terms = &mut self.scratch.terms;
@@ -352,7 +353,7 @@ impl Body<'_, '_> {
                     }
                 };
                 if !ready {
-                    return;
+                    return Ok(());
                 }
                 call.next_argument += 1;
             }
@@ -361,11 +362,14 @@ impl Body<'_, '_> {
             .scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch
             .take()
-            .unwrap();
-        let call = work.active.last_mut().unwrap();
+            .ok_or(Missing("compound dispatch"))?;
+        let call = work
+            .active
+            .last_mut()
+            .ok_or(Missing("active opaque call"))?;
         for leaf in &mut work.leaves[call.first..] {
             leaf.opened = self.open_compound_leaf(source, call.binders, leaf.captures);
         }
@@ -373,8 +377,9 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch = Some(work);
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn finish_scoped_opaque_call(
@@ -387,7 +392,7 @@ impl Body<'_, '_> {
         if !self.has_scoped_opaque_call(source) {
             return Ok(None);
         }
-        self.reopen_scoped_opaque_call(source, true);
+        self.reopen_scoped_opaque_call(source, true)?;
         let mut work = self
             .scratch
             .opaque_capture_uses
@@ -517,16 +522,20 @@ impl Body<'_, '_> {
         &mut self,
         source: Site,
         destination: Term,
-    ) {
+    ) -> FactResult<()> {
         let work = self
             .scratch
             .opaque_capture_uses
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("opaque capture uses"))?
             .compound_dispatch
             .as_mut()
-            .unwrap();
-        work.publication.get_mut(&source).unwrap().destination = Some(destination);
+            .ok_or(Missing("compound dispatch"))?;
+        work.publication
+            .get_mut(&source)
+            .ok_or(Missing("opaque call publication"))?
+            .destination = Some(destination);
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn take_scoped_opaque_item(

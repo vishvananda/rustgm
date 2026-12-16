@@ -8,6 +8,7 @@ use super::{
     Types, closed_shape,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Unbounded};
 
@@ -199,13 +200,16 @@ impl Readiness {
         }
     }
 
-    fn index_heads(&mut self, checker: &Checker<'_>, kind: HeadIndex) {
+    fn index_heads(&mut self, checker: &Checker<'_>, kind: HeadIndex) -> FactResult<()> {
         let indexed = &mut self.indexed_heads[kind as usize];
         if *indexed {
-            return;
+            return Ok(());
         }
         *indexed = true;
-        let index = self.pending.as_mut().unwrap();
+        let index = self
+            .pending
+            .as_mut()
+            .ok_or(Missing("pending receiver heads"))?;
         for entry in &self.owners {
             if !matches!(entry.state, State::Complete)
                 && !matches!(entry.owner.kind, OwnerKind::TraitImpl(definition)
@@ -215,6 +219,7 @@ impl Readiness {
                 Self::insert_pending(index, key, entry.owner.self_def);
             }
         }
+        Ok(())
     }
 
     fn remove_pending(index: &mut HashMap<Bucket, Pending>, key: Bucket, owner: DefId) {
@@ -946,7 +951,7 @@ impl Checker<'_> {
             return Ok(());
         };
         work.index(self);
-        work.index_heads(self, HeadIndex::All);
+        work.index_heads(self, HeadIndex::All)?;
         self.header_readiness = Some(work);
         let head = Head::of(&self.typed.types, goal.subject);
         let buckets = [
@@ -1120,10 +1125,12 @@ impl Checker<'_> {
         work.index(self);
         match buckets.first().copied().flatten() {
             Some(Bucket::TraitByHeadArguments(_, _, _, true)) => {
-                work.index_heads(self, HeadIndex::OpenSubjectArguments);
+                work.index_heads(self, HeadIndex::OpenSubjectArguments)?;
             }
-            Some(Bucket::TraitByHeadArguments(..)) => work.index_heads(self, HeadIndex::Arguments),
-            Some(Bucket::TraitByHead(..)) => work.index_heads(self, HeadIndex::All),
+            Some(Bucket::TraitByHeadArguments(..)) => {
+                work.index_heads(self, HeadIndex::Arguments)?;
+            }
+            Some(Bucket::TraitByHead(..)) => work.index_heads(self, HeadIndex::All)?,
             _ => {}
         }
         let work = self.header_readiness.insert(work);

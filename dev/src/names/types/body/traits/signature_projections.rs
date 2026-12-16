@@ -3,6 +3,7 @@ use super::{
     Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeId,
     WitnessRebase,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::{
     DeferredProjection, LexicalScopes, Substitute,
 };
@@ -12,6 +13,7 @@ use crate::names::types::regions::{
     substitute::Substituter,
 };
 use crate::names::types::terms::Relation;
+use crate::source::Missing;
 use crate::syntax::items::ItemKind;
 use std::cell::{Cell, RefCell};
 
@@ -187,7 +189,7 @@ impl Body<'_, '_> {
                     );
                 }
             }
-            self.finish_signature_proof(source, start, steps, &work.groups);
+            self.finish_signature_proof(source, start, steps, &work.groups)?;
         }
         scopes.clear();
         work.lexical = Some(scopes);
@@ -359,7 +361,7 @@ impl Body<'_, '_> {
                     source,
                     work.scope(scopes, lexical, false, start.region),
                 );
-                self.finish_signature_proof(source, start, steps, &work.groups);
+                self.finish_signature_proof(source, start, steps, &work.groups)?;
             } else {
                 pending.push(request);
             }
@@ -559,14 +561,20 @@ impl Body<'_, '_> {
         start: Position,
         steps: u32,
         groups: &BinderGroups,
-    ) {
+    ) -> FactResult<()> {
         let end = self.signature_step_position();
         if end == steps {
-            return;
+            return Ok(());
         }
         let index = self.checker.typed.contracts.dispatch_proofs.len();
         self.retain_dispatch_proof(source, Some(start));
-        let proofs = self.checker.typed.contracts.scoped_proofs.as_mut().unwrap();
+        let proofs = self
+            .checker
+            .typed
+            .contracts
+            .scoped_proofs
+            .as_mut()
+            .ok_or(Missing("scoped proofs"))?;
         let groups = proofs.add_groups(groups);
         proofs.push_signature(
             index,
@@ -575,5 +583,6 @@ impl Body<'_, '_> {
                 steps: steps..end,
             },
         );
+        Ok(())
     }
 }

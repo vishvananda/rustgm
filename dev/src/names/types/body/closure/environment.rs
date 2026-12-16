@@ -4,8 +4,10 @@ use super::{
     Syntax, Term, Terms, TypeId, TypedCrate, Types, UNIT, Value, declarations, methods,
 };
 use crate::names::external::CallTrait;
+use crate::names::types::FactResult;
 use crate::names::types::patterns::PatternId;
 use crate::names::types::regions::OUTLIVES;
+use crate::source::output_index;
 
 mod pattern;
 
@@ -243,12 +245,15 @@ impl Environment {
 }
 
 impl Uses {
-    pub(super) fn can_defer_formation(&self, locals: &HashMap<DefId, Term>) -> bool {
-        let moves = self.pending_moves.as_ref().unwrap();
+    pub(super) fn can_defer_formation(&self, locals: &HashMap<DefId, Term>) -> FactResult<bool> {
+        let moves = self
+            .pending_moves
+            .as_ref()
+            .ok_or(Missing("pending closure moves"))?;
         let mut roots = HashSet::default();
         for pending in std::iter::once(&moves.first).chain(&moves.rest) {
             let MoveCheck::Value(site) = pending else {
-                return false;
+                return Ok(false);
             };
             let (view, _, _) = self.place_reads[site];
             let path = self.paths[view.path as usize];
@@ -265,14 +270,14 @@ impl Uses {
                     .as_ref()
                     .is_some_and(|borrows| borrows.anchors.contains_key(&view.path))
             {
-                return false;
+                return Ok(false);
             }
             roots.insert(path.root);
         }
-        !self
+        Ok(!self
             .paths
             .iter()
-            .any(|path| path.parent.is_some() && roots.contains(&path.root))
+            .any(|path| path.parent.is_some() && roots.contains(&path.root)))
     }
 
     fn late_reads(&mut self) -> Option<HashMap<u32, Site>> {
@@ -666,7 +671,7 @@ impl Body<'_, '_> {
         };
         if supplied.iter().all(Option::is_some) {
             if view.exact {
-                self.mention_elided_capture_place(base, view.path);
+                self.mention_elided_capture_place(base, view.path)?;
                 return Ok(());
             }
             // Indexing and other computed places must still be evaluated.
@@ -1102,9 +1107,9 @@ impl Body<'_, '_> {
         source: Site,
         region: Region,
         mutable: bool,
-    ) {
+    ) -> FactResult<()> {
         let Some(uses) = &self.scratch.capture_uses else {
-            return;
+            return Ok(());
         };
         if let Some(&(path, _)) = uses.adjusted.get(&(source, AdjustmentPath::Receiver)) {
             let place = uses.paths[path as usize];
@@ -1119,7 +1124,11 @@ impl Body<'_, '_> {
                     matches!(region, Region::Bound { depth: 0, .. })
                 });
                 if !targets.is_empty() {
-                    let uses = self.scratch.capture_uses.as_mut().unwrap();
+                    let uses = self
+                        .scratch
+                        .capture_uses
+                        .as_mut()
+                        .ok_or(Missing("capture uses"))?;
                     uses.borrows
                         .get_or_insert_with(Box::default)
                         .storage_writes
@@ -1132,6 +1141,7 @@ impl Body<'_, '_> {
         {
             self.record_capture_borrow(source.child(receiver), region);
         }
+        Ok(())
     }
 
     fn record_capture_path_borrow(&mut self, path: u32, region: Region) {
@@ -1806,7 +1816,7 @@ impl Body<'_, '_> {
             )?;
         }
         let environment =
-            self.route_capture_environment(source, uses, (kind, fields, paths), slots);
+            self.route_capture_environment(source, uses, (kind, fields, paths), slots)?;
         let types = &mut self.checker.typed.types;
         let env = self
             .scratch
@@ -1899,7 +1909,7 @@ impl Body<'_, '_> {
                 uses,
                 (CallTrait::Once, fields, paths),
                 slots,
-            );
+            )?;
             self.scratch
                 .pending_environments
                 .get_or_insert_with(Box::default)
@@ -1915,7 +1925,7 @@ impl Body<'_, '_> {
         mut uses: Uses,
         (kind, fields, paths): (CallTrait, Vec<Field<Term>>, Vec<(Projection, Term)>),
         mut slots: Vec<Option<u32>>,
-    ) -> Environment<Term> {
+    ) -> FactResult<Environment<Term>> {
         let adjusted = uses
             .adjusted
             .iter()
@@ -1955,7 +1965,7 @@ impl Body<'_, '_> {
                 let mut path = root;
                 for depth in 0..=fields.len() {
                     if let Some(slot) = slots[path as usize] {
-                        let suffix = route.fields.start + depth as u32..route.fields.end;
+                        let suffix = route.fields.start + output_index(depth)?..route.fields.end;
                         routed
                             .entry(route.formation)
                             .or_default()
@@ -1986,7 +1996,7 @@ impl Body<'_, '_> {
         let pattern_slots = uses.pattern_paths.take().and_then(|paths| {
             Self::finish_pattern_paths(*paths, &uses.paths, &mut slots, &mut accesses)
         });
-        Environment {
+        Ok(Environment {
             owner: self.regions.root,
             kind,
             fields,
@@ -1997,7 +2007,7 @@ impl Body<'_, '_> {
             update_slots,
             mentions: routed,
             formations,
-        }
+        })
     }
 
     #[expect(
@@ -2559,9 +2569,9 @@ impl TypedCrate {
         )
     }
 
-    pub(in crate::names::types) fn closure_kind(&self, id: ClosureId) -> CallTrait {
+    pub(in crate::names::types) fn closure_kind(&self, id: ClosureId) -> FactResult<CallTrait> {
         self.known_closure_kind(id)
-            .expect("closure capture access still unresolved")
+            .ok_or(Missing("resolved closure capture access"))
     }
 
     pub(super) fn closure_body_signature(&mut self, id: ClosureId, signature: TypeId) -> TypeId {

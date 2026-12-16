@@ -51,7 +51,7 @@ impl Checker<'_> {
             }
             self.record(param, ty, None);
         }
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         if self.inspect_semantics && !is_destructor {
             self.retain_captured_signature(id, signature);
         }

@@ -1,5 +1,7 @@
 use crate::literal::StringKind;
+use crate::names::types::FactResult;
 use crate::names::types::store::length_words;
+use crate::source::output_index;
 use crate::syntax::PatternFlavor;
 use crate::syntax::items::Shape as Form;
 
@@ -135,18 +137,18 @@ struct PendingRange {
     single: bool,
 }
 
-fn selection_index(nodes: &[(PatternId, Selected<Term>)], id: PatternId) -> usize {
-    let offset = id.index() - nodes[0].0.index();
-    if nodes
-        .get(offset)
-        .is_some_and(|&(selected, _)| selected == id)
+fn selection_index(nodes: &[(PatternId, Selected<Term>)], id: PatternId) -> FactResult<usize> {
+    if let Some((first, _)) = nodes.first()
+        && let Some(offset) = id.index().checked_sub(first.index())
+        && nodes
+            .get(offset)
+            .is_some_and(|&(selected, _)| selected == id)
     {
-        offset
-    } else {
-        nodes
-            .binary_search_by_key(&id.index(), |&(id, _)| id.index())
-            .unwrap()
+        return Ok(offset);
     }
+    nodes
+        .binary_search_by_key(&id.index(), |&(id, _)| id.index())
+        .map_err(|_| Missing("selected pattern"))
 }
 
 impl Checker<'_> {
@@ -203,7 +205,7 @@ impl<'g> Body<'_, 'g> {
         planned_borrow: bool,
     ) -> Result<Value> {
         self.unify(target, expected, source)?;
-        self.record_local_input(source, actual.term, expected, planned_borrow);
+        self.record_local_input(source, actual.term, expected, planned_borrow)?;
         Ok(actual)
     }
 
@@ -213,7 +215,7 @@ impl<'g> Body<'_, 'g> {
         actual: Term,
         expected: Term,
         planned_borrow: bool,
-    ) {
+    ) -> FactResult<()> {
         if planned_borrow
             || self.checker.inspect_semantics
                 && actual.concrete().is_none()
@@ -221,12 +223,13 @@ impl<'g> Body<'_, 'g> {
         {
             self.scratch
                 .local_input_borrows
-                .push(self.scratch.region_coercions.len() as u32);
+                .push(output_index(self.scratch.region_coercions.len())?);
         }
         self.scratch
             .region_coercions
             .push((source, actual, expected, RegionCoercion::LocalInput));
         self.adjusted(source, Adjustment::Equality, expected);
+        Ok(())
     }
 
     pub(super) fn check_initializer(
@@ -398,7 +401,7 @@ impl<'g> Body<'_, 'g> {
             && let (_, Some(Shape::Reference(mutable, _, referent))) = self.shape(actual.term)
         {
             let expected =
-                self.local_reference_input(value, mutable, referent, planned_borrow.is_some());
+                self.local_reference_input(value, mutable, referent, planned_borrow.is_some())?;
             return self.infer_local_input(value, ty, actual, expected, planned_borrow.is_some());
         }
         self.coerce(actual.term, ty, value, value)?;
@@ -478,7 +481,7 @@ impl<'g> Body<'_, 'g> {
             arguments != store::List::EMPTY && self.retain_opaque_capture_destination(site, fresh);
         let end = self.scratch.region_coercions.len();
         if let Some(source) = scoped {
-            self.retain_scoped_opaque_destination(source, fresh);
+            self.retain_scoped_opaque_destination(source, fresh)?;
         } else if defer {
             self.remember_local_storage_view(fresh, (first_coercion, end));
         } else if regions != List::EMPTY && !pending_receiver && !staged {
@@ -565,7 +568,7 @@ impl<'g> Body<'_, 'g> {
         let mut opaque = false;
         let input = self.form_local_input(site, term, depth, formation, &mut opaque)?;
         if let Some(source) = scoped {
-            self.retain_scoped_opaque_destination(source, input);
+            self.retain_scoped_opaque_destination(source, input)?;
         } else if opaque {
             self.remember_local_storage_view(input, (0, 0));
         }
@@ -597,7 +600,7 @@ impl<'g> Body<'_, 'g> {
             return Ok(self.finish_term(input)?.into());
         }
         if let Some(source) = scoped {
-            self.retain_scoped_opaque_destination(source, input);
+            self.retain_scoped_opaque_destination(source, input)?;
         } else if opaque && scope.is_none() {
             self.remember_local_storage_view(input, (0, 0));
         }
@@ -800,7 +803,7 @@ impl<'g> Body<'_, 'g> {
     ) -> Result<PatternId> {
         let (pattern, borrow) = self.select_subject_pattern(site, input, subject)?;
         if let Some(subject) = subject {
-            self.record_pattern_promotion(subject, borrow);
+            self.record_pattern_promotion(subject, borrow)?;
         }
         Ok(pattern)
     }
@@ -857,26 +860,31 @@ impl<'g> Body<'_, 'g> {
         Ok(())
     }
 
-    pub(super) fn record_pattern_promotion(&mut self, subject: Site, borrow: PatternBorrow) {
+    pub(super) fn record_pattern_promotion(
+        &mut self,
+        subject: Site,
+        borrow: PatternBorrow,
+    ) -> FactResult<()> {
         // All arms borrow the same scrutinee storage. Any mutable binding
         // requires writable storage and rules out a readonly promotion.
         if !self.checker.for_regions || borrow != PatternBorrow::Shared {
-            return;
+            return Ok(());
         }
         let typed = &mut self.checker.typed;
-        let candidate = (typed.body_facts.len() as u32, subject);
+        let candidate = (output_index(typed.body_facts.len())?, subject);
         if typed.contracts.promotion_inputs.last() != Some(&candidate) {
             typed.contracts.promotion_inputs.push(candidate);
         }
+        Ok(())
     }
 
     pub(super) fn pattern_end(&self) -> PatternId {
         PatternId::new(self.checker.typed.patterns.nodes.len())
     }
 
-    pub(super) fn selected_term_pattern(&self, id: PatternId) -> Selected<Term> {
+    pub(super) fn selected_term_pattern(&self, id: PatternId) -> FactResult<Selected<Term>> {
         let nodes = &self.scratch.selection.nodes;
-        nodes[selection_index(nodes, id)].1
+        Ok(nodes[selection_index(nodes, id)?].1)
     }
 
     pub(super) fn mark_guard_bindings(&mut self, start: PatternId, end: PatternId) -> usize {
@@ -1019,8 +1027,8 @@ impl<'g> Body<'_, 'g> {
                     if let Some((ty, bits)) = self.primitive_pattern_constant(site)? =>
                 {
                     self.unify(input, ty.into(), site)?;
-                    let endpoint = self.immediate_endpoint(site, ty, bits);
-                    self.save_pattern_range(site, input, Some(endpoint), None, (true, true))
+                    let endpoint = self.immediate_endpoint(site, ty, bits)?;
+                    self.save_pattern_range(site, input, Some(endpoint), None, (true, true))?
                 }
                 _ if let Some((def, ty)) = named_constant => {
                     if matches!(self.checker.typed.types.get(ty), Shape::Primitive(..)) {
@@ -1031,7 +1039,7 @@ impl<'g> Body<'_, 'g> {
                             Some(Endpoint::Constant(site, def)),
                             None,
                             (true, true),
-                        )
+                        )?
                     } else {
                         self.relate(input, ty.into(), Relation::Coerce, site)?;
                         self.checker.typed.patterns.pending_products.push((id, def));
@@ -1232,7 +1240,7 @@ impl<'g> Body<'_, 'g> {
             }
         };
         let nodes = &mut self.scratch.selection.nodes;
-        let index = selection_index(nodes, id);
+        let index = selection_index(nodes, id)?;
         nodes[index].1 = Selected {
             source: site,
             input,
@@ -1305,7 +1313,7 @@ impl<'g> Body<'_, 'g> {
             if rest == Some(index) {
                 continue;
             }
-            let index = position(index as u64, rest, required as u64, len as u64) as usize;
+            let index = usize::try_from(position(index as u64, rest, required as u64, len as u64))?;
             let ty = self
                 .scratch
                 .terms
@@ -1397,7 +1405,10 @@ impl<'g> Body<'_, 'g> {
                         self.make_array(element, len - required),
                     )
                 } else {
-                    (Member::Subslice(prefix as u32, suffix as u32), input)
+                    (
+                        Member::Subslice(u32::try_from(prefix)?, u32::try_from(suffix)?),
+                        input,
+                    )
                 }
             } else if let Some(len) = len {
                 (
@@ -1406,7 +1417,7 @@ impl<'g> Body<'_, 'g> {
                 )
             } else if rest.is_some_and(|start| index > start) {
                 (
-                    Member::FromEnd((required + 1 - index as u64) as u32),
+                    Member::FromEnd(u32::try_from(required + 1 - index as u64)?),
                     element,
                 )
             } else {
@@ -1422,7 +1433,7 @@ impl<'g> Body<'_, 'g> {
             }
         } else {
             Kind::Slice {
-                minimum: required as u32,
+                minimum: u32::try_from(required)?,
                 exact: rest.is_none(),
                 fields,
             }
@@ -1566,7 +1577,12 @@ impl<'g> Body<'_, 'g> {
                             continue;
                         }
                         let index = range.start
-                            + position(index as u64, rest, required, range.len() as u64) as u32;
+                            + u32::try_from(position(
+                                index as u64,
+                                rest,
+                                required,
+                                range.len() as u64,
+                            ))?;
                         let field = self.checker.typed.aggregates.fields[index as usize];
                         self.check_field_access(child, field.access)?;
                         let field_type = if self.checker.for_regions {
@@ -1730,7 +1746,7 @@ impl<'g> Body<'_, 'g> {
         let upper = upper
             .map(|site| self.pattern_endpoint(site, input))
             .transpose()?;
-        Ok(self.save_pattern_range(source, input, lower, upper, (inclusive, single)))
+        Ok(self.save_pattern_range(source, input, lower, upper, (inclusive, single))?)
     }
 
     fn save_pattern_range(
@@ -1740,9 +1756,9 @@ impl<'g> Body<'_, 'g> {
         lower: Option<Endpoint>,
         upper: Option<Endpoint>,
         (inclusive, single): (bool, bool),
-    ) -> Kind<Term> {
+    ) -> FactResult<Kind<Term>> {
         let ranges = &mut self.checker.typed.patterns.ranges;
-        let range = ranges.len() as u32;
+        let range = output_index(ranges.len())?;
         ranges.push(ranks::Ranks::default());
         self.scratch.selection.ranges.push(PendingRange {
             source,
@@ -1753,7 +1769,7 @@ impl<'g> Body<'_, 'g> {
             inclusive,
             single,
         });
-        Kind::Range(range)
+        Ok(Kind::Range(range))
     }
 
     fn pattern_endpoint(&mut self, source: Site, input: Term) -> Result<Endpoint> {
@@ -1774,7 +1790,7 @@ impl<'g> Body<'_, 'g> {
         }
         if let Some((ty, bits)) = self.primitive_pattern_constant(source)? {
             self.unify(input, ty.into(), source)?;
-            return Ok(self.immediate_endpoint(source, ty, bits));
+            return Ok(self.immediate_endpoint(source, ty, bits)?);
         }
         let Some((def, ty)) = self.pattern_constant(source, input)? else {
             return Err(self.checker.error(
@@ -1786,8 +1802,11 @@ impl<'g> Body<'_, 'g> {
         Ok(Endpoint::Constant(source, def))
     }
 
-    fn immediate_endpoint(&mut self, source: Site, ty: TypeId, bits: u128) -> Endpoint {
-        Endpoint::Immediate(source, self.primitive_scalar(source, ty, bits))
+    fn immediate_endpoint(&mut self, source: Site, ty: TypeId, bits: u128) -> FactResult<Endpoint> {
+        Ok(Endpoint::Immediate(
+            source,
+            self.primitive_scalar(source, ty, bits)?,
+        ))
     }
 
     fn require_pattern_negation(&mut self, site: Site, subject: TypeId) -> Result<()> {

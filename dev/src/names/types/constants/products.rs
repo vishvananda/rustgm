@@ -887,7 +887,7 @@ impl Products {
                 &checker.typed.aggregates,
                 pattern.input,
                 false,
-            ) {
+            )? {
                 return Err(
                     graph.type_diagnostic(source, "constant pattern type must implement PartialEq")
                 );

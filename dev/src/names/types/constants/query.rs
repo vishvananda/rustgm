@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 use std::ops::Deref;
 
 use super::super::declarations::generics::ConstArgument;
@@ -582,7 +583,7 @@ impl Checker<'_> {
     pub(in crate::names::types) fn publish_const_referent_constructors(
         &mut self,
         referent: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let fields = self.const_queries().referent_fields.as_mut().unwrap();
         let ready = &mut fields
             .prepared
@@ -592,8 +593,9 @@ impl Checker<'_> {
             .unwrap()
             .constructors_ready;
         if !std::mem::replace(ready, true) {
-            self.finish_const_referent_constructors(referent);
+            self.finish_const_referent_constructors(referent)?;
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn finish_const_query(&mut self, root: Site) {

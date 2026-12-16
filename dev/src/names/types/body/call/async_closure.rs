@@ -3,6 +3,7 @@ use super::{
     Shape, Term, TypeId, TypedCrate, declarations, store,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 use store::List;
 
 impl Body<'_, '_> {
@@ -196,22 +197,25 @@ impl TypedCrate {
         self.imported_async_closure_frames.as_ref()?.get(&closure)?[id.index as usize]
     }
 
-    pub(in crate::names::types) fn async_closure_type(&self, frame: TypeId) -> TypeId {
+    pub(in crate::names::types) fn async_closure_type(&self, frame: TypeId) -> FactResult<TypeId> {
         let Shape::Future(_, _, arguments) = self.types.get(frame) else {
             unreachable!()
         };
         let [_, Argument::Type(closure)] = self.types.arguments.get(arguments) else {
             unreachable!()
         };
-        closure.concrete().unwrap()
+        closure.resolved_type()
     }
 
-    pub(in crate::names::types) fn async_closure_arguments(&self, frame: TypeId) -> List {
-        let Shape::Closure(_, _, arguments, _) = self.types.get(self.async_closure_type(frame))
+    pub(in crate::names::types) fn async_closure_arguments(
+        &self,
+        frame: TypeId,
+    ) -> FactResult<List> {
+        let Shape::Closure(_, _, arguments, _) = self.types.get(self.async_closure_type(frame)?)
         else {
             unreachable!()
         };
-        arguments
+        Ok(arguments)
     }
 
     pub(in crate::names::types) fn async_closure_call_method(

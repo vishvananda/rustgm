@@ -496,14 +496,19 @@ impl TraitWork {
         callee: Site,
         constructor: Option<Site>,
         head: Option<NonZeroU32>,
-    ) {
+    ) -> FactResult<()> {
         if let Some(head) = head {
-            let heads = &mut self.call_inputs.as_mut().unwrap().heads;
+            let heads = &mut self
+                .call_inputs
+                .as_mut()
+                .ok_or(Missing("call inputs"))?
+                .heads;
             heads.insert(callee, head);
             if let Some(call) = constructor {
                 heads.insert(call, head);
             }
         }
+        Ok(())
     }
 
     pub(super) fn outlives_call_source(
@@ -634,7 +639,7 @@ impl Body<'_, '_> {
         if !result_premises.is_empty() {
             self.retain_signature_result_premises(function.def, result_premises)?;
         }
-        self.retain_inherited_projection_captures();
+        self.retain_inherited_projection_captures()?;
         Ok(scoped || self.has_explicit_projection_arguments())
     }
 
@@ -1087,19 +1092,20 @@ impl Body<'_, '_> {
         (applied != original).then(|| (original.into(), applied.into()))
     }
 
-    pub(super) fn retain_projected_argument_capture(&mut self, applied: Term) {
+    pub(super) fn retain_projected_argument_capture(&mut self, applied: Term) -> FactResult<()> {
         let Some(captures) = &mut self.scratch.trait_work.projection_captures else {
-            return;
+            return Ok(());
         };
-        let projection = self.checker.projection_goal(applied.concrete().unwrap());
+        let projection = self.checker.projection_goal(applied.resolved_type()?);
         let Some(used) = captures.premises.get_mut(&projection) else {
-            return;
+            return Ok(());
         };
         if !std::mem::replace(used, true) {
             // The first use consumes the signature's retained premise.
             captures.used.push(projection.1.lifetimes);
         }
         captures.used.push(projection.1.lifetimes);
+        Ok(())
     }
 
     pub(super) fn projected_path_has_type_captures(
@@ -1180,11 +1186,12 @@ impl Body<'_, '_> {
         }
     }
 
-    pub(super) fn finish_record_result_aliases(&mut self) {
+    pub(super) fn finish_record_result_aliases(&mut self) -> FactResult<()> {
         if self.body_projected_record_result().is_some() {
-            self.retain_declared_record_storage();
+            self.retain_declared_record_storage()?;
             self.bind_universal_aliases(self.regions.root);
         }
+        Ok(())
     }
 
     pub(super) fn finish_record_formation_aliases(&mut self) {
@@ -1415,17 +1422,17 @@ impl Body<'_, '_> {
         index: usize,
         actual: Term,
         expected: Term,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let work = &self.scratch.trait_work;
         if work.projected_result(callee).is_none() {
-            return false;
+            return Ok(false);
         }
         let Some((_, goal)) = work.pending.iter().rev().find(|(site, goal)| {
             *site == callee
                 && goal.assumption_only
                 && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
         }) else {
-            return false;
+            return Ok(false);
         };
         let types = &self.checker.typed.types;
         let terms = &mut self.scratch.terms;
@@ -1434,18 +1441,17 @@ impl Body<'_, '_> {
             terms.root(expected).concrete(),
             terms.root(goal.subject).concrete(),
         ) else {
-            return false;
+            return Ok(false);
         };
         if actual == expected
             || !matches!(types.get(actual), Shape::Primitive(_))
             || !matches!(types.get(expected), Shape::Primitive(_))
             || !matches!(types.get(subject), Shape::Projection(..))
         {
-            return false;
+            return Ok(false);
         }
         let method = self.checker.references[&callee];
-        let Shape::Item(_, signature, ..) =
-            types.get(self.checker.typed.definitions[method.index()].unwrap())
+        let Shape::Item(_, signature, ..) = types.get(self.checker.typed.definition_type(method)?)
         else {
             unreachable!();
         };
@@ -1453,18 +1459,19 @@ impl Body<'_, '_> {
             unreachable!();
         };
         let Some(&input) = types.lists.get(parameters).get(index) else {
-            return false;
+            return Ok(false);
         };
         let Shape::Parameter(parameter, ..) = types.get(input) else {
-            return false;
+            return Ok(false);
         };
         // For a direct scalar input there is no further coercion that could
         // meet the retained parent premise. Its projected result cannot be
         // used with this operand.
-        self.checker
+        Ok(self
+            .checker
             .generics
             .argument(goal.definition, &goal.arguments, parameter)
-            == Some(Argument::Type(expected.into()))
+            == Some(Argument::Type(expected.into())))
     }
 
     pub(super) fn take_operand_dispatch(
@@ -2600,7 +2607,7 @@ impl Body<'_, '_> {
                     .scoped_proofs
                     .get_or_insert_with(Box::default);
                 if caller_capture {
-                    scopes.push_caller_capture_binder(proof, binders);
+                    scopes.push_caller_capture_binder(proof, binders)?;
                 } else {
                     scopes.push_explicit_binder(proof, binders);
                 }

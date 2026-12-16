@@ -719,7 +719,7 @@ impl Checker<'_> {
             }
         }
         if self.inspect_source_types() {
-            self.publish_type_facts(&mut facts);
+            self.publish_type_facts(&mut facts)?;
         }
         self.record_supertraits(owner, self_type, traits)?;
         Ok(builtins)
@@ -980,7 +980,7 @@ impl Checker<'_> {
                 .error(constraint, "associated constraints require a trait bound"));
         }
         *binder = lower.frames.pop().ok_or(Missing("active frame"))?;
-        self.publish_type_facts(&mut facts);
+        self.publish_type_facts(&mut facts)?;
         let types = &mut self.typed.types;
         let mut substitute = regions::substitute::Substituter::default();
         for index in 0..types.arguments.get(goal.arguments).len() {

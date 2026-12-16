@@ -233,7 +233,7 @@ impl TypedCrate {
                 };
                 let code = flavor.has_code();
                 if code {
-                    self.metadata_async_closure_frames(graph, def, &mut generated_blocks);
+                    self.metadata_async_closure_frames(graph, def, &mut generated_blocks)?;
                     generated_blocks.publish(graph, def, &mut exports, &mut bodies);
                     if let Some(children) = closure_children.remove(&def) {
                         super::closure::publish_children(

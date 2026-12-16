@@ -1194,12 +1194,12 @@ impl Body<'_, '_> {
                 .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
                 .collect();
             return Ok((
-                scope.export(self, ty, captures, &slots).into(),
+                scope.export(self, ty, captures, &slots)?.into(),
                 shared || !slots.is_empty(),
             ));
         }
         if let Some(ty) = signature.concrete() {
-            return Ok((scope.export(self, ty, captures, &[]).into(), shared));
+            return Ok((scope.export(self, ty, captures, &[])?.into(), shared));
         }
         let State::Deferred(deferred) = state else {
             unreachable!()
@@ -1578,7 +1578,7 @@ impl Body<'_, '_> {
                     .capture_uses
                     .as_ref()
                     .ok_or(Missing("closure capture uses"))?
-                    .can_defer_formation(lexical.locals)
+                    .can_defer_formation(lexical.locals)?
             {
                 return Err(self
                     .checker

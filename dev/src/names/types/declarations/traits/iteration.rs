@@ -1,4 +1,5 @@
 use crate::names::external::{IteratorTrait, RANGE_WIDTHS};
+use crate::names::types::FactResult;
 use crate::source::Missing;
 
 use super::{
@@ -45,7 +46,7 @@ impl Checker<'_> {
             method: header.method,
             item: header.subject,
         };
-        let identity = self.reserve_iterator_trait(clone, &[], true);
+        let identity = self.reserve_iterator_trait(clone, &[], true)?;
         let region = Region::Bound { depth: 0, index: 0 };
         let receiver = self
             .typed
@@ -76,12 +77,13 @@ impl Checker<'_> {
         let Some(&(header, source)) = self.graph.iteration.as_deref() else {
             return Ok(());
         };
-        let iterator = self.reserve_iterator_trait(header.iterator, &[header.iterator.item], false);
+        let iterator =
+            self.reserve_iterator_trait(header.iterator, &[header.iterator.item], false)?;
         let conversion = self.reserve_iterator_trait(
             header.into_iterator,
             &[header.into_iterator.item, header.into_iter],
             true,
-        );
+        )?;
         let item = self.typed.definition_type(header.iterator.item)?;
         let into_iter = self.typed.definition_type(header.into_iter)?;
         let converted_item = self.typed.definition_type(header.into_iterator.item)?;
@@ -111,7 +113,7 @@ impl Checker<'_> {
             header.iterator.item,
             converted_iterator,
             (List::EMPTY, List::EMPTY),
-        );
+        )?;
         self.typed.traits.results_mut()?.record_library_contract(
             header.into_iter,
             vec![
@@ -148,7 +150,7 @@ impl Checker<'_> {
             header.iterator.item,
             referent_iterator,
             (List::EMPTY, List::EMPTY),
-        );
+        )?;
         let arguments = types.arguments.intern(&[item.into()]);
         let result = types.intern(Shape::Aggregate(option_def, nominal, lifetimes, arguments));
         let inner = types.intern(Shape::Reference(true, Region::Erased, referent));
@@ -252,7 +254,7 @@ impl Checker<'_> {
         header: IteratorTrait,
         members: &[DefId],
         sized: bool,
-    ) -> Application {
+    ) -> FactResult<Application> {
         let IteratorTrait {
             definition,
             subject: self_def,
@@ -283,10 +285,10 @@ impl Checker<'_> {
         let results = traits.results.get_or_insert_with(Box::default);
         for &member in members {
             results.reserve_library_member(self.graph, types, definition, member, true);
-            let ty = types.formal_projection(member, identity, (List::EMPTY, List::EMPTY));
+            let ty = types.formal_projection(member, identity, (List::EMPTY, List::EMPTY))?;
             self.typed.definitions[member.index()] = Some(ty);
         }
-        identity
+        Ok(identity)
     }
 
     fn reserve_iterator_method(

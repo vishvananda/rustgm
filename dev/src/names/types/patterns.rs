@@ -1,6 +1,7 @@
 mod coverage;
 pub(super) mod ranks;
 
+use crate::names::types::FactResult;
 use crate::names::types::store::length_words;
 use std::io::{self, BufWriter, Write};
 use std::num::NonZeroU32;
@@ -688,18 +689,23 @@ impl Patterns {
         start: usize,
         types: &Types,
         aggregates: &aggregates::Aggregates,
-    ) {
+    ) -> FactResult<()> {
         for index in (start..self.nodes.len()).rev() {
-            self.classify_node(index, types, aggregates);
+            self.classify_node(index, types, aggregates)?;
         }
+        Ok(())
     }
 
-    pub(super) fn classify_body(&mut self, types: &Types, aggregates: &aggregates::Aggregates) {
+    pub(super) fn classify_body(
+        &mut self,
+        types: &Types,
+        aggregates: &aggregates::Aggregates,
+    ) -> FactResult<()> {
         let mut seen = crate::fasthash::HashSet::default();
         let mut work: Vec<_> = self.roots.iter().map(|&(_, id)| (id, false)).collect();
         while let Some((id, children_ready)) = work.pop() {
             if children_ready {
-                self.classify_node(id.index(), types, aggregates);
+                self.classify_node(id.index(), types, aggregates)?;
                 continue;
             }
             if !seen.insert(id) {
@@ -727,9 +733,15 @@ impl Patterns {
                 _ => {}
             }
         }
+        Ok(())
     }
 
-    fn classify_node(&mut self, index: usize, types: &Types, aggregates: &aggregates::Aggregates) {
+    fn classify_node(
+        &mut self,
+        index: usize,
+        types: &Types,
+        aggregates: &aggregates::Aggregates,
+    ) -> FactResult<()> {
         let mut node = self.nodes[index];
         // Classification depends on the child facts alone. The full
         // edge range remains available for decision and capture places.
@@ -793,7 +805,9 @@ impl Patterns {
         self.nodes[index].unconditional = match node.kind {
             Kind::Text(_) => false,
             Kind::Range(id) => {
-                let (_, ty) = types.scalar_pattern_storage(node.input).unwrap();
+                let (_, ty) = types
+                    .scalar_pattern_storage(node.input)
+                    .ok_or(Missing("scalar pattern storage"))?;
                 let bounds = self.ranges[id as usize];
                 bounds.low == 0 && Some(bounds.high) == ranks::maximum(ty)
             }
@@ -832,5 +846,6 @@ impl Patterns {
             }
             Kind::Or(edges) => self.unconditional(self.alternatives[edges.start as usize]),
         };
+        Ok(())
     }
 }

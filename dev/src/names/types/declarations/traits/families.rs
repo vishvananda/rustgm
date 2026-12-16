@@ -536,7 +536,7 @@ impl Checker<'_> {
         if lifetimes {
             self.generics.record_lifetime_type(value);
         }
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         Ok(ty)
     }
 
@@ -567,7 +567,7 @@ impl Checker<'_> {
             lower.projection_owner = Some(def);
             lower.projection_parent = Some(parent);
             lower.lower_family_definition_contract(def, site, &item)?;
-            self.publish_type_facts(&mut facts);
+            self.publish_type_facts(&mut facts)?;
         }
         Ok(())
     }

@@ -4,7 +4,9 @@ use super::{
     UNIT, declarations, terms,
 };
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::FactResult;
 use crate::names::types::store::{List, OpaqueId};
+use crate::source::output_index;
 use declarations::generics::Argument;
 use declarations::generics::substitute::Substitute;
 use declarations::traits::{Application, Goal, Outcome};
@@ -94,19 +96,25 @@ struct PendingOpaqueProducers {
 }
 
 impl Body<'_, '_> {
-    pub(super) fn retain_opaque_capture_operand(&mut self, callee: Site, coercion: usize) {
+    pub(super) fn retain_opaque_capture_operand(
+        &mut self,
+        callee: Site,
+        coercion: usize,
+    ) -> FactResult<()> {
         let uses = self
             .scratch
             .opaque_capture_uses
             .get_or_insert_with(Box::default);
         let call = uses.calls.entry(callee).or_default();
-        uses.inputs.push((coercion as u32, None));
-        let input = NonZeroU32::new(uses.inputs.len() as u32).unwrap();
+        uses.inputs.push((output_index(coercion)?, None));
+        let input = NonZeroU32::new(output_index(uses.inputs.len())?)
+            .ok_or(Missing("representable nonzero slot"))?;
         if let Some(previous) = call.last_input.replace(input) {
             uses.inputs[previous.get() as usize - 1].1 = Some(input);
         } else {
             call.first_input = Some(input);
         }
+        Ok(())
     }
 
     fn remember_opaque_capture_call(
@@ -315,7 +323,7 @@ impl Body<'_, '_> {
         }
         let family_producer = self.checker.inspect_generics
             && matches!(self.shape(selected).1, Some(Shape::Opaque(id, ..))
-                if self.checker.typed.opaque_returns.as_ref().unwrap().get(id).quantified_family);
+                if self.checker.typed.opaque_declaration(id)?.quantified_family);
         if !family_producer {
             // A quantified family consumer finishes its lookup before the
             // producer item is published with the body's other applications.
@@ -334,39 +342,43 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn quantified_opaque_receiver(&self, source: Site, id: OpaqueId) -> bool {
+    pub(super) fn quantified_opaque_receiver(
+        &self,
+        source: Site,
+        id: OpaqueId,
+    ) -> FactResult<bool> {
         let Some(context) = &self.direct_receiver else {
-            return false;
+            return Ok(false);
         };
         let Some(name) = context.method else {
-            return false;
+            return Ok(false);
         };
         if context.source != source {
             let Syntax::Call(callee, _) = self.checker.syntax(context.source) else {
-                return false;
+                return Ok(false);
             };
             if self.direct_callee != Some(source)
                 || self.transparent(context.source.child(callee)) != source
             {
-                return false;
+                return Ok(false);
             }
         }
         let typed = &self.checker.typed;
-        let declaration = typed.opaque_returns.as_ref().unwrap().get(id);
+        let declaration = typed.opaque_declaration(id)?;
         let [(_, Predicate::ForAll(clause))] = declaration.bounds.as_ref() else {
-            return false;
+            return Ok(false);
         };
         let clause = typed.quantified(*clause);
-        clause.regions != 0
+        Ok(clause.regions != 0
             && matches!(clause.predicate, Predicate::Trait(goal)
-            if typed.traits.method_names.contains_key(&(goal.definition, name)))
+            if typed.traits.method_names.contains_key(&(goal.definition, name))))
     }
 
     pub(super) fn retain_bound_opaque_callable(&mut self, source: Site, item: Term) -> Result<()> {
         if let Some(Shape::Item(_, signature, ..)) = self.shape(item).1
             && let Some(Shape::Function { result, .. }) = self.shape(signature).1
             && let Some(Shape::Opaque(id, ..)) = self.shape(result).1
-            && self.quantified_opaque_receiver(source, id)
+            && self.quantified_opaque_receiver(source, id)?
         {
             return Ok(());
         }
@@ -383,7 +395,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         if arguments != List::EMPTY {
-            if self.quantified_opaque_receiver(site, id) {
+            if self.quantified_opaque_receiver(site, id)? {
                 // Lookup opens the quantified trait member before applying
                 // the producer item. Its result and signature are available now.
                 self.finish_term(signature)?;
@@ -852,7 +864,9 @@ impl Body<'_, '_> {
                 self.retain_opaque_callable(source, item)?;
                 self.finish_term(signature)?;
             }
-            if self.owned_opaque_constructor(site) || self.retains_opaque_receiver_borrows(result) {
+            if self.owned_opaque_constructor(site)
+                || self.retains_opaque_receiver_borrows(result)?
+            {
                 self.direct_receiver
                     .as_mut()
                     .ok_or(Missing("direct receiver"))?
@@ -1002,16 +1016,16 @@ impl Body<'_, '_> {
         receiver: super::methods::SelectedReceiver,
         method: usize,
         arguments: Option<NonZeroU32>,
-    ) {
+    ) -> FactResult<()> {
         let Some(Shape::Opaque(id, ..)) = self.shape(result).1 else {
-            return;
+            return Ok(());
         };
         let calls = self
             .scratch
             .opaque_capture_uses
             .get_or_insert_with(Box::default);
         let borrows = calls.inherent_borrows.get_or_insert_with(Box::default);
-        let index = borrows.pending.len() as u32;
+        let index = output_index(borrows.pending.len())?;
         borrows
             .by_result
             .entry(id)
@@ -1024,10 +1038,11 @@ impl Body<'_, '_> {
             source,
             base: receiver.base,
             actual: self.scratch.method_calls[method].actual,
-            mutable: receiver.borrow.unwrap(),
+            mutable: receiver.borrow.ok_or(Missing("receiver borrow"))?,
             arguments,
             next: None,
         }));
+        Ok(())
     }
 
     fn finish_opaque_receiver_borrows(&mut self, id: OpaqueId) -> Result<()> {
@@ -1152,7 +1167,7 @@ impl Body<'_, '_> {
         self.opaque_return = Some((owner, declared));
         if self.checker.inspect_generics && self.scratch.trait_work.universal_count != 0 {
             if let Shape::Opaque(id, _, regions, _) = self.checker.typed.types.get(declared) {
-                self.retain_opaque_result_aliases(id, declared, regions);
+                self.retain_opaque_result_aliases(id, declared, regions)?;
             } else {
                 for index in 0..self.scratch.opaque_results.len() {
                     let id = OpaqueId {
@@ -1189,17 +1204,22 @@ impl Body<'_, '_> {
         Ok(expected)
     }
 
-    fn retain_opaque_result_aliases(&mut self, id: OpaqueId, declared: TypeId, regions: List) {
+    fn retain_opaque_result_aliases(
+        &mut self,
+        id: OpaqueId,
+        declared: TypeId,
+        regions: List,
+    ) -> FactResult<()> {
         let root = self.regions.root;
         if regions == List::EMPTY {
-            return;
+            return Ok(());
         }
         let bounds = &self
             .checker
             .typed
             .opaque_returns
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("opaque return table"))?
             .get(id)
             .bounds;
         if bounds
@@ -1214,6 +1234,7 @@ impl Body<'_, '_> {
             self.retain_universal_aliases(root);
         }
         self.retain_opaque_application_aliases(declared);
+        Ok(())
     }
 
     fn retain_opaque_application_aliases(&mut self, declared: TypeId) -> TypeId {
@@ -1691,9 +1712,9 @@ impl Body<'_, '_> {
                 .opaque_returns
                 .as_mut()
                 .ok_or(Missing("opaque return table"))?
-                .record_body_result(owner, hidden);
+                .record_body_result(owner, hidden)?;
         }
-        self.finish_assumed_call_comparisons();
+        self.finish_assumed_call_comparisons()?;
         self.finish_opaque_result_aliases();
         if let Some(uses) = &mut self.scratch.opaque_capture_uses {
             self.checker.typed.regions.extend(
@@ -1818,7 +1839,7 @@ impl Body<'_, '_> {
                         .opaque_returns
                         .as_ref()
                         .ok_or(Missing("opaque return table"))?
-                        .quantified_group(id, group_index);
+                        .quantified_group(id, group_index)?;
                     debug_assert_eq!(next, group.start + 1);
                     next = group.end;
                     group_index += 1;
@@ -1889,7 +1910,7 @@ impl Body<'_, '_> {
         if inferred.is_some() {
             // The body has an inferred result. Its storage template still
             // depends on the completed lifetime proof.
-            returns.record_body_result(id.owner, hidden);
+            returns.record_body_result(id.owner, hidden)?;
         } else if !compound_inferred {
             returns.get_mut(id).hidden = Some(hidden);
         }

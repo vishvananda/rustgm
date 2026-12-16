@@ -144,7 +144,7 @@ impl Checker<'_> {
             lower.frames.pop().ok_or(Missing("active frame"))?,
             lower.predicates,
         )?;
-        lower.checker.publish_type_facts(lower.facts);
+        lower.checker.publish_type_facts(lower.facts)?;
         let mut predicates = lower.predicates;
         if predicates.len() > 1 {
             let mut seen = HashSet::default();

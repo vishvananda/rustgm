@@ -34,7 +34,9 @@ mod transmute;
 mod unary;
 mod unsize;
 
+use crate::names::types::FactResult;
 use crate::names::types::store::length_words;
+use crate::source::output_index;
 use std::num::NonZeroU32;
 
 use crate::literal::{
@@ -653,7 +655,7 @@ impl<'a, 'g> Body<'a, 'g> {
             self.retain_exclusive_receiver_lookups()?;
         }
         self.finish_repeats()?;
-        self.collect_returned_record_formations();
+        self.collect_returned_record_formations()?;
         self.finish_local_storage_views()?;
         self.finish_opaque_lookups()?;
         self.finish_generic_items()?;
@@ -671,7 +673,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.finish_opaque_return()?;
         self.finish_named_opaque_definitions()?;
         self.prepare_assumed_call_comparisons()?;
-        self.finish_assumed_call_comparisons();
+        self.finish_assumed_call_comparisons()?;
         self.finish_projection_equalities()?;
         self.finish_method_calls()?;
         self.finish_capture_environments()?;
@@ -952,7 +954,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.scratch.literals.clear();
         self.finish_annotations()?;
         self.solve_queued_traits()?;
-        self.finish_record_result_aliases();
+        self.finish_record_result_aliases()?;
         for index in 0..self.scratch.local_types.len() {
             let (def, term) = self.scratch.local_types[index];
             self.checker.typed.definitions[def.index()] = Some(self.finish_term(term)?);
@@ -1659,7 +1661,7 @@ impl<'a, 'g> Body<'a, 'g> {
             && let Some(&owner) = self.checker.associated_values.get(&site)
         {
             if let Some((ty, bits)) = self.primitive_path_constant(site)? {
-                return Ok(self.record_primitive_constant(site, ty, bits));
+                return Ok(self.record_primitive_constant(site, ty, bits)?);
             }
             if self.checker.graph.def(owner).kind == Kind::Alias {
                 return self.alias_associated_value(site, owner, place);
@@ -1853,7 +1855,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     self.push_reference_break(
                         index,
                         (term, tail.ok_or(Missing("reference tail"))?),
-                    );
+                    )?;
                 } else if !self.is_never(term) {
                     self.coerce(
                         term,
@@ -2274,7 +2276,7 @@ impl<'a, 'g> Body<'a, 'g> {
                         (common, target),
                         relation,
                         adjustment,
-                    );
+                    )?;
                 }
             } else {
                 self.coerce(left, common, then, site)?;
@@ -2352,7 +2354,7 @@ impl<'a, 'g> Body<'a, 'g> {
             (common, joined),
             left_relation,
             ReborrowTarget::Join,
-        );
+        )?;
         let right_relation = self.relate_referents(rhs, target, site)?;
         self.record_reborrow(
             otherwise,
@@ -2360,21 +2362,21 @@ impl<'a, 'g> Body<'a, 'g> {
             (common, joined),
             right_relation,
             ReborrowTarget::Join,
-        );
+        )?;
         self.record_dereferenced_reborrow(
             then,
             (left, lhs),
             (expected, target),
             left_relation,
             (ReborrowTarget::Result, left_operand),
-        );
+        )?;
         self.record_dereferenced_reborrow(
             otherwise,
             (right, rhs),
             (expected, target),
             right_relation,
             (ReborrowTarget::Result, right_operand),
-        );
+        )?;
         Ok(())
     }
 
@@ -2454,11 +2456,14 @@ impl<'a, 'g> Body<'a, 'g> {
         index
     }
 
-    fn pop_control(&mut self, label: Option<DefId>) -> Control {
+    fn pop_control(&mut self, label: Option<DefId>) -> FactResult<Control> {
         if let Some(label) = label {
             self.scratch.labels.remove(&label);
         }
-        self.scratch.controls.pop().unwrap()
+        self.scratch
+            .controls
+            .pop()
+            .ok_or(Missing("active control scope"))
     }
 
     fn loop_expr(
@@ -2482,7 +2487,7 @@ impl<'a, 'g> Body<'a, 'g> {
             self.scratch.controls[index].kind = ControlKind::WhileBody;
         }
         self.expect(body, UNIT.into(), body, reachable && !condition_diverges)?;
-        let control = self.pop_control(label);
+        let control = self.pop_control(label)?;
         if condition.is_some() {
             Ok(Value {
                 term: UNIT.into(),
@@ -2509,9 +2514,15 @@ impl<'a, 'g> Body<'a, 'g> {
         }
     }
 
-    fn push_reference_break(&mut self, control: usize, (term, source): (Term, Site)) {
+    fn push_reference_break(
+        &mut self,
+        control: usize,
+        (term, source): (Term, Site),
+    ) -> FactResult<()> {
         let breaks = &mut self.scratch.reference_breaks;
-        let id = NonZeroU32::new(breaks.len() as u32 + 1).unwrap();
+        let id = NonZeroU32::MIN
+            .checked_add(output_index(breaks.len())?)
+            .ok_or(Missing("reference break index"))?;
         breaks.push(ReferenceBreak {
             source,
             term,
@@ -2524,6 +2535,7 @@ impl<'a, 'g> Body<'a, 'g> {
         } else {
             *list = Some((id, id));
         }
+        Ok(())
     }
 
     fn join_reference_breaks(&mut self, site: Site, first: NonZeroU32) -> Result<Term> {
@@ -2576,7 +2588,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     (target, common),
                     relation,
                     ReborrowTarget::Result,
-                );
+                )?;
             } else {
                 // A common lifetime for an inferred value preserves the original move.
                 self.scratch.region_coercions.push((
@@ -2664,7 +2676,7 @@ impl<'a, 'g> Body<'a, 'g> {
             Syntax::Block(BlockFlavor::Plain, statements, tail) => {
                 let index = self.push_control(inner, ControlKind::Block, hint, label);
                 let value = self.block(inner, statements, tail, hint, reachable, Some(index))?;
-                self.pop_control(label);
+                self.pop_control(label)?;
                 value
             }
             _ => return Err(self.checker.error(site, "unsupported labeled expression")),
@@ -2776,7 +2788,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     current.term
                 };
                 if reference_break {
-                    self.push_reference_break(index, (current.term, source));
+                    self.push_reference_break(index, (current.term, source))?;
                 }
                 self.scratch.controls[index].ty =
                     Some((expected, previous.map_or(source, |(_, site)| site)));

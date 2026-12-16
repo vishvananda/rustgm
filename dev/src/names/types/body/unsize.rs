@@ -40,7 +40,7 @@ impl Body<'_, '_> {
             (expected, to),
             relation,
             ReborrowTarget::ExplicitCast,
-        );
+        )?;
         if to.mutable
             && self.reborrow_source(self.regions.root) == site
             && self
@@ -56,7 +56,7 @@ impl Body<'_, '_> {
                     unsize: false,
                 },
                 ReborrowTarget::ReturnedCast,
-            );
+            )?;
         }
         Ok(())
     }

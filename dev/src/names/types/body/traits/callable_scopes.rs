@@ -8,6 +8,7 @@ use crate::names::types::declarations::generics::rebase_callable_goal;
 use crate::names::types::regions::universal_alias_index;
 use crate::names::types::store::{self, Shape};
 use crate::names::{DefId, Site};
+use crate::source::Missing;
 
 #[derive(Default)]
 pub(super) struct CallableScopes {
@@ -301,14 +302,18 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn retain_inherited_projection_captures(&mut self) {
+    pub(super) fn retain_inherited_projection_captures(&mut self) -> FactResult<()> {
         let count = self
             .explicit_projections()
             .map_or(0, |explicit| explicit.inherited.len());
         for index in 0..count {
-            let ty = self.explicit_projections().unwrap().inherited[index];
+            let ty = self
+                .explicit_projections()
+                .ok_or(Missing("explicit projections"))?
+                .inherited[index];
             self.retain_captured_projection_use(self.regions.root, ty.into());
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn retain_captured_reference_input(
@@ -316,10 +321,10 @@ impl Body<'_, '_> {
         site: Site,
         from: Reference,
         to: Reference,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let captured = matches!(from.region, Region::Bound { depth: 0, .. })
             && self.scratch.trait_work.universal_alias(from.region) == to.region
-            && self.scoped_reference_capture(to);
+            && self.scoped_reference_capture(to)?;
         if captured {
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
@@ -328,7 +333,7 @@ impl Body<'_, '_> {
                 to.region,
             ));
         }
-        captured
+        Ok(captured)
     }
 
     pub(in crate::names::types::body) fn retain_captured_reference_result(
@@ -336,7 +341,7 @@ impl Body<'_, '_> {
         site: Site,
         (actual, from): (Term, Option<Shape<Term>>),
         (expected, to): (Term, Option<Shape<Term>>),
-    ) {
+    ) -> FactResult<()> {
         if self.checker.inspect_traits
             && self
                 .return_type
@@ -344,34 +349,36 @@ impl Body<'_, '_> {
             && let (Some(from), Some(to)) = (Reference::from_shape(from), Reference::from_shape(to))
             && matches!(to.region, Region::Bound { depth: 0, .. })
             && self.scratch.trait_work.universal_alias(to.region) == from.region
-            && self.scoped_reference_capture(from)
+            && self.scoped_reference_capture(from)?
         {
             // The result crosses back into the written signature's scope.
             self.retain_captured_projection_use(site, actual);
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn scoped_reference_capture(
         &mut self,
         reference: Reference,
-    ) -> bool {
+    ) -> FactResult<bool> {
         if self.scratch.trait_work.callable_scopes.is_none()
             || !self.scratch.trait_work.is_universal_alias(reference.region)
         {
-            return false;
+            return Ok(false);
         }
         let Some(referent) = self.scratch.terms.root(reference.referent).concrete() else {
-            return false;
+            return Ok(false);
         };
         let slots = self.captured_projection_aliases(referent);
-        self.scratch
+        Ok(self
+            .scratch
             .trait_work
             .callable_scopes
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("callable scopes"))?
             .slots
             .get(slots)
-            .contains(&reference.region)
+            .contains(&reference.region))
     }
 
     pub(super) fn prepare_callable_scopes(

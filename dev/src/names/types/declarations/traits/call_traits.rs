@@ -5,6 +5,7 @@ use super::{
 };
 use crate::names::external::CallTrait;
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 
 pub(super) enum ShapeMarker {
     Tuple,
@@ -206,13 +207,15 @@ impl Checker<'_> {
         }
     }
 
-    pub(in crate::names::types::declarations) fn reserve_call_trait_types(&mut self) {
+    pub(in crate::names::types::declarations) fn reserve_call_trait_types(
+        &mut self,
+    ) -> FactResult<()> {
         let Some(headers) = self.graph.call_traits.as_deref().filter(|_| {
             self.inspect_generics
                 || self.for_lowir
                 || self.type_table && self.graph.has_trait_objects
         }) else {
-            return;
+            return Ok(());
         };
         let types = &mut self.typed.types;
         for kind in CallTrait::ALL.into_iter().rev() {
@@ -237,10 +240,11 @@ impl Checker<'_> {
                     headers.output,
                     application,
                     (List::EMPTY, List::EMPTY),
-                );
+                )?;
                 self.typed.definitions[headers.output.index()] = Some(projection);
             }
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn has_trait_predicates(&self) -> bool {

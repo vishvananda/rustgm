@@ -8,7 +8,9 @@ use super::{
     regions, store,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
 use crate::names::{Kind, ScopeId};
+use crate::source::output_index;
 use crate::syntax::items::{FunctionQualifiers, Visibility};
 
 #[derive(Default)]
@@ -188,9 +190,9 @@ impl DropImpls {
                 return Err(checker.error(site, "a type cannot implement both Copy and Drop"));
             }
             let arguments = checker.drop_arguments(site, self_def, target)?;
-            checker.record_drop_may_dangle(site, target, &arguments);
+            checker.record_drop_may_dangle(site, target, &arguments)?;
             if checker.inspect_semantics {
-                checker.retain_drop_member(self_def, method);
+                checker.retain_drop_member(self_def, method)?;
             }
             checker.typed.aggregates.destructors.insert(nominal, method);
             if !arguments.is_empty() {
@@ -501,17 +503,16 @@ impl TypedCrate {
 }
 
 impl Checker<'_> {
-    fn retain_drop_member(&mut self, owner: DefId, method: DefId) {
-        let owner = self
-            .typed
-            .associated
-            .owners
-            .binary_search_by_key(&owner, |entry| entry.self_def)
-            .unwrap() as u32;
+    fn retain_drop_member(&mut self, owner: DefId, method: DefId) -> FactResult<()> {
+        let owner = output_index(
+            self.typed
+                .associated
+                .owners
+                .binary_search_by_key(&owner, |entry| entry.self_def)
+                .map_err(|_| Missing("destructor owner"))?,
+        )?;
         let typed = &mut self.typed;
-        let Shape::Item(_, signature, ..) =
-            typed.types.get(typed.definitions[method.index()].unwrap())
-        else {
+        let Shape::Item(_, signature, ..) = typed.types.get(typed.definition_type(method)?) else {
             unreachable!()
         };
         let Shape::Function { parameters, .. } = typed.types.get(signature) else {
@@ -522,6 +523,7 @@ impl Checker<'_> {
             owner,
             receiver: Some((typed.types.lists.get(parameters)[0], 1)),
         });
+        Ok(())
     }
 
     pub(in crate::names::types) fn item(&self, site: Site) -> &Item {
@@ -640,7 +642,7 @@ impl Checker<'_> {
         annotation.lower_predicates(site, item.generics, item.where_clause)?;
         let binder = annotation.frames.pop().ok_or(Missing("active frame"))?;
         let predicates = std::mem::take(&mut annotation.predicates);
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         Ok((target, binder, predicates))
     }
 
@@ -663,11 +665,16 @@ impl Checker<'_> {
         })
     }
 
-    fn record_drop_may_dangle(&mut self, site: Site, target: TypeId, slots: &[u32]) {
+    fn record_drop_may_dangle(
+        &mut self,
+        site: Site,
+        target: TypeId,
+        slots: &[u32],
+    ) -> FactResult<()> {
         use crate::syntax::items::GenericKind;
 
         let Some(marked) = &self.graph.may_dangle_parameters else {
-            return;
+            return Ok(());
         };
         let Shape::Aggregate(_, nominal, regions, _) = self.typed.types.get(target) else {
             unreachable!()
@@ -695,12 +702,12 @@ impl Checker<'_> {
                             }
                     })
                 {
-                    dangles.push(index as u32);
+                    dangles.push(output_index(index)?);
                 }
                 lifetime += 1;
             } else {
                 if marked.contains(&parameter) {
-                    dangles.push(regions.len() as u32 + slots[argument]);
+                    dangles.push(output_index(regions.len())? + slots[argument]);
                 }
                 argument += 1;
             }
@@ -713,6 +720,7 @@ impl Checker<'_> {
                 .get_or_insert_with(Box::default)
                 .insert(nominal, dangles.into_boxed_slice());
         }
+        Ok(())
     }
 }
 

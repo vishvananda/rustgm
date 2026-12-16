@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::source::{Missing, output_index};
 
 use std::hash::{BuildHasher, Hasher};
 use std::num::NonZeroU32;
@@ -690,15 +691,16 @@ impl Types {
             .map(|index| index as u32)
     }
 
-    pub(super) fn finish_object_runtime_keys(&mut self) {
+    pub(super) fn finish_object_runtime_keys(&mut self) -> Result<(), Missing> {
         let Some(bounds) = &self.object_bounds else {
-            return;
+            return Ok(());
         };
         let count = bounds.checkpoint();
         let mut regions = super::regions::substitute::Substituter::default();
         for index in 1..count {
-            self.intern_object_runtime_key(List(index as u32), &mut regions);
+            self.intern_object_runtime_key(List(output_index(index)?), &mut regions);
         }
+        Ok(())
     }
 
     pub(super) fn intern_object_runtime_key(
@@ -1060,7 +1062,7 @@ impl Types {
         member: super::DefId,
         application: super::declarations::traits::Application,
         family: (List, List),
-    ) -> TypeId {
+    ) -> Result<TypeId, Missing> {
         let inputs = self.arguments.with_family(application.arguments, family);
         let formal = self.intern(Shape::Projection(
             member,
@@ -1068,14 +1070,8 @@ impl Types {
             application.lifetimes,
             inputs,
         ));
-        self.projections
-            .as_mut()
-            .unwrap()
-            .members
-            .get_mut(&member)
-            .unwrap()
-            .formal = Some(formal);
-        formal
+        self.set_formal_projection(member, formal)?;
+        Ok(formal)
     }
 
     pub(super) fn declaring_trait(&self, member: super::DefId) -> super::DefId {
@@ -1093,30 +1089,37 @@ impl Types {
         ))
     }
 
-    pub(super) fn set_formal_projection(&mut self, member: super::DefId, ty: TypeId) {
+    fn projection_member_mut(
+        &mut self,
+        member: super::DefId,
+    ) -> Result<&mut ProjectionMember, Missing> {
         self.projections
             .as_mut()
-            .unwrap()
-            .members
-            .get_mut(&member)
-            .unwrap()
-            .formal = Some(ty);
+            .and_then(|projections| projections.members.get_mut(&member))
+            .ok_or(Missing("projection member"))
+    }
+
+    pub(super) fn set_formal_projection(
+        &mut self,
+        member: super::DefId,
+        ty: TypeId,
+    ) -> Result<(), Missing> {
+        self.projection_member_mut(member)?.formal = Some(ty);
+        Ok(())
     }
 
     pub(super) fn has_projection_members(&self) -> bool {
         self.projections.is_some()
     }
 
-    pub(super) fn record_projection_outlives(&mut self, member: super::DefId) {
+    pub(super) fn record_projection_outlives(
+        &mut self,
+        member: super::DefId,
+    ) -> Result<(), Missing> {
         // Region diagnostics run after the declaration solver releases its
         // result contracts. Keep the written bound's origin with the member.
-        self.projections
-            .as_mut()
-            .unwrap()
-            .members
-            .get_mut(&member)
-            .unwrap()
-            .written_outlives = true;
+        self.projection_member_mut(member)?.written_outlives = true;
+        Ok(())
     }
 
     pub(super) fn projection_has_written_outlives(&self, member: super::DefId) -> bool {
@@ -1132,12 +1135,18 @@ impl Types {
         member: super::DefId,
         ty: TypeId,
         depth: u32,
-    ) -> bool {
-        let Some(formal) = self.projections.as_ref().unwrap().members[&member].formal else {
-            return false;
+    ) -> Result<bool, Missing> {
+        let Some(formal) = self
+            .projections
+            .as_ref()
+            .and_then(|projections| projections.members.get(&member))
+            .ok_or(Missing("projection member"))?
+            .formal
+        else {
+            return Ok(false);
         };
         if depth == 0 {
-            return formal == ty;
+            return Ok(formal == ty);
         }
         let Shape::Projection(_, subject, lifetimes, arguments) = self.get(formal) else {
             unreachable!();
@@ -1157,12 +1166,12 @@ impl Types {
                     super::regions::substitute::shift(formal, depth) == actual
                 })
         };
-        subject == actual_subject
+        Ok(subject == actual_subject
             && self.arguments.trait_arguments(arguments)
                 == self.arguments.trait_arguments(actual_args)
             && family_args == actual_family_args
             && matches_regions(lifetimes, actual_lifetimes)
-            && matches_regions(family_regions, actual_family_regions)
+            && matches_regions(family_regions, actual_family_regions))
     }
 
     pub(super) fn has_regions(&self, ty: TypeId) -> bool {

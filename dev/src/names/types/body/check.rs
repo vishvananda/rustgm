@@ -34,7 +34,7 @@ impl Checker<'_> {
             // Discriminants are declaration expressions. Publish their
             // selected constants before collecting executable body types.
             self.check_discriminant_bodies(&mut scratch)?;
-            self.prepare_callable_annotations();
+            self.prepare_callable_annotations()?;
         }
         self.start_opaque_readiness();
         let functions_first = self.inspect_semantics
@@ -153,7 +153,7 @@ impl Checker<'_> {
         self.complete_text_patterns()?;
         self.typed
             .patterns
-            .classify(0, &self.typed.types, &self.typed.aggregates);
+            .classify(0, &self.typed.types, &self.typed.aggregates)?;
         self.check_coverage()?;
         self.check_dead_places()?;
         // Selecting storage for hidden lifetimes requires a proof of the
@@ -360,7 +360,7 @@ impl Checker<'_> {
             });
         }
         if let Some(output) = generated {
-            self.finish_async_function(f, result, output);
+            self.finish_async_function(f, result, output)?;
             if self.typed.templates.contains_key(&f.def) && self.typed.types.has_parameters(output)
             {
                 scratch.template_types.push(output);

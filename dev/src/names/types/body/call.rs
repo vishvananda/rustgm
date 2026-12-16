@@ -9,6 +9,8 @@ use super::{
 };
 use crate::names::external::CallTrait;
 use crate::names::external::MemoryOp;
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use declarations::generics::Argument;
 use methods::ReceiverInspection;
 mod assumed;
@@ -447,7 +449,7 @@ impl Body<'_, '_> {
             executes,
         )?;
         if let Some((receiver, index)) = opaque_borrow {
-            self.remember_opaque_receiver_borrow(site, result, receiver, index, borrows);
+            self.remember_opaque_receiver_borrow(site, result, receiver, index, borrows)?;
         }
         self.finish_call_constraints(call_coercions, indirect_start, executes)?;
         self.finish_call_argument_context(
@@ -944,7 +946,7 @@ impl Body<'_, '_> {
         executes: bool,
     ) -> Result<Option<NonZeroU32>> {
         self.finish_object_inputs(arguments, executes)?;
-        self.finish_parent_opaque_arguments(parent);
+        self.finish_parent_opaque_arguments(parent)?;
         let first = arguments
             .retained_borrows
             .as_ref()
@@ -1043,7 +1045,7 @@ impl Body<'_, '_> {
             source,
             constructor.then_some(site),
             trait_inputs,
-        );
+        )?;
         self.record_quantified_call_inputs(site, source, operand, arity);
         if let Some(dispatch) = dispatch {
             self.settle_operand_dispatch(dispatch, result)?;
@@ -1064,7 +1066,7 @@ impl Body<'_, '_> {
             (signature, parameters, result),
             callable.filter(|_| !constructor),
             returned_field,
-        );
+        )?;
         self.settle_projected_call(site, source, (receiver, callable), signature)?;
         if let Some(receiver) =
             receiver.filter(|r| r.inspection == ReceiverInspection::InherentConditions)
@@ -1488,14 +1490,14 @@ impl Body<'_, '_> {
         (signature, parameters, result): (Term, store::List, Term),
         direct: Option<Term>,
         mut returned_field: Option<super::projections::ReturnedFieldStart>,
-    ) {
+    ) -> FactResult<()> {
         if !self.checker.typed.aggregates.has_projected_fields
             || !self.checker.generics.has_nominal_traits()
         {
-            return;
+            return Ok(());
         }
         if direct.is_none() {
-            return;
+            return Ok(());
         }
         let count = self
             .scratch
@@ -1516,7 +1518,7 @@ impl Body<'_, '_> {
             };
             if index == 0
                 && let Some(start) = returned_field.take()
-                && self.retain_returned_field(site, input, start)
+                && self.retain_returned_field(site, input, start)?
             {
                 continue;
             }
@@ -1535,6 +1537,7 @@ impl Body<'_, '_> {
             }
             self.scratch.generic_items.push((site, input));
         }
+        Ok(())
     }
 
     fn retain_call_capture(
@@ -1971,7 +1974,7 @@ impl Body<'_, '_> {
                     .insert(site, operand);
             }
             if kind != CallTrait::Once {
-                self.borrow_closure_call(site, operand, env, kind, &mut adjustment);
+                self.borrow_closure_call(site, operand, env, kind, &mut adjustment)?;
             }
         } else if (adjustment.dereferences != 0 || adjustment.deref_chain.count != 0)
             && matches!(shape, Some(Shape::Item(..)))
@@ -2060,7 +2063,7 @@ impl Body<'_, '_> {
         env: Term,
         kind: CallTrait,
         adjustment: &mut CalleeAdjustment,
-    ) {
+    ) -> FactResult<()> {
         if env == UNIT.into()
             && adjustment.dereferences == 0
             && adjustment.deref_chain.count == 0
@@ -2075,7 +2078,7 @@ impl Body<'_, '_> {
                 .typed
                 .contracts
                 .promotion_inputs
-                .push((self.checker.typed.body_facts.len() as u32, source));
+                .push((output_index(self.checker.typed.body_facts.len())?, source));
         }
         let region = self.region_var(site, RegionOrigin::ExpressionBorrow);
         adjustment.borrow = Some(self.scratch.terms.structure(
@@ -2083,6 +2086,7 @@ impl Body<'_, '_> {
             Shape::Reference(kind == CallTrait::Mutable, region, operand),
             &[],
         ));
+        Ok(())
     }
 
     fn record_call(
@@ -2155,7 +2159,7 @@ impl Body<'_, '_> {
         } else if let (Some(borrows), Some(result)) = (borrows, retained_result) {
             self.retain_opaque_call((site, source), callable, (signature, result), borrows)?;
         }
-        self.remember_assumed_call(site, signature, &adjustment, borrows);
+        self.remember_assumed_call(site, signature, &adjustment, borrows)?;
         let bound = executes
             && self.retain_dependencies
             && matches!(adjustment.demand, CalleeDemand::Bound(_));

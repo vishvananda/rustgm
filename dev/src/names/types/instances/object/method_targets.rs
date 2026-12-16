@@ -97,7 +97,7 @@ impl Selection {
             source,
             call.value,
             (signature, Some(symbol)),
-        );
+        )?;
         Ok(())
     }
 
@@ -241,7 +241,7 @@ impl Selection {
             }
             Shape::Function { .. } => (ty, None, None, List::EMPTY),
             Shape::Closure(id, signature, arguments, env) => {
-                let actual = checker.typed.closure_kind(id);
+                let actual = checker.typed.closure_kind(id)?;
                 if env != store::UNIT && kind == CallTrait::Once {
                     if checker
                         .graph

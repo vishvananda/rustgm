@@ -4,6 +4,8 @@ use super::{
     generics, site_key, store,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
+use crate::source::Missing;
 use crate::syntax::TypeFlavor;
 use crate::syntax::items::GenericKind;
 use std::cmp::Reverse;
@@ -130,10 +132,10 @@ impl Checker<'_> {
         }
     }
 
-    pub(super) fn prepare_callable_annotations(&mut self) {
+    pub(super) fn prepare_callable_annotations(&mut self) -> FactResult<()> {
         let captured_signatures = self.inspect_generics && self.has_captured_signature_equations();
         if !self.has_projected_signatures() && !captured_signatures {
-            return;
+            return Ok(());
         }
         let mut written = Vec::new();
         let mut projected_calls = HashMap::default();
@@ -218,7 +220,7 @@ impl Checker<'_> {
             self.plan_projected_borrow_locals(files, &projected_calls);
         }
         if written.is_empty() {
-            return;
+            return Ok(());
         }
 
         // Body spans nest for local items. Use their innermost containing
@@ -277,7 +279,10 @@ impl Checker<'_> {
             };
             let scope = self.body_regions.signatures.entry(root).or_default();
             let region = Region::Pending(scope.next);
-            scope.next = scope.next.checked_add(1).unwrap();
+            scope.next = scope
+                .next
+                .checked_add(1)
+                .ok_or(Missing("representable scope slot"))?;
             facts.push(RegionFact::Variable {
                 body: root,
                 source: site,
@@ -292,10 +297,11 @@ impl Checker<'_> {
                 .get_or_insert_with(Box::default)
                 .insert(site, (root, region));
         }
-        self.append_callable_annotation_facts(facts);
+        self.append_callable_annotation_facts(facts)?;
+        Ok(())
     }
 
-    fn append_callable_annotation_facts(&mut self, mut facts: Vec<RegionFact>) {
+    fn append_callable_annotation_facts(&mut self, mut facts: Vec<RegionFact>) -> FactResult<()> {
         // Nested bodies can interleave in source order. Group their planned
         // facts in one buffer, retaining region order within each body.
         let key = |fact: &RegionFact| {
@@ -315,7 +321,11 @@ impl Checker<'_> {
         });
         for added in facts.chunk_by(|a, b| key(a).0 == key(b).0) {
             let root = key(&added[0]).0;
-            let scope = self.body_regions.signatures.get_mut(&root).unwrap();
+            let scope = self
+                .body_regions
+                .signatures
+                .get_mut(&root)
+                .ok_or(Missing("body signature"))?;
             let mut retained = if scope.facts.is_empty() && scope.alias_count != 0 {
                 declarations::generics::SignatureRegions::alias_facts(root, scope.alias_count)
                     .collect()
@@ -326,6 +336,7 @@ impl Checker<'_> {
             retained.extend_from_slice(added);
             scope.facts = retained.into_boxed_slice();
         }
+        Ok(())
     }
 
     fn named_argument_outlives(&self, owner: DefId) -> Vec<(DefId, usize)> {

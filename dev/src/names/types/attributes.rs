@@ -1382,7 +1382,7 @@ impl Attributes {
             Level::Allow => Ok(()),
             Level::Expect => {
                 if let Some(expectations) = &mut self.expectations {
-                    expectations.fulfill(levels, lint);
+                    expectations.fulfill(levels, lint)?;
                 }
                 Ok(())
             }

@@ -162,7 +162,7 @@ impl Checker<'_> {
         let mut annotation = Annotation::new(self, terms, facts, None, None);
         annotation.static_elision = true;
         let ty = annotation.lower(source.child(ty), 0)?.resolved_type()?;
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         let defer_storage = self.for_lowir
             && !self.aggregate_properties_ready
             && self.typed.types.has_generic_aggregates();

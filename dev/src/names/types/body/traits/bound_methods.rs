@@ -243,7 +243,7 @@ impl Body<'_, '_> {
             && let super::methods::ReceiverInspection::QuantifiedTypeArguments(slots) =
                 receiver.inspection
         {
-            self.open_quantified_receiver_arguments(site, choice.application, slots, receiver)
+            self.open_quantified_receiver_arguments(site, choice.application, slots, receiver)?
         } else if choice.unique
             && (object
                 || self.checker.graph.has_source_sysroot()

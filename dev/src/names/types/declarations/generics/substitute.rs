@@ -2,7 +2,9 @@ use super::{
     Argument, Class, ConstArgument, DefId, ExpansionError, Graph, HashMap, List, Predicate, Region,
     Result, Shape, Site, Term, Terms, TypeId, Types, regions, store, substitute_length,
 };
+use crate::names::types::FactResult;
 use crate::names::types::store::ObjectBound;
+use crate::source::Missing;
 
 mod inserted;
 
@@ -395,15 +397,18 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         self
     }
 
-    pub(in crate::names::types) fn with_const_body_regions(self, arguments: &'a [Region]) -> Self {
+    pub(in crate::names::types) fn with_const_body_regions(
+        self,
+        arguments: &'a [Region],
+    ) -> FactResult<Self> {
         let mut substitute = self.with_storage_region_arguments(arguments, false);
         substitute
             .walk
             .region_arguments
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("substitution region arguments"))?
             .erase_uncaptured = true;
-        substitute
+        Ok(substitute)
     }
 
     pub(in crate::names::types) fn with_family_lifetimes(
@@ -715,7 +720,7 @@ impl Walk<'_> {
                                         .as_ref()
                                         .is_some_and(|args| args.signature_binders.is_some()),
                                 ),
-                        ) && lookup(member).is_some()
+                        )? && lookup(member).is_some()
                         {
                             return Ok(());
                         }
@@ -800,7 +805,7 @@ impl Walk<'_> {
                                 .as_ref()
                                 .is_some_and(|args| args.signature_binders.is_some()),
                         ),
-                ) && let Some(replacement) = self.replace_parameter(lookup, member, depth)?
+                )? && let Some(replacement) = self.replace_parameter(lookup, member, depth)?
                 {
                     return Ok(replacement);
                 }
@@ -852,7 +857,7 @@ impl Walk<'_> {
                 return Ok(self.terms.generator(self.types, def, item, &arguments));
             }
             Shape::DependentArray(element, parameter) => {
-                substitute_length(self.selected(element, depth), parameter, lookup(parameter))
+                substitute_length(self.selected(element, depth), parameter, lookup(parameter))?
             }
             Shape::Pattern(base, constraint) => {
                 Shape::Pattern(self.selected(base, depth), constraint)

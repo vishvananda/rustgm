@@ -72,7 +72,7 @@ impl Checker<'_> {
                     .insert(frame, body);
             }
             if let Some(mut components) = components.take() {
-                components.assign_storage(&mut fields);
+                components.assign_storage(&mut fields)?;
                 types
                     .async_drop_components
                     .get_or_insert_with(Box::default)

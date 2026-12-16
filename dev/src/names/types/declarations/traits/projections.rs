@@ -496,7 +496,7 @@ impl Checker<'_> {
             let projection =
                 self.typed
                     .types
-                    .formal_projection(member, goal, (List::EMPTY, List::EMPTY));
+                    .formal_projection(member, goal, (List::EMPTY, List::EMPTY))?;
             if let Some(result) = self.opaque_projection_result(site, projection, goal.subject)? {
                 return Ok(result);
             }
@@ -505,7 +505,7 @@ impl Checker<'_> {
             let projection =
                 self.typed
                     .types
-                    .formal_projection(member, goal, (List::EMPTY, List::EMPTY));
+                    .formal_projection(member, goal, (List::EMPTY, List::EMPTY))?;
             if let Some(result) =
                 self.selected_projection_view(site, projection, (member, goal), 0)?
             {
@@ -1144,7 +1144,7 @@ impl Annotation<'_, '_> {
         self.checker.require_formal_projection(trait_def, def)?;
         if self.checker.inspect_source_types() {
             let subject = self.checker.typed.traits.identities[&trait_def].subject;
-            self.push_type_fact(prefix, subject.into());
+            self.push_type_fact(prefix, subject.into())?;
         }
         let formal = self.checker.typed.definition_type(def)?;
         let depth = u32::try_from(self.frames.len().saturating_sub(1))?;

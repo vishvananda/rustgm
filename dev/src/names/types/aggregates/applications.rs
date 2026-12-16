@@ -7,6 +7,7 @@ use super::{
     ArenaRange, Checker, DefId, Graph, HashMap, HashSet, List, Missing, Primitive, Range, Region,
     Result, Shape, Site, Terms, TypeId, TypedCrate, Types, has_independent_reference_region,
 };
+use crate::names::types::FactResult;
 
 mod pointer_widths;
 mod properties;
@@ -211,7 +212,7 @@ impl ApplicationWork {
     ) -> Result<()> {
         let aggregates = &mut crate_data.aggregates;
         let types = &mut crate_data.types;
-        let fields = aggregates.index_application_fields(types, nominal);
+        let fields = aggregates.index_application_fields(types, nominal)?;
         let site = aggregates.nominals[nominal as usize].source;
         let arguments = types.arguments.get(arguments).to_vec();
         let lifetimes = types.region_lists.get(lifetimes).to_vec();
@@ -241,11 +242,11 @@ impl ApplicationWork {
             let applied = if defer_field_regions
                 && has_independent_reference_region(substitute.types(), field)
                 || inspect_fields
-                    && property_only_field(substitute.types(), generics, def, &arguments, field)
+                    && property_only_field(substitute.types(), generics, def, &arguments, field)?
                 || defer_ground_projection
-                    && scalar_projection_field(substitute.types(), generics, def, &arguments, field)
+                    && scalar_projection_field(substitute.types(), generics, def, &arguments, field)?
                 || defer_rigid_arrays
-                    && renamed_projection_array(substitute.types(), generics, def, &arguments, field)
+                    && renamed_projection_array(substitute.types(), generics, def, &arguments, field)?
                 // The field has the declaration's storage properties under
                 // a rigid renaming. An exact consumer applies its arguments.
                 || defer_forwarded_storage
@@ -253,7 +254,7 @@ impl ApplicationWork {
                         .is_some_and(|(_, child)| aggregates.nominals[child as usize].projected_fields)
                         || renamed_lifetime_projection(
                             substitute.types(), generics, def, &arguments, field, lifetimes.len(),
-                        )) {
+                        )?) {
                 None
             } else {
                 Some(substitute.apply(field)?.resolved_type()?)
@@ -272,22 +273,22 @@ fn renamed_lifetime_projection(
     arguments: &[Argument],
     field: TypeId,
     arity: usize,
-) -> bool {
+) -> FactResult<bool> {
     let Shape::Projection(_, subject, lifetimes, List::EMPTY) = types.get(field) else {
-        return false;
+        return Ok(false);
     };
     let Shape::Parameter(parameter, _) = types.get(subject) else {
-        return false;
+        return Ok(false);
     };
     let lifetimes = types.region_lists.get(lifetimes);
-    !lifetimes.is_empty()
+    Ok(!lifetimes.is_empty()
         && lifetimes.len() == arity
         && is_identity(lifetimes)
         && matches!(
             generics.argument(owner, arguments, parameter),
             Some(Argument::Type(actual)) if actual != subject.into()
-                && matches!(types.get(actual.concrete().unwrap()), Shape::Parameter(..))
-        )
+                && matches!(types.get(actual.resolved_type()?), Shape::Parameter(..))
+        ))
 }
 
 fn scalar_projection_field(
@@ -296,19 +297,19 @@ fn scalar_projection_field(
     owner: DefId,
     arguments: &[Argument],
     field: TypeId,
-) -> bool {
+) -> FactResult<bool> {
     let Shape::Projection(_, subject, List::EMPTY, List::EMPTY) = types.get(field) else {
-        return false;
+        return Ok(false);
     };
     let Shape::Parameter(parameter, _) = types.get(subject) else {
-        return false;
+        return Ok(false);
     };
     // Inspection can use the type's declared Sized contract. Selecting an
     // exact storage type here would materialize a field even when the only
     // use is a reference to the aggregate.
-    types.sized(field)
+    Ok(types.sized(field)
         && matches!(generics.argument(owner, arguments, parameter), Some(Argument::Type(term))
-            if matches!(types.get(term.concrete().unwrap()), Shape::Primitive(p) if p != Primitive::Str))
+            if matches!(types.get(term.resolved_type()?), Shape::Primitive(p) if p != Primitive::Str)))
 }
 
 fn renamed_projection_array(
@@ -317,29 +318,29 @@ fn renamed_projection_array(
     owner: DefId,
     arguments: &[Argument],
     field: TypeId,
-) -> bool {
+) -> FactResult<bool> {
     let Shape::Array(mut element, _) = types.get(field) else {
-        return false;
+        return Ok(false);
     };
     if !types.contains_projection(field) {
-        return false;
+        return Ok(false);
     }
     while let Shape::Array(inner, _) = types.get(element) {
         element = inner;
     }
     let Shape::Projection(_, subject, lifetimes, List::EMPTY) = types.get(element) else {
-        return false;
+        return Ok(false);
     };
     let Shape::Parameter(parameter, _) = types.get(subject) else {
-        return false;
+        return Ok(false);
     };
     // Renaming a rigid subject under a fixed-length array leaves the
     // declaration's storage properties available. Formation still uses
     // the nominal's own arguments and the field consumer substitutes it.
-    lifetimes != List::EMPTY
+    Ok(lifetimes != List::EMPTY
         && matches!(generics.argument(owner, arguments, parameter), Some(Argument::Type(actual))
             if actual != subject.into()
-                && matches!(types.get(actual.concrete().unwrap()), Shape::Parameter(..)))
+                && matches!(types.get(actual.resolved_type()?), Shape::Parameter(..))))
 }
 
 fn property_only_field(
@@ -348,11 +349,11 @@ fn property_only_field(
     def: DefId,
     arguments: &[Argument],
     field: TypeId,
-) -> bool {
+) -> FactResult<bool> {
     // These fields preserve alignment and capabilities. The region walk
     // applies any reference bound directly, and projections need the exact type.
     let field = types.get(field);
-    match field {
+    Ok(match field {
         Shape::DependentArray(element, _) => {
             matches!(types.get(element), Shape::Primitive(primitive) if primitive != Primitive::Str)
         }
@@ -361,20 +362,20 @@ fn property_only_field(
             // of the member nor its region summary. Body field selection
             // still substitutes the real argument in its caller environment.
             let Shape::Parameter(parameter, _) = types.get(subject) else {
-                return false;
+                return Ok(false);
             };
             matches!(generics.argument(def, arguments, parameter), Some(Argument::Type(term))
-                if matches!(types.get(term.concrete().unwrap()), Shape::Parameter(..)))
+                if matches!(types.get(term.resolved_type()?), Shape::Parameter(..)))
         }
         Shape::Pointer(_, pointee)
         | Shape::Reference(_, Region::Bound { depth: 0, .. }, pointee) => {
             let Shape::Parameter(parameter, _) = types.get(pointee) else {
-                return false;
+                return Ok(false);
             };
             let Some(Argument::Type(actual)) = generics.argument(def, arguments, parameter) else {
-                return false;
+                return Ok(false);
             };
-            let actual = actual.concrete().unwrap();
+            let actual = actual.resolved_type()?;
             if matches!(field, Shape::Pointer(..)) {
                 matches!(
                     types.get(actual),
@@ -388,7 +389,7 @@ fn property_only_field(
             }
         }
         _ => false,
-    }
+    })
 }
 
 impl Checker<'_> {
@@ -693,7 +694,7 @@ impl Checker<'_> {
         let ty = if let Shape::DependentArray(element, parameter) = types.get(declared) {
             // Deferred arrays have a primitive element and only need a length.
             let length = generics.argument(def, types.arguments.get(arguments), parameter);
-            types.intern(substitute_length(element, parameter, length))
+            types.intern(substitute_length(element, parameter, length)?)
         } else if let Shape::Reference(mutable, Region::Bound { depth: 0, index }, referent) =
             types.get(declared)
         {
@@ -724,7 +725,7 @@ impl Checker<'_> {
             }
             substitute.apply(declared)?.resolved_type()?
         };
-        aggregates.cache_field_type(owner, field, ty);
+        aggregates.cache_field_type(owner, field, ty)?;
         Ok(Some(ty))
     }
 }

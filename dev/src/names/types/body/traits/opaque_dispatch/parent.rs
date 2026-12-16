@@ -3,6 +3,7 @@ use super::{
     Outcome, Predicate, Region, RegionFact, RegionOrigin, RegionUnit, Result, Shape, Site, Syntax,
     Term, TypeId, TypedCrate, declarations,
 };
+use crate::names::types::FactResult;
 use crate::names::types::body::call::ArgumentBorrows;
 
 #[derive(Clone, Copy)]
@@ -297,14 +298,25 @@ impl Body<'_, '_> {
     pub(in crate::names::types::body) fn finish_parent_opaque_arguments(
         &mut self,
         root: Option<bool>,
-    ) {
+    ) -> FactResult<()> {
         if root != Some(true) {
-            return;
+            return Ok(());
         }
-        let uses = self.scratch.opaque_capture_uses.as_mut().unwrap();
+        let uses = self
+            .scratch
+            .opaque_capture_uses
+            .as_mut()
+            .ok_or(Missing("opaque capture uses"))?;
         // Publish every callable in this nested group before its borrows.
-        let group = uses.parent_arguments.take().unwrap();
-        uses.parent_dispatch.last_mut().unwrap().group_borrows = group.first;
+        let group = uses
+            .parent_arguments
+            .take()
+            .ok_or(Missing("parent arguments"))?;
+        uses.parent_dispatch
+            .last_mut()
+            .ok_or(Missing("parent dispatch"))?
+            .group_borrows = group.first;
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn parent_opaque_argument_borrows(

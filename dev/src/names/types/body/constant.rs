@@ -161,7 +161,7 @@ impl Body<'_, '_> {
         let Some((ty, bits)) = self.primitive_constant(member, subject)? else {
             return Ok(None);
         };
-        Ok(Some(self.record_primitive_constant(site, ty, bits)))
+        Ok(Some(self.record_primitive_constant(site, ty, bits)?))
     }
 
     pub(super) fn record_primitive_constant(
@@ -169,12 +169,17 @@ impl Body<'_, '_> {
         site: Site,
         ty: TypeId,
         bits: u128,
-    ) -> Value {
-        self.primitive_scalar(site, ty, bits);
-        Value::new(ty)
+    ) -> FactResult<Value> {
+        self.primitive_scalar(site, ty, bits)?;
+        Ok(Value::new(ty))
     }
 
-    pub(super) fn primitive_scalar(&mut self, site: Site, ty: TypeId, bits: u128) -> u32 {
+    pub(super) fn primitive_scalar(
+        &mut self,
+        site: Site,
+        ty: TypeId,
+        bits: u128,
+    ) -> FactResult<u32> {
         self.checker
             .typed
             .push_primitive_scalar(site, ty, bits.to_ne_bytes())
@@ -295,9 +300,7 @@ impl Body<'_, '_> {
             self.checker
                 .typed
                 .traits
-                .constants
-                .as_mut()
-                .unwrap()
+                .constants_mut()?
                 .record_pattern_selections(
                     &self.regions,
                     self.scratch.trait_work.universal_count,
@@ -535,7 +538,7 @@ impl Body<'_, '_> {
                         if matches!(context, ConstantContext::Pattern) {
                             return Ok(None);
                         }
-                        return Ok(Some(self.record_primitive_constant(site, ty, bits)));
+                        return Ok(Some(self.record_primitive_constant(site, ty, bits)?));
                     }
                     self.check_constant_member_arguments(member)?;
                     let declaration = self
@@ -662,7 +665,7 @@ impl Body<'_, '_> {
             return match context {
                 ConstantContext::Pattern => Ok(None),
                 ConstantContext::Expression { .. } => {
-                    Ok(Some(self.record_primitive_constant(site, ty, bits)))
+                    Ok(Some(self.record_primitive_constant(site, ty, bits)?))
                 }
             };
         }
@@ -951,7 +954,7 @@ impl Body<'_, '_> {
                 implementation,
                 receiver,
                 Some(ty),
-            );
+            )?;
         }
         if self.const_query
             && self.checker.for_lowir
@@ -1014,7 +1017,7 @@ impl Body<'_, '_> {
             if let Some(referent) = opened.referent {
                 self.checker
                     .mark_scoped_constant_initializer(selected.declaration)?;
-                self.checker.publish_const_referent_constructors(referent);
+                self.checker.publish_const_referent_constructors(referent)?;
             }
             if opened.follows_initializer {
                 self.checker
@@ -1024,7 +1027,7 @@ impl Body<'_, '_> {
         if let Some(receiver) = opened.receiver
             && let Evidence::Implemented { implementation, .. } = evidence
         {
-            self.retain_inferred_constant_scope(site, implementation, receiver, None);
+            self.retain_inferred_constant_scope(site, implementation, receiver, None)?;
         }
         self.form_early_constant_result(site, ty, selected.map(|member| member.declaration))?;
         if self.checker.inspect_traits
@@ -1078,7 +1081,7 @@ impl Body<'_, '_> {
             ));
         }
         let evaluation = self.associated_evaluation_use(use_, evidence);
-        self.record_associated_constant(site, (use_, evaluation), dispatch, context);
+        self.record_associated_constant(site, (use_, evaluation), dispatch, context)?;
         Ok(Value::new(ty))
     }
 
@@ -1240,12 +1243,14 @@ impl Body<'_, '_> {
         implementation: Implementation,
         (first, end): (NonZeroU32, NonZeroU32),
         result: Option<TypeId>,
-    ) {
+    ) -> FactResult<()> {
         let mut lifetimes = std::mem::take(&mut self.scratch.call_binders);
         lifetimes.clear();
         for slot in first.get()..end.get() {
             let opened = self.region_var(source, RegionOrigin::Inference);
-            let written = Region::Pending(NonZeroU32::new(slot).unwrap());
+            let written = Region::Pending(
+                NonZeroU32::new(slot).ok_or(Missing("representable nonzero slot"))?,
+            );
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
                 source,
@@ -1273,6 +1278,7 @@ impl Body<'_, '_> {
             });
         }
         self.scratch.call_binders = lifetimes;
+        Ok(())
     }
 
     fn early_trait_constant_type(
@@ -1396,7 +1402,7 @@ impl Body<'_, '_> {
                 implementation: None,
             }),
             context,
-        );
+        )?;
         Ok(Value::new(ty))
     }
 
@@ -1950,7 +1956,7 @@ impl Body<'_, '_> {
         (use_, mut evaluation): (ConstantUse, ConstantUse),
         dispatch: Option<ConstantDispatch>,
         context: ConstantContext,
-    ) {
+    ) -> FactResult<()> {
         if self.const_query {
             self.checker.note_associated_constant_argument();
         }
@@ -1969,7 +1975,7 @@ impl Body<'_, '_> {
             && dispatch
                 .map_or(evaluation, |dispatch| dispatch.selected)
                 .has_regions(&self.checker.typed.types);
-        let constants = self.checker.typed.traits.constants.as_mut().unwrap();
+        let constants = self.checker.typed.traits.constants_mut()?;
         let first = constants.record_use(site, use_, dispatch, evaluation);
         if self.checker.inspect_constants
             && first
@@ -2008,6 +2014,7 @@ impl Body<'_, '_> {
                 },
             ));
         }
+        Ok(())
     }
 
     fn check_constant_member_arguments(&self, member: Site) -> Result<()> {

@@ -28,7 +28,9 @@ impl Checker<'_> {
                 ),
             )? {
                 ConstArgument::Parameter(def) => ArrayCount::Parameter(def),
-                value @ ConstArgument::Scalar { .. } => ArrayCount::Known(value.bits() as u64),
+                value @ ConstArgument::Scalar { .. } => {
+                    ArrayCount::Known(u64::try_from(value.bits())?)
+                }
                 ConstArgument::Infer(_)
                 | ConstArgument::Aggregate { .. }
                 | ConstArgument::Variant { .. } => unreachable!(),

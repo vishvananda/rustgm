@@ -160,7 +160,7 @@ impl TraitProof {
         let Shape::Projection(output, _, _, List::EMPTY) = types.get(declared) else {
             return Ok(());
         };
-        if !types.is_formal_projection_at(output, declared, 0) {
+        if !types.is_formal_projection_at(output, declared, 0)? {
             return Ok(());
         }
 
@@ -324,7 +324,7 @@ impl TraitProof {
         let Shape::Projection(output, formal, _, List::EMPTY) = types.get(declared) else {
             return Ok(());
         };
-        if !types.is_formal_projection_at(output, declared, 0)
+        if !types.is_formal_projection_at(output, declared, 0)?
             || !checker.has_written_result_bounds(output)
         {
             return Ok(());

@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 use crate::names::types::store::length_words;
 use crate::names::{Kind, ModuleId, ROOT};
 
@@ -477,7 +478,7 @@ impl Body<'_, '_> {
         if self.checker.for_loans && count == ArrayCount::Known(0) {
             let result = self.empty_repeat(site, operand, expected, reachable)?;
             if let Some(inline) = inline {
-                self.record_inline_repeat(inline, site);
+                self.record_inline_repeat(inline, site)?;
             }
             return Ok(result);
         }
@@ -496,7 +497,7 @@ impl Body<'_, '_> {
             let storage = self.fresh_reference_join(operand, reference);
             // An inferred repeat moves a mutable reference into a singleton.
             // A coercion here would silently turn that move into a reborrow.
-            self.record_local_input(operand, value.term, storage, false);
+            self.record_local_input(operand, value.term, storage, false)?;
             storage
         } else {
             expected.unwrap_or(value.term)
@@ -507,7 +508,7 @@ impl Body<'_, '_> {
         if let Some(inline) = inline
             && (deferred_inline || count == ArrayCount::Known(0))
         {
-            self.record_inline_repeat(inline, site);
+            self.record_inline_repeat(inline, site)?;
         }
         if count == ArrayCount::Known(0) && self.repeat_constant(operand) {
             self.scratch
@@ -754,15 +755,16 @@ impl Body<'_, '_> {
         .then_some(operand)
     }
 
-    fn record_inline_repeat(&mut self, inline: Site, repeat: Site) {
+    fn record_inline_repeat(&mut self, inline: Site, repeat: Site) -> FactResult<()> {
         self.checker
             .typed
             .inline_constants
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("inline constant table"))?
             .get_mut(&inline)
-            .unwrap()
+            .ok_or(Missing("inline constant"))?
             .repeat = Some(repeat.node);
+        Ok(())
     }
 
     fn repeat_constant(&self, operand: Site) -> bool {
@@ -1517,7 +1519,7 @@ impl Body<'_, '_> {
                 .terms
                 .finish_known(&mut self.checker.typed.types, ty)
                 .map_err(|failure| self.checker.error(field, failure.message()))?;
-            self.retain_record_field_storage(ty, index, storage);
+            self.retain_record_field_storage(ty, index, storage)?;
         } else if enclosing.is_some()
             && self
                 .body_projected_record_result()

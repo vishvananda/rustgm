@@ -3,6 +3,7 @@ use super::{
     NonZeroU32, Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Term,
     TypeId, Types, Value, declarations, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::quantified::Clause;
 use crate::names::types::terms::Failure;
 use declarations::traits::{Application, EquationMatchWork, Goal, Outcome};
@@ -603,12 +604,12 @@ impl Body<'_, '_> {
         signature: Term,
         adjustment: &CalleeAdjustment,
         arguments: Option<NonZeroU32>,
-    ) {
+    ) -> FactResult<()> {
         if let Some(opening) = adjustment.opened {
             self.scratch
                 .bound_calls
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("bound calls"))?
                 .invocations
                 .push(Invocation {
                     source,
@@ -620,6 +621,7 @@ impl Body<'_, '_> {
                     comparison: None,
                 });
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn assumed_call_result_borrow(
@@ -670,16 +672,18 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(in crate::names::types::body) fn finish_assumed_call_comparisons(&mut self) {
+    pub(in crate::names::types::body) fn finish_assumed_call_comparisons(
+        &mut self,
+    ) -> FactResult<()> {
         let Some(mut work) = self.scratch.bound_calls.take() else {
-            return;
+            return Ok(());
         };
         for invocation in &work.invocations {
             let witness = self.assumed_call_opening(invocation.source, invocation.opening.clause);
             self.apply_assumed_call_opening(witness);
             self.relate_assumed_call_slots(
                 invocation.source,
-                invocation.comparison.unwrap(),
+                invocation.comparison.ok_or(Missing("call comparison"))?,
                 witness.input,
             );
         }
@@ -691,9 +695,10 @@ impl Body<'_, '_> {
             self.relate_assumed_call_slots(
                 invocation.source,
                 invocation.opening.input,
-                invocation.comparison.unwrap(),
+                invocation.comparison.ok_or(Missing("call comparison"))?,
             );
         }
         self.scratch.bound_calls = Some(work);
+        Ok(())
     }
 }

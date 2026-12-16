@@ -8,10 +8,11 @@ use super::{
     write_spelling,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
 use crate::syntax::items::GenericKind;
 
 impl Checker<'_> {
-    pub(in crate::names::types) fn retain_semantic_parameters(&mut self) {
+    pub(in crate::names::types) fn retain_semantic_parameters(&mut self) -> FactResult<()> {
         use crate::names::Kind;
         self.retain_trait_alias_parameters();
         let mut lifetime_count = HashMap::default();
@@ -82,7 +83,7 @@ impl Checker<'_> {
         // Materialize their declared slots before formatting the inventory.
         for slot in 0..self.generics.parameters.len() {
             let parameter = self.generics.parameters[slot];
-            self.reserve_rigid_parameter(slot);
+            self.reserve_rigid_parameter(slot)?;
             let ordinal = (slot - self.generics.range(parameter.owner).start) as u32;
             let origin = self
                 .typed
@@ -144,6 +145,7 @@ impl Checker<'_> {
         inventory
             .parameters
             .sort_unstable_by_key(|&(owner, def, ..)| (owner, def));
+        Ok(())
     }
 }
 

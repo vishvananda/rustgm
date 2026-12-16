@@ -61,7 +61,7 @@ impl Body<'_, '_> {
             return Ok(false);
         };
 
-        self.reserve_associated_receiver(source, receiver, binders);
+        self.reserve_associated_receiver(source, receiver, binders)?;
         self.retain_quantified_dispatch_equation(source, result, &mut equation)?;
         let callable = self.projected_callable_result(result);
         let results = self

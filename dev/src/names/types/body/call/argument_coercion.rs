@@ -2,6 +2,8 @@ use super::{
     ArgumentBorrows, ArgumentCoercion, Body, ClosureArgument, Missing, NonZeroU32, ReborrowTarget,
     RegionCoercion, Result, Shape, Site, Term, Value, declarations,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 impl Body<'_, '_> {
     pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {
@@ -116,13 +118,13 @@ impl Body<'_, '_> {
             && let Err(error) =
                 self.coerce_call_argument(actual, expected, (callee, site), reborrow)
         {
-            if self.projected_scalar_operand_conflicts(callee, index, actual, expected) {
+            if self.projected_scalar_operand_conflicts(callee, index, actual, expected)? {
                 use declarations::traits::projections::MISSING_VALIDATED_IMPLEMENTATION;
                 return Err(self.checker.error(callee, MISSING_VALIDATED_IMPLEMENTATION));
             }
             return Err(error);
         }
-        self.reopen_scoped_opaque_call(callee, false);
+        self.reopen_scoped_opaque_call(callee, false)?;
         if parent_borrows {
             let mut group = self
                 .scratch
@@ -132,14 +134,14 @@ impl Body<'_, '_> {
                 .parent_arguments
                 .take()
                 .ok_or(Missing("opaque capture uses entry"))?;
-            self.record_delayed_argument_borrows(&mut group, start);
+            self.record_delayed_argument_borrows(&mut group, start)?;
             self.scratch
                 .opaque_capture_uses
                 .as_mut()
                 .ok_or(Missing("opaque capture uses"))?
                 .parent_arguments = Some(group);
         } else if let Some(borrows) = retained_borrows {
-            self.record_delayed_argument_borrows(borrows, start);
+            self.record_delayed_argument_borrows(borrows, start)?;
         }
         if reborrow == ReborrowTarget::OpaqueTypeCapture
             && matches!(
@@ -148,7 +150,7 @@ impl Body<'_, '_> {
             )
             && matches!(self.shape(actual).1, Some(Shape::Reference(..)))
         {
-            self.retain_opaque_capture_operand(callee, start);
+            self.retain_opaque_capture_operand(callee, start)?;
         }
         if self.explicit_projection_call(callee) {
             self.retain_captured_projection_use(site, expected);
@@ -176,7 +178,7 @@ impl Body<'_, '_> {
         &mut self,
         borrows: &mut ArgumentBorrows,
         first: usize,
-    ) {
+    ) -> FactResult<()> {
         let scratch = &mut self.scratch;
         for index in first..scratch.region_coercions.len() {
             let (_, _, _, kind) = scratch.region_coercions[index];
@@ -188,14 +190,16 @@ impl Body<'_, '_> {
             let delayed = scratch
                 .delayed_argument_borrows
                 .get_or_insert_with(Box::default);
-            delayed.push((index as u32, None));
-            let next = NonZeroU32::new(delayed.len() as u32).unwrap();
+            delayed.push((output_index(index)?, None));
+            let next = NonZeroU32::new(output_index(delayed.len())?)
+                .ok_or(Missing("representable nonzero slot"))?;
             if let Some(previous) = borrows.last.replace(next) {
                 delayed[previous.get() as usize - 1].1 = Some(next);
             } else {
                 borrows.first = Some(next);
             }
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn publish_call_argument_borrows(

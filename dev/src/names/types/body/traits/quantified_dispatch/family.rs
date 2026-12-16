@@ -2,6 +2,7 @@ use super::{
     Argument, Body, Clause, DefId, Goal, Missing, NonZeroU32, Predicate, Region, RegionFact,
     RegionOrigin, Result, Shape, Site, Substitute, Term, TypeId, store,
 };
+use crate::names::types::FactResult;
 use crate::names::types::body::methods::SelectedReceiver;
 use store::List;
 
@@ -111,9 +112,9 @@ impl Body<'_, '_> {
         };
 
         let first = self.regions.next;
-        self.reserve_associated_receiver(source, receiver, 1);
+        self.reserve_associated_receiver(source, receiver, 1)?;
         let invocation = Region::Pending(first);
-        let selected = self.open_opaque_family_dispatch(source, clause, invocation, occurrences);
+        let selected = self.open_opaque_family_dispatch(source, clause, invocation, occurrences)?;
         if needs_outlives {
             self.require_predicate(source, Predicate::Type(subject, invocation));
         }
@@ -156,8 +157,10 @@ impl Body<'_, '_> {
         clause: Clause,
         invocation: Region,
         occurrences: usize,
-    ) -> TypeId {
-        let start = self.dispatch_proof_position().unwrap();
+    ) -> FactResult<TypeId> {
+        let start = self
+            .dispatch_proof_position()
+            .ok_or(Missing("dispatch proof position"))?;
         let bound = self.region_var(source, RegionOrigin::QuantifiedUniversal(1));
         self.open_family_trait_slots(source, clause.regions, RegionOrigin::QuantifiedProof);
         let compared = self.region_var(source, RegionOrigin::QuantifiedProof);
@@ -197,9 +200,10 @@ impl Body<'_, '_> {
         projection.predicate = Predicate::WellFormed(left);
         projection.open(types, &mut self.scratch.substitutions, &[invocation]);
         clause.open(types, &mut self.scratch.substitutions, &[witness]);
-        self.scratch
+        Ok(self
+            .scratch
             .substitutions
-            .nominal(types, right, &[invocation])
+            .nominal(types, right, &[invocation]))
     }
 
     fn publish_family_equality(&mut self, site: Site, left: Region, right: Region) {

@@ -1,4 +1,6 @@
 use super::{DispatchProof, HashMap, NonZeroU32, Range, Region, Site, TypedCrate};
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct Position {
@@ -272,7 +274,7 @@ impl ScopedProofs {
         &mut self,
         proof: usize,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         // The dispatch proves the use of captures that also belong to the
         // enclosing caller. Both retained views refer to the same facts.
         let layout = *self.caller_capture_binder.get_or_insert_with(|| {
@@ -280,10 +282,11 @@ impl ScopedProofs {
             NonZeroU32::new(self.layouts.len() as u32).unwrap()
         });
         self.scopes.push(Scope {
-            proof: proof as u32,
+            proof: output_index(proof)?,
             universals: binders,
             layout: Some(layout),
         });
+        Ok(())
     }
 
     fn push_layout(&mut self, proof: usize, universals: u32, layout: Option<Layout>) {

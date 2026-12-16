@@ -128,7 +128,7 @@ impl Checker<'_> {
             self.complete_text_patterns()?;
             self.typed
                 .patterns
-                .classify_body(&self.typed.types, &self.typed.aggregates);
+                .classify_body(&self.typed.types, &self.typed.aggregates)?;
             self.check_coverage()?;
             self.typed.patterns.bindings.clear();
             self.typed.patterns.sort_sites(true);

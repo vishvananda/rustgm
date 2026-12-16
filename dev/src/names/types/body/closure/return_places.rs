@@ -4,6 +4,7 @@ use super::{
     RegionFact, RegionOrigin, Result, Scope, Shape, Site, Syntax, Term, Terms, TypedCrate, Types,
     UnaryOp, Walk, declarations, methods,
 };
+use crate::names::types::FactResult;
 
 pub(super) fn visit_component_regions(
     crate_data: &TypedCrate,
@@ -653,7 +654,7 @@ impl Body<'_, '_> {
             return Ok(output);
         }
         if has_storage {
-            self.bind_output_storage_regions(start.regions, &replacements);
+            self.bind_output_storage_regions(start.regions, &replacements)?;
         }
         self.scratch.substitutions.reset();
         let exported =
@@ -697,7 +698,7 @@ impl Body<'_, '_> {
         &mut self,
         start: usize,
         replacements: &HashMap<Region, Region>,
-    ) {
+    ) -> FactResult<()> {
         // The stored field shares a lifetime with the assignment. Retain the
         // local variable's proof while binding the environment field to it.
         let inputs = self
@@ -705,7 +706,7 @@ impl Body<'_, '_> {
             .body_regions
             .shared_closure_inputs
             .as_deref()
-            .unwrap();
+            .ok_or(Missing("shared closure inputs"))?;
         for fact in &mut self.checker.typed.regions[start..] {
             if let RegionFact::ClosureArgument {
                 body,
@@ -719,6 +720,7 @@ impl Body<'_, '_> {
                 *local = RegionFact::pack_region(bound);
             }
         }
+        Ok(())
     }
 
     fn borrowed_output_object(&mut self, output: Term) -> Option<(Region, Region)> {

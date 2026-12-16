@@ -1,5 +1,6 @@
 use crate::fasthash::HashMap;
 use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::sync::Arc;
 
 use crate::literal::{
@@ -230,7 +231,7 @@ impl Checker<'_> {
         }
         self.reserve_foreign_types()?;
         if self.for_regions {
-            self.reserve_call_trait_types();
+            self.reserve_call_trait_types()?;
             self.reserve_generic_parameters(&drop_impls, &associated)?;
             self.reserve_lifetime_arities()?;
         }
@@ -263,7 +264,7 @@ impl Checker<'_> {
         }
         if associated.is_empty() && !self.inspect_semantics {
             for slot in 0..self.generics.parameters.len() {
-                self.reserve_rigid_parameter(slot);
+                self.reserve_rigid_parameter(slot)?;
             }
         }
         let mut terms = Terms::default();
@@ -1209,7 +1210,7 @@ impl Checker<'_> {
         if written_lifetimes && (generic_default || alias_result) {
             self.generics.record_lifetime_type(site);
         }
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         Ok(ty)
     }
 
@@ -1273,14 +1274,15 @@ impl Checker<'_> {
         site: Site,
     ) -> Result<TypeId> {
         let term = Annotation::new(self, terms, facts, None, None).lower(site, 0)?;
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         Ok(term.resolved_type()?)
     }
 
-    fn publish_type_facts(&mut self, facts: &mut Vec<(Site, Term)>) {
+    fn publish_type_facts(&mut self, facts: &mut Vec<(Site, Term)>) -> FactResult<()> {
         for (site, term) in facts.drain(..) {
-            self.record(site, term.concrete().unwrap(), None);
+            self.record(site, term.resolved_type()?, None);
         }
+        Ok(())
     }
 
     fn declare_pattern(&mut self, mut site: Site, ty: TypeId) -> Result<(Site, Option<DefId>)> {
@@ -1385,19 +1387,20 @@ impl Checker<'_> {
         Ok(term)
     }
 
-    fn wide_float_allowed(&self, site: Site, kind: FloatType, literal: bool) -> bool {
+    fn wide_float_allowed(&self, site: Site, kind: FloatType, literal: bool) -> FactResult<bool> {
         let flag = match kind {
             FloatType::F16 => 1,
             FloatType::F128 => 2,
-            _ => return true,
+            _ => return Ok(true),
         };
-        self.wide_float & flag != 0
+        Ok(self.wide_float & flag != 0
             || (literal
-                && self.graph.expansion.as_ref().unwrap().allows_wide_float_at(
-                    site.file,
-                    self.span(site).start,
-                    flag,
-                ))
+                && self
+                    .graph
+                    .expansion
+                    .as_ref()
+                    .ok_or(Missing("expansion state"))?
+                    .allows_wide_float_at(site.file, self.span(site).start, flag)))
     }
 
     fn valid_source_rust_call(
@@ -1450,7 +1453,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn check_float_literal(&self, site: Site, kind: FloatType) -> Result<()> {
-        if self.wide_float_allowed(site, kind, true) {
+        if self.wide_float_allowed(site, kind, true)? {
             Ok(())
         } else {
             Err(self.error(site, WIDE_FLOAT))
@@ -1459,7 +1462,7 @@ impl Checker<'_> {
 
     pub(super) fn check_primitive_constant_feature(&self, site: Site, ty: Primitive) -> Result<()> {
         if let Primitive::Float(kind) = ty
-            && !self.wide_float_allowed(site, kind, false)
+            && !self.wide_float_allowed(site, kind, false)?
         {
             return Err(self.error(site, WIDE_FLOAT));
         }
@@ -1778,8 +1781,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 {
                     let result =
                         self.tuple_type(site, children, depth + 2, Some((owner, method, &inputs)))?;
-                    self.push_type_fact(site, result);
-                    result
+                    self.push_type_fact(site, result)?
                 } else {
                     self.lower(site, depth + 1)?
                 }
@@ -1973,7 +1975,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 continue;
             }
             let subject = if matches!(syntax.kind, GenericKind::Lifetime) {
-                let index = self.generic_index(generic);
+                let index = self.generic_index(generic)?;
                 Predicate::Region(Region::Bound { depth: 0, index }, Region::Static)
             } else {
                 let def = self.checker.bindings[&generic];
@@ -2088,16 +2090,19 @@ impl<'a, 'g> Annotation<'a, 'g> {
         result
     }
 
-    fn generic_index(&mut self, site: Site) -> u32 {
+    fn generic_index(&mut self, site: Site) -> FactResult<u32> {
         let def = self.checker.bindings[&site];
-        let frame = self.frames.last_mut().unwrap();
-        let lifetime = frame.names.get_mut(&def).unwrap();
+        let frame = self.frames.last_mut().ok_or(Missing("active binder"))?;
+        let lifetime = frame
+            .names
+            .get_mut(&def)
+            .ok_or(Missing("generic parameter name"))?;
         lifetime.predicate = true;
-        *lifetime.index.get_or_insert_with(|| {
+        Ok(*lifetime.index.get_or_insert_with(|| {
             let index = frame.next;
             frame.next += 1;
             index
-        })
+        }))
     }
 
     fn lower_outlives(
@@ -2177,7 +2182,10 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     .opaque_returns
                     .as_mut()
                     .ok_or(Missing("opaque return table"))?
-                    .record_quantified_group(opaque, start - first..self.predicates.len() - first);
+                    .record_quantified_group(
+                        opaque,
+                        start - first..self.predicates.len() - first,
+                    )?;
             }
         }
         Ok(())
@@ -2367,12 +2375,10 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     Some(ty) => Some(ty),
                     None => self.own_type_projection(site)?,
                 } {
-                    self.push_type_fact(site, ty);
-                    return Ok(ty);
+                    return self.push_type_fact(site, ty);
                 }
                 if let Some(ty) = self.shorthand_trait_projection(site, None, depth)? {
-                    self.push_type_fact(site, ty);
-                    return Ok(ty);
+                    return self.push_type_fact(site, ty);
                 }
                 let def = self
                     .checker
@@ -2390,8 +2396,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     super::super::Kind::Trait | super::super::Kind::TraitAlias
                 ) {
                     let ty = self.lower_single_trait_object(site, object_default)?.into();
-                    self.push_type_fact(site, ty);
-                    return Ok(ty);
+                    return self.push_type_fact(site, ty);
                 }
                 if self.reject_const_captures && kind == super::super::Kind::Generic {
                     return Err(self.checker.error(site, CONST_CAPTURE));
@@ -2460,13 +2465,11 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     {
                         let applied =
                             self.apply_generic_type(site, def, ty, depth, defer_nominal)?;
-                        self.push_type_fact(site, applied);
-                        return Ok(applied);
+                        return self.push_type_fact(site, applied);
                     }
                     let applied = self.applied_type(site, def, ty, defer_nominal)?;
                     let Some(resolved) = applied.concrete() else {
-                        self.push_type_fact(site, applied);
-                        return Ok(applied);
+                        return self.push_type_fact(site, applied);
                     };
                     ty = resolved;
                     if kind == super::super::Kind::Alias
@@ -2485,7 +2488,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     && self.checker.references.get(&site).is_some_and(|&def| {
                         self.checker.graph.def(def).kind == super::super::Kind::Primitive
                     })
-                    && !self.checker.wide_float_allowed(site, kind, false)
+                    && !self.checker.wide_float_allowed(site, kind, false)?
                 {
                     // A literal's separate gate reports at the literal when
                     // both the literal and its annotation need the feature.
@@ -2621,19 +2624,22 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 return Err(self.checker.error(site, "unsupported type annotation"));
             }
         };
-        self.push_type_fact(site, ty);
-        Ok(ty)
+        self.push_type_fact(site, ty)
     }
 
-    fn push_type_fact(&mut self, site: Site, term: Term) {
+    fn push_type_fact(&mut self, site: Site, term: Term) -> Result<Term> {
         if let Some(scopes) = &mut self.scoped_facts
             && let Some(ty) = term.concrete()
             && self.checker.typed.types.has_regions(ty)
             && self.checker.typed.types.contains_projection(ty)
         {
-            scopes.push((self.facts.len(), self.frames.len().saturating_sub(1) as u32));
+            scopes.push((
+                self.facts.len(),
+                output_index(self.frames.len().saturating_sub(1))?,
+            ));
         }
         self.facts.push((site, term));
+        Ok(term)
     }
 
     fn is_nominal_self(&self, mut site: Site, kind: super::super::Kind) -> bool {

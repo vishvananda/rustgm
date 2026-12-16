@@ -1,3 +1,4 @@
+use crate::source::output_index;
 mod aggregates;
 mod assembly;
 mod attributes;
@@ -958,7 +959,7 @@ impl Graph {
             plan.use_native_entries(&self, &typed, &library, &entries, attributes.as_ref());
         }
         drop(attributes);
-        typed.types.finish_object_runtime_keys();
+        typed.types.finish_object_runtime_keys()?;
         let layout_count = if instances.is_err() {
             typed.template_type_count
         } else {
@@ -1979,7 +1980,7 @@ impl Checker<'_> {
             plan.retain_result_records(&mut results);
         }
         if self.inspect_semantics {
-            self.retain_semantic_parameters();
+            self.retain_semantic_parameters()?;
         }
         if let Some(site) = self.ungated_wide_type {
             return Err(self.error(site, declarations::WIDE_FLOAT));
@@ -2079,11 +2080,11 @@ impl TypedCrate {
         }
     }
 
-    fn push_primitive_scalar(&mut self, site: Site, ty: TypeId, bits: [u8; 16]) -> u32 {
-        let kind = ScalarKind::of_type(&self.types, ty).unwrap();
-        let index = self.scalars.len() as u32;
+    fn push_primitive_scalar(&mut self, site: Site, ty: TypeId, bits: [u8; 16]) -> FactResult<u32> {
+        let kind = ScalarKind::of_type(&self.types, ty).ok_or(Missing("primitive scalar type"))?;
+        let index = output_index(self.scalars.len())?;
         self.scalars.push(Scalar { site, kind, bits });
-        index
+        Ok(index)
     }
 
     fn record(&mut self, site: Site, ty: TypeId) {

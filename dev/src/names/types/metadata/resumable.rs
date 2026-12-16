@@ -5,6 +5,7 @@ use super::{
 use crate::fasthash::HashSet;
 use crate::names::metadata::{BodyFlavor, BodyOwner};
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 use store::Abi;
 
 const FUTURE: u8 = 1;
@@ -66,13 +67,13 @@ impl TypedCrate {
         graph: &Graph,
         def: DefId,
         exports: &mut GeneratedBlockExports,
-    ) {
+    ) -> FactResult<()> {
         if !graph.source_options.generated_bodies || self.async_closures.is_none() {
-            return;
+            return Ok(());
         }
         let closure = ClosureId::from_symbol(def, self.closure_count).unwrap();
         if !self.is_async_closure(closure) {
-            return;
+            return Ok(());
         }
         let function = *self.closure_body(def).unwrap();
         let source = function.source;
@@ -83,7 +84,7 @@ impl TypedCrate {
                 env.fields.iter().filter(|field| !field.owned).count(),
             )
         });
-        let callable = self.closure_kind(closure);
+        let callable = self.closure_kind(closure)?;
         let types = &mut self.types;
         let Shape::Function {
             binders,
@@ -154,6 +155,7 @@ impl TypedCrate {
             *slot = Some(def);
         }
         exports.closure_frames.insert(function.def, frames);
+        Ok(())
     }
 
     pub(super) fn local_frame_consumers(

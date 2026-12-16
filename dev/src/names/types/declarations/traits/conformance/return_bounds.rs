@@ -215,7 +215,7 @@ impl Conformance {
                     .opaque_returns
                     .as_ref()
                     .ok_or(Missing("opaque return table"))?
-                    .quantified_group(id, group_index);
+                    .quantified_group(id, group_index)?;
                 group_index += 1;
                 let group = &predicates[group];
                 next += group.len() - 1;

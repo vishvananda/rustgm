@@ -4,6 +4,7 @@ use super::{
     Result, ScalarKind, Selection, Shape, Site, TypeId, TypedCrate, Types, regions, store,
 };
 use crate::names::external::CallTrait;
+use crate::names::types::FactResult;
 
 #[derive(Default)]
 pub(super) struct Regions {
@@ -254,7 +255,7 @@ impl Selection {
             site,
             call.value,
             (signature, Some(symbol)),
-        );
+        )?;
         Ok(())
     }
 
@@ -264,24 +265,24 @@ impl Selection {
         closure: TypeId,
         (def, arguments): (DefId, List),
         receiver: TypeId,
-    ) -> List {
+    ) -> FactResult<List> {
         if arguments == List::EMPTY {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         }
         let Shape::Closure(id, ..) = typed.types.get(closure) else {
             unreachable!()
         };
         if !typed.templates.contains_key(&id.symbol()) {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         }
         let work = self.callable_regions.get_or_insert_with(Box::default);
         let key = (def, arguments, receiver);
         if let Some(&regions) = work.bound_applications.get(&key) {
-            return regions;
+            return Ok(regions);
         }
-        let regions = work.open_bound_closure(typed, (def, arguments), receiver);
+        let regions = work.open_bound_closure(typed, (def, arguments), receiver)?;
         work.bound_applications.insert(key, regions);
-        regions
+        Ok(regions)
     }
 
     pub(super) fn object_closure_regions(
@@ -352,7 +353,7 @@ impl Selection {
             .get(&closure)
             .copied()
             .unwrap_or_else(|| id.symbol());
-        let declared_kind = checker.typed.closure_kind(id);
+        let declared_kind = checker.typed.closure_kind(id)?;
         let types = &mut checker.typed.types;
         let Shape::Function { binders, .. } = types.get(signature) else {
             unreachable!()
@@ -400,7 +401,7 @@ impl Selection {
                 closure,
                 application,
                 receiver_template,
-            );
+            )?;
             if regions == List::EMPTY {
                 self.reference_closure(checker.graph, body);
             }
@@ -435,7 +436,7 @@ impl Selection {
             site,
             call.value,
             (signature, adapter),
-        );
+        )?;
         Ok(())
     }
 
@@ -469,9 +470,10 @@ impl Selection {
         site: Site,
         value: Option<u32>,
         (signature, adapter): (TypeId, Option<DefId>),
-    ) {
+    ) -> FactResult<()> {
         if let Some(value) = value {
-            let instance = &mut self.instances.bodies[instance.unwrap()];
+            let instance =
+                &mut self.instances.bodies[instance.ok_or(Missing("call adjustment instance"))?];
             let calls = instance
                 .capture_calls
                 .get_or_insert_with(|| Box::new(CaptureCalls::Imported(BTreeMap::new())));
@@ -479,7 +481,7 @@ impl Selection {
                 unreachable!()
             };
             calls.insert(value, (signature, adapter));
-            return;
+            return Ok(());
         }
         if let Some(adapter) = adapter {
             self.instances
@@ -502,6 +504,7 @@ impl Selection {
                 .get_or_insert_with(Box::default)
                 .insert(site, signature);
         }
+        Ok(())
     }
 }
 
@@ -511,7 +514,7 @@ impl Regions {
         crate_data: &mut TypedCrate,
         (def, arguments): (DefId, List),
         receiver: TypeId,
-    ) -> List {
+    ) -> FactResult<List> {
         let types = &crate_data.types;
         let signature = if let Some(function) = crate_data.function_body(def) {
             function.signature
@@ -522,26 +525,26 @@ impl Regions {
         {
             signature
         } else {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         };
         let Shape::Parameter(receiver, _) = types.get(types.callable_leaf(receiver)) else {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         };
         let formals = crate_data.templates[&def].formals(&crate_data.templates);
         let Ok(input) = formals.binary_search_by_key(&receiver, |&(def, _)| def) else {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         };
         let slot = formals[input].1 as usize;
         let all = types.arguments.get(arguments);
         let Argument::Type(input) = all[slot] else {
             unreachable!()
         };
-        let source = types.callable_leaf(input.concrete().unwrap());
+        let source = types.callable_leaf(input.resolved_type()?);
         let Shape::Closure(_, _, enclosing, environment) = types.get(source) else {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         };
         if !types.has_regions(source) {
-            return List::EMPTY;
+            return Ok(List::EMPTY);
         }
         // Type arguments containing borrowed storage open in the enclosing
         // specialization. Keep that scope when opening the adapter receiver.
@@ -560,10 +563,10 @@ impl Regions {
         {
             // The output opens its own slots before the receiver. Even a
             // shared caller region has a separate position in that opening.
-            prefix += self.free_count(crate_data, result.concrete().unwrap());
+            prefix += self.free_count(crate_data, result.resolved_type()?);
         }
         let receiver_slots = captures.max(usize::from(enclosing != 0));
-        self.adapter_application(&mut crate_data.types, prefix, receiver_slots)
+        Ok(self.adapter_application(&mut crate_data.types, prefix, receiver_slots))
     }
 
     fn free_count(&mut self, typed: &TypedCrate, ty: TypeId) -> usize {

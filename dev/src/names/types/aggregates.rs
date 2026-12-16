@@ -1,5 +1,6 @@
 use crate::literal::{Literal, number::IntType};
 use crate::names::types::FactResult;
+use crate::source::output_index;
 use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::{FieldName, ItemKind, Shape as Form};
 use crate::token_tree::{Delimiter, TreeId, TreeKind};
@@ -284,16 +285,16 @@ impl Aggregates {
         arguments != List::EMPTY || self.nominals[nominal as usize].projected_fields
     }
 
-    fn index_application_fields(&mut self, types: &Types, nominal: u32) -> Range<u32> {
+    fn index_application_fields(&mut self, types: &Types, nominal: u32) -> FactResult<Range<u32>> {
         if let Some(range) = self.application_field_ranges.get(&nominal) {
-            return range.clone();
+            return Ok(range.clone());
         }
         let variants = self.variants(nominal);
         let fields = variants
             .first()
             .zip(variants.last())
             .map_or(0..0, |(first, last)| first.fields.start..last.fields.end);
-        let start = self.application_field_ids.len() as u32;
+        let start = output_index(self.application_field_ids.len())?;
         let projected = self.nominals[nominal as usize].projected_fields;
         for field in fields {
             let ty = self.fields[field as usize].ty;
@@ -301,7 +302,7 @@ impl Aggregates {
                 || types.has_regions(ty)
                 || projected && types.contains_projection(ty)
             {
-                let slot = self.application_field_ids.len() as u32 - start;
+                let slot = output_index(self.application_field_ids.len())? - start;
                 if field as usize >= self.application_field_slots.len() {
                     self.application_field_slots
                         .resize(field as usize + 1, None);
@@ -310,9 +311,9 @@ impl Aggregates {
                 self.application_field_ids.push(field);
             }
         }
-        let range = start..self.application_field_ids.len() as u32;
+        let range = start..output_index(self.application_field_ids.len())?;
         self.application_field_ranges.insert(nominal, range.clone());
-        range
+        Ok(range)
     }
 
     pub(super) fn application_fields(&self, nominal: u32) -> &[u32] {
@@ -337,9 +338,17 @@ impl Aggregates {
             .map(|slot| self.field_types[slot])
     }
 
-    pub(super) fn cache_field_type(&mut self, owner: TypeId, field: u32, ty: TypeId) {
-        let slot = self.applied_field_slot(owner, field).unwrap();
+    pub(super) fn cache_field_type(
+        &mut self,
+        owner: TypeId,
+        field: u32,
+        ty: TypeId,
+    ) -> FactResult<()> {
+        let slot = self
+            .applied_field_slot(owner, field)
+            .ok_or(Missing("applied aggregate field"))?;
         self.field_types[slot] = Some(ty);
+        Ok(())
     }
 }
 
@@ -599,7 +608,7 @@ impl AggregateDeclarations {
                 .collect();
             let ty = if checker.parameterized(id) {
                 for slot in checker.generics.range(id) {
-                    checker.reserve_rigid_parameter(slot);
+                    checker.reserve_rigid_parameter(slot)?;
                 }
                 let arguments = checker.rigid_arguments(id);
                 let types = &mut checker.typed.types;

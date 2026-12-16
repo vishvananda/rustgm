@@ -4,6 +4,8 @@ use super::{
     ReceiverMatch, Reference, Region, RegionCoercion, RegionOrigin, Relation, Result,
     SelectedReceiver, Shape, Site, Syntax, Term, TypeId, receiver_type_step,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn method_receiver_shape(
@@ -67,9 +69,9 @@ impl Body<'_, '_> {
         base: Term,
         borrow: Option<bool>,
         mutable_referent: Option<Term>,
-    ) -> ReceiverLifetimes {
+    ) -> FactResult<ReceiverLifetimes> {
         if !retain_lookup_types {
-            return ReceiverLifetimes::Ordinary;
+            return Ok(ReceiverLifetimes::Ordinary);
         }
         let MethodSelection::Trait(LexicalSelection::Inferred {
             declaration,
@@ -78,21 +80,23 @@ impl Body<'_, '_> {
             autoref: None,
         }) = *selection
         else {
-            return ReceiverLifetimes::Ordinary;
+            return Ok(ReceiverLifetimes::Ordinary);
         };
         let input = if borrow.is_some() {
             Some(base)
         } else {
             mutable_referent
         };
-        if input
-            .is_some_and(|input| self.scratch.terms.root(input) == self.scratch.terms.root(subject))
-            && self.borrowed_reference_self(declaration, definition, subject)
-        {
-            ReceiverLifetimes::ReferenceSelf
-        } else {
-            ReceiverLifetimes::Ordinary
-        }
+        Ok(
+            if input.is_some_and(|input| {
+                self.scratch.terms.root(input) == self.scratch.terms.root(subject)
+            }) && self.borrowed_reference_self(declaration, definition, subject)?
+            {
+                ReceiverLifetimes::ReferenceSelf
+            } else {
+                ReceiverLifetimes::Ordinary
+            },
+        )
     }
 
     pub(super) fn borrowed_reference_self(
@@ -100,7 +104,7 @@ impl Body<'_, '_> {
         method: DefId,
         definition: DefId,
         subject: Term,
-    ) -> bool {
+    ) -> FactResult<bool> {
         let typed = &self.checker.typed;
         if !self.checker.inspect_semantics
             || self
@@ -120,16 +124,14 @@ impl Body<'_, '_> {
                     ..
                 }
             )
-            || self.returns_exclusive_receiver_borrow(method)
+            || self.returns_exclusive_receiver_borrow(method)?
         {
-            return false;
+            return Ok(false);
         }
-        let Shape::Item(_, signature, ..) =
-            typed.types.get(typed.definitions[method.index()].unwrap())
-        else {
+        let Shape::Item(_, signature, ..) = typed.types.get(typed.definition_type(method)?) else {
             unreachable!();
         };
-        matches!(
+        Ok(matches!(
             typed.types.get(signature),
             Shape::Function { binders: 1, .. }
         ) && typed
@@ -140,26 +142,25 @@ impl Body<'_, '_> {
             && matches!(
                 self.shape(subject).1,
                 Some(Shape::Reference(_, Region::Pending(_), _))
-            )
+            ))
     }
 
-    pub(super) fn returns_exclusive_receiver_borrow(&self, method: DefId) -> bool {
+    pub(super) fn returns_exclusive_receiver_borrow(&self, method: DefId) -> FactResult<bool> {
         let Some((receiver, 1)) = self.method_receiver_shape(method) else {
-            return false;
+            return Ok(false);
         };
         let types = &self.checker.typed.types;
         let Shape::Reference(true, region, _) = types.get(receiver) else {
-            return false;
+            return Ok(false);
         };
-        let Shape::Item(_, signature, ..) =
-            types.get(self.checker.typed.definitions[method.index()].unwrap())
+        let Shape::Item(_, signature, ..) = types.get(self.checker.typed.definition_type(method)?)
         else {
             unreachable!();
         };
         let Shape::Function { result, .. } = types.get(signature) else {
             unreachable!();
         };
-        matches!(types.get(result), Shape::Reference(true, output, _) if output == region)
+        Ok(matches!(types.get(result), Shape::Reference(true, output, _) if output == region))
     }
 
     pub(in crate::names::types::body) fn receiver_layers(
@@ -281,7 +282,7 @@ impl Body<'_, '_> {
             && let Some(borrow) = borrow
             && let Some(Shape::Reference(mutable, region, _)) = self.shape(borrow).1
         {
-            self.record_capture_receiver_borrow(source, region, mutable);
+            self.record_capture_receiver_borrow(source, region, mutable)?;
         }
         if matches!(selection.lifetimes, ReceiverLifetimes::OpenedAssociated(_)) {
             self.finish_term(actual)?;
@@ -317,7 +318,7 @@ impl Body<'_, '_> {
         }
         if self.checker.for_lowir && selection.borrow == Some(false) && selection.dereferences == 0
         {
-            self.record_receiver_promotion(source);
+            self.record_receiver_promotion(source)?;
         }
         if let ReceiverInspection::QuantifiedTypeArguments(slots) = selection.inspection {
             self.retain_quantified_receiver_comparison(selection, slots, callable, actual)?;
@@ -475,16 +476,20 @@ impl Body<'_, '_> {
         borrowed
     }
 
-    pub(super) fn record_receiver_promotion(&mut self, call: Site) {
+    pub(super) fn record_receiver_promotion(&mut self, call: Site) -> FactResult<()> {
         let (Syntax::MethodCall(operand, ..) | Syntax::GenericMethodCall(operand, ..)) =
             self.checker.syntax(call)
         else {
             unreachable!()
         };
-        self.record_shared_place_promotion(call.child(operand));
+        self.record_shared_place_promotion(call.child(operand))?;
+        Ok(())
     }
 
-    pub(in crate::names::types::body) fn record_shared_place_promotion(&mut self, operand: Site) {
+    pub(in crate::names::types::body) fn record_shared_place_promotion(
+        &mut self,
+        operand: Site,
+    ) -> FactResult<()> {
         if self
             .checker
             .references
@@ -496,13 +501,14 @@ impl Body<'_, '_> {
                 )
             })
         {
-            return;
+            return Ok(());
         }
         let typed = &mut self.checker.typed;
         typed
             .contracts
             .promotion_inputs
-            .push((typed.body_facts.len() as u32, operand));
+            .push((output_index(typed.body_facts.len())?, operand));
+        Ok(())
     }
 
     pub(super) fn convert_slice_receiver(

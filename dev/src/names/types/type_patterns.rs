@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 use std::fmt;
 use std::hash::BuildHasher;
 use std::num::NonZeroU32;
@@ -159,7 +160,7 @@ impl Checker<'_> {
         else {
             return Err(self.error(site, "range pattern types require an integer or char base"));
         };
-        let site = self.type_pattern_group(site);
+        let site = self.type_pattern_group(site)?;
         let pattern = if let Syntax::Pattern(PatternFlavor::Or, _, list) = self.syntax(site) {
             self.lower_wrapping_pattern(site, base, primitive, list)?
         } else {
@@ -217,7 +218,7 @@ impl Checker<'_> {
         Ok(TypePattern::new(form, start, end))
     }
 
-    fn type_pattern_group(&self, mut site: Site) -> Site {
+    fn type_pattern_group(&self, mut site: Site) -> FactResult<Site> {
         loop {
             site = self.graph.unwrapped(site).unwrap_or(site);
             let child = match self.syntax(site) {
@@ -225,11 +226,13 @@ impl Checker<'_> {
                 Syntax::Pattern(PatternFlavor::Or, _, list) => {
                     let mut alternatives = self.graph.modules.file(site.file).arena.children(list);
                     if alternatives.len() != 1 {
-                        return site;
+                        return Ok(site);
                     }
-                    alternatives.next().unwrap()
+                    alternatives
+                        .next()
+                        .ok_or(Missing("type pattern alternative"))?
                 }
-                _ => return site,
+                _ => return Ok(site),
             };
             site = site.child(child);
         }
@@ -241,7 +244,7 @@ impl Checker<'_> {
         base: TypeId,
         primitive: Primitive,
     ) -> Result<(u128, u128)> {
-        let site = self.type_pattern_group(site);
+        let site = self.type_pattern_group(site)?;
         let Syntax::PatternRange(lower, upper, end) = self.syntax(site) else {
             return Err(self.error(site, "pattern not supported in pattern types"));
         };

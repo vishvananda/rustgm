@@ -146,13 +146,18 @@ impl Checker<'_> {
                 return Err("metadata family projection has no declaration frame");
             }
             header = Some((owner, lifetimes, regions, arguments));
-            types.set_formal_projection(def, ty);
+            types
+                .set_formal_projection(def, ty)
+                .map_err(|missing| missing.0)?;
             let predicates = read_predicates_for(input, &mut self.typed, Some(def))?;
             if predicates
                 .iter()
                 .any(|&(_, predicate)| matches!(predicate, regions::Predicate::Type(..)))
             {
-                self.typed.types.record_projection_outlives(def);
+                self.typed
+                    .types
+                    .record_projection_outlives(def)
+                    .map_err(|missing| missing.0)?;
             }
             let results = self.typed.traits.results.get_or_insert_with(Box::default);
             if !results.import_member(self.graph, owner, def, predicates) {

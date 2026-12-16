@@ -529,7 +529,7 @@ impl Selection {
             let symbol = if checker.typed.templates.contains_key(&identity.0) {
                 self.select(checker, source, identity, BodyContext::Concrete)?
             } else {
-                self.push_ordinary(&checker.typed, identity.0);
+                self.push_ordinary(&checker.typed, identity.0)?;
                 identity.0
             };
             let target = if checker.graph.source_call_kind(definition) == Some(CallTrait::Once) {
@@ -672,7 +672,7 @@ impl Selection {
             if let Some(owner) = owner {
                 self.select_drop(checker, method, owner)?;
             } else {
-                self.push_ordinary(&checker.typed, method);
+                self.push_ordinary(&checker.typed, method)?;
             }
         }
         self.methods.truncate(start);

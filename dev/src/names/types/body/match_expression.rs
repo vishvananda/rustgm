@@ -192,7 +192,7 @@ impl Body<'_, '_> {
                     .pattern(subject, arm.pattern, arm.guard.is_some());
             }
         }
-        self.record_pattern_promotion(subject, borrow);
+        self.record_pattern_promotion(subject, borrow)?;
         if let Some(reference) = reference_join.filter(|_| distinct_references) {
             result = Some(self.fresh_reference_join(site, reference));
         }

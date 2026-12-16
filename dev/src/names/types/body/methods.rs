@@ -1775,7 +1775,7 @@ impl Body<'_, '_> {
         {
             self.known_method_subject(site, actual.term)?;
         }
-        self.open_captured_family_receiver(site, &selection, &mut receiver);
+        self.open_captured_family_receiver(site, &selection, &mut receiver)?;
         let callable = self.dot_callable(
             site,
             receiver_site,
@@ -1928,15 +1928,15 @@ impl Body<'_, '_> {
         site: Site,
         selection: &MethodSelection,
         receiver: &mut SelectedReceiver,
-    ) {
+    ) -> FactResult<()> {
         if receiver.inspection != ReceiverInspection::BorrowedFamily
             || !matches!(self.checker.syntax(site), Syntax::MethodCall(..))
             || receiver.lifetimes != ReceiverLifetimes::Ordinary
         {
-            return;
+            return Ok(());
         }
         let MethodSelection::Trait(LexicalSelection::Exact(choice)) = selection else {
-            return;
+            return Ok(());
         };
         if choice.arguments.is_empty()
             || self
@@ -1947,10 +1947,10 @@ impl Body<'_, '_> {
                 .get(&choice.declaration)
                 .is_some_and(|signature| !signature.early.is_empty())
         {
-            return;
+            return Ok(());
         }
         let Some((_, binders)) = self.checker.borrowed_family_method(choice.declaration) else {
-            return;
+            return Ok(());
         };
         // Lookup already selected the closed parent. Reserve the invocation
         // lifetimes before forming the result in its own quantified scope.
@@ -1962,10 +1962,15 @@ impl Body<'_, '_> {
             .region_lists
             .intern(&self.scratch.call_binders);
         let region = self.region_var(site, RegionOrigin::ExpressionBorrow);
-        let borrow = Shape::Reference(receiver.borrow.unwrap(), region, receiver.base);
+        let borrow = Shape::Reference(
+            receiver.borrow.ok_or(Missing("receiver borrow"))?,
+            region,
+            receiver.base,
+        );
         receiver.borrow_term = Some(self.scratch.terms.defer_structure(borrow, &[]));
         receiver.inspection = ReceiverInspection::CapturedFamily(slots);
         self.scratch.local_projections.preopen_family_call(site);
+        Ok(())
     }
 
     fn trait_receiver_input(
@@ -2425,7 +2430,7 @@ impl Body<'_, '_> {
                     selected,
                     SelectedReceiver {
                         base: referents[place_depth],
-                        dereferences: place_depth as u8,
+                        dereferences: u8::try_from(place_depth)?,
                         borrow,
                         unsize: false,
                         borrow_term: None,
@@ -2441,7 +2446,7 @@ impl Body<'_, '_> {
             name,
             target,
             lexical,
-            count as u8,
+            u8::try_from(count)?,
             (retain_lookup_types, slice_method),
         )?;
         if slice.is_none()
@@ -2586,7 +2591,7 @@ impl Body<'_, '_> {
             (MethodSelection::Trait(choice), Some(true))
                 if retain
                     && !defer
-                    && self.returns_exclusive_receiver_borrow(choice.origin().0) =>
+                    && self.returns_exclusive_receiver_borrow(choice.origin().0)? =>
             {
                 ReceiverInspection::ExclusiveResult
             }
@@ -2640,7 +2645,7 @@ impl Body<'_, '_> {
             _ => ReceiverInspection::Immediate,
         };
         let lifetimes =
-            self.selected_receiver_lifetimes(retain, selected, base, borrow, dereferenced);
+            self.selected_receiver_lifetimes(retain, selected, base, borrow, dereferenced)?;
         if self.checker.inspect_generics
             && retain
             && matches!(selected, MethodSelection::Bound(_))

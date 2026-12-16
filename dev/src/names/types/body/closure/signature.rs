@@ -3,8 +3,10 @@ use super::{
     Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape, SignatureOrder, Site,
     Term, Terms, TypeId, TypedCrate, Walk, declarations, foreign_signature_regions_with,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::capture::storage_anchors;
 use crate::names::types::regions::substitute::{Substitution, shift};
+use crate::source::output_index;
 use std::cell::{Cell, RefCell};
 
 // The body proof has a bounded, dense namespace for local and declaration
@@ -1530,10 +1532,10 @@ impl Scope {
         signature: TypeId,
         captures: &CapturedRegions,
         caller_slots: &[(u32, Region)],
-    ) -> TypeId {
+    ) -> FactResult<TypeId> {
         let public_end = captures.public_end();
         if self.imported() == 0 && !captures.has_imports() && caller_slots.is_empty() {
-            return signature;
+            return Ok(signature);
         }
         let types = &mut body.checker.typed.types;
         let shape = types.get(signature);
@@ -1542,10 +1544,10 @@ impl Scope {
         };
         let capture_end = captures.end();
         let public_slots = public_end - self.imported();
-        body.scratch.substitutions.map_signature(
+        Ok(body.scratch.substitutions.map_signature(
             types,
             shape,
-            public_slots + (binders - capture_end) - caller_slots.len() as u32,
+            public_slots + (binders - capture_end) - output_index(caller_slots.len())?,
             &|region, depth| match region {
                 Region::Bound {
                     depth: region_depth,
@@ -1562,7 +1564,7 @@ impl Scope {
                 _ => self.export_region(region, depth, captures),
             },
             SignatureOrder::Inputs,
-        )
+        ))
     }
 
     pub(super) fn export_deferred(

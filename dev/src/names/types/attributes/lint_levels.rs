@@ -1,3 +1,5 @@
+use crate::names::types::FactResult;
+use crate::source::Missing;
 use std::num::NonZeroU32;
 use std::ops::Index;
 
@@ -163,13 +165,15 @@ impl Expectations {
         levels.bindings = NonZeroU32::new(self.scopes.len().try_into().unwrap());
     }
 
-    pub(super) fn fulfill(&mut self, levels: Levels, lint: LintKind) {
-        let scope = &self.scopes[(levels.bindings.unwrap().get() - 1) as usize];
+    pub(super) fn fulfill(&mut self, levels: Levels, lint: LintKind) -> FactResult<()> {
+        let scope =
+            &self.scopes[(levels.bindings.ok_or(Missing("lint bindings"))?.get() - 1) as usize];
         let bit = 1 << lint as usize;
         debug_assert!(scope.mask & bit != 0);
         let index = scope.start + (scope.mask & (bit - 1)).count_ones();
         let record = (self.bindings[index as usize].get() - 1) as usize;
         self.records[record].1 = Status::Fulfilled;
+        Ok(())
     }
 
     pub(super) fn unfulfilled(&self) -> impl Iterator<Item = (FileId, Offset, bool, Option<&str>)> {

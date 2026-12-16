@@ -611,7 +611,7 @@ impl AssociatedResults {
         )?;
         let predicates = lower.predicates;
         if checker.inspect_source_types() {
-            checker.publish_type_facts(&mut facts);
+            checker.publish_type_facts(&mut facts)?;
         }
         Ok(predicates)
     }
@@ -1027,7 +1027,7 @@ impl Checker<'_> {
             .iter()
             .any(|&(_, predicate)| matches!(predicate, Predicate::Type(..)))
         {
-            self.typed.types.record_projection_outlives(member);
+            self.typed.types.record_projection_outlives(member)?;
         }
         self.typed
             .traits
@@ -1049,7 +1049,10 @@ impl Checker<'_> {
             self.note_header_type_publication();
             let identity = self.typed.traits.identities[&definition];
             let family = self.formal_family_arguments(member)?;
-            let projection = self.typed.types.formal_projection(member, identity, family);
+            let projection = self
+                .typed
+                .types
+                .formal_projection(member, identity, family)?;
             self.typed.definitions[member.index()] = Some(projection);
             if self.inspect_source_types() {
                 let source = self.graph.def(member).source_site()?;
@@ -1937,14 +1940,14 @@ impl Annotation<'_, '_> {
         let result = self.checker.typed.definition_type(declaration)?;
         if self.checker.inspect_source_types() {
             let subject = self.checker.typed.traits.identities[&trait_def].subject;
-            self.push_type_fact(prefix, subject.into());
+            self.push_type_fact(prefix, subject.into())?;
         }
         if self.checker.inspect_traits {
             self.checker
                 .typed
                 .retain_normalized_node(site, result, result);
         }
-        self.push_type_fact(site, result.into());
+        self.push_type_fact(site, result.into())?;
         Ok(Some(result.into()))
     }
 }
@@ -1977,7 +1980,7 @@ impl Checker<'_> {
             let Shape::Projection(member, ..) = typed.types.get(ty) else {
                 unreachable!();
             };
-            if typed.types.is_formal_projection_at(member, ty, depth)
+            if typed.types.is_formal_projection_at(member, ty, depth)?
                 && self.family(member).is_none()
                 && (inherited || results.find_definition(owner, member).is_some())
                 && seen.insert(member)

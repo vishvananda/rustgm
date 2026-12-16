@@ -1,4 +1,6 @@
 use crate::names::source_bindings::SourceIntrinsic;
+use crate::names::types::FactResult;
+use crate::source::output_index;
 mod async_drop;
 pub(super) use async_drop::{
     AsyncDropBody, AsyncDropComponents, Component, ComponentPlace, ComponentsKind,
@@ -486,7 +488,7 @@ impl Checker<'_> {
             if Some(entry) == template_main {
                 continue;
             }
-            selection.push_ordinary(&self.typed, entry);
+            selection.push_ordinary(&self.typed, entry)?;
             if self.graph.def(entry).kind == super::super::Kind::Static
                 && let Some(site) = self.graph.def(entry).site
             {
@@ -641,13 +643,14 @@ impl Selection {
         ))
     }
 
-    fn push_ordinary(&mut self, typed: &TypedCrate, def: DefId) {
+    fn push_ordinary(&mut self, typed: &TypedCrate, def: DefId) -> FactResult<()> {
         if self.instances.ordinary.insert(def) {
-            self.push_body(typed, def);
+            self.push_body(typed, def)?;
         }
+        Ok(())
     }
 
-    fn push_body(&mut self, typed: &TypedCrate, def: DefId) {
+    fn push_body(&mut self, typed: &TypedCrate, def: DefId) -> FactResult<()> {
         if let Some((next, end, imported)) = Self::body_range(typed, def) {
             self.work.push(Work {
                 def,
@@ -656,14 +659,15 @@ impl Selection {
                 next,
                 end,
                 cleanup: None,
-                closure_start: self.closure_demands.len() as u32,
-                direct_start: self.direct_closures.len() as u32,
-                direct_next: self.direct_closures.len() as u32,
-                value_start: self.value_callables.len() as u32,
+                closure_start: output_index(self.closure_demands.len())?,
+                direct_start: output_index(self.direct_closures.len())?,
+                direct_next: output_index(self.direct_closures.len())?,
+                value_start: output_index(self.value_callables.len())?,
                 completed_inline: false,
                 links: dependencies::Kind::raw(imported),
             });
         }
+        Ok(())
     }
 
     fn visit(&mut self, checker: &mut Checker<'_>) -> Result<()> {
@@ -751,7 +755,7 @@ impl Selection {
                         if let Some(owner) = owner {
                             self.select_drop(checker, method, owner)?;
                         } else {
-                            self.push_ordinary(&checker.typed, method);
+                            self.push_ordinary(&checker.typed, method)?;
                         }
                         continue;
                     }
@@ -1011,7 +1015,7 @@ impl Selection {
                 }
                 NodeLink::Data(def) => {
                     if self.instances.ordinary.insert(def) {
-                        self.push_body(crate_data, def);
+                        self.push_body(crate_data, def)?;
                         if let Some(data) = &crate_data.data
                             && (!data.folded_data.contains(&def)
                                 || crate_data.types.has_object_types())
@@ -1030,7 +1034,7 @@ impl Selection {
                     }
                     checker.validate_native_import(site, def)?;
                     let crate_data = &checker.typed;
-                    self.push_ordinary(crate_data, def);
+                    self.push_ordinary(crate_data, def)?;
                 }
                 NodeLink::Binding(_) | NodeLink::Control(_) => {}
             }
@@ -1095,7 +1099,7 @@ impl Selection {
     ) -> Result<()> {
         let (site, closure, receiver) = match demand {
             ClosureDemand::Ordinary(def) => {
-                self.push_ordinary(&checker.typed, def);
+                self.push_ordinary(&checker.typed, def)?;
                 return Ok(());
             }
             ClosureDemand::Application {
@@ -1145,7 +1149,7 @@ impl Selection {
             self.instances
                 .drop_instances
                 .insert((method, owner), method);
-            self.push_ordinary(&checker.typed, method);
+            self.push_ordinary(&checker.typed, method)?;
             return Ok(());
         }
         let typed = &mut checker.typed;
@@ -1375,7 +1379,7 @@ impl Selection {
                 }
                 selected
             } else {
-                self.push_ordinary(&checker.typed, identity.0);
+                self.push_ordinary(&checker.typed, identity.0)?;
                 identity.0
             }
         };
@@ -1545,7 +1549,7 @@ impl Selection {
             IntrinsicOp::SimdMask(
                 packed,
                 u16::try_from(vector.count)?,
-                vector.width as u8,
+                u8::try_from(vector.width)?,
                 mask.map_or(0, |mask| mask.width as u8),
             )
         } else if operation.simd_pointer() {
@@ -1655,7 +1659,7 @@ impl Selection {
             return Ok(def);
         }
         if !checker.typed.templates.contains_key(&def) {
-            self.push_ordinary(&checker.typed, def);
+            self.push_ordinary(&checker.typed, def)?;
             return Ok(def);
         }
         if let Some(&symbol) = self.instances.symbols.get(&ty) {

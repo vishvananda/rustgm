@@ -3,6 +3,7 @@ use super::{
     AggregateDeclarations, Aggregates, Checker, ConstructorWork, DefId, HashMap, List, Missing,
     Result, Shape, Site, Syntax, Term, Terms, TypeId,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::Argument;
 use crate::syntax::items::Item;
 
@@ -140,7 +141,7 @@ impl Checker<'_> {
             // field templates, in variant order.
             let mut parameters = ConstructorWork::default();
             for variant in 0..u32::try_from(self.typed.aggregates.variants.len())? {
-                self.complete_field_constructor(variant, &mut parameters);
+                self.complete_field_constructor(variant, &mut parameters)?;
                 if self
                     .pending_fields
                     .as_ref()
@@ -314,16 +315,21 @@ impl Checker<'_> {
         Ok(())
     }
 
-    fn complete_field_constructor(&mut self, variant: u32, parameters: &mut ConstructorWork) {
+    fn complete_field_constructor(
+        &mut self,
+        variant: u32,
+        parameters: &mut ConstructorWork,
+    ) -> FactResult<()> {
         if let Some((def, ty)) = self
             .pending_fields
             .as_mut()
-            .unwrap()
+            .ok_or(Missing("pending field declarations"))?
             .constructors
             .remove(&variant)
         {
             AggregateDeclarations::finish_constructor(self, def, ty, variant, parameters);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn prepare_const_referent_declarations(
@@ -343,9 +349,12 @@ impl Checker<'_> {
         Ok(dependent)
     }
 
-    pub(in crate::names::types) fn finish_const_referent_constructors(&mut self, ty: TypeId) {
+    pub(in crate::names::types) fn finish_const_referent_constructors(
+        &mut self,
+        ty: TypeId,
+    ) -> FactResult<()> {
         let Shape::Aggregate(_, nominal, ..) = self.typed.types.get(ty) else {
-            return;
+            return Ok(());
         };
         let fields = self.typed.aggregates.variants(nominal)[0].fields.clone();
         let mut parameters = ConstructorWork::default();
@@ -356,9 +365,10 @@ impl Checker<'_> {
                 let variant = self.typed.aggregates.nominals[index as usize]
                     .variants
                     .start;
-                self.complete_field_constructor(variant, &mut parameters);
+                self.complete_field_constructor(variant, &mut parameters)?;
             }
         }
+        Ok(())
     }
 
     fn const_field_nominal(&self, field: u32) -> Option<u32> {
@@ -407,7 +417,7 @@ impl Checker<'_> {
                     // before publishing the callable that consumes them.
                     self.require_const_schemas(applied)?;
                 }
-                self.complete_field_constructor(variant, &mut ConstructorWork::default());
+                self.complete_field_constructor(variant, &mut ConstructorWork::default())?;
             }
         }
         Ok(())

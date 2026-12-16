@@ -878,7 +878,7 @@ impl Checker<'_> {
         });
         let ty = lower.lower(source.child(annotation), 0)?.resolved_type()?;
         let binder = lower.frames.pop().ok_or(Missing("active frame"))?;
-        self.publish_type_facts(facts);
+        self.publish_type_facts(facts)?;
         if !self.typed.types.well_formed(ty) || value.is_some() && !self.typed.types.sized(ty) {
             return Err(self.error(
                 source,

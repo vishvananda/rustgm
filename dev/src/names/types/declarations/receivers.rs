@@ -6,6 +6,7 @@ use super::{
     path_arguments, regions, store,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
 use crate::names::{Kind, NameId, ScopeId};
 
 mod associated_types;
@@ -507,7 +508,7 @@ impl Owner {
                 let target_source = site.child(target);
                 let target = lower.lower(target_source, 0)?.resolved_type()?;
                 binder = lower.frames.pop().ok_or(Missing("active frame"))?;
-                checker.publish_type_facts(facts);
+                checker.publish_type_facts(facts)?;
                 if matches!(owner.kind, OwnerKind::TraitImpl(_)) {
                     checker.reserve_trait_subject_shape(def, target);
                 }
@@ -990,7 +991,7 @@ impl Associated {
         self.inventory
             .header_inputs
             .extend(std::mem::take(&mut checker.typed.associated.header_inputs));
-        self.retain_parameter_outlives_inputs(checker);
+        self.retain_parameter_outlives_inputs(checker)?;
         self.inventory.paths = std::mem::take(&mut checker.typed.associated.paths);
         self.inventory.calls = std::mem::take(&mut checker.typed.associated.calls);
         self.inventory.wide_receiver_borrows =
@@ -1006,7 +1007,7 @@ impl Associated {
         result
     }
 
-    fn retain_parameter_outlives_inputs(&mut self, checker: &mut Checker<'_>) {
+    fn retain_parameter_outlives_inputs(&mut self, checker: &mut Checker<'_>) -> FactResult<()> {
         // Nominal predicates are complete here. Keep a receiver with an
         // implicit bound such as T: 'static even if its type has no region
         // arguments. The existing header table supplies the method and call
@@ -1024,7 +1025,11 @@ impl Associated {
             let Shape::Aggregate(def, ..) = checker.typed.types.get(ty) else {
                 unreachable!()
             };
-            let source = checker.graph.def(owner.self_def).site.unwrap();
+            let source = checker
+                .graph
+                .def(owner.self_def)
+                .site
+                .ok_or(Missing("declaration site"))?;
             let ItemKind::Impl { target, .. } = checker.item(source).kind else {
                 unreachable!()
             };
@@ -1041,6 +1046,7 @@ impl Associated {
             written.push(ty);
             *inputs = lists.intern(&written);
         }
+        Ok(())
     }
 }
 

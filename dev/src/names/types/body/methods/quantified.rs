@@ -3,6 +3,7 @@ use super::{
     Region, RegionFact, RegionOrigin, Result, SelectedReceiver, Shape, Site, Substitution, Syntax,
     Term,
 };
+use crate::names::types::FactResult;
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn remember_receiver_constructor(
@@ -117,15 +118,20 @@ impl Body<'_, '_> {
         site: Site,
         receiver: &mut SelectedReceiver,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         let first = self.regions.next;
         for _ in 0..binders {
             self.region_var(site, RegionOrigin::CallArgument);
         }
         let borrow = self.region_var(site, RegionOrigin::ExpressionBorrow);
-        let actual = Shape::Reference(receiver.borrow.unwrap(), borrow, receiver.base);
+        let actual = Shape::Reference(
+            receiver.borrow.ok_or(Missing("receiver borrow"))?,
+            borrow,
+            receiver.base,
+        );
         receiver.borrow_term = Some(self.scratch.terms.defer_structure(actual, &[]));
         receiver.lifetimes = ReceiverLifetimes::OpenedAssociated(first);
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn open_quantified_receiver_arguments(
@@ -134,12 +140,16 @@ impl Body<'_, '_> {
         application: Application,
         count: u32,
         receiver: &mut SelectedReceiver,
-    ) -> Vec<Argument> {
+    ) -> FactResult<Vec<Argument>> {
         let Region::Pending(invocation) = self.region_var(site, RegionOrigin::CallArgument) else {
             unreachable!();
         };
         let borrow = self.region_var(site, RegionOrigin::ExpressionBorrow);
-        let actual = Shape::Reference(receiver.borrow.unwrap(), borrow, receiver.base);
+        let actual = Shape::Reference(
+            receiver.borrow.ok_or(Missing("receiver borrow"))?,
+            borrow,
+            receiver.base,
+        );
         receiver.borrow_term = Some(self.scratch.terms.defer_structure(actual, &[]));
         receiver.lifetimes = ReceiverLifetimes::OpenedQuantified(invocation);
 
@@ -154,7 +164,11 @@ impl Body<'_, '_> {
             );
         }
         for offset in 0..count {
-            let formal = Region::Pending(first.checked_add(offset).unwrap());
+            let formal = Region::Pending(
+                first
+                    .checked_add(offset)
+                    .ok_or(Missing("representable receiver lifetime"))?,
+            );
             let witness = self
                 .regions
                 .fresh(&mut typed.regions, site, RegionOrigin::Inference);
@@ -180,7 +194,7 @@ impl Body<'_, '_> {
             0,
             &|region, depth| opening.region(region, depth),
         );
-        typed.types.arguments.get(arguments).to_vec()
+        Ok(typed.types.arguments.get(arguments).to_vec())
     }
 
     pub(super) fn retain_quantified_receiver_comparison(

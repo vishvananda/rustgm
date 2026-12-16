@@ -4,6 +4,8 @@ use super::{
     Relation, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp, declarations, regions,
     store, terms,
 };
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 mod deref;
 mod unsize;
@@ -133,7 +135,7 @@ impl Body<'_, '_> {
                 projections.record_operand(expected, source);
             }
             self.unify(parameter, applied, source)?;
-            self.retain_projected_argument_capture(applied);
+            self.retain_projected_argument_capture(applied)?;
             self.record_shape_coercion(source, original, applied);
             return Ok(());
         }
@@ -210,8 +212,8 @@ impl Body<'_, '_> {
         }
         let (mut expected, mut to) = self.shape(expected);
         if actual != expected {
-            self.retain_record_field_comparison(source, actual, expected);
-            self.retain_captured_reference_result(source, (actual, from), (expected, to));
+            self.retain_record_field_comparison(source, actual, expected)?;
+            self.retain_captured_reference_result(source, (actual, from), (expected, to))?;
             if actual.concrete().is_some()
                 && expected.concrete().is_some()
                 && matches!(from, Some(Shape::Projection(..)))
@@ -420,7 +422,7 @@ impl Body<'_, '_> {
                 let diagnostic = self.reference_extent_site(source, diagnostic, a, b);
                 let relation = self.relate_referents(from, to, diagnostic)?;
                 if let Some(callee) = callee {
-                    self.reopen_scoped_opaque_call(callee, false);
+                    self.reopen_scoped_opaque_call(callee, false)?;
                 }
                 if let Some(common) = join {
                     let adjusted = self.region_var(source, RegionOrigin::Inference);
@@ -441,7 +443,7 @@ impl Body<'_, '_> {
                         (expected, to),
                         relation,
                         (reborrow, (operand, dereferences)),
-                    );
+                    )?;
                 }
             }
             (Some(Shape::Reference(false, ..)), Some(Shape::Reference(true, ..)))
@@ -1021,14 +1023,15 @@ impl Body<'_, '_> {
         expected: (Term, Reference),
         relation: ReferenceRelation,
         target: ReborrowTarget,
-    ) {
+    ) -> FactResult<()> {
         self.record_dereferenced_reborrow(
             source,
             actual,
             expected,
             relation,
             (target, (actual.0, 0)),
-        );
+        )?;
+        Ok(())
     }
 
     pub(super) fn record_dereferenced_reborrow(
@@ -1038,7 +1041,7 @@ impl Body<'_, '_> {
         (expected, to): (Term, Reference),
         relation: ReferenceRelation,
         (target, original): (ReborrowTarget, (Term, u32)),
-    ) {
+    ) -> FactResult<()> {
         let same_region = from.region == to.region
             || self.defer_field_borrow
                 && self.scratch.trait_work.universal_alias(from.region)
@@ -1055,7 +1058,7 @@ impl Body<'_, '_> {
                 && self.projected_reference_result(source, expected))
             && !(self.checker.for_regions && to.referent.concrete().is_none() && !target.joins())
         {
-            return;
+            return Ok(());
         }
         let arm = source;
         let source = if self.checker.for_bodies && target != ReborrowTarget::OpaqueJoin {
@@ -1072,7 +1075,7 @@ impl Body<'_, '_> {
             // closure. Keep the outlives edge from that reference and let
             // the ordinary value use consume the environment field.
             self.record_shape_coercion(source, actual, expected);
-            return;
+            return Ok(());
         }
         if self.checker.for_regions && !self.checker.for_loans && target.joins() {
             self.scratch.region_coercions.push((
@@ -1081,7 +1084,7 @@ impl Body<'_, '_> {
                 expected,
                 RegionCoercion::SameShape,
             ));
-            return;
+            return Ok(());
         }
         let region = self.region_var(source, RegionOrigin::Inference);
         let referent = self.scratch.terms.root(to.referent);
@@ -1090,12 +1093,12 @@ impl Body<'_, '_> {
         // until its nested lifetime obligations apply.
         let nested = relation.nested_regions && !relation.unsize && !to.mutable;
         if nested {
-            let captured_input = self.retain_captured_reference_input(source, from, to);
+            let captured_input = self.retain_captured_reference_input(source, from, to)?;
             let outer = Shape::Reference(to.mutable, to.region, from.referent);
             if captured_input
                 || matches!(to.region, Region::Bound { depth: 0, .. })
                     && self.scratch.trait_work.universal_alias(to.region) == from.region
-                    && self.scoped_reference_capture(from)
+                    && self.scoped_reference_capture(from)?
             {
                 // Keep the shortened outer reference and original referent
                 // together before completing the nested reborrow.
@@ -1106,7 +1109,7 @@ impl Body<'_, '_> {
                 let outer = self.scratch.terms.defer_structure(outer, &[]);
                 self.scratch
                     .outer_reborrows
-                    .push((self.scratch.adjustments.len() as u32, outer));
+                    .push((output_index(self.scratch.adjustments.len())?, outer));
             }
         }
         let assumed_result = (target == ReborrowTarget::Result && !nested)
@@ -1135,13 +1138,13 @@ impl Body<'_, '_> {
         if target == ReborrowTarget::InferredReceiverArgument {
             self.scratch
                 .deferred_call_borrows
-                .push(self.scratch.region_coercions.len() as u32);
+                .push(output_index(self.scratch.region_coercions.len())?);
         }
         if target == ReborrowTarget::OpaqueResultArgument {
             self.scratch
                 .opaque_result_borrows
                 .get_or_insert_with(Box::default)
-                .push(self.scratch.region_coercions.len() as u32);
+                .push(output_index(self.scratch.region_coercions.len())?);
         }
         let proof_source = if self.checker.for_lowir && target == ReborrowTarget::InferredJoin {
             // An inferred mutable join compares the branch's referent
@@ -1162,7 +1165,7 @@ impl Body<'_, '_> {
                 PendingAdjustment::RegionReborrow(borrow),
                 expected,
             ));
-            return;
+            return Ok(());
         }
         let kind = if target == ReborrowTarget::ReturnedCast {
             ReborrowKind::ReturnedCast
@@ -1182,6 +1185,7 @@ impl Body<'_, '_> {
         if relation.nested_regions && to.mutable {
             self.adjusted(source, Adjustment::Equality, expected);
         }
+        Ok(())
     }
 
     pub(super) fn captured_signature_result(&self, source: Site) -> Option<Site> {

@@ -82,7 +82,7 @@ impl TypedCrate {
                 .transpose()?
                 .unwrap_or(INLINE_ROOT),
         );
-        let kind = match self.closure_kind(id) {
+        let kind = match self.closure_kind(id).map_err(|missing| missing.0)? {
             CallTrait::Shared => 0,
             CallTrait::Mutable => 1,
             CallTrait::Once => 2,

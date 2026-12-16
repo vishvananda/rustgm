@@ -276,7 +276,9 @@ impl Checker<'_> {
                 if start < end || start >= next || next > bounds {
                     return Err("invalid metadata opaque quantified predicate group");
                 }
-                returns.record_quantified_group(id, start..next);
+                returns
+                    .record_quantified_group(id, start..next)
+                    .map_err(|missing| missing.0)?;
                 end = next;
             }
         }
@@ -286,7 +288,8 @@ impl Checker<'_> {
                 .opaque_returns
                 .as_mut()
                 .ok_or("missing opaque return table")?
-                .record_body_result(owner, result);
+                .record_body_result(owner, result)
+                .map_err(|missing| missing.0)?;
         }
         Ok(())
     }

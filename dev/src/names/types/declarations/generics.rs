@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 use crate::source::output_index;
 mod const_arguments;
 mod formation;
@@ -970,7 +971,7 @@ impl Checker<'_> {
             .declarations
             .insert(owner, (output_index(first)?, output_index(end)?));
         for slot in first..end {
-            self.reserve_rigid_parameter(slot);
+            self.reserve_rigid_parameter(slot)?;
         }
         Ok(())
     }
@@ -994,14 +995,17 @@ impl Checker<'_> {
             })
     }
 
-    pub(in crate::names::types) fn reserve_rigid_parameter(&mut self, slot: usize) {
+    pub(in crate::names::types) fn reserve_rigid_parameter(
+        &mut self,
+        slot: usize,
+    ) -> FactResult<()> {
         let parameter = self.generics.parameters[slot];
         if !matches!(parameter.kind, GenericKind::Type)
             || self.typed.definitions[parameter.def.index()].is_some()
         {
-            return;
+            return Ok(());
         }
-        let ordinal = (slot - self.generics.range(parameter.owner).start) as u32;
+        let ordinal = output_index(slot - self.generics.range(parameter.owner).start)?;
         let ty = self.typed.types.parameter(
             parameter.def,
             parameter.sized,
@@ -1016,6 +1020,7 @@ impl Checker<'_> {
         if self.type_table && matches!(self.syntax(parameter.site), Syntax::Generic(_)) {
             self.record(parameter.site, ty, Some(parameter.def));
         }
+        Ok(())
     }
 
     pub(super) fn capability(&self, name: Site) -> Option<u8> {
@@ -1148,7 +1153,7 @@ impl Checker<'_> {
                         .insert(param.def, (owner, ordinal));
                 }
             } else {
-                self.reserve_rigid_parameter(index);
+                self.reserve_rigid_parameter(index)?;
             }
         }
         Ok(())
@@ -1343,7 +1348,7 @@ impl Annotation<'_, '_> {
                 && self.checker.typed.facts[site.file.index()][site.node.index()].is_none()
             {
                 self.checker.record(site, ty, None);
-                self.checker.typed.push_primitive_scalar(site, ty, bits);
+                self.checker.typed.push_primitive_scalar(site, ty, bits)?;
             }
             value
         };
@@ -1598,7 +1603,7 @@ impl Annotation<'_, '_> {
             Shape::DependentArray(element, parameter)
                 if !self.checker.typed.types.has_parameters(element) =>
             {
-                let shape = substitute_length(element.into(), parameter, argument(parameter));
+                let shape = substitute_length(element.into(), parameter, argument(parameter))?;
                 return Ok(self.structure(shape, &[]));
             }
             _ => {}
@@ -1679,9 +1684,10 @@ impl Annotation<'_, '_> {
         )?;
         Ok(match length {
             ConstArgument::Parameter(def) => Shape::DependentArray(element, def),
-            ConstArgument::Scalar { bits, .. } => {
-                Shape::Array(element, length_words(u128::from_ne_bytes(bits) as u64))
-            }
+            ConstArgument::Scalar { bits, .. } => Shape::Array(
+                element,
+                length_words(u64::try_from(u128::from_ne_bytes(bits))?),
+            ),
             ConstArgument::Infer(_)
             | ConstArgument::Aggregate { .. }
             | ConstArgument::Variant { .. } => unreachable!(),
@@ -1693,11 +1699,12 @@ pub(in crate::names::types) fn substitute_length<T>(
     element: T,
     parameter: DefId,
     value: Option<Argument>,
-) -> Shape<T> {
-    match value {
-        Some(Argument::Const(value @ ConstArgument::Scalar { .. })) => {
-            Shape::Array(element, value.array().unwrap())
-        }
+) -> FactResult<Shape<T>> {
+    Ok(match value {
+        Some(Argument::Const(value @ ConstArgument::Scalar { .. })) => Shape::Array(
+            element,
+            value.array().ok_or(Missing("constant array length"))?,
+        ),
         Some(Argument::Const(ConstArgument::Parameter(replacement))) => {
             Shape::DependentArray(element, replacement)
         }
@@ -1705,7 +1712,7 @@ pub(in crate::names::types) fn substitute_length<T>(
             Shape::DependentArray(element, ConstArgument::inference_parameter(index))
         }
         _ => Shape::DependentArray(element, parameter),
-    }
+    })
 }
 
 pub(in crate::names::types) fn split_arguments(

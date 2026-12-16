@@ -341,8 +341,10 @@ impl Builder<'_> {
             unreachable!()
         };
         self.model.arguments.truncate(start as usize);
-        let Shape::Closure(_, _, _, environment) =
-            self.typed.types.get(self.typed.async_closure_type(storage))
+        let Shape::Closure(_, _, _, environment) = self
+            .typed
+            .types
+            .get(self.typed.async_closure_type(storage)?)
         else {
             unreachable!()
         };

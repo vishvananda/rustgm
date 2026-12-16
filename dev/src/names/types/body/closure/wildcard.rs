@@ -1,3 +1,4 @@
+use crate::names::types::FactResult;
 use std::hash::BuildHasher;
 use std::ops::Range;
 
@@ -168,8 +169,11 @@ impl WildcardCaptures {
 }
 
 impl Body<'_, '_> {
-    pub(super) fn record_resumable_mention(&mut self, root: DefId) {
-        let (current, _) = self.suspension.block_capture().unwrap();
+    pub(super) fn record_resumable_mention(&mut self, root: DefId) -> FactResult<()> {
+        let (current, _) = self
+            .suspension
+            .block_capture()
+            .ok_or(Missing("resumable block capture"))?;
         let graph = self.checker.graph;
         let boundaries = self
             .enclosing_resumables
@@ -181,7 +185,7 @@ impl Body<'_, '_> {
             .filter(|&def| Self::outside_resumable(graph, root, def))
             .chain([current])
             .map(|def| graph.def(def).site.unwrap());
-        let outer = sites.next().unwrap();
+        let outer = sites.next().ok_or(Missing("resumable capture site"))?;
         let lexical = self
             .closure_lexical
             .as_ref()
@@ -213,6 +217,7 @@ impl Body<'_, '_> {
             mentions.route_between(parent, site, root, fields.clone());
             parent = site;
         }
+        Ok(())
     }
 
     fn wildcard_root(&self, initializer: Site) -> Option<(Site, DefId)> {
@@ -313,7 +318,7 @@ impl Body<'_, '_> {
             }
         }
         if resumable.is_some() {
-            self.record_resumable_mention(root);
+            self.record_resumable_mention(root)?;
         } else {
             let source = source.ok_or(Missing("closure capture source"))?;
             let mentions = self

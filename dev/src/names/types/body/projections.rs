@@ -14,6 +14,8 @@ use super::{
     declarations, generics, store,
 };
 use crate::fasthash::HashSet;
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::cell::RefCell;
 
 mod alias_initializer;
@@ -155,16 +157,17 @@ impl Body<'_, '_> {
         site: Site,
         actual: Term,
         expected: Term,
-    ) {
+    ) -> FactResult<()> {
         if self.checker.inspect_traits
             && let Some(record) = self.body_projected_record_result()
             && actual.concrete() == Some(record.input)
             && let Some((_, applied)) = self.scoped_projection_operand(actual)
             && applied == expected
         {
-            let (_, application) = self.checker.projection_goal(applied.concrete().unwrap());
+            let (_, application) = self.checker.projection_goal(applied.resolved_type()?);
             self.retain_record_result_assumption(site, application);
         }
+        Ok(())
     }
 
     pub(super) fn local_projection_count(&self) -> usize {
@@ -188,7 +191,7 @@ impl Body<'_, '_> {
         owner: Term,
         field: u32,
         (first_coercion, first_nested): (usize, usize),
-    ) {
+    ) -> FactResult<()> {
         self.scratch
             .record_field_storage
             .get_or_insert_with(Box::default)
@@ -196,9 +199,11 @@ impl Body<'_, '_> {
             .push(RecordField {
                 owner,
                 field,
-                coercions: first_coercion as u32..self.scratch.region_coercions.len() as u32,
-                first_nested: first_nested as u32,
+                coercions: output_index(first_coercion)?
+                    ..output_index(self.scratch.region_coercions.len())?,
+                first_nested: output_index(first_nested)?,
             });
+        Ok(())
     }
 
     pub(super) fn begin_returned_field(
@@ -221,13 +226,17 @@ impl Body<'_, '_> {
         site: Site,
         owner: Term,
         start: ReturnedFieldStart,
-    ) -> bool {
+    ) -> FactResult<bool> {
         if !matches!(self.shape(owner).1, Some(Shape::Aggregate(def, ..)) if def == start.field.nominal)
         {
-            return false;
+            return Ok(false);
         }
-        self.retain_record_field_storage(owner, start.field.field, start.storage);
-        let work = self.scratch.record_field_storage.as_mut().unwrap();
+        self.retain_record_field_storage(owner, start.field.field, start.storage)?;
+        let work = self
+            .scratch
+            .record_field_storage
+            .as_mut()
+            .ok_or(Missing("record field storage"))?;
         let forwarded = (start.field.path != store::List::EMPTY).then(|| {
             let records = work.forwarded.get_or_insert_with(Box::default);
             records.push(ForwardedRecord {
@@ -241,19 +250,23 @@ impl Body<'_, '_> {
             site,
             owner,
             callable: start.callable,
-            storage_index: work.pending.len() as u32 - 1,
+            storage_index: output_index(work.pending.len())? - 1,
             forwarded,
         });
-        true
+        Ok(true)
     }
 
-    pub(super) fn collect_returned_record_formations(&mut self) {
+    pub(super) fn collect_returned_record_formations(&mut self) -> FactResult<()> {
         if let Some(work) = &mut self.scratch.record_field_storage {
             for record in work.returned.drain(..) {
                 self.scratch.generic_items.push((record.site, record.owner));
                 if let Some(index) = record.forwarded
-                    && let Some(inner) =
-                        work.forwarded.as_ref().unwrap()[(index.get() - 1) as usize].inner
+                    && let Some(inner) = work
+                        .forwarded
+                        .as_ref()
+                        .ok_or(Missing("forwarded record fields"))?
+                        [(index.get() - 1) as usize]
+                        .inner
                 {
                     self.scratch.generic_items.push((record.site, inner.into()));
                 }
@@ -262,6 +275,7 @@ impl Body<'_, '_> {
                 records.clear();
             }
         }
+        Ok(())
     }
 
     pub(super) fn has_forwarded_record_destination(&self, site: Site) -> bool {
@@ -274,20 +288,37 @@ impl Body<'_, '_> {
             })
     }
 
-    pub(super) fn retain_forwarded_record_destination(&mut self, term: Term) {
-        let work = self.scratch.record_field_storage.as_mut().unwrap();
-        let index = work.returned.last().unwrap().forwarded.unwrap();
-        work.forwarded.as_mut().unwrap()[(index.get() - 1) as usize].destination = Some(term);
+    pub(super) fn retain_forwarded_record_destination(&mut self, term: Term) -> FactResult<()> {
+        let work = self
+            .scratch
+            .record_field_storage
+            .as_mut()
+            .ok_or(Missing("record field storage"))?;
+        let index = work
+            .returned
+            .last()
+            .ok_or(Missing("returned field"))?
+            .forwarded
+            .ok_or(Missing("forwarded field destination"))?;
+        work.forwarded
+            .as_mut()
+            .ok_or(Missing("forwarded record fields"))?[(index.get() - 1) as usize]
+            .destination = Some(term);
+        Ok(())
     }
 
-    fn forwarded_record_owner(&mut self, mut owner: TypeId, path: store::List) -> TypeId {
+    fn forwarded_record_owner(
+        &mut self,
+        mut owner: TypeId,
+        path: store::List,
+    ) -> FactResult<TypeId> {
         let typed = &mut self.checker.typed;
         let fields = self
             .checker
             .body_regions
             .record_field_paths
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("record field paths"))?
             .get(path);
         for &field in fields {
             let Shape::Aggregate(_, _, regions, arguments) = typed.types.get(owner) else {
@@ -303,7 +334,7 @@ impl Body<'_, '_> {
                 .types
                 .intern(Shape::Aggregate(def, index, regions, arguments));
         }
-        owner
+        Ok(owner)
     }
 
     pub(super) fn finish_record_field_storage(&mut self) -> Result<bool> {
@@ -340,7 +371,7 @@ impl Body<'_, '_> {
                 // The binding owns its storage application. The returned
                 // value retains the callable's original lifetimes.
                 for nominal in destination.into_iter().chain(std::iter::once(owner)) {
-                    let inner = self.forwarded_record_owner(nominal, record.path);
+                    let inner = self.forwarded_record_owner(nominal, record.path)?;
                     if work.completed.insert((inner, field)) {
                         let result = self.nominal_field_type(
                             root,
@@ -378,13 +409,14 @@ impl Body<'_, '_> {
         Ok(retained)
     }
 
-    pub(super) fn retain_declared_record_storage(&mut self) {
+    pub(super) fn retain_declared_record_storage(&mut self) -> FactResult<()> {
         if let Some(record) = self.body_projected_record_result()
             && record.path != store::List::EMPTY
             && let Some(result) = self.return_type.and_then(Term::concrete)
         {
-            self.forwarded_record_owner(result, record.path);
+            self.forwarded_record_owner(result, record.path)?;
         }
+        Ok(())
     }
 
     fn finish_record_field_coercions(
