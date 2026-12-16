@@ -449,7 +449,7 @@ impl Session<'_> {
             attributes,
             item_scopes,
         });
-        let features: Box<[_]> = frame.features.into_iter().map(Box::from).collect();
+        let features: Box<[_]> = frame.features.iter().copied().map(Box::from).collect();
         if !features.is_empty() {
             self.expansion.imported_features.insert(index, features);
         }

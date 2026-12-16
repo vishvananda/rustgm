@@ -683,19 +683,20 @@ impl Body<'_, '_> {
             if terms.find_root(result).concrete().is_some() {
                 continue;
             }
-            let (actuals, lifetimes) = if let Some(cached) = &mut substitution {
-                cached
-            } else {
+            if substitution.is_none() {
                 let declaration = crate_data
                     .opaque_returns
                     .as_ref()
                     .ok_or(Missing("opaque return table"))?
                     .get(id);
-                substitution.insert((
+                substitution = Some((
                     captured.to_vec(),
                     declaration.region_arguments(types.region_lists.get(regions)),
-                ))
-            };
+                ));
+            }
+            let (actuals, lifetimes) = substitution
+                .as_mut()
+                .ok_or(Missing("opaque output substitution"))?;
             let types = &mut self.checker.typed.types;
             for argument in &mut *actuals {
                 match argument {

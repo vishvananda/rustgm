@@ -332,7 +332,9 @@ impl Program {
         result: Ty,
         never: bool,
     ) -> Result<SignatureId, Missing> {
-        self.try_signature(params.into_iter().map(Ok), result, never)
+        let start = output_index(self.parameters.len())?;
+        self.parameters.extend(params);
+        self.finish_signature(start, result, never)
     }
 
     pub(super) fn try_signature(
@@ -345,6 +347,15 @@ impl Program {
         for param in params {
             self.parameters.push(param?);
         }
+        self.finish_signature(start, result, never)
+    }
+
+    fn finish_signature(
+        &mut self,
+        start: u32,
+        result: Ty,
+        never: bool,
+    ) -> Result<SignatureId, Missing> {
         let end = output_index(self.parameters.len())?;
         let id = SignatureId(
             NonZeroU32::new(output_index(self.signatures.len() + 1)?)

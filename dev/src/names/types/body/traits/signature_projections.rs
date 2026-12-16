@@ -240,7 +240,7 @@ impl Body<'_, '_> {
                     continue;
                 }
                 let bounds = work.anchors.reset();
-                let map = |region, inner| {
+                let map = |region: Region, inner: u32| -> FactResult<Region> {
                     if let Region::Bound { depth, index } = region
                         && depth == inner
                     {

@@ -187,9 +187,10 @@ impl Session<'_> {
                 .ok_or("assembly template must expand to a string literal")
         };
         let expansion = match (template_count, operands.len()) {
-            (11, 5) => take_operands(&mut operands).and_then(|inputs| {
-                repeated_backward(&mut template, inputs, options, file, operand_list)
-            }),
+            (11, 5) => match take_operands(&mut operands) {
+                Ok(inputs) => repeated_backward(&mut template, inputs, options, file, operand_list),
+                Err(message) => Err(message),
+            },
             (1, 1 | 2) if options == 0 => template().and_then(|text| {
                 let inputs = [operands.next(), operands.next()];
                 register_barrier(&text, inputs, file)
