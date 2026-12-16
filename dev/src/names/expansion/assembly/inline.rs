@@ -23,9 +23,7 @@ impl Session<'_> {
         }
         if options & crate::assembly::ASM_MAY_UNWIND != 0 {
             if !self.graph.requests_feature("asm_unwind") {
-                return Err(error(
-                    "assembly option may_unwind requires feature asm_unwind",
-                ));
+                return Err(error("assembly may_unwind requires asm_unwind"));
             }
             if self.graph.source_provider()
                 && self.graph.source_options.portable_bodies

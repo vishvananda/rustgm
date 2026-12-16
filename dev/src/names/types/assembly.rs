@@ -22,6 +22,26 @@ impl Payload {
     }
 }
 
+// Language features are checked in the defining crate. Decoding a checked
+// body in another crate only requires validating the register and value types.
+pub(super) fn check_source_operand(
+    graph: &super::Graph,
+    typed: &TypedCrate,
+    class: OperandClass,
+    input: TypeId,
+    output: Option<TypeId>,
+) -> Result<(), &'static str> {
+    if matches!(class, OperandClass::Register(_))
+        && std::iter::once(input).chain(output).any(|ty| {
+            matches!(typed.types.get(ty), Shape::Primitive(Primitive::Integer(kind)) if kind.width()==128)
+        })
+        && !graph.requests_feature("asm_experimental_reg")
+    {
+        return Err("128-bit integer assembly operands require asm_experimental_reg");
+    }
+    check_operand(typed, class, input, output)
+}
+
 pub(super) fn check_operand(
     typed: &TypedCrate,
     class: OperandClass,
@@ -60,10 +80,11 @@ fn payload(
     use Payload::{Float, Integer, Pointer, Vector};
     let invalid = "invalid value type for assembly register class";
     let value = match typed.types.get(ty) {
-        Shape::Primitive(Primitive::Integer(kind)) if kind.width() <= 64 => Integer(kind.width()),
+        Shape::Primitive(Primitive::Integer(kind)) => Integer(kind.width()),
         Shape::Primitive(Primitive::Float(FloatType::F16)) => Float(16),
         Shape::Primitive(Primitive::Float(FloatType::F32)) => Float(32),
         Shape::Primitive(Primitive::Float(FloatType::F64)) => Float(64),
+        Shape::Primitive(Primitive::Float(FloatType::F128)) => Float(128),
         Shape::Function { .. } => Pointer,
         Shape::Pointer(_, pointee) | Shape::Reference(_, _, pointee)
             if typed.types.thin_pointee(pointee) =>
@@ -86,15 +107,15 @@ fn payload(
         Byte => matches!(value, Integer(8)),
         Xmm => matches!(
             value,
-            Integer(32 | 64) | Float(16 | 32 | 64) | Vector(16) | Pointer
+            Integer(32 | 64 | 128) | Float(16 | 32 | 64 | 128) | Vector(16) | Pointer
         ),
         Ymm => matches!(
             value,
-            Integer(32 | 64) | Float(16 | 32 | 64) | Vector(16 | 32) | Pointer
+            Integer(32 | 64 | 128) | Float(16 | 32 | 64 | 128) | Vector(16 | 32) | Pointer
         ),
         Zmm => matches!(
             value,
-            Integer(32 | 64) | Float(16 | 32 | 64) | Vector(16 | 32 | 64) | Pointer
+            Integer(32 | 64 | 128) | Float(16 | 32 | 64 | 128) | Vector(16 | 32 | 64) | Pointer
         ),
         Mask => matches!(value, Integer(8 | 16 | 32 | 64)),
         _ => false,

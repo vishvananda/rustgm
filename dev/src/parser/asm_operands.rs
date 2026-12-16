@@ -178,6 +178,9 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             "ymm_reg" => AssemblyRegister::Ymm,
             "zmm_reg" => AssemblyRegister::Zmm,
             "kreg" => AssemblyRegister::Mask,
+            "x87_reg" | "mmx_reg" | "tmm_reg" => {
+                return Err(self.error("assembly register class is clobber-only and requires an explicit discarded output")?);
+            }
             "\"eax\"" => AssemblyRegister::Eax,
             "\"ecx\"" => AssemblyRegister::Ecx,
             "\"edx\"" => AssemblyRegister::Edx,

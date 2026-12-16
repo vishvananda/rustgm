@@ -225,7 +225,9 @@ fence and the bytes in the two flushed lines.
 
 The [scalar floating-point assembly fixture](tests/spec/asm-native/wide-scalar-float-native.json)
 checks `f16` and `f128` payloads through XMM operands and the SysV argument and
-return registers. It uses the pinned backend's existing object classes.
+return registers. The C observer checks the bits at each direct and indirect
+call and on return. The compiler can choose any LowIR representation that
+preserves those values and the required register operations.
 
 The [clobber cases](tests/spec/asm-native/clobber-class-control.json) cover
 explicit discarded x87, MMX, and AMX tile registers. The [native control](tests/spec/asm-native/clobber-class-native.json)

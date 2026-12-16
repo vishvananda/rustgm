@@ -16,9 +16,7 @@
   "observer": true,
   "required_lowir": [
     "operand u32",
-    "operand v128",
-    "[classes=sse]) -> obj<2x2> [result_classes=sse]",
-    "[classes=sse_sseup]) -> obj<16x16> [result_classes=sse_sseup]"
+    "operand v128"
   ],
   "required_instructions": [
     "\\bmovd\\s+\\w+,xmm\\d+",

@@ -911,8 +911,14 @@ impl<'a, 'g> Body<'a, 'g> {
                 PendingOp::InlineOperand(class, input, output) => {
                     let input = self.finish_term(input)?;
                     let output = output.map(|term| self.finish_term(term)).transpose()?;
-                    super::assembly::check_operand(&self.checker.typed, class, input, output)
-                        .map_err(|message| self.checker.error(site, message))?;
+                    super::assembly::check_source_operand(
+                        self.checker.graph,
+                        &self.checker.typed,
+                        class,
+                        input,
+                        output,
+                    )
+                    .map_err(|message| self.checker.error(site, message))?;
                     continue;
                 }
                 PendingOp::Cast(source, target) => {

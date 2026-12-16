@@ -190,7 +190,7 @@ impl Template {
         for operand in operands {
             if operand.class == OperandClass::Label {
                 if options & ASM_MAY_UNWIND != 0 {
-                    return Err("assembly labels are not allowed with the may_unwind option");
+                    return Err("assembly with label operands cannot use may_unwind");
                 }
                 if operand.input || operand.output || operand.late || operand.discard {
                     return Err("invalid assembly label operand access");

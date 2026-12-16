@@ -1462,9 +1462,10 @@ impl Body<'_, '_> {
             Some(Shape::Function {
                 abi: store::Abi::Custom,
                 ..
-            }) => Err(self
-                .checker
-                .error(site, "custom ABI functions require assembly calls")),
+            }) => Err(self.checker.error(
+                site,
+                "the custom ABI cannot be called from Rust, use assembly instead",
+            )),
             Some(Shape::Function {
                 parameters,
                 result,

@@ -471,10 +471,19 @@ impl Lower<'_> {
         if class == OperandClass::Symbol {
             return Ok(self.assembly_symbol(body, input));
         }
-        if carrier.storage.is_some() {
-            return Ok(Argument::Value(
-                build.memory_address(Memory::Slot(self.objects[&input])),
-            ));
+        if let Some(layout) = carrier.storage {
+            let slot = if let Some(&slot) = self.objects.get(&input) {
+                slot
+            } else {
+                // A 128-bit scalar lives in the value table. Preserve its bits
+                // in a distinct slot for each vector register input.
+                let original = self.ty(value.ty).0;
+                let scalar = self.values[input.index()].ok_or(Missing("wide assembly input"))?;
+                let slot = build.object(layout.size, layout.align());
+                build.store(original, scalar, slot);
+                slot
+            };
+            return Ok(Argument::Value(build.memory_address(Memory::Slot(slot))));
         }
         let original = self.ty(value.ty).0;
         let value = self.values[input.index()].ok_or(Missing("scalar operand"))?;
@@ -487,6 +496,9 @@ impl Lower<'_> {
                 _ => unreachable!("evaluated asm const must be an immediate"),
             };
             build.int(self.assembly_constant(self.source.model.value(body, input).ty, bits))
+        } else if original == Ty::F16 && carrier.ty == Ty::U32 {
+            // The low half carries the exact f16 payload, including NaN bits.
+            build.convert(Convert::ZExt, Ty::U32, original, value)
         } else if original != carrier.ty {
             let size = original.width() / 8;
             let temporary = build.object(u64::from(size), size);
@@ -563,10 +575,16 @@ impl Lower<'_> {
                 };
             }
             let ty = self.ty(ty).0;
-            let native = if ty == Ty::Ptr && matches!(class, Xmm | Ymm | Zmm) {
-                Ty::I64
-            } else {
-                ty
+            let native = match (class, ty) {
+                (Xmm | Ymm | Zmm, Ty::Ptr) => Ty::I64,
+                (Xmm | Ymm | Zmm, Ty::F16) => Ty::U32,
+                (Xmm | Ymm | Zmm, Ty::I128 | Ty::F128) => {
+                    return Carrier {
+                        ty: Ty::V128,
+                        storage: Some(Layout::scalar(16)),
+                    };
+                }
+                _ => ty,
             };
             Carrier {
                 ty: native,

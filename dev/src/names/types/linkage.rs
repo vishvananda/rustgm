@@ -1212,7 +1212,7 @@ impl Checker<'_> {
             .is_some_and(|sites| sites.contains(&source));
         if !naked {
             return if abi == Abi::Custom {
-                Err(self.error(source, "custom ABI requires a naked function"))
+                Err(self.error(source, "a function with the custom ABI must be naked"))
             } else {
                 Ok(())
             };
