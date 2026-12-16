@@ -1018,7 +1018,7 @@ impl Body<'_, '_> {
             Reference::from_shape(self.shape(receiver).1).ok_or(Missing("reference shape"))?;
         self.require_predicate(site, Predicate::Region(source.region, receiver.region));
         if let Some(original) = original {
-            self.capture_deref_coercion(site, original, receiver.region, mutable);
+            self.capture_deref_coercion(site, original, receiver.region, mutable)?;
         }
         if !self.scratch.nonproducing.contains(&site) {
             self.record_callable(site, item);
@@ -1082,7 +1082,7 @@ impl Body<'_, '_> {
                     box_place,
                     Some(Syntax::Unary(..) | Syntax::Field(..) | Syntax::Index(..))
                 ) {
-                    self.capture_owned_deref_place(site, base, ty, references);
+                    self.capture_owned_deref_place(site, base, ty, references)?;
                 }
             }
         }

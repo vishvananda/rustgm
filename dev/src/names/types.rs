@@ -188,6 +188,22 @@ struct FactOffsets {
     adjustments: u32,
 }
 
+impl FactOffsets {
+    fn checked(
+        links: usize,
+        scalars: usize,
+        operations: usize,
+        adjustments: usize,
+    ) -> FactResult<Self> {
+        Ok(Self {
+            links: output_index(links)?,
+            scalars: output_index(scalars)?,
+            operations: output_index(operations)?,
+            adjustments: output_index(adjustments)?,
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 enum InitializerKind {
     Const,
@@ -2100,13 +2116,13 @@ impl Checker<'_> {
 }
 
 impl TypedCrate {
-    fn fact_offsets(&self) -> FactOffsets {
-        FactOffsets {
-            links: u32::try_from(self.links.len()).unwrap(),
-            scalars: u32::try_from(self.scalars.len()).unwrap(),
-            operations: u32::try_from(self.operations.len()).unwrap(),
-            adjustments: u32::try_from(self.adjustments.len()).unwrap(),
-        }
+    fn fact_offsets(&self) -> FactResult<FactOffsets> {
+        FactOffsets::checked(
+            self.links.len(),
+            self.scalars.len(),
+            self.operations.len(),
+            self.adjustments.len(),
+        )
     }
 
     fn push_primitive_scalar(&mut self, site: Site, ty: TypeId, bits: [u8; 16]) -> FactResult<u32> {

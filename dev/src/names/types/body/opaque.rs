@@ -986,9 +986,7 @@ impl Body<'_, '_> {
         self.scratch
             .opaque_capture_uses
             .as_ref()
-            .unwrap()
-            .callable_producers
-            .contains_key(&id)
+            .is_some_and(|uses| uses.callable_producers.contains_key(&id))
     }
 
     pub(super) fn finish_opaque_producer(&mut self, result: Term) -> Result<()> {
@@ -1029,14 +1027,16 @@ impl Body<'_, '_> {
             .get_or_insert_with(Box::default);
         let borrows = calls.inherent_borrows.get_or_insert_with(Box::default);
         let index = output_index(borrows.pending.len())?;
-        borrows
-            .by_result
-            .entry(id)
-            .and_modify(|(_, tail)| {
-                borrows.pending[*tail as usize].as_mut().unwrap().next = NonZeroU32::new(index + 1);
-                *tail = index;
-            })
-            .or_insert((index, index));
+        if let Some((_, tail)) = borrows.by_result.get_mut(&id) {
+            let next = index.checked_add(1).ok_or(Missing("opaque borrow index"))?;
+            let last = borrows.pending[*tail as usize]
+                .as_mut()
+                .ok_or(Missing("pending opaque borrow"))?;
+            last.next = NonZeroU32::new(next);
+            *tail = index;
+        } else {
+            borrows.by_result.insert(id, (index, index));
+        }
         borrows.pending.push(Some(InherentCaptureBorrow {
             source,
             base: receiver.base,
@@ -1262,20 +1262,16 @@ impl Body<'_, '_> {
 
     fn has_opaque_trait_bound(&self, id: OpaqueId) -> bool {
         let typed = &self.checker.typed;
-        typed
-            .opaque_returns
-            .as_ref()
-            .unwrap()
-            .get(id)
-            .bounds
-            .iter()
-            .any(|&(_, predicate)| {
-                let predicate = match predicate {
-                    Predicate::ForAll(id) => typed.quantified(id).predicate,
-                    predicate => predicate,
-                };
-                matches!(predicate, Predicate::Trait(_))
-            })
+        let Some(returns) = typed.opaque_returns.as_ref() else {
+            return false;
+        };
+        returns.get(id).bounds.iter().any(|&(_, predicate)| {
+            let predicate = match predicate {
+                Predicate::ForAll(id) => typed.quantified(id).predicate,
+                predicate => predicate,
+            };
+            matches!(predicate, Predicate::Trait(_))
+        })
     }
 
     fn substitute_opaque_result(&mut self, declared: TypeId) -> Result<Term> {
@@ -1387,8 +1383,8 @@ impl Body<'_, '_> {
             .with_defining_opaque_applications(&replacements);
             let selected = substitute.reuse(&mut self.scratch.call_substitution, |walk| {
                 Ok([
-                    walk.apply(roots[0].concrete().unwrap())?,
-                    walk.apply(roots[1].concrete().unwrap())?,
+                    walk.apply(roots[0].resolved_type()?)?,
+                    walk.apply(roots[1].resolved_type()?)?,
                 ])
             })?;
             if selected == roots {
@@ -2148,12 +2144,11 @@ impl Body<'_, '_> {
                 .region_types
                 .any_free_region(typed, referent, excluded)
         {
-            let captured = map.iter().enumerate().filter_map(|(index, slot)| {
-                slot.is_some().then_some(Region::Bound {
-                    depth: 0,
-                    index: index as u32,
-                })
-            });
+            let captured = (0_u32..output_index(map.len())?)
+                .zip(map.iter())
+                .filter_map(|(index, slot)| {
+                    slot.is_some().then_some(Region::Bound { depth: 0, index })
+                });
             if let Some(shorter) = crate::names::types::regions::capture::shorter_region(
                 checker.owner_predicates(id.owner),
                 region,

@@ -257,7 +257,11 @@ impl Body<'_, '_> {
         self.check_resumable_body(site, suspension, result, |body| {
             let value = body.block(site, statements, tail, Some(result), true, None)?;
             // The enclosing expression has the frame type.
-            let (root, _) = body.scratch.nodes.pop().unwrap();
+            let (root, _) = body
+                .scratch
+                .nodes
+                .pop()
+                .ok_or(Missing("resumable block root"))?;
             debug_assert_eq!(root, site);
             if !body.is_never(value.term) {
                 body.coerce(

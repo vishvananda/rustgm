@@ -385,10 +385,9 @@ impl Body<'_, '_> {
             let preserved = parameters
                 .iter()
                 .enumerate()
-                .filter_map(|(index, parameter)| {
-                    (!permitted.contains(&parameter.def)).then_some(index as u32)
-                })
-                .collect();
+                .filter(|(_, parameter)| !permitted.contains(&parameter.def))
+                .map(|(index, _)| crate::source::output_index(index))
+                .collect::<std::result::Result<_, _>>()?;
             aggregates
                 .unsizing_preserved_arguments
                 .insert(nominal, preserved);

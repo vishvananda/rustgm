@@ -11,6 +11,7 @@ use super::{
     Value, declarations, instances, methods, store, terms,
 };
 use crate::names::external::CallTrait;
+use crate::source::output_index;
 use store::{Abi, List};
 
 mod environment;
@@ -273,19 +274,19 @@ struct FactStart {
 }
 
 impl FactStart {
-    fn new(typed: &TypedCrate) -> Self {
-        Self {
-            node: typed.fact_offsets(),
+    fn new(typed: &TypedCrate) -> Result<Self> {
+        Ok(Self {
+            node: typed.fact_offsets()?,
             regions: typed.regions.len(),
             uses: typed.contracts.uses.len(),
             annotations: typed.contracts.annotations.len(),
             promotions: typed.contracts.promotion_inputs.len(),
             dispatch: typed.contracts.dispatch_proofs.len(),
-        }
+        })
     }
 
-    fn take(self, typed: &mut TypedCrate, root: Site) -> TraversalFacts {
-        TraversalFacts {
+    fn take(self, typed: &mut TypedCrate, root: Site) -> Result<TraversalFacts> {
+        Ok(TraversalFacts {
             links: typed.links.split_off(self.node.links as usize),
             scalars: typed.scalars.split_off(self.node.scalars as usize),
             operations: typed.operations.split_off(self.node.operations as usize),
@@ -300,16 +301,22 @@ impl FactStart {
                 .iter()
                 .enumerate()
                 .skip(self.dispatch)
-                .filter_map(|(index, proof)| (proof.body == root).then_some(index as u32))
-                .collect(),
+                .filter(|(_, proof)| proof.body == root)
+                .map(|(index, _)| output_index(index))
+                .collect::<std::result::Result<_, _>>()?,
             start: self,
-        }
+        })
     }
 }
 
 impl TraversalFacts {
-    fn publish(self, typed: &mut TypedCrate, body: u32, deferred: Option<&mut Deferred>) {
-        let current = FactStart::new(typed);
+    fn publish(
+        self,
+        typed: &mut TypedCrate,
+        body: u32,
+        deferred: Option<&mut Deferred>,
+    ) -> Result<()> {
+        let current = FactStart::new(typed)?;
         if let Some(DeferredScratch::Full(scratch)) = deferred.map(|deferred| &mut deferred.scratch)
         {
             let offset = self.start.node.links as usize;
@@ -322,11 +329,12 @@ impl TraversalFacts {
         }
         for &index in &self.dispatch {
             let proof = &mut typed.contracts.dispatch_proofs[index as usize];
-            let shift = |index: u32, old: usize, new: usize| (index as usize - old + new) as u32;
-            proof.facts = shift(proof.facts.start, self.start.regions, current.regions)
-                ..shift(proof.facts.end, self.start.regions, current.regions);
-            proof.requirements = shift(proof.requirements.start, self.start.uses, current.uses)
-                ..shift(proof.requirements.end, self.start.uses, current.uses);
+            let shift =
+                |index: u32, old: usize, new: usize| output_index(index as usize - old + new);
+            proof.facts = shift(proof.facts.start, self.start.regions, current.regions)?
+                ..shift(proof.facts.end, self.start.regions, current.regions)?;
+            proof.requirements = shift(proof.requirements.start, self.start.uses, current.uses)?
+                ..shift(proof.requirements.end, self.start.uses, current.uses)?;
         }
         typed.links.extend(self.links);
         typed.scalars.extend(self.scalars);
@@ -339,6 +347,7 @@ impl TraversalFacts {
             .contracts
             .promotion_inputs
             .extend(self.promotions.into_iter().map(|(_, site)| (body, site)));
+        Ok(())
     }
 }
 
@@ -886,7 +895,7 @@ impl Body<'_, '_> {
         child.depth = self.depth;
         child.unsafe_context = self.unsafe_context;
         child.scoped_self = self.scoped_self;
-        let starts = FactStart::new(&child.checker.typed);
+        let starts = FactStart::new(&child.checker.typed)?;
         scope.retain_receiver_premises(
             root,
             self.scratch.callback_receiver_regions.as_deref(),
@@ -908,7 +917,7 @@ impl Body<'_, '_> {
         child.scratch.terms.leave_observer_scope();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
         let (signature, known) = checked?;
-        let mut facts = starts.take(&mut child.checker.typed, root);
+        let mut facts = starts.take(&mut child.checker.typed, root)?;
         let capture_uses = child.scratch.capture_uses.take();
         let mut state = if let Some((signature, _)) = known.as_ref() {
             let checked = Checked::take(*signature, child.scratch);
@@ -1432,17 +1441,16 @@ impl Body<'_, '_> {
             let Syntax::Parameter(pattern, annotation) = self.checker.syntax(param) else {
                 unreachable!();
             };
-            let expected =
-                context
-                    .filter(|_| inputs.len() < count.unwrap())
-                    .map(|(signature, _, list, _)| {
-                        self.scratch.terms.list_child(
-                            &self.checker.typed.types,
-                            signature,
-                            list,
-                            inputs.len(),
-                        )
-                    });
+            let expected = context
+                .filter(|_| count.is_some_and(|count| inputs.len() < count))
+                .map(|(signature, _, list, _)| {
+                    self.scratch.terms.list_child(
+                        &self.checker.typed.types,
+                        signature,
+                        list,
+                        inputs.len(),
+                    )
+                });
             let pattern = source.child(pattern);
             let plain = self.direct_pattern(pattern);
             let view = input_views.and_then(|views| views.get(inputs.len()).copied().flatten());
@@ -1712,13 +1720,13 @@ impl Checker<'_> {
             mut state,
             facts,
         } = pending;
-        let offsets = self.typed.fact_offsets();
+        let offsets = self.typed.fact_offsets()?;
         let body_facts = u32::try_from(self.typed.body_facts.len())?;
         let deferred = match &mut state {
             State::Deferred(deferred) => Some(deferred),
             State::Checked(_) => None,
         };
-        facts.publish(&mut self.typed, body_facts, deferred);
+        facts.publish(&mut self.typed, body_facts, deferred)?;
         let Checked {
             signature,
             types: mut template_types,
@@ -1826,7 +1834,7 @@ impl Checker<'_> {
                 .functions
                 .insert(id.symbol(), self.typed.closures.len() - 1);
             self.const_facts
-                .record_function(id.symbol(), offsets, self.typed.fact_offsets());
+                .record_function(id.symbol(), offsets, self.typed.fact_offsets()?);
         }
         if let Some(owner) = parent {
             template_types.sort_unstable_by_key(|ty| ty.index());

@@ -25,40 +25,46 @@ impl Body<'_, '_> {
                 parameters
             },
         );
-        let mut required: Vec<_> = self
+        let candidates = self
             .scratch
             .nodes
             .iter()
-            .map(|&(site, _)| typed.facts[site.file.index()][site.node.index()].unwrap())
+            .map(|&(site, _)| {
+                typed.facts[site.file.index()][site.node.index()].ok_or(Missing("expression type"))
+            })
             .chain(
                 self.scratch
                     .local_types
                     .iter()
-                    .map(|&(def, _)| typed.definitions[def.index()].unwrap()),
+                    .map(|&(def, _)| typed.definition_type(def)),
             )
-            .chain(typed.types.lists.get(parameters).iter().copied())
-            .filter(|&ty| {
-                if let Some(method) = typed.custom_drop(ty) {
-                    typed.imported_const_functions.contains(&method)
-                        || typed
-                            .const_methods
-                            .as_ref()
-                            .is_some_and(|methods| methods.contains(&method))
-                } else {
-                    typed.types.storage_needs_drop(ty)
-                        && matches!(
-                            typed.types.get(ty),
-                            Shape::Aggregate(..)
-                                | Shape::Tuple(..)
-                                | Shape::Array(..)
-                                | Shape::DependentArray(..)
-                                | Shape::Slice(..)
-                                | Shape::Closure(..)
-                                | Shape::Projection(..)
-                        )
-                }
-            })
-            .collect();
+            .chain(typed.types.lists.get(parameters).iter().copied().map(Ok));
+        let mut required = Vec::new();
+        for candidate in candidates {
+            let ty = candidate?;
+            let needs_proof = if let Some(method) = typed.custom_drop(ty) {
+                typed.imported_const_functions.contains(&method)
+                    || typed
+                        .const_methods
+                        .as_ref()
+                        .is_some_and(|methods| methods.contains(&method))
+            } else {
+                typed.types.storage_needs_drop(ty)
+                    && matches!(
+                        typed.types.get(ty),
+                        Shape::Aggregate(..)
+                            | Shape::Tuple(..)
+                            | Shape::Array(..)
+                            | Shape::DependentArray(..)
+                            | Shape::Slice(..)
+                            | Shape::Closure(..)
+                            | Shape::Projection(..)
+                    )
+            };
+            if needs_proof {
+                required.push(ty);
+            }
+        }
         required.sort_unstable_by_key(|ty| ty.index());
         required.dedup();
         if required.is_empty() {

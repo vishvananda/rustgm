@@ -1142,30 +1142,62 @@ fn constructor_variant(typed: &TypedCrate, operand: Option<Value>) -> Result<u32
 }
 
 impl Evaluation<'_, '_> {
-    pub(super) fn complete_update(&mut self, key: Key, site: Site, fields: Children) -> bool {
-        self.index_operations(key);
+    fn update_variant(&mut self, key: Key, site: Site) -> FactResult<u32> {
+        self.index_operations(key)?;
         let Some(&Operation::Aggregate(AggregateOp::Constructor(variant))) =
             self.operations.get(&site)
         else {
-            unreachable!()
+            return Err(Missing("constant update constructor"));
         };
-        let count = self
-            .checker
-            .children(site, fields)
-            .filter_map(|field| self.checker.graph.unwrapped(field))
-            .count();
-        count
-            == self.checker.typed.aggregates.variants[variant as usize]
-                .fields
-                .len()
+        Ok(variant)
     }
 
-    pub(super) fn validate_update(
+    pub(super) fn update_base(
+        &mut self,
+        key: Key,
+        site: Site,
+        fields: Children,
+        rest: Option<super::NodeId>,
+        loan_runtime: bool,
+    ) -> Result<Option<super::NodeId>> {
+        let Some(base) = rest else {
+            return Ok(None);
+        };
+        // A runtime update that supplies every field consumes no storage
+        // from the base. Keep its ownership checks in the body.
+        let variant = if loan_runtime {
+            let variant = self.update_variant(key, site)?;
+            let supplied = self
+                .checker
+                .children(site, fields)
+                .filter_map(|field| self.checker.graph.unwrapped(field))
+                .count();
+            if supplied
+                == self.checker.typed.aggregates.variants[variant as usize]
+                    .fields
+                    .len()
+            {
+                return Ok(None);
+            }
+            Some(variant)
+        } else {
+            None
+        };
+        let base = site.child(base);
+        if let Some(owned) = self.owned_drop_base(key, base)? {
+            return Err(self.destruction_error(owned));
+        }
+        self.validate_update(key, site, fields, base, variant)?;
+        Ok(rest)
+    }
+
+    fn validate_update(
         &mut self,
         key: Key,
         site: Site,
         fields: Children,
         base: Site,
+        variant: Option<u32>,
     ) -> Result<()> {
         let base_ty = self.constant_type(base);
         if self.checker.typed.types.is_copy(base_ty) {
@@ -1175,11 +1207,10 @@ impl Evaluation<'_, '_> {
         if access == places::Access::Owned {
             return Ok(());
         }
-        self.index_operations(key);
-        let Some(&Operation::Aggregate(AggregateOp::Constructor(variant))) =
-            self.operations.get(&site)
-        else {
-            unreachable!()
+        let variant = if let Some(variant) = variant {
+            variant
+        } else {
+            self.update_variant(key, site)?
         };
         let aggregates = &self.checker.typed.aggregates;
         let types = &self.checker.typed.types;

@@ -1178,7 +1178,7 @@ impl Body<'_, '_> {
         // Indexing still reborrows the element, even when FnOnce takes the
         // owned array. Keep the consuming capture and check the element loan.
         if moved_capture.is_none() {
-            self.capture_reborrow(source, original, to.mutable);
+            self.capture_reborrow(source, original, to.mutable)?;
         }
         self.adjusted(source, Adjustment::Reborrow(borrow, kind), expected);
         if relation.nested_regions && to.mutable {

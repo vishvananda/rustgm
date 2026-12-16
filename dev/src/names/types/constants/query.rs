@@ -138,17 +138,17 @@ struct EvaluationScratch {
 }
 
 impl Facts {
-    fn offsets(&self) -> FactOffsets {
-        FactOffsets {
-            links: self.links.len() as u32,
-            scalars: self.scalars.len() as u32,
-            operations: self.operations.len() as u32,
-            adjustments: self.adjustments.len() as u32,
-        }
+    fn offsets(&self) -> FactResult<FactOffsets> {
+        FactOffsets::checked(
+            self.links.len(),
+            self.scalars.len(),
+            self.operations.len(),
+            self.adjustments.len(),
+        )
     }
 
-    fn capture(&mut self, key: Key, typed: &mut TypedCrate, start: FactOffsets) {
-        let offset = self.offsets();
+    fn capture(&mut self, key: Key, typed: &mut TypedCrate, start: FactOffsets) -> FactResult<()> {
+        let offset = self.offsets()?;
         self.scalars
             .extend(typed.scalars.drain(start.scalars as usize..));
         self.operations
@@ -163,7 +163,8 @@ impl Facts {
             typed.links.truncate(start.links as usize);
         }
         self.ranges
-            .insert(key, ConstantRange::new(offset, self.offsets()));
+            .insert(key, ConstantRange::new(offset, self.offsets()?));
+        Ok(())
     }
 
     fn replay(&self, key: Key, typed: &mut TypedCrate) -> bool {
@@ -619,7 +620,7 @@ impl Checker<'_> {
         }
         let root = function.body;
         self.start_const_query(root, root, QueryKind::FunctionBody)?;
-        let start = self.typed.fact_offsets();
+        let start = self.typed.fact_offsets()?;
         let contracts = ContractOffsets::from_typed(&self.typed);
         let patterns = self.typed.patterns.pending_text.len();
         let mut scratch = self.const_queries().scratch.pop().unwrap_or_default();
@@ -636,7 +637,7 @@ impl Checker<'_> {
         queries.scratch.push(scratch);
         let key = Key::Function(def);
         queries.facts.contracts.capture(key, typed, contracts);
-        queries.facts.capture(key, typed, start);
+        queries.facts.capture(key, typed, start)?;
         self.finish_const_query(root);
         Ok(())
     }
@@ -690,7 +691,7 @@ impl Checker<'_> {
             .unwrap_or(ROOT);
         let key = Key::Argument(site);
         self.start_const_query(site, site, QueryKind::Argument)?;
-        let start = self.typed.fact_offsets();
+        let start = self.typed.fact_offsets()?;
         let transient = self.aggregate_properties_ready;
         let deref_steps = self.typed.deref_steps.len();
         self.check_const_query(key, site, ty, module, legacy)?;
@@ -774,7 +775,7 @@ impl Checker<'_> {
         module: ModuleId,
         legacy_argument: bool,
     ) -> Result<()> {
-        let start = self.typed.fact_offsets();
+        let start = self.typed.fact_offsets()?;
         let contracts = ContractOffsets::from_typed(&self.typed);
         let patterns = self.typed.patterns.pending_text.len();
         let mut scratch = self.const_queries().scratch.pop().unwrap_or_default();
@@ -850,13 +851,13 @@ impl Checker<'_> {
             Key::Argument(_) if self.aggregate_properties_ready => {
                 queries
                     .transient
-                    .push((key, ConstantRange::new(start, self.typed.fact_offsets())));
+                    .push((key, ConstantRange::new(start, self.typed.fact_offsets()?)));
             }
             Key::Argument(site) => {
-                queries.facts.capture(key, &mut self.typed, start);
+                queries.facts.capture(key, &mut self.typed, start)?;
                 queries.pending.push((key, site));
             }
-            _ => queries.facts.capture(key, &mut self.typed, start),
+            _ => queries.facts.capture(key, &mut self.typed, start)?,
         }
         Ok(())
     }
@@ -1227,25 +1228,25 @@ impl Evaluation<'_, '_> {
         };
     }
 
-    pub(super) fn uses_query_facts(&self, key: Key) -> bool {
-        matches!(self.checker, Access::Query(_))
-            && self.checker.const_facts.get(key).is_none()
-            && self
-                .checker
-                .const_queries
-                .as_ref()
-                .unwrap()
-                .facts
-                .ranges
-                .contains_key(&key)
-    }
-
-    pub(super) fn query_range(&self, key: Key) -> &ConstantRange {
-        let queries = self.checker.const_queries.as_ref().unwrap();
-        if let Some((_, range)) = queries.transient.last().filter(|(root, _)| *root == key) {
-            range
-        } else {
-            &queries.facts.ranges[&key]
-        }
+    pub(super) fn query_range(&self, key: Key) -> FactResult<(ConstantRange, bool)> {
+        let queries = self
+            .checker
+            .const_queries
+            .as_ref()
+            .ok_or(Missing("constant queries"))?;
+        let cached = queries.facts.ranges.get(&key);
+        // A transient argument still occupies the live typed tables. Only
+        // captured queries use the separate operation and scalar vectors.
+        let range = queries
+            .transient
+            .last()
+            .filter(|(root, _)| *root == key)
+            .map(|(_, range)| range)
+            .or(cached)
+            .ok_or(Missing("constant fact range"))?;
+        Ok((
+            range.clone(),
+            matches!(self.checker, Access::Query(_)) && cached.is_some(),
+        ))
     }
 }

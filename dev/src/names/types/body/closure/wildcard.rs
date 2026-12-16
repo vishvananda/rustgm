@@ -68,7 +68,7 @@ impl WildcardCaptures {
         source: Site,
         root: DefId,
         fields: &[AggregateOp],
-    ) -> Range<u32> {
+    ) -> FactResult<Range<u32>> {
         const INDEX_THRESHOLD: usize = 7;
         let mentions = self.formations.entry(source).or_default();
         let same = |place: &Mention| place.root == root && place.fields(&self.fields) == fields;
@@ -76,12 +76,12 @@ impl WildcardCaptures {
         if let Some(index) = &mut mentions.index {
             let key = self.hash.hash_one((root, fields));
             if let Some(&i) = index.find(key, |&i| same(&mentions.places[i])) {
-                return mentions.places[i].fields.clone();
+                return Ok(mentions.places[i].fields.clone());
             }
             index.insert_unique(key, mentions.places.len(), |&i| hash(&mentions.places[i]));
         } else {
             if let Some(found) = mentions.places.iter().find(|place| same(place)) {
-                return found.fields.clone();
+                return Ok(found.fields.clone());
             }
             if mentions.places.len() == INDEX_THRESHOLD {
                 let mut index = ArenaIndex::new();
@@ -93,14 +93,14 @@ impl WildcardCaptures {
                 mentions.index = Some(Box::new(index));
             }
         }
-        let first = self.fields.len() as u32;
+        let first = crate::source::output_index(self.fields.len())?;
         self.fields.extend_from_slice(fields);
-        let range = first..self.fields.len() as u32;
+        let range = first..crate::source::output_index(self.fields.len())?;
         mentions.places.push(Mention {
             root,
             fields: range.clone(),
         });
-        range
+        Ok(range)
     }
 
     pub(in crate::names::types) fn places(
@@ -184,8 +184,8 @@ impl Body<'_, '_> {
         let mut sites = boundaries
             .filter(|&def| Self::outside_resumable(graph, root, def))
             .chain([current])
-            .map(|def| graph.def(def).site.unwrap());
-        let outer = sites.next().ok_or(Missing("resumable capture site"))?;
+            .map(|def| graph.def(def).source_site());
+        let outer = sites.next().ok_or(Missing("resumable capture site"))??;
         let lexical = self
             .closure_lexical
             .as_ref()
@@ -207,13 +207,14 @@ impl Body<'_, '_> {
             owner.map_or(outer, |body| body.source),
             root,
             &self.scratch.wildcard_fields,
-        );
+        )?;
         if let (Some(lexical), Some(owner)) = (lexical, owner) {
             mentions.route(lexical, owner.source, root, fields.clone());
             mentions.route_between(lexical.source, outer, root, fields.clone());
         }
         let mut parent = outer;
         for site in sites {
+            let site = site?;
             mentions.route_between(parent, site, root, fields.clone());
             parent = site;
         }
@@ -287,7 +288,7 @@ impl Body<'_, '_> {
         {
             // A dereference method evaluates its receiver even if the pattern
             // discards the place. Prepare a view without requiring a capture.
-            self.lexical_capture(place, root);
+            self.lexical_capture(place, root)?;
         }
         self.wildcard_upvar = Some((root, term));
         let value = self.expression_in_context(initializer, annotation, reachable, true);
@@ -326,7 +327,7 @@ impl Body<'_, '_> {
                 .typed
                 .closure_mentions
                 .get_or_insert_with(Box::default);
-            let fields = mentions.insert(source, root, fields);
+            let fields = mentions.insert(source, root, fields)?;
             mentions.route(
                 self.closure_lexical
                     .as_ref()

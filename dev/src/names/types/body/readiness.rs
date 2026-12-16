@@ -39,15 +39,15 @@ struct Completed {
 }
 
 impl Starts {
-    fn new(typed: &TypedCrate) -> Self {
-        Self {
-            facts: typed.fact_offsets(),
+    fn new(typed: &TypedCrate) -> Result<Self> {
+        Ok(Self {
+            facts: typed.fact_offsets()?,
             regions: typed.regions.len(),
             uses: typed.contracts.uses.len(),
             annotations: typed.contracts.annotations.len(),
             promotions: typed.contracts.promotion_inputs.len(),
             patterns: patterns::BodyPatternStart::new(&typed.patterns),
-        }
+        })
     }
 
     fn take(self, typed: &mut TypedCrate, transfer: bool) -> Completed {
@@ -68,7 +68,7 @@ impl Starts {
 }
 
 impl Completed {
-    fn publish(self, typed: &mut TypedCrate) {
+    fn publish(self, typed: &mut TypedCrate) -> Result<()> {
         typed.links.extend(self.links);
         typed.scalars.extend(self.scalars);
         typed.operations.extend(self.operations);
@@ -76,12 +76,13 @@ impl Completed {
         typed.regions.extend(self.regions);
         typed.contracts.uses.extend(self.uses);
         typed.contracts.annotations.extend(self.annotations);
-        let body = typed.body_facts.len() as u32;
+        let body = u32::try_from(typed.body_facts.len())?;
         typed
             .contracts
             .promotion_inputs
             .extend(self.promotions.into_iter().map(|(_, site)| (body, site)));
         self.patterns.publish(&mut typed.patterns);
+        Ok(())
     }
 }
 
@@ -95,10 +96,15 @@ impl Checker<'_> {
         }
     }
 
-    pub(super) fn opaque_body_start(&self, owner: DefId) -> Option<Starts> {
+    pub(super) fn opaque_body_start(&self, owner: DefId) -> Result<Option<Starts>> {
         (self.opaque_readiness.is_some()
-            && self.typed.opaque_returns.as_ref()?.contains_owner(owner))
+            && self
+                .typed
+                .opaque_returns
+                .as_ref()
+                .is_some_and(|returns| returns.contains_owner(owner)))
         .then(|| Starts::new(&self.typed))
+        .transpose()
     }
 
     pub(super) fn close_defining_body(
@@ -128,7 +134,7 @@ impl Checker<'_> {
             self.typed.patterns.bindings.clear();
             self.typed.patterns.sort_sites(true);
             function.facts = u32::try_from(self.typed.body_facts.len())?;
-            let end = self.typed.fact_offsets();
+            let end = self.typed.fact_offsets()?;
             self.typed.body_facts.extend([starts.facts, end]);
             self.prepare_capture_promotions(function, starts.facts, starts.promotions);
             let transfer = transfer
@@ -170,20 +176,24 @@ impl Checker<'_> {
         }
     }
 
-    pub(super) fn restore_opaque_body(&mut self, index: usize, scratch: &mut BodyScratch) -> bool {
+    pub(super) fn restore_opaque_body(
+        &mut self,
+        index: usize,
+        scratch: &mut BodyScratch,
+    ) -> Result<bool> {
         let Some(readiness) = &mut self.opaque_readiness else {
-            return false;
+            return Ok(false);
         };
         let Some(mut body) = readiness.completed.remove(&index) else {
-            return false;
+            return Ok(false);
         };
         readiness.outer = index + 1;
         scratch.transfer_seen = body.transfer;
         if let Some(children) = body.closures.take() {
             (scratch.terms, scratch.pending_closures) = *children;
         }
-        body.publish(&mut self.typed);
-        true
+        body.publish(&mut self.typed)?;
+        Ok(true)
     }
 
     pub(in crate::names::types) fn require_opaque_body(
@@ -238,7 +248,10 @@ impl Checker<'_> {
                             format!("opaque proof could not allocate a worker stack: {err}"),
                         )
                     })?;
-                worker.join().unwrap()
+                match worker.join() {
+                    Ok(result) => result,
+                    Err(payload) => std::panic::resume_unwind(payload),
+                }
             });
         }
         self.type_demanded_body(index)
@@ -250,7 +263,7 @@ impl Checker<'_> {
             .as_mut()
             .ok_or(Missing("opaque type readiness state"))?;
         let mut scratch = readiness.spare.take().unwrap_or_default();
-        let starts = Starts::new(&self.typed);
+        let starts = Starts::new(&self.typed)?;
         // A nested body publishes types and links used after the enclosing
         // trait probe has rolled back its inference transaction.
         self.typed.types.publication_revision += 1;

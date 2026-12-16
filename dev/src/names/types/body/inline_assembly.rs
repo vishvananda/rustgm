@@ -195,7 +195,10 @@ impl Body<'_, '_> {
             &*spec.operands
         };
         for operand in operands {
-            let input = operand.input.then(|| types.next().unwrap());
+            let input = operand
+                .input
+                .then(|| types.next().ok_or(Missing("assembly input type")))
+                .transpose()?;
             if !operand.output || operand.discard {
                 continue;
             }

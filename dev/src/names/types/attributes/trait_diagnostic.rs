@@ -1,5 +1,3 @@
-use std::fmt::Write;
-
 use crate::lexer::Kind;
 use crate::syntax::configuration::Directive;
 use crate::syntax::items::GenericKind;
@@ -580,7 +578,9 @@ impl Checker<'_> {
 
 fn describe_argument(graph: &Graph, types: &Types, argument: Argument) -> String {
     match argument {
-        Argument::Type(term) => describe_type(graph, types, term.concrete().unwrap()),
+        Argument::Type(term) => term
+            .concrete()
+            .map_or_else(|| "_".to_owned(), |ty| describe_type(graph, types, ty)),
         Argument::Const(value) => {
             let mut text = String::new();
             const_name(graph, types, value, &mut text, true);
@@ -614,7 +614,7 @@ fn const_name(
                 Shape::Primitive(store::Primitive::Bool) => {
                     out.push_str(if bits == 0 { "false" } else { "true" });
                 }
-                _ => write!(out, "{bits}").unwrap(),
+                _ => out.push_str(&bits.to_string()),
             }
         }
     }
@@ -661,7 +661,9 @@ fn type_name(
             out.push('(');
             type_name(graph, types, base, out, budget, show_static);
             out.push_str(") is ");
-            types.describe_pattern(out, base, restriction).unwrap();
+            if types.describe_pattern(out, base, restriction).is_err() {
+                out.push('_');
+            }
         }
         Shape::Parameter(def, _)
         | Shape::Item(def, ..)
@@ -681,14 +683,13 @@ fn type_name(
                         break;
                     }
                     match *argument {
-                        Argument::Type(ty) => type_name(
-                            graph,
-                            types,
-                            ty.concrete().unwrap(),
-                            out,
-                            budget,
-                            show_static,
-                        ),
+                        Argument::Type(ty) => {
+                            if let Some(ty) = ty.concrete() {
+                                type_name(graph, types, ty, out, budget, show_static);
+                            } else {
+                                out.push('_');
+                            }
+                        }
                         Argument::Const(value) => const_name(graph, types, value, out, show_static),
                     }
                 }
@@ -712,12 +713,16 @@ fn type_name(
         Shape::Array(child, len) => {
             out.push('[');
             type_name(graph, types, child, out, budget, show_static);
-            write!(out, "; {}]", array_length(len)).unwrap();
+            out.push_str("; ");
+            out.push_str(&array_length(len).to_string());
+            out.push(']');
         }
         Shape::DependentArray(child, def) => {
             out.push('[');
             type_name(graph, types, child, out, budget, show_static);
-            write!(out, "; {}]", graph.names.get(graph.def(def).name)).unwrap();
+            out.push_str("; ");
+            out.push_str(graph.names.get(graph.def(def).name));
+            out.push(']');
         }
         Shape::Slice(child) => {
             out.push('[');

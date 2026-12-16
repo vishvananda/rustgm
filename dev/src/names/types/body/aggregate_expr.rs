@@ -886,7 +886,7 @@ impl Body<'_, '_> {
                         &[],
                     );
                     if derefs == 0 {
-                        self.project_capture(site, base_site, base.term, None, slice);
+                        self.project_capture(site, base_site, base.term, None, slice)?;
                     }
                     self.record_range_index(site, (subject, slice), (first, derefs), demand)?;
                     self.check_guard_projection(site, slice, place)?;
@@ -948,7 +948,7 @@ impl Body<'_, '_> {
                     .operations
                     .push((site, PendingOp::Known(Operation::IndexDynamic)));
             }
-            self.project_capture(site, base_site, base.term, None, element);
+            self.project_capture(site, base_site, base.term, None, element)?;
             // The bounds check needs the array or slice even for a wildcard.
             self.capture_place_access(site, element, closure::CaptureAccess::Read)?;
         }
@@ -1118,7 +1118,7 @@ impl Body<'_, '_> {
         };
         if count == 0 {
             self.select(site, selection);
-            self.project_capture(site, base, value.term, Some(selection), term);
+            self.project_capture(site, base, value.term, Some(selection), term)?;
         } else {
             if let DerefStep::OwnedBox { references, .. } = self.scratch.deref_steps[first as usize]
                 && self.can_capture_box_field(base)
@@ -1157,16 +1157,16 @@ impl Body<'_, '_> {
     ) -> std::result::Result<AggregateOp, &'static str> {
         match shape {
             Some(Shape::Tuple(list)) => name
-                .parse::<usize>()
+                .parse::<u32>()
                 .ok()
                 .filter(|&index| {
-                    index
+                    (index as usize)
                         < self
                             .scratch
                             .terms
                             .list_len(&self.checker.typed.types, owner, list)
                 })
-                .map(|index| AggregateOp::TupleField(index as u32))
+                .map(AggregateOp::TupleField)
                 .ok_or("tuple field index is out of range"),
             Some(Shape::Aggregate(_, id, _, _))
                 if !self.checker.typed.aggregates.nominals[id as usize].is_enum =>

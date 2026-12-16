@@ -76,6 +76,7 @@ pub(super) struct ConstantFacts {
     discriminants: HashMap<u32, ConstantRange>,
 }
 
+#[derive(Clone)]
 struct ConstantRange {
     scalars: Range<u32>,
     operations: Range<u32>,
@@ -93,9 +94,14 @@ impl ConstantRange {
 }
 
 impl ConstantFacts {
-    pub(super) fn record_initializer(&mut self, start: FactOffsets, typed: &TypedCrate) {
+    pub(super) fn record_initializer(
+        &mut self,
+        start: FactOffsets,
+        typed: &TypedCrate,
+    ) -> FactResult<()> {
         self.initializers
-            .push(ConstantRange::new(start, typed.fact_offsets()));
+            .push(ConstantRange::new(start, typed.fact_offsets()?));
+        Ok(())
     }
 
     pub(super) fn record_function(&mut self, def: DefId, start: FactOffsets, end: FactOffsets) {
@@ -105,9 +111,15 @@ impl ConstantFacts {
         }
     }
 
-    pub(super) fn record_discriminant(&mut self, id: u32, start: FactOffsets, typed: &TypedCrate) {
+    pub(super) fn record_discriminant(
+        &mut self,
+        id: u32,
+        start: FactOffsets,
+        typed: &TypedCrate,
+    ) -> FactResult<()> {
         self.discriminants
-            .insert(id, ConstantRange::new(start, typed.fact_offsets()));
+            .insert(id, ConstantRange::new(start, typed.fact_offsets()?));
+        Ok(())
     }
 
     fn get(&self, key: Key) -> Option<&ConstantRange> {
@@ -826,9 +838,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         {
             return Ok(());
         }
-        self.index_operations(key);
-        let range = self.range(key);
-        let early = self.uses_query_facts(key);
+        let (range, early) = self.index_operations(key)?;
         let (scalars, adjustments) = if early {
             let facts = &self
                 .checker
@@ -901,8 +911,8 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         {
             return Ok(false);
         }
-        let range = self.range(key);
-        let scalars = if self.uses_query_facts(key) {
+        let (range, early) = self.range(key)?;
+        let scalars = if early {
             &self
                 .checker
                 .const_queries
@@ -917,33 +927,30 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         Ok(self.scalars.contains_key(&site))
     }
 
-    fn range(&self, key: Key) -> ConstantRange {
-        if let Key::Body { index, .. } = key {
-            let offsets = &self.checker.typed.body_facts;
-            ConstantRange::new(offsets[index as usize], offsets[index as usize + 1])
-        } else {
-            let range = self
-                .checker
-                .const_facts
-                .get(key)
-                .unwrap_or_else(|| self.query_range(key));
-            ConstantRange {
-                scalars: range.scalars.clone(),
-                operations: range.operations.clone(),
-                adjustments: range.adjustments.clone(),
-            }
-        }
+    fn body_range(&self, index: u32) -> ConstantRange {
+        let offsets = &self.checker.typed.body_facts;
+        ConstantRange::new(offsets[index as usize], offsets[index as usize + 1])
     }
 
-    fn index_operations(&mut self, key: Key) {
-        let range = self.range(key).operations;
-        let early = self.uses_query_facts(key);
+    fn range(&self, key: Key) -> FactResult<(ConstantRange, bool)> {
+        if let Key::Body { index, .. } = key {
+            return Ok((self.body_range(index), false));
+        }
+        if let Some(range) = self.checker.const_facts.get(key) {
+            return Ok((range.clone(), false));
+        }
+        self.query_range(key)
+    }
+
+    fn index_operations(&mut self, key: Key) -> FactResult<(ConstantRange, bool)> {
+        let (facts, early) = self.range(key)?;
+        let range = &facts.operations;
         let operations = if early {
             &self
                 .checker
                 .const_queries
                 .as_ref()
-                .unwrap()
+                .ok_or(Missing("constant queries"))?
                 .facts
                 .operations
         } else {
@@ -955,6 +962,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         {
             self.operations.extend(operations.iter().copied());
         }
+        Ok((facts, early))
     }
 
     fn non_const_call(&self, source: Site, context: Option<BodyEvaluation>) -> ExpansionError {
@@ -984,7 +992,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
         if matches!(key, Key::Function(_)) {
             self.index_facts(key)?;
         } else if !repeated {
-            self.index_operations(key);
+            self.index_operations(key)?;
         }
         Ok(!repeated)
     }
@@ -1283,14 +1291,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     }
                     Syntax::For(..) => return Err(self.non_const_call(root, context)),
                     Syntax::Struct(_, fields, rest) => {
-                        let rest = rest
-                            .filter(|_| !loan_runtime || !self.complete_update(key, site, fields));
-                        if let Some(base) = rest {
-                            if let Some(base) = self.owned_drop_base(key, site.child(base))? {
-                                return Err(self.destruction_error(base));
-                            }
-                            self.validate_update(key, site, fields, site.child(base))?;
-                        }
+                        let rest = self.update_base(key, site, fields, rest, loan_runtime)?;
                         self.syntax.extend(
                             self.checker
                                 .children(site, fields)
@@ -1467,7 +1468,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 .types
                 .needs_drop(self.constant_type(site.child(value)))
         {
-            self.index_operations(key);
+            self.index_operations(key)?;
             if !matches!(self.operations.get(&site), Some(Operation::ConstantRepeat)) {
                 return Err(if matches!(key, Key::Function(_)) {
                     self.checker

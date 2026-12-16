@@ -1056,7 +1056,7 @@ impl TypedCrate {
             .callable_annotations
             .as_slice()
             .iter()
-            .map(|&index| &self.regions[index as usize]);
+            .map(|&index| &self.regions[index]);
         for fact in early {
             fact.write(out)?;
         }

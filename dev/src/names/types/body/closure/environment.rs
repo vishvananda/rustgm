@@ -9,6 +9,7 @@ use crate::names::types::patterns::PatternId;
 use crate::names::types::regions::OUTLIVES;
 use crate::on_demand::OnDemand;
 use crate::source::output_index;
+use std::collections::hash_map::Entry;
 
 mod pattern;
 
@@ -381,21 +382,24 @@ impl Uses {
             .any(|path| terms.find_root(path.ty).concrete().is_none())
     }
 
-    fn root(&mut self, root: DefId, ty: Term) -> u32 {
-        *self.roots.entry(root).or_insert_with(|| {
-            let index = self.paths.len() as u32;
-            self.paths.push(Path {
-                root,
-                ty,
-                parent: None,
-                capture: index,
-                dereferenced: false,
-                box_ancestor: false,
-                shared_slot: None,
-                access: None,
-            });
-            index
-        })
+    fn root(&mut self, root: DefId, ty: Term) -> FactResult<u32> {
+        let vacant = match self.roots.entry(root) {
+            Entry::Occupied(entry) => return Ok(*entry.get()),
+            Entry::Vacant(entry) => entry,
+        };
+        let index = output_index(self.paths.len())?;
+        self.paths.push(Path {
+            root,
+            ty,
+            parent: None,
+            capture: index,
+            dereferenced: false,
+            box_ancestor: false,
+            shared_slot: None,
+            access: None,
+        });
+        vacant.insert(index);
+        Ok(index)
     }
 
     fn project(
@@ -404,39 +408,41 @@ impl Uses {
         projection: Projection,
         ty: Term,
         shared: Option<Region>,
-    ) -> u32 {
-        *self
-            .projections
-            .entry((parent, projection))
-            .or_insert_with(|| {
-                let index = self.paths.len() as u32;
-                let base = self.paths[parent as usize];
-                let deref = projection == Projection::Dereference;
-                let capture = if self.moving && deref && !base.dereferenced {
-                    parent
-                } else if shared.is_some() && !self.moving {
-                    index
-                } else if base.capture != parent || base.shared_slot.is_some() {
-                    base.capture
-                } else {
-                    index
-                };
-                let shared_slot = shared.map(|region| {
-                    self.dereference_regions.push(region);
-                    NonZeroU32::new(self.dereference_regions.len() as u32).unwrap()
-                });
-                self.paths.push(Path {
-                    root: base.root,
-                    ty,
-                    parent: Some((parent, projection)),
-                    capture,
-                    dereferenced: deref || base.dereferenced,
-                    box_ancestor: projection == Projection::OwnedBox || base.box_ancestor,
-                    shared_slot,
-                    access: None,
-                });
-                index
-            })
+    ) -> FactResult<u32> {
+        let vacant = match self.projections.entry((parent, projection)) {
+            Entry::Occupied(entry) => return Ok(*entry.get()),
+            Entry::Vacant(entry) => entry,
+        };
+        let index = output_index(self.paths.len())?;
+        let base = self.paths[parent as usize];
+        let deref = projection == Projection::Dereference;
+        let capture = if self.moving && deref && !base.dereferenced {
+            parent
+        } else if shared.is_some() && !self.moving {
+            index
+        } else if base.capture != parent || base.shared_slot.is_some() {
+            base.capture
+        } else {
+            index
+        };
+        let shared_slot = if let Some(region) = shared {
+            self.dereference_regions.push(region);
+            NonZeroU32::new(output_index(self.dereference_regions.len())?)
+        } else {
+            None
+        };
+        self.paths.push(Path {
+            root: base.root,
+            ty,
+            parent: Some((parent, projection)),
+            capture,
+            dereferenced: deref || base.dereferenced,
+            box_ancestor: projection == Projection::OwnedBox || base.box_ancestor,
+            shared_slot,
+            access: None,
+        });
+        vacant.insert(index);
+        Ok(index)
     }
 
     fn require(&mut self, mut path: u32, access: Access, order: Option<usize>) {
@@ -481,7 +487,7 @@ impl Uses {
         self.next_use += 1;
     }
 
-    fn select(&self, whole_bindings: bool) -> Vec<(u32, Access)> {
+    fn select(&self, whole_bindings: bool) -> FactResult<Vec<(u32, Access)>> {
         // The parent is allocated first. Propagate the strongest request
         // upwards, then let the first requested prefix cover its children.
         let mut strongest: Vec<_> = self.paths.iter().map(|path| path.access).collect();
@@ -505,17 +511,18 @@ impl Uses {
                 .is_some_and(|(parent, _)| covered[parent as usize])
             {
                 covered[index] = true;
-            } else if if whole_bindings {
-                path.parent.is_none() && strongest[index].is_some()
-            } else {
-                path.access.is_some()
-            } {
+            } else if let Some((mode, first)) = strongest[index]
+                && (if whole_bindings {
+                    path.parent.is_none()
+                } else {
+                    path.access.is_some()
+                })
+            {
                 covered[index] = true;
-                let (mode, first) = strongest[index].unwrap();
-                selected[first] = Some((index as u32, mode));
+                selected[first] = Some((output_index(index)?, mode));
             }
         }
-        selected.into_iter().flatten().collect()
+        Ok(selected.into_iter().flatten().collect())
     }
 
     fn append_path(
@@ -543,7 +550,7 @@ impl Body<'_, '_> {
         &mut self,
         source: Site,
         def: DefId,
-    ) -> Option<Term> {
+    ) -> FactResult<Option<Term>> {
         let ty = if let Some(path) = self.scratch.capture_uses.as_ref().and_then(|uses| {
             uses.roots
                 .get(&def)
@@ -551,17 +558,23 @@ impl Body<'_, '_> {
         }) {
             path.ty
         } else {
-            self.closure_lexical.as_ref()?.import_local(
+            let Some(scope) = self.closure_lexical.as_ref() else {
+                return Ok(None);
+            };
+            let Some(ty) = scope.import_local(
                 def,
                 &mut self.checker.typed.types,
                 &mut self.scratch.terms,
                 &mut self.scratch.substitutions,
-            )?
+            ) else {
+                return Ok(None);
+            };
+            ty
         };
         let uses = self.capture_uses();
-        let path = uses.root(def, ty);
+        let path = uses.root(def, ty)?;
         uses.views.insert(source, View { path, exact: true });
-        Some(ty)
+        Ok(Some(ty))
     }
 
     pub(super) fn require_enclosing_argument(
@@ -581,11 +594,12 @@ impl Body<'_, '_> {
         self.scratch.capture_uses.get_or_insert_with(|| {
             let moving = self.suspension.block_capture().map_or_else(
                 || {
-                    let source = self.closure_lexical.as_ref().unwrap().source;
-                    matches!(
-                        self.checker.syntax(source),
-                        Syntax::Closure { moving: true, .. }
-                    )
+                    self.closure_lexical.as_ref().is_some_and(|scope| {
+                        matches!(
+                            self.checker.syntax(scope.source),
+                            Syntax::Closure { moving: true, .. }
+                        )
+                    })
                 },
                 |(_, moving)| moving,
             );
@@ -605,7 +619,7 @@ impl Body<'_, '_> {
         if let Some(moving) = self.resumable_capture(def) {
             self.require_resumable_move(site, moving)?;
             let uses = self.capture_uses();
-            let path = uses.root(def, ty);
+            let path = uses.root(def, ty)?;
             uses.views.insert(site, View { path, exact: true });
         }
         Ok(())
@@ -618,9 +632,9 @@ impl Body<'_, '_> {
         base_ty: Term,
         field: Option<AggregateOp>,
         ty: Term,
-    ) {
+    ) -> FactResult<()> {
         if self.scratch.capture_uses.is_none() {
-            return;
+            return Ok(());
         }
         let count = self
             .checker
@@ -635,17 +649,19 @@ impl Body<'_, '_> {
             base_ty,
             count,
             Some(AdjustmentPath::Projection),
-        ) else {
-            return;
+        )?
+        else {
+            return Ok(());
         };
         if let Some(field) = field.filter(|_| view.exact && !self.capture_field_boundary(owner)) {
-            view.path = self
-                .capture_uses()
-                .project(view.path, Projection::Field(field), ty, None);
+            view.path =
+                self.capture_uses()
+                    .project(view.path, Projection::Field(field), ty, None)?;
         } else {
             view.exact = false;
         }
         self.capture_uses().views.insert(source, view);
+        Ok(())
     }
 
     fn capture_field_boundary(&mut self, owner: Term) -> bool {
@@ -694,7 +710,9 @@ impl Body<'_, '_> {
             let mut selected = view;
             if split {
                 let projection = Projection::Field(AggregateOp::Field(field));
-                selected.path = self.capture_uses().project(view.path, projection, ty, None);
+                selected.path = self
+                    .capture_uses()
+                    .project(view.path, projection, ty, None)?;
                 routes.push((field, selected.path));
             }
             // Inherited fields are value reads with no argument coercion.
@@ -729,7 +747,7 @@ impl Body<'_, '_> {
                 .checker
                 .error(source, "captured dereference requires a safe reference"));
         }
-        let Some((view, _)) = self.capture_dereferences(source, base, reference, 1, None) else {
+        let Some((view, _)) = self.capture_dereferences(source, base, reference, 1, None)? else {
             unreachable!()
         };
         self.capture_uses().views.insert(source, view);
@@ -743,8 +761,10 @@ impl Body<'_, '_> {
         mut ty: Term,
         count: u32,
         kind: Option<AdjustmentPath>,
-    ) -> Option<(View, Term)> {
-        let mut view = self.capture_view(self.transparent(base))?;
+    ) -> FactResult<Option<(View, Term)>> {
+        let Some(mut view) = self.capture_view(self.transparent(base)) else {
+            return Ok(None);
+        };
         for _ in 0..count {
             let Some(Shape::Reference(mutable, region, child)) = self.shape(ty).1 else {
                 unreachable!()
@@ -755,7 +775,7 @@ impl Body<'_, '_> {
                     Projection::Dereference,
                     child,
                     (!mutable).then_some(region),
-                );
+                )?;
             }
             ty = child;
         }
@@ -767,7 +787,7 @@ impl Body<'_, '_> {
                 .adjusted
                 .insert((source, kind), (view.path, count));
         }
-        Some((view, ty))
+        Ok(Some((view, ty)))
     }
 
     pub(in crate::names::types::body) fn capture_receiver_access(
@@ -785,7 +805,7 @@ impl Body<'_, '_> {
                 ty,
                 dereferences,
                 Some(AdjustmentPath::Receiver),
-            )
+            )?
         {
             self.require_capture(base, view, ty, access)?;
         }
@@ -814,7 +834,7 @@ impl Body<'_, '_> {
             // Keep the original capture boundary for additional deref
             // steps or a field that cannot be borrowed independently.
             self.capture_receiver_access(source, base, base_ty, references, access)?;
-            self.capture_owned_deref_place(source, base, base_ty, references);
+            self.capture_owned_deref_place(source, base, base_ty, references)?;
             return Ok(());
         }
         let (mut view, _) = self
@@ -824,14 +844,14 @@ impl Body<'_, '_> {
                 base_ty,
                 references,
                 Some(AdjustmentPath::Receiver),
-            )
+            )?
             .ok_or(Missing("captured place projection"))?;
         view.path = self
             .capture_uses()
-            .project(view.path, Projection::OwnedBox, owner, None);
+            .project(view.path, Projection::OwnedBox, owner, None)?;
         view.path = self
             .capture_uses()
-            .project(view.path, Projection::Field(field), ty, None);
+            .project(view.path, Projection::Field(field), ty, None)?;
         self.capture_uses().views.insert(source, view);
         Ok(())
     }
@@ -842,9 +862,9 @@ impl Body<'_, '_> {
         base: Site,
         ty: Term,
         references: u32,
-    ) {
+    ) -> FactResult<()> {
         if let Some((view, _)) =
-            self.capture_dereferences(source, base, ty, references, Some(AdjustmentPath::Receiver))
+            self.capture_dereferences(source, base, ty, references, Some(AdjustmentPath::Receiver))?
         {
             // Access to this place uses the allocation owned by the capture.
             // The body still performs the Box projection on each use.
@@ -856,6 +876,7 @@ impl Body<'_, '_> {
                 },
             );
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn capture_owned_deref_receiver(
@@ -873,7 +894,7 @@ impl Body<'_, '_> {
             owner,
             references,
             Some(AdjustmentPath::Receiver),
-        ) {
+        )? {
             self.require_capture(source, view, payload, access)?;
         }
         Ok(())
@@ -911,15 +932,20 @@ impl Body<'_, '_> {
         source: Site,
         (reference, dereferences): (Term, u32),
         mutable: bool,
-    ) -> Option<u32> {
-        self.scratch.capture_uses.as_ref()?;
-        let (view, _) = self.capture_dereferences(
+    ) -> FactResult<Option<u32>> {
+        if self.scratch.capture_uses.is_none() {
+            return Ok(None);
+        }
+        let Some((view, _)) = self.capture_dereferences(
             source,
             source,
             reference,
             dereferences + 1,
             Some(AdjustmentPath::Reborrow),
-        )?;
+        )?
+        else {
+            return Ok(None);
+        };
         let uses = self.capture_uses();
         let order = uses.place_reads.remove(&source).map(|(_, _, order)| order);
         let path = uses.paths[view.path as usize].capture;
@@ -929,7 +955,7 @@ impl Body<'_, '_> {
             Access::Read
         };
         uses.require(path, access, order);
-        Some(view.path)
+        Ok(Some(view.path))
     }
 
     pub(in crate::names::types::body) fn capture_deref_coercion(
@@ -938,12 +964,13 @@ impl Body<'_, '_> {
         original: (Term, u32),
         region: Region,
         mutable: bool,
-    ) {
+    ) -> FactResult<()> {
         // The first selected call borrows the captured place. Subsequent
         // dereferences are backed by that loan, not by another capture.
-        if let Some(path) = self.capture_reborrow(source, original, mutable) {
+        if let Some(path) = self.capture_reborrow(source, original, mutable)? {
             self.record_capture_path_borrow(path, region);
         }
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn moved_capture_result(
@@ -1697,7 +1724,7 @@ impl Body<'_, '_> {
             .checker
             .graph
             .edition_at(source.file, self.checker.span(source).start);
-        let selected = uses.select(edition < crate::edition::Edition::E2021);
+        let selected = uses.select(edition < crate::edition::Edition::E2021)?;
         if selected.is_empty() {
             if !uses.views.is_empty() && !uses.elided_place {
                 return Err(self
@@ -1870,7 +1897,7 @@ impl Body<'_, '_> {
             .checker
             .graph
             .edition_at(source.file, self.checker.span(source).start);
-        let selected = uses.select(edition < crate::edition::Edition::E2021);
+        let selected = uses.select(edition < crate::edition::Edition::E2021)?;
         if selected.is_empty() {
             return Ok(());
         }
@@ -1949,13 +1976,18 @@ impl Body<'_, '_> {
             .map(|(&formation, &path)| {
                 let mut ancestor = path;
                 let mut suffix = 0;
-                while slots[ancestor as usize].is_none() {
-                    ancestor = uses.paths[ancestor as usize].parent.unwrap().0;
+                loop {
+                    if let Some(slot) = slots[ancestor as usize] {
+                        return Ok((formation, (slot, suffix)));
+                    }
+                    ancestor = uses.paths[ancestor as usize]
+                        .parent
+                        .ok_or(Missing("capture formation ancestor"))?
+                        .0;
                     suffix += 1;
                 }
-                (formation, (slots[ancestor as usize].unwrap(), suffix))
             })
-            .collect();
+            .collect::<FactResult<_>>()?;
         let mut routed = HashMap::<_, Vec<_>>::default();
         if let Some(mentions) = &mut self.checker.typed.closure_mentions {
             for route in mentions.take_routes(source) {
@@ -2403,7 +2435,7 @@ impl Body<'_, '_> {
         };
         let mut owner = field.root_ty;
         let mut shared_walk = false;
-        let mut prefix = self.capture_uses().root(field.root, field.root_ty);
+        let mut prefix = self.capture_uses().root(field.root, field.root_ty)?;
         for &(selection, ty) in path {
             let shared = if selection == Projection::Dereference {
                 shared_walk = true;
@@ -2414,7 +2446,7 @@ impl Body<'_, '_> {
             } else {
                 None
             };
-            prefix = self.capture_uses().project(prefix, selection, ty, shared);
+            prefix = self.capture_uses().project(prefix, selection, ty, shared)?;
             owner = ty;
         }
         if matches!(access, Access::Mutable | Access::Transfer) && !shared_walk {

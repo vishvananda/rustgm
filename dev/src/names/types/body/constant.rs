@@ -358,10 +358,12 @@ impl Body<'_, '_> {
                 )));
             }
         }
-        Ok(self.checker.references.get(&site).and_then(|&def| {
-            (self.checker.graph.def(def).kind == Kind::Const)
-                .then(|| (def, self.checker.typed.definitions[def.index()].unwrap()))
-        }))
+        if let Some(&def) = self.checker.references.get(&site)
+            && self.checker.graph.def(def).kind == Kind::Const
+        {
+            return Ok(Some((def, self.checker.typed.definition_type(def)?)));
+        }
+        Ok(None)
     }
 
     pub(super) fn qualified_trait_constant(

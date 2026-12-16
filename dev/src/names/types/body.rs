@@ -1727,7 +1727,7 @@ impl<'a, 'g> Body<'a, 'g> {
             && !self.scratch.locals.contains_key(&def)
             && self.wildcard_upvar.is_none_or(|(root, _)| root != def)
         {
-            self.lexical_capture(site, def)
+            self.lexical_capture(site, def)?
         } else {
             None
         };

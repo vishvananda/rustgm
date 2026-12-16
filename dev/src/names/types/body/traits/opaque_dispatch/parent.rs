@@ -168,9 +168,9 @@ impl Body<'_, '_> {
                     .region_lists
                     .get(lifetimes)
                     .iter()
-                    .copied()
+                    .copied().map(Some)
                     .eq((0..implementation.universals)
-                        .map(|slot| Region::Pending(first.checked_add(slot).unwrap()))) =>
+                        .map(|slot| first.checked_add(slot).map(Region::Pending))) =>
             {
                 Some((implementation, arguments, lifetimes))
             }
@@ -355,15 +355,14 @@ fn replay_parent_dispatch(
     let source = proof.source;
     let owned = proof.owned.clone();
     let facts = proof.facts.clone();
-    let first = regions.next;
     lifetimes.clear();
     for _ in owned.clone() {
         lifetimes.push(regions.fresh(&mut typed.regions, source, RegionOrigin::Inference));
     }
-    let lifetimes = typed.types.region_lists.intern(lifetimes);
+    let arguments = typed.types.region_lists.intern(lifetimes);
     let rebase = |region| match region {
         Region::Pending(slot) if owned.contains(&slot.get()) => {
-            Region::Pending(first.checked_add(slot.get() - owned.start).unwrap())
+            lifetimes[(slot.get() - owned.start) as usize]
         }
         _ => region,
     };
@@ -383,5 +382,5 @@ fn replay_parent_dispatch(
     typed
         .traits
         .dispatch_uses
-        .push((source, pending.owner, lifetimes, List::EMPTY));
+        .push((source, pending.owner, arguments, List::EMPTY));
 }

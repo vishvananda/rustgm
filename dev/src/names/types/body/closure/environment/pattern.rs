@@ -86,7 +86,7 @@ impl Body<'_, '_> {
             .closure_mentions
             .as_mut()
             .ok_or(Missing("closure mentions"))?;
-        let fields = mentions.insert(lexical.source, root, fields);
+        let fields = mentions.insert(lexical.source, root, fields)?;
         mentions.route(
             self.closure_lexical
                 .as_ref()
@@ -164,7 +164,7 @@ impl Body<'_, '_> {
                         Projection::Dereference,
                         ty,
                         (!mutable).then_some(region),
-                    );
+                    )?;
                 }
                 self.capture_selected_pattern(child, next)
             }
@@ -227,7 +227,7 @@ impl Body<'_, '_> {
                         Projection::Field(selection),
                         ty,
                         None,
-                    );
+                    )?;
                 } else {
                     next.exact = false;
                 }

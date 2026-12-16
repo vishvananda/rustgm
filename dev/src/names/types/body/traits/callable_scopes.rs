@@ -512,7 +512,9 @@ impl Body<'_, '_> {
             return;
         };
         let slots = self.captured_projection_aliases(ty);
-        let scopes = self.scratch.trait_work.callable_scopes.as_ref().unwrap();
+        let Some(scopes) = &self.scratch.trait_work.callable_scopes else {
+            return;
+        };
         self.checker.typed.regions.extend(
             scopes
                 .slots

@@ -220,10 +220,9 @@ impl Body<'_, '_> {
             let replacement = open(self, 0);
             return self.inline_reference_view(term, &|_| replacement, &mut HashMap::default());
         }
-        let replacements: HashMap<_, _> = regions
-            .iter()
-            .enumerate()
-            .map(|(index, &region)| (region, open(self, index as u32)))
+        let replacements: HashMap<_, _> = (0_u32..)
+            .zip(regions)
+            .map(|(index, &region)| (region, open(self, index)))
             .collect();
         self.inline_reference_view(
             term,

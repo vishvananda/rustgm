@@ -275,7 +275,7 @@ impl Checker<'_> {
                     .first()
                     .is_some_and(|&(site, _)| evaluation.operations.contains_key(&site))
             {
-                evaluation.clear_body(Key::Body { index, context });
+                evaluation.clear_body(index);
             }
         }
         data.products = evaluation.products;
@@ -313,13 +313,14 @@ impl Checker<'_> {
                 if count == 0 {
                     continue;
                 }
-                let function = evaluation
+                let facts = evaluation
                     .checker
                     .typed
                     .function_body(instance.def)
-                    .ok_or(Missing("checked function body"))?;
+                    .ok_or(Missing("checked function body"))?
+                    .facts;
                 let key = Key::Body {
-                    index: function.facts,
+                    index: facts,
                     context: BodyEvaluation::RuntimePromotion,
                 };
                 evaluation.instance = Some(instance);
@@ -331,7 +332,7 @@ impl Checker<'_> {
                     data.instance_promotions
                         .insert((instance.symbol, source), value);
                 }
-                evaluation.clear_body(key);
+                evaluation.clear_body(facts);
             }
             data.products = evaluation.products;
         }
@@ -774,8 +775,8 @@ impl Evaluation<'_, '_> {
         self.checked_roots.clear();
     }
 
-    pub(super) fn clear_body(&mut self, key: Key) {
-        let range = self.range(key);
+    fn clear_body(&mut self, index: u32) {
+        let range = self.body_range(index);
         for scalar in
             &self.checker.typed.scalars[range.scalars.start as usize..range.scalars.end as usize]
         {

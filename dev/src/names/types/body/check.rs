@@ -43,7 +43,7 @@ impl Checker<'_> {
         loop {
             let next_fn = self.typed.functions.get(function).copied();
             let next_init = self.typed.initializers.get(initializer).copied();
-            let offsets = self.typed.fact_offsets();
+            let offsets = self.typed.fact_offsets()?;
             let facts = u32::try_from(self.typed.body_facts.len())?;
             let contract_start = (self.typed.contracts.uses.len(), self.typed.regions.len());
             match (next_fn, next_init) {
@@ -51,9 +51,9 @@ impl Checker<'_> {
                 (Some(f), next) if functions_first || next.is_none_or(|init| f.def < init.def) => {
                     if self.replay_const_function(f.def) {
                         scratch.transfer_seen = false;
-                    } else if !self.restore_opaque_body(function, &mut scratch) {
+                    } else if !self.restore_opaque_body(function, &mut scratch)? {
                         self.enter_opaque_body(function);
-                        let defining = self.opaque_body_start(f.def);
+                        let defining = self.opaque_body_start(f.def)?;
                         self.type_function_body(
                             function,
                             f,
@@ -77,7 +77,7 @@ impl Checker<'_> {
                     }
                     self.typed.functions[function].facts = facts;
                     self.const_facts
-                        .record_function(f.def, offsets, self.typed.fact_offsets());
+                        .record_function(f.def, offsets, self.typed.fact_offsets()?);
                     function += 1;
                 }
                 (_, Some(init)) => {
@@ -113,7 +113,7 @@ impl Checker<'_> {
                             &mut inspection_proof,
                         )?;
                     }
-                    self.const_facts.record_initializer(offsets, &self.typed);
+                    self.const_facts.record_initializer(offsets, &self.typed)?;
                     self.publish_dependent_const_arguments(initializer);
                     self.typed.initializers[initializer].facts = facts;
                     initializer += 1;
@@ -132,7 +132,7 @@ impl Checker<'_> {
             self.finish_closures(&mut scratch)?;
         }
         if self.for_bodies {
-            self.typed.body_facts.push(self.typed.fact_offsets());
+            self.typed.body_facts.push(self.typed.fact_offsets()?);
         }
         self.finish_closure_collection();
         self.check_named_opaque_definitions()?;
@@ -392,7 +392,7 @@ impl Checker<'_> {
                     continue;
                 };
                 let expression = variant.source.child(expression);
-                let offsets = self.typed.fact_offsets();
+                let offsets = self.typed.fact_offsets()?;
                 if !self.replay_discriminant(index) {
                     let mut body = Body::new(self, scratch, expression, module, None, None);
                     body.in_discriminant = true;
@@ -401,7 +401,7 @@ impl Checker<'_> {
                 }
                 self.prepare_applications()?;
                 self.const_facts
-                    .record_discriminant(index, offsets, &self.typed);
+                    .record_discriminant(index, offsets, &self.typed)?;
             }
         }
         Ok(())

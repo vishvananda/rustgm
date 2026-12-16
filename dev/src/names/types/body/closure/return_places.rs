@@ -509,8 +509,7 @@ impl Body<'_, '_> {
                     .body_regions
                     .shared_closure_inputs
                     .as_deref()
-                    .unwrap()
-                    .is_storage(Region::Pending(input))
+                    .is_some_and(|inputs| inputs.is_storage(Region::Pending(input)))
             });
             let fixed = shared.is_none() && matches!(target, Region::Bound { .. });
             let mut witness = None;
@@ -529,10 +528,8 @@ impl Body<'_, '_> {
                     }
                     let exclusive = borrow.is_some_and(|borrow| borrow.mutable);
                     if let Some(uses) = self.scratch.capture_uses.as_mut()
-                        && let Some(&path) = uses
-                            .borrows
-                            .as_ref()
-                            .and_then(|borrows| borrows.origins.get(&region))
+                        && let Some(origins) = uses.borrows.as_mut()
+                        && let Some(&path) = origins.origins.get(&region)
                     {
                         if uses.moving {
                             let types = &self.checker.typed.types;
@@ -550,10 +547,7 @@ impl Body<'_, '_> {
                             // A consuming callback can transfer its captured
                             // loan to the result instead of lending through
                             // a shared or mutable reference to the closure.
-                            let anchor = *uses
-                                .borrows
-                                .as_mut()
-                                .unwrap()
+                            let anchor = *origins
                                 .anchors
                                 .entry(path)
                                 .or_insert_with(|| captures.reserve_borrow());

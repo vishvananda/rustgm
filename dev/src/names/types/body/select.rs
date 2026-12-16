@@ -48,7 +48,7 @@ enum InputFormation {
 #[derive(Clone, Copy)]
 pub(super) struct LocalStorageView {
     term: Term,
-    operands: (u32, u32),
+    operands: (usize, usize),
 }
 
 impl InputFormation {
@@ -504,7 +504,7 @@ impl<'g> Body<'_, 'g> {
             .ensure()
             .push(LocalStorageView {
                 term,
-                operands: (first as u32, end as u32),
+                operands: (first, end),
             });
     }
 
@@ -523,7 +523,7 @@ impl<'g> Body<'_, 'g> {
                 .terms
                 .finish_known(&mut self.checker.typed.types, term)
                 .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
-            self.finish_opaque_local_operands(first as usize..end as usize)?;
+            self.finish_opaque_local_operands(first..end)?;
         }
         if let Some(views) = self.scratch.local_storage_views.get_mut() {
             views.clear();
@@ -1858,7 +1858,11 @@ impl<'g> Body<'_, 'g> {
                 Endpoint::Constant(site, def) => return Ok(LimitValue::Constant(site, def)),
                 Endpoint::Immediate(_, index) => {
                     let bits = u128::from_ne_bytes(self.checker.typed.scalars[index as usize].bits);
-                    return Ok(LimitValue::Rank(ranks::rank(primitive, bits).unwrap()));
+                    let rank = ranks::rank(primitive, bits).ok_or_else(|| {
+                        self.checker
+                            .error(pending.source, "NaN is not a valid pattern value")
+                    })?;
+                    return Ok(LimitValue::Rank(rank));
                 }
             };
             let scalar = self.scalar_literal(literal, source, id, ty, negative)?;
@@ -1894,11 +1898,11 @@ impl<'g> Body<'_, 'g> {
             .map(&mut convert)
             .transpose()?
             .unwrap_or(LimitValue::Rank(0));
-        let upper = pending
-            .upper
-            .map(convert)
-            .transpose()?
-            .unwrap_or_else(|| LimitValue::Rank(ranks::numeric_max(primitive).unwrap()));
+        let upper = if let Some(endpoint) = pending.upper {
+            convert(endpoint)?
+        } else {
+            LimitValue::Rank(ranks::numeric_max(primitive).ok_or(Missing("pattern upper bound"))?)
+        };
         let range = DeferredRange {
             source: pending.source,
             range: pending.range,

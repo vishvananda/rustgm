@@ -29,7 +29,8 @@ impl Body<'_, '_> {
                 .constant_qualifiers
                 .as_ref()
                 .and_then(|qualifiers| qualifiers.annotations.get(next_qualifier));
-            let ty = if let Some(range) = qualifier.filter(|range| range.contains(&(index as u32)))
+            let ty = if let Some(range) = qualifier
+                .filter(|range| (range.start as usize..range.end as usize).contains(&index))
             {
                 if range.end as usize == index + 1 {
                     next_qualifier += 1;
@@ -125,7 +126,7 @@ impl Checker<'_> {
                 .contracts
                 .callable_annotations
                 .ensure()
-                .extend((end - count..end).map(|index| index as u32));
+                .extend(end - count..end);
         }
     }
 

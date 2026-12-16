@@ -1,6 +1,6 @@
 use super::{
     Argument, Body, Checker, Children, Class, Operation, PendingOp, Region, Result, Role, Shape,
-    Site, Suspension, Syntax, Term, UNIT, Value, store,
+    Site, Suspension, Syntax, UNIT, Value, store,
 };
 use crate::syntax::items::Shape as Form;
 use store::List;
@@ -123,14 +123,17 @@ impl Checker<'_> {
         else {
             return Err(self.error(source, message));
         };
-        let projects = |member, term: Term| {
+        let projects = |member, ty| {
             matches!(
-                typed.types.get(term.concrete().unwrap()),
+                typed.types.get(ty),
                 Shape::Projection(actual, subject, List::EMPTY, arguments)
                     if actual == member && subject == identity.subject && arguments == identity.arguments
             )
         };
-        if result_def != state || !projects(item, *yielded) || !projects(output, *returned) {
+        if result_def != state
+            || !projects(item, yielded.resolved_type()?)
+            || !projects(output, returned.resolved_type()?)
+        {
             return Err(self.error(source, message));
         }
         self.coroutine_state_variants(source, nominal)
