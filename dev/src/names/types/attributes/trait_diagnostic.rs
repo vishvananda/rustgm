@@ -200,6 +200,9 @@ impl Attributes {
             }
             seen |= option;
             let (template, valid) = Template::parse(&value, |name| {
+                if name == "Self" && matches!(kind, Directive::OnMove) {
+                    return Some(0);
+                }
                 names.iter().position(|&parameter| parameter == name)
             });
             if !valid {

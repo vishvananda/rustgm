@@ -4,6 +4,7 @@ mod attributes;
 mod body;
 pub(super) mod caller;
 mod constants;
+mod dead_places;
 mod declarations;
 mod equality;
 mod field_reflection;
@@ -689,6 +690,7 @@ struct Checker<'a> {
     const_queries: Option<Box<constants::Queries>>,
     metadata_work: Option<Box<metadata::ImportWork<'a>>>,
     const_facts: constants::ConstantFacts,
+    dead_places: dead_places::DeadPlaces,
     transmute_uses: Option<Box<declarations::TransmuteUses>>,
     source_copy_next: Option<usize>,
     caller_intrinsic: Option<DefId>,
@@ -811,8 +813,11 @@ impl Graph {
     }
 
     pub(crate) fn ownership(&self, warnings: &mut Vec<Warning>) -> Result<ir::Ownership> {
+        if self.source_provider() {
+            self.validate_feature_requests()?;
+        }
         let (typed, attributes) =
-            self.check_types(Some(attributes::Attributes::check(self)?), TypeMode::Bodies)?;
+            self.check_types(Some(attributes::Attributes::check(self)?), TypeMode::Loans)?;
         *warnings = attributes.ok_or(Missing("checked attributes"))?.warnings;
         typed.check_ownership(self)
     }
@@ -1391,6 +1396,7 @@ impl Graph {
             const_queries: None,
             metadata_work: None,
             const_facts: constants::ConstantFacts::default(),
+            dead_places: dead_places::DeadPlaces::default(),
             transmute_uses: None,
             source_copy_next: None,
             caller_intrinsic: self.caller_location_intrinsic(),

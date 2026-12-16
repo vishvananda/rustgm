@@ -32,12 +32,11 @@ use super::super::patterns::{Edges, PatternId};
 use super::super::store::{NEVER, Shape, UNIT};
 use super::super::{Adjustment, Graph, Operation, ReborrowKind, Result, TypedCrate};
 use super::facts::Facts;
-use super::flow::Inspector;
 use super::{
     AggregateOp, AggregateValue, ArenaRange, AwaitPoint, BinaryOp, Block, BlockId, Body, BodyCrate,
     BodyKind, BorrowKind, CallOperands, CapturedCfg, Cast, DefId, DereferenceUse, Guard, GuardBody,
     GuardView, InitializerKind, Instruction, Local, LocalId, LocalRole, Model, NodeId, NonZeroU32,
-    Ownership, Place, Projection, ProjectionId, ProjectionKind, PromotedTemporary, Range, ReadKind,
+    Place, Projection, ProjectionId, ProjectionKind, PromotedTemporary, Range, ReadKind,
     RegionFact, Rvalue, ScalarAssembly, Site, SliceProjection, Statement, StreamingMove,
     TemporaryEnd, Terminator, TypeId, Types, UnaryOp, Value, ValueId, destruction,
 };
@@ -330,32 +329,6 @@ impl TypedCrate {
             self.build_initializer(graph, &mut model, &mut scratch, init);
         }
         self.finish_bodies(graph, model, warnings, destruction::Recipes::default())
-    }
-
-    pub(in crate::names::types) fn check_ownership(&self, graph: &Graph) -> Result<Ownership> {
-        self.pending_destruction_boundary(graph)?;
-        let mut model = Model::default();
-        let mut scratch = Scratch::new(self.definitions.len());
-        let mut inspector = Inspector::new(graph, self);
-        for function in &self.functions {
-            self.build_function(graph, &mut model, &mut scratch, function);
-            inspector.body(&model)?;
-            model.clear();
-        }
-        for init in &self.initializers {
-            self.build_initializer(graph, &mut model, &mut scratch, init);
-            inspector.body(&model)?;
-            model.clear();
-        }
-        for &shape in &self.types.shapes {
-            if let Shape::Item(def, signature, ..) = shape
-                && self.build_constructor(graph, &mut model, &mut scratch, def, signature)
-            {
-                inspector.body(&model)?;
-                model.clear();
-            }
-        }
-        inspector.finish()
     }
 
     fn finish_bodies(

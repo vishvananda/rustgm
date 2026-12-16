@@ -2017,6 +2017,9 @@ impl<'a, 'g> Body<'a, 'g> {
             if let Some(otherwise) = otherwise {
                 let input = initializer.ok_or(Missing("initializer"))?;
                 let pattern = self.select_pattern(pattern, ty, Some(input))?;
+                if !reachable {
+                    self.checker.dead_places.pattern(input, pattern, false);
+                }
                 self.checker
                     .typed
                     .patterns
@@ -2029,7 +2032,10 @@ impl<'a, 'g> Body<'a, 'g> {
                     });
                 self.expect(otherwise, NEVER.into(), otherwise, reachable && !diverges)?;
             } else {
-                self.select_binding(pattern, ty, invalid, initializer)?;
+                let pattern = self.select_binding(pattern, ty, invalid, initializer)?;
+                if !reachable && let Some(input) = initializer {
+                    self.checker.dead_places.pattern(input, pattern, false);
+                }
             }
             return Ok(Value {
                 term: if value.is_some_and(|value| value.diverges && self.is_never(value.term)) {

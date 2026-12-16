@@ -155,6 +155,7 @@ impl Checker<'_> {
             .patterns
             .classify(0, &self.typed.types, &self.typed.aggregates);
         self.check_coverage()?;
+        self.check_dead_places()?;
         if self.for_regions && !self.inspect_semantics && !self.for_patterns {
             self.typed.close_opaque_captures(self.graph)?;
         }

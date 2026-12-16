@@ -185,6 +185,13 @@ impl Body<'_, '_> {
             }
             diverges &= value.diverges;
         }
+        if !reachable {
+            for arm in &self.checker.typed.patterns.arms[start..end] {
+                self.checker
+                    .dead_places
+                    .pattern(subject, arm.pattern, arm.guard.is_some());
+            }
+        }
         self.record_pattern_promotion(subject, borrow);
         if let Some(reference) = reference_join.filter(|_| distinct_references) {
             result = Some(self.fresh_reference_join(site, reference));

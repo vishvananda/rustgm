@@ -54,6 +54,9 @@ impl Body<'_, '_> {
                 let ty = self.scrutinee_type(input, value)?;
                 self.capture_place_access(input, ty, super::closure::CaptureAccess::Read)?;
                 let pattern = self.select_pattern(site.child(pattern), ty, Some(input))?;
+                if !reachable {
+                    self.checker.dead_places.pattern(input, pattern, false);
+                }
                 self.checker.typed.patterns.conditions.push(Condition {
                     source: site,
                     input,

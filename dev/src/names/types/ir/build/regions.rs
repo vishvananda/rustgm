@@ -1,5 +1,5 @@
 use super::super::{
-    flow::Checks,
+    flow::{Checks, Inspector, Ownership},
     loans::{LoanInspection, Verifier},
 };
 use super::{
@@ -304,13 +304,14 @@ impl TypedCrate {
             model.clear();
         }
         work.orders.clear();
-        self.commit_opaque_captures(
+        Self::commit_opaque_captures(
+            &mut self.types,
+            self.opaque_returns.as_deref_mut(),
             pending,
             selected,
             &mut work.substitute,
             &mut work.replacements,
-        );
-        Ok(())
+        )
     }
 
     pub(in crate::names::types) fn close_opaque_captures(&mut self, graph: &Graph) -> Result<()> {
@@ -403,52 +404,47 @@ impl TypedCrate {
 
             // This walk only reads the typed crate. Publish after the proof's
             // last use of its immutable borrow.
-            let mut selected = selected.iter().copied();
-            for capture in pending {
-                let template = opaque_capture_template(
-                    &mut self.types,
-                    &mut substitute,
-                    &mut replacements,
-                    capture.hidden,
-                    capture.regions,
-                    &mut selected,
-                );
-                self.opaque_returns
-                    .as_mut()
-                    .ok_or(crate::names::Missing("opaque return table"))?
-                    .get_mut(capture.id)
-                    .hidden = Some(template);
-            }
-            debug_assert!(selected.next().is_none());
+            Self::commit_opaque_captures(
+                &mut self.types,
+                self.opaque_returns.as_deref_mut(),
+                pending,
+                selected,
+                &mut substitute,
+                &mut replacements,
+            )?;
         }
         debug_assert!(pending.is_empty());
         Ok(())
     }
 
     fn commit_opaque_captures(
-        &mut self,
+        types: &mut Types,
+        returns: Option<&mut crate::names::types::declarations::OpaqueReturns>,
         pending: Vec<Pending>,
         selected: &[Region],
         substitute: &mut Substituter,
         replacements: &mut HashMap<Region, Region>,
-    ) {
+    ) -> Result<()> {
+        let Some(returns) = returns else {
+            if pending.is_empty() {
+                return Ok(());
+            }
+            return Err(crate::names::Missing("opaque return table").into());
+        };
         let mut selected = selected.iter().copied();
         for capture in pending {
             let template = opaque_capture_template(
-                &mut self.types,
+                types,
                 substitute,
                 replacements,
                 capture.hidden,
                 capture.regions,
                 &mut selected,
             );
-            self.opaque_returns
-                .as_mut()
-                .unwrap()
-                .get_mut(capture.id)
-                .hidden = Some(template);
+            returns.get_mut(capture.id).hidden = Some(template);
         }
         debug_assert!(selected.next().is_none());
+        Ok(())
     }
 
     pub(in crate::names::types) fn check_regions(&self, graph: &Graph) -> Result<Contracts> {
@@ -456,6 +452,13 @@ impl TypedCrate {
         let mut output = Contracts::default();
         self.prove_body_regions(graph, ContractOutput::Regions(&mut output))?;
         Ok(output)
+    }
+
+    pub(in crate::names::types) fn check_ownership(&self, graph: &Graph) -> Result<Ownership> {
+        self.pending_destruction_boundary(graph)?;
+        let mut inspector = Inspector::default();
+        self.prove_body_regions(graph, ContractOutput::Ownership(&mut inspector))?;
+        Ok(inspector.finish())
     }
 
     pub(in crate::names::types) fn check_loans(&self, graph: &Graph) -> Result<LoanInspection> {
@@ -576,7 +579,8 @@ impl TypedCrate {
                     proof.finish(graph, out, body)?;
                     proof.prove_capabilities(self, graph, body, [])?;
                 }
-                ContractOutput::Loans(_)
+                ContractOutput::Ownership(_)
+                | ContractOutput::Loans(_)
                 | ContractOutput::Constants(_)
                 | ContractOutput::ConstantTypes => {
                     proof.check(graph, body)?;
@@ -588,7 +592,10 @@ impl TypedCrate {
                     }
                     loans.body(graph, self, model, proof, output.loan_inspection())?;
                     ownership.check_guard_aliases()?;
-                    self.inspect_body_promotions(model, output);
+                    if let ContractOutput::Ownership(inspector) = output {
+                        inspector.record(&mut ownership, model, &mut orders)?;
+                    }
+                    self.inspect_body_promotions(model, output)?;
                     orders.clear();
                 }
             }
@@ -618,18 +625,44 @@ impl TypedCrate {
             }
             finish_body(&mut model, &mut proof, body, &mut output)?;
         }
+        self.prove_constructor_regions(graph, &mut output, &mut proof)?;
+        // The ownership view includes constructor bodies in type order.
+        // Their signatures were proved above, separately from ordinary functions.
+        if let ContractOutput::Ownership(inspector) = output {
+            for &shape in &self.types.shapes {
+                if let Shape::Item(def, signature, ..) = shape
+                    && self.build_constructor(graph, &mut model, &mut scratch, def, signature)
+                {
+                    ownership.body(&model, model.current_body()?, &mut orders)?;
+                    inspector.record(&mut ownership, &model, &mut orders)?;
+                    orders.clear();
+                    model.clear();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn prove_constructor_regions(
+        &self,
+        graph: &Graph,
+        output: &mut ContractOutput<'_>,
+        proof: &mut Proof,
+    ) -> Result<()> {
         for &(def, signature) in &self.contracts.constructors {
             let (_, variant) = self.aggregates.constructors[&def];
             let source = self.aggregates.variants[variant as usize].source;
             proof.start(binders(&self.types, signature), 0, &[]);
             proof.signature(self, signature, def, source);
-            match &mut output {
+            match output {
                 ContractOutput::Regions(out) => proof.finish(graph, out, source)?,
                 ContractOutput::Loans(out) => {
                     proof.check(graph, source)?;
                     out.empty(source);
                 }
-                ContractOutput::Constants(_) | ContractOutput::ConstantTypes => {
+                ContractOutput::Ownership(_)
+                | ContractOutput::Constants(_)
+                | ContractOutput::ConstantTypes => {
                     proof.check(graph, source)?;
                 }
             }
@@ -644,11 +677,16 @@ impl TypedCrate {
         !self.aggregates.destructors.is_empty() || self.traits.constant_owner(init.def).is_some()
     }
 
-    fn inspect_body_promotions(&self, model: &Model, output: &mut ContractOutput<'_>) {
+    fn inspect_body_promotions(
+        &self,
+        model: &Model,
+        output: &mut ContractOutput<'_>,
+    ) -> Result<()> {
         if let ContractOutput::Constants(out) = output {
-            let body = &model.bodies[0];
-            self.record_promotions(model, PromotionOwner::Definition(body.def), out);
+            let body = model.current_body()?;
+            self.record_promotions(model, PromotionOwner::Definition(body.def), out)?;
         }
+        Ok(())
     }
 
     fn record_promotions(
@@ -656,23 +694,31 @@ impl TypedCrate {
         model: &Model,
         owner: PromotionOwner,
         output: &mut Vec<(PromotionOwner, u32, TypedValue)>,
-    ) {
-        let Some(data) = &self.data else { return };
-        let body = &model.bodies[0];
-        output.extend(
-            model
-                .promoted_temporaries
-                .iter()
-                .filter_map(|(&id, &backing)| {
-                    let value = match backing {
-                        PromotedTemporary::Local(site) => data.promoted(body.def, site)?.1,
-                        PromotedTemporary::Imported(inline) => {
-                            *data.imported_inline.as_ref()?.get(&(body.def, inline))?
-                        }
-                    };
-                    Some((owner, (id - body.values.first()) as u32, value))
-                }),
-        );
+    ) -> Result<()> {
+        let Some(data) = &self.data else {
+            return Ok(());
+        };
+        let body = model.current_body()?;
+        for (&id, &backing) in &model.promoted_temporaries {
+            let value = match backing {
+                PromotedTemporary::Local(site) => {
+                    data.promoted(body.def, site).map(|(_, value)| value)
+                }
+                PromotedTemporary::Imported(inline) => data
+                    .imported_inline
+                    .as_ref()
+                    .and_then(|values| values.get(&(body.def, inline)))
+                    .copied(),
+            };
+            if let Some(value) = value {
+                let offset = id
+                    .checked_sub(body.values.first())
+                    .and_then(|index| u32::try_from(index).ok())
+                    .ok_or(crate::names::Missing("body-relative promoted value index"))?;
+                output.push((owner, offset, value));
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn prove_function_regions(
@@ -897,7 +943,7 @@ impl InlineRegions {
                     &self.model,
                     PromotionOwner::Inline(source),
                     &mut self.promotions,
-                );
+                )?;
             }
             self.model.clear();
         }
@@ -953,6 +999,7 @@ impl SourceCleanup {
 
 enum ContractOutput<'a> {
     Regions(&'a mut Contracts),
+    Ownership(&'a mut Inspector),
     Loans(&'a mut LoanInspection),
     ConstantTypes,
     Constants(&'a mut Vec<(PromotionOwner, u32, TypedValue)>),

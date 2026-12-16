@@ -142,7 +142,7 @@ impl TypedCrate {
             }
             if let Some(blocks) = &captured_order {
                 if keep {
-                    order.append_real(blocks);
+                    order.append_real(blocks)?;
                 } else {
                     proof_order.extend_from_slice(blocks);
                 }
@@ -930,7 +930,7 @@ impl TypedCrate {
         model.bodies[index].def = instance.symbol;
         if self.imported_bodies.contains_key(&instance.def) && !model.plan_destruction {
             checks.real_order(model, &model.bodies[index], proof_order);
-            order.append_real(proof_order);
+            order.append_real(proof_order)?;
         } else {
             checks.keep_body(model, order)?;
             checks.check_guard_aliases()?;

@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use std::ops::Range;
 
 use super::super::{
-    Graph, RegionCoercion, RegionFact, RegionOrigin, Result as TypeResult, TypedCrate,
+    Graph, Result as TypeResult, TypedCrate,
     aggregates::Aggregates,
     attributes::MoveDiagnostics,
     layout::{GuardLayouts, Layouts},
@@ -38,9 +38,16 @@ pub(in crate::names::types) struct Orders {
 }
 
 impl Orders {
-    pub(super) fn append_real(&mut self, blocks: &[BlockId]) {
+    pub(super) fn append_real(&mut self, blocks: &[BlockId]) -> TypeResult<()> {
         self.blocks.extend_from_slice(blocks);
-        self.ends.push(self.blocks.len().try_into().unwrap());
+        self.finish_body()
+    }
+
+    fn finish_body(&mut self) -> TypeResult<()> {
+        let end = u32::try_from(self.blocks.len())
+            .map_err(|_| crate::names::Missing("representable block order offset"))?;
+        self.ends.push(end);
+        Ok(())
     }
 
     pub(super) fn storage(&self) -> usize {
@@ -87,92 +94,39 @@ struct Verifier {
     view_move: Option<(u32, Issue)>,
 }
 
-pub(super) struct Inspector<'a> {
-    checks: Checks<'a>,
-    inspection: Inspection,
-    order: Vec<BlockId>,
-    result: TypeResult<()>,
-}
+/// Record the path table and traversal from the same ownership pass
+/// that checked this body. Trivial bodies may not have needed a traversal.
+#[derive(Default)]
+pub(super) struct Inspector(Inspection);
 
-impl<'a> Inspector<'a> {
-    pub(super) fn new(graph: &'a Graph, typed: &'a TypedCrate) -> Self {
-        // A fresh inferred binding carries the input value's reference
-        // shape. Ownership can classify that transfer without proving an
-        // explicit region relationship or permitting access to its referent.
-        let obligation = typed.regions.iter().find_map(|fact| match *fact {
-            RegionFact::Variable {
-                origin: RegionOrigin::LocalInput,
-                ..
-            }
-            | RegionFact::Coercion {
-                kind: RegionCoercion::LocalInput,
-                ..
-            }
-            | RegionFact::ClosureCapture { .. } => None,
-            RegionFact::Equal { body, .. }
-            | RegionFact::AliasEqual { body, .. }
-            | RegionFact::ClosureInput { body, .. }
-            | RegionFact::ClosureArgument { body, .. }
-            | RegionFact::ClosureReceiver { body, .. } => Some(body),
-            RegionFact::Variable { source, .. }
-            | RegionFact::Coercion { source, .. }
-            | RegionFact::FamilyRegion { source, .. }
-            | RegionFact::FamilyType { source, .. }
-            | RegionFact::DiscardedRepeat { source, .. } => Some(source),
-        });
-        Self {
-            checks: Checks::new(graph, typed, None),
-            inspection: Inspection::default(),
-            order: Vec::new(),
-            result: obligation.map_or(Ok(()), |site| {
-                Err(graph.type_diagnostic(site, "region obligations require a later assignment"))
-            }),
-        }
-    }
-
-    pub(super) fn body(&mut self, model: &Model) -> TypeResult<()> {
-        let graph = self.checks.graph;
-        // Reference operations take precedence across the crate. Continue
-        // building bodies after recording the first ownership failure.
-        if let Some(site) = model.reference_operation {
-            return Err(
-                graph.type_diagnostic(site, "reference operations require a later assignment")
-            );
-        }
-        if self.result.is_ok() {
-            self.result = self.record(model, model.bodies.last().unwrap());
-            if self.result.is_err() {
-                self.inspection = Inspection::default();
-            }
-        }
-        Ok(())
-    }
-
-    fn record(&mut self, model: &Model, body: &Body) -> TypeResult<()> {
-        self.order.clear();
-        let checks = &mut self.checks;
-        checks.body(model, body, &mut self.order)?;
-        if self.order.is_empty() {
+impl Inspector {
+    pub(super) fn record(
+        &mut self,
+        checks: &mut Checks<'_>,
+        model: &Model,
+        order: &mut Vec<BlockId>,
+    ) -> TypeResult<()> {
+        let body = model.current_body()?;
+        if order.is_empty() {
             checks
                 .work
                 .verifier
                 .traversal
-                .order(model.blocks(body), &mut self.order, true);
+                .order(model.blocks(body), order, true);
         }
-        self.inspection
+        self.0
             .record(
                 &mut checks.work.paths,
                 model,
                 (checks.types, checks.aggregates),
                 body,
-                &self.order,
+                order,
             )
             .map_err(|message| checks.graph.type_diagnostic(body.source, message))
     }
 
-    pub(super) fn finish(self) -> TypeResult<Ownership> {
-        self.result?;
-        Ok(self.inspection.ownership)
+    pub(super) fn finish(self) -> Ownership {
+        self.0.ownership
     }
 }
 
@@ -252,7 +206,7 @@ impl<'a> Checks<'a> {
     }
 
     pub(super) fn keep_body(&mut self, model: &Model, orders: &mut Orders) -> TypeResult<()> {
-        let body = model.bodies.last().unwrap();
+        let body = model.current_body()?;
         let start = orders.blocks.len();
         self.body(model, body, &mut orders.blocks)?;
         if body.has(Body::IMAGINARY) {
@@ -262,8 +216,7 @@ impl<'a> Checks<'a> {
                 .traversal
                 .order(model.blocks(body), &mut orders.blocks, false);
         }
-        orders.ends.push(orders.blocks.len().try_into().unwrap());
-        Ok(())
+        orders.finish_body()
     }
 
     pub(super) fn body(
@@ -325,9 +278,11 @@ impl<'a> Checks<'a> {
                 body,
                 &mut self.work.paths,
                 order,
-                self.borrow_profile,
-                self.work.drop_projections.as_deref().unwrap_or_default(),
-                track_moves,
+                TransferOptions {
+                    borrow_profile: self.borrow_profile,
+                    drop_projections: self.work.drop_projections.as_deref().unwrap_or_default(),
+                    track_moves,
+                },
             )
             .map_err(report)?;
         if !model.guard_range(body).is_empty() {
@@ -421,7 +376,7 @@ impl Predecessors {
             self.offsets[index] += self.offsets[index - 1];
         }
         self.blocks
-            .resize(*self.offsets.last().unwrap() as usize, BlockId::new(0));
+            .resize(self.offsets[blocks.len()] as usize, BlockId::new(0));
         self.cursors.clear();
         self.cursors
             .extend_from_slice(&self.offsets[..blocks.len()]);
@@ -475,11 +430,21 @@ impl Traversal {
         output[start..].reverse();
     }
 
-    fn index(&mut self, order: &[BlockId]) {
-        for (position, block) in order.iter().enumerate() {
-            self.positions[block.index()] = position.try_into().unwrap();
+    fn index(&mut self, order: &[BlockId]) -> Result<(), &'static str> {
+        let count =
+            u32::try_from(order.len()).map_err(|_| "too many blocks in ownership traversal")?;
+        for (position, block) in (0..count).zip(order) {
+            self.positions[block.index()] = position;
         }
+        Ok(())
     }
+}
+
+#[derive(Clone, Copy)]
+struct TransferOptions<'a> {
+    borrow_profile: bool,
+    drop_projections: &'a [bool],
+    track_moves: bool,
 }
 
 impl Verifier {
@@ -568,10 +533,13 @@ impl Verifier {
         body: &Body,
         paths: &mut Paths,
         orders: &mut Vec<BlockId>,
-        borrow_profile: bool,
-        drop_projections: &[bool],
-        track_moves: bool,
+        options: TransferOptions<'_>,
     ) -> Check {
+        let TransferOptions {
+            borrow_profile,
+            drop_projections,
+            track_moves,
+        } = options;
         self.view_move = None;
         paths.gather(model, types, aggregates, body)?;
         let words = self.layout(model, body, paths);
@@ -616,7 +584,7 @@ impl Verifier {
             self.view_move = transfer.view_move;
             return Ok(issue);
         }
-        self.traversal.index(order);
+        self.traversal.index(order)?;
         self.reached.clear();
         self.reached.resize(order.len(), false);
         self.queued.clear();
@@ -750,92 +718,8 @@ impl Transfer<'_> {
             }
         }
         self.budget.charge(statements.len())?;
-        for (index, statement) in statements.iter().enumerate() {
+        for (position, statement) in block.statements.clone().zip(statements) {
             let diagnostic = match statement.kind {
-                Instruction::Live(local) => {
-                    let initialized = matches!(locals[local.index()].role, LocalRole::Parameter(_));
-                    if let Some(bit) = layout[local.index()].bit {
-                        let bits = self.local_bits(local, bit);
-                        self.update(state, bits, Some(initialized), initialized)?;
-                    }
-                    None
-                }
-                Instruction::Dead(local) => {
-                    if let Some(bit) = layout[local.index()].bit {
-                        let bits = self.local_bits(local, bit);
-                        self.update(state, bits, Some(false), false)?;
-                    }
-                    None
-                }
-                Instruction::EndStorage { first, last } => {
-                    self.reset_suffix(locals, layout, state, first, last)?;
-                    None
-                }
-                Instruction::Store(Place::Local(local), _)
-                    if diagnose
-                        && matches!(locals[local.index()].role, LocalRole::GuardView(_)) =>
-                {
-                    Some("cannot assign through a guard binding")
-                }
-                Instruction::Store(Place::Local(local), _) => {
-                    if let Some(index) = layout[local.index()].bit {
-                        let (cell, mask) = bit(state, index);
-                        let repeated =
-                            diagnose && cell.written & mask != 0 && !locals[local.index()].mutable;
-                        let bits = self.local_bits(local, index);
-                        self.update(state, bits, Some(true), true)?;
-                        repeated.then_some("cannot assign twice to an immutable local")
-                    } else {
-                        None
-                    }
-                }
-                Instruction::Store(Place::Static(def), _)
-                    if diagnose && !self.graph.mutable_static(def) =>
-                {
-                    Some("cannot assign to immutable static storage")
-                }
-                Instruction::Store(place @ Place::Projection(_), _) => {
-                    self.write_projected(place, layout, state, diagnose)?
-                }
-                Instruction::Project(id) if diagnose => {
-                    let projection = self.model.projection(self.body, id);
-                    match projection.kind {
-                        ProjectionKind::Index { .. }
-                        | ProjectionKind::Slice(
-                            SliceProjection::Range(..) | SliceProjection::Subslice(..),
-                        ) => self
-                            .check_index_base(projection.base, layout, state)?
-                            .map(|_| "indexed array may be uninitialized or moved"),
-                        ProjectionKind::Dereference { raw, .. } => {
-                            self.check_read(projection.base, layout, state)?.map(|_| {
-                                if raw {
-                                    "indexed array may be uninitialized or moved"
-                                } else {
-                                    "dereferenced pointer may be uninitialized or moved"
-                                }
-                            })
-                        }
-                        ProjectionKind::OwnedDeref { .. } => {
-                            let missing = if let Some(access) = self.access(projection.base) {
-                                !self.initialized(state, Bits::one(access.bits.start))?
-                            } else {
-                                self.check_read(projection.base, layout, state)?.is_some()
-                            };
-                            missing.then_some("dereferenced box may be uninitialized or moved")
-                        }
-                        _ => None,
-                    }
-                }
-                kind @ (Instruction::Validate(place) | Instruction::CaptureInput(place))
-                    if diagnose =>
-                {
-                    self.check_read(place, layout, state)?.map(|_| match kind {
-                        Instruction::CaptureInput(_) => {
-                            "closure wildcard input may be uninitialized or moved"
-                        }
-                        _ => "pattern input may be uninitialized or moved",
-                    })
-                }
                 Instruction::BindView(local, place) => {
                     let error = if diagnose {
                         self.check_read(place, layout, state)?
@@ -863,7 +747,7 @@ impl Transfer<'_> {
                         let place = view.origin.unwrap_or(Place::Local(view.local));
                         if self.check_read(place, layout, state)?.is_some() {
                             return Ok(Some((
-                                block.statements.start + index as u32,
+                                position,
                                 Issue {
                                     site: self.body.source.child(locals[view.local.index()].source),
                                     message: "guard binding may be uninitialized at guard completion",
@@ -876,11 +760,7 @@ impl Transfer<'_> {
                 }
                 Instruction::Eval(value) => {
                     if diagnose && self.paths.has_views {
-                        self.check_view_move(
-                            value,
-                            block.statements.start + index as u32,
-                            statement,
-                        );
+                        self.check_view_move(value, position, statement);
                     }
                     if diagnose
                         && !self.drop_projections.is_empty()
@@ -896,11 +776,11 @@ impl Transfer<'_> {
                         self.eval(value, layout, state, diagnose)?
                     }
                 }
-                _ => None,
+                other => self.transfer_place(other, layout, state, diagnose)?,
             };
             if let Some(message) = diagnostic {
                 return Ok(Some((
-                    block.statements.start + index as u32,
+                    position,
                     Issue {
                         site: self.body.source.child(statement.source),
                         message,
@@ -910,6 +790,102 @@ impl Transfer<'_> {
             }
         }
         Ok(None)
+    }
+
+    fn transfer_place(
+        &mut self,
+        instruction: Instruction,
+        layout: &[LocalState],
+        state: &mut [Cell],
+        diagnose: bool,
+    ) -> Result<Option<&'static str>, &'static str> {
+        let locals = self.model.locals(self.body);
+        Ok(match instruction {
+            Instruction::Live(local) => {
+                let initialized = matches!(locals[local.index()].role, LocalRole::Parameter(_));
+                if let Some(bit) = layout[local.index()].bit {
+                    let bits = self.local_bits(local, bit);
+                    self.update(state, bits, Some(initialized), initialized)?;
+                }
+                None
+            }
+            Instruction::Dead(local) => {
+                if let Some(bit) = layout[local.index()].bit {
+                    let bits = self.local_bits(local, bit);
+                    self.update(state, bits, Some(false), false)?;
+                }
+                None
+            }
+            Instruction::EndStorage { first, last } => {
+                self.reset_suffix(locals, layout, state, first, last)?;
+                None
+            }
+            Instruction::Store(Place::Local(local), _)
+                if diagnose && matches!(locals[local.index()].role, LocalRole::GuardView(_)) =>
+            {
+                Some("cannot assign through a guard binding")
+            }
+            Instruction::Store(Place::Local(local), _) => {
+                if let Some(index) = layout[local.index()].bit {
+                    let (cell, mask) = bit(state, index);
+                    let repeated =
+                        diagnose && cell.written & mask != 0 && !locals[local.index()].mutable;
+                    let bits = self.local_bits(local, index);
+                    self.update(state, bits, Some(true), true)?;
+                    repeated.then_some("cannot assign twice to an immutable local")
+                } else {
+                    None
+                }
+            }
+            Instruction::Store(Place::Static(def), _)
+                if diagnose && !self.graph.mutable_static(def) =>
+            {
+                Some("cannot assign to immutable static storage")
+            }
+            Instruction::Store(place @ Place::Projection(_), _) => {
+                self.write_projected(place, layout, state, diagnose)?
+            }
+            Instruction::Project(id) if diagnose => {
+                let projection = self.model.projection(self.body, id);
+                match projection.kind {
+                    ProjectionKind::Index { .. }
+                    | ProjectionKind::Slice(
+                        SliceProjection::Range(..) | SliceProjection::Subslice(..),
+                    ) => self
+                        .check_index_base(projection.base, layout, state)?
+                        .map(|_| "indexed array may be uninitialized or moved"),
+                    ProjectionKind::Dereference { raw, .. } => {
+                        self.check_read(projection.base, layout, state)?.map(|_| {
+                            if raw {
+                                "indexed array may be uninitialized or moved"
+                            } else {
+                                "dereferenced pointer may be uninitialized or moved"
+                            }
+                        })
+                    }
+                    ProjectionKind::OwnedDeref { .. } => {
+                        let missing = if let Some(access) = self.access(projection.base) {
+                            !self.initialized(state, Bits::one(access.bits.start))?
+                        } else {
+                            self.check_read(projection.base, layout, state)?.is_some()
+                        };
+                        missing.then_some("dereferenced box may be uninitialized or moved")
+                    }
+                    _ => None,
+                }
+            }
+            kind @ (Instruction::Validate(place) | Instruction::CaptureInput(place))
+                if diagnose =>
+            {
+                self.check_read(place, layout, state)?.map(|_| match kind {
+                    Instruction::CaptureInput(_) => {
+                        "closure wildcard input may be uninitialized or moved"
+                    }
+                    _ => "pattern input may be uninitialized or moved",
+                })
+            }
+            _ => None,
+        })
     }
 
     fn check_view_move(&mut self, value: ValueId, position: u32, statement: &super::Statement) {
@@ -1083,7 +1059,13 @@ impl Transfer<'_> {
                     if self.initialized(state, access.bits)? {
                         return Ok(None);
                     }
-                    let (cell, mask) = bit(state, NonZeroU32::new(access.bits.start + 1).unwrap());
+                    let first = access
+                        .bits
+                        .start
+                        .checked_add(1)
+                        .and_then(NonZeroU32::new)
+                        .ok_or("union access exceeds the ownership bit limit")?;
+                    let (cell, mask) = bit(state, first);
                     let after_move = access.union == UnionAccess::Field
                         && self.paths.union_move_mask(access.bits.start as usize / 64)
                             & cell.written
@@ -1205,7 +1187,10 @@ impl Transfer<'_> {
         // local in this action's suffix, including when it needs no state bit.
         while let Some(local) = nearest.filter(|local| local.index() >= first.index()) {
             self.budget.charge(1)?;
-            let bits = self.local_bits(local, layout[local.index()].bit.unwrap());
+            let first = layout[local.index()]
+                .bit
+                .ok_or("missing storage predecessor bit")?;
+            let bits = self.local_bits(local, first);
             self.update(state, bits, Some(false), false)?;
             nearest = locals[local.index()]
                 .storage_parent

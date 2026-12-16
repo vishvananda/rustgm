@@ -38,10 +38,11 @@ impl Budget {
     }
 
     fn charge_many(&mut self, work: usize) -> Query<()> {
-        if work > (LIMIT - self.work) as usize {
-            return Err(Limit);
+        let work = table_index(work)?;
+        if work > LIMIT - self.work {
+            return Err(QueryError::Limit);
         }
-        self.work += work as u32;
+        self.work += work;
         Ok(())
     }
 
@@ -75,9 +76,33 @@ impl Budget {
     }
 }
 
-struct Limit;
+// Only the explicit work ceiling is a source diagnostic. Broken
+// decision tables and missing type facts are compiler failures.
+enum QueryError {
+    Limit,
+    Invalid(Missing),
+}
 
-type Query<T> = std::result::Result<T, Limit>;
+type Query<T> = std::result::Result<T, QueryError>;
+
+impl From<Missing> for QueryError {
+    fn from(missing: Missing) -> Self {
+        Self::Invalid(missing)
+    }
+}
+
+impl QueryError {
+    fn report(self, checker: &Checker<'_>, site: super::Site) -> crate::names::ExpansionError {
+        match self {
+            Self::Limit => checker.error(site, "pattern coverage work budget exceeded"),
+            Self::Invalid(missing) => missing.into(),
+        }
+    }
+}
+
+fn table_index(value: usize) -> Query<u32> {
+    u32::try_from(value).map_err(|_| QueryError::Limit)
+}
 
 impl Checker<'_> {
     pub(in crate::names::types) fn check_coverage(&mut self) -> Result<()> {
@@ -102,7 +127,7 @@ impl Checker<'_> {
                     std::iter::once((binding.pattern, false)),
                     None,
                 )
-                .map_err(|_| self.error(binding.source, "pattern coverage work budget exceeded"))?;
+                .map_err(|error| error.report(self, binding.source))?;
             if let Some(witness) = result.missing {
                 let mut source = binding.source;
                 if let Shape::Aggregate(def, ..) = self.typed.types.get(pattern.input)
@@ -137,7 +162,7 @@ impl Checker<'_> {
                 .map(|arm| (arm.pattern, arm.guard.is_some()));
             let result = query
                 .check(input, m.invalid, arms, Some(&mut useful))
-                .map_err(|_| self.error(m.source, "pattern coverage work budget exceeded"))?;
+                .map_err(|error| error.report(self, m.source))?;
             if let Some(witness) = result.missing {
                 return Err(
                     self.error(m.source, format!("non-exhaustive match; missing {witness}"))
@@ -167,7 +192,7 @@ struct Coverage<'a, 'g> {
     graph: &'a mut Decisions,
     module: super::super::super::ModuleId,
     budget: Budget,
-    variant_coverage: VariantCoverage,
+    variant_domain: VariantCoverage,
     arm_variants: Option<(TypeId, VariantRanks)>,
     recent_tag: Option<([u32; 2], CachedRange)>,
 }
@@ -206,7 +231,7 @@ struct Path {
 struct Bit {
     path: u32,
     // Most significant bits sort before less significant bits.
-    order: u8,
+    order: u32,
 }
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -492,7 +517,7 @@ enum Apply {
 }
 
 impl Decisions {
-    fn reset(&mut self) {
+    fn reset(&mut self) -> Query<()> {
         self.reset_decision_tables();
         self.paths.clear();
         self.path_ids.clear();
@@ -516,7 +541,8 @@ impl Decisions {
         self.compile.clear();
         self.compiled.clear();
         self.slice_branches.clear();
-        self.path(0, Step::Root);
+        self.path(0, Step::Root)?;
+        Ok(())
     }
 
     fn reset_decision_tables(&mut self) {
@@ -646,9 +672,17 @@ impl Decisions {
             let Some((start, end)) = positions.aliases() else {
                 continue;
             };
-            budget.charge_many(start.len().checked_mul(end.len()).ok_or(Limit)?)?;
-            let first_start = start.ordered().next().unwrap();
-            let first_end = end.ordered().next().unwrap();
+            budget.charge_many(
+                start
+                    .len()
+                    .checked_mul(end.len())
+                    .ok_or(QueryError::Limit)?,
+            )?;
+            let first_start = start
+                .ordered()
+                .next()
+                .ok_or(Missing("slice prefix offset"))?;
+            let first_end = end.ordered().next().ok_or(Missing("slice suffix offset"))?;
             let last_start = start.last();
             let last_end = end.last();
             let first_length = self.alias_lengths.len();
@@ -718,7 +752,10 @@ impl Decisions {
         // class for every byte sequence absent from the query.
         budget.charge_many(2 * self.strings.len() + 1)?;
         for (rank, &id) in self.strings.iter().enumerate() {
-            *self.text_ranks.get_mut(&id).unwrap() = rank as u32;
+            *self
+                .text_ranks
+                .get_mut(&id)
+                .ok_or(Missing("pattern text rank"))? = table_index(rank)?;
         }
         Ok(())
     }
@@ -749,28 +786,28 @@ impl Decisions {
         Ok(built.decision)
     }
 
-    fn path(&mut self, parent: u32, step: Step) -> (u32, bool) {
+    fn path(&mut self, parent: u32, step: Step) -> Query<(u32, bool)> {
         use std::collections::hash_map::Entry;
 
-        match self.path_ids.entry((parent, step)) {
+        Ok(match self.path_ids.entry((parent, step)) {
             Entry::Occupied(entry) => (*entry.get(), false),
             Entry::Vacant(entry) => {
-                let id = self.paths.len() as u32;
+                let id = table_index(self.paths.len())?;
                 self.paths.push(Path { parent, step });
                 entry.insert(id);
                 (id, true)
             }
-        }
+        })
     }
 
-    fn deref_path(&mut self, path: u32, depth: u32) -> (u32, bool) {
+    fn deref_path(&mut self, path: u32, depth: u32) -> Query<(u32, bool)> {
         let Path { parent, step } = self.paths[path as usize];
         let (parent, step, anchor) = match step {
             Step::Deref(previous) => (parent, Step::Deref(previous + depth), false),
             _ => (path, Step::Deref(depth), true),
         };
-        let (resolved, inserted) = self.path(parent, step);
-        (resolved, anchor && inserted)
+        let (resolved, inserted) = self.path(parent, step)?;
+        Ok((resolved, anchor && inserted))
     }
 
     fn project_field(
@@ -791,15 +828,12 @@ impl Decisions {
                     // specializing the length, and resolving the decision place.
                     budget.charge_many(6)?;
                 }
-                match fields.length {
-                    SliceLength::Exact(length) => {
-                        domain.rank_place = RankPlace::SliceAlias;
-                        Step::Index(super::length_words(length - u64::from(offset)))
-                    }
-                    _ => {
-                        domain.rank_place = RankPlace::SliceSuffix;
-                        Step::FromEnd(offset)
-                    }
+                if let SliceLength::Exact(length) = fields.length {
+                    domain.rank_place = RankPlace::SliceAlias;
+                    Step::Index(super::length_words(length - u64::from(offset)))
+                } else {
+                    domain.rank_place = RankPlace::SliceSuffix;
+                    Step::FromEnd(offset)
                 }
             }
             // Rest bindings retain their places in selection and Body IR.
@@ -809,7 +843,7 @@ impl Decisions {
         let path = if domain.rank_place == RankPlace::RankedProduct {
             self.project_ranked_field(fields.path, step, field.pattern, patterns, budget)?
         } else {
-            self.path(fields.path, step).0
+            self.path(fields.path, step)?.0
         };
         Ok((path, domain))
     }
@@ -836,7 +870,7 @@ impl Decisions {
             }
             return Ok(field.path);
         }
-        let (path, inserted) = self.path(parent, step);
+        let (path, inserted) = self.path(parent, step)?;
         // Select the field and its rank domain. A new place also enters
         // the query's canonical projection table.
         budget.charge_many(2 + usize::from(inserted))?;
@@ -861,16 +895,24 @@ impl Decisions {
         if zero == one {
             return Ok(zero);
         }
-        Ok(self.intern_node(bit, zero, one))
+        self.intern_node(bit, zero, one)
     }
 
-    fn intern_node(&mut self, bit: Bit, zero: u32, one: u32) -> u32 {
+    fn intern_node(&mut self, bit: Bit, zero: u32, one: u32) -> Query<u32> {
+        use std::collections::hash_map::Entry;
         let decision = Decision { bit, zero, one };
-        *self.unique.entry(decision).or_insert_with(|| {
-            let id = self.nodes.len() as u32 + 2;
-            self.nodes.push(decision);
-            id
-        })
+        match self.unique.entry(decision) {
+            Entry::Occupied(entry) => Ok(*entry.get()),
+            Entry::Vacant(entry) => {
+                // IDs zero and one are the empty and full sets.
+                let id = table_index(self.nodes.len())?
+                    .checked_add(2)
+                    .ok_or(QueryError::Limit)?;
+                self.nodes.push(decision);
+                entry.insert(id);
+                Ok(id)
+            }
+        }
     }
 
     fn attach_exact_length(
@@ -880,7 +922,11 @@ impl Decisions {
         tail: u32,
         budget: &mut Budget,
     ) -> Query<(u32, bool)> {
-        let path = self.get(length_decision).unwrap().bit.path;
+        let path = self
+            .get(length_decision)
+            .ok_or(Missing("exact length decision"))?
+            .bit
+            .path;
         if self.get(tail).is_some_and(|first| path < first.bit.path) {
             self.attach_rank(length_decision, tail, length.into(), u64::BITS, budget)
         } else {
@@ -896,7 +942,11 @@ impl Decisions {
         lower: u64,
         budget: &mut Budget,
     ) -> Query<u32> {
-        let path = self.get(prefix).unwrap().bit.path;
+        let path = self
+            .get(prefix)
+            .ok_or(Missing("pattern prefix decision"))?
+            .bit
+            .path;
         if self.get(tail).is_none_or(|first| first.bit.path <= path) {
             return self.combine(Op::Intersection, prefix, tail, budget);
         }
@@ -914,12 +964,12 @@ impl Decisions {
         for shift in first..u64::BITS {
             let bit = Bit {
                 path,
-                order: (u128::BITS - 1 - shift) as u8,
+                order: u128::BITS - 1 - shift,
             };
             decision = if (lower >> shift) & 1 == 0 {
-                self.intern_node(bit, decision, tail)
+                self.intern_node(bit, decision, tail)?
             } else {
-                self.intern_node(bit, EMPTY, decision)
+                self.intern_node(bit, EMPTY, decision)?
             };
         }
         self.memo.insert(key, decision);
@@ -942,8 +992,12 @@ impl Decisions {
         // A singleton has one accepting successor per bit. Debit the
         // application before allocating nodes and memoize only its root.
         budget.charge_many(4 * bits as usize)?;
-        let path = self.get(prefix).unwrap().bit.path;
-        let decision = self.intern_rank_chain(path, rank, bits, tail);
+        let path = self
+            .get(prefix)
+            .ok_or(Missing("pattern prefix decision"))?
+            .bit
+            .path;
+        let decision = self.intern_rank_chain(path, rank, bits, tail)?;
         self.memo.insert(key, decision);
         Ok((decision, false))
     }
@@ -966,7 +1020,7 @@ impl Decisions {
                 _ => return None,
             };
         }
-        (decision == FULL).then_some((rank, u128::BITS - u32::from(first.order)))
+        (decision == FULL).then_some((rank, u128::BITS - first.order))
     }
 
     fn repeated_ranks(&mut self, first: usize, budget: &mut Budget) -> Query<Option<u32>> {
@@ -979,14 +1033,24 @@ impl Decisions {
         };
         // All projections use the same selected child and canonical type.
         // Each rank chain constrains a different, ordered element place.
-        let count = fields.len() as u32;
+        let count = table_index(fields.len())?;
         let before = budget.work;
         budget.charge()?;
-        let mut result = self.compiled.pop().unwrap();
+        let mut result = self
+            .compiled
+            .pop()
+            .ok_or(Missing("compiled pattern decision"))?;
         while self.compiled.len() > first {
-            let prefix = self.compiled.pop().unwrap();
+            let prefix = self
+                .compiled
+                .pop()
+                .ok_or(Missing("compiled pattern decision"))?;
             debug_assert_eq!(self.singleton_rank(prefix), Some((rank, bits)));
-            debug_assert!(self.get(prefix).unwrap().bit.path < self.get(result).unwrap().bit.path);
+            debug_assert!(
+                self.get(prefix)
+                    .zip(self.get(result))
+                    .is_some_and(|(left, right)| left.bit.path < right.bit.path)
+            );
             result = self.attach_rank(prefix, result, rank, bits, budget)?.0;
         }
         if budget.work - before == count + 4 * bits * (count - 1) {
@@ -995,19 +1059,25 @@ impl Decisions {
         Ok(Some(result))
     }
 
-    fn intern_rank_chain(&mut self, path: u32, rank: u128, bits: u32, mut decision: u32) -> u32 {
+    fn intern_rank_chain(
+        &mut self,
+        path: u32,
+        rank: u128,
+        bits: u32,
+        mut decision: u32,
+    ) -> Query<u32> {
         for shift in 0..bits {
             let bit = Bit {
                 path,
-                order: (u128::BITS - 1 - shift) as u8,
+                order: u128::BITS - 1 - shift,
             };
             decision = if (rank >> shift) & 1 == 0 {
-                self.intern_node(bit, decision, EMPTY)
+                self.intern_node(bit, decision, EMPTY)?
             } else {
-                self.intern_node(bit, EMPTY, decision)
+                self.intern_node(bit, EMPTY, decision)?
             };
         }
-        decision
+        Ok(decision)
     }
 
     fn combine(&mut self, op: Op, lhs: u32, rhs: u32, budget: &mut Budget) -> Query<u32> {
@@ -1036,7 +1106,12 @@ impl Decisions {
                     }
                     let left = self.get(a);
                     let right = self.get(b);
-                    let bit = left.into_iter().chain(right).map(|p| p.bit).min().unwrap();
+                    let bit = left
+                        .into_iter()
+                        .chain(right)
+                        .map(|p| p.bit)
+                        .min()
+                        .ok_or(Missing("decision to combine"))?;
                     let (a0, a1) = left
                         .filter(|p| p.bit == bit)
                         .map_or((a, a), |p| (p.zero, p.one));
@@ -1050,15 +1125,24 @@ impl Decisions {
                     ]);
                 }
                 Apply::Join(key, bit) => {
-                    let one = self.values.pop().unwrap();
-                    let zero = self.values.pop().unwrap();
+                    let one = self
+                        .values
+                        .pop()
+                        .ok_or(Missing("pattern operation result"))?;
+                    let zero = self
+                        .values
+                        .pop()
+                        .ok_or(Missing("pattern operation result"))?;
                     let result = self.node(bit, zero, one, budget)?;
                     self.memo.insert(key, result);
                     self.values.push(result);
                 }
             }
         }
-        Ok(self.values.pop().unwrap())
+        Ok(self
+            .values
+            .pop()
+            .ok_or(Missing("pattern operation result"))?)
     }
 
     fn range(
@@ -1083,7 +1167,7 @@ impl Decisions {
             // Each level visits its two children, descends once and interns
             // one node. The final accepting terminal adds one visit.
             budget.charge_many(1 + 4 * bits as usize)?;
-            return Ok(self.intern_rank_chain(path, lower, bits, FULL));
+            return self.intern_rank_chain(path, lower, bits, FULL);
         }
         self.rank_tree(path, lower, upper, 0, mask, budget)
     }
@@ -1217,7 +1301,7 @@ impl Decisions {
         let one = self.rank_tree(path, lower, upper, middle + 1, last, budget)?;
         let bit = Bit {
             path,
-            order: (first ^ last).leading_zeros() as u8,
+            order: (first ^ last).leading_zeros(),
         };
         self.node(bit, zero, one, budget)
     }
@@ -1236,7 +1320,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             graph,
             module,
             budget: Budget::default(),
-            variant_coverage: VariantCoverage::Inhabited,
+            variant_domain: VariantCoverage::Inhabited,
             arm_variants: None,
             recent_tag: None,
         }
@@ -1252,7 +1336,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         let arm_count = arms.len();
         // Every arm needs at least one visit, even when the input is empty.
         if arm_count > LIMIT as usize {
-            return Err(Limit);
+            return Err(QueryError::Limit);
         }
         if let Some(useful) = &mut useful {
             useful.clear();
@@ -1304,24 +1388,26 @@ impl<'a, 'g> Coverage<'a, 'g> {
         if uninhabited && !invalid {
             // Empty fields make this product exhaustive, while its declared
             // constructors still participate in whole-arm usefulness.
-            self.variant_coverage = VariantCoverage::Declared;
+            self.variant_domain = VariantCoverage::Declared;
         }
         let covered = self.compile_arms(domain, arms.clone(), useful.as_deref_mut())?;
         let missing = if uninhabited {
             None
         } else {
             let missing = self.combine(Op::Difference, FULL, covered)?;
-            (missing != EMPTY).then(|| self.witness(ty, invalid, missing))
+            (missing != EMPTY)
+                .then(|| self.witness(ty, invalid, missing))
+                .transpose()?
         };
         if missing.is_none()
-            && self.variant_coverage == VariantCoverage::Filtered
+            && self.variant_domain == VariantCoverage::Filtered
             && let Some(useful) = useful
             && useful.contains(&false)
         {
             // A covered arm may add a declared constructor that the valid
             // domain omitted. Reuse the work buffers and the query budget.
             useful.clear();
-            self.variant_coverage = VariantCoverage::Declared;
+            self.variant_domain = VariantCoverage::Declared;
             self.compile_arms(domain, arms, Some(useful))?;
         }
         Ok(Checked {
@@ -1349,7 +1435,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         mut useful: Option<&mut Vec<bool>>,
     ) -> Query<u32> {
         let patterns = &self.checker.typed.patterns;
-        self.graph.reset();
+        self.graph.reset()?;
         self.recent_tag = None;
         if patterns.specialization {
             let arm_count = arms.len();
@@ -1658,7 +1744,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                         && children.len() > 1
                         && children[0] != EMPTY
                     {
-                        self.account_open_slice_prefix(minimum);
+                        self.account_open_slice_prefix(minimum)?;
                     }
                     if fields.fold == FieldFold::Repeat
                         && let Some(result) = self.graph.repeated_ranks(first, &mut self.budget)?
@@ -1669,12 +1755,19 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     let mut result = if fields.fold == FieldFold::DenseAliases
                         && self.graph.compiled.len() > first
                     {
-                        self.graph.compiled.pop().unwrap()
+                        self.graph
+                            .compiled
+                            .pop()
+                            .ok_or(Missing("compiled pattern decision"))?
                     } else {
                         FULL
                     };
                     while self.graph.compiled.len() > first {
-                        let decision = self.graph.compiled.pop().unwrap();
+                        let decision = self
+                            .graph
+                            .compiled
+                            .pop()
+                            .ok_or(Missing("compiled pattern decision"))?;
                         result = self.combine(Op::Intersection, decision, result)?;
                     }
                     if let Some(domain) = domain.filter(|&domain| domain != FULL) {
@@ -1700,7 +1793,11 @@ impl<'a, 'g> Coverage<'a, 'g> {
                 } => {
                     let result = match prefix {
                         Some(prefix) => {
-                            let child = self.graph.compiled.pop().unwrap();
+                            let child = self
+                                .graph
+                                .compiled
+                                .pop()
+                                .ok_or(Missing("compiled pattern decision"))?;
                             if prefix == child && child >= 2 {
                                 // Compare and reuse the shared nonterminal
                                 // result without scheduling an apply task.
@@ -1729,8 +1826,16 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     result
                 }
                 Compile::SliceStart(before_fields) => {
-                    let mut slice = self.graph.slice_branches.pop().unwrap();
-                    slice.generic = self.graph.compiled.pop().unwrap();
+                    let mut slice = self
+                        .graph
+                        .slice_branches
+                        .pop()
+                        .ok_or(Missing("slice coverage branch"))?;
+                    slice.generic = self
+                        .graph
+                        .compiled
+                        .pop()
+                        .ok_or(Missing("compiled pattern decision"))?;
                     slice.generic_work = self
                         .budget
                         .expanded_work()
@@ -1739,8 +1844,16 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     continue;
                 }
                 Compile::SliceResume(equal) => {
-                    let mut slice = self.graph.slice_branches.pop().unwrap();
-                    let fields = self.graph.compiled.pop().unwrap();
+                    let mut slice = self
+                        .graph
+                        .slice_branches
+                        .pop()
+                        .ok_or(Missing("slice coverage branch"))?;
+                    let fields = self
+                        .graph
+                        .compiled
+                        .pop()
+                        .ok_or(Missing("compiled pattern decision"))?;
                     let (branch, _) = self.graph.attach_exact_length(
                         slice.minimum - 1,
                         equal,
@@ -1754,7 +1867,12 @@ impl<'a, 'g> Coverage<'a, 'g> {
             };
             self.graph.compiled.push(result);
         }
-        Ok(CompiledDecision::Built(self.graph.compiled.pop().unwrap()))
+        Ok(CompiledDecision::Built(
+            self.graph
+                .compiled
+                .pop()
+                .ok_or(Missing("compiled pattern decision"))?,
+        ))
     }
 
     fn compile_pattern(
@@ -1828,7 +1946,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             } => {
                 let minimum = u64::from(minimum);
                 self.budget.charge()?;
-                let length_path = self.graph.path(path, Step::Length).0;
+                let length_path = self.graph.path(path, Step::Length)?.0;
                 let mut fields = Fields {
                     edges: fields,
                     path,
@@ -1877,7 +1995,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     // The sorted alias domain excludes all shorter lengths
                     // in one search. Debit their eligibility checks together.
                     self.budget.charge_many(skipped)?;
-                    lengths.start += skipped as u32;
+                    lengths.start += table_index(skipped)?;
                     let remaining = &self.graph.alias_lengths[lengths.indices()];
                     if skipped != 0 && remaining.is_empty() {
                         // Every alias is shorter than this pattern can match.
@@ -2011,7 +2129,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             child = pattern;
             node = patterns.nodes[child.index()];
         }
-        let (path, new_anchor) = self.graph.deref_path(path, depth);
+        let (path, new_anchor) = self.graph.deref_path(path, depth)?;
         if outer.rank_place == RankPlace::RankedProduct
             && let Kind::Text(id) = node.kind
         {
@@ -2057,16 +2175,20 @@ impl<'a, 'g> Coverage<'a, 'g> {
         path: u32,
         bounds: ranks::Ranks,
         cache: bool,
-        maximum: impl FnOnce(&Self) -> u128,
+        maximum: impl FnOnce(&Self) -> Query<u128>,
     ) -> Query<u32> {
         let low = bounds.low;
         let high = bounds.high;
         if !cache {
-            let maximum = maximum(self);
+            let maximum = maximum(self)?;
             return self.graph.range(path, low, high, maximum, &mut self.budget);
         }
         let maximum = self.projected_maximum(ty, maximum)?;
-        let ranks = self.graph.projected_ranks.as_ref().unwrap();
+        let ranks = self
+            .graph
+            .projected_ranks
+            .as_ref()
+            .ok_or(Missing("projected ranks"))?;
         if ranks.bounds == (low, high)
             && let Some(decision) = ranks.recent.reuse(path, &mut self.budget)?
         {
@@ -2075,7 +2197,11 @@ impl<'a, 'g> Coverage<'a, 'g> {
         let built = self
             .graph
             .build_range(path, bounds, maximum, &mut self.budget)?;
-        let ranks = self.graph.projected_ranks.as_mut().unwrap();
+        let ranks = self
+            .graph
+            .projected_ranks
+            .as_mut()
+            .ok_or(Missing("projected ranks"))?;
         ranks.bounds = (low, high);
         ranks.recent = built;
         Ok(built.decision)
@@ -2102,7 +2228,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             let max = if matches!(place, RankPlace::Array | RankPlace::SlicePrefix) {
                 self.projected_maximum(ty, maximum)?
             } else {
-                maximum(self)
+                maximum(self)?
             };
             return self
                 .graph
@@ -2110,7 +2236,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         }
         self.budget.charge()?;
         if matches!(place, RankPlace::SliceSuffix | RankPlace::SliceAlias) {
-            let max = maximum(self);
+            let max = maximum(self)?;
             self.graph
                 .suffix_rank(path, bounds, max, place, &mut self.budget)
         } else {
@@ -2121,7 +2247,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
     fn projected_maximum(
         &mut self,
         ty: TypeId,
-        maximum: impl FnOnce(&Self) -> u128,
+        maximum: impl FnOnce(&Self) -> Query<u128>,
     ) -> Query<u128> {
         if self
             .graph
@@ -2136,19 +2262,29 @@ impl<'a, 'g> Coverage<'a, 'g> {
             }
             self.graph.projected_ranks = Some(ProjectedRanks {
                 ty,
-                maximum: maximum(self),
+                maximum: maximum(self)?,
                 bounds: (0, 0),
                 recent: CachedRange::default(),
             });
         }
-        Ok(self.graph.projected_ranks.as_ref().unwrap().maximum)
+        Ok(self
+            .graph
+            .projected_ranks
+            .as_ref()
+            .ok_or(Missing("projected ranks"))?
+            .maximum)
     }
 
-    fn scalar_maximum(&self, ty: TypeId) -> u128 {
+    fn scalar_maximum(&self, ty: TypeId) -> Query<u128> {
         // A refinement constrains value validity, but does not narrow
         // the scalar domain used to check exhaustive source patterns.
-        let (_, ty) = self.checker.typed.types.scalar_pattern_storage(ty).unwrap();
-        ranks::maximum(ty).unwrap()
+        let (_, ty) = self
+            .checker
+            .typed
+            .types
+            .scalar_pattern_storage(ty)
+            .ok_or(Missing("pattern scalar type"))?;
+        Ok(ranks::maximum(ty).ok_or(Missing("pattern scalar rank maximum"))?)
     }
 
     fn constructor_domain(
@@ -2185,7 +2321,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         // fieldless projection can use its declared ranks directly: its
         // parent decision already determines whether the field is in play.
         // Only the root registers a complete fieldless match domain.
-        let ranks = if domain.invalid || self.variant_coverage == VariantCoverage::Declared {
+        let ranks = if domain.invalid || self.variant_domain == VariantCoverage::Declared {
             VariantRanks::All
         } else if info.fieldless {
             if path != 0 {
@@ -2213,7 +2349,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                         Entry::Occupied(entry) => *entry.get() as usize,
                         Entry::Vacant(entry) => {
                             self.budget.charge()?;
-                            *entry.insert(variants.len() as u32) as usize
+                            *entry.insert(table_index(variants.len())?) as usize
                         }
                     }
                 } else {
@@ -2222,7 +2358,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                 ((variant - variants.start) as usize, len)
             }
             VariantRanks::Filtered(ranks) => {
-                self.variant_coverage = VariantCoverage::Filtered;
+                self.variant_domain = VariantCoverage::Filtered;
                 let ranks = &self.facts.filtered_variants[ranks.indices()];
                 let Ok(rank) = ranks.binary_search(&variant) else {
                     return Ok(Some(EMPTY));
@@ -2234,7 +2370,13 @@ impl<'a, 'g> Coverage<'a, 'g> {
         // An imported open enum has one extra coverage rank for any future variant.
         if !info.fieldless {
             return self
-                .constructor_tag(path, rank as u32, len as u32 + u32::from(info.open_enum))
+                .constructor_tag(
+                    path,
+                    table_index(rank)?,
+                    table_index(len)?
+                        .checked_add(u32::from(info.open_enum))
+                        .ok_or(QueryError::Limit)?,
+                )
                 .map(Some);
         }
         let external = info.open_enum
@@ -2250,7 +2392,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             high: rank,
         };
         self.classified_range(ty, path, bounds, domain.sized_referent, |_| {
-            len as u128 - u128::from(!external)
+            Ok(len as u128 - u128::from(!external))
         })
         .map(Some)
     }
@@ -2280,12 +2422,12 @@ impl<'a, 'g> Coverage<'a, 'g> {
             .push(Compile::Fields(fields, self.graph.compiled.len(), domain));
     }
 
-    fn account_open_slice_prefix(&mut self, lower: u64) {
+    fn account_open_slice_prefix(&mut self, lower: u64) -> Query<()> {
         let range = self
             .graph
             .length_ranges
             .get_mut(&(lower, u64::MAX))
-            .unwrap();
+            .ok_or(Missing("open slice length range"))?;
         if !std::mem::replace(&mut range.pair_prefix_accounted, true) {
             // The expanded slice plan selects the first constrained field
             // under the length test before folding the remaining fields.
@@ -2294,6 +2436,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             let bits = u64::BITS - lower.trailing_zeros();
             self.budget.account_saved_work(1 + 4 * bits);
         }
+        Ok(())
     }
 
     fn exact_pair(
@@ -2334,7 +2477,11 @@ impl<'a, 'g> Coverage<'a, 'g> {
             .as_ref()
             .is_none_or(|pair| pair.key[0] != length)
         {
-            let range = self.graph.length_ranges.get_mut(&(exact, exact)).unwrap();
+            let range = self
+                .graph
+                .length_ranges
+                .get_mut(&(exact, exact))
+                .ok_or(Missing("exact slice length range"))?;
             !std::mem::replace(&mut range.pair_prefix_accounted, true)
         } else {
             false
@@ -2461,7 +2608,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         Ok(())
     }
 
-    fn witness(&self, root: TypeId, root_invalid: bool, mut decision: u32) -> String {
+    fn witness(&self, root: TypeId, root_invalid: bool, mut decision: u32) -> Query<String> {
         let mut assignments: Vec<(u32, u128)> = Vec::new();
         while let Some(node) = self.graph.get(decision) {
             if assignments
@@ -2470,29 +2617,38 @@ impl<'a, 'g> Coverage<'a, 'g> {
             {
                 assignments.push((node.bit.path, 0));
             }
-            if node.zero != EMPTY {
-                decision = node.zero;
-            } else {
-                assignments.last_mut().unwrap().1 |= 1 << (127 - node.bit.order);
+            if node.zero == EMPTY {
+                assignments
+                    .last_mut()
+                    .ok_or(Missing("pattern witness assignment"))?
+                    .1 |= 1 << (127 - node.bit.order);
                 decision = node.one;
+            } else {
+                decision = node.zero;
             }
         }
         if assignments.is_empty() {
-            return "_".into();
+            return Ok("_".into());
         }
         let typed = &self.checker.typed;
         let mut constraints = Vec::with_capacity(assignments.len());
         for (path, rank) in assignments {
-            let (path_text, ty, invalid) = self.describe_path(path, root, root_invalid);
+            let (path_text, ty, invalid) = self.describe_path(path, root, root_invalid)?;
             let value = match typed.types.get(ty) {
                 Shape::Aggregate(def, nominal, _, _) => {
                     let info = &typed.aggregates.nominals[nominal as usize];
                     let first = info.variants.start;
+                    let rank = u32::try_from(rank).map_err(|_| Missing("pattern variant rank"))?;
+                    let ordinal = || {
+                        first
+                            .checked_add(rank)
+                            .ok_or(Missing("pattern variant ordinal"))
+                    };
                     let variant = if invalid || info.fieldless {
-                        first + rank as u32
+                        ordinal()?
                     } else {
                         match self.facts.enums[&(Some(self.module), ty)] {
-                            VariantRanks::All => first + rank as u32,
+                            VariantRanks::All => ordinal()?,
                             VariantRanks::Filtered(ranks) => self.facts.filtered_variants
                                 [ranks.indices()]
                             .get(rank as usize)
@@ -2500,35 +2656,46 @@ impl<'a, 'g> Coverage<'a, 'g> {
                             .unwrap_or(info.variants.end),
                         }
                     };
-                    if !info.variants.contains(&variant) {
-                        "_".into()
-                    } else {
+                    if info.variants.contains(&variant) {
                         self.variant_name(def, variant)
+                    } else {
+                        "_".into()
                     }
                 }
                 Shape::Primitive(Primitive::Str) => {
-                    if let Some(&id) = self.graph.strings.get(rank as usize) {
+                    if let Some(&id) = self
+                        .graph
+                        .strings
+                        .get(usize::try_from(rank).map_err(|_| Missing("pattern text rank"))?)
+                    {
                         let mut escaped = Vec::new();
                         crate::token_output::write_spelling(
                             &mut escaped,
                             typed.patterns.text.get(id),
                         )
-                        .unwrap();
-                        format!("\"{}\"", String::from_utf8(escaped).unwrap())
+                        .map_err(|_| Missing("escaped pattern text"))?;
+                        format!(
+                            "\"{}\"",
+                            String::from_utf8(escaped)
+                                .map_err(|_| Missing("UTF-8 pattern spelling"))?
+                        )
                     } else {
                         "other string".into()
                     }
                 }
                 Shape::Primitive(primitive) => ranks::describe(primitive, rank),
                 Shape::Pattern(..) => {
-                    let (_, primitive) = typed.types.scalar_pattern_storage(ty).unwrap();
+                    let (_, primitive) = typed
+                        .types
+                        .scalar_pattern_storage(ty)
+                        .ok_or(Missing("pattern scalar type"))?;
                     ranks::describe(primitive, rank)
                 }
-                _ => unreachable!("decision tests an unsplit domain"),
+                _ => return Err(Missing("pattern decision domain").into()),
             };
             constraints.push(format!("{path_text} = {value}"));
         }
-        format!("{{ {} }}", constraints.join(", "))
+        Ok(format!("{{ {} }}", constraints.join(", ")))
     }
 
     fn variant_name(&self, def: DefId, variant: u32) -> String {
@@ -2550,7 +2717,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
         mut path: u32,
         mut ty: TypeId,
         mut invalid: bool,
-    ) -> (String, TypeId, bool) {
+    ) -> Query<(String, TypeId, bool)> {
         use crate::literal::number::IntType;
         use std::fmt::Write;
 
@@ -2582,15 +2749,16 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     Primitive::Integer(IntType::Usize).ty()
                 }
                 (Step::Tuple(index), Shape::Tuple(fields)) => {
-                    write!(result, ".{index}").unwrap();
+                    write!(result, ".{index}").map_err(|_| Missing("pattern witness path"))?;
                     typed.types.lists.get(fields)[index as usize]
                 }
                 (Step::Index(index), Shape::Array(item, _) | Shape::Slice(item)) => {
-                    write!(result, "[{}]", array_length(index)).unwrap();
+                    write!(result, "[{}]", array_length(index))
+                        .map_err(|_| Missing("pattern witness path"))?;
                     item
                 }
                 (Step::FromEnd(offset), Shape::Slice(item)) => {
-                    write!(result, "[-{offset}]").unwrap();
+                    write!(result, "[-{offset}]").map_err(|_| Missing("pattern witness path"))?;
                     item
                 }
                 (Step::Nominal(id), Shape::Aggregate(..)) => {
@@ -2601,16 +2769,18 @@ impl<'a, 'g> Coverage<'a, 'g> {
                         .partition_point(|variant| variant.fields.end <= id)];
                     if let Some(name) = field.name {
                         let file = self.checker.graph.modules.file(variant.source.file);
-                        write!(result, ".{}", file.source.spelling(name.span())).unwrap();
+                        write!(result, ".{}", file.source.spelling(name.span()))
+                            .map_err(|_| Missing("pattern witness path"))?;
                     } else {
-                        write!(result, ".{}", id - variant.fields.start).unwrap();
+                        write!(result, ".{}", id - variant.fields.start)
+                            .map_err(|_| Missing("pattern witness path"))?;
                     }
                     aggregates.field_type(ty, id)
                 }
-                _ => unreachable!("invalid typed witness projection"),
+                _ => return Err(Missing("typed witness projection").into()),
             };
         }
-        (result, ty, invalid)
+        Ok((result, ty, invalid))
     }
 }
 

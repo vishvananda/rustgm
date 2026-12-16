@@ -194,6 +194,9 @@ impl Body<'_, '_> {
             self.scratch
                 .operations
                 .push((site, PendingOp::Known(Operation::Borrow(mutable))));
+            if !reachable {
+                self.checker.dead_places.borrow(operand_site);
+            }
             return Ok(Value { term, ..operand });
         }
         if !matches!(op, UnaryOp::Negate | UnaryOp::Not) {
