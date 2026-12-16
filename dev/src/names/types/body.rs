@@ -1542,7 +1542,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 result,
                 body,
                 ..
-            } if self.checker.for_lowir
+            } if self.checker.for_loans
                 && (!asynchronous || self.checker.graph.has_source_sysroot())
                 || self.checker.graph.source_options.unwind
                 || self.scratch.target_feature_owner.is_some() =>

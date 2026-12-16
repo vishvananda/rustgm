@@ -366,7 +366,15 @@ impl Lower<'_> {
                 needs_fixup: false,
                 mutable,
             });
-            self.data.pending.push((index, value));
+            // A promoted operand that faults at runtime still needs an
+            // address in the unreachable continuation of the checked
+            // operation. No initializer bytes are available or observable.
+            if !matches!(
+                (owner, value.value),
+                (Owner::Promotion(..), Value::Unfilled)
+            ) {
+                self.data.pending.push((index, value));
+            }
             self.data.indices.insert(owner, index);
             index
         };

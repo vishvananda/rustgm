@@ -112,8 +112,8 @@ impl CallTrait {
 impl Graph {
     pub(super) fn option_builtin_ordinal(&self, def: DefId) -> Option<u32> {
         let (option, _) = self.external_option.as_deref()?;
-        let ordinal = def.index().checked_sub(option.definition.index())?;
-        (ordinal < 6).then_some(ordinal as u32)
+        let ordinal = u32::try_from(def.index().checked_sub(option.definition.index())?).ok()?;
+        (ordinal < 6).then_some(ordinal)
     }
 
     pub(super) fn option_builtin_definition(&self, ordinal: u32) -> Option<DefId> {
@@ -495,6 +495,33 @@ impl Resolver {
         Ok(())
     }
 
+    // In the 2015 edition the injected crate is a root item. Metadata
+    // clients already install this binding, but standalone runs use the
+    // bootstrap declarations. Only the selected library is injected.
+    pub(super) fn legacy_injected(
+        &mut self,
+        namespace: Namespace,
+        name: NameId,
+    ) -> Option<Binding> {
+        if namespace != Namespace::Type
+            || !self.graph.bootstrap_library()
+            || self.graph.edition() != crate::edition::Edition::E2015
+        {
+            return None;
+        }
+        let library = if self.graph.modules.no_std {
+            "core"
+        } else {
+            "std"
+        };
+        if self.graph.names.get(name) != library {
+            return None;
+        }
+        let mut binding = self.extern_head(ROOT, name, true)?;
+        binding.access = Access::local(ROOT);
+        Some(binding)
+    }
+
     pub(super) fn extern_head(
         &mut self,
         module: ModuleId,
@@ -522,7 +549,7 @@ impl Resolver {
         self.init_library();
         self.graph.binding(Key {
             context: 0,
-            scope: self.external.prelude.unwrap(),
+            scope: self.external.prelude?,
             namespace: Namespace::Type,
             name,
         })
@@ -543,7 +570,7 @@ impl Resolver {
         }
         if let Some(marker) = AutoMarker::named(word).filter(|marker| marker.module() == "marker") {
             let library = self.init_library();
-            let scope = self.library_module(library, marker.module()).unwrap();
+            let scope = self.library_module(library, marker.module())?;
             return Some(Self::fallback(self.auto_marker_member(scope, marker)));
         }
         let path = match word {
@@ -1183,11 +1210,11 @@ impl Resolver {
                     .then(|| self.lexical(scope, first, Namespace::Type, import, |_| {}))
                     .and_then(|result| result.ok().flatten());
                 if let Some(binding) = local.or(head)
-                    && self.graph.def(binding.def).members == self.external.library
-                    && self.external.library.is_some()
+                    && let Some(library) = self.external.library
+                    && self.graph.def(binding.def).members == Some(library)
                 {
                     if self.graph.names.get(segment) == "ptr" {
-                        self.memory_module(self.external.library.unwrap(), source);
+                        self.memory_module(library, source);
                     } else if self.graph.names.get(segment) == "sync" {
                         let storage = names
                             .get(3)

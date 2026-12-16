@@ -269,7 +269,7 @@ impl Resolver {
                 self.push(file, ty, scope, Type);
             }
             Syntax::Type(flavor @ (TypeFlavor::Array | TypeFlavor::Pattern), list) => {
-                self.type_with_value(file, scope, flavor, list);
+                self.type_with_value(file, scope, flavor, list)?;
             }
             kind @ (Syntax::Type(_, list)
             | Syntax::TraitType(_, list)
@@ -507,13 +507,21 @@ impl Resolver {
         }
     }
 
-    fn type_with_value(&mut self, file: FileId, scope: ScopeId, kind: TypeFlavor, parts: Children) {
+    fn type_with_value(
+        &mut self,
+        file: FileId,
+        scope: ScopeId,
+        kind: TypeFlavor,
+        parts: Children,
+    ) -> Result {
         let mut children = self.graph.modules.file(file).arena.children(parts);
-        let base = children.next().unwrap();
+        let base = children
+            .next()
+            .ok_or(super::Missing("base of type with value"))?;
         let value = children.next();
         drop(children);
         if matches!(kind, TypeFlavor::Array) {
-            let count = value.unwrap();
+            let count = value.ok_or(super::Missing("array length expression"))?;
             if self.phase == Phase::Resolve {
                 let count = Site { file, node: count };
                 self.remember_expression_module(count, scope);
@@ -527,6 +535,7 @@ impl Resolver {
             self.optional(file, value, scope, Role::TypePattern);
         }
         self.push(file, base, scope, Role::Type);
+        Ok(())
     }
 
     fn type_pattern(&mut self, site: Site, scope: ScopeId) {
@@ -659,7 +668,10 @@ impl Resolver {
         loop {
             match file.arena.node(name).kind {
                 Syntax::Path(_, segments) => {
-                    name = file.arena.children(segments).next_back().unwrap();
+                    let Some(last) = file.arena.children(segments).next_back() else {
+                        return;
+                    };
+                    name = last;
                 }
                 Syntax::Applied(head, ..) => name = head,
                 Syntax::Name => {
@@ -1203,7 +1215,7 @@ impl Resolver {
                     .and_then(|inputs| inputs.macro_root(krate))
                     .ok_or(missing)?;
                 (
-                    Found::Scope(self.graph.def(root).members.unwrap()),
+                    Found::Scope(self.graph.def(root).members.ok_or(missing)?),
                     rest,
                     None,
                 )
@@ -1221,7 +1233,8 @@ impl Resolver {
                 Found::Scope(
                     self.graph
                         .imported_macro_scope(context, Some(0))
-                        .unwrap_or_else(|| self.graph.modules.get(path_module).scope.unwrap()),
+                        .or(self.graph.modules.get(path_module).scope)
+                        .ok_or(missing)?,
                 ),
                 rest,
                 None,
@@ -1252,13 +1265,12 @@ impl Resolver {
                 // Before 2018 a bare use path starts at the crate root, as
                 // does an absolute path. Explicit self/super qualifiers have
                 // already been handled above. No extern prelude is searched.
-                let legacy_root = self.graph.source_client()
-                    && self.graph.edition() == crate::edition::Edition::E2015
+                let legacy_root = self.graph.edition() == crate::edition::Edition::E2015
                     && (absolute || importing);
                 let (found, prelude_module) = if legacy_root {
                     let root = self
                         .lexical_in(ROOT_SCOPE, first, head_ns, importing, context, &mut watch)?;
-                    (root, ROOT)
+                    (root.or_else(|| self.legacy_injected(head_ns, first)), ROOT)
                 } else if absolute {
                     if head_ns == Namespace::Type
                         && (!rest.is_empty() || namespace == Namespace::Type)
@@ -1432,10 +1444,15 @@ impl Resolver {
                         .binding(key)
                         .filter(|binding| self.graph.def(binding.def).kind != Kind::Generic)
                 };
-                if context == 0 {
+                let local = if context == 0 {
                     member(key)
                 } else {
                     member(contextual).or_else(|| member(key))
+                };
+                if scope == ROOT_SCOPE && local.is_none() {
+                    self.legacy_injected(ns, name)
+                } else {
+                    local
                 }
             } else {
                 None
@@ -1630,7 +1647,7 @@ pub(super) fn path_part_offset(file: &load::File, node: NodeId, last: bool) -> O
             } else {
                 parts.next()
             }
-            .unwrap()
+            .unwrap_or(node)
         }
         _ => node,
     };

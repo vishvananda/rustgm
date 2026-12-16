@@ -308,7 +308,7 @@ impl Checker<'_> {
             let pattern = f.body.child(parameter.source);
             if !body.direct_pattern(pattern) {
                 body.select_binding(pattern, parameter.ty.into(), false, None)?;
-            } else if body.checker.for_lowir
+            } else if body.checker.for_loans
                 && let Some(def) = parameter.def
             {
                 body.scratch.locals.insert(def, parameter.ty.into());

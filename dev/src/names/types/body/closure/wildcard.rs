@@ -215,15 +215,20 @@ impl Body<'_, '_> {
         }
     }
 
-    pub(in crate::names::types::body) fn capture_wildcard_mention(
-        &mut self,
-        statement: Site,
-        initializer: Site,
-        annotation: Option<Site>,
-        reachable: bool,
-    ) -> Result<Option<Value>> {
+    fn wildcard_root(&self, initializer: Site) -> Option<(Site, DefId)> {
         if self.closure_lexical.is_none() && self.suspension.block_capture().is_none() {
-            return Ok(None);
+            return None;
+        }
+        // Before disjoint captures, even a wildcard mention captures
+        // the whole outer binding. Keep it in normal capture analysis.
+        if let Some(lexical) = self.closure_lexical.as_ref()
+            && self
+                .checker
+                .graph
+                .edition_at(lexical.source.file, self.checker.span(lexical.source).start)
+                < crate::edition::Edition::E2021
+        {
+            return None;
         }
         let mut place = self.transparent(initializer);
         loop {
@@ -232,16 +237,24 @@ impl Body<'_, '_> {
                     self.transparent(place.child(base))
                 }
                 Syntax::Name | Syntax::Path(..) => break,
-                _ => return Ok(None),
+                _ => return None,
             };
         }
-        let Some(&root) = self.checker.references.get(&place) else {
+        let &root = self.checker.references.get(&place)?;
+        let kind = self.checker.graph.def(root).kind;
+        matches!(kind, Kind::Local | Kind::Parameter).then_some((place, root))
+    }
+
+    pub(in crate::names::types::body) fn capture_wildcard_mention(
+        &mut self,
+        statement: Site,
+        initializer: Site,
+        annotation: Option<Site>,
+        reachable: bool,
+    ) -> Result<Option<Value>> {
+        let Some((place, root)) = self.wildcard_root(initializer) else {
             return Ok(None);
         };
-        let definition = self.checker.graph.def(root);
-        if !matches!(definition.kind, Kind::Local | Kind::Parameter) {
-            return Ok(None);
-        }
         let resumable = self.resumable_capture(root);
         let (term, source, inherited_slots) = if resumable.is_some()
             && let Some(&term) = self.scratch.locals.get(&root)

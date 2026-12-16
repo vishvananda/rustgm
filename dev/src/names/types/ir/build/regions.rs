@@ -559,9 +559,12 @@ impl TypedCrate {
         }
         let inputs = ContractInputs::new(self);
         let mut cleanup = None;
-        let closures = matches!(output, ContractOutput::Constants(_))
-            .then_some(self.closures.as_slice())
-            .unwrap_or(&[]);
+        let closures = match output {
+            ContractOutput::Constants(_)
+            | ContractOutput::Loans(_)
+            | ContractOutput::Ownership(_) => self.closures.as_slice(),
+            ContractOutput::Regions(_) | ContractOutput::ConstantTypes => &[],
+        };
         let check_constants = matches!(
             output,
             ContractOutput::Constants(_) | ContractOutput::ConstantTypes

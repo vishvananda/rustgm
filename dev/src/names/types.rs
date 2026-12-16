@@ -1298,7 +1298,7 @@ impl Graph {
         ) = self.crate_features();
         let inspecting_source = matches!(mode, TypeMode::Constants { source_core: true });
         let type_table = mode == TypeMode::Types;
-        let inspect_type_contracts = type_table
+        let inspect_type_contracts = (type_table || mode == TypeMode::Loans)
             && (self.atomic_ordering.is_some()
                 || self.has_trait_objects
                 || self.definitions.locals().any(|(_, def)| {

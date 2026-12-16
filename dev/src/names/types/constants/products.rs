@@ -1112,6 +1112,24 @@ pub(in crate::names::types) enum Sequence<'a> {
     Union(u32, Value),
 }
 
+fn constructor_variant(typed: &TypedCrate, operand: Option<Value>) -> Result<u32> {
+    match operand {
+        Some(Value::Constructor(variant, _)) => Ok(variant),
+        Some(Value::SpecializedFunction(ty)) => {
+            let Shape::Item(def, ..) = typed.types.get(ty) else {
+                return Err(Missing("specialized constant constructor").into());
+            };
+            let &(_, variant) = typed
+                .aggregates
+                .constructors
+                .get(&def)
+                .ok_or(Missing("constant constructor variant"))?;
+            Ok(variant)
+        }
+        _ => Err(Missing("constant constructor operand").into()),
+    }
+}
+
 impl Evaluation<'_, '_> {
     pub(super) fn complete_update(&mut self, key: Key, site: Site, fields: Children) -> bool {
         self.index_operations(key);
@@ -1325,6 +1343,19 @@ impl Evaluation<'_, '_> {
         let start = self.values.len();
         let first = self.record_fields.len();
         let base = base.map(|node| site.child(node));
+        let load = base.is_some()
+            && self
+                .checker
+                .children(site, fields)
+                .filter_map(|field| self.checker.graph.unwrapped(field))
+                .count()
+                < self.checker.typed.aggregates.variants[variant as usize]
+                    .fields
+                    .len();
+        // With every field supplied, a runtime update base contributes
+        // only its side effects. Body IR still evaluates it. As in the
+        // eligibility check, do not execute it to build the promoted value.
+        let base = base.filter(|_| load || !self.runtime_promotion || !self.active.is_empty());
         self.tasks.push(super::Task::Product(Task::Record {
             variant,
             start,
@@ -1332,14 +1363,6 @@ impl Evaluation<'_, '_> {
             update: base.is_some(),
         }));
         if let Some(base) = base {
-            let load = self
-                .checker
-                .children(site, fields)
-                .filter(|&site| self.checker.active(site))
-                .count()
-                < self.checker.typed.aggregates.variants[variant as usize]
-                    .fields
-                    .len();
             self.tasks
                 .push(super::Task::Place(places::Task::Update(load)));
             self.tasks
@@ -1395,16 +1418,11 @@ impl Evaluation<'_, '_> {
         let storage = self.products.storage(promotion);
         let value = match task {
             Task::Pack { start, call } => {
-                let variant = call.then(|| match self.values[start] {
-                    Value::Constructor(variant, _) => variant,
-                    Value::SpecializedFunction(ty) => {
-                        let Shape::Item(def, ..) = self.checker.typed.types.get(ty) else {
-                            unreachable!()
-                        };
-                        self.checker.typed.aggregates.constructors[&def].1
-                    }
-                    _ => unreachable!("typed constant call expects a constructor"),
-                });
+                let variant = call
+                    .then(|| {
+                        constructor_variant(&self.checker.typed, self.values.get(start).copied())
+                    })
+                    .transpose()?;
                 let result = storage.pack(
                     variant,
                     self.values[start + usize::from(call)..].iter().copied(),

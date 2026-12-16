@@ -324,7 +324,7 @@ impl Checker<'_> {
                 for index in 0..count {
                     let (source, base) =
                         evaluation.checker.typed.templates[&instance.def].promotions[index];
-                    let value = evaluation.retain_instance_promotion(key, base, &mut indexed)?;
+                    let value = evaluation.retain_runtime_promotion(key, base, &mut indexed)?;
                     data.instance_promotions
                         .insert((instance.symbol, source), value);
                 }
@@ -793,7 +793,7 @@ impl Evaluation<'_, '_> {
         }
     }
 
-    fn retain_instance_promotion(
+    fn retain_runtime_promotion(
         &mut self,
         key: Key,
         source: Site,
@@ -838,6 +838,17 @@ impl Evaluation<'_, '_> {
                     Value::Unfilled
                 },
             });
+        }
+        // A runtime borrow has the same checked arithmetic before its
+        // address is formed in both generic and non-generic bodies.
+        if matches!(
+            key,
+            Key::Body {
+                context: BodyEvaluation::RuntimePromotion,
+                ..
+            }
+        ) {
+            return self.retain_runtime_promotion(key, source, indexed).ok();
         }
         self.retaining_promotion = true;
         let value = self.evaluate_promotion(key, source, indexed, |value| value);
