@@ -279,7 +279,7 @@ pub(super) struct Proof {
     requirements: Vec<Edge>,
     causes: Vec<Site>,
     retain_static_sources: bool,
-    family_requirements: Vec<Range<u32>>,
+    family_requirements: Vec<Range<usize>>,
     universals: u32,
     variables: u32,
     first_variable: u32,
@@ -499,11 +499,13 @@ impl Proof {
     }
 
     fn node(&mut self, node: Node) -> u32 {
-        if self.nodes.len() == LIMIT {
+        let Some(id) = u32::try_from(self.nodes.len())
+            .ok()
+            .filter(|_| self.nodes.len() < LIMIT)
+        else {
             self.overflow = true;
             return 0;
-        }
-        let id = self.nodes.len() as u32;
+        };
         self.nodes.push(node);
         id
     }
@@ -518,11 +520,17 @@ impl Proof {
         self.require(id, 1, source);
     }
 
-    pub(super) fn declaration_witness_base(&self) -> NonZeroU32 {
-        NonZeroU32::new(
-            self.declaration_offset + self.variables + self.declaration_witnesses.len() as u32 + 1,
-        )
-        .unwrap()
+    pub(super) fn declaration_witness_base(&mut self) -> NonZeroU32 {
+        if let Ok(count) = u32::try_from(self.declaration_witnesses.len())
+            && let Some(first) = NonZeroU32::MIN.checked_add(self.declaration_offset)
+            && let Some(base) = first.checked_add(self.variables)
+            && let Some(id) = base.checked_add(count)
+        {
+            return id;
+        }
+        // As for a full node table, every solver rejects the exhausted proof.
+        self.overflow = true;
+        NonZeroU32::MIN
     }
 
     pub(super) fn start_default_scope(&mut self, preceding_slots: u32) {
@@ -542,7 +550,14 @@ impl Proof {
             Some(Region::Pending(id)) => id.get(),
             _ => 0,
         };
-        regions.aliases = start..start + aliases.len() as u32;
+        if let Ok(count) = u32::try_from(aliases.len())
+            && let Some(end) = start.checked_add(count)
+        {
+            regions.aliases = start..end;
+        } else {
+            regions.aliases = 0..0;
+            self.overflow = true;
+        }
     }
 
     pub(super) fn register_declaration_witnesses(&mut self, end: NonZeroU32, source: Site) {
@@ -575,7 +590,11 @@ impl Proof {
         region: Region,
     ) -> Region {
         let start = self.declaration_witness_base();
-        self.register_declaration_witnesses(start.checked_add(1).unwrap(), source);
+        let Some(end) = start.checked_add(1) else {
+            self.overflow = true;
+            return region;
+        };
+        self.register_declaration_witnesses(end, source);
         let alias = Region::Pending(start);
         self.predicate(typed, Predicate::Region(alias, region), false, source);
         self.predicate(typed, Predicate::Region(region, alias), false, source);
@@ -651,11 +670,7 @@ impl Proof {
         }
         // A probe borrows only the outer slots its constraints actually use.
         let id = self.node(node);
-        self.probe_regions
-            .as_mut()
-            .unwrap()
-            .nodes
-            .insert(region, id);
+        self.probe_regions.as_mut()?.nodes.insert(region, id);
         Some(id)
     }
 
@@ -738,7 +753,7 @@ impl Proof {
         self.well_formed_in_scope(typed, ty, (assumption, false), source);
     }
 
-    pub(super) fn assume_impl_input_formation(
+    pub(super) fn assume_input_formation(
         &mut self,
         typed: &TypedCrate,
         inputs: store::List,
@@ -1047,13 +1062,31 @@ impl Proof {
         (ty, shorter): (TypeId, Region),
         implied: &mut Vec<bool>,
     ) -> Result<()> {
+        if !matches!(typed.types.get(ty), Shape::Projection(..)) {
+            return Ok(());
+        }
+        let first = self.requirement_count();
+        self.require_projection_inputs(typed, source, ty, shorter)?;
+        self.implied_outlives(graph, source, first, implied)?;
+        if implied.iter().all(|&holds| holds) {
+            self.relate_projection(typed, ty, shorter, true, source);
+        }
+        Ok(())
+    }
+
+    fn require_projection_inputs(
+        &mut self,
+        typed: &TypedCrate,
+        source: Site,
+        ty: TypeId,
+        shorter: Region,
+    ) -> Result<()> {
         let Shape::Projection(_, subject, lifetimes, arguments) = typed.types.get(ty) else {
             return Ok(());
         };
         // The projection can outlive the target through its own bounds
         // or because every input to its trait application outlives it.
         // Prove the second case from the caller's existing premises.
-        let first = self.requirement_count();
         let (family_regions, family_arguments) = typed.types.arguments.family_arguments(arguments);
         for &region in typed
             .types
@@ -1082,11 +1115,61 @@ impl Proof {
                 );
             }
         }
-        self.implied_outlives(graph, source, first, implied)?;
-        if implied.iter().all(|&holds| holds) {
-            self.relate_projection(typed, ty, shorter, true, source);
-        }
         Ok(())
+    }
+
+    // A result bound can also follow from all the inputs of its application.
+    // Query them together, so no demand can serve as a premise for another.
+    fn prove_body_projections(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        source: Site,
+        rejected: &[Edge],
+    ) -> Result<bool> {
+        let Some(nodes) = self.type_projections.as_deref() else {
+            return Ok(false);
+        };
+        let by_node: HashMap<_, _> = nodes.iter().map(|(&ty, &node)| (node, ty)).collect();
+        let first = self.requirement_count();
+        let mut demands = Vec::new();
+        let mut seen = HashSet::default();
+        let mut inputs = types::Walk::signature_export();
+        for &edge in rejected {
+            let Some(&ty) = by_node.get(&edge.longer) else {
+                continue;
+            };
+            // Region inference and placeholders belong to the scoped solver.
+            let shorter = match edge.shorter {
+                0 => Region::Static,
+                id if id >= 2 && id - 2 < self.universals => Region::Bound {
+                    depth: 0,
+                    index: id - 2,
+                },
+                _ => continue,
+            };
+            if !seen.insert((ty, shorter))
+                || inputs.any_free_region(typed, ty, |region| self.resolve(region).is_none())
+            {
+                continue;
+            }
+            if inputs.exhausted {
+                return Err(graph.type_diagnostic(source, BUDGET));
+            }
+            let start = self.requirement_count() - first;
+            self.require_projection_inputs(typed, source, ty, shorter)?;
+            demands.push((edge, start..self.requirement_count() - first));
+        }
+        let mut implied = Vec::new();
+        self.implied_outlives(graph, source, first, &mut implied)?;
+        let mut added = false;
+        for (edge, range) in demands {
+            if implied[range].iter().all(|&holds| holds) {
+                self.append(edge, true, source);
+                added = true;
+            }
+        }
+        Ok(added)
     }
 
     fn relate_rigid(&mut self, longer: u32, shorter: u32, assume: bool, source: Site) {
@@ -1095,6 +1178,36 @@ impl Proof {
         } else {
             self.require(longer, shorter, source);
         }
+    }
+
+    // A field bound on an associated result can follow from a declared
+    // equality even when the receiver contains a short borrow. Prove the
+    // right-hand sides first, under the declaration's premises alone.
+    pub(super) fn prove_static_equations(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        source: Site,
+        equations: impl Iterator<Item = (TypeId, TypeId)>,
+    ) -> Result<()> {
+        let first = self.requirement_count();
+        let mut queries = Vec::new();
+        for (projection, value) in equations {
+            let start = self.requirement_count() - first;
+            self.require_static_type(typed, graph, source, (value, 0), false)?;
+            queries.push((projection, start..self.requirement_count() - first));
+        }
+        if queries.is_empty() {
+            return Ok(());
+        }
+        let mut implied = Vec::new();
+        self.implied_outlives(graph, source, first, &mut implied)?;
+        for (projection, range) in queries {
+            if implied[range].iter().all(|&holds| holds) {
+                self.relate_projection(typed, projection, Region::Static, true, source);
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn require_static_type(
@@ -1249,10 +1362,9 @@ impl Proof {
         for &ty in typed.types.lists.get(typed.associated.method_inputs(def)) {
             self.well_formed(typed, ty, true, source);
         }
-        let constructor = typed.aggregates.constructors.contains_key(&def);
-        for &ty in typed.types.lists.get(parameters) {
-            self.well_formed(typed, ty, true, source);
-            if !constructor {
+        self.assume_input_formation(typed, parameters, source);
+        if !typed.aggregates.constructors.contains_key(&def) {
+            for &ty in typed.types.lists.get(parameters) {
                 self.well_formed(typed, ty, false, source);
             }
         }
@@ -1416,14 +1528,13 @@ impl Proof {
     }
 
     fn outlives_message(&self, failed: usize) -> &'static str {
-        let edge = failed as u32;
         let index = self
             .family_requirements
-            .partition_point(|range| range.end <= edge);
+            .partition_point(|range| range.end <= failed);
         if self
             .family_requirements
             .get(index)
-            .is_some_and(|range| range.contains(&edge))
+            .is_some_and(|range| range.contains(&failed))
         {
             return super::declarations::traits::projections::ASSOCIATED_LIFETIME;
         }
@@ -1479,7 +1590,7 @@ impl Proof {
     fn record_family_requirements(&mut self, first: usize) {
         let end = self.requirements.len();
         if first < end {
-            self.family_requirements.push(first as u32..end as u32);
+            self.family_requirements.push(first..end);
         }
     }
 
@@ -1614,29 +1725,51 @@ impl Proof {
                 graph.type_diagnostic(source, "quantified requirement needs a scoped proof")
             );
         }
-        self.solver
-            .check(&self.nodes, &self.assumptions, &self.requirements)
-            .map_err(|failure| match failure {
-                solve::Failure::Edge(index) => {
-                    let index = function.map_or(index, |(typed, function, _)| {
-                        self.return_tuple_failure(typed, function, graph, index)
-                    });
-                    let message = message(self, index);
-                    let body = function.map(|(typed, function, facts)| {
-                        diagnostic::Body::new(typed, function, facts)
-                    });
-                    if matches!(message, OUTLIVES | TYPE_OUTLIVES)
-                        && let Some(operand) = body.and_then(|body| {
-                            self.closure_call_cause(body, graph, source, index)
-                                .or_else(|| self.projected_call_cause(body, graph, source, index))
-                        })
-                    {
-                        return graph.type_diagnostic(operand, OUTLIVES);
-                    }
-                    graph.type_diagnostic(self.outlives_cause(graph, source, index, body), message)
+        let mut rejected = Vec::new();
+        let collect = function.is_some()
+            && self
+                .type_projections
+                .as_ref()
+                .is_some_and(|nodes| !nodes.is_empty());
+        let mut result = self.solver.check_ordered(
+            &self.nodes,
+            &self.assumptions,
+            &self.requirements,
+            u32::min,
+            collect.then_some(&mut rejected),
+        );
+        if let Err(solve::Failure::Edge(_)) = result
+            && !rejected.is_empty()
+            && let Some((typed, _, _)) = function
+            && self.prove_body_projections(typed, graph, source, &rejected)?
+        {
+            if self.overflow {
+                return Err(graph.type_diagnostic(source, BUDGET));
+            }
+            result = self
+                .solver
+                .check(&self.nodes, &self.assumptions, &self.requirements);
+        }
+        result.map_err(|failure| match failure {
+            solve::Failure::Edge(index) => {
+                let index = function.map_or(index, |(typed, function, _)| {
+                    self.return_tuple_failure(typed, function, graph, index)
+                });
+                let message = message(self, index);
+                let body = function
+                    .map(|(typed, function, facts)| diagnostic::Body::new(typed, function, facts));
+                if matches!(message, OUTLIVES | TYPE_OUTLIVES)
+                    && let Some(operand) = body.and_then(|body| {
+                        self.closure_call_cause(body, graph, source, index)
+                            .or_else(|| self.projected_call_cause(body, graph, source, index))
+                    })
+                {
+                    return graph.type_diagnostic(operand, OUTLIVES);
                 }
-                solve::Failure::Budget => graph.type_diagnostic(source, BUDGET),
-            })
+                graph.type_diagnostic(self.outlives_cause(graph, source, index, body), message)
+            }
+            solve::Failure::Budget => graph.type_diagnostic(source, BUDGET),
+        })
     }
 }
 

@@ -289,7 +289,8 @@ impl Solver {
         self.known.clear();
         self.known.resize(nodes, NONE);
         let mut work = WORK;
-        for end in 0..nodes as u32 {
+        let node_count = u32::try_from(nodes).map_err(|_| Failure::Budget)?;
+        for end in 0..node_count {
             let mut query = self.required.head[end as usize];
             if query == NONE {
                 continue;
@@ -311,7 +312,7 @@ impl Solver {
         assumptions: &[Edge],
         requirements: &[Edge],
     ) -> Result<(), Failure> {
-        self.check_ordered(nodes, assumptions, requirements, u32::min)
+        self.check_ordered(nodes, assumptions, requirements, u32::min, None)
     }
 
     pub(super) fn check_ordered(
@@ -320,6 +321,7 @@ impl Solver {
         assumptions: &[Edge],
         requirements: &[Edge],
         prefer: impl Fn(u32, u32) -> u32,
+        mut rejected: Option<&mut Vec<Edge>>,
     ) -> Result<(), Failure> {
         if requirements.is_empty() {
             return Ok(());
@@ -338,7 +340,7 @@ impl Solver {
                 Node::Static => 0,
                 Node::Universal(u) => u,
             };
-            let end = end as u32;
+            let end = u32::try_from(end).map_err(|_| Failure::Budget)?;
             let first = self.required.head[end as usize];
             if first == NONE {
                 continue;
@@ -367,6 +369,17 @@ impl Solver {
                         _ if longer != end
                             && !self.assumption_reaches(end, longer, assumptions, &mut work)? =>
                         {
+                            // A path through inference variables still demands the
+                            // rigid endpoint. Its last edge alone loses that target.
+                            if let Some(edges) = rejected.as_mut() {
+                                if edges.len() >= super::LIMIT {
+                                    return Err(Failure::Budget);
+                                }
+                                edges.push(Edge {
+                                    longer,
+                                    shorter: end,
+                                });
+                            }
                             failure = Some(failure.map_or(index, |old| prefer(old, index)));
                         }
                         _ => {}
@@ -399,7 +412,7 @@ impl Solver {
             let Node::Universal(universe @ 1..) = node else {
                 continue;
             };
-            let first = first as u32;
+            let first = u32::try_from(first).map_err(|_| Failure::Budget)?;
             self.paths.clear();
             self.paths.push(first);
             self.seen[first as usize] = first;
@@ -451,10 +464,10 @@ impl Solver {
             let mut index = self.assumed.head[shorter as usize];
             while index != NONE {
                 *work = work.checked_sub(1).ok_or(Failure::Budget)?;
-                let longer = assumptions[index as usize].longer as usize;
-                if self.known[longer] != end {
-                    self.known[longer] = end;
-                    self.queue.push(longer as u32);
+                let longer = assumptions[index as usize].longer;
+                if self.known[longer as usize] != end {
+                    self.known[longer as usize] = end;
+                    self.queue.push(longer);
                 }
                 index = self.assumed.links[index as usize];
             }

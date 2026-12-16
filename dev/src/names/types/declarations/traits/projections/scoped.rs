@@ -2630,8 +2630,7 @@ impl ScopedProof {
         }
         let input_owner = checker.family(owner).map_or(owner, |family| family.parent);
         if let Some(&inputs) = typed.associated.header_inputs.get(&input_owner) {
-            self.regions
-                .assume_impl_input_formation(typed, inputs, source);
+            self.regions.assume_input_formation(typed, inputs, source);
         }
         for &(site, predicate) in &self.assumptions.implied {
             self.regions.predicate(typed, predicate, true, site);

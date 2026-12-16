@@ -2462,7 +2462,7 @@ impl TraitProof {
         }
         let mut proof = regions::Proof::default();
         proof.start(binders, 0, &[]);
-        proof.assume_impl_input_formation(&checker.typed, inputs, source);
+        proof.assume_input_formation(&checker.typed, inputs, source);
         for &(site, predicate) in &assumptions.implied {
             proof.predicate(&checker.typed, predicate, true, site);
         }

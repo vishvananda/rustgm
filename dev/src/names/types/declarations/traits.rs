@@ -1342,7 +1342,7 @@ impl Checker<'_> {
                 .header_inputs
                 .get(&implementation.owner)
             {
-                proof.assume_impl_input_formation(&self.typed, inputs, source);
+                proof.assume_input_formation(&self.typed, inputs, source);
                 nominal_input = (self.graph.has_source_sysroot()
                     || self.typed.nominal_parameter_outlives(goal.subject))
                     && self.typed.types.lists.get(inputs).contains(&goal.subject);

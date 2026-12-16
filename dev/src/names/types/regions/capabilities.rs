@@ -185,6 +185,8 @@ impl Checker<'_> {
         else {
             unreachable!()
         };
+        let nested = self.captured_sized_results(parameters, result, &known_sized);
+        let types = &self.typed.types;
         let work = types
             .lists
             .get(parameters)
@@ -192,9 +194,47 @@ impl Checker<'_> {
             .copied()
             .chain([result])
             .map(|ty| (ty, sized_io));
-        Ok(self
-            .typed
-            .storage_formation(work, |ty| known_sized.contains(&ty)))
+        Ok(self.typed.storage_with_binders(work, |ty, depth| {
+            if depth == 0 || !types.has_regions(ty) {
+                known_sized.contains(&ty)
+            } else {
+                nested.contains(&(ty, depth))
+            }
+        }))
+    }
+
+    fn captured_sized_results(
+        &mut self,
+        parameters: store::List,
+        result: TypeId,
+        known: &HashSet<TypeId>,
+    ) -> HashSet<(TypeId, u32)> {
+        use crate::names::types::declarations::generics::{
+            NominalApplications, rebase_callable_types,
+        };
+
+        let mut found = HashSet::default();
+        let types = &mut self.typed.types;
+        if !known.iter().any(|&ty| types.has_regions(ty)) {
+            return found;
+        }
+        let mut walker = NominalApplications::default();
+        walker.start(types.lists.get(parameters).iter().copied().chain([result]));
+        let mut substitute = super::substitute::Substituter::default();
+        let mark = types.checkpoint();
+        // Bring only outer captures back to the declaration. A lifetime
+        // introduced by the pointer itself has no premise in that scope.
+        while let Some((ty, depth)) = walker.next_projection(types) {
+            if depth > 0
+                && types.has_regions(ty)
+                && let Some([outer]) = rebase_callable_types(types, &mut substitute, [ty], depth)
+                && known.contains(&outer)
+            {
+                found.insert((ty, depth));
+            }
+        }
+        types.rewind(mark);
+        found
     }
 }
 
@@ -204,6 +244,14 @@ impl TypedCrate {
         roots: impl IntoIterator<Item = (TypeId, bool)>,
         is_assumed_sized: impl Fn(TypeId) -> bool,
     ) -> bool {
+        self.storage_with_binders(roots, |ty, _| is_assumed_sized(ty))
+    }
+
+    fn storage_with_binders(
+        &self,
+        roots: impl IntoIterator<Item = (TypeId, bool)>,
+        is_assumed_sized: impl Fn(TypeId, u32) -> bool,
+    ) -> bool {
         let types = &self.types;
         let mut work: Vec<_> = roots
             .into_iter()
@@ -211,7 +259,7 @@ impl TypedCrate {
             .collect();
         let mut seen = HashSet::default();
         while let Some((ty, sized, scope)) = work.pop() {
-            if (types.well_formed(ty) && (!sized || types.sized(ty) || is_assumed_sized(ty)))
+            if (types.well_formed(ty) && (!sized || types.sized(ty) || is_assumed_sized(ty, scope)))
                 || !seen.insert((ty, sized, scope))
             {
                 continue;
@@ -243,12 +291,9 @@ impl TypedCrate {
                     }
                 }
                 Shape::Function {
-                    parameters,
-                    result,
-                    binders,
-                    ..
+                    parameters, result, ..
                 } => {
-                    let scope = scope + u32::from(binders != 0);
+                    let scope = scope + 1;
                     work.push((result, false, scope));
                     work.extend(
                         types

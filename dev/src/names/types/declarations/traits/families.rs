@@ -661,7 +661,7 @@ impl Formation {
                 .get(&implementation.owner)
             {
                 self.proof
-                    .assume_impl_input_formation(&checker.typed, inputs, site);
+                    .assume_input_formation(&checker.typed, inputs, site);
             }
             for &(_, predicate) in required {
                 Self::require(

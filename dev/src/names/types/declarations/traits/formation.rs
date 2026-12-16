@@ -620,7 +620,7 @@ impl Checker<'_> {
                     && matches!(self.item(source).kind, ItemKind::Impl { .. })
                 {
                     if let Some(&inputs) = self.typed.associated.header_inputs.get(&owner) {
-                        proof.assume_impl_input_formation(&self.typed, inputs, source);
+                        proof.assume_input_formation(&self.typed, inputs, source);
                     }
                     if let Some(subject) = self.typed.definitions[owner.index()] {
                         proof.well_formed(&self.typed, subject, true, source);

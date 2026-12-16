@@ -555,6 +555,7 @@ impl Proof {
                     right
                 }
             },
+            None,
         ) {
             Err(solve::Failure::Edge(index)) => index,
             _ => failed,

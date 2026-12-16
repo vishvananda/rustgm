@@ -1327,7 +1327,7 @@ impl ConstantFormation {
         }
         if let Some(&inputs) = checker.typed.associated.header_inputs.get(&owner) {
             self.proof
-                .assume_impl_input_formation(&checker.typed, inputs, source);
+                .assume_input_formation(&checker.typed, inputs, source);
         }
         Ok(())
     }

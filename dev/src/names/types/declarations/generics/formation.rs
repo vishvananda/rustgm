@@ -164,13 +164,19 @@ impl Checker<'_> {
                 assumptions.extend_storage_projection_contracts(
                     self,
                     source,
-                    projection_demands.drain(..),
+                    projection_demands.iter().copied(),
                 )?;
                 for &premise in &assumptions.derived {
                     if matches!(premise, Predicate::Type(..) | Predicate::Region(..)) {
                         proof.predicate(&self.typed, premise, true, source);
                     }
                 }
+                let equations = projection_demands.drain(..).filter_map(|ty| {
+                    assumptions
+                        .equation_result(&self.typed.types, ty)
+                        .map(|value| (ty, value))
+                });
+                proof.prove_static_equations(&self.typed, self.graph, source, equations)?;
             }
             proof.check(self.graph, source)?;
         }
@@ -202,12 +208,11 @@ impl Checker<'_> {
                 pending.push((child, site, depth));
             }
             Shape::Aggregate(def, _, lifetimes, arguments) => {
-                pending.extend(types.arguments.get(arguments).iter().filter_map(|arg| {
-                    let Argument::Type(ty) = *arg else {
-                        return None;
-                    };
-                    Some((ty.concrete().unwrap(), site, depth))
-                }));
+                for &argument in types.arguments.get(arguments) {
+                    if let Argument::Type(ty) = argument {
+                        pending.push((ty.resolved_type()?, site, depth));
+                    }
+                }
                 if types.region_lists.get(lifetimes).contains(&Region::Static)
                     && self.typed.aggregates.has_applied_fields(ty)
                 {

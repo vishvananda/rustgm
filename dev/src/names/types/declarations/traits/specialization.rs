@@ -790,7 +790,7 @@ impl HeaderProof {
                     .unwrap_or(List::EMPTY);
                 if inputs != List::EMPTY {
                     self.regions
-                        .assume_impl_input_formation(&checker.typed, inputs, source);
+                        .assume_input_formation(&checker.typed, inputs, source);
                 }
                 let written = checker.typed.types.lists.get(inputs);
                 let subject = child.application.subject;
