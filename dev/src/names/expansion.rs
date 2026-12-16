@@ -7,12 +7,12 @@ mod derives;
 mod diagnostic_values;
 mod format_macro;
 mod format_plan;
+mod forwarded_fragments;
 mod history;
 mod hygiene;
 pub(super) mod imported;
 mod include;
 mod mismatch;
-mod opaque;
 mod panic_macro;
 mod paths;
 mod procedural;
@@ -203,7 +203,7 @@ pub(super) struct Expanded {
     pub(super) test_attribute_used: bool,
     pub(super) duplicate_test_attributes: Vec<(FileId, Offset)>,
     pub(super) source_prelude: Option<(Site, Option<ModuleId>)>,
-    pub(super) define_opaque_attributes: Option<Box<super::resolve::opaque_aliases::Attributes>>,
+    pub(super) define_opaque_attributes: Option<Box<super::resolve::alias_attributes::Attributes>>,
     hygiene: hygiene::Hygiene,
     proc_macros: Option<Box<procedural::Provenance>>,
 }
@@ -517,7 +517,7 @@ impl Expanded {
                     site.file, site.node, rule_count
                 )?,
                 MacroKind::Builtin(builtin) => {
-                    writeln!(out, " source=builtin builtin={}", builtin.name())?
+                    writeln!(out, " source=builtin builtin={}", builtin.name())?;
                 }
                 MacroKind::SourceBuiltin { site, builtin, .. } => writeln!(
                     out,
@@ -533,7 +533,7 @@ impl Expanded {
                         out,
                         " source=metadata:{}:{}",
                         definition.key.krate, definition.key.ordinal
-                    )?
+                    )?;
                 }
             }
         }
@@ -628,7 +628,7 @@ pub(crate) fn expand(
     let imported = imported::Imports::new(metadata.as_ref(), &graph)
         .map_err(|message| Error::new(FileId::new(0), 0, message))?;
     let proc_items = options.procedural_items.then(Box::default);
-    let mut opaque = opaque::OpaqueStore::default();
+    let mut opaque = forwarded_fragments::OpaqueStore::default();
     opaque.procedural_items = options.procedural_items;
     let mut session = Session {
         graph: &mut graph,
@@ -797,7 +797,7 @@ struct Session<'a> {
     recursion_limit: u32,
     matcher: macros::Scratch,
     parser: FragmentScratch,
-    opaque: opaque::OpaqueStore,
+    opaque: forwarded_fragments::OpaqueStore,
     mismatch_diagnostics: HashMap<Site, (Offset, crate::token_tree::TreeId)>,
     definitions: HashMap<Site, MacroId>,
     generated_names: HashSet<NameId>,
@@ -1002,7 +1002,7 @@ impl Session<'_> {
                     self.register(Site { file: *file, node }, module, 0)?;
                 }
                 MacroEvent::Item(node, true) if unit.configuration.is_active(node) => {
-                    self.intern_item_name(Site { file: *file, node })
+                    self.intern_item_name(Site { file: *file, node });
                 }
 
                 MacroEvent::EnterModule(node) => {
@@ -1242,7 +1242,7 @@ impl Session<'_> {
                     }
                 }
                 MacroEvent::Definition(node) if active(node) => {
-                    self.definition(Site { file, node }, module, context)?
+                    self.definition(Site { file, node }, module, context)?;
                 }
                 MacroEvent::Item(node, _) if active(node) => {
                     let site = Site { file, node };
@@ -1314,10 +1314,10 @@ impl Session<'_> {
             self.derives
                 .item(site, module, self.scope.snapshot(), origin);
         }
-        if self.graph.has_source_sysroot() {
-            if let Some(attributes) = &mut self.allocator_attributes {
-                attributes.item(site, module, self.scope.snapshot());
-            }
+        if self.graph.has_source_sysroot()
+            && let Some(attributes) = &mut self.allocator_attributes
+        {
+            attributes.item(site, module, self.scope.snapshot());
         }
         if let ItemKind::Use(tree) = item.kind {
             self.macro_imports(module, site, tree, item.visibility);
@@ -1821,10 +1821,10 @@ impl Session<'_> {
             self.opaque_imported_macro(item_context, &names)
         };
         let opaque_import = imported.is_some();
-        if let Some(resolved) = imported {
-            if !matches!(resolved, paths::Resolved::Unresolved) || names.len() > 1 {
-                return self.path_result(task, resolved);
-            }
+        if let Some(resolved) = imported
+            && (!matches!(resolved, paths::Resolved::Unresolved) || names.len() > 1)
+        {
+            return self.path_result(task, resolved);
         }
         let definition = self
             .expansion
@@ -2001,7 +2001,7 @@ impl Session<'_> {
         if let Some(action) = self
             .expansion
             .source_builtin(selected)
-            .and_then(|builtin| builtin.eager())
+            .and_then(source_builtins::SourceBuiltin::eager)
         {
             if let MacroKind::Imported(index) = self.expansion.records[selected as usize].kind
                 && !self.imported_builtin_authorized(index)

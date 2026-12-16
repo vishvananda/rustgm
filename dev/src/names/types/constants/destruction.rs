@@ -176,7 +176,7 @@ impl Evaluation<'_, '_> {
                 })?;
             match action {
                 Action::Drop(place, ty) => {
-                    self.const_drop_storage(source, place, ty, &mut actions)?
+                    self.const_drop_storage(source, place, ty, &mut actions)?;
                 }
                 Action::Fields(place, owner, mut fields) => {
                     let Some(field) = fields.next() else { continue };

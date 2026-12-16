@@ -332,7 +332,7 @@ impl Resolver {
             match task {
                 Work::Item(site, scope, access) => self.item(site, scope, access)?,
                 Work::OriginalItem(site, scope, access) => {
-                    self.item_declaration(site, scope, access)?
+                    self.item_declaration(site, scope, access)?;
                 }
                 Work::Node(site, scope, role) => self.node(site, scope, role)?,
                 Work::Pattern(site, scope, kind) => self.pattern(site, scope, kind)?,
@@ -345,7 +345,7 @@ impl Resolver {
                 }
                 Work::EndParameterType(previous) => self.skipped_parameter_bindings = previous,
                 Work::InstallPattern(scope, kind, start) => {
-                    self.install_pattern(scope, kind, start as usize)?
+                    self.install_pattern(scope, kind, start as usize)?;
                 }
                 Work::Generics(site, scope, list) => self.generics(site, scope, list)?,
                 Work::PathArguments(site, scope) => self.path_arguments(site, scope),
@@ -543,12 +543,12 @@ impl Resolver {
             }
             ItemKind::Use(tree) => {
                 if collecting
-                    && !self
+                    && self
                         .graph
                         .expansion
                         .as_ref()
                         .and_then(|expanded| expanded.source_prelude)
-                        .is_some_and(|(prelude, _)| prelude == site)
+                        .is_none_or(|(prelude, _)| prelude != site)
                 {
                     self.collect_imports(site.file, tree, owner, access)?;
                 }

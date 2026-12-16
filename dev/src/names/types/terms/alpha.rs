@@ -205,7 +205,7 @@ impl Terms {
                     Shape::Aggregate(_, _, regions, _)
                     | Shape::Opaque(_, _, regions, _)
                     | Shape::Item(_, _, _, regions)
-                    | Shape::Projection(_, _, regions, _, ..),
+                    | Shape::Projection(_, _, regions, ..),
                 ) if types
                     .region_lists
                     .get(regions)

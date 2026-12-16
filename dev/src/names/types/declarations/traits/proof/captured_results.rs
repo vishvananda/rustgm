@@ -49,7 +49,7 @@ impl CapturedResult {
                     let clause = typed.quantified(id);
                     match clause.predicate {
                         Predicate::Trait(goal) if premise.is_none() => {
-                            premise = Some((clause.regions, goal))
+                            premise = Some((clause.regions, goal));
                         }
                         Predicate::ProjectionEq(left, right) if equation.is_none() => {
                             equation = Some((clause.regions, left, right));

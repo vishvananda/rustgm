@@ -74,7 +74,7 @@ impl Session<'_> {
                     Some(&self.opaque),
                 )
                 .map_err(|error| {
-                    expansion.diagnostic(&self.graph, Error::syntax(id, error), Some(context))
+                    expansion.diagnostic(self.graph, Error::syntax(id, error), Some(context))
                 })?;
                 cfg_select_arm_end(&mut terms, first, tree.span.start, stop.unwrap_or(end))
             };

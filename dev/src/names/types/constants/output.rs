@@ -462,10 +462,10 @@ impl Output<'_> {
         match value {
             Value::Pointer(id) => match self.data.pointer(id).address {
                 PointerAddress::TypeIdentity { reflected, bits } => {
-                    write!(writer, "type-id reflected={reflected} fragment={bits:016x}")?
+                    write!(writer, "type-id reflected={reflected} fragment={bits:016x}")?;
                 }
                 PointerAddress::Vtable { concrete, object } => {
-                    write!(writer, "vtable concrete={concrete} object={object}")?
+                    write!(writer, "vtable concrete={concrete} object={object}")?;
                 }
                 _ => unreachable!(),
             },

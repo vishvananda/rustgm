@@ -151,7 +151,7 @@ impl Checker<'_> {
             site = active;
             match self.syntax(site) {
                 Syntax::Group(inner) | Syntax::Expansion(_, Some(inner)) => {
-                    site = site.child(inner)
+                    site = site.child(inner);
                 }
                 Syntax::Wildcard => return true,
                 Syntax::Name

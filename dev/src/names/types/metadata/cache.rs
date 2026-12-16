@@ -1,6 +1,6 @@
 //! A client may touch only a handful of rows in a large dependency.
 //! Type slots are local to the artifact. The declaration bitmap uses the
-//! graph's disjoint imported DefId ranges.
+//! graph's disjoint imported `DefId` ranges.
 use super::*;
 
 const PAGE: usize = 128;

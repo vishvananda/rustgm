@@ -6,10 +6,10 @@ use crate::names::external::MemoryOp;
 use declarations::generics::Argument;
 use methods::ReceiverInspection;
 mod assumed;
-mod atomic;
-mod memory;
+mod buffer_operations;
 mod operators;
-mod output;
+mod ordering_checks;
+mod result_inference;
 pub(super) use assumed::BoundCallWork;
 pub(super) use operators::{PlaceCall, PlaceDemand};
 
@@ -821,7 +821,7 @@ impl Body<'_, '_> {
             .checker
             .graph
             .source_intrinsic(def)
-            .and_then(|op| op.simd_immediate())
+            .and_then(crate::names::source_bindings::SourceIntrinsic::simd_immediate)
         else {
             return Ok(());
         };
@@ -1814,7 +1814,7 @@ impl Body<'_, '_> {
                     unreachable!()
                 };
                 let chain = &mut adjustment.deref_chain;
-                if chain.count == 128 || adjustment.dereferences > u16::MAX as u32 {
+                if chain.count == 128 || adjustment.dereferences > u32::from(u16::MAX) {
                     return Err(self
                         .checker
                         .error(site, "dereference recursion limit exceeded"));
@@ -1990,9 +1990,9 @@ impl Body<'_, '_> {
             && let (_, Some(Shape::Item(def, ..))) = self.shape(item)
         {
             let graph = self.checker.graph;
-            let reflection = graph
-                .source_intrinsic(def)
-                .is_some_and(|op| op.requires_const_evaluation());
+            let reflection = graph.source_intrinsic(def).is_some_and(
+                crate::names::source_bindings::SourceIntrinsic::requires_const_evaluation,
+            );
             if reflection
                 && self.inline_parent.is_none()
                 && self.initializer.is_none()

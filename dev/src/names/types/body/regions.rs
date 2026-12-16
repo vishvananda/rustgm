@@ -68,7 +68,7 @@ impl Body<'_, '_> {
         {
             return self.nominal_value(site, term.concrete().unwrap());
         }
-        let Some(Shape::Item(def, signature, _, ..)) = shape else {
+        let Some(Shape::Item(def, signature, ..)) = shape else {
             return Ok(self.projection_value(original, term));
         };
         // A path to a local contains an already selected item instance.
@@ -897,7 +897,7 @@ impl Body<'_, '_> {
         position: usize,
         named: Region,
     ) -> Option<SelectedArgument> {
-        let Shape::Item(previous, _, _, ..) = self.checker.typed.types.get(context.previous) else {
+        let Shape::Item(previous, ..) = self.checker.typed.types.get(context.previous) else {
             return None;
         };
         if previous != def {
@@ -918,7 +918,7 @@ impl Body<'_, '_> {
         }
         let (left_type, right_type) = (left.concrete()?, right.concrete()?);
         let types = &self.checker.typed.types;
-        let (Shape::Item(l, _, _, ..), Shape::Item(r, _, _, ..)) =
+        let (Shape::Item(l, ..), Shape::Item(r, ..)) =
             (types.get(left_type), types.get(right_type))
         else {
             return None;
@@ -1754,7 +1754,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         let types = &self.checker.typed.types;
-        let (Shape::Item(old_def, _, _, ..), Shape::Item(new_def, incoming_signature, _, ..)) =
+        let (Shape::Item(old_def, ..), Shape::Item(new_def, incoming_signature, ..)) =
             (types.get(previous), types.get(incoming_type))
         else {
             return Ok(());
@@ -1819,7 +1819,7 @@ impl Body<'_, '_> {
             return None;
         }
         let item = term.concrete()?;
-        let Shape::Item(def, _, _, ..) = self.checker.typed.types.get(item) else {
+        let Shape::Item(def, ..) = self.checker.typed.types.get(item) else {
             return None;
         };
         let local = *self.checker.references.get(&source)?;
@@ -1963,13 +1963,13 @@ impl Body<'_, '_> {
     ) -> Result<(Term, Option<Shape<Term>>)> {
         let item = matches!(shape, Some(Shape::Item(..)));
         let closure = matches!(shape, Some(Shape::Closure(..)));
-        let generic = matches!(shape, Some(Shape::Item(def, _, _, ..))
+        let generic = matches!(shape, Some(Shape::Item(def, ..))
             if self.checker.parameterized(self.generic_owner(def)));
         let branch_item = term
             .concrete()
             .is_some_and(|ty| self.scratch.branch_items.contains(&ty));
         let term = match shape {
-            Some(Shape::Item(_, signature, _, ..) | Shape::Closure(_, signature, ..)) => signature,
+            Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) => signature,
             _ => term,
         };
         if let Some(Shape::Closure(id, ..)) = shape
@@ -2482,8 +2482,8 @@ impl Body<'_, '_> {
                 }
                 continue;
             }
-            let (left, ls) = if let Some(Shape::Item(_, ty, _, ..)) = ls {
-                self.shape(ty.into())
+            let (left, ls) = if let Some(Shape::Item(_, ty, ..)) = ls {
+                self.shape(ty)
             } else {
                 (left, ls)
             };

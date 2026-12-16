@@ -110,7 +110,7 @@ impl RuntimeConstants {
                         Sequence::Fields(fields) => self.pending.extend(fields.iter().rev()),
                         Sequence::Union(_, value) => self.pending.push(value),
                         Sequence::Repeat(element, length) if length != 0 => {
-                            self.pending.push(element)
+                            self.pending.push(element);
                         }
                         Sequence::Repeat(..) => {}
                     }
@@ -121,11 +121,11 @@ impl RuntimeConstants {
                     if let Some(origin) = place.origin {
                         match products.location(origin).root {
                             LocationRoot::Static(index) => {
-                                self.pending.extend(static_value(index as usize))
+                                self.pending.extend(static_value(index as usize));
                             }
                             LocationRoot::Local(_) | LocationRoot::ImportedStatic(_) => {}
                             LocationRoot::Referent(root) => {
-                                self.pending.push(Value::Reference(root))
+                                self.pending.push(Value::Reference(root));
                             }
                         }
                     } else {
@@ -462,7 +462,7 @@ impl Evaluation<'_, '_> {
             loop {
                 match self.checker.syntax(value) {
                     Syntax::Group(inner) | Syntax::Attributed(_, _, inner) => {
-                        value = value.child(inner)
+                        value = value.child(inner);
                     }
                     _ => break,
                 }

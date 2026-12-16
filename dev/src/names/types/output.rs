@@ -106,7 +106,7 @@ impl TypedCrate {
                         NodeLink::Binding(binding) | NodeLink::Data(binding)
                             if graph.def(binding).site == Some(site) =>
                         {
-                            write!(out, " binding={}", number(binding))?
+                            write!(out, " binding={}", number(binding))?;
                         }
                         NodeLink::Binding(_)
                         | NodeLink::Data(_)
@@ -119,7 +119,7 @@ impl TypedCrate {
                         | NodeLink::InlineConstant(_)
                         | NodeLink::ImportedConstant(..) => {}
                         NodeLink::Control(target) => {
-                            write!(out, " control={}", site.child(target))?
+                            write!(out, " control={}", site.child(target))?;
                         }
                     }
                 }
@@ -603,7 +603,7 @@ impl Types {
                 }
                 Shape::Slice(element) => writeln!(out, "slice element={element}")?,
                 Shape::Pointer(mutable, pointee) => {
-                    writeln!(out, "pointer mutable={mutable} pointee={pointee}")?
+                    writeln!(out, "pointer mutable={mutable} pointee={pointee}")?;
                 }
                 Shape::Reference(mutable, region, referent) => writeln!(
                     out,
@@ -857,7 +857,7 @@ impl RegionFact {
             RegionFact::Equal { body, regions, .. }
             | RegionFact::AliasEqual { body, regions, .. } => {
                 let [left, right] = RegionFact::equality_regions(regions);
-                writeln!(out, "region-equal body={body} left={left} right={right}")?
+                writeln!(out, "region-equal body={body} left={left} right={right}")?;
             }
             RegionFact::FamilyRegion {
                 body,
@@ -868,7 +868,7 @@ impl RegionFact {
                 writeln!(
                     out,
                     "region-outlives body={body} source={source} longer={longer} shorter={shorter} pending"
-                )?
+                )?;
             }
             RegionFact::FamilyType {
                 body,
@@ -880,7 +880,7 @@ impl RegionFact {
                 writeln!(
                     out,
                     "type-outlives body={body} source={source} type={ty} shorter={shorter} pending"
-                )?
+                )?;
             }
             RegionFact::ClosureInput { body, caller, slot } => writeln!(
                 out,
@@ -895,7 +895,7 @@ impl RegionFact {
                 writeln!(
                     out,
                     "closure-argument-region body={body} shared={shared} local={local}"
-                )?
+                )?;
             }
             RegionFact::ClosureReceiver {
                 body,

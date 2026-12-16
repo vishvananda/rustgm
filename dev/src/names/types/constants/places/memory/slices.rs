@@ -177,9 +177,9 @@ impl Evaluation<'_, '_> {
             return Err(self.checker.error(source, message));
         }
         if extent.offset > extent.size
-            || !length
+            || length
                 .checked_mul(layout.size)
-                .is_some_and(|bytes| bytes <= extent.size - extent.offset)
+                .is_none_or(|bytes| bytes > extent.size - extent.offset)
         {
             return Err(self
                 .checker

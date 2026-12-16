@@ -1,4 +1,4 @@
-//! Machine operand and instruction descriptions shared by syntax and LowIR.
+//! Machine operand and instruction descriptions shared by syntax and `LowIR`.
 #[path = "assembly/register.rs"]
 mod register;
 pub(crate) use register::ExplicitRegister;

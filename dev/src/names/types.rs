@@ -805,7 +805,7 @@ impl Graph {
         (self.is_const_function(source) || self.policy_flag(def, super::api_policy::COMPTIME))
             && !self
                 .source_intrinsic(def)
-                .is_some_and(|operation| operation.direct())
+                .is_some_and(super::source_bindings::SourceIntrinsic::direct)
     }
 
     fn is_const_function(&self, source: Site) -> bool {

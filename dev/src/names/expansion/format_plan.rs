@@ -358,7 +358,7 @@ impl Planner<'_> {
             match piece {
                 Piece::Literal(range) => encode_literal(&literal[range], &mut bytes),
                 Piece::Placeholder(placeholder) => {
-                    placeholder.encode(&self.operands, &mut bytes, &mut next)
+                    placeholder.encode(&self.operands, &mut bytes, &mut next);
                 }
             }
         }

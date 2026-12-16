@@ -36,7 +36,7 @@ impl Body<'_, '_> {
             .checker
             .graph
             .source_intrinsic(def)
-            .is_some_and(|operation| operation.direct())
+            .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct)
         {
             return Err(self.checker.error(
                 site,

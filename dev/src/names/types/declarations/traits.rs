@@ -1,11 +1,11 @@
 mod aliases;
 mod call_traits;
-mod callable_selection;
 mod coherence;
 pub(in crate::names::types) mod comparison;
 mod conformance;
 mod const_traits;
 pub(in crate::names::types) mod operators;
+mod trait_calls;
 pub(in crate::names::types) use self::const_traits::{ConstQualifications, source_const_bound};
 pub(in crate::names::types) mod constants;
 mod constraints;
@@ -20,9 +20,9 @@ mod proof;
 pub(super) use conformance::SourceMethodViews;
 pub(in crate::names::types) use proof::resolve_projection_arguments;
 pub(super) use proof::{closed_type, compatible_arguments};
+mod copy_obligations;
 pub(in crate::names::types) mod results;
 pub(super) mod selection;
-mod source_copy;
 mod specialization;
 pub(in crate::names::types) use specialization::Specializations;
 
@@ -1763,7 +1763,7 @@ impl TypedCrate {
     fn predicate_type_roots(&self, predicate: Predicate, mut push: impl FnMut(TypeId)) {
         match predicate {
             Predicate::Capability(ty, ..) | Predicate::Type(ty, _) | Predicate::WellFormed(ty) => {
-                push(ty)
+                push(ty);
             }
             Predicate::Trait(goal) => {
                 push(goal.subject);

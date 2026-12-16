@@ -736,7 +736,7 @@ pub(crate) fn validate_attribute_literal_group(
     let end = forest.nodes[group as usize].after(group) as usize;
     for mut token in forest.nodes[group as usize + 1..end]
         .iter()
-        .filter_map(|tree| tree.lexed())
+        .filter_map(super::super::token_tree::Tree::lexed)
     {
         use crate::lexer::Kind::*;
         if matches!(

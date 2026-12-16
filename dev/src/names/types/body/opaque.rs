@@ -901,7 +901,7 @@ impl Body<'_, '_> {
                 });
             }
             std::collections::hash_map::Entry::Occupied(mut entry) => {
-                entry.get_mut().rest.push(producer)
+                entry.get_mut().rest.push(producer);
             }
         }
     }
@@ -1819,7 +1819,7 @@ impl Body<'_, '_> {
                     }
                 }
                 Predicate::Capability(ty, capability, _) => {
-                    self.require_capability(source, ty, capability, CapabilityCause::OpaqueResult)?
+                    self.require_capability(source, ty, capability, CapabilityCause::OpaqueResult)?;
                 }
                 Predicate::Type(ty, _) => {
                     let cause = self.opaque_outlives_source(source, ty);

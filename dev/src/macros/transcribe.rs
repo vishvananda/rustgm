@@ -57,7 +57,7 @@ impl Bindings {
                     parent = NonZeroU32::new(bindings.instances.len() as u32);
                 }
                 Event::Leave => {
-                    parent = bindings.instances[parent.unwrap().get() as usize - 1].parent
+                    parent = bindings.instances[parent.unwrap().get() as usize - 1].parent;
                 }
                 Event::Capture(variable, capture)
                     if definition.variables[variable as usize].used =>

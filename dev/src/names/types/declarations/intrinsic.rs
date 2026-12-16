@@ -632,7 +632,7 @@ impl Checker<'_> {
                         && goal.arguments == List::EMPTY
                         && goal.lifetimes == List::EMPTY =>
                 {
-                    tuple_bound = true
+                    tuple_bound = true;
                 }
                 Predicate::Trait(goal)
                     if goal.definition == call
@@ -702,14 +702,14 @@ impl Checker<'_> {
                     owner |= goal.definition == trait_def
                         && goal.subject == pointee
                         && goal.arguments == List::EMPTY
-                        && goal.lifetimes == List::EMPTY
+                        && goal.lifetimes == List::EMPTY;
                 }
                 Predicate::ProjectionEq(left, right) if right == result => {
                     equation |= matches!(
                         types.get(left), Shape::Projection(def, subject, List::EMPTY, List::EMPTY)
                             if def == member && subject == pointee
                                 && types.projection_header(def).is_some_and(|(owner, _)| owner == trait_def)
-                    )
+                    );
                 }
                 _ => {}
             }

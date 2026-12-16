@@ -124,7 +124,7 @@ impl Session<'_> {
                         let item = &file.arena.items.records[id.0 as usize];
                         match item.kind {
                             ItemKind::Use(tree) => {
-                                imports.push((module_id, site, tree, item.visibility, attributed))
+                                imports.push((module_id, site, tree, item.visibility, attributed));
                             }
                             ItemKind::Function { .. } => {
                                 if let Some(entry) = owners.get_mut(&site) {

@@ -83,7 +83,7 @@ impl Body<'_, '_> {
                 }
                 class => class
                     .explicit()
-                    .and_then(|register| register.required_feature()),
+                    .and_then(crate::assembly::ExplicitRegister::required_feature),
             };
             if let Some(feature) = feature
                 && !(operand.discard && !operand.input && operand.class.explicit().is_some())

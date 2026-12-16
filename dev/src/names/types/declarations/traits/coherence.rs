@@ -60,7 +60,7 @@ impl Checker<'_> {
         {
             match argument {
                 Argument::Type(ty) => {
-                    known.extend(types.constraining_inputs(ty.concrete().unwrap()))
+                    known.extend(types.constraining_inputs(ty.concrete().unwrap()));
                 }
                 Argument::Const(ConstArgument::Parameter(def)) => {
                     known.insert(def);

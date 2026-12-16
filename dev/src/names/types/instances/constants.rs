@@ -112,7 +112,7 @@ impl Selection {
             ConstantCallable::Ordinary(def) => self.push_ordinary(&checker.typed, def),
             ConstantCallable::Specialized(item) => match checker.typed.types.get(item) {
                 Shape::Item(def, _, arguments, ..) => {
-                    self.select_callable(checker, site, None, item, def, arguments)?
+                    self.select_callable(checker, site, None, item, def, arguments)?;
                 }
                 Shape::Closure(id, _, arguments, _) => {
                     let body = self.select_closure(checker, site, item, id, arguments)?;

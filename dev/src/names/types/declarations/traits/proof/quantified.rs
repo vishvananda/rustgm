@@ -1273,10 +1273,10 @@ impl TraitProof {
                 proof.register_declaration_witnesses(id, source);
                 match origin {
                     RegionOrigin::QuantifiedUniversal(depth) => {
-                        proof.register_quantified_witness(depth, true)
+                        proof.register_quantified_witness(depth, true);
                     }
                     RegionOrigin::QuantifiedWitness(depth) => {
-                        proof.register_quantified_witness(depth, false)
+                        proof.register_quantified_witness(depth, false);
                     }
                     _ => unreachable!(),
                 }

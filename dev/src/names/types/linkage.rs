@@ -239,13 +239,9 @@ impl Library {
                     "linkage attribute does not match declaration ownership",
                 ));
             }
-            if names.panic_handler {
-                if !function || result.panic_handler.replace(def).is_some() {
-                    return Err(graph.type_diagnostic(
-                        site,
-                        "panic_handler requires a unique function definition",
-                    ));
-                }
+            if names.panic_handler && (!function || result.panic_handler.replace(def).is_some()) {
+                return Err(graph
+                    .type_diagnostic(site, "panic_handler requires a unique function definition"));
             }
             let weak_symbol = graph.weak_source_symbol(def);
             if let Some(abi) = foreign {
@@ -559,7 +555,7 @@ impl Library {
                             && let Some(scope) = def.members
                             && seen.insert(scope) =>
                     {
-                        scopes.push(scope)
+                        scopes.push(scope);
                     }
                     Kind::Function
                         if def.site.is_some_and(|site| {
@@ -576,7 +572,7 @@ impl Library {
                     Kind::Static
                         if def.site.is_some() && !self.names.contains_key(&binding.def) =>
                     {
-                        self.static_exports.push(binding.def)
+                        self.static_exports.push(binding.def);
                     }
                     _ => {}
                 }

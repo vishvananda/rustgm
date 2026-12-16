@@ -105,7 +105,7 @@ impl Expanded {
             .attributes
             .get(&site)
             .and_then(|attrs| attrs.builtin)
-            .map_or(0, |builtin| builtin.wire());
+            .map_or(0, super::source_builtins::SourceBuiltin::wire);
         let (rules, modern) = if builtin != 0 {
             (None, false)
         } else {

@@ -91,7 +91,7 @@ impl Options {
             }
             b"--metadata-self-check" => self.self_check = true,
             b"--export-census" | b"--target-intrinsics" => {
-                self.target_census.parse(option, args)?
+                self.target_census.parse(option, args)?;
             }
             _ => {
                 let (value, limit) = if let Some(value) =

@@ -118,7 +118,7 @@ impl BodyCrate {
 
     fn callable(&self, ty: TypeId) -> Option<DefId> {
         match self.types.get(ty) {
-            super::store::Shape::Item(def, _, _, ..) => {
+            super::store::Shape::Item(def, ..) => {
                 Some(self.instance_symbols.get(&ty).copied().unwrap_or(def))
             }
             super::store::Shape::Closure(id, ..) => Some(

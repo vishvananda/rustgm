@@ -2,7 +2,7 @@ use super::*;
 use crate::names::source_bindings::Role;
 use crate::names::types::terms::{Failure, Relation};
 mod families;
-mod opaque;
+mod return_bounds;
 
 impl Checker<'_> {
     fn inspect_written_source_member(&self, goal: Application) -> bool {
@@ -172,7 +172,7 @@ impl Conformance {
             .as_ref()
             .is_some_and(|returns| returns.contains_owner(method.declaration))
         {
-            let expected = opaque::open_declared_signature(
+            let expected = return_bounds::open_declared_signature(
                 &mut environment,
                 expected,
                 universals,

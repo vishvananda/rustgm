@@ -4,8 +4,8 @@ use crate::syntax::{BinaryOp, BoundConst, Children, TypeFlavor, UnaryOp};
 use super::collect::{Phase, Resolver, Role, SOURCE_CONST_FEATURE_ERROR, Work};
 use super::*;
 
+pub(super) mod alias_attributes;
 mod assignment;
-pub(super) mod opaque_aliases;
 mod residuals;
 
 #[derive(Clone, Copy)]
@@ -128,7 +128,7 @@ impl Resolver {
                 }
             }
             Block(flavor, statements, tail) => {
-                self.block_scope(site, scope, flavor, statements, tail)
+                self.block_scope(site, scope, flavor, statements, tail);
             }
             Let {
                 super_let,
@@ -282,7 +282,7 @@ impl Resolver {
             }
             ScalarAssembly(_, inputs, _) => self.assembly_inputs(file, scope, inputs),
             MaskedAssembly(_, inputs, _) | FloatAssembly(_, inputs, _) => {
-                self.assembly_inputs(file, scope, inputs)
+                self.assembly_inputs(file, scope, inputs);
             }
             DivideWide(inputs, _) => self.assembly_inputs(file, scope, inputs.map(Some)),
             MemoryAssembly(_, inputs, _)
@@ -450,7 +450,7 @@ impl Resolver {
                 self.nodes(file, parameters, inner, Type);
             }
             Bound(_, binders, path, constant) => {
-                self.bound(site, scope, binders, path, constant)?
+                self.bound(site, scope, binders, path, constant)?;
             }
             Where(binders, subject, bounds) => {
                 let inner = if let Some(binders) = binders {
@@ -624,7 +624,7 @@ impl Resolver {
         match op {
             BinaryOp::Eq | BinaryOp::Ne => self.external.comparison |= 1,
             BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
-                self.external.comparison |= 2
+                self.external.comparison |= 2;
             }
             _ => {}
         }
@@ -643,7 +643,7 @@ impl Resolver {
         loop {
             match file.arena.node(name).kind {
                 Syntax::Path(_, segments) => {
-                    name = file.arena.children(segments).next_back().unwrap()
+                    name = file.arena.children(segments).next_back().unwrap();
                 }
                 Syntax::Applied(head, ..) => name = head,
                 Syntax::Name => {

@@ -233,7 +233,7 @@ impl Evaluation<'_, '_> {
                 if self.checker.typed.types.byte_array_length(ty) == Some(size as u64)
                     && self.products.text(id).len() == size =>
             {
-                image.write_bytes(offset, self.products.text(id))
+                image.write_bytes(offset, self.products.text(id));
             }
             Value::Scalar(bits) => image.write_scalar(offset, size, u128::from_ne_bytes(bits)),
             Value::Pointer(id)
@@ -263,7 +263,7 @@ impl Evaluation<'_, '_> {
             | Value::SpecializedFunction(_)
             | Value::Constructor(..) => image.write_pointer(offset, size, value, ty),
             Value::Variant(variant) => {
-                self.image_tag(image, offset, ty, layout, variant, source)?
+                self.image_tag(image, offset, ty, layout, variant, source)?;
             }
             Value::Product(id) => {
                 let (variant, sequence) = self.products.product(id);

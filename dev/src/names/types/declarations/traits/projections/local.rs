@@ -10,11 +10,11 @@ use crate::names::types::terms::{Failure, Relation};
 mod aliases;
 mod annotation;
 mod captured_alias;
-mod captured_signature;
 mod families;
+mod header_capture;
 mod lifetime_fields;
-mod opaque;
 mod partial;
+mod return_inference;
 pub(in crate::names::types::declarations::traits) use families::Demand as FamilyDemand;
 
 use aliases::AliasSelection;
@@ -1355,7 +1355,7 @@ impl LocalProjections {
                     .typed
                     .traits
                     .proof_candidates(bucket, false, indexed.into())
-                    .map(|indices| indices.len());
+                    .map(<[u32]>::len);
                 let mut positions = [0; 4];
                 while let Some(index) = checker.typed.traits.next_proof_candidate(
                     bucket,

@@ -1,7 +1,7 @@
 use super::*;
 use crate::names::types::regions::substitute::{Substituter, Substitution};
 
-mod callable_input;
+mod input_rebasing;
 mod named;
 
 #[derive(Clone, Copy, Default)]

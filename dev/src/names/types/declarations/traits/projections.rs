@@ -3,12 +3,12 @@ use super::generics::substitute::DeferredProjection;
 use super::*;
 use crate::names::types::terms::{ProjectionProvenance, Relation};
 
-mod callable_alias;
-mod callable_equations;
 mod captured;
+mod closed_alias;
 mod header_receivers;
 mod lifetime_fields;
-pub(in crate::names::types::declarations) use callable_equations::ConcreteCaptureScope;
+mod result_equations;
+pub(in crate::names::types::declarations) use result_equations::ConcreteCaptureScope;
 
 pub(super) const MISSING_IMPLEMENTATION: &str =
     "associated type requires an unambiguous implementation";
@@ -106,8 +106,8 @@ mod shorthand;
 mod specialization;
 pub(in crate::names::types::declarations) use contracts::HeaderResultInputs;
 pub(super) use contracts::{EquationOrigin, RecursiveResultHeaders, ResultEquations};
-pub(in crate::names::types) use local::{BodyProjections, ProjectionProof};
-pub(super) use local::{FamilyDemand, LocalProjections};
+pub(super) use local::FamilyDemand;
+pub(in crate::names::types) use local::{BodyProjections, LocalProjections, ProjectionProof};
 pub(in crate::names::types::declarations) use receivers::SignatureReceivers;
 pub(in crate::names::types::declarations) use shorthand::Shorthand;
 

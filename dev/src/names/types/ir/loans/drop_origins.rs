@@ -239,7 +239,7 @@ impl Origins {
         };
         match kind {
             Instruction::Store(Place::Local(_), input) => {
-                self.input(query, id, at, input, budget)?
+                self.input(query, id, at, input, budget)?;
             }
             Instruction::BindView(_, place) => self.load(query, id, at, place, budget)?,
             Instruction::Eval(value) if entity == query.value_entity(value) => {
@@ -265,10 +265,9 @@ impl Origins {
                     budget.charge(1)?;
                     if self.related[query.places.loans[loan as usize].region as usize]
                         == query.epoch
+                        && self.visited.insert((id, loan))
                     {
-                        if self.visited.insert((id, loan)) {
-                            self.pending.push((id, loan));
-                        }
+                        self.pending.push((id, loan));
                     }
                 }
                 // Reborrows also carry the origins of their backing reference.

@@ -83,7 +83,7 @@ impl Expansion {
                         writeln!(out)?;
                     }
                     Piece::Integer(_, value) => {
-                        writeln!(out, "token generated integer \"{value}\"")?
+                        writeln!(out, "token generated integer \"{value}\"")?;
                     }
                     Piece::Generated(id) => {
                         write!(out, "token generated identifier ")?;

@@ -109,10 +109,10 @@ impl Body<'_, '_> {
 
     fn expect_tuple_field(&mut self, site: Site, expected: Term, reachable: bool) -> Result<Value> {
         let mut projected = None;
-        if let Some(projections) = &mut self.scratch.local_projections.pending {
-            if projections.record_operand(expected, site) {
-                projected = Some(expected);
-            }
+        if let Some(projections) = &mut self.scratch.local_projections.pending
+            && projections.record_operand(expected, site)
+        {
+            projected = Some(expected);
         }
         let (expected, shape) = self.shape(expected);
         if !self.checker.for_loans || shape.is_some() {
@@ -2000,7 +2000,7 @@ impl Body<'_, '_> {
                 | Shape::Slice(child)
                 | Shape::Pointer(_, child)
                 | Shape::Reference(_, _, child)
-                | Shape::Item(_, child, _, ..) => work.push(child),
+                | Shape::Item(_, child, ..) => work.push(child),
                 Shape::Function {
                     parameters, result, ..
                 } => {

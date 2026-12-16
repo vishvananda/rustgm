@@ -666,14 +666,13 @@ impl Body<'_, '_> {
                 &work.actuals,
                 (&mut work.lifetimes, &mut work.solver),
             )?;
-            if let Some(candidate) = candidate {
-                if context
+            if let Some(candidate) = candidate
+                && context
                     .replace(candidate)
                     .is_some_and(|prior| prior != candidate)
-                {
-                    context = None;
-                    break;
-                }
+            {
+                context = None;
+                break;
             }
         }
         self.scratch.trait_work.quantified_argument_context = Some(work);
@@ -832,7 +831,7 @@ impl Body<'_, '_> {
                     }
                 }
                 Predicate::ForAll(id) => {
-                    self.prove_callable_quantified(site, def, id, actuals, Some(signature))?
+                    self.prove_callable_quantified(site, def, id, actuals, Some(signature))?;
                 }
                 _ => {}
             }
@@ -1428,7 +1427,7 @@ impl Body<'_, '_> {
         }
         match opened {
             Predicate::ProjectionEq(left, right) => {
-                self.prove_quantified_equality(site, (left, right), scope, UNSATISFIED)?
+                self.prove_quantified_equality(site, (left, right), scope, UNSATISFIED)?;
             }
             Predicate::Type(ty, shorter) => {
                 let ty = self.normalize_scoped_requirement(site, ty, (None, 1))?;

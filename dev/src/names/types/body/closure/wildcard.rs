@@ -332,12 +332,10 @@ impl Body<'_, '_> {
     }
 
     fn mention_annotation(&mut self, site: Site, initializer: Site) -> Result<Term> {
-        let first = self
-            .scratch
-            .local_projections
-            .pending
-            .as_deref()
-            .map_or(0, |work| work.request_count());
+        let first = self.scratch.local_projections.pending.as_deref().map_or(
+            0,
+            crate::names::types::declarations::traits::projections::LocalProjections::request_count,
+        );
         let ty = self.local_annotation(site)?;
         if let Some(work) = &mut self.scratch.local_projections.pending {
             work.record_initializer(first, initializer);

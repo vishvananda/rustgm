@@ -857,7 +857,7 @@ impl Proof {
                 self.relate_regions(longer, shorter, assumption, true, source);
             }
             Predicate::Type(ty, shorter) => {
-                self.relate_type(typed, ty, shorter, (assumption, false), source)
+                self.relate_type(typed, ty, shorter, (assumption, false), source);
             }
         }
     }
@@ -1636,7 +1636,7 @@ impl Contracts {
                     Node::Static => writeln!(out, "  region g{index} static")?,
                     Node::Local => writeln!(out, "  region g{index} local")?,
                     Node::Universal(u) => {
-                        writeln!(out, "  region g{index} universal universe={u}")?
+                        writeln!(out, "  region g{index} universal universe={u}")?;
                     }
                     Node::Variable(u) => writeln!(out, "  region g{index} variable universe={u}")?,
                 }

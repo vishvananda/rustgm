@@ -833,7 +833,7 @@ fn parse_edition(value: &[u8]) -> Result<Edition, Failure> {
     Edition::parse(value).ok_or(Failure::Usage("edition must be 2015, 2018, 2021 or 2024"))
 }
 
-/// Input access shared by root sources, module discovery and macro resources.
+/// Input access shared by root sources, module discovery and ma`include_bytes`.
 /// Paths passed to read may be relative for include_bytes! and token-only requests.
 trait SourceFiles {
     fn open_backend(&self) -> io::Result<Box<dyn crate::backend::Backend>>;

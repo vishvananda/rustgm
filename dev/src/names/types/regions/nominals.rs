@@ -360,7 +360,7 @@ fn variance_terms(
                 pending.push((child, depth, referent(variance, mutable)));
             }
             Shape::Pointer(mutable, child) => {
-                pending.push((child, depth, referent(variance, mutable)))
+                pending.push((child, depth, referent(variance, mutable)));
             }
             Shape::Slice(child)
             | Shape::Array(child, _)

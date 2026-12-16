@@ -759,7 +759,7 @@ impl Proof {
             }
         }
         let swap = match (typed.types.get(actual), typed.types.get(expected)) {
-            (Shape::Item(def, signature, _, ..), Shape::Item(other, _, _, ..)) if def == other => {
+            (Shape::Item(def, signature, ..), Shape::Item(other, ..)) if def == other => {
                 let Shape::Function { parameters, .. } = typed.types.get(signature) else {
                     unreachable!()
                 };
@@ -779,7 +779,7 @@ impl Proof {
             (actual, expected)
         };
         let same_item = matches!((typed.types.get(left), typed.types.get(right)),
-            (Shape::Item(a, _, _, ..), Shape::Item(b, _, _, ..)) if a == b);
+            (Shape::Item(a, ..), Shape::Item(b, ..)) if a == b);
         let first_node = self.nodes.len();
         let first_edge = self.requirements.len();
         let first_universe = self.universes;
@@ -888,7 +888,7 @@ impl Proof {
         if actual == expected || self.overflow {
             return;
         }
-        if let Shape::Item(_, signature, _, ..) = typed.types.get(actual)
+        if let Shape::Item(_, signature, ..) = typed.types.get(actual)
             && signature == expected
         {
             return;
@@ -952,11 +952,11 @@ impl Proof {
     ) {
         let types = &typed.types;
         let left = match types.get(pair.left) {
-            Shape::Item(_, signature, _, ..) => types.get(signature),
+            Shape::Item(_, signature, ..) => types.get(signature),
             other => other,
         };
         let right = match types.get(pair.right) {
-            Shape::Item(_, signature, _, ..) => types.get(signature),
+            Shape::Item(_, signature, ..) => types.get(signature),
             other => other,
         };
         if pair.variance == Variance::Invariant
@@ -995,7 +995,7 @@ impl Proof {
                 right,
                 variance,
                 ..pair
-            })
+            });
         };
         match (left, right) {
             (Shape::Reference(_, a, ls), Shape::Reference(mutable, b, rs)) => {

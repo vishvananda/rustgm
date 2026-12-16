@@ -126,7 +126,7 @@ impl MethodResultNames {
                 }
             }
             Syntax::Parameter(_, Some(ty)) | Syntax::Group(ty) | Syntax::Expansion(_, Some(ty)) => {
-                self.work.push(site.child(ty))
+                self.work.push(site.child(ty));
             }
             Syntax::Type(_, children) | Syntax::TraitType(_, children) => {
                 self.work.extend(checker.children(site, children));
@@ -141,7 +141,7 @@ impl MethodResultNames {
                 self.work.extend(checker.children(site, bounds));
                 match checker.syntax(site.child(member)) {
                     Syntax::Applied(_, args, ..) => {
-                        self.work.extend(checker.children(site.child(member), args))
+                        self.work.extend(checker.children(site.child(member), args));
                     }
                     Syntax::Path(_, parts) => {
                         for part in checker.children(site.child(member), parts) {

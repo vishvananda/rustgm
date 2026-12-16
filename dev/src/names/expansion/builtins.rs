@@ -788,10 +788,10 @@ impl Session<'_> {
                             Literal::Float { decimal, .. } => value.push_str(decimal.spelling()),
                             Literal::Character(ch) => value.push(*ch),
                             Literal::Boolean(flag) => {
-                                value.push_str(if *flag { "true" } else { "false" })
+                                value.push_str(if *flag { "true" } else { "false" });
                             }
                             Literal::String(StringKind::Utf8, bytes) => {
-                                value.push_str(std::str::from_utf8(bytes).unwrap())
+                                value.push_str(std::str::from_utf8(bytes).unwrap());
                             }
                             _ => {
                                 return Err(error(

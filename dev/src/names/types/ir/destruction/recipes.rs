@@ -161,7 +161,7 @@ impl Recipes {
     pub(in crate::names::types::ir) fn children(&self, id: RecipeId, work: &mut Vec<RecipeId>) {
         match &self.get(id).kind {
             Kind::Product(fields) => {
-                work.extend(self.steps(fields.clone()).iter().map(|field| field.recipe))
+                work.extend(self.steps(fields.clone()).iter().map(|field| field.recipe));
             }
             Kind::Future(frame, _) if let Some(parts) = self.frame_parts(*frame) => {
                 work.extend(parts.steps.iter().filter_map(|step| step.recipe()));

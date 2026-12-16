@@ -1177,7 +1177,13 @@ impl Scope {
                 // Open parameters can contain regions from known portions
                 // of their type, such as a borrowed iterator in a wrapper.
                 for term in inputs.chain(std::iter::once(result)) {
-                    super::output::visit_component_regions(typed, terms, walk, term, &mut import);
+                    super::return_places::visit_component_regions(
+                        typed,
+                        terms,
+                        walk,
+                        term,
+                        &mut import,
+                    );
                 }
             }
         }

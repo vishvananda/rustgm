@@ -1076,7 +1076,7 @@ impl Checker<'_> {
         work.index(self);
         match buckets.first().copied().flatten() {
             Some(Bucket::TraitByHeadArguments(_, _, _, true)) => {
-                work.index_heads(self, HeadIndex::OpenSubjectArguments)
+                work.index_heads(self, HeadIndex::OpenSubjectArguments);
             }
             Some(Bucket::TraitByHeadArguments(..)) => work.index_heads(self, HeadIndex::Arguments),
             Some(Bucket::TraitByHead(..)) => work.index_heads(self, HeadIndex::All),

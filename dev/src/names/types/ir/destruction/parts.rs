@@ -383,7 +383,7 @@ impl Parts {
             *work = work.checked_sub(1).ok_or(BUDGET)?;
             match task {
                 Expand::Member(member) => {
-                    self.expand_member(typed, layouts, paths, member, work)?
+                    self.expand_member(typed, layouts, paths, member, work)?;
                 }
                 Expand::Interval(offset, first, last, ty, bit) => {
                     self.add_entry(Piece::Interval(offset, first, last, ty), bit);

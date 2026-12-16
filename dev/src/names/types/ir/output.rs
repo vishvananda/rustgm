@@ -102,7 +102,7 @@ impl BodyCrate {
                         writeln!(out, " dereference region={region} mutable={mutable}")?;
                     }
                     ProjectionKind::Field { selection, .. } => {
-                        writeln!(out, " field {selection:?}")?
+                        writeln!(out, " field {selection:?}")?;
                     }
                     ProjectionKind::OwnedDeref { .. } => writeln!(out, " owned dereference")?,
                     ProjectionKind::Index { index, .. } => writeln!(out, " index {index}")?,
@@ -113,16 +113,16 @@ impl BodyCrate {
                         super::super::store::array_length(first)
                     )?,
                     ProjectionKind::Slice(SliceProjection::Index(index)) => {
-                        writeln!(out, " slice index={index}")?
+                        writeln!(out, " slice index={index}")?;
                     }
                     ProjectionKind::Slice(SliceProjection::FromEnd(offset, _)) => {
-                        writeln!(out, " slice from-end={offset}")?
+                        writeln!(out, " slice from-end={offset}")?;
                     }
                     ProjectionKind::Slice(SliceProjection::Subslice(prefix, suffix)) => {
-                        writeln!(out, " slice subslice={prefix}:{suffix}")?
+                        writeln!(out, " slice subslice={prefix}:{suffix}")?;
                     }
                     ProjectionKind::Slice(SliceProjection::Range(start, end)) => {
-                        writeln!(out, " slice range={start}..{end}")?
+                        writeln!(out, " slice range={start}..{end}")?;
                     }
                 }
             }
@@ -139,19 +139,19 @@ impl BodyCrate {
                     Terminator::Branch(value, yes, no) => write!(out, "branch {value} {yes} {no}")?,
                     Terminator::Return(value) => write!(out, "return {value}")?,
                     Terminator::FalseEdge(real, imaginary) => {
-                        write!(out, "false-edge real={real} imaginary={imaginary}")?
+                        write!(out, "false-edge real={real} imaginary={imaginary}")?;
                     }
                     Terminator::Abort => write!(out, "abort")?,
                     Terminator::Resume => write!(out, "resume")?,
                     Terminator::TerminateUnwind => write!(out, "terminate-unwind")?,
                     Terminator::Invoke(value, normal, cleanup) => {
-                        write!(out, "invoke {value} {normal} {cleanup}")?
+                        write!(out, "invoke {value} {normal} {cleanup}")?;
                     }
                     Terminator::CheckBounds(projection, normal, cleanup) => {
-                        write!(out, "check-bounds {projection} {normal} {cleanup}")?
+                        write!(out, "check-bounds {projection} {normal} {cleanup}")?;
                     }
                     Terminator::DropScope(normal, cleanup) => {
-                        write!(out, "drop-scope {normal} {cleanup}")?
+                        write!(out, "drop-scope {normal} {cleanup}")?;
                     }
                     Terminator::Yield(value, next) => write!(out, "yield {value} -> {next}")?,
                     Terminator::Unreachable => write!(out, "unreachable")?,
@@ -189,7 +189,7 @@ impl BodyCrate {
             Instruction::Live(local) => write!(out, "live {local}")?,
             Instruction::Dead(local) => write!(out, "dead {local}")?,
             Instruction::EndStorage { first, last } => {
-                write!(out, "end-storage first={first} last={last}")?
+                write!(out, "end-storage first={first} last={last}")?;
             }
             Instruction::Store(place, value) => write!(out, "store {place} {value}")?,
             Instruction::Project(projection) => write!(out, "project {projection}")?,
@@ -199,7 +199,7 @@ impl BodyCrate {
                 self.model.projection(body, id).base
             )?,
             Instruction::Probe(place) | Instruction::ProbeValue(place) => {
-                write!(out, "probe {place}")?
+                write!(out, "probe {place}")?;
             }
             Instruction::Mention(place) => write!(out, "mention {place}")?,
             Instruction::Validate(place) => write!(out, "validate {place}")?,

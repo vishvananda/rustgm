@@ -433,7 +433,7 @@ impl TypedCrate {
             .filter(|_| {
                 !graph
                     .source_intrinsic(def)
-                    .is_some_and(|operation| operation.direct())
+                    .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct)
             })
             .map(|function| BodyFlavor {
                 generic: async_fn
@@ -983,7 +983,7 @@ impl TypedCrate {
                         && !self.templates.contains_key(&target)
                         && !graph
                             .source_intrinsic(target)
-                            .is_some_and(|operation| operation.direct()))
+                            .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct))
             {
                 native.push(target);
             }
@@ -1108,12 +1108,11 @@ impl TypedCrate {
                     types.index(&self.types, field.ty);
                 }
             }
-            if let Some(&method) = self.aggregates.destructors.get(&nominal) {
-                if exports.reference(graph, method).krate == 0
-                    && !self.templates.contains_key(&method)
-                {
-                    native.push(method);
-                }
+            if let Some(&method) = self.aggregates.destructors.get(&nominal)
+                && exports.reference(graph, method).krate == 0
+                && !self.templates.contains_key(&method)
+            {
+                native.push(method);
             }
         }
         if let Some(template) = self.templates.get(&def) {

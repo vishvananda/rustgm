@@ -337,7 +337,7 @@ impl Alignments {
                     Shape::Primitive(Primitive::Str) => {}
                     Shape::Primitive(primitive) => align = primitive_size(primitive),
                     Shape::Pointer(..) | Shape::Reference(..) | Shape::Function { .. } => {
-                        align = POINTER_BYTES
+                        align = POINTER_BYTES;
                     }
                     // A borrow from packed storage must be aligned for every
                     // application of the checked body. Keep an unresolved

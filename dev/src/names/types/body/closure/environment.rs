@@ -1499,11 +1499,11 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn complete_capture_accesses(&mut self) -> Result<Option<Site>> {
-        if !self
+        if self
             .scratch
             .capture_uses
             .as_ref()
-            .is_some_and(|uses| uses.pending_moves.is_some())
+            .is_none_or(|uses| uses.pending_moves.is_none())
         {
             return Ok(None);
         }
@@ -1555,16 +1555,16 @@ impl Body<'_, '_> {
             );
         } else {
             return Ok(false);
-        };
+        }
         Ok(true)
     }
 
     pub(in crate::names::types::body) fn finish_capture_formations(&mut self) -> Result<()> {
-        if !self
+        if self
             .scratch
             .pending_environments
             .as_ref()
-            .is_some_and(|work| !work.late.is_empty())
+            .is_none_or(|work| work.late.is_empty())
         {
             return Ok(());
         }

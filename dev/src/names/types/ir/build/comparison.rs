@@ -362,7 +362,7 @@ impl TypedCrate {
         });
         match dependency {
             Some(ComparisonCalls::Default(items)) if kind.owned() => {
-                builder.return_ord_helper(source, header, kind, items, result, (left, right))
+                builder.return_ord_helper(source, header, kind, items, result, (left, right));
             }
             Some(ComparisonCalls::Forward(ComparisonForward::Sequence, item)) => {
                 builder.return_sequence_comparison(

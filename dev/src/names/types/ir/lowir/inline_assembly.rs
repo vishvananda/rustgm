@@ -108,7 +108,7 @@ impl Assembly {
             if constraint
                 .class
                 .explicit()
-                .and_then(|reg| reg.clobber_bank())
+                .and_then(crate::assembly::ExplicitRegister::clobber_bank)
                 .is_some()
             {
                 continue;
@@ -528,7 +528,9 @@ impl Lower<'_> {
             }
             OperandClass::Register(register) => register,
         };
-        let class = register.explicit().map_or(register, |reg| reg.class());
+        let class = register
+            .explicit()
+            .map_or(register, crate::assembly::ExplicitRegister::class);
         if let Some(ty) = ty {
             if let Some(layout) = self.object_layout(ty) {
                 return Carrier {

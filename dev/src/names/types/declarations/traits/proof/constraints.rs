@@ -2566,35 +2566,32 @@ impl TraitProof {
                     ) {
                         return Ok(None);
                     }
-                    if let Some(rebase) = &mut rebase {
-                        if let Some([projection]) = super::super::generics::rebase_callable_types(
+                    if let Some(rebase) = &mut rebase
+                        && let Some([projection]) = super::super::generics::rebase_callable_types(
                             &mut checker.typed.types,
                             rebase,
                             [projection],
                             nesting,
-                        ) {
-                            let result = self.select_constraint_result(
-                                checker,
-                                source,
-                                assumptions,
-                                projection,
-                                (0, mode),
-                            )?;
-                            return Ok(result.map(|result| {
-                                rebase.reset();
-                                rebase.rewrite(
-                                    &mut checker.typed.types,
-                                    result,
-                                    0,
-                                    &|region, inner| match region {
-                                        Region::Bound { depth, .. } if depth >= inner => {
-                                            regions::substitute::shift(region, nesting)
-                                        }
-                                        _ => region,
-                                    },
-                                )
-                            }));
-                        }
+                        )
+                    {
+                        let result = self.select_constraint_result(
+                            checker,
+                            source,
+                            assumptions,
+                            projection,
+                            (0, mode),
+                        )?;
+                        return Ok(result.map(|result| {
+                            rebase.reset();
+                            rebase.rewrite(&mut checker.typed.types, result, 0, &|region, inner| {
+                                match region {
+                                    Region::Bound { depth, .. } if depth >= inner => {
+                                        regions::substitute::shift(region, nesting)
+                                    }
+                                    _ => region,
+                                }
+                            })
+                        }));
                     }
                     return self.normalize_bound_result(checker, source, projection);
                 }

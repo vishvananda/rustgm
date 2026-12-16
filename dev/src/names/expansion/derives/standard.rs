@@ -45,10 +45,10 @@ impl Subject {
         };
         match item.kind {
             ItemKind::Struct(shape, fields) => {
-                subject.case(file, item.name.unwrap(), None, shape, fields)
+                subject.case(file, item.name.unwrap(), None, shape, fields);
             }
             ItemKind::Union(fields) => {
-                subject.case(file, item.name.unwrap(), None, Shape::Record, fields)
+                subject.case(file, item.name.unwrap(), None, Shape::Record, fields);
             }
             ItemKind::Enum(variants) => {
                 subject.enum_ = true;
@@ -215,7 +215,7 @@ impl Standard {
             Self::Default => writer.default(site, derives)?,
             Self::Eq => writer.assert_eq(),
             Self::PartialEq | Self::PartialOrd | Self::Ord => {
-                writer.compare(self, has_discriminant)
+                writer.compare(self, has_discriminant);
             }
             Self::Hash => writer.hash(item),
             Self::ConstParamTy => unreachable!(),

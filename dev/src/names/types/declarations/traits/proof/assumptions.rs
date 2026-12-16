@@ -311,7 +311,7 @@ impl Assumptions {
             } else {
                 match predicate {
                     Predicate::Trait(goal) if self.seen.insert(goal) => {
-                        self.index_application(goal)
+                        self.index_application(goal);
                     }
                     Predicate::ProjectionEq(left, right) => self.record_equation(left, right),
                     _ => {}

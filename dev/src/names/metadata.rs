@@ -6,6 +6,7 @@ mod payloads;
 mod proofs;
 pub(crate) use payloads::MetadataSource;
 use payloads::{Payloads, read_file};
+pub(super) use proofs::Proofs;
 mod implementations;
 mod legacy;
 mod macros;
@@ -370,7 +371,7 @@ impl Artifact {
             VERSION | wire::INDEXED_VERSION => {}
             GENERATED_VERSION if input.take(GENERATED_SCHEMA.len())? == GENERATED_SCHEMA => {}
             _ => return Err(INCOMPATIBLE_VERSION),
-        };
+        }
         let indexed = version == wire::INDEXED_VERSION;
         let next = if indexed {
             let end = input.word()?;
@@ -1023,7 +1024,7 @@ impl MetadataInputs {
     pub(super) fn is_closure(&self, def: DefId) -> bool {
         self.locate(def)
             .and_then(|(krate, ordinal)| self.artifacts[krate].flavor(ordinal))
-            .is_some_and(|flavor| flavor.closure())
+            .is_some_and(BodyFlavor::closure)
     }
 }
 

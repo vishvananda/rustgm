@@ -194,10 +194,9 @@ impl Checker<'_> {
                 if let Some(path) = path
                     && self.existing_forwarded_projection(owner, ty, regions, arguments)
                         == Some(input)
+                    && found.replace((field, path)).is_some()
                 {
-                    if found.replace((field, path)).is_some() {
-                        return None;
-                    }
+                    return None;
                 }
             }
         }

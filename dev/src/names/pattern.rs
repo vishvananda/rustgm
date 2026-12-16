@@ -318,7 +318,7 @@ impl Resolver {
                 self.discover_pattern(Site { file, node: child }, scope, bindings)?;
             }
             Syntax::Name | Syntax::CrateRoot | Syntax::Path(..) | Syntax::Applied(..) => {
-                self.pattern_path(site, scope, Role::Value)?
+                self.pattern_path(site, scope, Role::Value)?;
             }
             Syntax::Macro(..) | Syntax::Qualified(..) | Syntax::PatternRange(..) => {
                 self.work.push(Work::Node(site, scope, Role::Value));

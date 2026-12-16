@@ -985,7 +985,7 @@ impl Body<'_, '_> {
         };
         let typed = &self.checker.typed;
         let item = typed.definitions[def.index()].unwrap();
-        let Shape::Item(_, mut template, _, ..) = typed.types.get(item) else {
+        let Shape::Item(_, mut template, ..) = typed.types.get(item) else {
             self.scratch.generic_items.push((site, result));
             return Ok(result);
         };
@@ -1915,7 +1915,7 @@ impl Body<'_, '_> {
                 .checker
                 .graph
                 .source_intrinsic(def)
-                .is_some_and(|operation| operation.direct())
+                .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct)
         {
             // Selection visits an ordinary body only on its first demand.
             // Keep repeated direct calls out of the retained dependency list.
@@ -2627,7 +2627,7 @@ impl Body<'_, '_> {
 
     fn constructor_result_formation(&mut self, item: TypeId, arguments: List) -> Option<TypeId> {
         let types = &mut self.checker.typed.types;
-        let Shape::Item(_, signature, _, ..) = types.get(item) else {
+        let Shape::Item(_, signature, ..) = types.get(item) else {
             unreachable!()
         };
         let Shape::Function {
@@ -2751,10 +2751,10 @@ impl Body<'_, '_> {
                         body.queue_annotation_trait(nominal_binding.unwrap(), goal);
                     }
                     Predicate::Trait(goal) if lifetime_binding => {
-                        body.queue_lifetime_record_trait(site, goal)
+                        body.queue_lifetime_record_trait(site, goal);
                     }
                     Predicate::Trait(goal) if projected => {
-                        body.queue_projected_nominal_trait(site, goal)
+                        body.queue_projected_nominal_trait(site, goal);
                     }
                     Predicate::Trait(goal) => body.queue_trait(site, goal),
                     Predicate::ForAll(id) => {
@@ -2763,7 +2763,7 @@ impl Body<'_, '_> {
                         }
                     }
                     Predicate::ProjectionEq(left, right) => {
-                        body.queue_projection_equality(site, left, right)
+                        body.queue_projection_equality(site, left, right);
                     }
                     _ => body.require_predicate(site, predicate),
                 }

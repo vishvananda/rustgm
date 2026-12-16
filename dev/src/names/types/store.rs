@@ -987,7 +987,7 @@ impl Types {
             u8::from(sized) * SIZED
                 | u8::from(copy) * COPY
                 | u8::from(copy || clone) * CLONE
-                | u8::from(!copy) * NEEDS_DROP,
+                | (u8::from(!copy) * NEEDS_DROP),
         ))
     }
 
@@ -1001,7 +1001,7 @@ impl Types {
         let flags = SIZED
             | u8::from(copy) * COPY
             | u8::from(copy || clone) * CLONE
-            | u8::from(!copy) * NEEDS_DROP;
+            | (u8::from(!copy) * NEEDS_DROP);
         self.intern(Shape::Opaque(id, flags, regions, arguments))
     }
 
@@ -1021,7 +1021,7 @@ impl Types {
                 properties: u8::from(sized) * SIZED
                     | u8::from(!copy) * NEEDS_DROP
                     | u8::from(copy) * COPY
-                    | u8::from(copy || clone) * CLONE,
+                    | (u8::from(copy || clone) * CLONE),
                 written_outlives: false,
             },
         );
@@ -1173,7 +1173,7 @@ impl Types {
         // The shared flag describes a foreign tail only in unsized storage.
         // A Copy proof belongs to the type on which it was established.
         let flags = if self.sized(tail) {
-            SIZED | u8::from(self.has_nominal_copy_proof(ty)) * NOMINAL_COPY_PROOF
+            SIZED | (u8::from(self.has_nominal_copy_proof(ty)) * NOMINAL_COPY_PROOF)
         } else {
             u8::from(self.foreign_tail(tail)) * FOREIGN_TAIL
         };
@@ -1480,14 +1480,14 @@ impl Types {
             }
             Shape::Parameter(_, flags) => return WELL_FORMED | HAS_PARAMETERS | flags,
             Shape::Object(region, bounds) => {
-                properties = NEEDS_DROP | u8::from(region != Region::Static) * HAS_REGIONS;
+                properties = NEEDS_DROP | (u8::from(region != Region::Static) * HAS_REGIONS);
                 for &bound in self.object_bound_list(bounds) {
                     if let ObjectBound::SelfOutlives(region) = bound {
                         properties |= u8::from(region != Region::Static) * HAS_REGIONS;
                     }
                     if let Some(inputs) = bound.inputs() {
                         properties |= self.argument_properties(inputs.arguments)
-                            | u8::from(inputs.lifetimes != List::EMPTY) * HAS_REGIONS;
+                            | (u8::from(inputs.lifetimes != List::EMPTY) * HAS_REGIONS);
                     }
                     if let Some(result) = bound.result() {
                         properties |= self.properties[result.index()] & inherited;
@@ -1499,7 +1499,7 @@ impl Types {
                 return WELL_FORMED
                     | flags
                     | self.argument_properties(arguments)
-                    | u8::from(regions != List::EMPTY) * HAS_REGIONS;
+                    | (u8::from(regions != List::EMPTY) * HAS_REGIONS);
             }
             Shape::Generator(_, item, arguments) => {
                 return WELL_FORMED
@@ -1512,7 +1512,7 @@ impl Types {
                     | SIZED
                     | NEEDS_DROP
                     | self.argument_properties(arguments)
-                    | u8::from(regions != List::EMPTY) * HAS_REGIONS;
+                    | (u8::from(regions != List::EMPTY) * HAS_REGIONS);
             }
             Shape::Coroutine(_, arguments) => {
                 return WELL_FORMED | SIZED | self.argument_properties(arguments);
@@ -1525,8 +1525,8 @@ impl Types {
                     | (self.properties[subject.index()] & HAS_REGIONS)
                     | (self.argument_properties(arguments) & HAS_REGIONS)
                     | (self.argument_properties(family_arguments) & HAS_REGIONS)
-                    | u8::from(regions != List::EMPTY || family_regions != List::EMPTY)
-                        * HAS_REGIONS;
+                    | (u8::from(regions != List::EMPTY || family_regions != List::EMPTY)
+                        * HAS_REGIONS);
             }
             Shape::Tuple(list) => {
                 let children = self.lists.get(list);

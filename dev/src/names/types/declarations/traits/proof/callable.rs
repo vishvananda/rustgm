@@ -419,10 +419,10 @@ impl TraitProof {
     ) -> Result<Application> {
         if checker.graph.call_trait(goal.definition).is_none()
             || !checker.for_lowir
-                && !self
+                && self
                     .quantified_witnesses
                     .as_ref()
-                    .is_some_and(|witnesses| witnesses.depth != 0)
+                    .is_none_or(|witnesses| witnesses.depth == 0)
         {
             return Ok(application);
         }
@@ -875,7 +875,10 @@ impl TraitProof {
                     .iter()
                     .map(|&ty| ty.into())
                     .collect();
-                terms.defer_structure(shape.map(|ty| ty.into(), |_| List::EMPTY), &inputs)
+                terms.defer_structure(
+                    shape.map(std::convert::Into::into, |_| List::EMPTY),
+                    &inputs,
+                )
             } else {
                 types.intern(shape).into()
             }

@@ -136,8 +136,8 @@ impl Ordinals {
         out.0.extend(TAG);
         out.word(width);
         out.byte(
-            u8::from(graph.source_options.portable_bodies) * PORTABLE_BODIES
-                | u8::from(graph.local_source_pointer_abi()) * SOURCE_POINTER_ABI,
+            (u8::from(graph.source_options.portable_bodies) * PORTABLE_BODIES)
+                | (u8::from(graph.local_source_pointer_abi()) * SOURCE_POINTER_ABI),
         );
         out.count(declarations.len());
         for (export, symbol) in declarations {

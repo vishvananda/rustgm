@@ -9,9 +9,9 @@ mod inherent;
 mod inline;
 mod nominal;
 mod objects;
-mod opaque;
 mod results;
 mod resumable;
+mod return_frames;
 mod traits;
 mod types;
 mod values;
@@ -225,7 +225,7 @@ impl<'a> MetadataWriter<'a> {
                 let native = self.library.names.get(&def).map(Box::as_ref);
                 let intrinsic = graph
                     .source_intrinsic(def)
-                    .is_some_and(|operation| operation.direct())
+                    .is_some_and(super::super::source_bindings::SourceIntrinsic::direct)
                     || graph.role(crate::names::source_bindings::Role::AsyncDropInPlace)
                         == Some(def);
                 let symbol = if intrinsic {
@@ -356,7 +356,7 @@ fn check_contract_bytes(
         + exports
             .proofs
             .as_ref()
-            .map_or(0, |proofs| proofs.attempted());
+            .map_or(0, super::super::metadata::Proofs::attempted);
     if [limits.attempted, limits.retained]
         .into_iter()
         .flatten()
@@ -567,7 +567,7 @@ impl<'g> Checker<'g> {
             for reference in &self.graph.references {
                 match reference.target {
                     Target::Def(def) | Target::Associated(def) | Target::SelfConstructor(def) => {
-                        work.demand(def)
+                        work.demand(def);
                     }
                     Target::PendingExpansion(_) => {}
                 }
@@ -684,7 +684,7 @@ impl<'g> Checker<'g> {
             .typed
             .imported_value_graphs
             .values()
-            .flat_map(|values| values.product_types())
+            .flat_map(values::ValueGraph::product_types)
             .collect();
         products.sort_unstable_by_key(|ty| ty.index());
         products.dedup();
@@ -920,10 +920,10 @@ impl<'g> Checker<'g> {
                     .and_then(|blocks| blocks.get(&def))
                     .ok_or("missing metadata generated block identity")?;
                 if self.typed.frame_owner(frame) == Some(owner) {
-                    if !self
+                    if self
                         .typed
                         .imported_async_closure_frame(frame)
-                        .is_some_and(|(resume, _)| resume == def)
+                        .is_none_or(|(resume, _)| resume != def)
                     {
                         return Err("invalid metadata async closure frame owner");
                     }
@@ -1098,15 +1098,15 @@ impl<'g> Checker<'g> {
             ) {
                 self.read_inherent_methods(def, input)?;
             }
-            if let Some(operation) = self.graph.source_intrinsic(def) {
-                if self.typed.traits.method_traits.contains_key(&def)
+            if let Some(operation) = self.graph.source_intrinsic(def)
+                && (self.typed.traits.method_traits.contains_key(&def)
                     || operation.direct() && (body.is_some() || native_symbol)
                     || !operation.direct()
-                        && (operation.const_callable() && !body.is_some_and(|flavor| flavor.const_)
-                            || !operation.const_callable() && !native_symbol)
-                {
-                    return Err("invalid metadata source intrinsic body");
-                }
+                        && (operation.const_callable()
+                            && !body.is_some_and(|flavor| flavor.const_)
+                            || !operation.const_callable() && !native_symbol))
+            {
+                return Err("invalid metadata source intrinsic body");
             }
         }
         match kind {

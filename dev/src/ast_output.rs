@@ -207,10 +207,10 @@ fn write_node(
             quote(output, source, Some(name))?;
         }
         AssemblyAssignment(place, result) => {
-            write!(output, "assembly-assignment {place} {result}")?
+            write!(output, "assembly-assignment {place} {result}")?;
         }
         AssemblyOutputs(packet, places) => {
-            write!(output, "assembly-outputs {packet} {}", list(places))?
+            write!(output, "assembly-outputs {packet} {}", list(places))?;
         }
         InlineAssembly(template, inputs) => write!(
             output,
@@ -243,7 +243,7 @@ fn write_node(
         )?,
         CpuId([first, second], reverse) => write!(output, "cpuid {first} {second} {reverse}")?,
         DivideWide([first, second, third], order) => {
-            write!(output, "div-wide {first} {second} {third} {order}")?
+            write!(output, "div-wide {first} {second} {third} {order}")?;
         }
         FloatAssembly(op, [first, second, third], order) => write!(
             output,
@@ -313,7 +313,7 @@ fn write_node(
             quote(output, source, Some(name))?;
         }
         Struct(path, fields, base) => {
-            write!(output, "struct {path} {} {}", list(fields), Optional(base))?
+            write!(output, "struct {path} {} {}", list(fields), Optional(base))?;
         }
         FieldInit(name, value) => {
             output.write_all(b"field-init")?;
@@ -404,7 +404,7 @@ fn write_node(
             list(children)
         )?,
         ReferencePattern(mutable, pattern) => {
-            write!(output, "reference-pattern {mutable} {pattern}")?
+            write!(output, "reference-pattern {mutable} {pattern}")?;
         }
         Type(flavor, children) => write!(output, "type {flavor:?} {}", list(children))?,
         Crate(children) => write!(output, "crate {}", list(children))?,
@@ -428,7 +428,7 @@ fn write_node(
             Optional(result)
         )?,
         Qualified(ty, trait_path, rest) => {
-            write!(output, "qualified {ty} {} {rest}", Optional(trait_path))?
+            write!(output, "qualified {ty} {} {rest}", Optional(trait_path))?;
         }
         Constraint(target, equality, bounds) => write!(
             output,
@@ -455,7 +455,7 @@ fn write_node(
             list(bounds)
         )?,
         Generic(_) | FunctionType(_) | Variant(_) | UseTree(_) => {
-            items::write_payload(output, source, arena, node.kind)?
+            items::write_payload(output, source, arena, node.kind)?;
         }
         TraitType(opaque, bounds) => write!(output, "trait-type {opaque} {}", list(bounds))?,
         PreciseCapture(names) => write!(output, "precise-capture {}", list(names))?,
@@ -466,7 +466,7 @@ fn write_node(
             write!(output, " {} {ty}", items::Visible(vis))?;
         }
         StructPattern(path, fields, rest) => {
-            write!(output, "struct-pattern {path} {} {rest}", list(fields))?
+            write!(output, "struct-pattern {path} {} {rest}", list(fields))?;
         }
         PatternField(name, value) => {
             output.write_all(b"pattern-field")?;

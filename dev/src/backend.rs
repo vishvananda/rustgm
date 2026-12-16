@@ -7,7 +7,7 @@ use std::io;
 /// Construct an independent module for one compiler invocation.
 pub type Open = fn() -> io::Result<Box<dyn Backend>>;
 
-/// A single, owned LowIR module. The implementation copies borrowed records
+/// A single, owned `LowIR` module. The implementation copies borrowed records
 /// during each call. Compiled bytes are borrowed from the final module.
 pub trait Backend {
     fn symbol(&self, name: &str) -> io::Result<u32>;
@@ -45,6 +45,7 @@ pub struct Value {
 }
 
 impl Value {
+    #[must_use]
     pub fn new(kind: u8, index: u32) -> Self {
         Self {
             kind,
@@ -91,6 +92,7 @@ pub struct Instruction {
 }
 
 impl Instruction {
+    #[must_use]
     pub fn new(op: u8, ty: u64) -> Self {
         Self {
             op,
@@ -113,6 +115,7 @@ pub struct Slot {
 }
 
 impl Slot {
+    #[must_use]
     pub fn local(ty: u64) -> Self {
         Self {
             ty,
@@ -186,18 +189,23 @@ pub fn count(len: usize) -> io::Result<u32> {
     u32::try_from(len).map_err(io::Error::other)
 }
 
+#[must_use]
 pub fn instruction(op: u8, ty: u64) -> Instruction {
     Instruction::new(op, ty)
 }
+#[must_use]
 pub fn local(ty: u64) -> Slot {
     Slot::local(ty)
 }
+#[must_use]
 pub fn literal(bytes: [u8; 16]) -> Bits {
     bytes.into()
 }
+#[must_use]
 pub fn value(kind: u8, index: u32) -> Value {
     Value::new(kind, index)
 }
+#[must_use]
 pub fn empty_value() -> Value {
     Value::default()
 }
@@ -207,6 +215,7 @@ pub fn set_float_kind(value: &mut Value, kind: u8) {
 pub fn set_order(inst: &mut Instruction, order: u8) {
     inst.order = order;
 }
+#[must_use]
 pub fn argument_fact(instruction: u32, argument: u32, classes: u8) -> ArgumentFact {
     ArgumentFact {
         instruction,
@@ -215,12 +224,15 @@ pub fn argument_fact(instruction: u32, argument: u32, classes: u8) -> ArgumentFa
         ..ArgumentFact::default()
     }
 }
+#[must_use]
 pub fn register(bank: u8, number: u8, bits: u16, offset: u8) -> Register {
     Register::new(bank, number, bits, offset)
 }
+#[must_use]
 pub fn piece_text(first: u32, end: u32) -> Piece {
     Piece::text(first, end)
 }
+#[must_use]
 pub fn piece_operand(operand: u32, format: u8, bits: u16, offset: u8) -> Piece {
     Piece::operand(operand, format, bits, offset)
 }

@@ -247,7 +247,7 @@ impl Checker<'_> {
                 != input
                     .work
                     .flavor(member)
-                    .is_some_and(|flavor| flavor.initializer())
+                    .is_some_and(crate::names::metadata::BodyFlavor::initializer)
             {
                 return Err("metadata associated constant default disagrees with its declaration");
             }

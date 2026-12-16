@@ -1682,7 +1682,7 @@ impl TraitProof {
                 .typed
                 .traits
                 .proof_candidates(key, closed, filter)
-                .map(|indices| indices.len());
+                .map(<[u32]>::len);
             let mut positions = [0; 4];
             while let Some(index) = checker.typed.traits.next_proof_candidate(
                 key,
@@ -1861,7 +1861,7 @@ impl TraitProof {
             .and_then(|contracts| contracts.projected_premises.as_deref());
         if assumptions.has_quantified_trait(goal.definition)
             || result_facts.is_some_and(|facts| facts.has_quantified_trait(goal.definition))
-            || !result_facts.is_some_and(|facts| !facts.matching(goal.definition).is_empty())
+            || result_facts.is_none_or(|facts| facts.matching(goal.definition).is_empty())
                 && !result_premises.is_some_and(|premises| {
                     candidates
                         .clone()

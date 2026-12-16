@@ -123,7 +123,7 @@ impl Body<'_, '_> {
                 };
                 match self.receiver_prefix(declaration, &layers[..depth]) {
                     ReceiverMatch::Legacy(ty, tail) => {
-                        legacy.push((declaration, application, fixed, ty, tail))
+                        legacy.push((declaration, application, fixed, ty, tail));
                     }
                     ReceiverMatch::Exact
                         if !BoundChoice::add(&mut found, declaration, application, fixed) =>

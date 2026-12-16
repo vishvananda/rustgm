@@ -56,7 +56,7 @@ impl Body<'_, '_> {
                     self.reference_cast(site, operand, (root, from), (target, to))?;
                     PendingOp::Known(Operation::Cast(Cast::ReferenceUnsize, root, target))
                 }
-                (Some(Shape::Item(def, signature, _, ..)), Some(Shape::Function { .. })) => {
+                (Some(Shape::Item(def, signature, ..)), Some(Shape::Function { .. })) => {
                     self.require_reifiable(def, operand)?;
                     self.record_callable(operand, root);
                     let signature = if safe_features {
@@ -280,7 +280,7 @@ impl Body<'_, '_> {
                 (Integer(IntType::U8), Char) => Cast::U8ToChar,
                 _ => return Err(self.checker.error(site, "invalid scalar cast")),
             },
-            (Shape::Item(def, signature, _, ..), Shape::Function { .. }) => {
+            (Shape::Item(def, signature, ..), Shape::Function { .. }) => {
                 self.require_reifiable(def, site)?;
                 self.pointer_cast(site, signature.into(), target.into())?;
                 Cast::FunctionPointer

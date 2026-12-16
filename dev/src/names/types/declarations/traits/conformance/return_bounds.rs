@@ -462,7 +462,7 @@ fn opaque_pairs(
             | (Shape::Slice(expected), Shape::Slice(actual))
             | (Shape::Array(expected, _), Shape::Array(actual, _))
             | (Shape::DependentArray(expected, _), Shape::DependentArray(actual, _)) => {
-                pending.push((expected, actual))
+                pending.push((expected, actual));
             }
             _ => {}
         }

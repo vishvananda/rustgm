@@ -54,7 +54,7 @@ impl Evaluation<'_, '_> {
                     }
                 }
                 Value::Reference(id) => {
-                    self.validate_retained_referent(root, ty, id, capture, &mut pending)?
+                    self.validate_retained_referent(root, ty, id, capture, &mut pending)?;
                 }
                 Value::Pointer(id) => {
                     if let Some(id) = self.products.pointer(id).address.referent() {

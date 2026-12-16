@@ -174,11 +174,11 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn check_naked_assembly(&self, site: Site) -> Result<()> {
-        if !self
+        if self
             .scratch
             .closure_contract_owner
             .and_then(|def| self.checker.typed.naked_assembly.as_deref()?.get(&def))
-            .is_some_and(|&body| body == site)
+            .is_none_or(|&body| body != site)
         {
             return Err(self
                 .checker
@@ -339,10 +339,10 @@ impl Body<'_, '_> {
             match op {
                 ScalarAssembly::WriteFlags => self.check_assembly_integer(input, value.term, 64)?,
                 ScalarAssembly::Bit(..) if (index == 0) != invert => {
-                    self.check_assembly_address(input, value.term)?
+                    self.check_assembly_address(input, value.term)?;
                 }
                 ScalarAssembly::Bit(_, wide) => {
-                    self.check_assembly_integer(input, value.term, if wide { 64 } else { 32 })?
+                    self.check_assembly_integer(input, value.term, if wide { 64 } else { 32 })?;
                 }
                 ScalarAssembly::ReadFlags | ScalarAssembly::RegisterBarrier { .. } => {
                     unreachable!()

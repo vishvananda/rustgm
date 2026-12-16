@@ -1117,7 +1117,7 @@ impl ValueGraph {
                         || typed
                             .templates
                             .get(&def)
-                            .is_some_and(|template| template.has_parameters())
+                            .is_some_and(super::super::instances::Template::has_parameters)
                     {
                         return Err("metadata constant function has no native symbol");
                     }

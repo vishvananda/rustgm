@@ -95,7 +95,7 @@ impl Liveness {
                 let point = start + offset as u32;
                 if let Instruction::GuardEnd(id) = statement.kind {
                     let guard = &cx.model.guards[id as usize];
-                    budget.charge((guard.tests.len() + guard.bindings.len()) as usize)?;
+                    budget.charge(guard.tests.len() + guard.bindings.len())?;
                 }
                 let mut record = Recorder {
                     cx,
@@ -127,17 +127,16 @@ impl Liveness {
                     )),
                     _ => None,
                 };
-                if let Some((place, ty)) = destruction {
-                    if cx.types.has_regions(ty)
-                        && let Some(entity) = record.entity(place)
-                    {
-                        self.drop_uses.push(DropUse {
-                            entity,
-                            ty,
-                            point,
-                            block,
-                        });
-                    }
+                if let Some((place, ty)) = destruction
+                    && cx.types.has_regions(ty)
+                    && let Some(entity) = record.entity(place)
+                {
+                    self.drop_uses.push(DropUse {
+                        entity,
+                        ty,
+                        point,
+                        block,
+                    });
                 }
                 if let Instruction::Eval(id) = statement.kind {
                     let value = cx.value(id);

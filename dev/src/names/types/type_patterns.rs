@@ -70,7 +70,7 @@ pub(super) struct TypePatterns {
 
 impl TypePatterns {
     pub(super) fn intern(&mut self, pattern: TypePattern) -> PatternId {
-        let hash = self.hash.hash_one(&pattern);
+        let hash = self.hash.hash_one(pattern);
         if let Some(&id) = self
             .interned
             .find(hash, |id| self.nodes[id.index()] == pattern)
@@ -80,7 +80,7 @@ impl TypePatterns {
         let id = PatternId(NonZeroU32::new(self.nodes.len() as u32 + 1).unwrap());
         self.nodes.push(pattern);
         self.interned
-            .insert_unique(hash, id, |id| self.hash.hash_one(&self.nodes[id.index()]));
+            .insert_unique(hash, id, |id| self.hash.hash_one(self.nodes[id.index()]));
         id
     }
 

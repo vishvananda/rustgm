@@ -872,7 +872,7 @@ impl Checker<'_> {
             for (left, right) in pairs {
                 match (left, right) {
                     (Argument::Type(left), Argument::Type(right)) => {
-                        equations.push((subst.apply(left.concrete().unwrap())?, right))
+                        equations.push((subst.apply(left.concrete().unwrap())?, right));
                     }
                     (Argument::Const(left), Argument::Const(right)) => constants.push((
                         match left {

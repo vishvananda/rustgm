@@ -1435,7 +1435,7 @@ impl Session<'_> {
                 }
                 AliasScope::Block(scope) => {
                     self.paths.local_alias_names.insert(name);
-                    self.paths.wake(Key::Local(scope, name), &mut self.ready)
+                    self.paths.wake(Key::Local(scope, name), &mut self.ready);
                 }
                 AliasScope::Prelude => self.paths.wake(Key::Prelude(name), &mut self.ready),
                 AliasScope::Extern => unreachable!("extern aliases are declarations"),

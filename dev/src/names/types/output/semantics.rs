@@ -538,7 +538,7 @@ impl TypedCrate {
                 write!(out, "result-bound def={def} index={index} ")?;
                 match predicate {
                     Predicate::Type(ty, region) => {
-                        writeln!(out, "subject={ty} bound=outlives:{region}")?
+                        writeln!(out, "subject={ty} bound=outlives:{region}")?;
                     }
                     Predicate::Capability(ty, capability, _) => {
                         writeln!(out, "subject={ty} bound={}", capability_name(capability))?;
@@ -1040,14 +1040,15 @@ impl TypedCrate {
                     }),
             );
         let mut proof_facts = proof_ranges.peekable();
-        let local_facts = local_ranges
-            .flat_map(|range| range.clone())
-            .filter_map(move |index| {
-                let fact = &self.regions[index as usize];
-                (matches!(fact, RegionFact::Variable { .. })
-                    || !contains_region_fact(&mut proof_facts, index))
-                .then_some(fact)
-            });
+        let local_facts =
+            local_ranges
+                .flat_map(std::clone::Clone::clone)
+                .filter_map(move |index| {
+                    let fact = &self.regions[index as usize];
+                    (matches!(fact, RegionFact::Variable { .. })
+                        || !contains_region_fact(&mut proof_facts, index))
+                    .then_some(fact)
+                });
         let early = self
             .contracts
             .callable_annotations

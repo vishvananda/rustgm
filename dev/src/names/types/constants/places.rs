@@ -1998,7 +1998,7 @@ impl Evaluation<'_, '_> {
     fn write_const_root(&mut self, root: LocationRoot, value: Value) {
         match root {
             LocationRoot::Local(slot) => {
-                self.control.as_mut().unwrap().slots[slot as usize] = value
+                self.control.as_mut().unwrap().slots[slot as usize] = value;
             }
             LocationRoot::Referent(id) => self.products.save_referent_value(id, value),
             LocationRoot::Static(_) | LocationRoot::ImportedStatic(_) => unreachable!(),

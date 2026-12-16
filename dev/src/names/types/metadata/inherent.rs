@@ -445,10 +445,10 @@ impl Checker<'_> {
             {
                 return Err("invalid metadata slice length declaration");
             }
-            if let Some((receiver, depth)) = method.receiver {
-                if typed.types.lists.get(parameters).first() != Some(&receiver) || depth > 128 {
-                    return Err("invalid metadata inherent receiver signature");
-                }
+            if let Some((receiver, depth)) = method.receiver
+                && (typed.types.lists.get(parameters).first() != Some(&receiver) || depth > 128)
+            {
+                return Err("invalid metadata inherent receiver signature");
             }
             if self
                 .inherent

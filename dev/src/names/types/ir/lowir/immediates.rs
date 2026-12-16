@@ -314,7 +314,7 @@ impl BodyCrate {
                 Rvalue::Constrain(operand) | Rvalue::Read(Place::Temporary(operand), _)
                     if operand.index() < index.index() =>
                 {
-                    index = operand
+                    index = operand;
                 }
                 _ => return index,
             }

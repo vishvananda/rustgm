@@ -96,7 +96,7 @@ impl Lower<'_> {
         } else {
             let mut classification = Classification {
                 types: &self.source.types,
-                layouts: &self.layouts,
+                layouts: self.layouts,
                 aggregates: &self.source.aggregates,
                 classes: [Eightbyte::Empty; 2],
                 overlapping: false,

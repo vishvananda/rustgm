@@ -68,7 +68,7 @@ impl Evaluation<'_, '_> {
                 .syntax
                 .extend([child(body), (site.child(condition), Use::Guard)]),
             Syntax::Return(value) | Syntax::Break(None, value) => {
-                self.syntax.extend(value.map(child))
+                self.syntax.extend(value.map(child));
             }
             Syntax::Label(_, body)
                 if self.checker.graph.has_source_sysroot()
@@ -119,7 +119,7 @@ impl Evaluation<'_, '_> {
         loop {
             match self.checker.syntax(source) {
                 Syntax::Group(inner) | Syntax::Attributed(_, _, inner) => {
-                    source = source.child(inner)
+                    source = source.child(inner);
                 }
                 Syntax::Block(BlockFlavor::Const, ..) => break,
                 _ => return Ok(()),
@@ -378,7 +378,7 @@ impl Evaluation<'_, '_> {
             }
             Task::EndBlock(site, mark) => self.finish_const_bindings(site, mark)?,
             Task::EndLabel { source, mark, .. } => {
-                self.finish_const_bindings(source, mark as usize)?
+                self.finish_const_bindings(source, mark as usize)?;
             }
             Task::EndCall { mark, .. } => {
                 let source = self.control.as_ref().unwrap().calls.last().unwrap().0;
@@ -459,7 +459,7 @@ impl Evaluation<'_, '_> {
         while let Some(task) = self.tasks.pop() {
             match task {
                 EvalTask::Control(Task::EndBlock(_, mark)) => {
-                    self.finish_const_bindings(site, mark)?
+                    self.finish_const_bindings(site, mark)?;
                 }
                 EvalTask::Control(Task::Guard) => self.cancel_const_guard(),
                 EvalTask::Control(Task::EndLabel {

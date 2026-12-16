@@ -12,7 +12,7 @@ use super::*;
 use crate::fasthash::HashSet;
 use std::cell::RefCell;
 
-mod callable_alias;
+mod alias_initializer;
 
 #[derive(Default)]
 struct ProjectionPublication {
@@ -161,11 +161,10 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn local_projection_count(&self) -> usize {
-        self.scratch
-            .local_projections
-            .pending
-            .as_deref()
-            .map_or(0, |work| work.request_count())
+        self.scratch.local_projections.pending.as_deref().map_or(
+            0,
+            super::super::declarations::traits::projections::LocalProjections::request_count,
+        )
     }
 
     pub(super) fn begin_record_field_storage(&self) -> (usize, usize) {
@@ -1627,7 +1626,7 @@ impl Body<'_, '_> {
             match predicate {
                 Predicate::Trait(goal) => self.queue_trait(source, goal),
                 Predicate::ProjectionEq(left, right) => {
-                    self.queue_projection_equality(source, left, right)
+                    self.queue_projection_equality(source, left, right);
                 }
                 Predicate::ForAll(id) => self.queue_quantified(source, id),
                 _ => self.require_predicate(source, predicate),

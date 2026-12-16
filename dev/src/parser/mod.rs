@@ -1,4 +1,4 @@
-mod assembly;
+mod asm_operands;
 mod attributes;
 mod body;
 mod expression;

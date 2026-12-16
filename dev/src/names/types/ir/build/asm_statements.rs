@@ -22,7 +22,7 @@ impl Builder<'_> {
                 self.push(Task::Eval(packet));
             }
             Syntax::InlineAssembly(..) | Syntax::GlobalAssembly(..) | Syntax::NakedAssembly(..) => {
-                self.inline_assembly_operands(source, 0, self.scratch.arguments.len())
+                self.inline_assembly_operands(source, 0, self.scratch.arguments.len());
             }
             Syntax::MemoryAssembly(_, inputs, _) => {
                 self.push(Task::MemoryAssemblyOperand(source, [None; 5], 0));
@@ -242,19 +242,19 @@ impl Builder<'_> {
                 self.eval(source, self.ty(source), Rvalue::ScalarAssembly(op, inputs));
             }
             Task::AssemblyOutputs(source, assignments) => {
-                self.assembly_outputs(source, assignments)
+                self.assembly_outputs(source, assignments);
             }
             Task::InlineAssemblyWrites(source, assignments, packet, index) => {
                 self.inline_assembly_write(source, assignments, packet, index);
             }
             Task::AssemblyOperand(source, values, index) => {
-                self.assembly_operand(source, values, index)
+                self.assembly_operand(source, values, index);
             }
             Task::InlineAssemblyOperands(source, next, base) => {
                 self.inline_assembly_operands(source, next, base);
             }
             Task::MemoryAssemblyOperand(source, values, index) => {
-                self.memory_assembly_operand(source, values, index)
+                self.memory_assembly_operand(source, values, index);
             }
             _ => unreachable!(),
         }

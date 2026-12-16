@@ -80,7 +80,7 @@ fn payload(
     };
     let register = register
         .explicit()
-        .map_or(register, |register| register.class());
+        .map_or(register, crate::assembly::ExplicitRegister::class);
     let valid = match register {
         General | Abcd => matches!(value, Integer(16 | 32 | 64) | Float(32 | 64) | Pointer),
         Byte => matches!(value, Integer(8)),

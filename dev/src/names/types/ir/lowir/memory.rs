@@ -289,13 +289,13 @@ impl Lower<'_> {
                 MemoryOp::Copy | MemoryOp::CopyNonoverlapping | MemoryOp::WriteBytes
                     if self.libc =>
                 {
-                    self.bulk_memory(&mut build, layout, op)
+                    self.bulk_memory(&mut build, layout, op);
                 }
                 MemoryOp::Copy => copy(&mut build, layout.size),
                 MemoryOp::CopyNonoverlapping => copy_nonoverlapping(&mut build, layout, scalar),
                 MemoryOp::WriteBytes => fill(&mut build, layout.size, false),
                 MemoryOp::SwapNonoverlapping => {
-                    swap_nonoverlapping(&mut build, layout.size, scalar)
+                    swap_nonoverlapping(&mut build, layout.size, scalar);
                 }
                 _ => transfer(&mut build, op, layout, scalar),
             }

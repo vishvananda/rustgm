@@ -736,7 +736,7 @@ impl Transfer<'_, '_> {
                 }
             }
             Instruction::Store(place, _) => {
-                self.access(row, location, place, Access::ShallowWrite)?
+                self.access(row, location, place, Access::ShallowWrite)?;
             }
             Instruction::GuardStart(id) => {
                 let tests = self.cx.model.guards[id as usize].tests.clone();
@@ -768,7 +768,7 @@ impl Transfer<'_, '_> {
             }
             Instruction::Dead(local) => self.storage_end(row, location, local, local)?,
             Instruction::EndStorage { first, last } => {
-                self.storage_end(row, location, first, last)?
+                self.storage_end(row, location, first, last)?;
             }
             _ => {}
         }
@@ -1152,15 +1152,15 @@ impl Transfer<'_, '_> {
                             && self
                                 .points
                                 .straight_line_order(condition.read, location)
-                                .is_some_and(|order| order.is_le())
+                                .is_some_and(std::cmp::Ordering::is_le)
                             && !(self
                                 .points
                                 .straight_line_order(condition.read, other_at)
-                                .is_some_and(|order| order.is_le())
+                                .is_some_and(std::cmp::Ordering::is_le)
                                 && self
                                     .points
                                     .straight_line_order(other_at, location)
-                                    .is_some_and(|order| order.is_lt()))
+                                    .is_some_and(std::cmp::Ordering::is_lt))
                             && self.coexistence.exclusive_definition(
                                 self.points,
                                 self.regions,

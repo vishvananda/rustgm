@@ -204,9 +204,10 @@ impl Body<'_, '_> {
                     .extend_from_slice(terms.item_arguments(types, term, arguments));
                 for (arg, &formal) in work.arguments.iter_mut().zip(&work.rigid_arguments) {
                     *arg = match *arg {
-                        Argument::Type(ty) => {
-                            terms.root(ty).concrete().map_or(formal, |ty| ty.into())
-                        }
+                        Argument::Type(ty) => terms
+                            .root(ty)
+                            .concrete()
+                            .map_or(formal, std::convert::Into::into),
                         Argument::Const(value) => match terms.const_root(value) {
                             ConstArgument::Infer(_) => formal,
                             value => Argument::Const(value),

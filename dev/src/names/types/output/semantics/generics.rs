@@ -334,7 +334,7 @@ impl TypedCrate {
                     )?;
                 }
                 None => {
-                    self.write_dispatch_blocks(out, counts, index, (start, end), (binders, None))?
+                    self.write_dispatch_blocks(out, counts, index, (start, end), (binders, None))?;
                 }
             }
         }

@@ -529,7 +529,7 @@ impl Checker<'_> {
                     }
                 }
                 Argument::Const(value) => {
-                    const_name(self.graph, types, terms.const_root(value), &mut text, true)
+                    const_name(self.graph, types, terms.const_root(value), &mut text, true);
                 }
             }
             arguments.push(text);
@@ -599,13 +599,13 @@ fn const_name(
         ConstArgument::Parameter(def) => out.push_str(graph.names.get(graph.def(def).name)),
         ConstArgument::Infer(_) => out.push('_'),
         ConstArgument::Aggregate { ty, .. } | ConstArgument::Variant { ty, .. } => {
-            type_name(graph, types, ty, out, &mut 128, show_static)
+            type_name(graph, types, ty, out, &mut 128, show_static);
         }
         ConstArgument::Scalar { ty, bits } => {
             let bits = u128::from_ne_bytes(bits);
             match types.get(ty) {
                 Shape::Primitive(store::Primitive::Bool) => {
-                    out.push_str(if bits == 0 { "false" } else { "true" })
+                    out.push_str(if bits == 0 { "false" } else { "true" });
                 }
                 _ => write!(out, "{bits}").unwrap(),
             }

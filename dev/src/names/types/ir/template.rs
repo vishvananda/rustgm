@@ -1,11 +1,11 @@
 mod caller;
 mod frame_control;
 pub(super) use frame_control::write_frame_control;
+mod asm_encoding;
 mod constant;
 mod control;
 mod extras;
 mod guards;
-mod inline_assembly;
 mod value;
 
 use super::super::metadata::InlinePayload;
@@ -591,9 +591,9 @@ impl ImportedBody {
             } else if matches!(kind, Rvalue::FloatAssembly(..)) {
                 wire.check_float_assembly(&value, &model.values)?;
             } else if let Rvalue::MemoryAssembly(op, first) = kind {
-                repeat_assemblies.push((index as usize, op, first as usize, ty));
+                repeat_assemblies.push((index, op, first as usize, ty));
             } else if let Rvalue::InlineAssembly(assembly, first) = kind {
-                inline_assemblies.push((index as usize, assembly, first as usize, ty));
+                inline_assemblies.push((index, assembly, first as usize, ty));
             } else if let Rvalue::InlineOutput(packet, index) = kind {
                 wire.check_inline_output(ty, packet, index, &model.values)?;
             }
@@ -703,7 +703,7 @@ impl ImportedBody {
                 | NodeLink::ClosurePointer(ty)
                     if seen.insert(ty) =>
                 {
-                    roots.push(ty)
+                    roots.push(ty);
                 }
                 NodeLink::ObjectConversion(inputs) => roots.extend(
                     typed

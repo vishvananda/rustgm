@@ -9,9 +9,9 @@ use super::super::store::List;
 use super::*;
 
 mod callable;
-mod captured_path;
+mod deferred_calls;
 mod deref;
-mod opaque_lookup;
+mod inherent_capture;
 mod quantified;
 mod receiver;
 
@@ -2239,12 +2239,10 @@ impl Body<'_, '_> {
             let mut base = referents[dereferences];
             for mut borrow in [None, Some(false), Some(true)] {
                 let start = if let Some(mutable) = borrow {
-                    if retain_lookup_types {
-                        if !mutable {
-                            base = self
-                                .known_method_subject(site, base)?
-                                .map_or(base, Term::from);
-                        }
+                    if retain_lookup_types && !mutable {
+                        base = self
+                            .known_method_subject(site, base)?
+                            .map_or(base, Term::from);
                     }
                     layers[dereferences] = ReceiverLayer::reference(mutable);
                     dereferences
@@ -2874,7 +2872,7 @@ impl Body<'_, '_> {
                 Syntax::Applied(name, ..) => site = site.child(name),
                 Syntax::Qualified(_, _, name) => site = site.child(name),
                 Syntax::Path(_, segments) => {
-                    site = self.checker.children(site, segments).next_back()?
+                    site = self.checker.children(site, segments).next_back()?;
                 }
                 Syntax::MethodName(span) => return self.dot_method_name(site.file, span),
                 Syntax::Name => return Some(graph.modules.file(site.file).name(site.node)),

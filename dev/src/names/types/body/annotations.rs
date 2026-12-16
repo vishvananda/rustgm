@@ -437,7 +437,7 @@ impl Checker<'_> {
             site = self.graph.unwrapped(site)?;
             match self.syntax(site) {
                 Syntax::Group(inner) | Syntax::Expansion(_, Some(inner)) => {
-                    site = site.child(inner)
+                    site = site.child(inner);
                 }
                 _ => return Some(site),
             }

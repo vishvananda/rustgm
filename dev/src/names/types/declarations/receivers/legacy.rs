@@ -500,10 +500,10 @@ impl DerefTargetLookup {
             self.proof
                 .prove(checker, source, &mut self.terms, assumptions, &goal, None)
         };
-        if let Some(marker) = marker {
-            if !matches!(select(checker, application(marker))?, Outcome::Proven(_)) {
-                return Ok(None);
-            }
+        if let Some(marker) = marker
+            && !matches!(select(checker, application(marker))?, Outcome::Proven(_))
+        {
+            return Ok(None);
         }
         let deref = application(deref);
         let Outcome::Proven(evidence) = select(checker, deref)? else {

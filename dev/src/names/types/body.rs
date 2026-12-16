@@ -1,6 +1,5 @@
 mod aggregate_expr;
 mod annotations;
-mod assembly;
 mod assignment;
 mod call;
 mod casts;
@@ -12,6 +11,7 @@ mod compiler_calls;
 mod conditions;
 mod constant;
 mod copy;
+mod defining_uses;
 mod generics;
 mod infix;
 mod inline_assembly;
@@ -21,13 +21,13 @@ mod match_expression;
 mod methods;
 mod object;
 mod opaque;
-mod opaque_aliases;
 mod projections;
 mod raw_pointer;
 pub(super) mod readiness;
 mod regions;
 pub(super) mod resumable;
 mod select;
+mod streaming_moves;
 mod target_features;
 mod traits;
 mod transmute;
@@ -354,7 +354,7 @@ struct Body<'a, 'g> {
     suspension: resumable::Suspension,
     enclosing_resumables: Option<Box<Vec<DefId>>>,
     opaque_return: Option<(DefId, TypeId)>,
-    named_opaque_definition: Option<Box<opaque_aliases::Definition>>,
+    named_opaque_definition: Option<Box<defining_uses::Definition>>,
     scoped_self: Option<(DefId, TypeId)>,
     inherent_owner: Option<DefId>,
     trait_owner: Option<DefId>,
@@ -1706,10 +1706,10 @@ impl<'a, 'g> Body<'a, 'g> {
             if let Some(def) = self.checker.references.get(&site).copied()
                 && self.checker.graph.def(def).kind == Kind::Function
             {
-                if let Some(&owner) = self.checker.inherent.methods.get(&def) {
-                    if let Some(item) = self.associated_method_path(site, owner)? {
-                        return Ok(item);
-                    }
+                if let Some(&owner) = self.checker.inherent.methods.get(&def)
+                    && let Some(item) = self.associated_method_path(site, owner)?
+                {
+                    return Ok(item);
                 }
                 if let Some(&(trait_def, _)) = self.checker.typed.traits.method_traits.get(&def) {
                     return self.direct_trait_method(site, trait_def, def);
@@ -1733,7 +1733,7 @@ impl<'a, 'g> Body<'a, 'g> {
         let lexical = if self.closure_lexical.is_some()
             && let Some(&def) = self.checker.references.get(&site)
             && !self.scratch.locals.contains_key(&def)
-            && !self.wildcard_upvar.is_some_and(|(root, _)| root == def)
+            && self.wildcard_upvar.is_none_or(|(root, _)| root != def)
         {
             self.lexical_capture(site, def)
         } else {
@@ -1940,12 +1940,10 @@ impl<'a, 'g> Body<'a, 'g> {
         {
             return Ok(value);
         }
-        let projections = self
-            .scratch
-            .local_projections
-            .pending
-            .as_deref()
-            .map_or(0, |work| work.request_count());
+        let projections = self.scratch.local_projections.pending.as_deref().map_or(
+            0,
+            super::declarations::traits::projections::LocalProjections::request_count,
+        );
         let ty = if let Some(annotation) = annotation {
             self.local_annotation(annotation)?
         } else {
@@ -2403,7 +2401,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     } else {
                         l
                     };
-                Some(signature.into())
+                Some(signature)
             }
             (Some(Shape::Item(..)), Some(Shape::Function { .. }))
             | (

@@ -10,6 +10,7 @@ pub struct Register {
 }
 
 impl Register {
+    #[must_use]
     pub fn new(bank: u8, number: u8, bits: u16, offset: u8) -> Self {
         Self {
             bank,
@@ -69,6 +70,7 @@ pub struct Piece {
 }
 
 impl Piece {
+    #[must_use]
     pub fn text(first: u32, end: u32) -> Self {
         Self {
             first,
@@ -77,6 +79,7 @@ impl Piece {
         }
     }
 
+    #[must_use]
     pub fn operand(operand: u32, format: u8, bits: u16, offset: u8) -> Self {
         Self {
             kind: 1,

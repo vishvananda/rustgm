@@ -1,7 +1,7 @@
 mod call;
 use crate::names::types::body::closure::AdjustmentPath;
 mod adjustment;
-mod assembly;
+mod asm_statements;
 mod assignment;
 mod clone;
 mod comparison;
@@ -341,7 +341,7 @@ impl TypedCrate {
             model.clear();
         }
         for &shape in &self.types.shapes {
-            if let Shape::Item(def, signature, _, ..) = shape
+            if let Shape::Item(def, signature, ..) = shape
                 && self.build_constructor(graph, &mut model, &mut scratch, def, signature)
             {
                 inspector.body(&model)?;
@@ -1539,7 +1539,7 @@ impl<'a> Builder<'a> {
                 Syntax::Expansion(children, Some(inner))
                     if self.arena.children(children).len() == 0 =>
                 {
-                    node = inner
+                    node = inner;
                 }
                 Syntax::Name | Syntax::Path(..) => {
                     return self
@@ -1802,7 +1802,7 @@ impl<'a> Builder<'a> {
                 }
             }
             Unary(UnaryOp::RawConst | UnaryOp::RawMut, operand) => {
-                self.raw_address(source, operand)
+                self.raw_address(source, operand);
             }
             Unary(UnaryOp::Deref, operand) => self.dereference(source, operand, true),
             Unary(UnaryOp::Await, operand) => {
@@ -2377,26 +2377,25 @@ impl<'a> Builder<'a> {
         block_tail: bool,
         discarded: bool,
     ) {
-        if self.model.plan_destruction || self.typed.loan_profile || self.arena.has_super_let {
-            if let Syntax::Let {
+        if (self.model.plan_destruction || self.typed.loan_profile || self.arena.has_super_let)
+            && let Syntax::Let {
                 super_let,
                 pattern,
                 value: Some(value),
                 otherwise,
                 ..
             } = self.syntax(self.pattern(source))
+        {
+            if self.model.plan_destruction && otherwise.is_some() {
+                self.scratch.let_else_scope =
+                    Some((self.pattern(source), self.scratch.storage.len()));
+            }
+            if !super_let
+                && (self.arena.has_super_let
+                    || self.model.plan_destruction
+                    || self.typed.types.has_regions(self.ty(value)))
             {
-                if self.model.plan_destruction && otherwise.is_some() {
-                    self.scratch.let_else_scope =
-                        Some((self.pattern(source), self.scratch.storage.len()));
-                }
-                if !super_let
-                    && (self.arena.has_super_let
-                        || self.model.plan_destruction
-                        || self.typed.types.has_regions(self.ty(value)))
-                {
-                    self.extend_temporary_places(value, pattern);
-                }
+                self.extend_temporary_places(value, pattern);
             }
         }
         if self.model.plan_destruction {
@@ -2676,10 +2675,10 @@ impl<'a> Builder<'a> {
             }
             Task::ChainValue(source, target, scope) => self.chain_value(source, target, scope),
             Task::ChainPattern(source, pattern, target) => {
-                self.chain_pattern(source, pattern, target)
+                self.chain_pattern(source, pattern, target);
             }
             Task::LetElse(source, pattern, otherwise, scope) => {
-                self.let_else(source, pattern, otherwise, scope)
+                self.let_else(source, pattern, otherwise, scope);
             }
             Task::LetElseResume(source, next, saved) => {
                 self.scratch
@@ -2719,7 +2718,7 @@ impl<'a> Builder<'a> {
                 rest,
             } => self.aggregate_fields(source, children, next, saved, first, rest),
             Task::AggregateFinish(source, first, has_base) => {
-                self.aggregate_finish(source, first, has_base)
+                self.aggregate_finish(source, first, has_base);
             }
             Task::MethodReceiver {
                 source,
@@ -2744,7 +2743,7 @@ impl<'a> Builder<'a> {
                 );
             }
             Task::LegacyIfLet(join, blocks, pattern, arms) => {
-                self.legacy_if_let(join, blocks, pattern, arms)
+                self.legacy_if_let(join, blocks, pattern, arms);
             }
             Task::Predicate {
                 entry,
@@ -2797,7 +2796,7 @@ impl<'a> Builder<'a> {
                 self.eval_scoped_value(body, false);
             }
             Task::ForInit(source, body, base, discarded) => {
-                self.for_init(source, body, base, discarded)
+                self.for_init(source, body, base, discarded);
             }
             Task::RangeEnd(source, first) => self.range_end(source, first),
             Task::LoopBack(source, target) => {
@@ -2859,10 +2858,10 @@ impl<'a> Builder<'a> {
             Task::MatchStart(source, discarded) => self.match_start(source, discarded),
             Task::Field(source, owner, read) => self.field_projection(source, owner, read),
             Task::IndexBase(source, index, array, read, steps, range_receiver) => {
-                self.index_base(source, index, array, read, steps, range_receiver)
+                self.index_base(source, index, array, read, steps, range_receiver);
             }
             Task::Index(source, base, array, read, saved) => {
-                self.index_projection(source, base, array, read, saved)
+                self.index_projection(source, base, array, read, saved);
             }
             Task::RangeIndex(source, receiver, reference, array, read) => {
                 let index = self.value.unwrap();
@@ -2883,10 +2882,10 @@ impl<'a> Builder<'a> {
             Task::ComparisonOperand(source, borrow) => self.comparison_operand(source, borrow),
             Task::OperatorReceiver(source, borrow) => self.operator_receiver(source, borrow),
             Task::IndexCallReceiver(source, base, borrow, steps) => {
-                self.index_call_receiver(source, base, borrow, steps)
+                self.index_call_receiver(source, base, borrow, steps);
             }
             Task::IndexCallResult(source, reference, read) => {
-                self.index_call_result(source, reference, read)
+                self.index_call_result(source, reference, read);
             }
             Task::CompoundPlace(source, left) => self.compound_place(source, left),
             Task::CompoundCall(source, right) => self.compound_call(source, right),
@@ -2911,7 +2910,7 @@ impl<'a> Builder<'a> {
                 );
             }
             Task::CallOperand(source, callee, borrow, count) => {
-                self.call_operand(source, callee, borrow, count)
+                self.call_operand(source, callee, borrow, count);
             }
             Task::SelectedBind(source, pattern, initialized) => {
                 if self.current.is_some() {

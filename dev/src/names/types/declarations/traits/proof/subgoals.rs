@@ -699,7 +699,7 @@ impl ClosedTypeWalk {
             | Shape::Slice(child) => work.push((child, depth)),
             Shape::Reference(..) => return false,
             Shape::Tuple(items) => {
-                work.extend(types.lists.get(items).iter().map(|&ty| (ty, depth)))
+                work.extend(types.lists.get(items).iter().map(|&ty| (ty, depth)));
             }
             Shape::Function {
                 binders,

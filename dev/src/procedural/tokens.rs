@@ -305,7 +305,7 @@ impl<'a> TokenReader<'a> {
                 end: span.end,
             });
             let flags =
-                u8::from(adjacent) * spacing::JOINT | u8::from(open_adjacent) * spacing::OPEN;
+                (u8::from(adjacent) * spacing::JOINT) | (u8::from(open_adjacent) * spacing::OPEN);
             self.stream
                 .push(Tree::group(kind, open_id, close_id, entire, stream, flags));
         }

@@ -2,7 +2,7 @@ use super::super::super::families::ScopedFamilySubstitution;
 use super::*;
 use crate::names::types::declarations::generics::substitute::DeferredFamily;
 
-mod callable;
+mod binder_scope;
 
 pub(in crate::names::types::declarations::traits) struct Demand {
     pub(in crate::names::types::declarations::traits) site: Site,
@@ -53,7 +53,7 @@ pub(super) struct Requests {
     waiting_sites: HashMap<Site, NonZeroU32>,
     ready: Vec<usize>,
     completed: Vec<ProjectionProof>,
-    scopes: Vec<callable::Scope>,
+    scopes: Vec<binder_scope::Scope>,
     inputs: Vec<Term>,
 }
 

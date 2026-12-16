@@ -156,7 +156,7 @@ impl NativeTypes {
                                 }));
                     supported.then_some((Ty::Ptr, false))
                 }
-                Shape::Item(_, signature, _, ..) if native[signature.index()].is_some() => {
+                Shape::Item(_, signature, ..) if native[signature.index()].is_some() => {
                     Some((Ty::Void, false))
                 }
                 Shape::Closure(_, signature, _, env) if native[signature.index()].is_some() => {
@@ -1153,7 +1153,7 @@ impl Lower<'_> {
         );
         let frame_flags = frame
             .and_then(|frame| frame.cleanup.as_deref())
-            .map_or(0, |cleanup| cleanup.flag_count());
+            .map_or(0, super::destruction::FrameCleanup::flag_count);
         self.prepare_drop_flags(body, &mut build, frame_flags);
 
         if let Some(generator) = &mut generator {
@@ -1666,7 +1666,7 @@ impl Lower<'_> {
             Rvalue::RangeTest(place, range) => self.test_range(body, place, range, build),
             Rvalue::Function(def) => {
                 debug_assert!(
-                    matches!(self.source.types.get(value.ty), Shape::Item(target, _, _, ..) if target == def)
+                    matches!(self.source.types.get(value.ty), Shape::Item(target, ..) if target == def)
                 );
                 return None;
             }

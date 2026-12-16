@@ -53,7 +53,7 @@ impl Builder<'_> {
         }
         let operation = self.operation(source);
         let operand = self.ty(receiver);
-        let dereferences = u32::from(selection.dereferences);
+        let dereferences = selection.dereferences;
         let (place, mut ty) = if let Operation::MethodDeref(_, first, count) = operation {
             let target = self.overloaded_deref_chain(source, operand, first..first + count);
             self.dereference_place(source, target, dereferences)
@@ -379,7 +379,7 @@ impl Builder<'_> {
     pub(super) fn argument_temporaries(&mut self, callee: ValueId, start: u32) {
         let first = self.body.values.first();
         let callee = self.model.values[first + callee.index()].ty;
-        if let Shape::Item(def, _, _, ..) = self.typed.types.get(callee)
+        if let Shape::Item(def, ..) = self.typed.types.get(callee)
             && self.typed.aggregates.constructors.contains_key(&def)
         {
             return;

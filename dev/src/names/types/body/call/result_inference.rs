@@ -473,7 +473,7 @@ impl Body<'_, '_> {
                 // A contextual signature can settle a function item's
                 // generic inputs before the enclosing call checks its bounds.
                 Some(Shape::Item(..)) if !fixed_item => {
-                    self.settle_callable_results(self.transparent(source))?
+                    self.settle_callable_results(self.transparent(source))?;
                 }
                 Some(Shape::Opaque(id, _, regions, arguments)) if operand.concrete().is_none() => {
                     self.infer_opaque_output_equations(source, id, regions, arguments)?;

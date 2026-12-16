@@ -597,7 +597,7 @@ impl Checker<'_> {
                     pending.push(result);
                 }
                 Shape::Tuple(fields) => {
-                    pending.extend(typed.types.lists.get(fields).iter().copied())
+                    pending.extend(typed.types.lists.get(fields).iter().copied());
                 }
                 Shape::Array(child, _) | Shape::Slice(child) => pending.push(child),
                 _ => {}
@@ -2109,7 +2109,7 @@ impl Instance {
                 if let Some(body) = typed.imported_bodies.get(&def) {
                     return body.signature();
                 }
-                let Shape::Item(_, signature, _, ..) =
+                let Shape::Item(_, signature, ..) =
                     typed.types.get(typed.definitions[def.index()].unwrap())
                 else {
                     unreachable!()

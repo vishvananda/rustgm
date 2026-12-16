@@ -99,9 +99,9 @@ impl RepeatOperands {
                 break true;
             }
             if record.parent == source
-                || !sources
+                || sources
                     .get(&record.parent)
-                    .is_some_and(|parent| parent.owner == record.owner)
+                    .is_none_or(|parent| parent.owner != record.owner)
             {
                 break false;
             }

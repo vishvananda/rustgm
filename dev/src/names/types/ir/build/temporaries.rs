@@ -400,7 +400,7 @@ impl Builder<'_> {
                                 self.typed.loan_profile,
                             );
                         }
-                    } else if matches!(self.typed.types.get(self.ty(callee)), Shape::Item(def, _, _, ..)
+                    } else if matches!(self.typed.types.get(self.ty(callee)), Shape::Item(def, ..)
                         if self.typed.aggregates.constructors.contains_key(&def))
                     {
                         work.extend(

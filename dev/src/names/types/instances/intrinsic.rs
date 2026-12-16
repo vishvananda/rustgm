@@ -618,7 +618,7 @@ impl Selection {
                 ));
             }
             if let SourceAtomic::Extremum { signed, .. } = atomic
-                && !integer.is_some_and(|kind| kind.is_signed() == signed)
+                && integer.is_none_or(|kind| kind.is_signed() != signed)
             {
                 return Err(checker.error(
                     site,

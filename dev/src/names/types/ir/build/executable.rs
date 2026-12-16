@@ -893,7 +893,7 @@ impl TypedCrate {
                 if let NodeLink::Binding(target) | NodeLink::Data(target) = link
                     && (matches!(graph.def(target).kind, Kind::Const | Kind::Static)
                         || self.definitions[target.index()].is_some_and(|ty| {
-                            matches!(self.types.get(ty), Shape::Item(item, _, _, ..) if item == target)
+                            matches!(self.types.get(ty), Shape::Item(item, ..) if item == target)
                         }))
                     && retained.insert(target)
                 {

@@ -19,7 +19,7 @@ mod opaque_marks;
 
 use lint_levels::{Expectations, Levels};
 
-/// A lint code emitted in RustGM diagnostics.
+/// A lint code emitted in `RustGM` diagnostics.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum LintKind {
@@ -958,7 +958,7 @@ impl Attributes {
                 Shape::Array(element, length)
                     if array_length(length) != 0 && self.marked[&element] != 0 =>
                 {
-                    self.type_work.push(element)
+                    self.type_work.push(element);
                 }
                 Shape::Aggregate(_, id, _, _) => {
                     self.discard_bound(

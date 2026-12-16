@@ -313,7 +313,7 @@ impl Graph {
             });
             if matches!(kind, Kind::Function | Kind::Static) {
                 let (_, symbol) = artifact.symbol(&mut row)?;
-                if body.is_some_and(|body| body.closure()) && !symbol.is_empty()
+                if body.is_some_and(super::BodyFlavor::closure) && !symbol.is_empty()
                     || kind == Kind::Static && symbol.is_empty()
                     || symbol.contains('\0')
                 {
@@ -324,7 +324,7 @@ impl Graph {
                 }
                 if kind == Kind::Function {
                     let positions = row.indices()?.collect::<Vec<_>>();
-                    if body.is_some_and(|body| body.closure()) {
+                    if body.is_some_and(super::BodyFlavor::closure) {
                         let owner = row.word()? as usize;
                         let inline = row.word()?;
                         if owner >= ordinal
@@ -590,7 +590,7 @@ impl Graph {
                     return Some(file.source.spelling(name));
                 }
                 Syntax::GenericMethodCall(_, method, _) | Syntax::Qualified(_, _, method) => {
-                    node = method
+                    node = method;
                 }
                 Syntax::Path(_, segments) => node = file.arena.children(segments).next_back()?,
                 Syntax::Applied(head, ..) => node = head,
@@ -605,7 +605,7 @@ impl Graph {
             metadata
                 .locate(def)
                 .and_then(|(krate, ordinal)| metadata.artifacts[krate].flavor(ordinal))
-                .is_some_and(|flavor| flavor.has_code())
+                .is_some_and(super::BodyFlavor::has_code)
         })
     }
 }

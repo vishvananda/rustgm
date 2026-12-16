@@ -370,7 +370,7 @@ impl Builder<'_> {
                 }
             }
             Kind::Or(edges) => {
-                self.declare_captures(patterns.alternatives[edges.start as usize], guard)
+                self.declare_captures(patterns.alternatives[edges.start as usize], guard);
             }
             Kind::Wildcard | Kind::Range(_) | Kind::Text(_) => {}
         }

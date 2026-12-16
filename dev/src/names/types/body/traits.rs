@@ -1,6 +1,6 @@
 mod bound_methods;
-mod callable_diagnostic;
 mod callable_scopes;
+mod dispatch_diagnostic;
 
 mod header_receivers;
 mod method_use;
@@ -1609,7 +1609,7 @@ impl Body<'_, '_> {
                 Predicate::Trait(goal) => self.queue_trait(site, goal),
                 Predicate::ForAll(id) => self.queue_quantified(site, id),
                 Predicate::ProjectionEq(left, right) => {
-                    self.queue_projection_equality(site, left, right)
+                    self.queue_projection_equality(site, left, right);
                 }
                 _ => {}
             }
@@ -2148,7 +2148,7 @@ impl Body<'_, '_> {
                         .local_projections
                         .pending
                         .as_deref()
-                        .is_some_and(|work| work.has_selected_inferred_results())
+                        .is_some_and(super::super::declarations::traits::projections::LocalProjections::has_selected_inferred_results)
                 {
                     // A consumer may have fixed the output of an associated
                     // result. Complete the selected parent's premises in

@@ -62,6 +62,10 @@ NESTED_PHASES = {
     ("names", "types", "store"): "types",
     ("names", "types", "constants"): "const_eval",
     ("names", "types", "ir"): "body",
+    # The imported-body interpreter executes a constant. The region
+    # coordinator runs CFG checks, promotions and the loan verifier.
+    ("names", "types", "ir", "template", "constant"): "const_eval",
+    ("names", "types", "ir", "build", "regions"): "pipeline",
     ("names", "types", "ir", "loans"): "borrow",
     ("names", "types", "ir", "lowir"): "lower",
     ("names", "types", "ir", "lowir", "model"): "lowir",

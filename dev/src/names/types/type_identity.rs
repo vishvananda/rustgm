@@ -164,7 +164,7 @@ impl Identity<'_> {
         match value {
             ConstArgument::Scalar { ty, bits } => (self.shape(ty, depth + 1)?, bits).hash(hash),
             ConstArgument::Variant { ty, ordinal } => {
-                (self.shape(ty, depth + 1)?, ordinal).hash(hash)
+                (self.shape(ty, depth + 1)?, ordinal).hash(hash);
             }
             ConstArgument::Aggregate { ty, value } => {
                 self.shape(ty, depth + 1)?.hash(hash);

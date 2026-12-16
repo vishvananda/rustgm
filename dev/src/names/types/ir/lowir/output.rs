@@ -408,10 +408,10 @@ impl Program {
             match procedure.symbol {
                 Symbol::Entry => write!(out, " [role=entry]")?,
                 Symbol::Rust(def) if self.is_weak_definition(def) => {
-                    write!(out, " [binding=weak, replaceable=yes]")?
+                    write!(out, " [binding=weak, replaceable=yes]")?;
                 }
                 symbol if self.internal_procedure(symbol, body.is_some()) => {
-                    write!(out, " [binding=internal]")?
+                    write!(out, " [binding=internal]")?;
                 }
                 _ => {}
             }
@@ -630,16 +630,16 @@ impl Program {
                 DataKind::Address(relocation, false) => {
                     match *relocation {
                         Relocation::Global(index, 0) => {
-                            writeln!(out, "  ptr addr {}", GlobalName(self, index))?
+                            writeln!(out, "  ptr addr {}", GlobalName(self, index))?;
                         }
                         Relocation::Global(index, offset) => {
                             writeln!(out, "  ptr addr {} + {offset}", GlobalName(self, index))?;
                         }
                         Relocation::Rust(def) => {
-                            writeln!(out, "  ptr addr {}", SymbolName(self, Symbol::Rust(def)))?
+                            writeln!(out, "  ptr addr {}", SymbolName(self, Symbol::Rust(def)))?;
                         }
                         Relocation::Vtable(index) => {
-                            writeln!(out, "  ptr addr {}", symbols::VtableName(self, index))?
+                            writeln!(out, "  ptr addr {}", symbols::VtableName(self, index))?;
                         }
                     }
                     cursor += 8;
@@ -723,16 +723,16 @@ impl Program {
                 write!(out, "    ")?;
                 match *inst {
                     Inst::Load(dst, ty, address) => {
-                        writeln!(out, "{} = load {ty} {}", show(dst), memory(address))?
+                        writeln!(out, "{} = load {ty} {}", show(dst), memory(address))?;
                     }
                     Inst::VaArg(dst, ty, cursor) => {
-                        writeln!(out, "{} = va_arg {ty} {}", show(dst), show(cursor))?
+                        writeln!(out, "{} = va_arg {ty} {}", show(dst), show(cursor))?;
                     }
                     Inst::Store(ty, value, address) => {
-                        writeln!(out, "store {ty} {}, {}", show(value), memory(address))?
+                        writeln!(out, "store {ty} {}, {}", show(value), memory(address))?;
                     }
                     Inst::VolatileLoad(dst, ty, pointer) => {
-                        writeln!(out, "{} = load volatile {ty} {}", show(dst), show(pointer))?
+                        writeln!(out, "{} = load volatile {ty} {}", show(dst), show(pointer))?;
                     }
                     Inst::VolatileStore(ty, value, pointer) => writeln!(
                         out,
@@ -741,7 +741,7 @@ impl Program {
                         show(pointer)
                     )?,
                     Inst::GlobalAddr(dst, index) => {
-                        writeln!(out, "{} = addr {}", show(dst), GlobalName(self, index))?
+                        writeln!(out, "{} = addr {}", show(dst), GlobalName(self, index))?;
                     }
                     Inst::VtableAddr(dst, index) => writeln!(
                         out,
@@ -811,12 +811,12 @@ impl Program {
                         )?;
                     }
                     Inst::InlineAssembly(index) => {
-                        self.write_inline_call(out, Some(body), index)?
+                        self.write_inline_call(out, Some(body), index)?;
                     }
                     Inst::AssemblyBreakpoint => writeln!(out, "asm @rg.asm.breakpoint()")?,
                     Inst::AssemblyPause => writeln!(out, "asm @rg.asm.pause()")?,
                     Inst::AssemblyXgetbv(first) => {
-                        write_assembly_call(out, body, "@rg.asm.xgetbv", first, 3)?
+                        write_assembly_call(out, body, "@rg.asm.xgetbv", first, 3)?;
                     }
                     Inst::AssemblyMasked(op, first) => {
                         let name = super::masked_assembly::TemplateName(op);
@@ -857,10 +857,10 @@ impl Program {
                         SymbolName(self, Symbol::Rust(def))
                     )?,
                     Inst::Copy(dst, ty, value) => {
-                        writeln!(out, "{} = copy {ty} {}", show(dst), show(value))?
+                        writeln!(out, "{} = copy {ty} {}", show(dst), show(value))?;
                     }
                     Inst::Unary(dst, op, ty, value) => {
-                        writeln!(out, "{} = unary {op} {ty} {}", show(dst), show(value))?
+                        writeln!(out, "{} = unary {op} {ty} {}", show(dst), show(value))?;
                     }
                     Inst::Vector(dst, op, a, b) => {
                         let opcode = match op {
@@ -902,7 +902,7 @@ impl Program {
                         )?;
                     }
                     Inst::Call(dst, call) => {
-                        self.write_call(out, body, dst, call as usize, &mut variadic_classes)?
+                        self.write_call(out, body, dst, call as usize, &mut variadic_classes)?;
                     }
                     Inst::EhTry(handler) => writeln!(out, "eh_try ^{handler}")?,
                     Inst::EhCleanup(handler) => writeln!(out, "eh_cleanup ^{handler}")?,
@@ -915,7 +915,7 @@ impl Program {
             match block.terminator {
                 End::Jump(next) => writeln!(out, "    jump ^{next}")?,
                 End::Branch(cond, yes, no) => {
-                    writeln!(out, "    branch {}, ^{yes}, ^{no}", show(cond))?
+                    writeln!(out, "    branch {}, ^{yes}, ^{no}", show(cond))?;
                 }
                 End::Return(Some(value)) => {
                     write!(out, "    return ")?;

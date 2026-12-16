@@ -30,7 +30,7 @@ impl Model {
         let calls = self.portable_call_sites(body, start, wire);
         let flags = u8::from(guards.is_some()) * GUARDS
             | u8::from(promotions) * PROMOTIONS
-            | u8::from(!calls.is_empty()) * CALLER_SITES;
+            | (u8::from(!calls.is_empty()) * CALLER_SITES);
         if flags == 0 {
             return Ok(());
         }

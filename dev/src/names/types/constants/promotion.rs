@@ -494,7 +494,7 @@ impl Evaluation<'_, '_> {
             && self
                 .path(base)
                 .ok()
-                .and_then(|path| path.ok())
+                .and_then(std::result::Result::ok)
                 .is_none_or(|variant| {
                     !self.checker.typed.aggregates.variants[variant as usize]
                         .fields
@@ -685,7 +685,7 @@ impl Evaluation<'_, '_> {
                     let base = source.child(base);
                     match self.checker.typed.types.get(self.constant_type(base)) {
                         Shape::Array(_, length) => {
-                            indices.push((source.child(index), array_length(length)))
+                            indices.push((source.child(index), array_length(length)));
                         }
                         Shape::DependentArray(..) if self.deferred_const => {}
                         _ => return None,

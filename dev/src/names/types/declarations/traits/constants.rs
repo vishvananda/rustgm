@@ -630,7 +630,7 @@ impl Checker<'_> {
                     types.intern(Shape::Projection(member, formal, lifetimes, List::EMPTY));
                 }
                 ScopedConstantType::Receiver(receiver, base) => {
-                    open_constant_nominal_receiver(types, receiver, base)
+                    open_constant_nominal_receiver(types, receiver, base);
                 }
             }
         }

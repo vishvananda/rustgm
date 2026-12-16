@@ -176,7 +176,7 @@ impl Session<'_> {
                 let word = file.source.spelling(last);
                 let constant = word.strip_prefix("r#").unwrap_or(word) == "derive_const";
                 let qualified = attribute.group != attribute.path_start + 1;
-                if source && (qualified || !resolved[constant as usize]) {
+                if source && (qualified || !resolved[usize::from(constant)]) {
                     self.check_derive_attribute(
                         &derive,
                         attribute.path_start..attribute.group,
@@ -185,7 +185,7 @@ impl Session<'_> {
                     )?;
                 }
                 if !qualified {
-                    resolved[constant as usize] = true;
+                    resolved[usize::from(constant)] = true;
                 }
                 names.clear();
                 derive_paths(
@@ -701,7 +701,7 @@ fn implementation(
             text.push_str("match self {");
             match item.kind {
                 ItemKind::Struct(shape, fields) => {
-                    clone_arm(file, (shape, fields), name, method, &mut implementation)
+                    clone_arm(file, (shape, fields), name, method, &mut implementation);
                 }
                 ItemKind::Enum(variants) => {
                     for node in arena

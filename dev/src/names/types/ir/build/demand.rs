@@ -146,17 +146,18 @@ impl CleanupDemand {
             }
         }
         let typed = &checker.typed;
-        if !replayed && let Some(function) = &function {
-            if instance.is_none() || model.reference_operation.is_some() {
-                typed.prove_function_regions(
-                    graph,
-                    model,
-                    function,
-                    prepared.contracts.as_ref().unwrap(),
-                    &mut self.proof,
-                    &mut self.alignments,
-                )?;
-            }
+        if !replayed
+            && let Some(function) = &function
+            && (instance.is_none() || model.reference_operation.is_some())
+        {
+            typed.prove_function_regions(
+                graph,
+                model,
+                function,
+                prepared.contracts.as_ref().unwrap(),
+                &mut self.proof,
+                &mut self.alignments,
+            )?;
         }
         if let Some(instance) = instance {
             let index = model.bodies.len();

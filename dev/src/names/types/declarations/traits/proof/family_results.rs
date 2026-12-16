@@ -32,12 +32,11 @@ impl TraitProof {
                         });
                     }
                 }
-                if let Some(premise) = selected {
-                    if let Outcome::Proven(evidence) =
+                if let Some(premise) = selected
+                    && let Outcome::Proven(evidence) =
                         solver.try_candidate(checker, source, terms, facts, goal, premise, true)?
-                    {
-                        return Ok(Some(evidence));
-                    }
+                {
+                    return Ok(Some(evidence));
                 }
                 solver
                     .match_quantified_assumptions(checker, source, terms, facts, goal, key)

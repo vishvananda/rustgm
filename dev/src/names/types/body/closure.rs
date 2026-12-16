@@ -8,7 +8,7 @@ use store::{Abi, List};
 
 mod environment;
 mod inline;
-mod output;
+mod return_places;
 mod wildcard;
 pub(in crate::names::types) use environment::Environment;
 pub(super) use environment::{Access as CaptureAccess, PendingEnvironments, Uses as CaptureUses};

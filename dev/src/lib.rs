@@ -1,4 +1,4 @@
-//! RustGM frontend. Object emission is supplied by the caller.
+//! `RustGM` frontend. Object emission is supplied by the caller.
 #![forbid(unsafe_code)]
 pub mod backend;
 #[path = "../bin/driver/mod.rs"]

@@ -435,7 +435,7 @@ impl Evaluation<'_, '_> {
             call.def = item_def(&self.checker.typed.types, item);
         }
         let memory = self.checker.graph.memory_op(call.def);
-        if memory.is_some_and(|op| op.runtime_only())
+        if memory.is_some_and(crate::names::external::MemoryOp::runtime_only)
             || self.checker.graph.atomic_op(call.def).is_some()
         {
             return Err(self.checker.error(

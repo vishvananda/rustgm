@@ -577,7 +577,7 @@ impl Resolver {
                     self.library_path.clear();
                     let attempt =
                         self.attempt_import(query, access, leaf, (names, textual), |key| {
-                            work.scratch.push(key)
+                            work.scratch.push(key);
                         });
                     if self.graph.check_library_prefixes {
                         if self.library_path.is_empty() {
@@ -846,7 +846,7 @@ impl Resolver {
                             return Attempt::error(ImportError::Ambiguous);
                         }
                         Err(error) if matches!(unavailable, ImportError::Missing) => {
-                            unavailable = error.into()
+                            unavailable = error.into();
                         }
                         _ => {}
                     }

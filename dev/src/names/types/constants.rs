@@ -537,7 +537,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
             }
             match task {
                 Task::Associated(id, body, scope) => {
-                    self.start_associated(id, source, body, scope)?
+                    self.start_associated(id, source, body, scope)?;
                 }
                 Task::CompleteAssociated(id) => self.finish_associated(id)?,
                 Task::CompleteInline(key) => self.finish_inline(key)?,
@@ -594,7 +594,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                             }
                         }
                         Key::Initializer(index) => {
-                            self.root(key, self.checker.typed.initializers[index].value)?
+                            self.root(key, self.checker.typed.initializers[index].value)?;
                         }
                         Key::Argument(_)
                         | Key::Inline(_)
@@ -663,7 +663,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 Task::Cast(site) => self.cast(site)?,
                 Task::ConvertPointer(source, target) => self.convert_pointer(source, target),
                 Task::UnsizeValue(site, target, path) => {
-                    self.unsize_wrapper_value(site, target, path)?
+                    self.unsize_wrapper_value(site, target, path)?;
                 }
                 Task::InvokeConst(call) => self.invoke_const(call, source)?,
                 Task::InvokeConstValue(call) => self.invoke_const_value(call)?,
@@ -1092,7 +1092,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         return Err(self.non_const_call(root, context));
                     }
                     Syntax::Unary(UnaryOp::Not | UnaryOp::Negate, inner) => {
-                        self.syntax.push(child(inner))
+                        self.syntax.push(child(inner));
                     }
                     Syntax::Unary(UnaryOp::RawConst | UnaryOp::RawMut, inner) => {
                         if let Some(pointer) = self.readdressed_pointer(site, site.child(inner)) {

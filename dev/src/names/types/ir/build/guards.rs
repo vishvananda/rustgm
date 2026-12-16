@@ -111,7 +111,7 @@ impl Builder<'_> {
                     );
                 }
                 Kind::Range(_) | Kind::Text(_) if !self.total(root) => {
-                    self.model.guard_tests.push(place.unwrap())
+                    self.model.guard_tests.push(place.unwrap());
                 }
                 _ => {}
             }

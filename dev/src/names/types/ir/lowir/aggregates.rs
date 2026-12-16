@@ -42,7 +42,7 @@ impl Address {
         }
         let align = self.align.min(1 << offset.trailing_zeros().min(31));
         let base = build.memory_address(self.memory);
-        let offset = build.int(offset as u128);
+        let offset = build.int(u128::from(offset));
         Self {
             memory: Memory::Pointer(build.byte_index(base, offset)),
             align,
@@ -164,7 +164,7 @@ impl Lower<'_> {
                     .unsized_alignment(ty)
                     .unwrap_or_else(|| (self.ty(ty).0.width() / 8).max(1))
             },
-            |layout| layout.align(),
+            crate::names::types::layout::Layout::align,
         )
     }
 

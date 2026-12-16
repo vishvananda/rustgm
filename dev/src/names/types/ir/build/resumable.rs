@@ -819,7 +819,7 @@ impl FramePlanner {
             IntType::U32
         };
         fields.insert(0, Primitive::Integer(state).ty());
-        let fields_list = typed.types.lists.intern(&fields);
+        let fields_list = typed.types.lists.intern(fields);
         let storage = typed.types.intern(Shape::Tuple(fields_list));
         typed
             .types

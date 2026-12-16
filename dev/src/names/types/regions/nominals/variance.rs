@@ -191,7 +191,7 @@ impl GenericVariance {
                     }
                 }
                 Shape::Reference(_, region, _) => {
-                    Self::region(&mut self.lifetimes, region, depth, variance)
+                    Self::region(&mut self.lifetimes, region, depth, variance);
                 }
                 Shape::Object(region, bounds) => {
                     let lifetimes = &mut self.lifetimes;

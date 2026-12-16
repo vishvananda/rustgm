@@ -635,7 +635,7 @@ impl Terms {
         children: &[Term],
     ) -> Term {
         let direct = match shape {
-            Shape::Item(_, signature, _, ..)
+            Shape::Item(_, signature, ..)
             | Shape::Generator(_, signature, _)
             | Shape::Array(signature, _)
             | Shape::DependentArray(signature, _)

@@ -33,7 +33,7 @@ impl Provenance {
 struct Input<'a> {
     graph: &'a Graph,
     expansion: &'a Expanded,
-    opaque: &'a opaque::OpaqueStore,
+    opaque: &'a forwarded_fragments::OpaqueStore,
     spans: SpanTable,
     captures: Vec<(FileId, Lexed)>,
     item_helpers: Option<(&'a items::Items, &'a HashMap<Offset, NameId>)>,

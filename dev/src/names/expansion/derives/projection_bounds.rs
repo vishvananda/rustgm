@@ -57,7 +57,7 @@ pub(super) fn collect(
                 work.extend(arena.children(parts).next());
             }
             Syntax::Type(_, parts) | Syntax::TraitType(_, parts) => {
-                work.extend(arena.children(parts).rev())
+                work.extend(arena.children(parts).rev());
             }
             Syntax::Applied(base, arguments, result, _) => {
                 work.extend(result);

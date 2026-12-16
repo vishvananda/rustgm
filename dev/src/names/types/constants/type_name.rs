@@ -137,7 +137,7 @@ impl<'a> TypeName<'a, '_> {
             Shape::Generator(def, ..) | Shape::Coroutine(def, _) => self.path(def),
             Shape::Foreign(def) => self.path(def),
             Shape::Parameter(..) | Shape::Projection(..) | Shape::DependentArray(..) => {
-                self.text.push('_')
+                self.text.push('_');
             }
         }
         Ok(())
@@ -280,13 +280,13 @@ impl<'a> TypeName<'a, '_> {
                     }
                     Shape::Primitive(Primitive::Bool) => write!(self.text, "{}", bits != 0)?,
                     Shape::Primitive(Primitive::Char) => {
-                        write!(self.text, "{:?}", char::from_u32(bits as u32).unwrap())?
+                        write!(self.text, "{:?}", char::from_u32(bits as u32).unwrap())?;
                     }
                     _ => write!(self.text, "{bits}")?,
                 }
             }
             ConstArgument::Aggregate { ty, .. } | ConstArgument::Variant { ty, .. } => {
-                self.ty(ty, depth + 1)?
+                self.ty(ty, depth + 1)?;
             }
             ConstArgument::Parameter(_) | ConstArgument::Infer(_) => self.text.push('_'),
         }

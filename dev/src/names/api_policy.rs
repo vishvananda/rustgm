@@ -885,10 +885,10 @@ impl Graph {
     }
 
     pub(super) fn const_stable_body_can_call(&self, body: DefId, def: DefId, site: Site) -> bool {
-        if !self
+        if self
             .policy(body)
             .and_then(|policy| policy.const_availability.as_ref())
-            .is_some_and(|availability| !availability.unstable)
+            .is_none_or(|availability| availability.unstable)
             || def == body
         {
             return true;
@@ -1000,7 +1000,7 @@ impl Graph {
         let imports = self
             .imports
             .iter()
-            .flat_map(|import| import.resolved_targets())
+            .flat_map(super::imports::Import::resolved_targets)
             .map(|(site, def)| (site, None, def));
         for (site, macro_offset, def) in prefixes.chain(names).chain(macros).chain(imports) {
             if let Some((at, message)) = self.unavailable_library_item(def, site, macro_offset) {

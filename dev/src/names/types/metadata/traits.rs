@@ -889,7 +889,7 @@ impl<'g> Checker<'g> {
             == Some(def);
         if generic_body
             || method
-            || intrinsic.is_some_and(|operation| operation.has_parameters())
+            || intrinsic.is_some_and(crate::names::source_bindings::SourceIntrinsic::has_parameters)
             || async_drop
         {
             self.read_generic_frame(def, input)?;

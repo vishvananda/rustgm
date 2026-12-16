@@ -763,7 +763,7 @@ impl Products {
         let storage = self.storage(product & TEMPORARY != 0);
         match &mut storage.nodes[(product & !TEMPORARY) as usize] {
             Product::Fields { fields, .. } => {
-                storage.fields[fields.indices().start + index] = value
+                storage.fields[fields.indices().start + index] = value;
             }
             Product::Union {
                 field,
@@ -1144,7 +1144,7 @@ impl Evaluation<'_, '_> {
 
     pub(super) fn constructor_callee(&self, site: Site) -> Option<u32> {
         let typed = &self.checker.typed;
-        let Shape::Item(def, _, _, ..) = typed.types.get(self.constant_type(site)) else {
+        let Shape::Item(def, ..) = typed.types.get(self.constant_type(site)) else {
             return None;
         };
         typed
@@ -1155,7 +1155,7 @@ impl Evaluation<'_, '_> {
     }
 
     pub(super) fn library_record_call(&self, site: Site) -> Option<u32> {
-        let Shape::Item(def, _, ..) = self.checker.typed.types.get(self.constant_type(site)) else {
+        let Shape::Item(def, ..) = self.checker.typed.types.get(self.constant_type(site)) else {
             return None;
         };
         self.library_record_variant(def)
@@ -1316,7 +1316,7 @@ impl Evaluation<'_, '_> {
                 let variant = call.then(|| match self.values[start] {
                     Value::Constructor(variant, _) => variant,
                     Value::SpecializedFunction(ty) => {
-                        let Shape::Item(def, _, _, ..) = self.checker.typed.types.get(ty) else {
+                        let Shape::Item(def, ..) = self.checker.typed.types.get(ty) else {
                             unreachable!()
                         };
                         self.checker.typed.aggregates.constructors[&def].1

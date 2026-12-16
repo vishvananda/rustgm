@@ -428,7 +428,7 @@ impl Lower<'_> {
             while let Some(task) = plan.tasks.pop() {
                 match task {
                     Task::Value(offset, align, value) => {
-                        self.emit_data(&mut plan, offset, align, value)
+                        self.emit_data(&mut plan, offset, align, value);
                     }
                     Task::Repeat {
                         offset,
@@ -579,10 +579,10 @@ impl Lower<'_> {
                 let pointer = self.source.data.as_ref().unwrap().pointer(id);
                 match pointer.address {
                     PointerAddress::Absolute(address) => {
-                        plan.scalar(offset, align, Ty::I64, address.into())
+                        plan.scalar(offset, align, Ty::I64, address.into());
                     }
                     PointerAddress::TypeIdentity { bits, .. } => {
-                        plan.scalar(offset, align, Ty::I64, bits.into())
+                        plan.scalar(offset, align, Ty::I64, bits.into());
                     }
                     PointerAddress::Vtable { concrete, object } => {
                         let Shape::Object(_, bounds) = self.source.types.get(object) else {
@@ -596,7 +596,7 @@ impl Lower<'_> {
                         plan.relocate(offset, align, Relocation::Vtable(table));
                     }
                     PointerAddress::Referent(id) => {
-                        plan.relocate(offset, align, self.reference_target(id).0)
+                        plan.relocate(offset, align, self.reference_target(id).0);
                     }
                     PointerAddress::Subslice { referent, first } => {
                         let (Relocation::Global(global, start), _) =

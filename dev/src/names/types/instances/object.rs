@@ -5,7 +5,7 @@ use declarations::traits::Application;
 use regions::{Predicate, quantified::Clause};
 use std::num::NonZeroU32;
 use store::ObjectInputs;
-mod callable;
+mod method_targets;
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct VirtualMethod {

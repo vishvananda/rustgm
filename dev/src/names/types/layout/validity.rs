@@ -396,7 +396,7 @@ fn repeated(bytes: u64) -> u128 {
 }
 
 fn fills(mut valid: impl FnMut(u128) -> bool, bytes: u64) -> u8 {
-    u8::from(valid(0)) * ZERO | u8::from(valid(repeated(bytes))) * LEGACY
+    (u8::from(valid(0)) * ZERO) | (u8::from(valid(repeated(bytes))) * LEGACY)
 }
 
 fn contains(start: u128, end: u128, value: u128) -> bool {
