@@ -871,7 +871,7 @@ impl Products {
             return Ok(());
         }
         let graph = checker.graph;
-        let mut work = Vec::new();
+        let mut work = PatternExpansion::default();
         let mut source_equality = super::super::equality::SourcePatternEquality::new(graph);
         for (root, value) in expansions {
             let pattern = checker.typed.patterns.nodes[root.index()];
@@ -888,12 +888,10 @@ impl Products {
                     graph.type_diagnostic(source, "constant pattern type must implement PartialEq")
                 );
             }
-            let mut remaining = 1_000_000u64;
-            work.push((root, value, None));
-            while let Some((node, value, window)) = work.pop() {
-                remaining = remaining.checked_sub(1).ok_or_else(|| {
-                    graph.type_diagnostic(source, "pattern expansion work limit exceeded")
-                })?;
+            work.remaining = 1_000_000;
+            work.pending.push((root, value, None));
+            while let Some((node, value, window)) = work.pending.pop() {
+                work.charge(graph, source, 1)?;
                 let input = checker.typed.patterns.nodes[node.index()].input;
                 if let Some(equality) = &mut source_equality {
                     equality.check_node(checker, source, input)?;
@@ -909,7 +907,7 @@ impl Products {
                             ));
                         };
                         let child = patterns.reserve(source, referent);
-                        work.push((child, self.referent(id).value, None));
+                        work.pending.push((child, self.referent(id).value, None));
                         Kind::Deref {
                             mutable: false,
                             implicit: false,
@@ -925,7 +923,7 @@ impl Products {
                             && let Shape::Reference(false, _, slice) = types.get(input) =>
                     {
                         let child = patterns.reserve(source, slice);
-                        work.push((
+                        work.pending.push((
                             child,
                             self.referent(referent).value,
                             Some((first, metadata)),
@@ -940,20 +938,17 @@ impl Products {
                     Value::Text(id) => {
                         let mut bytes = self.text(id);
                         if let Some((first, length)) = window {
-                            bytes = &bytes[first as usize..(first + length) as usize];
+                            let end = first
+                                .checked_add(length)
+                                .ok_or(Missing("constant text range"))?;
+                            bytes = bytes
+                                .get(usize::try_from(first)?..usize::try_from(end)?)
+                                .ok_or(Missing("constant text window"))?;
                         }
                         if input == Primitive::Str.ty() {
                             Kind::Text(patterns.text.intern(bytes))
                         } else {
-                            remaining =
-                                remaining
-                                    .checked_sub(2 * bytes.len() as u64)
-                                    .ok_or_else(|| {
-                                        graph.type_diagnostic(
-                                            source,
-                                            "pattern expansion work limit exceeded",
-                                        )
-                                    })?;
+                            work.charge(graph, source, 2 * bytes.len() as u64)?;
                             patterns.byte_string(types, source, input, bytes)
                         }
                     }
@@ -983,78 +978,8 @@ impl Products {
                         }
                     }
                     Value::Product(id) => {
-                        let (variant, count, repeated) = match self.constant.nodes[id as usize] {
-                            Product::Fields { variant, fields } => {
-                                (variant, fields.indices().len() as u64, None)
-                            }
-                            Product::Repeat { element, length } => (None, length, Some(element)),
-                            Product::Union { .. } => {
-                                return Err(graph.type_diagnostic(
-                                    source,
-                                    "constant union cannot be used as a structural pattern",
-                                ));
-                            }
-                        };
-                        let (start, count) = window.unwrap_or((0, count));
-                        remaining = remaining.checked_sub(count).ok_or_else(|| {
-                            graph.type_diagnostic(source, "pattern expansion work limit exceeded")
-                        })?;
-                        let begin = patterns.fields.len();
-                        let base = work.len();
-                        let mut shared = None;
-                        let shape = types.get(input);
-                        for index in 0..count {
-                            let (member, ty) = match shape {
-                                Shape::Tuple(elements) => (
-                                    Member::Tuple(index as u32),
-                                    checker.typed.types.lists.get(elements)[index as usize],
-                                ),
-                                Shape::Array(element, _) | Shape::Slice(element) => {
-                                    (Member::index(index), element)
-                                }
-                                Shape::Aggregate(..) => {
-                                    let variant = &checker.typed.aggregates.variants
-                                        [variant.ok_or(Missing("variant"))? as usize];
-                                    let field = variant.fields.start + index as u32;
-                                    let ty = checker
-                                        .resolve_applied_field(source, input, field)?
-                                        .unwrap_or_else(|| {
-                                            checker.typed.aggregates.fields[field as usize].ty
-                                        });
-                                    (Member::Nominal(field), ty)
-                                }
-                                _ => unreachable!(),
-                            };
-                            let patterns = &mut checker.typed.patterns;
-                            let child = *shared.get_or_insert_with(|| {
-                                let child = patterns.reserve(source, ty);
-                                work.push((
-                                    child,
-                                    self.element(value, start + index).unwrap(),
-                                    None,
-                                ));
-                                child
-                            });
-                            if repeated.is_none() {
-                                shared = None;
-                            }
-                            patterns.fields.push(Field {
-                                member,
-                                pattern: child,
-                            });
-                        }
-                        work[base..].reverse();
-                        let patterns = &checker.typed.patterns;
-                        let fields = Edges::new(begin, patterns.fields.len());
-                        if matches!(shape, Shape::Slice(_)) {
-                            Kind::Slice {
-                                minimum: count as u32,
-                                exact: true,
-                                fields,
-                            }
-                        } else {
-                            Kind::Product { variant, fields }
-                        }
+                        let (variant, sequence) = self.product(id);
+                        work.product(checker, source, input, variant, sequence, window)?
                     }
                     _ => {
                         return Err(graph.type_diagnostic(
@@ -1067,6 +992,113 @@ impl Products {
             }
         }
         Ok(())
+    }
+}
+
+type PatternWindow = Option<(u64, u64)>;
+
+#[derive(Default)]
+struct PatternExpansion {
+    pending: Vec<(PatternId, Value, PatternWindow)>,
+    remaining: u64,
+}
+
+impl PatternExpansion {
+    fn charge(&mut self, graph: &super::Graph, source: Site, count: u64) -> Result<()> {
+        self.remaining = self.remaining.checked_sub(count).ok_or_else(|| {
+            graph.type_diagnostic(source, "constant pattern expansion work budget exceeded")
+        })?;
+        Ok(())
+    }
+
+    fn product(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        input: TypeId,
+        variant: Option<u32>,
+        sequence: Sequence<'_>,
+        window: PatternWindow,
+    ) -> Result<Kind<TypeId>> {
+        let length = match &sequence {
+            Sequence::Fields(fields) => fields.len() as u64,
+            Sequence::Repeat(_, length) => *length,
+            Sequence::Union(..) => {
+                return Err(checker.graph.type_diagnostic(
+                    source,
+                    "constant union cannot be used as a structural pattern",
+                ));
+            }
+        };
+        let (start, count) = window.unwrap_or((0, length));
+        self.charge(checker.graph, source, count)?;
+        let end = start
+            .checked_add(count)
+            .filter(|&end| end <= length)
+            .ok_or(Missing("constant product range"))?;
+        let elements = if let Sequence::Fields(fields) = sequence {
+            Sequence::Fields(&fields[usize::try_from(start)?..usize::try_from(end)?])
+        } else {
+            sequence
+        };
+        let count = u32::try_from(count)?;
+        let begin = checker.typed.patterns.fields.len();
+        let base = self.pending.len();
+        let mut shared = None;
+        let shape = checker.typed.types.get(input);
+        for index in 0..count {
+            let (member, ty) = match shape {
+                Shape::Tuple(elements) => (
+                    Member::Tuple(index),
+                    checker.typed.types.lists.get(elements)[index as usize],
+                ),
+                Shape::Array(element, _) | Shape::Slice(element) => {
+                    (Member::index(u64::from(index)), element)
+                }
+                Shape::Aggregate(..) => {
+                    let variant = &checker.typed.aggregates.variants
+                        [variant.ok_or(Missing("variant"))? as usize];
+                    let field = variant.fields.start + index;
+                    let ty = checker
+                        .resolve_applied_field(source, input, field)?
+                        .unwrap_or_else(|| checker.typed.aggregates.fields[field as usize].ty);
+                    (Member::Nominal(field), ty)
+                }
+                _ => unreachable!(),
+            };
+            let patterns = &mut checker.typed.patterns;
+            let child = if let Some(child) = shared {
+                child
+            } else {
+                let child = patterns.reserve(source, ty);
+                let value = match &elements {
+                    Sequence::Fields(fields) => fields[index as usize],
+                    Sequence::Repeat(value, _) => {
+                        shared = Some(child);
+                        *value
+                    }
+                    Sequence::Union(..) => unreachable!(),
+                };
+                self.pending.push((child, value, None));
+                child
+            };
+            patterns.fields.push(Field {
+                member,
+                pattern: child,
+            });
+        }
+        self.pending[base..].reverse();
+        let patterns = &checker.typed.patterns;
+        let fields = Edges::new(begin, patterns.fields.len());
+        Ok(if matches!(shape, Shape::Slice(_)) {
+            Kind::Slice {
+                minimum: count,
+                exact: true,
+                fields,
+            }
+        } else {
+            Kind::Product { variant, fields }
+        })
     }
 }
 

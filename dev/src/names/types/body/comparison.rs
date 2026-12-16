@@ -12,7 +12,8 @@ use declarations::traits::comparison::{ComparisonForward, forwarded_comparison};
 impl Body<'_, '_> {
     pub(super) fn comparison_places(&self, op: BinaryOp) -> bool {
         op.precedence() == COMPARISON
-            && self.checker.for_lowir
+            && (self.checker.for_lowir
+                || self.checker.for_patterns && matches!(op, BinaryOp::Eq | BinaryOp::Ne))
             && (self.checker.graph.comparison.is_some()
                 || ComparisonMethod::from_binary(op)
                     .is_some_and(|method| self.source_comparison_trait(method).is_some()))

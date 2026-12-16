@@ -1,7 +1,10 @@
 use std::num::NonZeroU32;
 use std::ops::Range;
 
+use super::Result;
 use crate::names::metadata::InlineId;
+use crate::names::{Error, FileId};
+use crate::source::Missing;
 
 use crate::names::types::caller::{PortableSite, Position};
 use crate::names::types::constants::{
@@ -51,6 +54,8 @@ struct DataBuilder {
     tasks: Vec<Task>,
     parts: Vec<DataPart>,
     needs_fixup: bool,
+    // Shared by all waves of demanded globals in one graph.
+    steps: u64,
 }
 
 enum Task {
@@ -60,6 +65,7 @@ enum Task {
         stride: u64,
         length: u64,
         first_part: usize,
+        before_element: u64,
     },
 }
 
@@ -371,7 +377,45 @@ impl Lower<'_> {
         }
     }
 
-    pub(super) fn finish_data(&mut self) {
+    // Charge compact byte encodings before materialization. Images with
+    // relocations still need the field-by-field plan and its address fixups.
+    fn constant_bytes(
+        &self,
+        plan: &mut DataBuilder,
+        value: TypedValue,
+    ) -> Result<Option<ConstantData>> {
+        let data = self
+            .source
+            .data
+            .as_ref()
+            .ok_or(Missing("constant storage"))?;
+        let bytes = match value.value {
+            Value::Text(id) => {
+                let bytes = data.bytes(id);
+                plan.charge(bytes.len() as u64)?;
+                debug_assert_eq!(
+                    self.source.types.byte_array_length(value.ty),
+                    Some(bytes.len() as u64)
+                );
+                ConstantData::Bytes(bytes.into())
+            }
+            Value::Image(id) => {
+                let image = data.image(id);
+                if image.relocations().next().is_some() {
+                    return Ok(None);
+                }
+                plan.charge(image.len() as u64)?;
+                ConstantData::Bytes(image.materialize_bytes(0..image.len()))
+            }
+            Value::Product(id) if self.byte_array(value.ty) => {
+                plan.byte_array(&data.product(id).1)?
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(bytes))
+    }
+
+    pub(super) fn finish_data(&mut self) -> Result<()> {
         if self.data.next == self.data.pending.len()
             && self
                 .data
@@ -379,7 +423,7 @@ impl Lower<'_> {
                 .as_ref()
                 .is_none_or(|callers| callers.pending.is_empty())
         {
-            return;
+            return Ok(());
         }
         let mut plan = std::mem::take(&mut self.data.build);
         loop {
@@ -389,39 +433,13 @@ impl Lower<'_> {
                 && value.is_none_or(|(other, _)| index < other)
             {
                 callers.pending.pop_front();
-                self.emit_caller(&mut plan, index, site);
+                plan.charge(1)?;
+                self.emit_caller(&mut plan, index, site)?;
                 continue;
             }
             let Some((index, value)) = value else { break };
             self.data.next += 1;
-            if let Value::Text(id) = value.value {
-                let bytes = self.source.data.as_ref().unwrap().bytes(id);
-                debug_assert_eq!(
-                    self.source.types.byte_array_length(value.ty),
-                    Some(bytes.len() as u64)
-                );
-                self.program.constants[index as usize].data = ConstantData::Bytes(bytes.into());
-                continue;
-            }
-            if let Value::Image(id) = value.value {
-                let image = self.source.data.as_ref().unwrap().image(id);
-                if image.relocations().next().is_none() {
-                    self.program.constants[index as usize].data =
-                        ConstantData::Bytes(image.materialize_bytes(0..image.len()));
-                    continue;
-                }
-            }
-            if self.byte_array(value.ty)
-                && let Value::Product(id) = value.value
-            {
-                let data = self.source.data.as_ref().unwrap();
-                let bytes = match data.product(id).1 {
-                    Sequence::Fields(fields) => ConstantData::Bytes(
-                        fields.iter().map(|&value| value.bits() as u8).collect(),
-                    ),
-                    Sequence::Repeat(value, _) => ConstantData::RepeatedByte(value.bits() as u8),
-                    Sequence::Union(..) => unreachable!(),
-                };
+            if let Some(bytes) = self.constant_bytes(&mut plan, value)? {
                 self.program.constants[index as usize].data = bytes;
                 continue;
             }
@@ -431,6 +449,7 @@ impl Lower<'_> {
             while let Some(task) = plan.tasks.pop() {
                 match task {
                     Task::Value(offset, align, value) => {
+                        plan.charge(1)?;
                         self.emit_data(&mut plan, offset, align, value);
                     }
                     Task::Repeat {
@@ -438,8 +457,13 @@ impl Lower<'_> {
                         stride,
                         length,
                         first_part,
+                        before_element,
                     } => {
                         if first_part != plan.parts.len() {
+                            // The first element includes its nested repeats. Zero-filled
+                            // runs emit no parts and never enter the writer's repeat walk.
+                            let steps = plan.steps - before_element;
+                            plan.charge(steps.saturating_mul(length - 1))?;
                             let parts = append_parts(
                                 &mut self.program.data_parts,
                                 plan.parts.drain(first_part..),
@@ -462,6 +486,7 @@ impl Lower<'_> {
             object.needs_fixup = plan.needs_fixup;
         }
         self.data.build = plan;
+        Ok(())
     }
 
     pub(super) fn reserve_caller(&mut self, path: &str, position: Position) -> u32 {
@@ -484,8 +509,17 @@ impl Lower<'_> {
         })
     }
 
-    fn emit_caller(&mut self, plan: &mut DataBuilder, index: u32, site: PortableSite) {
-        let data = self.data.callers.as_ref().unwrap();
+    fn emit_caller(
+        &mut self,
+        plan: &mut DataBuilder,
+        index: u32,
+        site: PortableSite,
+    ) -> Result<()> {
+        let data = self
+            .data
+            .callers
+            .as_ref()
+            .ok_or(Missing("caller locations"))?;
         let path = data.files.get(site.file);
         let length = path.len() as u128;
         let file = if let Some(&index) = data.strings.get(&site.file) {
@@ -498,12 +532,16 @@ impl Lower<'_> {
             self.data
                 .callers
                 .as_mut()
-                .unwrap()
+                .ok_or(Missing("caller locations"))?
                 .strings
                 .insert(site.file, file);
             file
         };
-        let layout = self.source.caller_layout.as_ref().unwrap();
+        let layout = self
+            .source
+            .caller_layout
+            .as_ref()
+            .ok_or(Missing("caller layout"))?;
         let [filename, line, column, _] = layout
             .fields
             .map(|field| self.layouts.field_offset(layout.location, field));
@@ -522,6 +560,7 @@ impl Lower<'_> {
             plan.parts.drain(..),
         ));
         object.needs_fixup = plan.needs_fixup;
+        Ok(())
     }
 
     fn emit_data(&mut self, plan: &mut DataBuilder, offset: u64, align: u32, value: TypedValue) {
@@ -739,6 +778,7 @@ impl Lower<'_> {
                     stride: layout.size,
                     length,
                     first_part: plan.parts.len(),
+                    before_element: plan.steps,
                 });
                 plan.tasks.push(Task::Value(
                     0,
@@ -901,6 +941,41 @@ impl Lower<'_> {
 }
 
 impl DataBuilder {
+    fn charge(&mut self, steps: u64) -> Result<()> {
+        const LIMIT: u64 = 67_108_864;
+        if steps > LIMIT - self.steps {
+            return Err(Error::new(
+                FileId::new(0),
+                0,
+                "persistent data work exceeds its whole-graph runaway limit",
+            )
+            .into());
+        }
+        self.steps += steps;
+        Ok(())
+    }
+
+    fn byte_array(&mut self, sequence: &Sequence<'_>) -> Result<ConstantData> {
+        match sequence {
+            Sequence::Fields(fields) => {
+                self.charge(fields.len() as u64)?;
+                let bytes = fields
+                    .iter()
+                    .map(|value| u8::try_from(value.bits()))
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                Ok(ConstantData::Bytes(bytes.into_boxed_slice()))
+            }
+            Sequence::Repeat(value, length) => {
+                let byte = u8::try_from(value.bits())?;
+                if byte != 0 {
+                    self.charge(*length)?;
+                }
+                Ok(ConstantData::RepeatedByte(byte))
+            }
+            Sequence::Union(..) => Err(Missing("array elements").into()),
+        }
+    }
+
     fn image_bytes(
         &mut self,
         base: u64,

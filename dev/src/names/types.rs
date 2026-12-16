@@ -1051,11 +1051,10 @@ impl Graph {
             prepared,
             &entries,
             (main, startup),
-            imports,
-            &statics,
-            &library.aliases,
+            &imports,
+            (&statics, &library.aliases),
             (caller_graph.as_ref(), unwind),
-        );
+        )?;
         drop(caller_graph);
         program.alloc_runtime = alloc_runtime;
         program.weak_definitions = library.weak_definitions.take();

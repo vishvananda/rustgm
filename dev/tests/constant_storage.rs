@@ -162,19 +162,38 @@ fn persistent_data_growth_is_bounded_before_expanding_nonzero_repeats()
     ));
     std::fs::create_dir_all(&folder)?;
     let path = folder.join("input.rs");
+    // Check both the compact byte encoding and the general nested data plan.
+    // Referencing two separate statics also checks that the counter is shared.
+    for source in [
+        "static A:[u8;67108865]=[7;67108865];fn main(){let _=A[0];}",
+        "static A:[[u16;8192];8193]=[[7;8192];8193];fn main(){let _=A[0][0];}",
+        "static A:[u8;33554433]=[7;33554433];static B:[u8;33554433]=[8;33554433];fn main(){let _=(A[0],B[0]);}",
+    ] {
+        std::fs::write(&path, source)?;
+        let target = folder.join("program.lowir");
+        let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+            .arg("--emit-lowir")
+            .arg(&path)
+            .stdout(std::fs::File::create(&target)?)
+            .output()?;
+        let size = std::fs::metadata(&target)?.len();
+        std::fs::remove_file(target)?;
+        assert_eq!(result.status.code(), Some(1), "{source}");
+        assert_eq!(size, 0, "{source}");
+        assert!(
+            String::from_utf8(result.stderr)?
+                .contains("persistent data work exceeds its whole-graph runaway limit")
+        );
+    }
     std::fs::write(
         &path,
-        "static A:[u8;67108865]=[7;67108865];fn main(){let _=A[0];}",
+        "static A:[u8;67108865]=[0;67108865];static B:[[u16;8192];8193]=[[0;8192];8193];fn main(){let _=(A[0],B[0][0]);}",
     )?;
-    let result = Command::new(env!("CARGO_BIN_EXE_rustgm"))
+    let output = Command::new(env!("CARGO_BIN_EXE_rustgm"))
         .arg("--emit-lowir")
-        .arg(path)
+        .arg(&path)
         .output()?;
-    assert_eq!(result.status.code(), Some(1));
-    assert!(result.stdout.is_empty());
-    assert!(
-        String::from_utf8(result.stderr)?
-            .contains("persistent data work exceeds its whole-graph runaway limit")
-    );
+    let data = success("compressed zeros", output)?;
+    assert!(!data.is_empty() && data.len() < 16_384);
     Ok(())
 }

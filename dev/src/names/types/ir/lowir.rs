@@ -40,6 +40,7 @@ use std::collections::VecDeque;
 use std::num::NonZeroU32;
 
 use crate::numeric::{FloatType, IntType};
+use crate::source::Missing;
 use crate::syntax::BinaryOp;
 
 use super::destruction::RecipeId;
@@ -429,90 +430,74 @@ impl BodyCrate {
         prepared: Prepared,
         entries: &[DefId],
         (main, startup): (Option<DefId>, Option<super::super::startup::Startup>),
-        imports: HashMap<DefId, TypeId>,
-        statics: &StaticLinkage,
-        exact_aliases: &HashMap<DefId, DefId>,
+        imports: &HashMap<DefId, TypeId>,
+        (statics, exact_aliases): (&StaticLinkage, &HashMap<DefId, DefId>),
         (caller_graph, unwind): (Option<&Graph>, bool),
-    ) -> Program {
+    ) -> Result<Program> {
         use crate::names::types::instances::object::{CallableReceiver, CallableTarget};
 
-        let mut index: HashMap<_, _> = self
-            .model
-            .bodies
-            .iter()
-            .enumerate()
-            .map(|(index, body)| {
-                (
-                    body.def,
-                    Demand {
-                        body: NonZeroU32::new(u32::try_from(index).unwrap() + 1),
-                        queued: false,
-                    },
-                )
-            })
-            .chain(imports.keys().map(|&def| {
-                (
-                    def,
-                    Demand {
-                        body: None,
-                        queued: false,
-                    },
-                )
-            }))
-            .chain((0..self.intrinsics.len()).map(|index| {
-                (
-                    Intrinsic::symbol(index),
-                    Demand {
-                        body: None,
-                        queued: false,
-                    },
-                )
-            }))
-            .chain(self.object_instances.iter().flat_map(|objects| {
-                (0..objects.methods.len()).map(|index| {
-                    (
-                        crate::names::types::instances::object::VirtualMethod::symbol(index),
-                        Demand {
-                            body: None,
-                            queued: false,
-                        },
-                    )
-                })
-            }))
-            .chain(self.object_instances.iter().flat_map(|objects| {
-                (0..objects.targets.len()).map(|index| {
-                    (
-                        crate::names::types::instances::object::CallableTarget::symbol(index),
-                        Demand {
-                            body: None,
-                            queued: false,
-                        },
-                    )
-                })
-            }))
-            .collect();
-        let shared_sources = self.storage_aliases.as_ref().map(|aliases| {
+        let mut index = HashMap::with_capacity_and_hasher(
+            self.model.bodies.len() + imports.len() + self.intrinsics.len(),
+            crate::fasthash::Build,
+        );
+        for (ordinal, body) in self.model.bodies.iter().enumerate() {
+            let number = NonZeroU32::new(u32::try_from(ordinal + 1)?);
+            index.insert(
+                body.def,
+                Demand {
+                    body: number,
+                    queued: false,
+                },
+            );
+        }
+        for def in imports
+            .keys()
+            .copied()
+            .chain((0..self.intrinsics.len()).map(Intrinsic::symbol))
+        {
+            index.insert(def, Demand::default());
+        }
+        if let Some(objects) = &self.object_instances {
+            for id in 0..objects.methods.len() {
+                index.insert(
+                    crate::names::types::instances::object::VirtualMethod::symbol(id),
+                    Demand::default(),
+                );
+            }
+            for id in 0..objects.targets.len() {
+                index.insert(CallableTarget::symbol(id), Demand::default());
+            }
+        }
+        let shared_sources = if let Some(aliases) = &self.storage_aliases {
             let mut sources = HashMap::default();
             for (&alias, &original) in aliases.iter() {
-                index.insert(alias, index[&original]);
+                let demand = *index.get(&original).ok_or(Missing("shared LowIR body"))?;
+                index.insert(alias, demand);
                 sources.insert(original, None);
             }
-            Box::new(sources)
-        });
-        for (target, callable) in self
-            .object_instances
-            .iter()
-            .flat_map(|objects| objects.targets.iter().enumerate())
-        {
-            if matches!(callable.receiver, CallableReceiver::DirectOwned(_)) {
-                let body = index[&callable.callee.unwrap()].body;
-                index.get_mut(&CallableTarget::symbol(target)).unwrap().body = body;
+            Some(Box::new(sources))
+        } else {
+            None
+        };
+        if let Some(objects) = &self.object_instances {
+            for (target, callable) in objects.targets.iter().enumerate() {
+                if matches!(callable.receiver, CallableReceiver::DirectOwned(_)) {
+                    let callee = callable.callee.ok_or(Missing("owned callable callee"))?;
+                    let body = index
+                        .get(&callee)
+                        .ok_or(Missing("owned callable demand"))?
+                        .body;
+                    index
+                        .get_mut(&CallableTarget::symbol(target))
+                        .ok_or(Missing("callable target"))?
+                        .body = body;
+                }
             }
         }
         let imported_closures = std::mem::take(&mut self.imported_closures);
         let mut lower = Lower {
             source: self,
-            imports: &imports,
+            imports,
             caller_graph,
             unwind,
             caller_parameter: None,
@@ -576,7 +561,7 @@ impl BodyCrate {
             data: data::DataLowering::default(),
             interior_mutability: None,
             text_indices: crate::arena_index::ArenaIndex::new(),
-            text_hash: crate::fasthash::Build::default(),
+            text_hash: crate::fasthash::Build,
             visited: Vec::new(),
             real_locals: Vec::new(),
             unwind_layout: unwind::BlockLayout::default(),
@@ -596,23 +581,19 @@ impl BodyCrate {
             lower.demand_rust(entry);
         }
         for def in &self.global_assembly {
-            let index = lower.index[def].body.unwrap().get() as usize - 1;
+            let index = lower
+                .index
+                .get(def)
+                .and_then(|demand| demand.body)
+                .ok_or(Missing("global assembly body"))?
+                .get() as usize
+                - 1;
             lower.standalone_assembly(&self.model.bodies[index]);
         }
         lower.program.global_assembly_count = lower.program.inline_assembly.len();
         let mut traversal = Traversal::default();
         let mut order_scratch = Vec::new();
-        while let Some(symbol) = lower.demands.pop_front().or_else(|| {
-            lower.finish_data();
-            let dependency = lower
-                .demands
-                .pop_front()
-                .or_else(|| lower.drop_dependencies.pop_front());
-            dependency.or_else(|| {
-                lower.demand_table_dependencies();
-                lower.demands.pop_front()
-            })
-        }) {
+        while let Some(symbol) = lower.next_demand()? {
             let procedure = match symbol {
                 Symbol::Rust(def) if let Some(target) = lower.caller_shim_target(def) => {
                     lower.caller_shim(def, target)
@@ -696,7 +677,12 @@ impl BodyCrate {
                 }
                 Symbol::Rust(def) => Procedure {
                     symbol,
-                    signature: lower.call_signature(imports[&def], self.tracks_caller(def)),
+                    signature: lower.call_signature(
+                        *imports
+                            .get(&def)
+                            .ok_or(Missing("imported function signature"))?,
+                        self.tracks_caller(def),
+                    ),
                     body: None,
                 },
                 Symbol::ReadSliceCursor => lower.slice_read_procedure(),
@@ -715,17 +701,18 @@ impl BodyCrate {
                 }
                 Symbol::Abort => Procedure {
                     symbol,
-                    signature: lower.abort.unwrap(),
+                    signature: lower.abort.ok_or(Missing("abort signature"))?,
                     body: None,
                 },
                 Symbol::UnwindResume => Procedure {
                     symbol,
-                    signature: lower.unwind_resume.unwrap(),
+                    signature: lower.unwind_resume.ok_or(Missing("unwind signature"))?,
                     body: None,
                 },
                 Symbol::Memory(op) => Procedure {
                     symbol,
-                    signature: lower.memory_runtime[op as usize].unwrap(),
+                    signature: lower.memory_runtime[op as usize]
+                        .ok_or(Missing("memory runtime signature"))?,
                     body: None,
                 },
                 Symbol::FloatRuntime(operation) => Procedure {
@@ -754,7 +741,7 @@ impl BodyCrate {
             .caller_shims
             .as_ref()
             .map_or(0, |shims| shims.targets.len());
-        lower.program
+        Ok(lower.program)
     }
 }
 
@@ -815,8 +802,7 @@ fn primitive(kind: Primitive) -> Option<ScalarType> {
     })
 }
 
-#[derive(Clone, Copy)]
-
+#[derive(Clone, Copy, Default)]
 struct Demand {
     body: Option<NonZeroU32>,
     queued: bool,
@@ -896,6 +882,22 @@ struct Lower<'a> {
 }
 
 impl Lower<'_> {
+    fn next_demand(&mut self) -> Result<Option<Symbol>> {
+        if let Some(symbol) = self.demands.pop_front() {
+            return Ok(Some(symbol));
+        }
+        self.finish_data()?;
+        if let Some(symbol) = self
+            .demands
+            .pop_front()
+            .or_else(|| self.drop_dependencies.pop_front())
+        {
+            return Ok(Some(symbol));
+        }
+        self.demand_table_dependencies();
+        Ok(self.demands.pop_front())
+    }
+
     fn procedure_for(&mut self, def: DefId, index: usize, order: &[BlockId]) -> Procedure {
         use crate::names::types::instances::object::CallableReceiver;
 
