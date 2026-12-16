@@ -1141,7 +1141,9 @@ impl Checker<'_> {
         let alias_result = matches!(declaration.kind, ItemKind::TypeAlias(_, Some(value))
             if owner.child(value) == site);
         let mut binder = self.nominal_binder(owner, declaration.generics)?;
-        if alias_result {
+        // A declared lifetime opens an output binder even though there is no
+        // input from which to infer the result. A bare alias has no binder.
+        if alias_result && binder.next == 0 {
             binder.mode = LifetimeMode::Alias;
         }
         let mut lower = Annotation::new(self, terms, facts, None, None);
