@@ -1,4 +1,4 @@
-//! Selected static libraries and suppressed missing dependencies execute real Rust entries.
+//! Check conditional library selection separately from native execution.
 use std::{path::Path, process::Command};
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -16,7 +16,6 @@ fn run(folder: &Path, name: &str, command: &mut Command) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 fn prepare(root: &Path, folder: &Path) -> Result {
-    std::fs::create_dir_all(folder)?;
     let fixtures = root.join("pa29/tests/spec/conditional-native-links");
     run(
         folder,
@@ -46,17 +45,8 @@ fn prepare(root: &Path, folder: &Path) -> Result {
     )?;
     Ok(())
 }
-#[test]
-#[ignore = "requires the configured CPPGM object backend and pinned independent Rust"]
-fn conditional_static_dependencies_execute_without_linking_false_libraries() -> Result {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .ok_or("missing repository root")?;
-    let folder = root.join(format!(
-        "obj/parallel/conditional-native-links-runtime/{}",
-        std::process::id()
-    ));
-    prepare(root, &folder)?;
+fn emit_link_inputs(root: &Path, folder: &Path) -> Result {
+    std::fs::create_dir_all(folder)?;
     for name in ["native", "native-control"] {
         let source = root.join(format!(
             "pa29/tests/spec/conditional-native-links/{name}.rs"
@@ -64,7 +54,7 @@ fn conditional_static_dependencies_execute_without_linking_false_libraries() -> 
         let lowir = folder.join(format!("{name}.lowir"));
         let manifest = folder.join(format!("{name}.json"));
         run(
-            &folder,
+            folder,
             &format!("{name}-frontend"),
             Command::new(crate::compiler::path())
                 .args([
@@ -77,12 +67,50 @@ fn conditional_static_dependencies_execute_without_linking_false_libraries() -> 
                 .arg(&manifest)
                 .arg("-o")
                 .arg(&lowir)
-                .arg(&source),
+                .arg(source),
         )?;
         assert_eq!(
-            std::fs::read_to_string(&manifest)?,
+            std::fs::read_to_string(manifest)?,
             "{\"schema\":1,\"target\":\"x86_64-linux\",\"libraries\":[{\"kind\":\"static\",\"name\":\"selected_native\"}]}\n"
         );
+    }
+    assert_eq!(
+        std::fs::read(folder.join("native.lowir"))?,
+        std::fs::read(folder.join("native-control.lowir"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn conditional_static_dependencies_select_only_active_libraries() -> Result {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or("missing repository root")?;
+    let folder = root.join(format!(
+        "obj/parallel/conditional-native-links-plan/{}",
+        std::process::id()
+    ));
+    emit_link_inputs(root, &folder)
+}
+
+#[test]
+#[ignore = "requires the configured CPPGM object backend and pinned independent Rust"]
+fn conditional_static_dependencies_execute_without_linking_false_libraries() -> Result {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .ok_or("missing repository root")?;
+    let folder = root.join(format!(
+        "obj/parallel/conditional-native-links-runtime/{}",
+        std::process::id()
+    ));
+    emit_link_inputs(root, &folder)?;
+    prepare(root, &folder)?;
+    for name in ["native", "native-control"] {
+        let source = root.join(format!(
+            "pa29/tests/spec/conditional-native-links/{name}.rs"
+        ));
+        let lowir = folder.join(format!("{name}.lowir"));
+        let manifest = folder.join(format!("{name}.json"));
         let candidate = folder.join(format!("{name}.native"));
         run(
             &folder,
@@ -139,9 +167,5 @@ fn conditional_static_dependencies_execute_without_linking_false_libraries() -> 
             b"7 9\n"
         );
     }
-    assert_eq!(
-        std::fs::read(folder.join("native.lowir"))?,
-        std::fs::read(folder.join("native-control.lowir"))?
-    );
     Ok(())
 }
