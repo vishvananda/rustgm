@@ -769,7 +769,7 @@ impl Checker<'_> {
                 .push((site, projection));
         }
         self.note_header_type_publication();
-        self.retain_closed_projection_result(projection, result);
+        self.retain_closed_projection_result(projection, result)?;
         Ok(result)
     }
 

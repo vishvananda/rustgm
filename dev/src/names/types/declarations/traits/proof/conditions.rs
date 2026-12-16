@@ -432,10 +432,10 @@ impl TraitProof {
             return None;
         }
         let end = self.condition_position();
-        let work = self.implementation_conditions.as_mut().unwrap();
+        let work = self.implementation_conditions.as_mut()?;
         work.flush(end);
         Some(
-            work.checks[work.active_check.unwrap().get() as usize - 1]
+            work.checks[work.active_check?.get() as usize - 1]
                 .last
                 .map_or(0, NonZeroU32::get),
         )

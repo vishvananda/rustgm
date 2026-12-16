@@ -1152,7 +1152,7 @@ impl Checker<'_> {
             applied.lifetimes,
             applied.arguments,
         ));
-        let results = typed.traits.results.as_ref().unwrap();
+        let results = typed.traits.results.as_ref()?;
         if !results.header_outlives(member).is_empty()
             && parents.iter().any(|&(_, _, header)| header)
         {
@@ -1692,7 +1692,7 @@ impl Checker<'_> {
             return None;
         }
         let formal = self.typed.traits.identities[&inner.definition];
-        let results = self.typed.traits.results.as_ref().unwrap();
+        let results = self.typed.traits.results.as_ref()?;
         // A bound supplies the outer application in this scope when its
         // complete arguments are forwarded unchanged from the inner parent.
         let supplies = |(source, predicate)| {
@@ -2148,14 +2148,14 @@ impl Checker<'_> {
         key: (DefId, List),
         publish: Option<Site>,
     ) -> bool {
-        let results = self.typed.traits.results.as_mut().unwrap();
+        let Some(results) = &mut self.typed.traits.results else {
+            return false;
+        };
         let Some(selections) = results
             .projections
             .folded_signatures
             .as_ref()
-            .unwrap()
-            .applied
-            .get(&key)
+            .and_then(|signatures| signatures.applied.get(&key))
         else {
             return false;
         };
@@ -2225,6 +2225,69 @@ impl Checker<'_> {
         Ok(())
     }
 
+    pub(in crate::names::types::declarations::traits) fn proof_predicates(
+        &self,
+        owner: DefId,
+    ) -> &[(Site, Predicate)] {
+        self.typed
+            .traits
+            .results
+            .as_ref()
+            .and_then(|results| results.projections.formed_bounds.as_ref())
+            .and_then(|bounds| bounds.get(&owner))
+            .map_or_else(|| self.owner_predicates(owner), Vec::as_slice)
+    }
+
+    pub(in crate::names::types) fn has_projected_bound_argument(&self, goal: Application) -> bool {
+        // Callable input tuples key their Output equations. The callable
+        // solver normalizes both together after opening the binder.
+        let types = &self.typed.types;
+        types.arguments.get(goal.arguments).iter().any(|argument| {
+            matches!(*argument, Argument::Type(term) if term.concrete().is_some_and(|ty| types.contains_projection(ty)))
+        }) && self.graph.call_trait(goal.definition).is_none()
+            && self.graph.source_call_kind(goal.definition).is_none()
+    }
+
+    // Resolve only argument types, leaving each bound's subject and
+    // identity available for the independent projection check below.
+    fn form_bound_arguments(&mut self, owner: DefId, work: &mut ScopedProof) -> Result<bool> {
+        let mut revised = None;
+        let mut graph = super::proof::PredicateTypeGraph::default();
+        for index in 0..self.owner_predicates(owner).len() {
+            let (site, predicate) = self.owner_predicates(owner)[index];
+            let Predicate::Trait(goal) = predicate else {
+                continue;
+            };
+            if !self.has_projected_bound_argument(goal) {
+                continue;
+            }
+            let formed = goal.normalize_type_inputs(self, |checker, roots| {
+                work.solver.normalize_formed_predicate_types(
+                    checker,
+                    site,
+                    &work.assumptions,
+                    &mut roots[1..],
+                    &mut graph,
+                )
+            })?;
+            if formed != goal {
+                let bounds = revised.get_or_insert_with(|| self.owner_predicates(owner).to_vec());
+                bounds[index].1 = Predicate::Trait(formed);
+            }
+        }
+        let Some(bounds) = revised else {
+            return Ok(false);
+        };
+        self.typed
+            .traits
+            .results_mut()?
+            .projections
+            .formed_bounds
+            .get_or_insert_with(Box::default)
+            .insert(owner, bounds);
+        Ok(true)
+    }
+
     pub(in crate::names::types) fn validate_scoped_projections(&mut self) -> Result<()> {
         let Some(results) = &mut self.typed.traits.results else {
             return Ok(());
@@ -2274,6 +2337,17 @@ impl Checker<'_> {
                 .family(assumptions)
                 .map_or(assumptions, |family| family.parent);
             work.assumptions.extend(self, environment, source)?;
+            if environment == owner
+                && self.typed.contracts.signatures.contains_key(&owner)
+                && group
+                    .iter()
+                    .any(|request| matches!(request.requirement, ProjectionRequirement::Bound(_)))
+                && self.form_bound_arguments(owner, &mut work)?
+            {
+                scratch = self.typed.types.checkpoint();
+                work.assumptions.clear();
+                work.assumptions.extend(self, environment, source)?;
+            }
             if let Some(family) = self.family(assumptions) {
                 work.family_facts.clear();
                 work.family_facts.extend_from_slice(&family.predicates);
@@ -3043,7 +3117,23 @@ impl ScopedProof {
         else {
             return Err(match requirement {
                 ProjectionRequirement::Bound(bound) => {
-                    checker.error(source.child(bound), MISSING_VALIDATED_IMPLEMENTATION)
+                    // A written argument must be well formed in the
+                    // signature. Omitted defaults still require validation
+                    // against the declared trait.
+                    let message = if self.assumptions.feature_owner.is_some_and(|owner| {
+                        checker.typed.contracts.signatures.contains_key(&owner)
+                    }) && !super::super::generics::split_arguments(
+                        checker,
+                        source.child(bound),
+                    )?
+                    .1
+                    .is_empty()
+                    {
+                        MISSING_IMPLEMENTATION
+                    } else {
+                        MISSING_VALIDATED_IMPLEMENTATION
+                    };
+                    checker.error(source.child(bound), message)
                 }
                 ProjectionRequirement::ContainingType(ty) => {
                     checker.error(source.child(ty), MISSING_IMPLEMENTATION)

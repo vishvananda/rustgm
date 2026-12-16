@@ -587,7 +587,7 @@ impl Assumptions {
         {
             self.self_view = Some((scoped, checker.typed.definition_type(def)?));
         }
-        let mut pending = self.collect(checker, checker.owner_predicates(owner).iter().copied());
+        let mut pending = self.collect(checker, checker.proof_predicates(owner).iter().copied());
         let folded_signature = trace
             .is_some()
             .then(|| checker.folded_signature(owner))

@@ -720,7 +720,7 @@ impl Checker<'_> {
                 .get(goal.arguments)
                 .iter()
                 .all(|argument| match *argument {
-                    Argument::Type(ty) => closed(ty.concrete().unwrap()),
+                    Argument::Type(ty) => ty.concrete().is_some_and(&mut closed),
                     Argument::Const(value) => {
                         !matches!(value, ConstArgument::Parameter(_) | ConstArgument::Infer(_))
                     }
@@ -1799,9 +1799,9 @@ impl TraitProof {
             else {
                 return None;
             };
-            if !matches!(types.get(arg.concrete().unwrap()), Shape::Parameter(id, _) if id == parameter.def)
+            if !matches!(types.get(arg.concrete()?), Shape::Parameter(id, _) if id == parameter.def)
                 || parameter.required & (COPY | CLONE) != 0
-                || parameter.sized && !types.sized(value.concrete().unwrap())
+                || parameter.sized && !types.sized(value.concrete()?)
             {
                 return None;
             }
@@ -1835,7 +1835,7 @@ impl TraitProof {
                         Some(ImplHead::Blanket),
                     )?;
                     for index in numeric_primitives(terms.variable_class(subject)) {
-                        let head = ImplHead::Primitive(index as u8);
+                        let head = ImplHead::Primitive(u8::try_from(index)?);
                         checker.demand_imported_impls(source, goal.definition, Some(head))?;
                     }
                 }
@@ -2983,7 +2983,11 @@ pub(in crate::names::types::declarations) fn compatible_arguments(
         .zip(actual)
         .all(|(&expected, &actual)| match (expected, actual) {
             (Argument::Type(left), Argument::Type(right)) => {
-                let head = Head::of(types, left.concrete().unwrap());
+                // An unresolved input cannot eliminate a candidate by head.
+                let Some(ty) = left.concrete() else {
+                    return true;
+                };
+                let head = Head::of(types, ty);
                 if matches!(head, Head::Parameter | Head::Projection(_)) {
                     return true;
                 }

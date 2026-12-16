@@ -86,6 +86,28 @@ struct SignatureProjectionCaptures {
 }
 
 impl TraitWork {
+    // A pending projection and the trait that consumes its result
+    // can be blocked on the same input. Preserve the consumer's
+    // diagnostic when no candidate determined that input.
+    pub(super) fn blocked_projection_consumer(
+        &self,
+        site: Site,
+        dependencies: &[Dependency],
+    ) -> bool {
+        self.readiness.as_ref().is_some_and(|work| {
+            work.blocked
+                .iter()
+                .flatten()
+                .any(|((source, goal), waiting)| {
+                    *source == site
+                        && !goal.arguments.is_empty()
+                        && waiting
+                            .iter()
+                            .any(|id| dependencies.binary_search(id).is_ok())
+                })
+        })
+    }
+
     pub(super) fn unsettled_dispatches(&self) -> impl Iterator<Item = &Obligation> {
         self.pending
             .iter()

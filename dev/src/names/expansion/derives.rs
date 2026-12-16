@@ -469,6 +469,11 @@ impl Session<'_> {
             self.derives.packed.contains(&site),
             &mut self.graph.names,
         )?;
+        if clone_method.is_some() && !copy_body && self.graph.source_provider() {
+            subject
+                .check_clone_fields(file)
+                .map_err(|message| fail(self, message))?;
+        }
         let generated = implementation(
             file,
             item,

@@ -56,14 +56,7 @@ impl BodyProjections {
         &mut self,
     ) -> Option<NonZeroU32> {
         let id = self.family_scope?;
-        self.pending
-            .as_mut()
-            .unwrap()
-            .families
-            .as_mut()
-            .unwrap()
-            .scopes[id.get() as usize - 1]
-            .used = true;
+        self.pending.as_mut()?.families.as_mut()?.scopes[id.get() as usize - 1].used = true;
         Some(id)
     }
 }

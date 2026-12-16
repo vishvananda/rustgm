@@ -1082,6 +1082,47 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    fn has_projected_inputs(&mut self, item: Term) -> bool {
+        if !self.checker.for_lowir {
+            return false;
+        }
+        let (root, Some(Shape::Item(def, _, arguments, _))) = self.shape(item) else {
+            return false;
+        };
+        let types = &self.checker.typed.types;
+        let terms = &self.scratch.terms;
+        let actuals = terms.item_arguments(types, root, arguments);
+        if !actuals.iter().any(|argument| {
+            let Argument::Type(ty) = *argument else {
+                return false;
+            };
+            let term = terms.find_root(ty);
+            term.concrete().is_none()
+                && matches!(terms.shape(types, term), Some(Shape::Aggregate(..)))
+        }) {
+            return false;
+        }
+
+        // Selecting a consumer can determine its projected input, but a
+        // still-unknown consumer must wait for the enclosing expectation.
+        self.checker
+            .owner_predicates(def)
+            .iter()
+            .any(|&(_, predicate)| {
+                let Predicate::Trait(goal) = predicate else {
+                    return false;
+                };
+                if !self.checker.has_projected_bound_argument(goal) {
+                    return false;
+                }
+                let Shape::Parameter(parameter, _) = types.get(goal.subject) else {
+                    return !types.has_parameters(goal.subject);
+                };
+                matches!(self.function_argument(self.generic_owner(def),actuals,parameter),
+                Some(Argument::Type(subject)) if terms.find_root(subject).concrete().is_some())
+            })
+    }
+
     fn finish_call_result(
         &mut self,
         (site, source): (Site, Site),
@@ -1116,7 +1157,11 @@ impl Body<'_, '_> {
                 self.settle_callable_results(site)?;
             }
         }
-        if projected && !source_result {
+        // A projected input can constrain a literal in an earlier
+        // operand even when the result of the call is already known.
+        if !source_result
+            && (projected || callable.is_some_and(|item| self.has_projected_inputs(item)))
+        {
             self.advance_callable_traits()?;
         }
         if self.checker.for_lowir {

@@ -2177,6 +2177,39 @@ impl<'a, 'g> Annotation<'a, 'g> {
         Ok(())
     }
 
+    fn bound_lifetime_state(&self) -> (u32, u32, u32) {
+        (
+            self.erased_binders,
+            self.bound_lifetime_uses,
+            self.written_lifetimes,
+        )
+    }
+
+    fn record_bound_lifetimes(
+        &mut self,
+        bound: Site,
+        application: traits::Application,
+        (subject_binder, subject_lifetime): (bool, bool),
+        (binders, parameters, lifetimes): (u32, u32, u32),
+    ) {
+        // A projection can normalize to a closed argument while the
+        // written argument still depends on a lifetime parameter. Keep
+        // such a bound for the caller. An explicit 'static stays closed.
+        if subject_binder
+            || self.erased_binders != binders
+            || self.bound_lifetime_uses != parameters && self.checker.closed_trait(application)
+        {
+            self.checker.record_erased_binder(bound);
+        }
+        if (subject_lifetime || self.written_lifetimes != lifetimes)
+            && let Some(owner) = self.projection_owner
+        {
+            self.checker
+                .generics
+                .record_default_lifetime_bound(owner, bound);
+        }
+    }
+
     fn lower_single_bound(
         &mut self,
         site: Site,
@@ -2219,8 +2252,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                         );
                     }
                 }
-                let before = self.erased_binders;
-                let lifetimes = self.written_lifetimes;
+                let before = self.bound_lifetime_state();
                 let outer = std::mem::replace(
                     &mut self.projection_requirement,
                     ProjectionRequirement::Bound(name),
@@ -2238,16 +2270,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     application,
                     false,
                 )?;
-                if subject_binder || self.erased_binders != before {
-                    self.checker.record_erased_binder(bound);
-                }
-                if (subject_lifetime || self.written_lifetimes != lifetimes)
-                    && let Some(owner) = self.projection_owner
-                {
-                    self.checker
-                        .generics
-                        .record_default_lifetime_bound(owner, bound);
-                }
+                self.record_bound_lifetimes(
+                    bound,
+                    application,
+                    (subject_binder, subject_lifetime),
+                    before,
+                );
                 self.predicates.push((bound, Predicate::Trait(application)));
                 self.retain_trait_predicate_template(template);
                 self.lower_trait_constraints(constraints, application)?;
@@ -2493,6 +2521,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                     super::linkage::callable_convention(self.checker.graph, site, signature.abi)
                         .filter(|abi| {
                             !abi.uses_sysv()
+                                || self.checker.for_bodies && *abi == Abi::C
                                 || self.checker.inspect_traits
                                 || self.checker.for_lowir
                                 || self.checker.library.is_some()

@@ -1212,7 +1212,6 @@ impl Body<'_, '_> {
 
     pub(super) fn finish_projection_and_callable_types(&mut self) -> Result<()> {
         if self.checker.for_lowir
-            && !self.checker.inspect_traits
             && self
                 .scratch
                 .local_projections
@@ -1248,14 +1247,32 @@ impl Body<'_, '_> {
         );
         let mut completed = completed.map_err(|error| {
             if self.checker.for_lowir
-                && let Some((site, goal)) = stalled
-                && let Some(source) = self.unresolved_child_dispatch(site, &goal)
+                && let Some((site, goal, result)) = stalled
             {
-                self.checker
-                    .error(source, super::super::declarations::traits::UNSATISFIED)
-            } else {
-                error
+                let mut inputs = Vec::new();
+                if let Some(source) = self.unresolved_child_dispatch(site, &goal) {
+                    return self
+                        .checker
+                        .error(source, declarations::traits::UNSATISFIED);
+                }
+                if self
+                    .scratch
+                    .terms
+                    .dependencies(
+                        &self.checker.typed.types,
+                        std::iter::once(Argument::Type(result)),
+                        &mut inputs,
+                    )
+                    .is_ok()
+                    && self
+                        .scratch
+                        .trait_work
+                        .blocked_projection_consumer(site, &inputs)
+                {
+                    return self.checker.error(site, declarations::traits::UNSATISFIED);
+                }
             }
+            error
         })?;
         let mut publication = ProjectionPublication::default();
         for proof in completed.drain(..) {

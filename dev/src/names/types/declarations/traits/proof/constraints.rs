@@ -694,7 +694,7 @@ impl Checker<'_> {
         )?;
         for ((projection, _), result) in work.completed.drain() {
             if !self.typed.types.contains_projection(result) {
-                self.retain_closed_projection_result(projection, result);
+                self.retain_closed_projection_result(projection, result)?;
             }
         }
         Ok(())

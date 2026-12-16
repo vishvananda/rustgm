@@ -160,7 +160,10 @@ impl ClosedSubgoals {
                 continue;
             }
             let types = &checker.typed.types;
-            if !self.scope.as_ref().unwrap().stable.retains_type(ty)
+            if self
+                .scope
+                .as_ref()
+                .is_none_or(|scope| !scope.stable.retains_type(ty))
                 || types.contains_projection(ty)
                 || !self.static_type(types, ty)
             {

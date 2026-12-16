@@ -810,7 +810,6 @@ impl LocalProjections {
         scope: &HeaderScope<'_>,
     ) -> bool {
         checker.for_lowir
-            && !checker.inspect_traits
             && scope.publish.is_some()
             && matches!(scope.kind, ProjectionScope::Opened)
             && matches!(
@@ -1023,14 +1022,13 @@ impl LocalProjections {
             // A structured receiver can expose a result shape with its current inputs.
             return Ok(None);
         } else if checker.graph.has_source_sysroot()
-            && (inferred_premises
+            && inferred_premises
                 .iter()
                 .any(|premise| premise.definition == goal.definition)
-                || terms
-                    .shape(&checker.typed.types, terms.find_root(goal.subject))
-                    .is_none()
-                    && assumptions
-                        .is_some_and(|assumptions| assumptions.has_trait(goal.definition)))
+            || terms
+                .shape(&checker.typed.types, terms.find_root(goal.subject))
+                .is_none()
+                && assumptions.is_some_and(|assumptions| assumptions.has_trait(goal.definition))
         {
             // An operand can still select a caller premise for this trait.
             // Defer the result before a blanket header commits its own type.
@@ -1811,7 +1809,7 @@ impl LocalProjections {
         let result = if let Some(alias) = resolved_alias {
             alias.result.into()
         } else if let Some(template) = pending_result {
-            let preview = if checker.for_lowir && !checker.inspect_traits {
+            let preview = if checker.for_lowir {
                 self.partial_projection_result(
                     checker,
                     (source, nesting),
@@ -2596,7 +2594,7 @@ impl LocalProjections {
         assumptions: &mut Assumptions,
         regions: &mut RegionUnit,
         (stalled, closure_source): (
-            &mut Option<(Site, Goal)>,
+            &mut Option<(Site, Goal, Term)>,
             &dyn Fn(ClosureId) -> Option<Site>,
         ),
     ) -> Result<Vec<ProjectionProof>> {
@@ -2691,7 +2689,7 @@ impl LocalProjections {
                 }
                 if checker.for_lowir && !ready {
                     // The body can trace these terms back to a suspended child.
-                    *stalled = Some((first.site, first.goal.clone()));
+                    *stalled = Some((first.site, first.goal.clone(), first.result));
                 }
                 let sites = self.sites(first);
                 return Err(match (ready, first.selected.is_some()) {

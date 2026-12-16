@@ -926,21 +926,24 @@ impl Assumptions {
         };
         if prerequisite != member
             || (lifetimes, arguments) != (goal.lifetimes, goal.arguments)
-            || !self
-                .result_contracts
-                .as_ref()
-                .unwrap()
-                .applied
-                .contains(&(member, Application { subject, ..goal }))
+            || !self.result_contracts.as_ref().is_some_and(|contracts| {
+                contracts
+                    .applied
+                    .contains(&(member, Application { subject, ..goal }))
+            })
         {
             return false;
         }
-        let results = checker.typed.traits.results.as_ref().unwrap();
+        let Some(results) = &checker.typed.traits.results else {
+            return false;
+        };
         let Some(equation) = checker.recursive_member_equation(member) else {
             return false;
         };
         let identity = checker.typed.traits.identities[&goal.definition];
-        let formal = checker.typed.definitions[member.index()].unwrap();
+        let Some(formal) = checker.typed.definitions[member.index()] else {
+            return false;
+        };
         if !results.where_contract(member).is_empty()
             || !results
                 .written_contract(member)

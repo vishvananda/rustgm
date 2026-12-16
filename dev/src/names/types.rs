@@ -1371,17 +1371,19 @@ impl Graph {
                         | TypeMode::Constants { .. }
                         | TypeMode::Semantics(_)
                 )
+                // Prelude enums need their type parameter slots even
+                // when a field is the only use in the body IR view.
+                || matches!(mode, TypeMode::Bodies | TypeMode::Patterns)
+                    && (self.external_option.is_some() || self.external_result.is_some())
                 || mode == TypeMode::Patterns
-                    && (self.external_option.is_some()
-                        || self.external_result.is_some()
-                        || self.modules.files.iter().any(|file| {
+                    && self.modules.files.iter().any(|file| {
                             use crate::syntax::items::GenericKind;
                             file.arena
                                 .items
                                 .generics
                                 .iter()
                                 .any(|generic| !matches!(generic.kind, GenericKind::Lifetime))
-                        })),
+                        }),
             // Use the same reference operations and coercions in the type
             // listing as in lowering. Loan verification still runs on IR.
             for_loans: for_lowir || mode == TypeMode::Loans,

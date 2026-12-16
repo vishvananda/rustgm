@@ -228,8 +228,7 @@ impl Annotation<'_, '_> {
             }
             equations.push((site, site.child(value), member, None));
         }
-        let before = self.erased_binders;
-        let lifetimes = self.written_lifetimes;
+        let before = self.bound_lifetime_state();
         let outer = std::mem::replace(
             &mut self.projection_requirement,
             ProjectionRequirement::Bound(path),
@@ -246,16 +245,12 @@ impl Annotation<'_, '_> {
             .resolve(&mut self.checker.typed.types, self.terms)
             .map_err(|failure| self.checker.error(path, failure.message()))?
             .ok_or_else(|| self.checker.error(path, UNSATISFIED))?;
-        if subject_binder || self.erased_binders != before {
-            self.checker.record_erased_binder(bound);
-        }
-        if (subject_lifetime || self.written_lifetimes != lifetimes)
-            && let Some(owner) = self.projection_owner
-        {
-            self.checker
-                .generics
-                .record_default_lifetime_bound(owner, bound);
-        }
+        self.record_bound_lifetimes(
+            bound,
+            application,
+            (subject_binder, subject_lifetime),
+            before,
+        );
         // The left side uses the enclosing projection under the new binder.
         // Keep its shape available to cycle checking while lowering the RHS.
         let types = &mut self.checker.typed.types;

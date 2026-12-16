@@ -83,6 +83,39 @@ impl Subject {
         Ok(cache.insert(subject))
     }
 
+    /// Source Clone expands field by field. Check the declared source
+    /// profile using the field's own decoded ABI, including raw literals.
+    pub(super) fn check_clone_fields(&self, file: &load::File) -> Result<(), &'static str> {
+        let arena = &file.arena;
+        if arena.items.function_types.is_empty() {
+            return Ok(());
+        }
+        let fields = self.fields.iter().map(|field| field.ty);
+        for node in projection_bounds::field_types(file, fields) {
+            let Syntax::FunctionType(id) = arena.node(node).kind else {
+                continue;
+            };
+            let function = &arena.items.function_types[id as usize];
+            if function.binders.is_some()
+                || function.abi.is_some_and(|abi| !source_c_abi(file, abi))
+            {
+                return Err("these callable types require a wider field profile");
+            }
+            if arena.children(function.parameters).any(|parameter| {
+                match arena.node(parameter).kind {
+                    Syntax::Variadic => true,
+                    Syntax::Parameter(_, Some(ty)) => {
+                        matches!(arena.node(ty).kind, Syntax::Variadic)
+                    }
+                    _ => false,
+                }
+            }) {
+                return Err("a variadic field requires a wider source derive profile");
+            }
+        }
+        Ok(())
+    }
+
     fn case(
         &mut self,
         file: &load::File,
@@ -117,4 +150,14 @@ impl Subject {
     pub(super) fn fields(&self, case: &Case) -> &[Field] {
         &self.fields[case.fields.clone()]
     }
+}
+
+fn source_c_abi(file: &load::File, abi: NodeId) -> bool {
+    use crate::literal::{Literal, StringKind};
+    let Syntax::Literal(id) = file.arena.node(abi).kind else {
+        return false;
+    };
+    file.arena.literals.with(&file.source, id, |literal| {
+        matches!(literal, Literal::String(StringKind::Utf8, bytes) if bytes.as_ref() == b"C")
+    })
 }

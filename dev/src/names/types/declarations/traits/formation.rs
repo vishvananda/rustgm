@@ -529,7 +529,7 @@ impl Checker<'_> {
             applications.clear();
             written_bounds.clear();
             written_members.clear();
-            applications.extend(self.owner_predicates(owner).iter().filter_map(
+            applications.extend(self.proof_predicates(owner).iter().filter_map(
                 |&(site, predicate)| match predicate {
                     Predicate::Trait(goal) => Some((site, goal)),
                     _ => None,
@@ -575,9 +575,8 @@ impl Checker<'_> {
                 .site
                 .or_else(|| self.graph.operator_trait(owner).map(|header| header.source))
                 .or_else(|| {
-                    self.graph
-                        .iteration_trait(owner)
-                        .map(|_| self.graph.iteration.as_ref().unwrap().1)
+                    self.graph.iteration_trait(owner)?;
+                    Some(self.graph.iteration.as_ref()?.1)
                 })
                 .or_else(|| {
                     let header = self.graph.comparison.as_ref()?;
@@ -1165,7 +1164,9 @@ impl PredicateShapes {
                 let mut changed = false;
                 for &argument in types.arguments.get(goal.arguments) {
                     let revised = match argument {
-                        Argument::Type(ty) => replace(ty.concrete().unwrap()).into(),
+                        Argument::Type(ty) => {
+                            ty.concrete().map_or(argument, |id| replace(id).into())
+                        }
                         Argument::Const(_) => argument,
                     };
                     changed |= revised != argument;

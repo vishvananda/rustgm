@@ -139,7 +139,7 @@ impl Selection {
     pub(super) fn needs_dispatch_scope(self, types: &Types) -> bool {
         types.region_lists.get(self.lifetimes).iter().any(|region| matches!(region, Region::Pending(_)))
             || types.arguments.get(self.arguments).iter().any(|arg| {
-                matches!(arg, Argument::Type(ty) if !closed_type(types, ty.concrete().unwrap(), true))
+                matches!(arg, Argument::Type(ty) if ty.concrete().is_none_or(|id| !closed_type(types, id, true)))
             })
     }
 
@@ -147,6 +147,8 @@ impl Selection {
         (site, self.owner, self.lifetimes, self.arguments)
     }
 }
+
+type FormedBounds = HashMap<DefId, Vec<(Site, Predicate)>>;
 
 #[derive(Default)]
 pub(super) struct ClosedProjections {
@@ -158,6 +160,10 @@ pub(super) struct ClosedProjections {
     declarations: Vec<scoped::DeclarationProjection>,
     pub(super) normalized_headers: Option<Box<HashSet<DefId>>>,
     pub(super) predicate_annotations: Option<Box<HashMap<DefId, Vec<(Site, TypeId)>>>>,
+    // Keep written predicates intact for closed-bound checks and for
+    // specialization at calls. A function's own proofs use the argument
+    // shapes established in its complete declaration environment.
+    formed_bounds: Option<Box<FormedBounds>>,
     callable_templates: HashMap<DefId, bool>,
     ranked_signatures: Option<Box<ranked_signature::Premises>>,
     member_assumptions: Option<Box<Assumptions>>,
@@ -260,7 +266,7 @@ impl ProofWork {
         let scalar = |ty| matches!(typed.types.get(ty), Shape::Primitive(_) | Shape::Never);
         if scalar(subject)
             && args.iter().all(|&arg| match arg {
-                Argument::Type(ty) => scalar(ty.concrete().unwrap()),
+                Argument::Type(ty) => ty.concrete().is_some_and(scalar),
                 Argument::Const(_) => true,
             })
         {
@@ -396,7 +402,7 @@ impl Checker<'_> {
             return Ok(result);
         }
         let result = self.normalize_selected_projection(site, projection, parent, missing)?;
-        self.retain_closed_projection_result(projection, result);
+        self.retain_closed_projection_result(projection, result)?;
         Ok(result)
     }
 
@@ -443,19 +449,22 @@ impl Checker<'_> {
     }
 
     pub(super) fn closed_projection_result(&self, projection: TypeId) -> Option<TypeId> {
-        let projections = &self.typed.traits.results.as_ref().unwrap().projections;
+        let projections = &self.typed.traits.results.as_ref()?.projections;
         projections.normalized.get(&projection).copied()
     }
 
-    pub(super) fn retain_closed_projection_result(&mut self, projection: TypeId, result: TypeId) {
+    pub(super) fn retain_closed_projection_result(
+        &mut self,
+        projection: TypeId,
+        result: TypeId,
+    ) -> Result<()> {
         self.typed
             .traits
-            .results
-            .as_mut()
-            .unwrap()
+            .results_mut()?
             .projections
             .normalized
             .insert(projection, result);
+        Ok(())
     }
 
     pub(super) fn select_closed_projection_result(
@@ -869,7 +878,9 @@ impl Checker<'_> {
     }
 
     pub(super) fn final_associated_type(&self, member: DefId, mut owner: DefId) -> bool {
-        let results = self.typed.traits.results.as_ref().unwrap();
+        let Some(results) = &self.typed.traits.results else {
+            return false;
+        };
         loop {
             if let Some(definition) = results.find_definition(owner, member) {
                 return !self
@@ -1635,7 +1646,7 @@ impl Annotation<'_, '_> {
             && !self.checker.typed.types.contains_projection(result)
         {
             self.checker
-                .retain_closed_projection_result(projection, result);
+                .retain_closed_projection_result(projection, result)?;
         }
         Ok(true)
     }
@@ -1956,7 +1967,7 @@ impl Annotation<'_, '_> {
         if !callable_premises.is_empty()
             && let Some(provenance) = &mut provenance
         {
-            self.mark_projection_proof_inputs(provenance, &pending);
+            self.mark_projection_proof_inputs(provenance, &pending)?;
         }
         let indexed_premises = (callable_premises.len() > 8 && pending.len() > 1).then(|| {
             callable_premises
@@ -2123,8 +2134,8 @@ impl Annotation<'_, '_> {
         &self,
         provenance: &mut ProjectionProvenance,
         pending: &[DeferredProjection],
-    ) {
-        let results = self.checker.typed.traits.results.as_ref().unwrap();
+    ) -> Result<()> {
+        let results = self.checker.typed.traits.results()?;
         // Substitution emits prerequisites before their consumers. Walk
         // backward to retain the inputs of nested outlives proofs.
         for request in pending.iter().rev() {
@@ -2139,6 +2150,7 @@ impl Annotation<'_, '_> {
                 provenance.mark_result_input(request.subject);
             }
         }
+        Ok(())
     }
 
     fn finish_substituted_projection_root(
@@ -2258,7 +2270,7 @@ impl Annotation<'_, '_> {
         let needs_rebase = depth != 0
             && (types.has_regions(application.subject)
                 || types.arguments.get(application.arguments).iter().any(|&arg| {
-                    matches!(arg, Argument::Type(ty) if types.has_regions(ty.concrete().unwrap()))
+                    matches!(arg, Argument::Type(ty) if ty.concrete().is_none_or(|id| types.has_regions(id)))
                 })
                 || types.region_lists.get(application.lifetimes).iter().any(|region| {
                     matches!(region, Region::Bound { .. })

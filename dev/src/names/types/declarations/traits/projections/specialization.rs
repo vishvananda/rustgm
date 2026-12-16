@@ -221,7 +221,9 @@ impl Checker<'_> {
             let application = goal
                 .resolve(&mut self.typed.types, &mut terms)
                 .map_err(|failure| self.error(site, failure.message()))?
-                .expect("storage substitution starts from a canonical type");
+                .ok_or(crate::source::Missing(
+                    "canonical projection after storage substitution",
+                ))?;
             let projection = self.resolve_storage_projection(
                 site,
                 &mut terms,
