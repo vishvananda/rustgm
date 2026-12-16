@@ -3,8 +3,7 @@ use std::fmt::Write;
 use std::ops::Range;
 
 use crate::lexer::Lexer;
-use crate::syntax::Children;
-use crate::syntax::items::{GenericKind, Item, Shape};
+use crate::syntax::items::{GenericKind, Item};
 use crate::token_tree::TreeId;
 
 use super::source_builtins::SourceBuiltin;
@@ -17,9 +16,30 @@ use super::{
 
 mod projection_bounds;
 mod standard;
+mod subject;
 pub(super) use standard::Standard;
+use subject::{Case, Field, Subject};
 
 type Role = super::super::source_bindings::Role;
+
+type RenderResult<T = ()> = std::result::Result<T, RenderError>;
+
+enum RenderError {
+    Source(&'static str),
+    Invariant(Missing),
+}
+
+impl From<std::fmt::Error> for RenderError {
+    fn from(_: std::fmt::Error) -> Self {
+        Self::Invariant(Missing("formatted derive implementation"))
+    }
+}
+
+impl From<Missing> for RenderError {
+    fn from(error: Missing) -> Self {
+        Self::Invariant(error)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Derives {
@@ -335,7 +355,7 @@ impl Session<'_> {
         original: Span,
         selected: Option<MacroId>,
         (constant, derives_copy): (bool, bool),
-        subject: &mut Option<standard::Subject>,
+        subject: &mut Option<Subject>,
     ) -> ExpandResult<()> {
         let site = derive.site;
         let fail =
@@ -365,6 +385,10 @@ impl Session<'_> {
             unreachable!()
         };
         let item = &file.arena.items.records[id.0 as usize];
+        let render_error = |session: &Self, error| match error {
+            RenderError::Source(message) => fail(session, message),
+            RenderError::Invariant(missing) => missing.into(),
+        };
         if let Some(kind) = builtin.and_then(SourceBuiltin::standard_derive) {
             if matches!(item.kind, ItemKind::Union(..)) {
                 return Err(fail(self, "this derive does not support unions"));
@@ -372,14 +396,13 @@ impl Session<'_> {
             if !matches!(item.kind, ItemKind::Struct(..) | ItemKind::Enum(..)) {
                 return Err(fail(self, "builtin derive requires a struct or enum"));
             }
-            let subject = subject.get_or_insert_with(|| {
-                standard::Subject::new(
-                    file,
-                    item,
-                    self.derives.packed.contains(&site),
-                    &mut self.graph.names,
-                )
-            });
+            let subject = Subject::cached(
+                subject,
+                file,
+                item,
+                self.derives.packed.contains(&site),
+                &mut self.graph.names,
+            )?;
             let has_discriminant = match self.expansion.records[selected as usize].kind {
                 MacroKind::Imported(index) if matches!(item.kind, ItemKind::Enum(_)) => {
                     let key = self.expansion.imported_definitions[index as usize].key;
@@ -396,7 +419,7 @@ impl Session<'_> {
                     &self.derives,
                     (constant, has_discriminant),
                 )
-                .map_err(|message| fail(self, message))?;
+                .map_err(|error| render_error(self, error))?;
             return self.parse_derive(derive, selected, original, generated);
         }
         let role = match builtin {
@@ -439,22 +462,22 @@ impl Session<'_> {
                         GenericKind::Type
                     )
                 });
-        let subject = subject.get_or_insert_with(|| {
-            standard::Subject::new(
-                file,
-                item,
-                self.derives.packed.contains(&site),
-                &mut self.graph.names,
-            )
-        });
+        let subject = Subject::cached(
+            subject,
+            file,
+            item,
+            self.derives.packed.contains(&site),
+            &mut self.graph.names,
+        )?;
         let generated = implementation(
             file,
             item,
             role,
             clone_method.as_deref(),
             (constant, packed, copy_body),
-            &subject.projections,
-        );
+            subject,
+        )
+        .map_err(|error| render_error(self, error))?;
         self.parse_derive(derive, selected, original, generated)
     }
 
@@ -498,12 +521,15 @@ impl Session<'_> {
             parser_calls: 0,
         });
         let span = self.append(site.file, &generated.text, context)?;
-        self.expansion.language_names.extend(
-            generated
-                .roles
-                .into_iter()
-                .map(|(offset, role)| ((site.file, span.start + offset as Offset), role)),
-        );
+        for (offset, role) in generated.roles {
+            let position = span
+                .start
+                .checked_add(Offset::try_from(offset)?)
+                .ok_or(Missing("derived language name offset"))?;
+            self.expansion
+                .language_names
+                .insert((site.file, position), role);
+        }
         self.expansion.calls[context as usize - 1].generated = span;
         self.expansion.origins[site.file.index()].push(Origin {
             span,
@@ -521,7 +547,7 @@ impl Session<'_> {
             .map_err(|error| self.diagnostic(site.file, error, Some(context)))?
         {
             if roots
-                .next_if_eq(&(token.token.span.start - span.start))
+                .next_if_eq(&((token.token.span.start - span.start) as usize))
                 .is_some()
             {
                 token.token.kind = TokenKind::CrateRoot;
@@ -632,7 +658,7 @@ pub(super) fn derive_paths(
 pub(super) struct Implementation {
     text: String,
     roles: Vec<(usize, Role)>,
-    roots: Vec<Offset>,
+    roots: Vec<usize>,
     private_names: bool,
 }
 
@@ -655,7 +681,7 @@ impl Implementation {
     }
 
     fn library(&mut self, path: &str) {
-        self.roots.push(self.text.len() as Offset);
+        self.roots.push(self.text.len());
         self.text.push_str("crate::");
         self.text.push_str(path);
     }
@@ -678,10 +704,9 @@ fn implementation(
     role: Role,
     clone: Option<&str>,
     (constant, packed, copy_body): (bool, bool, bool),
-    projections: &[Span],
-) -> Implementation {
-    let name = file.source.spelling(item.name.unwrap());
-    let arena = &file.arena;
+    subject: &Subject,
+) -> RenderResult<Implementation> {
+    let name = file.source.spelling(subject.name);
     let mut implementation = Implementation::new();
     implementation.header(
         file,
@@ -700,86 +725,84 @@ fn implementation(
         },
         |output| output.role(role),
         (true, constant),
-        projections,
-    );
+        subject,
+    )?;
     let text = &mut implementation.text;
     if let Some(method) = clone {
-        write!(text, "fn {method}(&self) -> Self {{").unwrap();
+        write!(text, "fn {method}(&self) -> Self {{")?;
         if copy_body || matches!(item.kind, ItemKind::Union(..)) {
             text.push_str("*self");
-        } else if packed && let ItemKind::Struct(shape, fields) = item.kind {
-            packed_clone(file, (shape, fields), name, method, &mut implementation);
-        } else if matches!(item.kind, ItemKind::Enum(variants) if arena.children(variants).all(|node| file.unwrap(node).is_none()))
-        {
+        } else if packed && matches!(item.kind, ItemKind::Struct(..)) {
+            let case = subject
+                .cases
+                .first()
+                .ok_or(Missing("packed derive subject"))?;
+            packed_clone(
+                file,
+                case,
+                subject.fields(case),
+                name,
+                method,
+                &mut implementation,
+            )?;
+        } else if subject.cases.is_empty() {
             text.push_str("match *self {}");
         } else {
             text.push_str("match self {");
-            match item.kind {
-                ItemKind::Struct(shape, fields) => {
-                    clone_arm(file, (shape, fields), name, method, &mut implementation);
-                }
-                ItemKind::Enum(variants) => {
-                    for node in arena
-                        .children(variants)
-                        .filter_map(|node| file.unwrap(node))
-                    {
-                        let Syntax::Variant(id) = arena.node(node).kind else {
-                            unreachable!()
-                        };
-                        let variant = &arena.items.variants[id as usize];
-                        let path = format!("{name}::{}", file.source.spelling(variant.name));
-                        clone_arm(
-                            file,
-                            (variant.shape, variant.fields),
-                            &path,
-                            method,
-                            &mut implementation,
-                        );
-                    }
-                }
-                _ => unreachable!(),
+            for case in &subject.cases {
+                let path;
+                let spelling = if subject.enum_ {
+                    path = format!("{name}::{}", file.source.spelling(case.name));
+                    &path
+                } else {
+                    name
+                };
+                clone_arm(
+                    file,
+                    case,
+                    subject.fields(case),
+                    spelling,
+                    method,
+                    &mut implementation,
+                )?;
             }
             implementation.text.push('}');
         }
         implementation.text.push('}');
     }
     implementation.text.push('}');
-    implementation
+    Ok(implementation)
 }
 
 fn packed_clone(
     file: &load::File,
-    (shape, fields): (Shape, Children),
+    case: &Case,
+    fields: &[Field],
     name: &str,
     method: &str,
     output: &mut Implementation,
-) {
+) -> RenderResult {
     output.text.push_str(name);
-    let Some((open, close)) = standard::delimiters(shape) else {
-        return;
+    let Some((open, close)) = standard::delimiters(case.shape) else {
+        return Ok(());
     };
     output.text.push(open);
-    for (index, node) in file
-        .arena
-        .children(fields)
-        .filter_map(|node| file.unwrap(node))
-        .enumerate()
-    {
-        let (name, _, _) = file.arena.node(node).kind.field().unwrap();
-        let name = name.map(|name| file.source.spelling(name));
+    for (index, field) in fields.iter().enumerate() {
+        let name = field.name.map(|name| file.source.spelling(name));
         if let Some(name) = name {
-            write!(output.text, "{name}:").unwrap();
+            write!(output.text, "{name}:")?;
         }
         output.role(Role::Clone);
-        write!(output.text, "::{method}(&{{self.").unwrap();
+        write!(output.text, "::{method}(&{{self.")?;
         if let Some(name) = name {
             output.text.push_str(name);
         } else {
-            write!(output.text, "{index}").unwrap();
+            write!(output.text, "{index}")?;
         }
         output.text.push_str("}),");
     }
     output.text.push(close);
+    Ok(())
 }
 
 impl Implementation {
@@ -790,10 +813,10 @@ impl Implementation {
         extra_bounds: impl Fn(&mut Self, &str),
         trait_name: impl Fn(&mut Self),
         (bound_types, constant): (bool, bool),
-        projections: &[Span],
-    ) {
+        subject: &Subject,
+    ) -> RenderResult {
         let arena = &file.arena;
-        let name = file.source.spelling(item.name.unwrap());
+        let name = file.source.spelling(subject.name);
         self.text.push_str("\n#[automatically_derived]\n");
         if constant {
             self.text.push_str("const ");
@@ -814,9 +837,9 @@ impl Implementation {
                 write!(
                     text,
                     "const {identifier}:{}",
-                    file.source.spelling(file.span(parameter.ty.unwrap()))
-                )
-                .unwrap();
+                    file.source
+                        .spelling(file.span(parameter.ty.ok_or(Missing("const parameter type"))?))
+                )?;
             } else {
                 let mut bounds = arena.children(parameter.bounds).peekable();
                 text.push_str(identifier);
@@ -824,7 +847,7 @@ impl Implementation {
                 if requires_derive || bounds.peek().is_some() {
                     text.push(':');
                     for bound in bounds {
-                        write!(text, "{} + ", file.source.spelling(file.span(bound))).unwrap();
+                        write!(text, "{} + ", file.source.spelling(file.span(bound)))?;
                     }
                     if requires_derive {
                         extra_bounds(self, identifier);
@@ -843,60 +866,52 @@ impl Implementation {
         self.text.push(' ');
         trait_name(self);
         let text = &mut self.text;
-        write!(text, " for {name}{arguments}").unwrap();
+        write!(text, " for {name}{arguments}")?;
         for (index, node) in arena.children(item.where_clause).enumerate() {
             text.push_str(if index == 0 { " where " } else { "," });
             text.push_str(file.source.spelling(file.span(node)));
         }
         if bound_types {
             let mut first = arena.children(item.where_clause).len() == 0;
-            for &projection in projections {
+            for &projection in &subject.projections {
                 self.text.push_str(if first { " where " } else { "," });
                 let subject = file.source.spelling(projection);
-                write!(self.text, "{subject}:").unwrap();
+                write!(self.text, "{subject}:")?;
                 extra_bounds(self, subject);
                 first = false;
             }
         }
         self.text.push_str(" {");
+        Ok(())
     }
 }
 
 fn clone_arm(
     file: &load::File,
-    (shape, fields): (Shape, Children),
+    case: &Case,
+    fields: &[Field],
     path: &str,
     method: &str,
     implementation: &mut Implementation,
-) {
-    let (open, close) = match shape {
-        Shape::Unit => {
-            write!(implementation.text, "&{path} => {path},").unwrap();
-            return;
-        }
-        Shape::Record => ('{', '}'),
-        Shape::Tuple => ('(', ')'),
+) -> RenderResult {
+    let Some((open, close)) = standard::delimiters(case.shape) else {
+        write!(implementation.text, "&{path} => {path},")?;
+        return Ok(());
     };
     for pattern in [true, false] {
         if pattern {
             implementation.text.push('&');
         }
-        write!(implementation.text, "{path}{open}").unwrap();
-        for (index, field) in file
-            .arena
-            .children(fields)
-            .filter_map(|node| file.unwrap(node))
-            .enumerate()
-        {
-            let (name, _, _) = file.arena.node(field).kind.field().unwrap();
-            if let Some(name) = name {
-                write!(implementation.text, "{}:", file.source.spelling(name)).unwrap();
+        write!(implementation.text, "{path}{open}")?;
+        for (index, field) in fields.iter().enumerate() {
+            if let Some(name) = field.name {
+                write!(implementation.text, "{}:", file.source.spelling(name))?;
             }
             if pattern {
-                write!(implementation.text, "ref __derive_field_{index},").unwrap();
+                write!(implementation.text, "ref __derive_field_{index},")?;
             } else {
                 implementation.role(Role::Clone);
-                write!(implementation.text, "::{method}(__derive_field_{index}),").unwrap();
+                write!(implementation.text, "::{method}(__derive_field_{index}),")?;
             }
         }
         implementation.text.push(close);
@@ -904,4 +919,5 @@ fn clone_arm(
             .text
             .push_str(if pattern { " => " } else { "," });
     }
+    Ok(())
 }

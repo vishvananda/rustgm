@@ -1,9 +1,8 @@
-use std::ops::Range;
-
 use super::{
-    Children, Derives, HashSet, Implementation, Item, ItemKind, Names, NodeId, Role, Shape, Site,
-    Span, Syntax, Write, load, projection_bounds,
+    Case, Derives, Field, HashSet, Implementation, Item, Missing, RenderError, RenderResult, Role,
+    Site, Subject, Syntax, Write, load,
 };
+use crate::syntax::items::Shape;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::expansion) enum Standard {
@@ -15,104 +14,6 @@ pub(in crate::names::expansion) enum Standard {
     Ord,
     Hash,
     ConstParamTy,
-}
-
-pub(super) struct Subject {
-    cases: Vec<Case>,
-    fields: Vec<Field>,
-    pub(super) projections: Vec<Span>,
-    enum_: bool,
-    packed: bool,
-}
-
-struct Case {
-    name: Span,
-    variant: Option<NodeId>,
-    shape: Shape,
-    fields: Range<usize>,
-}
-
-struct Field {
-    name: Option<Span>,
-    ty: NodeId,
-}
-
-impl Subject {
-    pub(super) fn new(file: &load::File, item: &Item, packed: bool, names: &mut Names) -> Self {
-        let mut subject = Self {
-            cases: Vec::new(),
-            fields: Vec::new(),
-            projections: Vec::new(),
-            enum_: false,
-            packed,
-        };
-        match item.kind {
-            ItemKind::Struct(shape, fields) => {
-                subject.case(file, item.name.unwrap(), None, shape, fields);
-            }
-            ItemKind::Union(fields) => {
-                subject.case(file, item.name.unwrap(), None, Shape::Record, fields);
-            }
-            ItemKind::Enum(variants) => {
-                subject.enum_ = true;
-                for node in file
-                    .arena
-                    .children(variants)
-                    .filter_map(|node| file.unwrap(node))
-                {
-                    let Syntax::Variant(id) = file.arena.node(node).kind else {
-                        unreachable!()
-                    };
-                    let variant = &file.arena.items.variants[id as usize];
-                    subject.case(
-                        file,
-                        variant.name,
-                        Some(node),
-                        variant.shape,
-                        variant.fields,
-                    );
-                }
-            }
-            _ => unreachable!(),
-        }
-        subject.projections = projection_bounds::collect(
-            file,
-            item,
-            names,
-            subject.fields.iter().map(|field| field.ty),
-        );
-        subject
-    }
-
-    fn case(
-        &mut self,
-        file: &load::File,
-        name: Span,
-        variant: Option<NodeId>,
-        shape: Shape,
-        fields: Children,
-    ) {
-        let start = self.fields.len();
-        self.fields.extend(
-            file.arena
-                .children(fields)
-                .filter_map(|node| file.unwrap(node))
-                .map(|node| {
-                    let (name, _, ty) = file.arena.node(node).kind.field().unwrap();
-                    Field { name, ty }
-                }),
-        );
-        self.cases.push(Case {
-            name,
-            variant,
-            shape,
-            fields: start..self.fields.len(),
-        });
-    }
-
-    fn fields(&self, case: &Case) -> &[Field] {
-        &self.fields[case.fields.clone()]
-    }
 }
 
 impl Standard {
@@ -146,7 +47,9 @@ impl Standard {
     fn trait_ref(self, out: &mut Implementation, subject: &str) {
         out.library(self.path());
         if matches!(self, Self::PartialEq | Self::PartialOrd) {
-            write!(out.text, "<{subject}>").unwrap();
+            out.text.push('<');
+            out.text.push_str(subject);
+            out.text.push('>');
         }
     }
 
@@ -158,11 +61,13 @@ impl Standard {
         subject: &Subject,
         derives: &Derives,
         (constant, has_discriminant): (bool, bool),
-    ) -> std::result::Result<Implementation, &'static str> {
+    ) -> RenderResult<Implementation> {
         let mut output = Implementation::new();
         if self == Self::ConstParamTy {
             if constant {
-                return Err("ConstParamTy derive does not support const implementations");
+                return Err(RenderError::Source(
+                    "ConstParamTy derive does not support const implementations",
+                ));
             }
             output.header(
                 file,
@@ -174,8 +79,8 @@ impl Standard {
                 },
                 |out| out.role(Role::ConstParamTy),
                 (true, false),
-                &subject.projections,
-            );
+                subject,
+            )?;
             output.text.push('}');
             return Ok(output);
         }
@@ -186,8 +91,8 @@ impl Standard {
                 |out, subject| self.trait_ref(out, subject),
                 |out| out.role(Role::StructuralPartialEq),
                 (true, false),
-                &subject.projections,
-            );
+                subject,
+            )?;
             output.text.push('}');
         }
         let default_variant = self == Self::Default && subject.enum_;
@@ -206,21 +111,21 @@ impl Standard {
             },
             |out| self.trait_ref(out, "Self"),
             (!default_variant, constant),
-            &subject.projections,
-        );
+            subject,
+        )?;
         let mut writer = Body {
             file,
             subject,
             output: &mut output,
         };
         match self {
-            Self::Debug => writer.debug(),
+            Self::Debug => writer.debug()?,
             Self::Default => writer.default(site, derives)?,
-            Self::Eq => writer.assert_eq(),
+            Self::Eq => writer.assert_eq()?,
             Self::PartialEq | Self::PartialOrd | Self::Ord => {
-                writer.compare(self, has_discriminant);
+                writer.compare(self, has_discriminant)?;
             }
-            Self::Hash => writer.hash(item),
+            Self::Hash => writer.hash(item)?,
             Self::ConstParamTy => unreachable!(),
         }
         output.text.push('}');
@@ -235,62 +140,70 @@ struct Body<'a> {
 }
 
 impl Body<'_> {
-    fn pattern(&mut self, case: &Case, prefix: &str) {
+    fn pattern(&mut self, case: &Case, prefix: &str) -> RenderResult {
         let name = self.file.source.spelling(case.name);
         let out = &mut self.output.text;
-        write!(out, "&Self::{name}").unwrap();
+        write!(out, "&Self::{name}")?;
         let Some((open, close)) = delimiters(case.shape) else {
-            return;
+            return Ok(());
         };
         out.push(open);
         for (index, field) in self.subject.fields(case).iter().enumerate() {
             if let Some(name) = field.name {
-                write!(out, "{}:", self.file.source.spelling(name)).unwrap();
+                write!(out, "{}:", self.file.source.spelling(name))?;
             }
-            write!(out, "ref {prefix}{index},").unwrap();
+            write!(out, "ref {prefix}{index},")?;
         }
         out.push(close);
+        Ok(())
     }
 
-    fn operand(&mut self, field: &Field, index: usize, source: &str, binding: &str) {
+    fn operand(
+        &mut self,
+        field: &Field,
+        index: usize,
+        source: &str,
+        binding: &str,
+    ) -> RenderResult {
         let out = &mut self.output.text;
         if self.subject.enum_ {
-            write!(out, "{binding}{index}").unwrap();
-            return;
+            write!(out, "{binding}{index}")?;
+            return Ok(());
         }
         out.push_str(if self.subject.packed { "&{" } else { "&" });
-        write!(out, "{source}.").unwrap();
+        write!(out, "{source}.")?;
         if let Some(name) = field.name {
             out.push_str(self.file.source.spelling(name));
         } else {
-            write!(out, "{index}").unwrap();
+            write!(out, "{index}")?;
         }
         if self.subject.packed {
             out.push('}');
         }
+        Ok(())
     }
 
-    fn debug(&mut self) {
+    fn debug(&mut self) -> RenderResult {
         self.output
             .text
             .push_str("#[inline] fn fmt(&self, __f: &mut ");
         self.output.library("fmt::Formatter");
         self.output.text.push_str("<'_>) -> ");
         self.output.library("fmt::Result");
-        self.output.text.push_str("{");
+        self.output.text.push('{');
         if self.subject.cases.is_empty() {
             self.output.text.push_str("match *self {} }");
-            return;
+            return Ok(());
         }
         if self.subject.enum_ {
             self.output.text.push_str("match self {");
         }
         for case in &self.subject.cases {
             if self.subject.enum_ {
-                self.pattern(case, "__a");
+                self.pattern(case, "__a")?;
                 self.output.text.push_str("=>");
             }
-            self.debug_case(case);
+            self.debug_case(case)?;
             if self.subject.enum_ {
                 self.output.text.push(',');
             }
@@ -299,17 +212,18 @@ impl Body<'_> {
             self.output.text.push('}');
         }
         self.output.text.push('}');
+        Ok(())
     }
 
-    fn debug_case(&mut self, case: &Case) {
+    fn debug_case(&mut self, case: &Case) -> RenderResult {
         let name = unraw(self.file.source.spelling(case.name));
         let fields = self.subject.fields(case);
         let record = matches!(case.shape, Shape::Record);
         self.output.library("fmt::Formatter::");
         let out = &mut self.output.text;
         if fields.is_empty() {
-            write!(out, "write_str(__f,{name:?})").unwrap();
-            return;
+            write!(out, "write_str(__f,{name:?})")?;
+            return Ok(());
         }
         out.push_str(if record {
             "debug_struct_field"
@@ -320,15 +234,19 @@ impl Body<'_> {
         if array {
             out.push('s');
         } else {
-            write!(out, "{}", fields.len()).unwrap();
+            write!(out, "{}", fields.len())?;
         }
-        write!(out, "_finish(__f,{name:?},").unwrap();
+        write!(out, "_finish(__f,{name:?},")?;
         if array {
             if record {
                 out.push_str("&[");
                 for field in fields {
-                    let name = unraw(self.file.source.spelling(field.name.unwrap()));
-                    write!(out, "{name:?},").unwrap();
+                    let name = unraw(
+                        self.file
+                            .source
+                            .spelling(field.name.ok_or(Missing("derived record field name"))?),
+                    );
+                    write!(out, "{name:?},")?;
                 }
                 out.push_str("],");
             }
@@ -337,52 +255,57 @@ impl Body<'_> {
         for (index, field) in fields.iter().enumerate() {
             if let Some(name) = field.name.filter(|_| !array) {
                 let name = unraw(self.file.source.spelling(name));
-                write!(self.output.text, "{name:?},").unwrap();
+                write!(self.output.text, "{name:?},")?;
             }
             if index + 1 == fields.len() {
                 self.output.text.push('&');
             }
-            self.operand(field, index, "self", "__a");
+            self.operand(field, index, "self", "__a")?;
             self.output.text.push(',');
         }
         self.output.text.push_str(if array { "])" } else { ")" });
+        Ok(())
     }
 
-    fn default(&mut self, site: Site, derives: &Derives) -> std::result::Result<(), &'static str> {
+    fn default(&mut self, site: Site, derives: &Derives) -> RenderResult {
         self.output
             .text
             .push_str("#[inline] fn default() -> Self {");
         if self.subject.enum_ {
-            let mut defaults = self.subject.cases.iter().filter(|case| {
-                derives.defaults.contains(&Site {
-                    node: case.variant.unwrap(),
+            let mut defaults = self.subject.cases.iter().filter_map(|case| {
+                let variant = Site {
+                    node: case.variant?,
                     ..site
-                })
+                };
+                derives
+                    .defaults
+                    .contains(&variant)
+                    .then_some((case, variant))
             });
-            let case = defaults
-                .next()
-                .ok_or("Default derive on an enum requires a default variant")?;
+            let (case, variant) = defaults.next().ok_or(RenderError::Source(
+                "Default derive on an enum requires a default variant",
+            ))?;
             if defaults.next().is_some() {
-                return Err("Default derive requires exactly one default variant");
+                return Err(RenderError::Source(
+                    "Default derive requires exactly one default variant",
+                ));
             }
-            if !matches!(case.shape, Shape::Unit)
-                || derives.non_exhaustive.contains(&Site {
-                    node: case.variant.unwrap(),
-                    ..site
-                })
-            {
-                return Err(
+            if !matches!(case.shape, Shape::Unit) || derives.non_exhaustive.contains(&variant) {
+                return Err(RenderError::Source(
                     "Default derive requires a unit default variant with exhaustive fields",
-                );
+                ));
             }
             write!(
                 self.output.text,
                 "Self::{}",
                 self.file.source.spelling(case.name)
-            )
-            .unwrap();
+            )?;
         } else {
-            let case = &self.subject.cases[0];
+            let case = self
+                .subject
+                .cases
+                .first()
+                .ok_or(Missing("default derive subject"))?;
             self.output
                 .text
                 .push_str(self.file.source.spelling(case.name));
@@ -390,7 +313,7 @@ impl Body<'_> {
                 self.output.text.push(open);
                 for field in self.subject.fields(case) {
                     if let Some(name) = field.name {
-                        write!(self.output.text, "{}:", self.file.source.spelling(name)).unwrap();
+                        write!(self.output.text, "{}:", self.file.source.spelling(name))?;
                     }
                     self.output.library("default::Default::default");
                     self.output.text.push_str("(),");
@@ -402,7 +325,7 @@ impl Body<'_> {
         Ok(())
     }
 
-    fn assert_eq(&mut self) {
+    fn assert_eq(&mut self) -> RenderResult {
         self.output
             .text
             .push_str("#[inline] fn assert_fields_are_eq(&self) {");
@@ -412,13 +335,14 @@ impl Body<'_> {
             if seen.insert(ty) {
                 self.output.text.push_str("let _: ");
                 self.output.library("cmp::AssertParamIsEq");
-                write!(self.output.text, "<{ty}>;").unwrap();
+                write!(self.output.text, "<{ty}>;")?;
             }
         }
         self.output.text.push('}');
+        Ok(())
     }
 
-    fn compare(&mut self, kind: Standard, has_discriminant: bool) {
+    fn compare(&mut self, kind: Standard, has_discriminant: bool) -> RenderResult {
         let name = match kind {
             Standard::PartialEq => "eq",
             Standard::PartialOrd => "partial_cmp",
@@ -428,8 +352,7 @@ impl Body<'_> {
         write!(
             self.output.text,
             "#[inline] fn {name}(&self, __other: &Self) -> "
-        )
-        .unwrap();
+        )?;
         match kind {
             Standard::PartialEq => self.output.text.push_str("bool"),
             Standard::Ord => self.output.library("cmp::Ordering"),
@@ -444,7 +367,7 @@ impl Body<'_> {
         self.output.text.push('{');
         if self.subject.cases.is_empty() {
             self.output.text.push_str("match *self {} }");
-            return;
+            return Ok(());
         }
         // In fieldless enums the discriminant determines equality and order.
         // Small source providers need not export discriminant_value.
@@ -453,9 +376,9 @@ impl Body<'_> {
             && self.subject.fields.is_empty()
             && has_discriminant
         {
-            self.compare_discriminants(kind, name);
+            self.compare_discriminants(kind, name)?;
             self.output.text.push('}');
-            return;
+            return Ok(());
         }
         if self.subject.enum_ {
             self.output.text.push_str("match (self, __other) {");
@@ -463,12 +386,12 @@ impl Body<'_> {
         for case in &self.subject.cases {
             if self.subject.enum_ {
                 self.output.text.push('(');
-                self.pattern(case, "__a");
+                self.pattern(case, "__a")?;
                 self.output.text.push(',');
-                self.pattern(case, "__b");
+                self.pattern(case, "__b")?;
                 self.output.text.push_str(")=>");
             }
-            self.compare_fields(case, kind, name);
+            self.compare_fields(case, kind, name)?;
             if self.subject.enum_ {
                 self.output.text.push(',');
             }
@@ -479,49 +402,52 @@ impl Body<'_> {
                 if kind == Standard::PartialEq {
                     self.output.text.push_str("false,");
                 } else {
-                    self.compare_discriminants(kind, name);
+                    self.compare_discriminants(kind, name)?;
                     self.output.text.push(',');
                 }
             }
             self.output.text.push('}');
         }
         self.output.text.push('}');
+        Ok(())
     }
 
-    fn compare_discriminants(&mut self, kind: Standard, name: &str) {
+    fn compare_discriminants(&mut self, kind: Standard, name: &str) -> RenderResult {
         if kind == Standard::PartialEq {
             self.discriminant("", "self");
             self.output.text.push_str(" == ");
             self.discriminant("", "__other");
         } else {
-            self.compare_call(kind, name);
+            self.compare_call(kind, name)?;
             self.discriminant("&", "self");
             self.output.text.push(',');
             self.discriminant("&", "__other");
             self.output.text.push(')');
         }
+        Ok(())
     }
 
-    fn compare_call(&mut self, kind: Standard, name: &str) {
+    fn compare_call(&mut self, kind: Standard, name: &str) -> RenderResult {
         self.output.library(kind.path());
-        write!(self.output.text, "::{name}(").unwrap();
+        write!(self.output.text, "::{name}(")?;
+        Ok(())
     }
 
-    fn compare_fields(&mut self, case: &Case, kind: Standard, name: &str) {
+    fn compare_fields(&mut self, case: &Case, kind: Standard, name: &str) -> RenderResult {
         let fields = self.subject.fields(case);
         if fields.is_empty() {
             self.equal(kind);
-            return;
+            return Ok(());
         }
         for (index, field) in fields.iter().enumerate() {
             let last = index + 1 == fields.len();
             if kind != Standard::PartialEq && !last {
                 self.output.text.push_str("match ");
             }
-            self.compare_call(kind, name);
-            self.operand(field, index, "self", "__a");
+            self.compare_call(kind, name)?;
+            self.operand(field, index, "self", "__a")?;
             self.output.text.push(',');
-            self.operand(field, index, "__other", "__b");
+            self.operand(field, index, "__other", "__b")?;
             self.output.text.push(')');
             if !last {
                 if kind == Standard::PartialEq {
@@ -538,6 +464,7 @@ impl Body<'_> {
                 self.output.text.push_str(", __cmp => __cmp }");
             }
         }
+        Ok(())
     }
 
     fn equal(&mut self, kind: Standard) {
@@ -563,7 +490,7 @@ impl Body<'_> {
         self.output.text.push(')');
     }
 
-    fn hash(&mut self, item: &Item) {
+    fn hash(&mut self, item: &Item) -> RenderResult {
         let suffix = self
             .file
             .arena
@@ -583,17 +510,15 @@ impl Body<'_> {
         write!(
             self.output.text,
             "#[inline] fn hash<__derive_hasher_{suffix}: "
-        )
-        .unwrap();
+        )?;
         self.output.library("hash::Hasher");
         write!(
             self.output.text,
             ">(&self, __state: &mut __derive_hasher_{suffix}) {{"
-        )
-        .unwrap();
+        )?;
         if self.subject.cases.is_empty() {
             self.output.text.push_str("match *self {} }");
-            return;
+            return Ok(());
         }
         if self.subject.enum_ {
             if self.subject.cases.len() > 1 {
@@ -606,13 +531,13 @@ impl Body<'_> {
         }
         for case in &self.subject.cases {
             if self.subject.enum_ {
-                self.pattern(case, "__a");
+                self.pattern(case, "__a")?;
                 self.output.text.push_str("=>{");
             }
             for (index, field) in self.subject.fields(case).iter().enumerate() {
                 self.output.library("hash::Hash::hash");
                 self.output.text.push('(');
-                self.operand(field, index, "self", "__a");
+                self.operand(field, index, "self", "__a")?;
                 self.output.text.push_str(", __state);");
             }
             if self.subject.enum_ {
@@ -623,6 +548,7 @@ impl Body<'_> {
             self.output.text.push('}');
         }
         self.output.text.push('}');
+        Ok(())
     }
 }
 
