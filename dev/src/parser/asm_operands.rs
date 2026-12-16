@@ -74,7 +74,9 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             else {
                 return Err(self.error("expected an assembly clobber ABI string")?);
             };
-            let abi = std::str::from_utf8(&abi).unwrap();
+            let Ok(abi) = std::str::from_utf8(&abi) else {
+                return Err(self.error("expected a UTF-8 assembly clobber ABI")?);
+            };
             if let Err(message) = abis.include(abi) {
                 return Err(self.error(message)?);
             }
@@ -147,7 +149,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     start,
                     Syntax::Block(
                         crate::syntax::BlockFlavor::Const,
-                        Default::default(),
+                        crate::syntax::Children::default(),
                         Some(value),
                     ),
                 );

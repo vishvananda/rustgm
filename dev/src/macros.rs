@@ -252,6 +252,10 @@ pub(crate) fn analyze(
     Ok(expansion)
 }
 
+fn macro_index(index: usize, offset: Offset) -> Result<u32> {
+    u32::try_from(index).map_err(|_| error(offset, "macro table exceeds its index limit"))
+}
+
 fn error(offset: Offset, message: &'static str) -> Diagnostic {
     Diagnostic { offset, message }
 }

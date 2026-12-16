@@ -241,11 +241,11 @@ pub(crate) struct FragmentSide {
 
 pub(crate) trait OpaqueFragments {
     fn procedural_items(&self) -> bool;
-    fn visibility(&self, token: Lexed, arena: &mut Arena) -> Visibility;
+    fn visibility(&self, token: Lexed, arena: &mut Arena) -> Result<Visibility>;
 
     /// Push the forwarded fragment in reverse so nested fragments are
     /// consumed before the remainder of the enclosing attribute.
-    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>);
+    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>) -> Result<()>;
 
     fn install(
         &self,
@@ -278,7 +278,7 @@ pub(crate) fn parse_include(
         if site == MacroSite::Statements {
             parser.push(
                 parser.span(expr).start,
-                Syntax::Expansion(Default::default(), Some(expr)),
+                Syntax::Expansion(crate::syntax::Children::default(), Some(expr)),
             )
         } else {
             expr
@@ -297,7 +297,8 @@ pub(crate) fn parse_include(
             captured: None,
         }),
     )?;
-    Ok((parser.arena, root, cfg, parser.macro_events.take().unwrap()))
+    let events = std::mem::take(parser.required_events()?);
+    Ok((parser.arena, root, cfg, events))
 }
 
 pub(crate) fn parse_expansion(
@@ -315,7 +316,6 @@ pub(crate) fn parse_expansion(
     ),
 ) -> Result<(NodeId, Vec<MacroEvent>)> {
     let mut parser = Parser::<true, true>::new(source);
-    parser.fragment_spelling = Some(Spelling::Physical(source));
     parser.cursor.classified = Some(tokens);
     parser.cursor.end = span.start;
     parser.arena = std::mem::take(arena);
@@ -365,9 +365,7 @@ pub(crate) fn parse_expansion(
                     Some(parser.pattern(true, false)?)
                 };
                 let parts = [base, pattern.unwrap_or(base)];
-                let list = parser
-                    .arena
-                    .list(&parts[..1 + usize::from(pattern.is_some())]);
+                let list = parser.arena.list(&parts[..=usize::from(pattern.is_some())]);
                 parser.push(
                     span.start,
                     Syntax::Type(crate::syntax::TypeFlavor::Pattern, list),
@@ -392,7 +390,7 @@ pub(crate) fn parse_expansion(
             configured.1,
             first_node,
         )?;
-        Ok((root, parser.macro_events.take().unwrap()))
+        Ok((root, std::mem::take(parser.required_events()?)))
     })();
     *arena = parser.arena;
     parser.scratch.clear();
@@ -425,7 +423,7 @@ pub(crate) fn parse_fragment(
     opaque: Option<&dyn OpaqueFragments>,
 ) -> Result<(ParsedFragment, Option<Offset>)> {
     let mut parser = Parser::<true, true>::new(source.original());
-    parser.fragment_spelling = Some(source);
+    parser.fragment_spelling = source;
     parser.cursor.classified = Some(tokens);
     parser.cursor.end = start;
     parser.arena = std::mem::take(arena);
@@ -470,7 +468,7 @@ pub(crate) fn parse_fragment(
         diagnostic
     })?;
     let next = parser.peek()?.map(|token| token.token.span.start);
-    let nodes = (parser.arena.len() - first) as u32;
+    let nodes = parser.table_index(parser.arena.len() - first)?;
     let side = parser.macro_events.take().map(|events| {
         Box::new(FragmentSide {
             events,
@@ -509,7 +507,7 @@ impl Parser<'_, true, true> {
                 self.push(self.span(expr).start, Syntax::Statement(expr, false))
             }
         };
-        Ok(self.attach(node, owner, attrs, None))
+        self.attach(node, owner, attrs, None)
     }
 
     fn fragment_literal(&mut self) -> Result<NodeId> {

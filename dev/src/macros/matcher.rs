@@ -9,7 +9,7 @@ use crate::syntax::{Arena, Relocation};
 
 use super::definition::{Definition, Inst, LiteralToken, RepeatId, Rule, VariableId};
 use super::input::{Input, InputToken};
-use super::{Capture, CaptureId, Parsed, Position, Result, error};
+use super::{Capture, CaptureId, Parsed, Position, Result, error, macro_index};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Event {
@@ -77,12 +77,15 @@ impl Matched {
         capture: CaptureId,
         input: &'a Input,
         relocation: Relocation,
-    ) -> super::FragmentTokens<'a> {
-        let capture = &self.captures[capture as usize];
-        let parsed = self.parsed.as_ref().unwrap();
-        let entry = &parsed.fragments[capture.parsed.unwrap().get() as usize - 1];
-        let image = entry.image.map(|id| &parsed.images[id.get() as usize - 1]);
-        input.fragment_tokens(capture.start, capture.end, image, relocation)
+    ) -> Option<super::FragmentTokens<'a>> {
+        let capture = self.captures.get(capture as usize)?;
+        let parsed = self.parsed.as_ref()?;
+        let entry = parsed.fragments.get(capture.parsed?.get() as usize - 1)?;
+        let image = match entry.image {
+            Some(id) => Some(parsed.images.get(id.get() as usize - 1)?),
+            None => None,
+        };
+        Some(input.fragment_tokens(capture.start, capture.end, image, relocation))
     }
 
     pub(crate) fn retained(
@@ -93,8 +96,8 @@ impl Matched {
         if id.get() == Capture::FORWARDED {
             return None;
         }
-        let parsed = self.parsed.as_ref().unwrap();
-        let entry = &parsed.fragments[id.get() as usize - 1];
+        let parsed = self.parsed.as_ref()?;
+        let entry = parsed.fragments.get(id.get() as usize - 1)?;
         Some((&entry.syntax, &parsed.arena))
     }
     pub(crate) fn syntax<'a>(
@@ -106,8 +109,8 @@ impl Matched {
         if id.get() == Capture::FORWARDED {
             return None;
         }
-        let parsed = self.parsed.as_ref().unwrap();
-        let entry = &parsed.fragments[id.get() as usize - 1];
+        let parsed = self.parsed.as_ref()?;
+        let entry = parsed.fragments.get(id.get() as usize - 1)?;
         let spelling = entry.image.map_or(Spelling::Physical(source), |image| {
             parsed.images[image.get() as usize - 1].view(source)
         });
@@ -243,8 +246,10 @@ impl Matcher<'_> {
                         self.scratch.pending.push(state.at(target));
                         self.scratch.pending.push(state.next());
                     }
-                    Inst::Enter(id) => self.record_pending(state.next(), Event::Enter(id)),
-                    Inst::Leave => self.record_pending(state.next(), Event::Leave),
+                    Inst::Enter(id) => {
+                        self.record_pending(state.next(), Event::Enter(id), position)?;
+                    }
+                    Inst::Leave => self.record_pending(state.next(), Event::Leave, position)?,
                     Inst::RepeatName { start, kind, name } => {
                         if self.name_matches(position, token, &mut token_name, kind, name) {
                             self.scratch.next.push(state.at(start));
@@ -289,7 +294,7 @@ impl Matcher<'_> {
                     return Err(self.ambiguity(position));
                 }
                 let (end, id) = self.capture(position, kind)?;
-                self.record_pending(state.next(), Event::Capture(variable, id));
+                self.record_pending(state.next(), Event::Capture(variable, id), position)?;
                 position = end;
             } else if self.scratch.next.is_empty() {
                 return Ok(accepted);
@@ -355,15 +360,19 @@ impl Matcher<'_> {
             )
     }
 
-    fn record_pending(&mut self, state: State, event: Event) {
+    fn record_pending(&mut self, state: State, event: Event, position: Position) -> Result<()> {
         self.scratch.trace.push(Trace {
             previous: state.trace,
             event,
         });
         self.scratch.pending.push(State {
-            trace: NonZeroU32::new(self.scratch.trace.len() as u32),
+            trace: NonZeroU32::new(macro_index(
+                self.scratch.trace.len(),
+                self.input.offset(position),
+            )?),
             ..state
         });
+        Ok(())
     }
 
     fn composite_opaque(&self, start: Position, kind: FragmentKind) -> bool {
@@ -413,16 +422,23 @@ impl Matcher<'_> {
                 &mut self.scratch.fragments,
                 self.opaque,
             )?;
-            let image = image.map(|image| {
+            let offset = self.input.offset(start);
+            let image = if let Some(image) = image {
                 parsed.images.push(image);
-                NonZeroU32::new(parsed.images.len() as u32).unwrap()
-            });
+                NonZeroU32::new(macro_index(parsed.images.len(), offset)?)
+            } else {
+                None
+            };
             parsed.fragments.push(Parsed { syntax, image });
-            let id = NonZeroU32::new(parsed.fragments.len() as u32);
+            let index = macro_index(parsed.fragments.len(), offset)?;
+            if index >= Capture::FORWARDED {
+                return Err(error(offset, "too many parsed macro fragments"));
+            }
+            let id = NonZeroU32::new(index);
             self.charge(start, u64::from(end.index - start.index))?;
             (end, id)
         };
-        let id = self.captures.len() as CaptureId;
+        let id = macro_index(self.captures.len(), self.input.offset(start))?;
         self.captures.push(Capture {
             kind,
             start,

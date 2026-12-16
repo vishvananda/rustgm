@@ -7,7 +7,7 @@ use crate::parser::FragmentKind;
 use crate::source::{Offset, Source, Span};
 use crate::token_tree::{Forest, Siblings, Style, TreeId, TreeKind};
 
-use super::{Result, error};
+use super::{Result, error, macro_index};
 
 pub(super) mod metavars;
 
@@ -232,12 +232,7 @@ struct Repetition {
 }
 
 impl Compiler<'_> {
-    fn group(
-        &self,
-        siblings: &mut Siblings<'_>,
-        end: Offset,
-        message: &'static str,
-    ) -> Result<TreeId> {
+    fn group(siblings: &mut Siblings<'_>, end: Offset, message: &'static str) -> Result<TreeId> {
         let pos = siblings.offset(end);
         siblings
             .next()
@@ -247,18 +242,18 @@ impl Compiler<'_> {
     }
 
     fn rule(&mut self, rules: &mut Siblings<'_>, end: Offset) -> Result<()> {
-        let matcher = self.group(rules, end, "expected delimited macro matcher")?;
+        let matcher = Self::group(rules, end, "expected delimited macro matcher")?;
         let start = self.compile_matcher(matcher, rules.offset(end))?;
         if !rules.eat(self.source, Kind::Punctuation, "=>") {
             return Err(error(rules.offset(end), "macro rule requires =>"));
         }
-        let template = self.group(rules, end, "expected delimited macro template")?;
+        let template = Self::group(rules, end, "expected delimited macro template")?;
         self.compile_template(start, template, rules.offset(end))
     }
 
     fn compile_matcher(&mut self, matcher: TreeId, end: Offset) -> Result<u32> {
         self.variables.clear();
-        let start = self.definition.matcher.len() as u32;
+        let start = macro_index(self.definition.matcher.len(), end)?;
         self.matcher(self.forest.group_contents(matcher), 0, end)?;
         self.definition.matcher.push(Inst::Accept);
         self.follow(start)?;
@@ -266,12 +261,12 @@ impl Compiler<'_> {
     }
 
     fn compile_template(&mut self, start: u32, template: TreeId, end: Offset) -> Result<()> {
-        let from = self.definition.template.len() as u32;
+        let from = macro_index(self.definition.template.len(), end)?;
         let repeats = self.definition.template_repeats.len();
         self.template(self.forest.group_contents(template), 0, end)?;
         self.definition.rules.push(Rule {
             start,
-            template: from..self.definition.template.len() as u32,
+            template: from..macro_index(self.definition.template.len(), end)?,
             template_repeats: repeats != self.definition.template_repeats.len(),
         });
         Ok(())
@@ -328,7 +323,7 @@ impl Compiler<'_> {
         })
     }
 
-    fn nesting(&self, siblings: &Siblings<'_>, depth: u8, end: Offset) -> Result<()> {
+    fn nesting(siblings: &Siblings<'_>, depth: u8, end: Offset) -> Result<()> {
         if depth == 128 {
             return Err(error(
                 siblings.offset(end),
@@ -339,7 +334,7 @@ impl Compiler<'_> {
     }
 
     fn matcher(&mut self, mut siblings: Siblings<'_>, depth: u8, end: Offset) -> Result<bool> {
-        self.nesting(&siblings, depth, end)?;
+        Self::nesting(&siblings, depth, end)?;
         let mut nullable = true;
         while let Some((id, tree)) = siblings.next() {
             let span = tree.span;
@@ -354,7 +349,9 @@ impl Compiler<'_> {
                     if tree.is(self.source, Kind::Punctuation, "$")
                         && siblings.peek().is_some() =>
                 {
-                    let (id, next) = siblings.next().unwrap();
+                    let (id, next) = siblings
+                        .next()
+                        .ok_or_else(|| error(span.start, "missing macro matcher after $"))?;
                     match next.kind {
                         TreeKind::Group(crate::token_tree::Delimiter::Paren) => {
                             let repeat = self.repetition(&mut siblings, span.start, end)?;
@@ -370,13 +367,13 @@ impl Compiler<'_> {
                             let repeat_depth = parent.map_or(0, |parent| {
                                 self.definition.repeats[parent as usize].depth + 1
                             });
-                            let id = self.definition.repeats.len() as RepeatId;
+                            let id = macro_index(self.definition.repeats.len(), span.start)?;
                             self.definition.repeats.push(Repeat {
                                 parent,
                                 depth: repeat_depth,
                             });
                             self.matcher_repeat = Some(id);
-                            let start = self.definition.matcher.len() as u32;
+                            let start = macro_index(self.definition.matcher.len(), span.start)?;
                             self.definition.matcher.push(Inst::Enter(id));
                             if self.matcher(body, depth + 1, siblings.offset(end))? {
                                 return Err(error(
@@ -398,8 +395,10 @@ impl Compiler<'_> {
                                 self.definition.matcher.push(inst);
                             }
                             if repeat.operator != Operator::Plus {
-                                self.definition.matcher[skip] =
-                                    Inst::Skip(self.definition.matcher.len() as u32);
+                                self.definition.matcher[skip] = Inst::Skip(macro_index(
+                                    self.definition.matcher.len(),
+                                    span.start,
+                                )?);
                             }
                             nullable &= repeat.operator != Operator::Plus;
                         }
@@ -436,7 +435,8 @@ impl Compiler<'_> {
                                 _ => kind,
                             };
                             let name = self.names.intern(spelling);
-                            let variable = self.definition.variables.len() as u32;
+                            let variable =
+                                macro_index(self.definition.variables.len(), span.start)?;
                             if self.variables.insert(name, variable).is_some() {
                                 return Err(error(
                                     next.span.start,
@@ -460,7 +460,7 @@ impl Compiler<'_> {
                             ));
                         }
                     }
-                    debug_assert!(kind == Kind::Punctuation);
+                    debug_assert_eq!(kind, Kind::Punctuation);
                 }
                 TreeKind::Leaf(kind) => {
                     let spelling = self.source.spelling(span);
@@ -545,15 +545,15 @@ impl Compiler<'_> {
     }
 
     fn name_follow(&self, kind: Kind, name: NameId) -> u16 {
-        if kind != Kind::Identifier {
-            bit(FragmentKind::Vis) | NO_OR
-        } else {
+        if kind == Kind::Identifier {
             follow_token(kind, self.names.get(name), self.edition)
+        } else {
+            bit(FragmentKind::Vis) | NO_OR
         }
     }
 
     fn template(&mut self, mut siblings: Siblings<'_>, depth: u8, end: Offset) -> Result<()> {
-        self.nesting(&siblings, depth, end)?;
+        Self::nesting(&siblings, depth, end)?;
         while let Some((id, tree)) = siblings.next() {
             let span = tree.span;
             match tree.kind {
@@ -570,7 +570,9 @@ impl Compiler<'_> {
                     if tree.is(self.source, Kind::Punctuation, "$")
                         && siblings.peek().is_some() =>
                 {
-                    let (id, next) = siblings.peek().unwrap();
+                    let (id, next) = siblings
+                        .peek()
+                        .ok_or_else(|| error(span.start, "missing macro template after $"))?;
                     match next.kind {
                         TreeKind::Group(crate::token_tree::Delimiter::Brace) => {
                             siblings.next();
@@ -595,7 +597,7 @@ impl Compiler<'_> {
                             self.template_depth += 1;
                             self.template(siblings.children(id), depth + 1, siblings.offset(end))?;
                             self.template_depth = child_depth;
-                            let end = self.definition.template.len() as u32;
+                            let end = macro_index(self.definition.template.len(), span.start)?;
                             let driver_start = self.definition.drivers.len();
                             let drivers = &mut self.driver_stack[child_depth];
                             drivers.sort_unstable();
@@ -603,12 +605,14 @@ impl Compiler<'_> {
                             self.definition.drivers.extend(drivers.iter().copied());
                             drivers.clear();
                             let driver_end = self.definition.drivers.len();
-                            let id = self.definition.template_repeats.len() as u32;
+                            let id =
+                                macro_index(self.definition.template_repeats.len(), span.start)?;
                             self.definition.template_repeats.push(TemplateRepeat {
                                 end,
                                 operator: repeat.operator,
                                 separator: repeat.separator,
-                                drivers: driver_start as u32..driver_end as u32,
+                                drivers: macro_index(driver_start, span.start)?
+                                    ..macro_index(driver_end, span.start)?,
                             });
                             self.definition.template[placeholder] = Template::Repeat(id);
                         }
@@ -626,7 +630,10 @@ impl Compiler<'_> {
                                 siblings.next();
                                 self.definition.variables[variable as usize].used = true;
                                 self.add_drivers(variable);
-                                let marker = self.definition.substitution_spans.len() as u32;
+                                let marker = macro_index(
+                                    self.definition.substitution_spans.len(),
+                                    span.start,
+                                )?;
                                 self.definition.substitution_spans.push(Span {
                                     start: span.start,
                                     end: next.span.end,
@@ -648,7 +655,7 @@ impl Compiler<'_> {
                 }
                 TreeKind::Leaf(kind) => {
                     let op = if let Some((style, body)) = tree.doc() {
-                        let id = self.definition.docs.len() as u32;
+                        let id = macro_index(self.definition.docs.len(), span.start)?;
                         self.definition.docs.push(TemplateDoc {
                             style,
                             origin: span,
@@ -656,7 +663,10 @@ impl Compiler<'_> {
                         });
                         Template::Doc(id)
                     } else {
-                        let suffix = tree.lexed().unwrap().suffix_start;
+                        let suffix = tree
+                            .lexed()
+                            .ok_or_else(|| error(span.start, "expected a macro template token"))?
+                            .suffix_start;
                         if suffix != span.end || kind == Kind::OpaqueFragment {
                             self.definition.suffixes.push((span.start, suffix));
                         }

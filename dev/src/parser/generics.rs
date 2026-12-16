@@ -37,7 +37,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         if spelling == angle {
             self.take()?;
         } else {
-            let mut span = self.peek()?.unwrap().token.span;
+            let mut span = self.current_token()?.span;
             span.start += 1;
             self.cursor.keep_punctuation(span);
         }
@@ -128,7 +128,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 None
             };
         }
-        let id = self.arena.items.generics.len() as u32;
+        let id = self.table_index(self.arena.items.generics.len())?;
         self.arena.items.generics.push(Generic {
             kind,
             name,
@@ -137,7 +137,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             default,
         });
         let node = self.push(start, Syntax::Generic(id));
-        Ok(self.attach(node, owner, attrs, None))
+        self.attach(node, owner, attrs, None)
     }
 
     pub(super) fn simple_path(&mut self) -> Result<NodeId> {
@@ -270,14 +270,13 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             )
         {
             let diagnostic = self.error("expected path segment")?;
-            let node = self.install_opaque(kind)?.unwrap();
+            let node = self.install_opaque_kind(kind, kind)?;
             let allowed = match self.arena.node(node).kind {
-                Syntax::Literal(_) | Syntax::DeferredLiteral(..) => true,
+                Syntax::Literal(_) | Syntax::DeferredLiteral(..) | Syntax::Block(..) => true,
                 Syntax::Unary(UnaryOp::Negate, child) => matches!(
                     self.arena.node(child).kind,
                     Syntax::Literal(_) | Syntax::DeferredLiteral(..)
                 ),
-                Syntax::Block(..) => true,
                 _ => false,
             };
             return if allowed { Ok(node) } else { Err(diagnostic) };
@@ -324,7 +323,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 super::FragmentKind::Literal | super::FragmentKind::Block
             )
         {
-            return Ok(self.install_opaque(kind)?.unwrap());
+            return self.install_opaque_kind(kind, kind);
         }
         let start = self.offset()?;
         if self.eat("-")? {
@@ -521,7 +520,10 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             if binders.is_some() || relaxed {
                 return Err(self.error("higher-ranked bound requires a trait")?);
             }
-            let lifetime = self.lifetime(true)?.expect("lifetime");
+            let lifetime = self.lifetime(true)?.ok_or(Diagnostic {
+                offset: lexed.token.span.start,
+                message: "expected a lifetime",
+            })?;
             Ok(self.arena.push(lifetime, Syntax::Name))
         } else {
             self.path_in(PathMode::Type)

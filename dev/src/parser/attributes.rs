@@ -11,19 +11,20 @@ pub(super) struct OwnerStart {
     first_attachment: usize,
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Attributes {
     first: u32,
     end: u32,
 }
 
 impl Attributes {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(super) fn is_empty(self) -> bool {
         self.first == self.end
     }
 }
 
 impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLASSIFIED> {
-    pub(super) fn has_word_attribute(&self, attributes: &Attributes, word: &str) -> bool {
+    pub(super) fn has_word_attribute(&self, attributes: Attributes, word: &str) -> bool {
         self.arena.attributes[attributes.first as usize..attributes.end as usize]
             .iter()
             .filter_map(|attribute| attribute.bracket)
@@ -63,7 +64,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     fn capture_attributes(&mut self, style: Style) -> Result<Attributes> {
-        let first = self.arena.attributes.len() as u32;
+        let first = self.table_index(self.arena.attributes.len())?;
         while let Some(lexed) = self.peek()? {
             let token = lexed.token;
             let capture = if let Some((actual, body)) = Style::doc(token.kind, token.span) {
@@ -113,7 +114,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                                             == FragmentKind::Literal)
                                 && let Some(opaque) = self.opaque
                             {
-                                opaque.push_meta_tokens(token, &mut pending);
+                                opaque.push_meta_tokens(token, &mut pending)?;
                             } else {
                                 if CLASSIFIED && let Some(token) = token {
                                     attribute.observe(token.token, spelling);
@@ -147,7 +148,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         }
         Ok(Attributes {
             first,
-            end: self.arena.attributes.len() as u32,
+            end: self.table_index(self.arena.attributes.len())?,
         })
     }
 
@@ -157,9 +158,9 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         owner_start: OwnerStart,
         attributes: Attributes,
         start: Option<Offset>,
-    ) -> NodeId {
+    ) -> Result<NodeId> {
         if attributes.is_empty() {
-            return node;
+            return Ok(node);
         }
         let node_span = self.span(node);
         let span = Span {
@@ -175,8 +176,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             self.attachments.push(Attachment {
                 owner,
                 first_node: NodeId::new(owner_start.first_node),
-                first_attachment: owner_start.first_attachment as u32,
-                deferred_end: self.deferred.len() as u32,
+                first_attachment: self.table_index(owner_start.first_attachment)?,
+                deferred_end: self.table_index(self.deferred.len())?,
             });
         }
         if self.procedural_items {
@@ -195,7 +196,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 self.macro_event(super::MacroEvent::CheckAttributes(owner));
             }
         }
-        owner
+        Ok(owner)
     }
 }
 

@@ -6,7 +6,7 @@ use crate::source::{Offset, Source};
 
 use super::definition::{Definition, Operator, RepeatId, Template, VariableId};
 use super::matcher::{Event, Matched};
-use super::{CaptureId, GeneratedIdent, Input, Piece, Position, Result, error};
+use super::{CaptureId, GeneratedIdent, Input, Piece, Position, Result, error, macro_index};
 
 mod metavars;
 
@@ -35,29 +35,34 @@ struct Bindings {
 }
 
 impl Bindings {
-    fn replay(definition: &Definition, matched: &Matched) -> Self {
+    fn replay(definition: &Definition, matched: &Matched, offset: Offset) -> Result<Self> {
         let mut bindings = Self::default();
         let mut parent = None;
         for &event in &matched.events {
             match event {
                 Event::Enter(repeat) => {
+                    let id = macro_index(bindings.ranges.len(), offset)?;
                     let group = bindings.groups.entry((repeat, parent)).or_insert_with(|| {
-                        let id = bindings.ranges.len() as u32;
                         bindings.ranges.push(Group::default());
                         id
                     });
                     let range = &mut bindings.ranges[*group as usize];
                     let index = range.len;
-                    range.len += 1;
+                    range.len = range
+                        .len
+                        .checked_add(1)
+                        .ok_or_else(|| error(offset, "macro repetition exceeds its index limit"))?;
                     bindings.instances.push(Instance {
                         parent,
                         repeat,
                         index,
                     });
-                    parent = NonZeroU32::new(bindings.instances.len() as u32);
+                    parent = NonZeroU32::new(macro_index(bindings.instances.len(), offset)?);
                 }
                 Event::Leave => {
-                    parent = bindings.instances[parent.unwrap().get() as usize - 1].parent;
+                    let current =
+                        parent.ok_or_else(|| error(offset, "unmatched end of macro repetition"))?;
+                    parent = bindings.instances[current.get() as usize - 1].parent;
                 }
                 Event::Capture(variable, capture)
                     if definition.variables[variable as usize].used =>
@@ -73,7 +78,7 @@ impl Bindings {
                 .as_ref()
                 .is_some_and(|program| program.uses_count)
         {
-            return bindings;
+            return Ok(bindings);
         }
         let mut first = 0;
         for range in &mut bindings.ranges {
@@ -84,9 +89,10 @@ impl Bindings {
         for (i, instance) in bindings.instances.iter().enumerate() {
             let group = bindings.groups[&(instance.repeat, instance.parent)];
             let first = bindings.ranges[group as usize].first;
-            bindings.order[first + instance.index as usize] = NonZeroU32::new(i as u32 + 1);
+            bindings.order[first + instance.index as usize] =
+                NonZeroU32::new(macro_index(i + 1, offset)?);
         }
-        bindings
+        Ok(bindings)
     }
 
     fn group(&self, repeat: RepeatId, parent: Parent) -> Option<&Group> {
@@ -95,14 +101,27 @@ impl Bindings {
             .map(|&id| &self.ranges[id as usize])
     }
 
-    fn instance(&self, definition: &Definition, repeat: ParentRepeat, indices: &[u32]) -> Parent {
-        let id = repeat?;
+    fn instance(
+        &self,
+        definition: &Definition,
+        repeat: ParentRepeat,
+        indices: &[u32],
+        offset: Offset,
+    ) -> Result<Parent> {
+        let Some(id) = repeat else {
+            return Ok(None);
+        };
         let meta = &definition.repeats[id as usize];
-        let parent = self.instance(definition, meta.parent, indices);
-        let group = self
-            .group(id, parent)
-            .expect("template repetition has a matched instance");
-        self.order[group.first + indices[meta.depth as usize] as usize]
+        let parent = self.instance(definition, meta.parent, indices, offset)?;
+        let missing = || error(offset, "missing matched instance for macro repetition");
+        let group = self.group(id, parent).ok_or_else(missing)?;
+        let &index = indices
+            .get(meta.depth as usize)
+            .filter(|&&i| i < group.len)
+            .ok_or_else(missing)?;
+        self.order[group.first + index as usize]
+            .map(Some)
+            .ok_or_else(missing)
     }
 }
 
@@ -125,7 +144,7 @@ pub(crate) fn transcribe(
         matched,
         sources,
         offset,
-        bindings: Bindings::replay(definition, matched),
+        bindings: Bindings::replay(definition, matched, offset)?,
         pieces: Vec::new(),
         generated: Vec::new(),
         indices: Vec::new(),
@@ -212,14 +231,14 @@ impl Transcriber<'_> {
     }
 
     fn count(&mut self, drivers: Range<u32>) -> Result<u32> {
-        self.charge(drivers.len() as u32)?;
+        self.charge(drivers.end.saturating_sub(drivers.start))?;
         let mut count = None;
         for driver in drivers {
             let id = self.definition.drivers[driver as usize];
             let meta = &self.definition.repeats[id as usize];
-            let parent = self
-                .bindings
-                .instance(self.definition, meta.parent, &self.indices);
+            let parent =
+                self.bindings
+                    .instance(self.definition, meta.parent, &self.indices, self.offset)?;
             let len = self.bindings.group(id, parent).map_or(0, |group| group.len);
             if count.replace(len).is_some_and(|old| old != len) {
                 return Err(error(
@@ -246,10 +265,14 @@ impl Transcriber<'_> {
                 "metavariable is still repeating at this depth",
             ));
         }
-        let instance = self
-            .bindings
-            .instance(self.definition, info.repeat, &self.indices);
-        Ok(self.bindings.captures[&(variable, instance)])
+        let instance =
+            self.bindings
+                .instance(self.definition, info.repeat, &self.indices, self.offset)?;
+        self.bindings
+            .captures
+            .get(&(variable, instance))
+            .copied()
+            .ok_or_else(|| error(self.offset, "missing capture for macro variable"))
     }
 
     fn substitute(&mut self, variable: VariableId, marker: u32) -> Result<()> {

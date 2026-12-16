@@ -97,7 +97,7 @@ fn parse_configured(
     let attrs = parser.attributes(Style::Inner)?;
     let items = parser.item_list(Owner::Free, "")?;
     let root = parser.push(0, Syntax::Crate(items));
-    let root = parser.attach(root, owner, attrs, Some(0));
+    let root = parser.attach(root, owner, attrs, Some(0))?;
     let Parser {
         mut arena,
         attachments,
@@ -122,7 +122,10 @@ fn parse_configured(
         expansion,
     )?;
     if let Some(events) = events {
-        *events = macro_events.unwrap();
+        *events = macro_events.ok_or(Diagnostic {
+            offset: 0,
+            message: "missing crate macro events",
+        })?;
     }
     Ok((arena, root, configuration))
 }
@@ -233,10 +236,10 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 index
             })
         };
-        let item = self.nested(|parser| parser.item_inner(owner, &attrs))?;
-        let node = self.attach(item, start, attrs, None);
+        let item = self.nested(|parser| parser.item_inner(owner, attrs))?;
+        let node = self.attach(item, start, attrs, None)?;
         if let Some(index) = entry {
-            let events = self.macro_events.as_mut().unwrap();
+            let events = self.required_events()?;
             events[index] = MacroEvent::EnterAttributed(
                 node,
                 match owner {
@@ -251,7 +254,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         Ok(node)
     }
 
-    fn item_inner(&mut self, owner: Owner, attrs: &Attributes) -> Result<NodeId> {
+    fn item_inner(&mut self, owner: Owner, attrs: Attributes) -> Result<NodeId> {
         if CLASSIFIED
             && self.opaque_kind()? == Some(super::FragmentKind::Item)
             && let Some(node) = self.install_opaque(super::FragmentKind::Item)?
@@ -514,8 +517,17 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 } else {
                     let entry = self.macro_events.as_ref().map(Vec::len);
                     let (items, attrs) = self.item_body(Owner::Free)?;
-                    module_event =
-                        entry.map(|entry| (entry, self.macro_events.as_ref().unwrap().len() - 1));
+                    if let Some(entry) = entry {
+                        let exit =
+                            self.required_events()?
+                                .len()
+                                .checked_sub(1)
+                                .ok_or(Diagnostic {
+                                    offset: start,
+                                    message: "missing module exit event",
+                                })?;
+                        module_event = Some((entry, exit));
+                    }
                     inner = Some(attrs);
                     ItemKind::Module(qualifiers.unsafe_, Some(items))
                 }
@@ -554,7 +566,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             }
         };
 
-        self.validate_item_owner(owner, &kind, &visibility, start)?;
+        self.validate_item_owner(owner, &kind, visibility, start)?;
         let modifier = self.item_modifier(&kind, modifier, start)?;
         let definition = matches!(
             kind,
@@ -563,7 +575,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         let has_local_macros =
             matches!(kind, ItemKind::Function { .. }) && self.macro_definitions != previous_macros;
         let file_module = matches!(kind, ItemKind::Module(_, None));
-        let id = ItemId(self.arena.items.records.len() as u32);
+        let id = ItemId(self.table_index(self.arena.items.records.len())?);
         self.arena.items.records.push(Item {
             name,
             visibility,
@@ -573,7 +585,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         });
         let node = self.push(start, Syntax::Item(id, modifier));
         if let Some(entry) = function_entry {
-            let event = &mut self.macro_events.as_mut().unwrap()[entry];
+            let event = &mut self.required_events()?[entry];
             debug_assert!(matches!(event, MacroEvent::EnterScope));
             *event = MacroEvent::EnterFunction(node);
         }
@@ -584,14 +596,14 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             self.macro_event(MacroEvent::Item(node, has_local_macros));
         }
         if let Some((entry, exit)) = module_event {
-            let events = self.macro_events.as_mut().unwrap();
+            let events = self.required_events()?;
             events[entry] = MacroEvent::EnterModule(node);
             events[exit] = MacroEvent::ExitModule(node);
         } else if file_module {
             self.macro_event(MacroEvent::FileModule(node));
         }
         Ok(if let Some(attrs) = inner {
-            self.attach(node, attachment, attrs, Some(start))
+            self.attach(node, attachment, attrs, Some(start))?
         } else {
             node
         })
@@ -601,7 +613,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         &mut self,
         owner: Owner,
         kind: &ItemKind,
-        visibility: &Visibility,
+        visibility: Visibility,
         start: Offset,
     ) -> Result<()> {
         let allowed = match owner {
@@ -664,7 +676,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             });
         }
         self.arena.items.modifiers.push(modifier);
-        Ok(NonZeroU32::new(self.arena.items.modifiers.len() as u32).map(ModifierId))
+        Ok(NonZeroU32::new(self.table_index(self.arena.items.modifiers.len())?).map(ModifierId))
     }
 
     fn item_qualifiers(&mut self) -> Result<FunctionQualifiers> {
@@ -823,7 +835,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             };
             (self.push(start, Syntax::Parameter(pattern, ty)), variadic)
         };
-        Ok((self.attach(node, owner, attrs, None), variadic))
+        Ok((self.attach(node, owner, attrs, None)?, variadic))
     }
 
     fn anonymous_trait_parameter(&mut self) -> Result<bool> {
@@ -936,8 +948,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             && self.opaque_kind()? == Some(super::FragmentKind::Vis)
             && let Some(opaque) = self.opaque
         {
-            let token = self.cursor.take()?.unwrap();
-            return Ok(opaque.visibility(token, &mut self.arena));
+            let token = self.take_token()?;
+            return opaque.visibility(token, &mut self.arena);
         }
         if !self.eat("pub")? {
             return Ok(Visibility::Private);
@@ -1000,7 +1012,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         };
         let ty = self.ty()?.0;
         let node = self.push(start, Syntax::field_definition(name, visibility, ty));
-        Ok(self.attach(node, owner, attrs, None))
+        self.attach(node, owner, attrs, None)
     }
 
     fn variant(&mut self) -> Result<NodeId> {
@@ -1013,7 +1025,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         } else {
             None
         };
-        let id = self.arena.items.variants.len() as u32;
+        let id = self.table_index(self.arena.items.variants.len())?;
         self.arena.items.variants.push(Variant {
             name,
             shape,
@@ -1021,7 +1033,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             discriminant,
         });
         let node = self.push(name.start, Syntax::Variant(id));
-        Ok(self.attach(node, owner, attrs, None))
+        self.attach(node, owner, attrs, None)
     }
 
     fn alias(&mut self) -> Result<Option<Span>> {
@@ -1097,7 +1109,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             self.alias()?
                 .map(|name| self.arena.push(name, Syntax::Name))
         };
-        let id = self.arena.items.use_trees.len() as u32;
+        let id = self.table_index(self.arena.items.use_trees.len())?;
         self.arena.items.use_trees.push(UseTree {
             prefix,
             children,

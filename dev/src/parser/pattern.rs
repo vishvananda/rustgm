@@ -313,7 +313,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 )
             };
             let field = self.push(start, Syntax::PatternField(name, value));
-            let field = self.attach(field, owner, attrs, None);
+            let field = self.attach(field, owner, attrs, None)?;
             self.scratch.push(field);
             if !self.eat(",")? {
                 break;

@@ -3,18 +3,27 @@ use crate::lexer::{Kind, Lexed, Lexer, Token};
 use crate::literal::{Literal, StringKind};
 
 use super::super::definition::metavars::{Operation, Part};
-use super::{GeneratedIdent, Parent, Piece, RepeatId, Result, Transcriber, VariableId, error};
+use super::{
+    GeneratedIdent, Parent, Piece, RepeatId, Result, Transcriber, VariableId, error, macro_index,
+};
 
 impl Transcriber<'_> {
     pub(super) fn metavar(&mut self, id: u32) -> Result<()> {
-        let program = self.definition.metavars.as_ref().unwrap();
+        let program = self
+            .definition
+            .metavars
+            .as_ref()
+            .ok_or_else(|| error(self.offset, "missing macro metavariable expression"))?;
         let expression = program.expressions[id as usize];
         let number = match expression.op {
             Operation::Ignore => return Ok(()),
             Operation::Index(depth) => self.repetition_number(&self.indices, depth)?,
-            Operation::Length(depth) => {
-                self.repetition_number(self.lengths.as_ref().unwrap(), depth)?
-            }
+            Operation::Length(depth) => self.repetition_number(
+                self.lengths
+                    .as_ref()
+                    .ok_or_else(|| error(self.offset, "missing macro repetition lengths"))?,
+                depth,
+            )?,
             Operation::Count(variable, depth) => self.count_variable(variable, depth)?,
             Operation::Concat { first, end } => {
                 let mut text = String::new();
@@ -31,7 +40,7 @@ impl Transcriber<'_> {
                         "concat does not produce a valid identifier",
                     ));
                 }
-                let id = self.generated.len() as u32;
+                let id = macro_index(self.generated.len(), self.offset)?;
                 self.generated.push(GeneratedIdent {
                     origin: expression.span,
                     text,
@@ -78,13 +87,15 @@ impl Transcriber<'_> {
         }
         let parent = self
             .bindings
-            .instance(self.definition, repeat, &self.indices);
+            .instance(self.definition, repeat, &self.indices, self.offset)?;
         self.count_groups(&path, parent)
     }
 
     fn count_groups(&mut self, path: &[RepeatId], parent: Parent) -> Result<u32> {
         self.charge(1)?;
-        let (&id, path) = path.split_last().unwrap();
+        let (&id, path) = path
+            .split_last()
+            .ok_or_else(|| error(self.offset, "missing macro repetition for count"))?;
         let Some(group) = self.bindings.group(id, parent) else {
             return Ok(0);
         };
@@ -150,7 +161,7 @@ impl Transcriber<'_> {
                 else {
                     return Err(invalid());
                 };
-                out.push_str(std::str::from_utf8(&decoded).unwrap());
+                out.push_str(std::str::from_utf8(&decoded).map_err(|_| invalid())?);
             }
             Kind::RawIdentifier => {
                 return Err(error(

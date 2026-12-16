@@ -173,7 +173,10 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     pub(super) fn label(&mut self) -> Result<NodeId> {
-        let name = self.lifetime(false)?.expect("label token");
+        let name = self.lifetime(false)?.ok_or(Diagnostic {
+            offset: self.cursor.end,
+            message: "expected a label",
+        })?;
         self.expect(":")?;
         if !matches!(self.text()?, "{" | "loop" | "while" | "for") {
             return Err(self.error("label requires a loop or block")?);
@@ -191,8 +194,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     pub(super) fn block(&mut self, start: Offset, flavor: BlockFlavor) -> Result<NodeId> {
-        if self.opaque_kind()? == Some(super::FragmentKind::Block) {
-            let block = self.install_opaque(super::FragmentKind::Block)?.unwrap();
+        if let Some(kind @ super::FragmentKind::Block) = self.opaque_kind()? {
+            let block = self.install_opaque_kind(kind, kind)?;
             let Syntax::Block(BlockFlavor::Plain, statements, tail) = self.arena.node(block).kind
             else {
                 unreachable!("a block fragment is a plain block");
@@ -210,7 +213,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         self.expect("}")?;
         self.macro_event(MacroEvent::ExitScope);
         let block = self.push(start, Syntax::Block(flavor, statements, tail));
-        Ok(self.attach(block, block_start, inner, Some(start)))
+        self.attach(block, block_start, inner, Some(start))
     }
 
     fn block_contents(
@@ -233,7 +236,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 "let" => self.let_statement(true, false)?,
                 "super" if self.next_text()? == "let" => self.let_statement(true, true)?,
                 _ if CLASSIFIED && self.opaque_kind()? == Some(super::FragmentKind::Stmt) => {
-                    self.install_opaque(super::FragmentKind::Stmt)?.unwrap()
+                    self.install_opaque_kind(super::FragmentKind::Stmt, super::FragmentKind::Stmt)?
                 }
                 _ if self.starts_item(spelling)? => {
                     let item = self.attributed_item(Owner::Free, owner, attrs)?;
@@ -257,7 +260,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                         {
                             *site = MacroSite::Statements;
                         }
-                        let attributed = self.attach(expr, owner, attrs, None);
+                        let attributed = self.attach(expr, owner, attrs, None)?;
                         if attributed != expr
                             && let Some(closing) = self.peek()?
                         {
@@ -272,7 +275,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     self.push(self.span(expr).start, Syntax::Statement(expr, semicolon))
                 }
             };
-            let statement = self.attach(statement, owner, attrs, None);
+            let statement = self.attach(statement, owner, attrs, None)?;
             self.scratch.push(statement);
         }
         Ok((self.list(mark), tail))
@@ -376,7 +379,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             self.expect("=>")?;
             let value = self.expression_in(Context::Arm)?;
             let arm = self.push(self.span(pattern).start, Syntax::Arm(pattern, guard, value));
-            let arm = self.attach(arm, owner, attrs, None);
+            let arm = self.attach(arm, owner, attrs, None)?;
             self.scratch.push(arm);
             if !self.eat(",")?
                 && self.text()? != "}"
@@ -388,7 +391,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         self.expect("}")?;
         let arms = self.list(mark);
         let expression = self.push(start, Syntax::Match(scrutinee, arms));
-        Ok(self.attach(expression, owner, inner, Some(start)))
+        self.attach(expression, owner, inner, Some(start))
     }
 
     fn closure(
@@ -414,7 +417,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     None
                 };
                 let parameter = self.push(parameter_start, Syntax::Parameter(pattern, ty));
-                let parameter = self.attach(parameter, owner, attrs, None);
+                let parameter = self.attach(parameter, owner, attrs, None)?;
                 self.scratch.push(parameter);
                 if !self.eat(",")? {
                     if !self.eat_half("|", "||")? {

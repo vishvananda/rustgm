@@ -2379,8 +2379,9 @@ impl Session<'_> {
                     )
                 }
                 Piece::Integer(expression, value) => {
-                    let span =
-                        Self::declarative_rules(&self.rules, selected)?.metavar_span(expression);
+                    let span = Self::declarative_rules(&self.rules, selected)?
+                        .metavar_span(expression)
+                        .ok_or(Missing("metavariable expression span"))?;
                     (
                         Lexed {
                             token: Token {

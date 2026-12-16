@@ -61,7 +61,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         let owner = self.owner_start();
         let attrs = self.attributes(Style::Outer)?;
         let value = self.expr(ASSIGNMENT, context, None)?;
-        Ok(self.attach(value, owner, attrs, None))
+        self.attach(value, owner, attrs, None)
     }
 
     pub(super) fn condition(&mut self, context: Context) -> Result<NodeId> {
@@ -463,7 +463,11 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             && let Some((first, second)) = self.spelling(token.span).split_once('.')
             && canonical_index(first)
         {
-            let end = token.span.start + first.len() as Offset;
+            let end = token.span.start
+                + Offset::try_from(first.len()).map_err(|_| Diagnostic {
+                    offset: token.span.start,
+                    message: "tuple index exceeds the source offset limit",
+                })?;
             let first = Span {
                 start: token.span.start,
                 end,
@@ -528,7 +532,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         }
         let spelling = self.spelling_view();
         let trees = self.arena.forest.capture(spelling, || self.cursor.take())?;
-        let id = self.arena.captures.len() as u32;
+        let id = self.table_index(self.arena.captures.len())?;
         self.arena.captures.push(trees);
         Ok(id)
     }
@@ -555,7 +559,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             let owner = self.owner_start();
             let attrs = self.attributes(Style::Outer)?;
             let field = self.struct_field()?;
-            let field = self.attach(field, owner, attrs, None);
+            let field = self.attach(field, owner, attrs, None)?;
             self.scratch.push(field);
             if !self.eat(",")? {
                 break;

@@ -115,7 +115,11 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
     #[inline]
     fn next_significant(&mut self) -> Result<Option<Lexed>> {
         if CLASSIFIED {
-            Ok(self.classified.as_mut().unwrap().next())
+            let input = self.classified.as_mut().ok_or(Diagnostic {
+                offset: self.end,
+                message: "missing classified token stream",
+            })?;
+            Ok(input.next())
         } else {
             self.lexer.next_significant()
         }
@@ -178,7 +182,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
 // expressions avoid crate configuration and third-token lookahead checks.
 struct Parser<'source, const CRATE_MODE: bool, const CLASSIFIED: bool = false> {
     source: &'source Source,
-    fragment_spelling: Option<Spelling<'source>>,
+    fragment_spelling: Spelling<'source>,
     cursor: Cursor<'source, CRATE_MODE, CLASSIFIED>,
     arena: Arena,
     scratch: Vec<NodeId>,
@@ -197,7 +201,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
     fn new(source: &'source Source) -> Self {
         Self {
             source,
-            fragment_spelling: None,
+            fragment_spelling: Spelling::Physical(source),
             cursor: Cursor::new(source),
             arena: Arena::default(),
             scratch: Vec::new(),
@@ -237,7 +241,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
     #[inline]
     fn spelling_view(&self) -> Spelling<'source> {
         if CLASSIFIED {
-            self.fragment_spelling.unwrap()
+            self.fragment_spelling
         } else {
             Spelling::Physical(self.source)
         }
@@ -318,7 +322,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
         if !expression_pattern && !requested.accepts_opaque(kind) {
             return Err(self.error("opaque fragment is not allowed in this position")?);
         }
-        let token = self.cursor.take()?.unwrap();
+        let token = self.take_token()?;
         let resolver = self.opaque.ok_or(Diagnostic {
             offset: token.token.span.start,
             message: "opaque fragment is not available in this parser",
@@ -328,7 +332,10 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
             &mut self.arena,
             &mut self.attachments,
             &mut self.deferred,
-            self.macro_events.as_mut().unwrap(),
+            self.macro_events.as_mut().ok_or(Diagnostic {
+                offset: token.token.span.start,
+                message: "opaque fragment requires a macro event stream",
+            })?,
         )?;
         if expression_pattern && !self.literal_pattern_fragment(root) {
             return Err(Diagnostic {
@@ -352,8 +359,36 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
         })
     }
 
+    fn current_token(&mut self) -> Result<Token> {
+        self.peek()?.map(|lexed| lexed.token).ok_or(Diagnostic {
+            offset: self.cursor.end,
+            message: "expected a token",
+        })
+    }
+
+    fn take_token(&mut self) -> Result<Lexed> {
+        self.cursor.take()?.ok_or(Diagnostic {
+            offset: self.cursor.end,
+            message: "expected a token",
+        })
+    }
+
     fn take(&mut self) -> Result<Span> {
-        Ok(self.cursor.take()?.expect("current token").token.span)
+        Ok(self.take_token()?.token.span)
+    }
+
+    fn table_index(&self, index: usize) -> Result<u32> {
+        u32::try_from(index).map_err(|_| Diagnostic {
+            offset: self.cursor.end,
+            message: "syntax table exceeds its index limit",
+        })
+    }
+
+    fn required_events(&mut self) -> Result<&mut Vec<MacroEvent>> {
+        self.macro_events.as_mut().ok_or(Diagnostic {
+            offset: self.cursor.end,
+            message: "missing macro event stream",
+        })
     }
 
     fn eat(&mut self, spelling: &str) -> Result<bool> {
@@ -376,7 +411,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
     // grammar position (nested references and adjacent closure pipes).
     fn eat_half(&mut self, single: &str, double: &str) -> Result<bool> {
         if self.text()? == double {
-            let mut span = self.peek()?.unwrap().token.span;
+            let mut span = self.current_token()?.span;
             span.start += 1;
             self.cursor.keep_punctuation(span);
             Ok(true)

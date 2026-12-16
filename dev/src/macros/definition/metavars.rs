@@ -2,7 +2,7 @@ use crate::token_tree::Delimiter;
 
 use super::{
     Compiler, Definition, Kind, LiteralToken, Offset, Result, Siblings, Span, Template, TreeKind,
-    VariableId, error,
+    VariableId, error, macro_index,
 };
 
 #[derive(Clone, Copy)]
@@ -35,8 +35,8 @@ pub(in crate::macros) struct Program {
 }
 
 impl Definition {
-    pub(crate) fn metavar_span(&self, id: u32) -> Span {
-        self.metavars.as_ref().unwrap().expressions[id as usize].span
+    pub(crate) fn metavar_span(&self, id: u32) -> Option<Span> {
+        Some(self.metavars.as_ref()?.expressions.get(id as usize)?.span)
     }
 
     pub(crate) fn metavar_features(&self) -> impl Iterator<Item = &'static str> {
@@ -109,7 +109,7 @@ impl Compiler<'_> {
         let program = self.definition.metavars.get_or_insert_with(Box::default);
         program.uses_count |= matches!(op, Operation::Count(..));
         program.uses_length |= matches!(op, Operation::Length(_));
-        let id = program.expressions.len() as u32;
+        let id = macro_index(program.expressions.len(), span.start)?;
         program.expressions.push(Expression { op, span });
         self.definition.template.push(Template::Metavar(id));
         Ok(())
@@ -151,7 +151,7 @@ impl Compiler<'_> {
 
     fn metavar_concat(&mut self, args: &mut Siblings<'_>, offset: Offset) -> Result<Operation> {
         let program = self.definition.metavars.get_or_insert_with(Box::default);
-        let first = program.concat_parts.len() as u32;
+        let first = macro_index(program.concat_parts.len(), offset)?;
         while let Some((_, token)) = args.peek() {
             let part = if token.is(self.source, Kind::Punctuation, "$") {
                 let variable = self.metavar_variable(args, offset)?;
@@ -159,7 +159,7 @@ impl Compiler<'_> {
                 self.add_drivers(variable);
                 Part::Variable(variable)
             } else {
-                let (_, token) = args.next().unwrap();
+                args.next();
                 let TreeKind::Leaf(kind @ (Kind::Identifier | Kind::String | Kind::RawString)) =
                     token.kind
                 else {
@@ -168,7 +168,10 @@ impl Compiler<'_> {
                         "concat requires identifiers or string literals",
                     ));
                 };
-                let suffix = token.lexed().unwrap().suffix_start;
+                let suffix = token
+                    .lexed()
+                    .ok_or_else(|| error(token.span.start, "expected a concat token"))?
+                    .suffix_start;
                 if suffix != token.span.end {
                     return Err(error(suffix, "concat string operands cannot have a suffix"));
                 }
@@ -180,20 +183,19 @@ impl Compiler<'_> {
             self.definition
                 .metavars
                 .as_mut()
-                .unwrap()
+                .ok_or_else(|| error(offset, "missing concat operands"))?
                 .concat_parts
                 .push(part);
             if !args.eat(self.source, Kind::Punctuation, ",") {
                 break;
             }
         }
-        let end = self
+        let program = self
             .definition
             .metavars
             .as_ref()
-            .unwrap()
-            .concat_parts
-            .len() as u32;
+            .ok_or_else(|| error(offset, "missing concat operands"))?;
+        let end = macro_index(program.concat_parts.len(), offset)?;
         if end - first < 2 {
             return Err(error(offset, "concat requires at least two operands"));
         }

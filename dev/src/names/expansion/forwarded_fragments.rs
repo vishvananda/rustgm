@@ -37,7 +37,7 @@ impl OpaqueStore {
             .ok()
             .filter(|&id| id < 1 << 28)?;
         self.entries.push(Opaque {
-            batch: self.batches.len() as u32,
+            batch: u32::try_from(self.batches.len()).ok()?,
             capture,
             source_start,
         });
@@ -73,33 +73,52 @@ impl OpaqueFragments for OpaqueStore {
         self.procedural_items
     }
 
-    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>) {
+    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>) -> Result<(), Diagnostic> {
         let entry = &self.entries[FragmentKind::opaque_index(token.suffix_start)];
         let batch = &self.batches[entry.batch as usize];
         let start = pending.len();
-        pending.extend(batch.matched.fragment_tokens(
-            entry.capture,
-            &batch.input,
-            Relocation {
-                from: entry.source_start,
-                to: token.token.span.start,
-            },
-        ));
+        pending.extend(
+            batch
+                .matched
+                .fragment_tokens(
+                    entry.capture,
+                    &batch.input,
+                    Relocation {
+                        from: entry.source_start,
+                        to: token.token.span.start,
+                    },
+                )
+                .ok_or(Diagnostic {
+                    offset: token.token.span.start,
+                    message: "missing forwarded attribute tokens",
+                })?,
+        );
         pending[start..].reverse();
+        Ok(())
     }
 
-    fn visibility(&self, token: Lexed, arena: &mut Arena) -> crate::syntax::items::Visibility {
+    fn visibility(
+        &self,
+        token: Lexed,
+        arena: &mut Arena,
+    ) -> Result<crate::syntax::items::Visibility, Diagnostic> {
         use crate::syntax::items::Visibility;
         let entry = &self.entries[FragmentKind::opaque_index(token.suffix_start)];
         let (fragment, original) = self.batches[entry.batch as usize]
             .matched
             .retained(entry.capture)
-            .unwrap();
+            .ok_or(Diagnostic {
+                offset: token.token.span.start,
+                message: "missing forwarded macro fragment",
+            })?;
         let FragmentRoot::Visibility(value) = fragment.root else {
-            unreachable!()
+            return Err(Diagnostic {
+                offset: token.token.span.start,
+                message: "expected visibility fragment",
+            });
         };
         let Visibility::Restricted(path) = value else {
-            return value;
+            return Ok(value);
         };
         let end = path.index() + 1;
         let spans = Relocation {
@@ -107,7 +126,7 @@ impl OpaqueFragments for OpaqueStore {
             to: token.token.span.start,
         };
         let installed = arena.install(original, end - fragment.nodes as usize..end, spans);
-        Visibility::Restricted(installed.node(path))
+        Ok(Visibility::Restricted(installed.node(path)))
     }
 
     fn install(
@@ -122,7 +141,10 @@ impl OpaqueFragments for OpaqueStore {
         let (fragment, original) = self.batches[entry.batch as usize]
             .matched
             .retained(entry.capture)
-            .unwrap();
+            .ok_or(Diagnostic {
+                offset: token.token.span.start,
+                message: "missing forwarded macro fragment",
+            })?;
         let FragmentRoot::Syntax(root) = fragment.root else {
             return Err(Diagnostic {
                 offset: token.token.span.start,
@@ -136,8 +158,19 @@ impl OpaqueFragments for OpaqueStore {
         };
         let installed = arena.install(original, start..root.index() + 1, relocation);
         if let Some(side) = &fragment.side {
-            let attr_base = attachments.len() as u32;
-            let deferred_base = deferred.len() as u32;
+            let base = |start: usize, count: usize| {
+                let overflow = || Diagnostic {
+                    offset: token.token.span.start,
+                    message: "forwarded fragment exceeds its index limit",
+                };
+                let first = u32::try_from(start).map_err(|_| overflow())?;
+                if count > (u32::MAX - first) as usize {
+                    return Err(overflow());
+                }
+                Ok(first)
+            };
+            let attr_base = base(attachments.len(), side.attachments.len())?;
+            let deferred_base = base(deferred.len(), side.deferred.len())?;
             attachments.extend(side.attachments.iter().map(|attr| Attachment {
                 owner: installed.node(attr.owner),
                 first_node: installed.node(attr.first_node),

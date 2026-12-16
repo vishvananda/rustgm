@@ -157,7 +157,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     fn starts_explicit_trait_type(&mut self) -> Result<bool> {
-        let token = self.peek()?.unwrap().token;
+        let token = self.current_token()?;
         if self.spelling(token.span) == "impl"
             || self.spelling_view().keyword_edition(token.span) >= crate::edition::Edition::E2018
         {
@@ -197,7 +197,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         } else {
             None
         };
-        let id = self.arena.items.function_types.len() as u32;
+        let id = self.table_index(self.arena.items.function_types.len())?;
         self.arena.items.function_types.push(FunctionType {
             unsafe_,
             external,
@@ -238,6 +238,6 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                 Syntax::field_definition(name, Visibility::Private, ty),
             )
         };
-        Ok((self.attach(node, owner, attrs, None), variadic))
+        Ok((self.attach(node, owner, attrs, None)?, variadic))
     }
 }
