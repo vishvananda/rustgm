@@ -63,11 +63,34 @@ fn identifier_byte(byte: u8) -> bool {
     byte == b'_' || byte.is_ascii_alphanumeric()
 }
 
+// LLVM scalar integers have a width but no signedness. Use the same
+// bit operations as the Rust intrinsics after checking the declared ABI.
+fn integer_intrinsic(name: &str) -> Option<super::instances::IntrinsicOp> {
+    use crate::names::source_bindings::IntBits;
+    let (op, suffix) = name.strip_prefix("llvm.")?.split_once('.')?;
+    let width = match suffix {
+        "i8" => 8,
+        "i16" => 16,
+        "i32" => 32,
+        "i64" => 64,
+        "i128" => 128,
+        _ => return None,
+    };
+    let bits = match op {
+        "ctpop" => IntBits::Population,
+        "bitreverse" => IntBits::Reverse,
+        "bswap" if width != 8 => IntBits::SwapBytes,
+        _ => return None,
+    };
+    Some(super::instances::IntrinsicOp::IntegerBits(bits, width))
+}
+
 fn backend_intrinsic(name: &str) -> Option<super::instances::IntrinsicOp> {
     use super::instances::IntrinsicOp;
     Some(match name {
         "llvm.x86.sse2.pause" => IntrinsicOp::Pause,
         "llvm.x86.xgetbv" => IntrinsicOp::Xgetbv,
+        _ if let Some(op) = integer_intrinsic(name) => op,
         _ => IntrinsicOp::X86(super::x86_intrinsics::Operation::named(name)?),
     })
 }
@@ -78,27 +101,45 @@ pub(super) fn unlowered_backend_intrinsic(name: &str) -> bool {
 
 impl Checker<'_> {
     fn native_import_symbol(&self, def: DefId) -> Option<&str> {
-        self.typed
-            .imported_symbols
-            .get(&def)
-            .or_else(|| self.library.and_then(|library| library.names.get(&def)))
-            .map(Box::as_ref)
+        if let Some(name) = self.typed.imported_symbols.get(&def) {
+            return Some(name);
+        }
+        let library = self.library?;
+        let name = library.names.get(&def)?;
+        // An exported Rust definition can have a custom symbol too. Only
+        // foreign declarations can denote instructions supplied by us.
+        library.imports.contains_key(&def).then_some(name)
+    }
+
+    // A nongeneric program still needs instance selection to resolve
+    // direct calls and function pointers to LLVM operations.
+    pub(super) fn collect_intrinsic_imports(&mut self) {
+        let local = self
+            .library
+            .into_iter()
+            .flat_map(|library| library.imports.keys());
+        self.typed.has_direct_source_call |=
+            local.chain(self.typed.imported_symbols.keys()).any(|&def| {
+                self.native_import_symbol(def)
+                    .is_some_and(|name| name.starts_with("llvm."))
+            });
     }
 
     pub(super) fn native_target_intrinsic(
         &self,
         def: DefId,
     ) -> Option<super::instances::IntrinsicOp> {
-        self.graph
-            .has_source_sysroot()
-            .then(|| self.native_import_symbol(def).and_then(backend_intrinsic))
-            .flatten()
+        let name = self.native_import_symbol(def)?;
+        if self.graph.has_source_sysroot() {
+            backend_intrinsic(name)
+        } else {
+            integer_intrinsic(name)
+        }
     }
 
     pub(super) fn validate_native_import(&self, site: Site, def: DefId) -> Result<()> {
-        if self.graph.has_source_sysroot()
-            && let Some(name) = self.native_import_symbol(def)
-            && unlowered_backend_intrinsic(name)
+        if let Some(name) = self.native_import_symbol(def)
+            && name.starts_with("llvm.")
         {
             let message = match name {
                 "llvm.x86.xabort" | "llvm.x86.xbegin" | "llvm.x86.xend" | "llvm.x86.xtest" => {

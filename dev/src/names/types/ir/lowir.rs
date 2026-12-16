@@ -659,6 +659,9 @@ impl BodyCrate {
                         IntrinsicOp::Transmute => {
                             lower.transmute_procedure(symbol, intrinsic.signature)
                         }
+                        IntrinsicOp::IntegerBits(bits, _) => {
+                            lower.integer_bits_procedure(symbol, intrinsic.signature, bits)
+                        }
                         IntrinsicOp::Pause => lower.pause_procedure(symbol, intrinsic.signature),
                         IntrinsicOp::Xgetbv => lower.xgetbv_procedure(symbol, intrinsic.signature),
                         IntrinsicOp::X86(operation) => {

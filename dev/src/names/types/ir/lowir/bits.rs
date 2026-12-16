@@ -1,7 +1,35 @@
 use super::model::{Binary, Cmp, Convert, Unary};
 use super::simd::choose_lane;
-use super::{Builder, Cast, Operand, Ty};
+use super::{Builder, Cast, End, Lower, Operand, Procedure, Symbol, Ty, TypeId};
 use crate::names::source_bindings::IntBits;
+
+impl Lower<'_> {
+    pub(super) fn integer_bits_procedure(
+        &mut self,
+        symbol: Symbol,
+        signature: TypeId,
+        operation: IntBits,
+    ) -> Procedure {
+        let signature = self.signature(signature);
+        let abi = &self.program.signatures[signature.index()];
+        let input = self.program.params(abi)[0];
+        let mut build = Builder::new(1);
+        let result = lower(&mut build, operation, input, input, Operand::parameter(0));
+        // An equal-width signed/unsigned result may use a different LowIR
+        // scalar view. Preserve every bit under the declaration's ABI.
+        let result = if input == abi.result {
+            result
+        } else {
+            build.copy(abi.result, result)
+        };
+        build.end(End::Return(Some(result)));
+        Procedure {
+            symbol,
+            signature,
+            body: Some(build.body),
+        }
+    }
+}
 
 pub(super) fn lower(
     build: &mut Builder,

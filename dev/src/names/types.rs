@@ -1828,6 +1828,7 @@ impl Checker<'_> {
     fn complete_crate_types(&mut self, mode: TypeMode) -> Result<()> {
         self.collect_target_features()?;
         self.import_metadata()?;
+        self.collect_intrinsic_imports();
         let mut constructors = Vec::new();
         let drop_impls = self.declarations(&mut constructors)?;
         self.validate_legacy_frames()?;

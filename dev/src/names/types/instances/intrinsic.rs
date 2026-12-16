@@ -5,7 +5,7 @@ use super::{
 };
 use crate::literal::number::IntType;
 use crate::names::external::{AtomicOp, MemoryOp};
-use crate::names::source_bindings::{Role, SimdIntrinsic, SourceAtomic, SourceIntrinsic};
+use crate::names::source_bindings::{IntBits, Role, SimdIntrinsic, SourceAtomic, SourceIntrinsic};
 
 impl Checker<'_> {
     pub(super) fn prepare_box_write(&mut self, signature: TypeId, site: Site) -> Result<u32> {
@@ -152,6 +152,7 @@ pub(in crate::names::types) enum IntrinsicOp {
     Volatile(SourceIntrinsic, TypeId),
     Transmute,
     WriteBox(u32),
+    IntegerBits(IntBits, u32),
     Pause,
     Xgetbv,
     X86(super::super::x86_intrinsics::Operation),
@@ -205,6 +206,13 @@ impl IntrinsicOp {
             Self::Volatile(operation, _) => operation.name(),
             Self::Transmute => "transmute",
             Self::WriteBox(_) => SourceIntrinsic::WriteBoxViaMove.name(),
+            Self::IntegerBits(bits, _) => match bits {
+                IntBits::Population => "ctpop",
+                IntBits::Reverse => "bitreverse",
+                IntBits::SwapBytes => "bswap",
+                IntBits::LeadingZeros => "ctlz",
+                IntBits::TrailingZeros => "cttz",
+            },
             Self::Pause => "pause",
             Self::Xgetbv => "xgetbv",
             Self::X86(operation) => operation.name(),
@@ -269,9 +277,15 @@ impl Selection {
             checker.prepare_simd_signature(signature, site)?;
         }
         let types = &checker.typed.types;
-        let valid = abi == store::Abi::Unadjusted
-            && !variadic
+        let valid = !variadic
             && match operation {
+                IntrinsicOp::IntegerBits(_, width) => {
+                    let same_width = |ty| matches!(types.get(ty), Shape::Primitive(Primitive::Integer(int)) if int.width() == width);
+                    (abi.uses_sysv() || abi == store::Abi::Unadjusted)
+                        && matches!(types.lists.get(parameters), [ty] if same_width(*ty))
+                        && same_width(result)
+                }
+                _ if abi != store::Abi::Unadjusted => false,
                 IntrinsicOp::Pause => parameters == List::EMPTY && result == UNIT,
                 IntrinsicOp::Xgetbv => {
                     types.lists.get(parameters) == [Primitive::Integer(IntType::U32).ty()]
@@ -286,6 +300,9 @@ impl Selection {
             };
         if !valid {
             let message = match operation {
+                IntrinsicOp::IntegerBits(..) => {
+                    "LLVM bit operation requires one integer input and result of the declared width"
+                }
                 IntrinsicOp::Pause => {
                     "x86 pause requires an unadjusted unit signature with no arguments"
                 }
