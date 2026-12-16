@@ -148,6 +148,47 @@ class FrozenStage(unittest.TestCase):
 
 
 class Ladder(unittest.TestCase):
+    def test_clean_full_ladder_installs_later_dependencies_before_pa32(self):
+        setup = driver.setup_rust_src
+        plan = [(label, []) for label in ("consumers:pa32", "consumers:pa35",
+                                           "host-tools:pa38", "host-tools:pa39")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "work"
+            app = root / "rustgm"
+            app.write_bytes(b"stage1")
+            required = set(setup.PA35_ALL_CRATES) | set(setup.PA39_CRATES)
+
+            def install(root, *, crates, cache_dir=None):
+                for name, version, checksum in crates:
+                    folder = root / "obj/vendor-crates" / f"{name}-{version}"
+                    folder.mkdir(parents=True, exist_ok=True)
+                    (folder / ".rustgm-verified-sha256").write_text(checksum)
+
+            def grade(root, work, app, checks, receipt, **kwargs):
+                self.assertEqual(checks, plan)
+                self.assertEqual(len(list((root / "obj/vendor-crates").iterdir())), len(required))
+                def key():
+                    return ladder.evidence_key(root, ["grade"], "identity", "pa32", "consumers")
+
+                first = key()
+                install(root, crates=required)
+                self.assertEqual(first, key())
+                vendor = next((root / "obj/vendor-crates").iterdir())
+                (vendor / "lib.rs").write_text("pub fn changed() {}")
+                self.assertNotEqual(first, key())
+
+            with (patch.object(driver, "full_ladder_plan", return_value=plan),
+                  patch.object(setup, "ensure_rust_library") as library,
+                  patch.object(setup, "ensure_vendor_crates", side_effect=install) as vendor,
+                  patch.object(ladder, "run", side_effect=grade) as run):
+                driver.prepare_ladder_sources(root, [("text:pa1", [])])
+                library.assert_not_called()
+                vendor.assert_not_called()
+                driver.do_full_ladder(root, work, app=app, graded=True)
+                library.assert_called_once_with(root)
+                run.assert_called_once()
+
     def test_ladder_environment_only_keys_settings_sent_to_graders(self):
         root = Path("/course")
         with patch.dict("os.environ", {"PATH": "/bin", "LANG": "C"}, clear=True):

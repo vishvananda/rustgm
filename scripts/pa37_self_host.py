@@ -449,6 +449,24 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
     return checks
 
 
+def prepare_ladder_sources(root, checks):
+    """Finish installing shared inputs before any grader fingerprints them."""
+    labels = {label for label, _ in checks}
+    consumers = any(label.startswith("consumers:") for label in labels)
+    hosts = {stage for stage in setup_rust_src.HOST_TOOL_CRATES if f"host-tools:{stage}" in labels}
+    if consumers or hosts:
+        setup_rust_src.ensure_rust_library(root)
+    # PA32 and PA33 fingerprint the same vendor tree that PA35 and the
+    # host-tool checks use. A fresh installation must not change it mid-run.
+    crates = dict.fromkeys(setup_rust_src.PA35_ALL_CRATES if "consumers:pa35" in labels else ())
+    for stage in sorted(hosts):
+        crates.update(dict.fromkeys(setup_rust_src.HOST_TOOL_CRATES[stage]))
+    if crates:
+        setup_rust_src.ensure_vendor_crates(
+            root, crates=tuple(crates), cache_dir=os.environ.get("RUSTGM_CRATE_CACHE")
+        )
+
+
 def do_full_ladder(root, work_dir, *, jobs=2, app=None, receipt_name="full-ladder-receipt.json",
                    graded=False, force=False, include_native=True, include_workloads=True,
                    include_host_tools=True, include_hosted=True):
@@ -466,6 +484,7 @@ def do_full_ladder(root, work_dir, *, jobs=2, app=None, receipt_name="full-ladde
         include_native=include_native, include_workloads=include_workloads,
         include_host_tools=include_host_tools, include_hosted=include_hosted,
     )
+    prepare_ladder_sources(root, checks)
     if not graded:
         receipt_name = "full-ladder-progress.json"
     return self_host_ladder.run(root, work_dir, stage1_bin, checks, work_dir / receipt_name,
