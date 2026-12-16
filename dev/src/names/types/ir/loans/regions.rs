@@ -367,10 +367,6 @@ impl Regions {
         ordinary | drops.word(loan, word)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "coverage is a range query for one loan and one region with a separate drop table and shared work limit"
-    )]
     pub(super) fn covers(
         &self,
         drops: &DropFacts,
