@@ -7,6 +7,8 @@ use super::{
 use crate::fasthash::HashMap;
 use crate::names::metadata::Reader;
 use crate::names::source_bindings::Role;
+use crate::names::types::ir::BuildResult;
+use crate::source::Missing;
 
 pub(super) struct FrameControl {
     exits: Box<[(BlockId, BlockId)]>,
@@ -400,12 +402,15 @@ impl ImportedBody {
         &self,
         exits: &mut Vec<(BlockId, BlockId)>,
         awaits: &mut Vec<AwaitPoint>,
-    ) {
-        let frame = self.resume_control().unwrap();
+    ) -> BuildResult<()> {
+        let frame = self
+            .resume_control()
+            .ok_or(Missing("imported resume control"))?;
         exits.clear();
         awaits.clear();
         exits.extend_from_slice(&frame.exits);
         awaits.extend_from_slice(&frame.awaits);
+        Ok(())
     }
 
     fn resume_control(&self) -> Option<&FrameControl> {

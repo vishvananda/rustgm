@@ -342,14 +342,20 @@ fn merge(entry: &BlockWords, row: &[Word], scratch: &mut Vec<Word>) -> bool {
     scratch.clear();
     let mut left = entry.iter().peekable();
     let mut right = row.iter().copied().peekable();
-    while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
+    while let (Some(&a), Some(&b)) = (left.peek(), right.peek()) {
         use std::cmp::Ordering::{Equal, Greater, Less};
         scratch.push(match a.index.cmp(&b.index) {
-            Less => left.next().unwrap(),
-            Greater => right.next().unwrap(),
+            Less => {
+                left.next();
+                a
+            }
+            Greater => {
+                right.next();
+                b
+            }
             Equal => {
-                let a = left.next().unwrap();
-                let b = right.next().unwrap();
+                left.next();
+                right.next();
                 Word {
                     index: a.index,
                     live: a.live | b.live,
@@ -471,7 +477,10 @@ impl Transfer<'_, '_> {
                     if diagnose {
                         self.conflict(row, location, Access::Write, Some(loan), false)?;
                         let reservation = &self.places.loans[loan as usize];
-                        let origin = self.provenance.generation(reservation).unwrap();
+                        let origin = self
+                            .provenance
+                            .generation(reservation)
+                            .ok_or("missing loan generation")?;
                         self.check_reference_slots(
                             row,
                             origin,
@@ -571,7 +580,7 @@ impl Transfer<'_, '_> {
                             .any(|origin| !places.through_root(origin.path, root))
                 })?;
             }
-            for loan in places.generated(value) {
+            for loan in places.generated(value)? {
                 let index = loan / 64;
                 let bit = 1 << (loan % 64);
                 if let Some(expirations) = &mut self.expirations
@@ -583,7 +592,7 @@ impl Transfer<'_, '_> {
                     let bits = self
                         .regions
                         .loan_word(self.drop_facts, loan, region, point / 64);
-                    expirations.schedule(loan, point + 1, bits);
+                    expirations.schedule(loan, point + 1, bits)?;
                 }
                 match row.binary_search_by_key(&index, |word| word.index) {
                     Ok(word) => row[word].live |= bit,
@@ -612,7 +621,7 @@ impl Transfer<'_, '_> {
                 _ => return Ok(()),
             }
         }
-        let mut loans = self.places.generated(value);
+        let mut loans = self.places.generated(value)?;
         let Some(mut loan) = loans.next().filter(|_| loans.is_empty()) else {
             return Ok(());
         };
@@ -652,7 +661,7 @@ impl Transfer<'_, '_> {
                 self.budget.charge(1)?;
                 input = value;
             }
-            let mut loans = self.places.generated(input);
+            let mut loans = self.places.generated(input)?;
             let Some(parent) = loans.next().filter(|_| loans.is_empty()) else {
                 break;
             };
@@ -693,7 +702,7 @@ impl Transfer<'_, '_> {
                         let access =
                             if !borrow.mutable() {
                                 Access::Read
-                            } else if self.places.generated(value).next().is_some_and(|id| {
+                            } else if self.places.generated(value)?.next().is_some_and(|id| {
                                 self.places.loans[id as usize].kind == Kind::TwoPhase
                             }) {
                                 Access::Reserve
@@ -833,7 +842,7 @@ impl Transfer<'_, '_> {
                 else {
                     continue;
                 };
-                let point = start + offset as u32;
+                let point = start.checked_add(u32::try_from(offset).ok()?)?;
                 if !self.regions.loan_at(self.drop_facts, loan, region, point) {
                     continue;
                 }
@@ -1151,7 +1160,10 @@ impl Transfer<'_, '_> {
                         self.budget,
                     )? {
                         let other_loan = &self.places.loans[loan as usize];
-                        let other_at = self.provenance.generation(other_loan).unwrap();
+                        let other_at = self
+                            .provenance
+                            .generation(other_loan)
+                            .ok_or("missing loan generation")?;
                         if let Some(condition) = self.provenance.candidate_definition(candidate)
                             && self
                                 .points
@@ -1196,7 +1208,10 @@ impl Transfer<'_, '_> {
                                 continue;
                             }
                             let parent_loan = &self.places.loans[parent as usize];
-                            let parent_at = self.provenance.generation(parent_loan).unwrap();
+                            let parent_at = self
+                                .provenance
+                                .generation(parent_loan)
+                                .ok_or("missing loan generation")?;
                             if self.coexistence.exclusive(
                                 self.points,
                                 self.regions,
@@ -1243,7 +1258,9 @@ impl Transfer<'_, '_> {
         // to the slot supplying it. Resolve each slot in its own right so
         // a borrow of a field through an alias protects that field as well.
         while self.places[path].dereference {
-            let (base, step) = self.places[path].projection.unwrap();
+            let (base, step) = self.places[path]
+                .projection
+                .ok_or("missing loan projection")?;
             self.budget.charge(1)?;
             if step == Step::Deref(true)
                 && (self.places[base].dereference

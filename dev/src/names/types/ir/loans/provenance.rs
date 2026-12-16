@@ -368,11 +368,12 @@ impl Provenance {
         Ok(false)
     }
 
-    fn parent(&mut self, loan: u32, previous: u32) -> u32 {
-        *self.parent_ids.entry((loan, previous)).or_insert_with(|| {
+    fn parent(&mut self, loan: u32, previous: u32) -> Check<u32> {
+        let next = table_index(self.parents.len() + 1)?;
+        Ok(*self.parent_ids.entry((loan, previous)).or_insert_with(|| {
             self.parents.push(Parent { loan, previous });
-            self.parents.len() as u32
-        })
+            next
+        }))
     }
 
     #[expect(
@@ -561,9 +562,11 @@ impl Provenance {
                         read,
                         definition: at,
                     };
+                    let index = NonZeroU32::new(table_index(self.reaching.len() + 1)?)
+                        .ok_or("invalid reaching definition index")?;
                     let id = *self.reaching_ids.entry(condition).or_insert_with(|| {
                         self.reaching.push(condition);
-                        NonZeroU32::new(self.reaching.len() as u32).unwrap()
+                        index
                     });
                     next.definition = Some(id);
                 }
@@ -612,7 +615,7 @@ impl Provenance {
         match cx.value(value).kind {
             Rvalue::Borrow(place, borrow) if query.fields.is_empty() => {
                 let path = places.intern(place);
-                let mut generated = places.generated(value).peekable();
+                let mut generated = places.generated(value)?.peekable();
                 if places.has_guard_origins(cx, path) {
                     let mut aliases = std::mem::take(&mut self.aliases);
                     places.expand_guard_origins(cx, path, budget, &mut aliases)?;
@@ -649,7 +652,7 @@ impl Provenance {
             Rvalue::Constrain(input) => query.cursor = Cursor::Value(input),
             Rvalue::Read(place, _) => query.cursor = Cursor::Load(places.intern(place), location),
             Rvalue::Aggregate(index) if !query.fields.is_empty() => {
-                let field = match query.fields.pop().unwrap() {
+                let field = match query.fields.pop().ok_or("missing provenance field")? {
                     Step::Tuple(field) | Step::Field(field) | Step::UnionField(field) => field,
                     Step::Index(index) => u32::try_from(offset(index)).unwrap_or(u32::MAX),
                     _ => u32::MAX,
@@ -759,7 +762,7 @@ impl Provenance {
             )? {
                 return Ok(());
             }
-            query.parents = self.parent(loan, query.parents);
+            query.parents = self.parent(loan, query.parents)?;
         } else if places[path].shared && !places[path].raw && !borrow.mutable() {
             self.follow_shared_borrow(&mut query, path, value, budget)?;
         }

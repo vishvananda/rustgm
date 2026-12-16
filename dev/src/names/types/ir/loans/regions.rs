@@ -265,8 +265,13 @@ impl Regions {
             let bits = if word == u32::MAX {
                 0
             } else {
-                let delta =
-                    std::mem::take(&mut self.words.get_mut(&(region, word)).unwrap().pending);
+                let delta = std::mem::take(
+                    &mut self
+                        .words
+                        .get_mut(&(region, word))
+                        .ok_or("missing pending region word")?
+                        .pending,
+                );
                 if self.all[region as usize] {
                     continue;
                 }
@@ -310,7 +315,7 @@ impl Regions {
         if !self.inherit {
             return None;
         }
-        let source = self.inherited_rows.as_ref().unwrap().source[region as usize];
+        let source = self.inherited_rows.as_ref()?.source[region as usize];
         (source != NO_ROW).then_some(source)
     }
 
@@ -404,7 +409,7 @@ impl Regions {
             .clone()
             .filter(|&region| self.always_live(region))
             .count();
-        let members = self.compacted.then(|| self.additional_members());
+        let members = self.compacted.then(|| self.additional_members(regions.end));
         let sparse = self
             .words
             .keys()
@@ -445,16 +450,16 @@ impl Regions {
         Ok(result)
     }
 
-    fn additional_members(&self) -> Vec<Members> {
+    fn additional_members(&self, count: u32) -> Vec<Members> {
         let mut members = vec![
             Members {
                 count: 1,
                 first: u32::MAX,
                 next: u32::MAX
             };
-            self.all.len()
+            count as usize
         ];
-        for region in 0..members.len() as u32 {
+        for region in 0..count {
             let representative = self.representative(region);
             if representative != region {
                 let group = &mut members[representative as usize];

@@ -246,7 +246,7 @@ impl Builder<'_> {
         let storage = types.revealed(ty).unwrap_or(ty);
         if let Some(owner) = self.typed.async_closure_owner(storage) {
             if self.async_closure_callee(callee_ty, owner) {
-                self.construct_async_closure_future(source, (ty, callee), start, captured);
+                self.construct_async_closure_future(source, (ty, callee), start, captured)?;
                 return Ok(());
             }
             if let Shape::Item(method, ..) = types.get(callee_ty)
@@ -268,7 +268,7 @@ impl Builder<'_> {
             &mut self.model.large_calls,
             start,
             output_index(self.model.arguments.len())? - start,
-        );
+        )?;
         let can_unwind = self.model.native_calls && self.can_unwind_call(signature);
         if can_unwind {
             self.transfer_call_inputs(source, callee, start as usize + usize::from(captured));
@@ -318,16 +318,17 @@ impl Builder<'_> {
         (ty, callee): (TypeId, ValueId),
         start: u32,
         captured: bool,
-    ) {
+    ) -> BuildResult<()> {
         let frame = self.model.async_closure_frame(
             self.typed,
             self.body.values.first(),
             None,
             start as usize..self.model.arguments.len(),
-        );
+        )?;
         self.eval(source, ty, frame);
         self.transfer_call_inputs(source, callee, start as usize + usize::from(captured));
         self.model.arguments.truncate(start as usize);
+        Ok(())
     }
 
     fn construct_async_closure_method(
@@ -372,7 +373,7 @@ impl Builder<'_> {
                 self.model.arguments.push(value);
             }
         }
-        self.construct_async_closure_future(source, (ty, receiver), start, captured);
+        self.construct_async_closure_future(source, (ty, receiver), start, captured)?;
         Ok(())
     }
 

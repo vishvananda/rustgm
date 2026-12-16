@@ -32,8 +32,10 @@ fn future_drops(typed: &TypedCrate, ty: TypeId) -> &[(u32, u32)] {
 pub(in crate::names::types) struct RecipeId(NonZeroU32);
 
 impl RecipeId {
-    fn new(index: usize) -> Self {
-        Self(NonZeroU32::new(index as u32 + 1).unwrap())
+    fn new(index: usize) -> std::result::Result<Self, &'static str> {
+        NonZeroU32::new(table_index(index + 1)?)
+            .map(Self)
+            .ok_or("invalid destruction recipe index")
     }
 
     pub(in crate::names::types::ir) fn index(self) -> usize {
@@ -110,13 +112,15 @@ impl Recipes {
         order.first_uses.resize(self.recipes.len(), u64::MAX);
     }
 
-    pub(in crate::names::types::ir) fn finish(&mut self) -> Vec<u32> {
+    pub(in crate::names::types::ir) fn finish(
+        &mut self,
+    ) -> std::result::Result<Vec<u32>, &'static str> {
         self.choices = HashMap::default();
         self.arrays = HashMap::default();
         self.pending = Vec::new();
         self.boxed_payloads = Vec::new();
         let Some(order) = self.order.take() else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         // Demand finishes callees before their callers. Recipe identity in
         // the output follows ordinary body order and instance reservation.
@@ -126,7 +130,7 @@ impl Recipes {
             .enumerate()
             .filter(|&(_, &at)| at != u64::MAX)
             .map(|(index, _)| RecipeId::new(index))
-            .collect();
+            .collect::<Result<_, _>>()?;
         roots.sort_unstable_by_key(|id| order.first_uses[id.index()]);
         let mut numbers = vec![u32::MAX; self.recipes.len()];
         let mut children = Vec::new();
@@ -147,7 +151,7 @@ impl Recipes {
                 }
             }
         }
-        numbers
+        Ok(numbers)
     }
 
     fn record_use(&mut self, id: RecipeId) {
@@ -285,9 +289,16 @@ impl Recipes {
                 .and_then(|body| body.frame.cleanup.as_deref())
             {
                 let next = &cleanup.steps[*cursor as usize..];
-                next.iter()
+                if let Some((skip, recipe)) = next
+                    .iter()
                     .enumerate()
-                    .find_map(|(skip, &step)| step.recipe().inspect(|_| *cursor += skip as u32))
+                    .find_map(|(skip, &step)| step.recipe().map(|recipe| (skip, recipe)))
+                {
+                    *cursor = table_index(*cursor as usize + skip)?;
+                    Some(recipe)
+                } else {
+                    None
+                }
             } else if let Some(storage) = future_storage(typed, owner) {
                 let Shape::Tuple(fields) = typed.types.get(storage) else {
                     unreachable!()
@@ -334,9 +345,13 @@ impl Recipes {
         // Use the checked storage plan for the erased entry. The field steps
         // and selected user destructor already carry the concrete layout.
         let recipe = self.get(selected).clone();
-        let id = RecipeId::new(self.recipes.len());
+        let id = RecipeId::new(self.recipes.len())?;
         self.recipes.push(recipe);
-        self.order.as_mut().unwrap().first_uses.push(u64::MAX);
+        self.order
+            .as_mut()
+            .ok_or("missing recipe order")?
+            .first_uses
+            .push(u64::MAX);
         self.record_use(id);
         self.check_storage()?;
         Ok(id)
@@ -385,7 +400,10 @@ impl Recipes {
             Shape::Future(..) if abstract_layout => Kind::Deferred(ty),
             Shape::Future(..) => {
                 let start = table_index(self.variants.len())?;
-                let storage = typed.types.frame_storage(ty).unwrap();
+                let storage = typed
+                    .types
+                    .frame_storage(ty)
+                    .ok_or("missing generator frame storage")?;
                 let Shape::Tuple(fields) = typed.types.get(storage) else {
                     unreachable!()
                 };
@@ -394,7 +412,7 @@ impl Recipes {
                     .generator_body(ty)
                     .and_then(|body| body.frame.cleanup.as_deref())
                 {
-                    self.complete_frame_parts(typed, layouts, (ty, storage), cleanup);
+                    self.complete_frame_parts(typed, layouts, (ty, storage), cleanup)?;
                 } else {
                     for group in future_drops(typed, ty).chunk_by(|a, b| a.0 == b.0) {
                         let first = table_index(self.steps.len())?;
@@ -475,7 +493,7 @@ impl Recipes {
             }
             _ => unreachable!("only owning types need destruction"),
         };
-        let mut id = RecipeId::new(self.recipes.len());
+        let mut id = RecipeId::new(self.recipes.len())?;
         if let Kind::Array(child, length) = kind {
             self.arrays.insert((child, length), id);
         }
@@ -492,7 +510,7 @@ impl Recipes {
             && typed.types.storage_needs_drop(payload)
         {
             let shell = id;
-            id = RecipeId::new(self.recipes.len());
+            id = RecipeId::new(self.recipes.len())?;
             self.recipes.push(Recipe {
                 method: None,
                 method_type: None,
@@ -514,7 +532,7 @@ impl Recipes {
         layouts: &Layouts,
         (ty, storage): (TypeId, TypeId),
         cleanup: &FrameCleanup,
-    ) {
+    ) -> std::result::Result<(), &'static str> {
         let steps: Box<[_]> = cleanup
             .steps
             .iter()
@@ -531,7 +549,7 @@ impl Recipes {
             .collect();
         let mut fields = Vec::with_capacity(cleanup.actions.len());
         for group in cleanup.actions.chunk_by(|a, b| a.state == b.state) {
-            let start = fields.len() as u32;
+            let start = table_index(fields.len())?;
             fields.extend(group.iter().map(|action| {
                 (
                     layouts.tuple_offset(storage, action.field),
@@ -539,7 +557,7 @@ impl Recipes {
                 )
             }));
             self.variants
-                .push((group[0].state, start..fields.len() as u32));
+                .push((group[0].state, start..table_index(fields.len())?));
         }
         self.frame_part_storage += size_of::<(TypeId, FrameParts)>() * 2
             + fields.len() * size_of::<(u64, Range<u32>)>()
@@ -553,6 +571,7 @@ impl Recipes {
                 flags: cleanup.flag_count(),
             },
         );
+        Ok(())
     }
 
     fn check_storage(&self) -> Result<(), &'static str> {

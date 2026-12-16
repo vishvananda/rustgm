@@ -60,12 +60,13 @@ impl LoanInspection {
             regions: self.regions.len()..0,
             states: self.states.len()..0,
         };
-        self.paths.extend(places.visible_paths());
-        self.loans
-            .extend(places.loans.iter().copied().map(|mut loan| {
-                loan.path = places.published(loan.path);
-                loan
-            }));
+        for path in places.visible_paths() {
+            self.paths.push(path?);
+        }
+        for mut loan in places.loans.iter().copied() {
+            loan.path = places.published(loan.path)?;
+            self.loans.push(loan);
+        }
         self.regions.extend(regions);
         self.states.append(&mut state.trace);
         self.points += u64::from(points.len());

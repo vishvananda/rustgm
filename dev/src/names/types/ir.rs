@@ -1,3 +1,4 @@
+use crate::source::{Missing, output_index};
 pub(super) use build::resumable::{FramePlanner, GeneratorBody};
 mod build;
 pub(super) use build::{CaptureWork, CleanupDemand, PreparedInstances};
@@ -27,10 +28,24 @@ use super::{
 use crate::assembly::{FloatAssembly, MaskedMove, MemoryAssembly, ScalarAssembly, StreamingMove};
 use crate::syntax::{BinaryOp, UnaryOp};
 
+// A missing fact after type checking is an internal failure. Only the
+// boundary that requested a body converts it to an expansion error.
+type BuildResult<T> = std::result::Result<T, Missing>;
+
 /// Body tables store compact offsets. Reject an unrepresentable body before
 /// publishing an index that aliases an earlier row.
 fn table_index(index: usize) -> std::result::Result<u32, &'static str> {
     u32::try_from(index).map_err(|_| "body IR table exceeds the 32-bit index range")
+}
+
+// Imported and captured bodies relocate whole tables. Check the combined
+// length once so every source index and exclusive end fits after relocation.
+fn append_base<T>(target: &[T], source: &[T]) -> BuildResult<u32> {
+    let start = output_index(target.len())?;
+    start
+        .checked_add(output_index(source.len())?)
+        .ok_or(Missing("representable combined body table"))?;
+    Ok(start)
 }
 
 macro_rules! ids {
@@ -207,14 +222,14 @@ impl Model {
         self.offset_steps.as_deref().map_or(&[], Vec::as_slice)
     }
 
-    fn extend_offset_steps(&mut self, steps: &[super::layout::OffsetStep]) -> u32 {
-        let start = self.offset_steps().len() as u32;
+    fn extend_offset_steps(&mut self, steps: &[super::layout::OffsetStep]) -> BuildResult<u32> {
+        let start = append_base(self.offset_steps(), steps)?;
         if !steps.is_empty() {
             self.offset_steps
                 .get_or_insert_with(Box::default)
                 .extend_from_slice(steps);
         }
-        start
+        Ok(start)
     }
 }
 
@@ -302,15 +317,16 @@ struct GuardView {
 }
 
 impl ArenaRange {
-    fn start(first: usize) -> Self {
-        Self {
-            first: u32::try_from(first).unwrap(),
+    fn start(first: usize) -> BuildResult<Self> {
+        Ok(Self {
+            first: output_index(first)?,
             end: 0,
-        }
+        })
     }
 
-    fn finish(&mut self, end: usize) {
-        self.end = u32::try_from(end).unwrap();
+    fn finish(&mut self, end: usize) -> BuildResult<()> {
+        self.end = output_index(end)?;
+        Ok(())
     }
 
     fn first(&self) -> usize {
@@ -543,15 +559,19 @@ impl CallOperands {
     const START_BITS: u32 = 24;
     const START_LIMIT: u32 = 1 << Self::START_BITS;
 
-    fn new(large: &mut Vec<(u32, u32)>, first: u32, count: u32) -> Self {
-        if first < Self::START_LIMIT && count < (Self::INDEXED >> Self::START_BITS) {
-            Self(first | (count << Self::START_BITS))
-        } else {
-            let index = large.len() as u32;
-            assert!(index < Self::INDEXED);
-            large.push((first, count));
-            Self(Self::INDEXED | index)
-        }
+    fn new(large: &mut Vec<(u32, u32)>, first: u32, count: u32) -> BuildResult<Self> {
+        Ok(
+            if first < Self::START_LIMIT && count < (Self::INDEXED >> Self::START_BITS) {
+                Self(first | (count << Self::START_BITS))
+            } else {
+                let index = output_index(large.len())?;
+                if index >= Self::INDEXED {
+                    return Err(Missing("representable large call index"));
+                }
+                large.push((first, count));
+                Self(Self::INDEXED | index)
+            },
+        )
     }
 
     fn bounds(self, large: &[(u32, u32)]) -> (u32, u32) {
@@ -578,7 +598,7 @@ impl Model {
         first_value: usize,
         receiver: Option<ValueId>,
         arguments: std::ops::Range<usize>,
-    ) -> Rvalue {
+    ) -> BuildResult<Rvalue> {
         let first = self.fields.len();
         for argument in receiver
             .into_iter()
@@ -588,20 +608,20 @@ impl Model {
                 .types
                 .has_frame_field(self.values[first_value + argument.index()].ty)
             {
-                let field = (self.fields.len() - first) as u32 + 1;
+                let field = output_index(self.fields.len() - first + 1)?;
                 self.fields.push((field, argument));
             }
         }
-        let id = self.aggregates.len() as u32;
+        let id = output_index(self.aggregates.len())?;
         self.aggregates.push(AggregateValue {
             variant: None,
-            fields: first as u32..self.fields.len() as u32,
+            fields: output_index(first)?..output_index(self.fields.len())?,
         });
-        Rvalue::Aggregate(id)
+        Ok(Rvalue::Aggregate(id))
     }
 
     fn caller_site(&self, index: usize) -> Option<super::caller::PortableSite> {
-        let index = index as u32;
+        let index = u32::try_from(index).ok()?;
         let slot = self
             .caller_sites
             .binary_search_by_key(&index, |&(value, _)| value)

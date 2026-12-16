@@ -243,7 +243,7 @@ impl TypedCrate {
             .chain(&self.closures)
             .map(|function| (function.facts, function.def))
             .collect();
-        for (site, facts) in self.generator_sources() {
+        for (site, facts) in self.generator_sources()? {
             let Some(&owner) = owners.get(&facts) else {
                 continue;
             };

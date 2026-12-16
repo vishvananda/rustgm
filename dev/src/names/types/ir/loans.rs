@@ -106,7 +106,7 @@ impl Verifier {
             }
             return Ok(());
         }
-        self.points.build(cx.blocks());
+        self.points.build(cx.blocks()).map_err(report)?;
         self.regions
             .start(proof, versioned, inspection.is_some())
             .map_err(report)?;

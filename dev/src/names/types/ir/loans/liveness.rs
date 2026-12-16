@@ -337,7 +337,7 @@ impl Liveness {
                 continue;
             }
             let (_, first, block) = group[0];
-            let &(_, last, last_block) = group.last().unwrap();
+            let &(_, last, last_block) = group.last().ok_or("missing liveness group")?;
             if let &[region] = self.required.as_slice()
                 && let Some(&definition) = (entity as usize)
                     .checked_sub(locals.len())

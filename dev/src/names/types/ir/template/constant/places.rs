@@ -131,7 +131,7 @@ impl Execution<'_> {
                 eval.metadata_field_place(site, base, ty, owner, selection)
             }
             ProjectionKind::Index { index, .. } => {
-                let index = scalar(eval, site, self.operand(eval, index))? as u64;
+                let index = u64::try_from(scalar(eval, site, self.operand(eval, index))?)?;
                 eval.metadata_index_place(site, base, index)
             }
             ProjectionKind::Elements { first, .. } => {
@@ -155,8 +155,8 @@ impl Execution<'_> {
                 eval.metadata_subslice_place(site, base, u64::from(first), u64::from(trailing))
             }
             ProjectionKind::Slice(SliceProjection::Range(start, end)) => {
-                let start = scalar(eval, site, self.operand(eval, start))? as u64;
-                let end = scalar(eval, site, self.operand(eval, end))? as u64;
+                let start = u64::try_from(scalar(eval, site, self.operand(eval, start))?)?;
+                let end = u64::try_from(scalar(eval, site, self.operand(eval, end))?)?;
                 let length = eval.metadata_length(site, base)?;
                 let tail = length
                     .checked_sub(end)

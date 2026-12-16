@@ -1,3 +1,5 @@
+use super::{BuildResult, append_base};
+use crate::source::{Missing, output_index};
 mod caller;
 mod frame_control;
 use crate::names::metadata::wire_index;
@@ -152,24 +154,27 @@ struct Bounds {
 }
 
 impl Model {
-    pub(super) fn template_start(&self) -> TemplateStart {
-        TemplateStart {
-            aggregates: self.aggregates.len() as u32,
-            fields: self.fields.len() as u32,
-            arguments: self.arguments.len() as u32,
-            statements: self.statements.len() as u32,
+    pub(super) fn template_start(&self) -> BuildResult<TemplateStart> {
+        Ok(TemplateStart {
+            aggregates: output_index(self.aggregates.len())?,
+            fields: output_index(self.fields.len())?,
+            arguments: output_index(self.arguments.len())?,
+            statements: output_index(self.statements.len())?,
             promotions: self.promoted_temporaries.len(),
-        }
+        })
     }
 
     pub(super) fn bound_call_values(
         &self,
         typed: &TypedCrate,
         start: &TemplateStart,
-    ) -> crate::fasthash::HashMap<super::NodeId, u32> {
-        let body = self.bodies.last().unwrap();
-        let receivers = typed.bound_call_receivers.as_ref().unwrap();
-        self.statements[start.statements as usize..]
+    ) -> WireResult<crate::fasthash::HashMap<super::NodeId, u32>> {
+        let body = self.bodies.last().ok_or("missing bound call body")?;
+        let receivers = typed
+            .bound_call_receivers
+            .as_ref()
+            .ok_or("missing bound call receivers")?;
+        Ok(self.statements[start.statements as usize..]
             .iter()
             .filter_map(|statement| {
                 let Instruction::Eval(value) = statement.kind else {
@@ -179,7 +184,7 @@ impl Model {
                     && receivers.contains_key(&body.source.child(statement.source)))
                 .then_some((statement.source, value.ordinal()))
             })
-            .collect()
+            .collect())
     }
 
     pub(super) fn write_template(
@@ -192,7 +197,7 @@ impl Model {
         (proof, resumable): (Option<TemplateProof<'_>>, bool),
     ) -> WireResult<()> {
         let body = self.bodies.last().ok_or("missing encoded template body")?;
-        let guards = guards::TemplateGuards::new(self, body);
+        let guards = guards::TemplateGuards::new(self, body)?;
         let mut wire = Encode {
             graph,
             typed: crate_data,
@@ -333,7 +338,11 @@ impl ImportedBody {
             let site = self.source();
             let error = |message| checks.graph.type_diagnostic(site, message);
             let (krate, range) = payload.locate(checks.typed).map_err(error)?;
-            let inputs = checks.graph.metadata.as_deref().unwrap();
+            let inputs = checks
+                .graph
+                .metadata
+                .as_deref()
+                .ok_or(Missing("imported body metadata"))?;
             let mut row = inputs.artifacts()[krate as usize].row(range);
             checks.proof.read_metadata(&mut row, site).map_err(error)?;
             row.finish().map_err(error)?;
@@ -663,10 +672,10 @@ impl ImportedBody {
             deferred_locals,
             portable_reborrows: wire.input.portable_source_body(header.def),
             guard_body,
-            locals: body_range(model.locals.len()),
-            projections: body_range(model.projections.len()),
-            values: body_range(model.values.len()),
-            blocks: body_range(model.blocks.len()),
+            locals: body_range(model.locals.len())?,
+            projections: body_range(model.projections.len())?,
+            values: body_range(model.values.len())?,
+            blocks: body_range(model.blocks.len())?,
         };
         model.bodies.push(body);
         let mut links = header.links;
@@ -818,11 +827,17 @@ impl ImportedBody {
         Ok(())
     }
 
-    pub(super) fn append(&self, typed: &TypedCrate, target: &mut Model, instance: &Instance) {
+    pub(super) fn append(
+        &self,
+        typed: &TypedCrate,
+        target: &mut Model,
+        instance: &Instance,
+    ) -> BuildResult<()> {
         let Shape::Function { result, .. } = typed.types.get(instance.signature) else {
             unreachable!()
         };
-        self.append_with_result(typed, target, instance, result);
+        self.append_with_result(typed, target, instance, result)?;
+        Ok(())
     }
 
     pub(super) fn append_resume(
@@ -830,13 +845,13 @@ impl ImportedBody {
         typed: &TypedCrate,
         target: &mut Model,
         instance: &Instance,
-    ) {
+    ) -> BuildResult<()> {
         self.append_with_result(
             typed,
             target,
             instance,
             instance.ty(self.model.bodies[0].result),
-        );
+        )?;
         if let Some(&site) = self
             .model
             .caller_definitions
@@ -848,6 +863,7 @@ impl ImportedBody {
                 .get_or_insert_with(Box::default)
                 .insert(instance.symbol, site);
         }
+        Ok(())
     }
 
     fn append_with_result(
@@ -856,11 +872,11 @@ impl ImportedBody {
         target: &mut Model,
         instance: &Instance,
         result: TypeId,
-    ) {
+    ) -> BuildResult<()> {
         let model = &self.model;
         target.scoped_copies.clear();
         let mut body = model.bodies[0].clone();
-        body.shift_ranges(target);
+        body.shift_ranges(target)?;
         let guard_locals = body.guard_body.map(|_| body.locals.first());
         body.def = instance.symbol;
         body.kind = BodyKind::Function(instance.signature);
@@ -887,9 +903,9 @@ impl ImportedBody {
                 }
                 projection
             }));
-        let arguments = target.arguments.len() as u32;
-        let aggregates = target.aggregates.len() as u32;
-        let offset_steps = target.extend_offset_steps(model.offset_steps());
+        let arguments = append_base(&target.arguments, &model.arguments)?;
+        let aggregates = append_base(&target.aggregates, &model.aggregates)?;
+        let offset_steps = target.extend_offset_steps(model.offset_steps())?;
         let first_value = target.values.len();
         target.promoted_temporaries.extend(
             model
@@ -897,11 +913,12 @@ impl ImportedBody {
                 .iter()
                 .map(|(&value, &backing)| (first_value + value, backing)),
         );
+        let caller_base = output_index(first_value)?;
         target.caller_sites.extend(
             model
                 .caller_sites
                 .iter()
-                .map(|&(value, site)| (first_value as u32 + value, site)),
+                .map(|&(value, site)| (caller_base + value, site)),
         );
         if let Some(site) = model
             .caller_definitions
@@ -913,7 +930,8 @@ impl ImportedBody {
                 .get_or_insert_with(Box::default)
                 .insert(instance.def, *site);
         }
-        target.values.extend(model.values.iter().map(|value| {
+        target.values.reserve(model.values.len());
+        for value in &model.values {
             let ty = instance.ty(value.ty);
             let mut kind = value.kind.specialize(typed, instance, ty);
             if let Rvalue::LayoutOffset(_, start, _) = &mut kind {
@@ -924,10 +942,10 @@ impl ImportedBody {
                 arguments,
                 &model.large_calls,
                 &mut target.large_calls,
-            );
-            Value { ty, kind }
-        }));
-        let fields = target.fields.len() as u32;
+            )?;
+            target.values.push(Value { ty, kind });
+        }
+        let fields = append_base(&target.fields, &model.fields)?;
         target
             .aggregates
             .extend(model.aggregates.iter().cloned().map(|mut aggregate| {
@@ -937,7 +955,7 @@ impl ImportedBody {
         target.fields.extend_from_slice(&model.fields);
         target.arguments.extend_from_slice(&model.arguments);
         for &(_, call) in &self.bound_calls {
-            target.specialize_imported_async_call(typed, first_value, call.value);
+            target.specialize_imported_async_call(typed, first_value, call.value)?;
         }
         for (value, signature, adapter) in instance.imported_capture_calls() {
             target.specialize_imported_receiver(
@@ -946,23 +964,24 @@ impl ImportedBody {
                 value,
                 signature,
                 adapter,
-            );
+            )?;
         }
-        let statements = target.statements.len();
-        target.statement_start = statements;
+        target.statement_start = target.statements.len();
+        let statements = append_base(&target.statements, &model.statements)?;
         target.reference_operation = None;
         target.temporary_ends.clear();
         target
             .blocks
             .extend(model.blocks.iter().cloned().map(|mut block| {
-                super::captured::shift(&mut block.statements, statements as u32);
+                super::captured::shift(&mut block.statements, statements);
                 block
             }));
         if let Some(locals) = guard_locals {
-            target.append_imported_guards(model, locals);
+            target.append_imported_guards(model, locals)?;
         } else {
             target.statements.extend_from_slice(&model.statements);
         }
+        Ok(())
     }
 }
 
@@ -990,22 +1009,22 @@ impl Model {
         crate_data: &TypedCrate,
         first_value: usize,
         value: u32,
-    ) {
+    ) -> BuildResult<()> {
         let index = first_value + value as usize;
         let types = &crate_data.types;
         let ty = self.values[index].ty;
         let Some(owner) = crate_data.async_closure_owner(types.revealed(ty).unwrap_or(ty)) else {
-            return;
+            return Ok(());
         };
         let Rvalue::Call { callee, args, .. } = self.values[index].kind else {
             unreachable!();
         };
         let receiver = &mut self.values[first_value + callee.index()];
         let Shape::Closure(id, _, _, env) = types.get(types.callable_leaf(receiver.ty)) else {
-            return;
+            return Ok(());
         };
         if id != owner {
-            return;
+            return Ok(());
         }
         let captured = env != crate::names::types::store::UNIT;
         if captured && let Rvalue::Borrow(_, kind) = &mut receiver.kind {
@@ -1018,7 +1037,8 @@ impl Model {
             first_value,
             captured.then_some(callee),
             first as usize..(first + count) as usize,
-        );
+        )?;
+        Ok(())
     }
 
     fn remove_imported_receiver(
@@ -1067,7 +1087,8 @@ impl Model {
             abi,
             variadic,
         });
-        *args = super::CallOperands::new(&mut self.large_calls, first + 1, count - 1);
+        *args = super::CallOperands::new(&mut self.large_calls, first + 1, count - 1)
+            .map_err(|missing| missing.0)?;
         Ok(Some(*signature))
     }
 
@@ -1078,7 +1099,7 @@ impl Model {
         value: u32,
         adjusted: TypeId,
         adapter: Option<DefId>,
-    ) {
+    ) -> BuildResult<()> {
         let index = first_value + value as usize;
         let Rvalue::Call {
             signature,
@@ -1093,9 +1114,9 @@ impl Model {
         let old = first as usize..(first + count) as usize;
         *args = super::CallOperands::new(
             &mut self.large_calls,
-            self.arguments.len() as u32,
+            output_index(self.arguments.len())?,
             count + 1,
-        );
+        )?;
         *signature = adjusted;
         let callee = *callee;
         self.arguments.push(callee);
@@ -1111,6 +1132,7 @@ impl Model {
                 .get_or_insert_with(Box::default)
                 .insert(index, adapter);
         }
+        Ok(())
     }
 }
 
@@ -1178,10 +1200,11 @@ impl Decode<'_, '_, '_> {
     }
 }
 
-fn body_range(count: usize) -> ArenaRange {
-    let mut range = ArenaRange::start(0);
-    range.finish(count);
-    range
+fn body_range(count: usize) -> WireResult<ArenaRange> {
+    Ok(ArenaRange {
+        first: 0,
+        end: wire_index(count)?,
+    })
 }
 
 fn variant_fields(

@@ -30,7 +30,8 @@ impl Builder<'_> {
         let callee = self.eval(source, item, Rvalue::Function(method));
         let args = output_index(self.model.arguments.len())?;
         self.model.arguments.extend([receiver, right]);
-        let args = crate::names::types::ir::CallOperands::new(&mut self.model.large_calls, args, 2);
+        let args =
+            crate::names::types::ir::CallOperands::new(&mut self.model.large_calls, args, 2)?;
         self.eval(
             source,
             UNIT,

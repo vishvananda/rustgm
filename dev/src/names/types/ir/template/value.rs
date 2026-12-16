@@ -698,7 +698,8 @@ impl Decode<'_, '_, '_> {
         Ok(Rvalue::Call {
             signature,
             callee,
-            args: super::super::CallOperands::new(large_calls, args, wire_index(count)?),
+            args: super::super::CallOperands::new(large_calls, args, wire_index(count)?)
+                .map_err(|missing| missing.0)?,
             symbolic_result,
             forward_call_arguments,
             index_result,

@@ -3,6 +3,7 @@ use super::{
 };
 use crate::fasthash::HashMap;
 use crate::names::FileId;
+use crate::names::metadata::wire_index;
 use crate::names::source_bindings::Role;
 use crate::names::types::caller::{PortableSite, Position};
 
@@ -19,28 +20,28 @@ impl Model {
         body: &Body,
         start: TemplateStart,
         wire: &Encode<'_>,
-    ) -> CallSites {
+    ) -> WireResult<CallSites> {
         let mut calls = CallSites::default();
         if wire.graph.role(Role::PanicLocation).is_none() {
-            return calls;
+            return Ok(calls);
         }
         let mut files = HashMap::default();
-        let mut site = |source| {
+        let mut site = |source| -> WireResult<PortableSite> {
             let (file, position) = wire.graph.caller_position(source);
+            let index = wire_index(calls.files.len())?;
             let file = *files.entry(file).or_insert_with(|| {
-                let index = calls.files.len() as u32;
                 calls.files.push(file);
                 index
             });
-            PortableSite { file, position }
+            Ok(PortableSite { file, position })
         };
         if wire.resumable {
-            calls.definition = Some(site(body.source));
+            calls.definition = Some(site(body.source)?);
         } else if matches!(body.kind, BodyKind::Function(_))
             && wire.typed.tracks_caller(body.def)
             && let Some(source) = wire.graph.def(body.def).site
         {
-            calls.definition = Some(site(source));
+            calls.definition = Some(site(source)?);
         }
         for statement in &self.statements[start.statements as usize..] {
             let Instruction::Eval(value) = statement.kind else {
@@ -51,10 +52,10 @@ impl Model {
             }
             calls
                 .sites
-                .push((value.ordinal(), site(body.source.child(statement.source))));
+                .push((value.ordinal(), site(body.source.child(statement.source))?));
         }
         calls.sites.sort_unstable_by_key(|&(value, _)| value);
-        calls
+        Ok(calls)
     }
 }
 

@@ -112,7 +112,8 @@ impl DropRegions {
             };
             for index in 0..children {
                 budget.charge(1)?;
-                let child = dependency(&typed.types, &typed.aggregates, ty, index).unwrap();
+                let child = dependency(&typed.types, &typed.aggregates, ty, index)
+                    .ok_or("missing drop region dependency")?;
                 if let Some(range) = self.ranges.get(&child) {
                     budget.charge(range.len())?;
                     self.inputs.extend(
@@ -174,7 +175,10 @@ impl Ownership {
                     let arguments = types.arguments.get(arguments);
                     if aggregates.phantom_data == Some(def) {
                         if let Some(Argument::Type(payload)) = arguments.first() {
-                            self.pending.push((payload.concrete().unwrap(), mapping));
+                            self.pending.push((
+                                payload.concrete().ok_or("missing concrete drop payload")?,
+                                mapping,
+                            ));
                         }
                         continue;
                     }
@@ -195,7 +199,9 @@ impl Ownership {
                             {
                                 extend_free(
                                     crate_data,
-                                    argument.concrete().unwrap(),
+                                    argument
+                                        .concrete()
+                                        .ok_or("missing concrete drop argument")?,
                                     regions,
                                     walk,
                                     output,

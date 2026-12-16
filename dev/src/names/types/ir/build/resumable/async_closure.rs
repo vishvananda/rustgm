@@ -8,14 +8,14 @@ pub(super) fn capture_projection_count(
     model: &Model,
     body: &Body,
     frame: TypeId,
-) -> u32 {
+) -> Result<u32> {
     if let Some((_, projections)) = typed.imported_async_closure_frame(frame) {
-        return projections;
+        return Ok(projections);
     }
     typed
         .async_closure_owner(frame)
         .and_then(|closure| typed.environment(closure))
-        .map_or(0, |environment| {
+        .map_or(Ok(0), |environment| {
             let reference = matches!(
                 typed.types.get(model.locals(body)[0].ty),
                 Shape::Reference(..)
@@ -25,7 +25,9 @@ pub(super) fn capture_projection_count(
                 .iter()
                 .filter(|field| !field.owned)
                 .count();
-            (usize::from(reference) + environment.fields.len() + borrowed) as u32
+            Ok(u32::try_from(
+                usize::from(reference) + environment.fields.len() + borrowed,
+            )?)
         })
 }
 
@@ -123,8 +125,8 @@ impl FramePlanner {
         imported.frame_control(
             &mut self.scratch.generator_loop_exits,
             &mut self.scratch.await_children,
-        );
-        imported.append_resume(typed, &mut self.model, instance);
+        )?;
+        imported.append_resume(typed, &mut self.model, instance)?;
         let source = imported.source();
         let Shape::Function { parameters, .. } = typed.types.get(instance.signature) else {
             unreachable!()

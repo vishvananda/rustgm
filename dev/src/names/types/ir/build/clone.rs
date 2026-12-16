@@ -54,7 +54,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let receiver_local = builder.local(source, receiver, None, LocalRole::Parameter(0));
         let tuple = builder.project(source, Place::Local(receiver_local), receiver);
         let start = builder.scratch.fields.len();

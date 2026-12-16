@@ -15,6 +15,7 @@ pub(in crate::names::types::ir) struct FrameCleanup {
     pub(in crate::names::types::ir) actions: Box<[FrameAction]>,
     pub(in crate::names::types::ir) steps: Box<[Step<TypeId>]>,
     flags: Box<[FrameFlag]>,
+    flag_count: u32,
 }
 
 pub(in crate::names::types::ir) struct FrameAction {
@@ -25,7 +26,7 @@ pub(in crate::names::types::ir) struct FrameAction {
 
 impl FrameCleanup {
     pub(in crate::names::types::ir) fn flag_count(&self) -> u32 {
-        self.flags.len() as u32
+        self.flag_count
     }
 }
 
@@ -101,7 +102,7 @@ impl Planner {
         }
         let blocks = model.blocks(body);
         for (index, point) in awaits.iter().enumerate() {
-            self.enter(point.pending);
+            self.enter(point.pending).map_err(error)?;
             for statement in model.statements(&blocks[point.pending.index()]) {
                 self.update(model, body, &statement.kind).map_err(error)?;
             }
@@ -115,7 +116,7 @@ impl Planner {
                         let parts = self.parts.slots(local);
                         let start = self.whole + parts.start;
                         for (part, cell) in (start..self.whole + parts.end).enumerate() {
-                            self.frame_flag(cell, local, Some(u32::try_from(part)?), &mut flags);
+                            self.frame_flag(cell, local, Some(u32::try_from(part)?), &mut flags)?;
                         }
                         self.parts
                             .frame_steps(
@@ -127,7 +128,7 @@ impl Planner {
                             )
                             .map_err(error)?;
                     } else if self.current[slot] & FULL != 0 {
-                        let flag = self.frame_flag(slot, local, None, &mut flags);
+                        let flag = self.frame_flag(slot, local, None, &mut flags)?;
                         steps.push(Step::Field(0, Some(locals[local.index()].ty), flag));
                     }
                     let end = u32::try_from(steps.len())?;
@@ -153,6 +154,7 @@ impl Planner {
         Ok(FrameCleanup {
             actions: actions.into_boxed_slice(),
             steps: steps.into_boxed_slice(),
+            flag_count: u32::try_from(flags.len())?,
             flags: flags.into_boxed_slice(),
         })
     }
@@ -163,15 +165,15 @@ impl Planner {
         local: LocalId,
         part: Option<u32>,
         flags: &mut Vec<FrameFlag>,
-    ) -> Option<NonZeroU32> {
+    ) -> Result<Option<NonZeroU32>> {
         if self.current[slot] != MAYBE {
-            return None;
+            return Ok(None);
         }
         if self.flag[slot].is_none() {
             flags.push(FrameFlag { local, part });
-            self.flag[slot] = NonZeroU32::new(flags.len() as u32);
+            self.flag[slot] = NonZeroU32::new(u32::try_from(flags.len())?);
         }
-        self.flag[slot]
+        Ok(self.flag[slot])
     }
 
     pub(super) fn restore_frame_flags(

@@ -260,9 +260,9 @@ impl Places {
         self.capture_paths.get(&loan).copied()
     }
 
-    pub(super) fn generated(&self, value: ValueId) -> Range<u32> {
+    pub(super) fn generated(&self, value: ValueId) -> Check<Range<u32>> {
         let Some(&start) = self.generated.get(&value) else {
-            return 0..0;
+            return Ok(0..0);
         };
         let next = start + 1;
         let tail = &self.loans[next as usize..];
@@ -271,7 +271,7 @@ impl Places {
         } else {
             0
         };
-        start..next + len as u32
+        Ok(start..next + table_index(len)?)
     }
 
     pub(super) fn has_guard_origins(&self, cx: &Context<'_>, path: PathId) -> bool {
@@ -384,17 +384,17 @@ impl Places {
         }
     }
 
-    pub(super) fn published(&self, id: PathId) -> PathId {
-        self.published[id.index()].unwrap()
+    pub(super) fn published(&self, id: PathId) -> Check<PathId> {
+        self.published[id.index()].ok_or("missing published loan path")
     }
 
-    pub(super) fn visible_paths(&self) -> impl Iterator<Item = Path> + '_ {
+    pub(super) fn visible_paths(&self) -> impl Iterator<Item = Check<Path>> + '_ {
         self.visible.iter().map(|&id| {
             let mut path = self[id];
-            path.projection = path
-                .projection
-                .map(|(parent, step)| (self.published(parent), step));
-            path
+            if let Some((parent, step)) = path.projection {
+                path.projection = Some((self.published(parent)?, step));
+            }
+            Ok(path)
         })
     }
 
@@ -450,8 +450,8 @@ impl Places {
             let a = &self[access];
             let b = &self[loan];
             if a.depth == b.depth {
-                let a_step = a.projection.unwrap().1;
-                let b_step = b.projection.unwrap().1;
+                let a_step = a.projection.ok_or("missing left place projection")?.1;
+                let b_step = b.projection.ok_or("missing right place projection")?.1;
                 if matches!((a_step, b_step), (Step::UnionField(x), Step::UnionField(y)) if x != y)
                 {
                     // Suffixes of different union members share storage when
@@ -463,7 +463,7 @@ impl Places {
                 }
             }
             if a.depth >= b.depth {
-                let (parent, step) = a.projection.unwrap();
+                let (parent, step) = a.projection.ok_or("missing left place projection")?;
                 access_shared_field |= step == Step::Deref(false)
                     && self[parent]
                         .projection
@@ -472,7 +472,7 @@ impl Places {
                 access_step = Some(step);
             }
             if b.depth >= a.depth {
-                let (parent, step) = b.projection.unwrap();
+                let (parent, step) = b.projection.ok_or("missing right place projection")?;
                 loan = parent;
                 loan_step = Some(step);
                 loan_deref |= step.dereference();

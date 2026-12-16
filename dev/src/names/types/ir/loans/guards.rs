@@ -111,7 +111,7 @@ impl BorrowedGuards {
             return Ok(false);
         }
         if !self.indexed {
-            self.points.build(cx.blocks());
+            self.points.build(cx.blocks())?;
             self.provenance.index(cx, &self.points, budget)?;
             self.indexed = true;
         }

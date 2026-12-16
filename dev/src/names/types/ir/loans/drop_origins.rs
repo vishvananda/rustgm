@@ -183,15 +183,15 @@ impl Origins {
             .and_then(|index| self.definitions.get(index))
             .filter(|&&(owner, block, _)| owner == entity && block == at.block)
             .map_or(start, |&(_, _, point)| point + 1);
+        let next = table_index(self.versions.len())?;
         let id = *self.ids.entry((entity, first)).or_insert_with(|| {
-            let id = self.versions.len() as u32;
             self.versions.push(Version {
                 entity,
                 block: at.block,
                 first,
                 end: at.point + 1,
             });
-            id
+            next
         });
         let version = &mut self.versions[id as usize];
         version.end = version.end.max(at.point + 1);
@@ -244,7 +244,7 @@ impl Origins {
                 self.input(query, id, at, input, budget)?;
             }
             Instruction::BindView(_, place) => self.load(query, id, at, place, budget)?,
-            Instruction::Eval(value) if entity == query.value_entity(value) => {
+            Instruction::Eval(value) if entity == query.value_entity(value)? => {
                 self.value(query, id, at, value, budget)?;
             }
             // Storage boundaries and whole moves stop the previous version.
@@ -263,7 +263,7 @@ impl Origins {
     ) -> Check<()> {
         match query.cx.value(value).kind {
             Rvalue::Borrow(place, _) => {
-                for loan in query.places.generated(value) {
+                for loan in query.places.generated(value)? {
                     budget.charge(1)?;
                     if self.related[query.places.loans[loan as usize].region as usize]
                         == query.epoch
@@ -311,7 +311,7 @@ impl Origins {
                 query.points,
                 id,
                 Demand {
-                    entity: query.value_entity(input),
+                    entity: query.value_entity(input)?,
                     at,
                 },
                 budget,
@@ -421,7 +421,7 @@ struct Query<'a> {
 }
 
 impl Query<'_> {
-    fn value_entity(&self, input: ValueId) -> u32 {
-        (input.index() + self.cx.model.locals(self.cx.body).len()) as u32
+    fn value_entity(&self, input: ValueId) -> Check<u32> {
+        table_index(input.index() + self.cx.model.locals(self.cx.body).len())
     }
 }

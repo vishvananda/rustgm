@@ -1,3 +1,5 @@
+use super::Check;
+use crate::names::types::ir::table_index;
 use std::{cmp::Ordering, ops::Range};
 
 use super::super::flow::{Predecessors, Traversal};
@@ -15,12 +17,13 @@ pub(super) struct Points {
 }
 
 impl Points {
-    pub(super) fn build(&mut self, blocks: &[Block]) {
+    pub(super) fn build(&mut self, blocks: &[Block]) -> Check<()> {
         self.starts.clear();
-        self.starts.push(0);
+        let mut next = 0;
+        self.starts.push(next);
         for block in blocks {
-            self.starts
-                .push(self.starts.last().unwrap() + block.statements.len() as u32 + 1);
+            next = table_index(next as usize + block.statements.len() + 1)?;
+            self.starts.push(next);
         }
         self.order.clear();
         self.traversal.order(blocks, &mut self.order, true);
@@ -54,6 +57,7 @@ impl Points {
                 }
             }
         }
+        Ok(())
     }
 
     pub(super) fn straight_line_head(&self, block: BlockId) -> BlockId {
@@ -72,7 +76,7 @@ impl Points {
     }
 
     pub(super) fn len(&self) -> u32 {
-        *self.starts.last().unwrap()
+        self.starts.last().copied().unwrap_or_default()
     }
 
     pub(super) fn block(&self, block: BlockId) -> Range<u32> {

@@ -392,7 +392,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let parameters = self.types.lists.get(parameters);
         let [left, right] = [0_u32, 1].map(|index| {
             Place::Local(builder.local(

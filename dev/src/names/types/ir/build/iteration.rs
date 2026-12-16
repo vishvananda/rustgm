@@ -425,7 +425,7 @@ impl Builder<'_> {
             &mut self.model.large_calls,
             args,
             output_index(arguments.len())?,
-        );
+        )?;
         Ok(self.eval(
             source,
             result,
@@ -464,7 +464,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let parameter = builder.local(source, result, None, LocalRole::Parameter(0));
         let value = builder.read(source, result, Place::Local(parameter));
         builder.return_value(source, value);
@@ -509,7 +509,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let parameter = builder.local(source, receiver, None, LocalRole::Parameter(0));
         let inner_place = builder.project(source, Place::Local(parameter), receiver);
         let referent = builder.project(source, inner_place, inner);
@@ -570,7 +570,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let parameter = builder.local(source, receiver, None, LocalRole::Parameter(0));
         let cursor_place = builder.project(source, Place::Local(parameter), receiver);
         let [start, end] = [first, first + 1].map(|field| {

@@ -359,16 +359,17 @@ impl Parts {
         Ok(Some((payload, active)))
     }
 
-    fn add_entry(&mut self, piece: Piece, bit: u32) {
+    fn add_entry(&mut self, piece: Piece, bit: u32) -> std::result::Result<(), &'static str> {
         let slot = if matches!(piece, Piece::Variant { .. }) {
             u32::MAX
         } else {
             let slot = self.count;
             self.effects.push((bit, slot));
             self.count += 1;
-            slot as u32
+            table_index(slot)?
         };
         self.nodes.push(Entry { piece, slot, bit });
+        Ok(())
     }
 
     fn expand(
@@ -387,7 +388,7 @@ impl Parts {
                     self.expand_member(typed, layouts, paths, member, work)?;
                 }
                 Expand::Interval(offset, first, last, ty, bit) => {
-                    self.add_entry(Piece::Interval(offset, first, last, ty), bit);
+                    self.add_entry(Piece::Interval(offset, first, last, ty), bit)?;
                 }
                 Expand::OpenVariant(variant) => {
                     self.markers.push(self.nodes.len());
@@ -398,11 +399,14 @@ impl Parts {
                             first_slot: table_index(self.count)?,
                         },
                         0,
-                    );
+                    )?;
                 }
                 Expand::Close => {
                     let end = table_index(self.nodes.len())?;
-                    let open = self.markers.pop().unwrap();
+                    let open = self
+                        .markers
+                        .pop()
+                        .ok_or("missing partial destruction marker")?;
                     self.nodes[open].piece = match self.nodes[open].piece {
                         Piece::Switch { offset, ty, .. } => Piece::Switch {
                             offset,
@@ -466,7 +470,7 @@ impl Parts {
             bits,
         } = member;
         let Some(path) = path.filter(|path| self.divided.contains_key(path)) else {
-            self.add_entry(Piece::Field(offset, ty), bits.start);
+            self.add_entry(Piece::Field(offset, ty), bits.start)?;
             return Ok(());
         };
         self.pending
@@ -475,7 +479,10 @@ impl Parts {
             let stride = if typed.types.has_parameters(element) {
                 0
             } else {
-                layouts.get(element).unwrap().size
+                layouts
+                    .get(element)
+                    .ok_or("missing array element layout")?
+                    .size
             };
             self.expand_array(paths, path, offset, element, stride, work)?;
             return Ok(());
@@ -499,7 +506,7 @@ impl Parts {
                     end: 0,
                 },
                 bits.start,
-            );
+            )?;
             self.pending.push(Expand::Close);
             if typed.types.storage_needs_drop(payload) {
                 self.push_member(paths, payload, Some(child), 0, bits);
@@ -546,7 +553,7 @@ impl Parts {
                             end_slot: 0,
                         },
                         bits.start,
-                    );
+                    )?;
                     self.pending.push(Expand::Close);
                 }
                 for variant in nominal.variants.clone().rev() {
@@ -790,7 +797,11 @@ impl Parts {
             *index += 1;
             let selected = within.is_none_or(|range| range.start <= bit && bit < range.end);
             let state = current.get(slot as usize).copied().unwrap_or(FULL);
-            let flag = (state == MAYBE && selected).then(|| flags[slot as usize].unwrap());
+            let flag = if state == MAYBE && selected {
+                Some(flags[slot as usize].ok_or("missing partial drop flag")?)
+            } else {
+                None
+            };
             match piece {
                 Piece::Field(offset, ty) if selected => {
                     let recipe = if state & FULL != 0 {

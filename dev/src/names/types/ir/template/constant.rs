@@ -39,7 +39,7 @@ impl ImportedBody {
                 model: &self.model,
                 site,
                 local_base: base,
-                value_base: base + locals as u32,
+                value_base: u32::try_from(base as usize + locals)?,
                 steps,
                 dereferences: None,
                 projection_path: Vec::new(),

@@ -72,8 +72,10 @@ impl Selection {
         }
         self.storage.charge(size_of::<Instance>(), checker, site)?;
         let symbol = DefId::new(symbol);
-        let signature =
-            signature.unwrap_or_else(|| checker.typed.generator_resume_signature(frame));
+        let signature = match signature {
+            Some(signature) => signature,
+            None => checker.typed.generator_resume_signature(frame)?,
+        };
         let enclosing = self
             .resumable_frames
             .as_ref()

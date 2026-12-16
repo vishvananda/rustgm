@@ -48,7 +48,7 @@ impl Builder<'_> {
             &mut self.model.large_calls,
             args,
             output_index(inputs.len())?,
-        );
+        )?;
         Ok(self.eval(
             source,
             result,
@@ -149,7 +149,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let (left, left_place) = builder.operator_input(source, parameters[0], 0);
         let value = match operator {
             Operator::Unary(op) => builder.eval(source, result, Rvalue::Unary(op, left, false)),

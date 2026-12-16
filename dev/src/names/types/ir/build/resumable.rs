@@ -144,7 +144,7 @@ impl TypedCrate {
         });
         let mut planner = FramePlanner::new(self, native);
         let sources = self
-            .generator_sources()
+            .generator_sources()?
             .into_iter()
             .map(|(site, facts)| (site, facts, None));
         let futures = self
@@ -176,24 +176,28 @@ impl TypedCrate {
             .map(|function| function.facts)
             .collect();
         let mut closure_blocks: HashMap<u32, Vec<(Site, TypeId)>> = HashMap::default();
-        sources.retain(|&(site, facts, function)| {
-            if function.is_some() {
-                return true;
+        let mut retained = 0;
+        for index in 0..sources.len() {
+            let (site, facts, function) = sources[index];
+            if function.is_none() {
+                let ty = self.facts[site.file.index()][site.node.index()]
+                    .ok_or(Missing("resumable expression type"))?;
+                if self.types.has_parameters(ty) {
+                    self.resumable_templates
+                        .get_or_insert_with(Box::default)
+                        .entry(facts)
+                        .or_default()
+                        .push((site, ty));
+                    continue;
+                }
+                if async_closure_facts.contains(&facts) {
+                    closure_blocks.entry(facts).or_default().push((site, ty));
+                }
             }
-            let ty = self.facts[site.file.index()][site.node.index()].unwrap();
-            if self.types.has_parameters(ty) {
-                self.resumable_templates
-                    .get_or_insert_with(Box::default)
-                    .entry(facts)
-                    .or_default()
-                    .push((site, ty));
-                return false;
-            }
-            if async_closure_facts.contains(&facts) {
-                closure_blocks.entry(facts).or_default().push((site, ty));
-            }
-            true
-        });
+            sources[retained] = sources[index];
+            retained += 1;
+        }
+        sources.truncate(retained);
         planner.prepare_async_closures(graph, self, unit_signature, &mut closure_blocks)?;
         for (site, facts, function) in sources {
             if let Some(function) = function {
@@ -266,12 +270,18 @@ impl TypedCrate {
         matches!(self.types.get(frame), Shape::Generator(..)).then_some(frame)
     }
 
-    pub(in crate::names::types) fn generator_resume_signature(&mut self, ty: TypeId) -> TypeId {
+    pub(in crate::names::types) fn generator_resume_signature(
+        &mut self,
+        ty: TypeId,
+    ) -> Result<TypeId> {
         let types = &mut self.types;
         let Shape::Generator(_, item, _) = types.get(ty) else {
             unreachable!()
         };
-        let option = self.generator_contract.unwrap().option;
+        let option = self
+            .generator_contract
+            .ok_or(Missing("generator contract"))?
+            .option;
         let Shape::Aggregate(def, nominal, lifetimes, _) = types.get(option) else {
             unreachable!()
         };
@@ -283,14 +293,14 @@ impl TypedCrate {
             ty,
         ));
         let parameters = types.lists.intern(&[reference]);
-        types.intern(Shape::Function {
+        Ok(types.intern(Shape::Function {
             binders: 1,
             parameters,
             result,
             unsafe_: false,
             abi: Abi::Rust,
             variadic: false,
-        })
+        }))
     }
 
     fn resumable_environment(&self, def: DefId) -> Option<&Environment> {
@@ -339,7 +349,7 @@ impl TypedCrate {
                 .unwrap_or(UNIT),
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         builder.instance = instance;
         builder.bind_resumable_environment(def)?;
         if let Some([input, _, _]) = coroutine {
@@ -370,7 +380,7 @@ impl TypedCrate {
         if let Some(def) = imported_resume
             && let Some(imported) = self.imported_bodies.get(&def)
         {
-            imported.append_resume(self, model, instance);
+            imported.append_resume(self, model, instance)?;
             model
                 .bodies
                 .last_mut()
@@ -425,24 +435,21 @@ impl TypedCrate {
         Ok(())
     }
 
-    pub(in crate::names::types) fn generator_sources(&self) -> Vec<(Site, u32)> {
+    pub(in crate::names::types) fn generator_sources(&self) -> BuildResult<Vec<(Site, u32)>> {
         let mut body = 0;
-        self.operations
-            .iter()
-            .enumerate()
-            .filter_map(|(index, &(site, operation))| {
-                if !matches!(
-                    operation,
-                    Operation::Generator | Operation::AsyncBlock | Operation::Coroutine
-                ) {
-                    return None;
-                }
+        let mut sources = Vec::new();
+        for (index, &(site, operation)) in self.operations.iter().enumerate() {
+            if matches!(
+                operation,
+                Operation::Generator | Operation::AsyncBlock | Operation::Coroutine
+            ) {
                 while self.body_facts[body + 1].operations as usize <= index {
                     body += 1;
                 }
-                Some((site, body as u32))
-            })
-            .collect()
+                sources.push((site, output_index(body)?));
+            }
+        }
+        Ok(sources)
     }
 
     pub(super) fn capture_generated_blocks(
@@ -469,7 +476,7 @@ impl TypedCrate {
                 scratch.facts.load_reused(self, block.facts);
                 loaded = Some(block.facts);
             }
-            let start = model.template_start();
+            let start = model.template_start()?;
             if block.capture_projections.is_some() {
                 let function = self
                     .closure_body(block.owner)
@@ -610,8 +617,8 @@ impl FramePlanner {
                 imported.frame_control(
                     &mut self.scratch.generator_loop_exits,
                     &mut self.scratch.await_children,
-                );
-                imported.append_resume(typed, &mut self.model, instance);
+                )?;
+                imported.append_resume(typed, &mut self.model, instance)?;
                 (imported.source(), None)
             };
             let captures = typed.types.lists.get(parameters).len();
@@ -646,8 +653,8 @@ impl FramePlanner {
                     resume.frame_control(
                         &mut self.scratch.generator_loop_exits,
                         &mut self.scratch.await_children,
-                    );
-                    resume.append_resume(typed, &mut self.model, instance);
+                    )?;
+                    resume.append_resume(typed, &mut self.model, instance)?;
                     let Shape::Function { parameters, .. } = typed.types.get(resume.signature())
                     else {
                         unreachable!()
@@ -747,7 +754,7 @@ impl FramePlanner {
         checks.enable_destructor_checks();
         order.clear();
         let body = &model.bodies[0];
-        let capture_projections = async_closure::capture_projection_count(typed, model, body, ty);
+        let capture_projections = async_closure::capture_projection_count(typed, model, body, ty)?;
         checks.body(model, body, order)?;
         if let Some(loans) = loan_work {
             loans

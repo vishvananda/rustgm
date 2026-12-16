@@ -10,7 +10,7 @@ use crate::syntax::BoundConst;
 
 use super::super::{
     AwaitPoint, BlockId, Body, BodyKind, DefId, Instruction, Local, LocalId, LocalRole, Model,
-    NodeId, Place, Projection, ProjectionId, ReadKind, Rvalue, Site, Statement, Terminator, TypeId,
+    NodeId, Place, Projection, ProjectionId, ReadKind, Rvalue, Statement, Terminator, TypeId,
     Value, ValueId,
     flow::{Paths, Root, Traversal},
 };
@@ -58,11 +58,13 @@ impl ConstCleanup {
         &mut self,
         typed: &TypedCrate,
         recipes: &Recipes,
-        (owner, destruct, source): (DefId, DefId, Site),
+        (body, destruct): (&Body, DefId),
         model: &Model,
         (first_op, first_part): (usize, usize),
         unwinding: bool,
     ) -> bool {
+        let owner = body.def;
+        let source = body.source;
         self.checked.clear();
         self.premises.clear();
         self.premises.extend(
@@ -89,7 +91,7 @@ impl ConstCleanup {
             self.premises.extend(proved.iter().copied());
         }
         if unwinding {
-            return self.check_normal_path(model, recipes);
+            return self.check_normal_path(model, body, recipes);
         }
         let plans = &model.destruction;
         plans.operations[first_op..]
@@ -107,8 +109,8 @@ impl ConstCleanup {
             })
     }
 
-    fn check_normal_path(&mut self, model: &Model, recipes: &Recipes) -> bool {
-        let blocks = model.blocks(model.bodies.last().unwrap());
+    fn check_normal_path(&mut self, model: &Model, body: &Body, recipes: &Recipes) -> bool {
+        let blocks = model.blocks(body);
         self.blocks.clear();
         self.blocks.push(BlockId::new(0));
         self.seen.clear();
@@ -321,7 +323,7 @@ impl Planner {
         self.cross_block.extend(0..self.whole);
         self.solve(model, body)?;
         for (index, point) in awaits.iter().enumerate() {
-            self.enter(point.pending);
+            self.enter(point.pending)?;
             let statements = model.statements(&blocks[point.pending.index()]);
             self.work = self.work.checked_sub(statements.len()).ok_or(BUDGET)?;
             for statement in statements {
@@ -368,10 +370,9 @@ impl Planner {
             variants.exposed.clear();
             variants.edges.clear();
         }
+        let source = body.source;
         self.select(typed, layouts, model, recipes, paths)
-            .map_err(|message| {
-                graph.type_diagnostic(model.bodies.last().unwrap().source, message)
-            })?;
+            .map_err(|message| graph.type_diagnostic(source, message))?;
         let plans = &model.destruction;
         if first_op != plans.operations.len() || first_part != plans.partials.len() {
             let body = model.current_body()?;
@@ -391,7 +392,7 @@ impl Planner {
                         self.const_cleanup.get_or_insert_with(Box::default).check(
                             typed,
                             recipes,
-                            (body.def, destruct, body.source),
+                            (body, destruct),
                             model,
                             (first_op, first_part),
                             graph.source_options.unwind,
@@ -451,7 +452,10 @@ impl Planner {
         recipes: &mut Recipes,
         paths: &Paths,
     ) -> std::result::Result<(), &'static str> {
-        let body = model.bodies.last().unwrap();
+        let body = model
+            .bodies
+            .last()
+            .ok_or("missing active destruction body")?;
         let blocks = model.blocks(body);
         if model.statements.len() - model.statement_start + blocks.len() > POINTS {
             return Err(BUDGET);
@@ -464,15 +468,13 @@ impl Planner {
             return Err(UNACCOUNTED);
         }
         self.slot.clear();
-        let mut count = 0;
+        let mut count = 0_u32;
         for (index, local) in model.locals(body).iter().enumerate() {
             let tracks = model.storage_needs_drop(&typed.types, local.ty)
                 && !matches!(local.role, LocalRole::GuardView(_));
-            self.slot.push(tracks.then(|| {
-                count += 1;
-                NonZeroU32::new(count).unwrap()
-            }));
             if tracks {
+                count = count.checked_add(1).ok_or(BUDGET)?;
+                self.slot.push(NonZeroU32::new(count));
                 self.parts.add(
                     typed,
                     layouts,
@@ -481,6 +483,8 @@ impl Planner {
                     local.ty,
                     &mut self.work,
                 )?;
+            } else {
+                self.slot.push(None);
             }
         }
         if count == 0 && !self.standalone_cleanup {
@@ -749,7 +753,7 @@ impl Planner {
             }
             self.work = self.work.checked_sub(statements.len()).ok_or(BUDGET)?;
             for statement in statements {
-                if let Some((local, _)) = self.change(model, body, &statement.kind) {
+                if let Some((local, _)) = Self::change(model, body, &statement.kind) {
                     touch(&mut self.touched[local.index()], key);
                 } else if let Some((first, last)) = storage_range(&statement.kind) {
                     for local in storage(model, body, first, last) {
@@ -806,12 +810,13 @@ impl Planner {
         self.pending.extend(self.order.iter().copied());
         while let Some(id) = self.pending.pop_front() {
             self.queued[id.index()] = false;
-            let first = self.row[id.index()].unwrap() as usize * words;
+            let first =
+                self.row[id.index()].ok_or("missing destruction state row")? as usize * words;
             if self.states[first] == 0 {
                 continue;
             }
             self.work = self.work.checked_sub(words).ok_or(BUDGET)?;
-            self.enter(id);
+            self.enter(id)?;
             let block = &blocks[id.index()];
             for statement in model.statements(block) {
                 self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
@@ -828,7 +833,8 @@ impl Planner {
             for (edge, next) in successors.into_iter().enumerate() {
                 let Some(next) = next else { continue };
                 self.work = self.work.checked_sub(words).ok_or(BUDGET)?;
-                let first = self.row[next.index()].unwrap() as usize * words;
+                let first =
+                    self.row[next.index()].ok_or("missing destruction state row")? as usize * words;
                 let mut changed = false;
                 for (previous, &slot) in self.states[first..first + words]
                     .iter_mut()
@@ -853,12 +859,13 @@ impl Planner {
         Ok(())
     }
 
-    fn enter(&mut self, block: BlockId) {
+    fn enter(&mut self, block: BlockId) -> std::result::Result<(), &'static str> {
         let cells = self.cross_block.len();
         if self.order.len() == 1 {
             self.current.fill(EMPTY);
         } else if cells != 0 {
-            let first = self.row[block.index()].unwrap() as usize * cells;
+            let first =
+                self.row[block.index()].ok_or("missing destruction state row")? as usize * cells;
             let states = &self.states[first..first + cells];
             if cells == self.current.len() {
                 self.current.copy_from_slice(states);
@@ -868,14 +875,10 @@ impl Planner {
                 }
             }
         }
+        Ok(())
     }
 
-    fn change(
-        &self,
-        model: &Model,
-        body: &Body,
-        instruction: &Instruction,
-    ) -> Option<(LocalId, u8)> {
+    fn change(model: &Model, body: &Body, instruction: &Instruction) -> Option<(LocalId, u8)> {
         match *instruction {
             Instruction::Live(id) => {
                 let is_parameter =
@@ -903,7 +906,7 @@ impl Planner {
         body: &Body,
         instruction: &Instruction,
     ) -> std::result::Result<(), &'static str> {
-        if let Some((id, state)) = self.change(model, body, instruction)
+        if let Some((id, state)) = Self::change(model, body, instruction)
             && let Some(slot) = self.slot[id.index()]
         {
             self.current[slot.get() as usize - 1] = state;
@@ -944,7 +947,7 @@ impl Planner {
     ) -> std::result::Result<(), &'static str> {
         for index in 0..self.order.len() {
             let id = self.order[index];
-            self.enter(id);
+            self.enter(id)?;
             for statement in model.statements(&model.blocks(body)[id.index()]) {
                 self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
                 if let Some((first, last)) = storage_range(&statement.kind) {
@@ -1011,7 +1014,10 @@ impl Planner {
         model: &mut Model,
         recipes: &mut Recipes,
     ) -> std::result::Result<(), &'static str> {
-        let body = model.bodies.last().unwrap();
+        let body = model
+            .bodies
+            .last()
+            .ok_or("missing active destruction body")?;
         let original = table_index(model.statement_start)?;
         let mut emitter = Emitter {
             typed,
@@ -1053,7 +1059,7 @@ impl Planner {
             let id = self.emitted[index];
             let block = &blocks[id.index()];
             if self.real[id.index()] {
-                self.enter(id);
+                self.enter(id)?;
             }
             let start = table_index(self.rewritten.len() + original as usize)?;
             for point in block.statements.start..=block.statements.end {
@@ -1061,8 +1067,10 @@ impl Planner {
                     && block == id
                     && point == old
                 {
-                    temporary_ends.get_mut(&value).unwrap().statement =
-                        table_index(self.rewritten.len() + original as usize)?;
+                    temporary_ends
+                        .get_mut(&value)
+                        .ok_or("missing temporary end")?
+                        .statement = table_index(self.rewritten.len() + original as usize)?;
                     next_end += 1;
                 }
                 if point == block.statements.end {
@@ -1102,7 +1110,11 @@ impl Planner {
             return Err(BUDGET);
         }
         if self.replacement_drop {
-            model.bodies.last_mut().unwrap().flags |= Body::REPLACEMENT_DROP;
+            model
+                .bodies
+                .last_mut()
+                .ok_or("missing active destruction body")?
+                .flags |= Body::REPLACEMENT_DROP;
         }
         Ok(())
     }
@@ -1164,7 +1176,8 @@ impl Planner {
                         let slot = self.whole + effects[0].1;
                         let state = self.current[slot];
                         if state & FULL != 0 {
-                            let flag = (state == MAYBE).then(|| self.flag[slot].unwrap());
+                            let flag =
+                                (state == MAYBE).then(|| self.drop_flag(slot)).transpose()?;
                             emitter.destroy(&mut self.rewritten, place, ty, flag, source)?;
                         }
                     } else if effects.is_empty() {
@@ -1285,6 +1298,10 @@ impl Planner {
         Ok(())
     }
 
+    fn drop_flag(&self, slot: usize) -> std::result::Result<NonZeroU32, &'static str> {
+        self.flag[slot].ok_or("missing conditional drop flag")
+    }
+
     fn drop_local(
         &mut self,
         emitter: &mut Emitter<'_>,
@@ -1316,8 +1333,12 @@ impl Planner {
                 });
             }
         } else if state & FULL != 0 {
-            let flag = (state == MAYBE)
-                .then(|| self.flag[self.slot[id.index()].unwrap().get() as usize - 1].unwrap());
+            let flag = if state == MAYBE {
+                let slot = self.slot[id.index()].ok_or("missing conditional drop slot")?;
+                Some(self.drop_flag(slot.get() as usize - 1)?)
+            } else {
+                None
+            };
             emitter.destroy(
                 &mut self.rewritten,
                 Place::Local(id),

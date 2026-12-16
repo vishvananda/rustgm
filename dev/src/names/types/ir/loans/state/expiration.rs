@@ -1,4 +1,5 @@
 use super::{Budget, Check, Masks, Word};
+use crate::names::types::ir::table_index;
 
 pub(super) struct Expirations {
     word: u32,
@@ -44,19 +45,20 @@ impl Expirations {
             while live != 0 {
                 let loan = entry.index * 64 + live.trailing_zeros();
                 live &= live - 1;
-                self.schedule(loan, point, bits(loan));
+                self.schedule(loan, point, bits(loan))?;
             }
         }
         Ok(())
     }
 
-    pub(super) fn schedule(&mut self, loan: u32, point: u32, word: u64) {
+    pub(super) fn schedule(&mut self, loan: u32, point: u32, word: u64) -> Check<()> {
         let unset = !word & (u64::MAX << (point % 64));
         if unset != 0 {
             let index = unset.trailing_zeros() as usize;
             self.events.push((loan, self.heads[index]));
-            self.heads[index] = self.events.len() as u32;
+            self.heads[index] = table_index(self.events.len())?;
         }
+        Ok(())
     }
 
     pub(super) fn expire(

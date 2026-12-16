@@ -1,8 +1,10 @@
 use super::{
     ArenaRange, BlockId, Body, CallOperands, Guard, GuardBody, GuardView, Instruction, Local,
-    LocalRole, Model, NonZeroU32, Range, Rvalue,
+    LocalRole, Model, Range, Rvalue,
 };
+use super::{BuildResult, append_base};
 use crate::names::types::{TypedCrate, store::Shape};
+use crate::source::{Missing, output_index};
 
 pub(in crate::names::types) struct CapturedCfg {
     pub(super) model: Box<Model>,
@@ -29,18 +31,18 @@ pub(super) struct GuardOffsets {
     views: u32,
     tests: u32,
     bindings: u32,
-    selections: usize,
+    selections: u32,
 }
 
 impl GuardOffsets {
-    pub(super) fn new(model: &Model) -> Self {
-        Self {
-            guards: model.guards.len() as u32,
-            views: model.guard_views.len() as u32,
-            tests: model.guard_tests.len() as u32,
-            bindings: model.guard_bindings.len() as u32,
-            selections: model.selections.len(),
-        }
+    pub(super) fn new(model: &Model, source: &Model) -> BuildResult<Self> {
+        Ok(Self {
+            guards: append_base(&model.guards, &source.guards)?,
+            views: append_base(&model.guard_views, &source.guard_views)?,
+            tests: append_base(&model.guard_tests, &source.guard_tests)?,
+            bindings: append_base(&model.guard_bindings, &source.guard_bindings)?,
+            selections: append_base(&model.selections, &source.selections)?,
+        })
     }
 
     pub(super) fn instruction(&self, instruction: &mut Instruction) {
@@ -57,10 +59,11 @@ impl GuardOffsets {
         }
     }
 
-    pub(super) fn body(&self, body: &mut GuardBody) {
-        body.guards.shift(self.guards as usize);
-        body.selections.shift(self.selections);
-        body.tests.shift(self.tests as usize);
+    pub(super) fn body(&self, body: &mut GuardBody) -> BuildResult<()> {
+        body.guards.shift(self.guards)?;
+        body.selections.shift(self.selections)?;
+        body.tests.shift(self.tests)?;
+        Ok(())
     }
 
     pub(super) fn guard(&self, guard: &mut Guard) {
@@ -83,30 +86,33 @@ impl Model {
         &mut self,
         cfg: CapturedCfg,
         first_scalar: u32,
-    ) -> Box<[BlockId]> {
+    ) -> BuildResult<Box<[BlockId]>> {
         let mut source = *cfg.model;
+        let offsets = GuardOffsets::new(self, &source)?;
         let body = &mut source.bodies[0];
-        body.shift_ranges(self);
-        let statements = self.statements.len() as u32;
+        body.shift_ranges(self)?;
+        let statements = append_base(&self.statements, &source.statements)?;
         let values = self.values.len();
+        let aggregates = append_base(&self.aggregates, &source.aggregates)?;
+        let arguments = append_base(&self.arguments, &source.arguments)?;
+        let fields = append_base(&self.fields, &source.fields)?;
         for block in &mut source.blocks {
             shift(&mut block.statements, statements);
         }
         for value in &mut source.values {
             value.kind.shift_indices(
-                self.aggregates.len() as u32,
-                self.arguments.len() as u32,
+                aggregates,
+                arguments,
                 &source.large_calls,
                 &mut self.large_calls,
-            );
+            )?;
             if let Rvalue::Scalar(id) = &mut value.kind {
                 *id = *id - cfg.first_scalar + first_scalar;
             }
         }
         for aggregate in &mut source.aggregates {
-            shift(&mut aggregate.fields, self.fields.len() as u32);
+            shift(&mut aggregate.fields, fields);
         }
-        let offsets = GuardOffsets::new(self);
         if body.guard_body.is_some() {
             for statement in &mut source.statements {
                 offsets.instruction(&mut statement.kind);
@@ -116,7 +122,7 @@ impl Model {
             }
         }
         for guard in &mut source.guard_bodies {
-            offsets.body(guard);
+            offsets.body(guard)?;
         }
         for guard in &mut source.guards {
             offsets.guard(guard);
@@ -164,19 +170,25 @@ impl Model {
         for end in self.temporary_ends.values_mut() {
             end.statement += statements;
         }
-        cfg.order
+        Ok(cfg.order)
     }
 }
 
 impl Body {
-    pub(super) fn shift_ranges(&mut self, model: &Model) {
-        self.locals.shift(model.locals.len());
-        self.projections.shift(model.projections.len());
-        self.values.shift(model.values.len());
-        self.blocks.shift(model.blocks.len());
+    pub(super) fn shift_ranges(&mut self, model: &Model) -> BuildResult<()> {
+        self.locals.shift(output_index(model.locals.len())?)?;
+        self.projections
+            .shift(output_index(model.projections.len())?)?;
+        self.values.shift(output_index(model.values.len())?)?;
+        self.blocks.shift(output_index(model.blocks.len())?)?;
         if let Some(guard) = self.guard_body {
-            self.guard_body = NonZeroU32::new(guard.get() + model.guard_bodies.len() as u32);
+            self.guard_body = Some(
+                guard
+                    .checked_add(output_index(model.guard_bodies.len())?)
+                    .ok_or(Missing("representable guard body"))?,
+            );
         }
+        Ok(())
     }
 }
 
@@ -187,24 +199,28 @@ impl Rvalue {
         arguments: u32,
         source: &[(u32, u32)],
         target: &mut Vec<(u32, u32)>,
-    ) {
+    ) -> BuildResult<()> {
         match self {
             Self::Aggregate(id) => *id += aggregates,
             Self::MemoryAssembly(_, first) | Self::InlineAssembly(_, first) => *first += arguments,
             Self::Call { args, .. } => {
                 let (first, count) = args.bounds(source);
-                *args = CallOperands::new(target, first + arguments, count);
+                *args = CallOperands::new(target, first + arguments, count)?;
             }
             _ => {}
         }
+        Ok(())
     }
 }
 
 impl ArenaRange {
-    fn shift(&mut self, offset: usize) {
-        let offset = offset as u32;
+    fn shift(&mut self, offset: u32) -> BuildResult<()> {
+        self.end = self
+            .end
+            .checked_add(offset)
+            .ok_or(Missing("representable body range"))?;
         self.first += offset;
-        self.end += offset;
+        Ok(())
     }
 }
 

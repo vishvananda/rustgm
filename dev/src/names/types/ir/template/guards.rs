@@ -3,6 +3,7 @@ use super::{
     NonZeroU32, ProjectionId, Shape, WireResult, body_range,
 };
 use crate::names::metadata::wire_index;
+use crate::names::types::ir::BuildResult;
 use crate::names::types::ir::captured::GuardOffsets;
 
 pub(super) struct TemplateGuards<'a> {
@@ -14,24 +15,28 @@ pub(super) struct TemplateGuards<'a> {
 }
 
 impl<'a> TemplateGuards<'a> {
-    pub(super) fn new(model: &'a Model, body: &Body) -> Option<Self> {
-        let facts = model.guard_body(body)?;
+    pub(super) fn new(model: &'a Model, body: &Body) -> WireResult<Option<Self>> {
+        let Some(facts) = model.guard_body(body) else {
+            return Ok(None);
+        };
         let guards = &model.guards[facts.guards.indices()];
         let first_view = guards
             .first()
-            .map_or(model.guard_views.len() as u32, |guard| guard.views.start);
+            .map_or(wire_index(model.guard_views.len())?, |guard| {
+                guard.views.start
+            });
         let first_binding = guards
             .first()
-            .map_or(model.guard_bindings.len() as u32, |guard| {
+            .map_or(wire_index(model.guard_bindings.len())?, |guard| {
                 guard.bindings.start
             });
-        Some(Self {
+        Ok(Some(Self {
             model,
             facts,
             guards,
             first_view,
             first_binding,
-        })
+        }))
     }
 
     pub(super) fn indices(&self) -> [u32; 2] {
@@ -78,7 +83,7 @@ impl<'a> TemplateGuards<'a> {
             wire.row.word(view.guard - self.facts.guards.first);
             wire.row.count(view.local.index())?;
             wire.row.byte(view.by_ref.into());
-            let id = self.first_view + index as u32;
+            let id = self.first_view + wire_index(index)?;
             let origins = if view.multiple {
                 &self.model.guard_aliases[&id]
             } else {
@@ -165,9 +170,9 @@ impl Decode<'_, '_, '_> {
             return Err("invalid metadata guard binding");
         }
         model.guard_bodies.push(GuardBody {
-            guards: body_range(guards),
-            selections: body_range(selections),
-            tests: body_range(tests),
+            guards: body_range(guards)?,
+            selections: body_range(selections)?,
+            tests: body_range(tests)?,
         });
         Ok(NonZeroU32::MIN)
     }
@@ -212,8 +217,12 @@ impl Decode<'_, '_, '_> {
 }
 
 impl Model {
-    pub(super) fn append_imported_guards(&mut self, source: &Self, locals: usize) {
-        let offsets = GuardOffsets::new(self);
+    pub(super) fn append_imported_guards(
+        &mut self,
+        source: &Self,
+        locals: usize,
+    ) -> BuildResult<()> {
+        let offsets = GuardOffsets::new(self, source)?;
         for local in &mut self.locals[locals..] {
             offsets.local(local);
         }
@@ -222,11 +231,10 @@ impl Model {
                 offsets.instruction(&mut statement.kind);
                 statement
             }));
-        self.guard_bodies
-            .extend(source.guard_bodies.iter().cloned().map(|mut body| {
-                offsets.body(&mut body);
-                body
-            }));
+        for mut body in source.guard_bodies.iter().cloned() {
+            offsets.body(&mut body)?;
+            self.guard_bodies.push(body);
+        }
         self.guards
             .extend(source.guards.iter().cloned().map(|mut guard| {
                 offsets.guard(&mut guard);
@@ -248,5 +256,6 @@ impl Model {
         self.guard_bindings
             .extend_from_slice(&source.guard_bindings);
         self.selections.extend_from_slice(&source.selections);
+        Ok(())
     }
 }

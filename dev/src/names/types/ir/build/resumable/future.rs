@@ -186,7 +186,7 @@ impl TypedCrate {
             output,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         builder.instance = instance;
         let offset = if closure {
             let Shape::Future(id, ..) = self.types.get(frame) else {
@@ -237,7 +237,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(instance.signature),
             None,
-        );
+        )?;
         for (index, &ty) in self.types.lists.get(parameters).iter().enumerate() {
             builder.local(
                 source.node,
@@ -451,7 +451,7 @@ impl Builder<'_> {
             &mut self.model.large_calls,
             output_index(first)?,
             output_index(arguments.len())?,
-        );
+        )?;
         if self.model.native_calls && self.can_unwind_call(signature) {
             self.transfer_call_inputs(source, callee, first);
         }

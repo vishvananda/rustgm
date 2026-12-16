@@ -45,7 +45,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let input = build.local(node, receiver, None, LocalRole::Parameter(0));
         let referent = build.project(node, Place::Local(input), receiver);
         if graph.slice_cursor_parts(&self.types, result).is_some() {
@@ -96,7 +96,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let source = site.node;
         let input = Place::Local(build.local(source, receiver, None, LocalRole::Parameter(0)));
         if def == header.next {

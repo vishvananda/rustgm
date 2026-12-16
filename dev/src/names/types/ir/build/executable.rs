@@ -130,7 +130,10 @@ impl TypedCrate {
                     !target.native_calls
                         || !(graph.source_options.unwind || cfg.needs_native_unwind(&self))
                 });
-            let start = export.as_ref().map(|_| target.template_start());
+            let start = export
+                .as_ref()
+                .map(|_| target.template_start())
+                .transpose()?;
             let captured_order = self.executable_function(
                 graph,
                 function,
@@ -363,8 +366,8 @@ impl TypedCrate {
             });
         self.imported_bodies.clear();
         self.imported_inline = None;
-        let recipe_numbers = recipes.finish();
-        let mut crate_bodies = self.finish_bodies(graph, model, Vec::new(), recipes);
+        let recipe_numbers = recipes.finish().map_err(crate::source::Missing)?;
+        let mut crate_bodies = self.finish_bodies(graph, model, Vec::new(), recipes)?;
         crate_bodies.recipe_numbers = recipe_numbers;
         crate_bodies.imported_closures = imported_closures.into_boxed_slice();
         Ok(crate_bodies)
@@ -535,7 +538,7 @@ impl TypedCrate {
     ) -> Result<Option<Box<[BlockId]>>> {
         if let Some(cfg) = cfg {
             let order =
-                target.append_captured(cfg, self.body_facts[function.facts as usize].scalars);
+                target.append_captured(cfg, self.body_facts[function.facts as usize].scalars)?;
             if publishing && target.reference_operation.is_some() {
                 self.prove_function_regions(graph, target, function, inputs, proof, alignments)?;
             }
@@ -555,7 +558,7 @@ impl TypedCrate {
         metadata: &mut MetadataWriter<'_>,
     ) -> Result<()> {
         model.native_calls = true;
-        let start = model.template_start();
+        let start = model.template_start()?;
         self.build_function(graph, model, scratch, function)?;
         self.prove_function_regions(graph, model, function, inputs, proof, alignments)?;
         self.capture_metadata(graph, function.def, model, (start, proof), metadata);
@@ -575,7 +578,7 @@ impl TypedCrate {
         model.native_calls = true;
         model.plan_destruction = true;
         scratch.facts.load_reused(self, function.facts);
-        let start = model.template_start();
+        let start = model.template_start()?;
         self.build_future_cfg(
             graph,
             (model, scratch),
@@ -630,6 +633,8 @@ impl TypedCrate {
             |site| {
                 call_values
                     .get_or_insert_with(|| model.bound_call_values(self, &start))
+                    .as_ref()
+                    .map_err(|&message| message)?
                     .get(&site.node)
                     .copied()
                     .ok_or("metadata bound call has no checked value")
@@ -681,7 +686,7 @@ impl TypedCrate {
                     scratch.facts.load(self, entry.facts);
                     loaded = Some(entry.facts);
                 }
-                let start = model.template_start();
+                let start = model.template_start()?;
                 Builder::new(
                     graph,
                     self,
@@ -692,7 +697,7 @@ impl TypedCrate {
                     entry.ty,
                     BodyKind::Initializer(InitializerKind::Const),
                     None,
-                )
+                )?
                 .finish()?;
                 if model.reference_operation.is_some() {
                     inputs.initializer(self, proof, &entry);
@@ -709,7 +714,7 @@ impl TypedCrate {
                         scratch.facts.load(self, entry.facts);
                         loaded = Some(entry.facts);
                     }
-                    let start = model.template_start();
+                    let start = model.template_start().map_err(|missing| missing.0)?;
                     let mut builder = Builder::new(
                         graph,
                         self,
@@ -720,7 +725,8 @@ impl TypedCrate {
                         entry.ty,
                         BodyKind::Initializer(InitializerKind::Const),
                         None,
-                    );
+                    )
+                    .map_err(|missing| missing.0)?;
                     builder.expand_inline_root = !entry.is_promotion();
                     builder.finish().map_err(|missing| missing.0)?;
                     let proof = if model.reference_operation.is_some() {

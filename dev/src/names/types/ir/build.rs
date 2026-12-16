@@ -1,3 +1,4 @@
+use crate::names::types::ir::BuildResult;
 use crate::source::{Missing, output_index};
 mod call;
 use crate::names::types::body::closure::AdjustmentPath;
@@ -51,10 +52,6 @@ struct Target {
     scope: usize,
     discarded: bool,
 }
-
-// A missing fact after type checking is an internal failure. Only the
-// boundary that requested a body converts it to an expansion error.
-type BuildResult<T> = std::result::Result<T, Missing>;
 
 #[derive(Clone, Copy)]
 struct Join {
@@ -335,7 +332,7 @@ impl TypedCrate {
         for init in &self.initializers {
             self.build_initializer(graph, &mut model, &mut scratch, init)?;
         }
-        Ok(self.finish_bodies(graph, model, warnings, destruction::Recipes::default()))
+        self.finish_bodies(graph, model, warnings, destruction::Recipes::default())
     }
 
     fn finish_bodies(
@@ -344,7 +341,7 @@ impl TypedCrate {
         mut model: Model,
         warnings: Vec<super::super::attributes::Warning>,
         recipes: destruction::Recipes,
-    ) -> BodyCrate {
+    ) -> BuildResult<BodyCrate> {
         let symbolic_inputs = self
             .traits
             .method_traits
@@ -395,12 +392,13 @@ impl TypedCrate {
         let mut object_methods = HashMap::default();
         if self.types.has_object_types() {
             for &shape in &self.types.shapes {
-                if let Shape::Object(_, bounds) = shape {
-                    object_methods
-                        .entry(self.types.object_runtime_key(bounds))
-                        .or_insert_with(|| {
-                            self.traits.object_slots(graph, &self.types, bounds).count() as u32
-                        });
+                if let Shape::Object(_, bounds) = shape
+                    && let std::collections::hash_map::Entry::Vacant(entry) =
+                        object_methods.entry(self.types.object_runtime_key(bounds))
+                {
+                    entry.insert(output_index(
+                        self.traits.object_slots(graph, &self.types, bounds).count(),
+                    )?);
                 }
             }
         }
@@ -410,7 +408,7 @@ impl TypedCrate {
             let name = graph.names.find(method)?;
             self.traits.method_names.get(&(owner, name)).copied()
         });
-        BodyCrate {
+        Ok(BodyCrate {
             warnings,
             recipes,
             poll_ready: self
@@ -447,7 +445,7 @@ impl TypedCrate {
             closure_count: self.closure_count,
             async_call_methods,
             imported_closures: Box::default(),
-        }
+        })
     }
 
     fn build_function(
@@ -476,7 +474,7 @@ impl TypedCrate {
                 imported.source(),
             )?;
         } else {
-            imported.append(self, model, instance);
+            imported.append(self, model, instance)?;
         }
         Ok(())
     }
@@ -503,7 +501,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             Some(function.facts),
-        );
+        )?;
         builder.instance = instance;
         if let Some((frame, _)) = self.async_function(function.def) {
             builder.finish_future_constructor(
@@ -552,7 +550,7 @@ impl TypedCrate {
             init.ty,
             BodyKind::Initializer(init.kind),
             Some(init.facts),
-        )
+        )?
         .finish()?;
         Ok(())
     }
@@ -594,7 +592,7 @@ impl TypedCrate {
             ty,
             BodyKind::Function(signature),
             None,
-        )
+        )?
         .finish_constructor(variant)?;
         Ok(true)
     }
@@ -709,7 +707,7 @@ impl TypedCrate {
             result,
             BodyKind::Function(signature),
             None,
-        );
+        )?;
         let receiver = builder.local(source.node, parameter, None, LocalRole::Parameter(0));
         let slice = builder.project(source.node, Place::Local(receiver), parameter);
         let value = builder.eval(source.node, result, Rvalue::Length(slice));
@@ -743,7 +741,7 @@ impl<'a> Builder<'a> {
         result: TypeId,
         kind: BodyKind,
         facts: Option<u32>,
-    ) -> Self {
+    ) -> BuildResult<Self> {
         if let Some(facts) = facts {
             scratch.facts.load(typed, facts);
         }
@@ -775,15 +773,15 @@ impl<'a> Builder<'a> {
             deferred_locals: false,
             portable_reborrows: graph.source_provider() && graph.source_options.portable_bodies,
             guard_body: None,
-            locals: ArenaRange::start(model.locals.len()),
-            projections: ArenaRange::start(model.projections.len()),
-            values: ArenaRange::start(model.values.len()),
-            blocks: ArenaRange::start(model.blocks.len()),
+            locals: ArenaRange::start(model.locals.len())?,
+            projections: ArenaRange::start(model.projections.len())?,
+            values: ArenaRange::start(model.values.len())?,
+            blocks: ArenaRange::start(model.blocks.len())?,
         };
         let guard_body = GuardBody {
-            guards: ArenaRange::start(model.guards.len()),
-            selections: ArenaRange::start(model.selections.len()),
-            tests: ArenaRange::start(model.guard_tests.len()),
+            guards: ArenaRange::start(model.guards.len())?,
+            selections: ArenaRange::start(model.selections.len())?,
+            tests: ArenaRange::start(model.guard_tests.len())?,
         };
         let has_explicit_transfers = model.plan_destruction
             && (model.native_calls && graph.source_options.unwind
@@ -816,7 +814,7 @@ impl<'a> Builder<'a> {
         let entry = builder.block(source.node);
         builder.activate(entry);
         builder.enter(entry);
-        builder
+        Ok(builder)
     }
 
     fn finish(self) -> BuildResult<()> {
@@ -871,15 +869,15 @@ impl<'a> Builder<'a> {
     }
 
     fn commit(mut self) -> BuildResult<()> {
-        self.body.locals.finish(self.model.locals.len());
-        self.body.projections.finish(self.model.projections.len());
-        self.body.values.finish(self.model.values.len());
-        self.body.blocks.finish(self.model.blocks.len());
-        self.guard_body.guards.finish(self.model.guards.len());
+        self.body.locals.finish(self.model.locals.len())?;
+        self.body.projections.finish(self.model.projections.len())?;
+        self.body.values.finish(self.model.values.len())?;
+        self.body.blocks.finish(self.model.blocks.len())?;
+        self.guard_body.guards.finish(self.model.guards.len())?;
         self.guard_body
             .selections
-            .finish(self.model.selections.len());
-        self.guard_body.tests.finish(self.model.guard_tests.len());
+            .finish(self.model.selections.len())?;
+        self.guard_body.tests.finish(self.model.guard_tests.len())?;
         if !self.guard_body.guards.indices().is_empty()
             || !self.guard_body.selections.indices().is_empty()
         {
@@ -2689,7 +2687,7 @@ impl<'a> Builder<'a> {
             .layout_offsets
             .as_ref()
             .ok_or(Missing("layout offset table"))?[&self.body.source.child(source)];
-        let start = self.model.extend_offset_steps(steps);
+        let start = self.model.extend_offset_steps(steps)?;
         self.eval(
             source,
             self.ty(source),
