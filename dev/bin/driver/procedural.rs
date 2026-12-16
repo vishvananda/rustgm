@@ -1,19 +1,9 @@
-mod codec;
 mod hosts;
 mod interface;
-mod print;
 mod process;
-// Share wire constants with the proc-macro server.
-#[allow(dead_code)]
-#[path = "../../src/expand/procedural/protocol.rs"]
-mod protocol;
-mod tokens;
 
-pub(crate) use codec::{Delimiter, Group, Literal, Node, Reader, Tree, Writer, invalid};
-pub(crate) use hosts::{EntryKey, Hosts};
-pub(crate) use print::print;
-pub(crate) use protocol::{MAX_DEPTH, call, spacing};
-pub(crate) use tokens::{TokenReader, read_tokens};
+use crate::procedural::{Kind, Reader, Tree, Writer, protocol};
+pub(super) use hosts::Hosts;
 
 use crate::fasthash::HashMap;
 use std::ffi::{OsStr, OsString};
@@ -25,25 +15,6 @@ use crate::driver::Failure;
 use crate::names;
 
 pub(super) use interface::write_interface;
-
-#[derive(Clone, Copy, Eq, Hash, PartialEq)]
-#[repr(u8)]
-pub(crate) enum Kind {
-    Bang = 0,
-    Attribute = 1,
-    Derive = 2,
-}
-
-impl Kind {
-    pub(crate) fn attribute(name: &str) -> Option<Self> {
-        match name {
-            "proc_macro" => Some(Self::Bang),
-            "proc_macro_attribute" => Some(Self::Attribute),
-            "proc_macro_derive" => Some(Self::Derive),
-            _ => None,
-        }
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Options {

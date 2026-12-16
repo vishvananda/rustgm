@@ -1,6 +1,6 @@
 use super::model::{Inst, OperandKind};
 use super::*;
-use crate::syntax::assembly::{
+use crate::assembly::{
     ASM_ATT, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, AssemblyRegister,
     ExplicitRegister,
     template::{Constraint, Modifier, OperandClass, Piece, Template},
@@ -102,7 +102,7 @@ impl Assembly {
         )?;
 
         let mut argument = 0;
-        let mut indices = [0; crate::syntax::assembly::template::MAX_OPERANDS];
+        let mut indices = [0; crate::assembly::template::MAX_OPERANDS];
         let mut count = 0;
         for (index, (constraint, carrier)) in operands.iter().zip(&self.carriers).enumerate() {
             if constraint

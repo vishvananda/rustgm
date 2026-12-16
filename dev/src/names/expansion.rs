@@ -193,7 +193,7 @@ pub(super) struct Expanded {
     pub(super) language_names: HashMap<(FileId, Offset), super::source_bindings::Role>,
     pub(super) format_constructors: HashMap<(FileId, Offset), crate::syntax::Children>,
     pub(super) inline_assembly:
-        Option<Box<Vec<std::sync::Arc<crate::syntax::assembly::template::Template>>>>,
+        Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
     imported_features: HashMap<u32, Box<[Box<str>]>>,
     imported_item_scopes: Vec<Box<[u32]>>,
     module_intervals: Vec<(u32, u32)>,

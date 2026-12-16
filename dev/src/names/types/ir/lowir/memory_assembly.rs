@@ -1,6 +1,6 @@
 use super::model::Inst;
 use super::*;
-use crate::syntax::assembly::{MemoryAssembly, MemoryInstruction, MemoryOperand};
+use crate::assembly::{MemoryAssembly, MemoryInstruction, MemoryOperand};
 use std::{
     fmt,
     io::{self, Write},

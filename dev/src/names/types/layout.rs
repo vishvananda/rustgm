@@ -1992,13 +1992,11 @@ impl LayoutView {
             }
             writeln!(out)?;
         }
-        let (mut count, mut variants, mut fields) = (0, 0, 0);
         for (index, &shape) in types.shapes.iter().enumerate() {
             let Some(layout) = self.layouts.get(TypeId::new(index)) else {
                 writeln!(out, "layout {index} unsized")?;
                 continue;
             };
-            count += 1;
             write!(
                 out,
                 "layout {index} size={} align={} inhabited={} references={}",
@@ -2017,12 +2015,10 @@ impl LayoutView {
                 Shape::Tuple(list) => {
                     writeln!(out, " aggregate tag=-")?;
                     writeln!(out, "variant {index}:0 discriminant=0")?;
-                    variants += 1;
                     for (field, ty) in types.lists.get(list).iter().enumerate() {
                         let offset =
                             self.layouts.tuple_offsets[layout.tuple_start as usize + field];
                         writeln!(out, "field {index}:0:{field} type={ty} offset={offset}")?;
-                        fields += 1;
                     }
                 }
                 Shape::Aggregate(_, id, _, _) => {
@@ -2037,7 +2033,6 @@ impl LayoutView {
                         let discr =
                             aggregates.discriminant(nominal.variants.start + ordinal as u32);
                         writeln!(out, "variant {index}:{ordinal} discriminant={discr}")?;
-                        variants += 1;
                         for (ordinal_field, field) in variant.fields.as_usize().enumerate() {
                             let offset =
                                 self.layouts.field_offset(TypeId::new(index), field as u32);
@@ -2046,18 +2041,43 @@ impl LayoutView {
                                 out,
                                 "field {index}:{ordinal}:{ordinal_field} type={ty} offset={offset}"
                             )?;
-                            fields += 1;
                         }
                     }
                 }
                 _ => writeln!(out, " scalar")?,
             }
         }
+        out.write_all(b"eof ")?;
+        self.write_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
+        let types = &self.types;
+        let (mut count, mut variants, mut fields) = (0usize, 0usize, 0usize);
+        for (index, &shape) in types.shapes.iter().enumerate() {
+            if self.layouts.get(TypeId::new(index)).is_none() {
+                continue;
+            }
+            count += 1;
+            match shape {
+                Shape::Tuple(list) => {
+                    variants += 1;
+                    fields += types.lists.get(list).len();
+                }
+                Shape::Aggregate(_, id, _, _) => {
+                    for variant in self.aggregates.variants(id) {
+                        variants += 1;
+                        fields += variant.fields.as_usize().len();
+                    }
+                }
+                _ => {}
+            }
+        }
         writeln!(
             out,
-            "eof types {} layouts {count} variants {variants} fields {fields}",
+            "types {} layouts {count} variants {variants} fields {fields}",
             types.shapes.len()
-        )?;
-        out.flush()
+        )
     }
 }

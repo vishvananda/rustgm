@@ -2,8 +2,8 @@
 
 use std::cmp::Ordering;
 
-use super::number::FloatType;
-use crate::syntax::BinaryOp;
+use super::FloatType;
+use crate::operator::BinaryOp;
 
 const PREFIX_DIGITS: usize = 38;
 // An IEEE rounding midpoint is an integer of at most 114 bits times a
@@ -38,7 +38,7 @@ impl Format {
     }
 }
 
-pub(super) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
+pub(crate) fn to_bits(spelling: &str, fraction_bits: u32, bias: i32) -> u128 {
     let format = Format {
         fraction_bits,
         bias,

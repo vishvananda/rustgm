@@ -1,6 +1,6 @@
 use super::*;
+use crate::assembly::template::{ClobberAbis, Constraint, OperandClass, Template};
 use crate::syntax::Children;
-use crate::syntax::assembly::template::{ClobberAbis, Constraint, OperandClass, Template};
 use std::sync::Arc;
 
 impl Session<'_> {
@@ -15,14 +15,13 @@ impl Session<'_> {
         let file = self.graph.modules.file(task.site.file);
         let error = |message| self.error(task.site.file, span.start, message, Some(context));
         let standalone = action != EagerAction::Assembly;
-        if standalone
-            && (options & !(ASM_ATT | crate::syntax::assembly::ASM_RAW) != 0 || !abis.is_empty())
+        if standalone && (options & !(ASM_ATT | crate::assembly::ASM_RAW) != 0 || !abis.is_empty())
         {
             return Err(error(
                 "global and naked assembly only support att_syntax and raw options",
             ));
         }
-        if options & crate::syntax::assembly::ASM_MAY_UNWIND != 0 {
+        if options & crate::assembly::ASM_MAY_UNWIND != 0 {
             if !self.graph.requests_feature("asm_unwind") {
                 return Err(error(
                     "assembly option may_unwind requires feature asm_unwind",
@@ -52,7 +51,7 @@ impl Session<'_> {
         }
         for piece in strings {
             let piece = piece?;
-            if text.len() + piece.len() >= crate::syntax::assembly::template::MAX_TEMPLATE {
+            if text.len() + piece.len() >= crate::assembly::template::MAX_TEMPLATE {
                 return Err(error("assembly template exceeds its size limit"));
             }
             text.push('\n');
@@ -117,7 +116,7 @@ impl Session<'_> {
             (
                 options
                     | if action == EagerAction::NakedAssembly {
-                        crate::syntax::assembly::ASM_NORETURN
+                        crate::assembly::ASM_NORETURN
                     } else {
                         0
                     },
@@ -174,7 +173,8 @@ fn label_dispatch(
     blocks: &[NodeId],
     options: u16,
 ) -> NodeId {
-    use crate::syntax::{BlockFlavor, assembly::ASM_NORETURN};
+    use crate::assembly::ASM_NORETURN;
+    use crate::syntax::BlockFlavor;
 
     let mut arms = Vec::with_capacity(blocks.len() + 1);
     for (index, &block) in blocks.iter().enumerate() {

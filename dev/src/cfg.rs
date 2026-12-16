@@ -6,8 +6,8 @@ use crate::edition::Edition;
 use crate::identifier;
 use crate::lexer::{Kind, Lexed, Lexer};
 use crate::literal::{self, Literal, StringKind};
+use crate::source::Relocation;
 use crate::source::{Diagnostic, Offset, Source, Span};
-use crate::syntax::Relocation;
 use crate::token_tree::{Delimiter, Siblings, TreeKind};
 
 const MAX_PREDICATE_DEPTH: usize = 128;

@@ -55,6 +55,8 @@ pub(in crate::names::types) struct Data {
     pub(in crate::names::types) inspected_promotions: Vec<(PromotionOwner, u32, TypedValue)>,
 }
 
+type ParentProjection = (NonZeroU32, StorageProjection);
+
 impl Data {
     pub(super) fn new(
         named: Vec<NamedValue>,
@@ -163,11 +165,10 @@ impl Data {
         self.products.image(id)
     }
 
-    #[allow(clippy::type_complexity)]
     pub(in crate::names::types) fn location(
         &self,
         id: NonZeroU32,
-    ) -> (LocationRoot, Option<(NonZeroU32, StorageProjection)>) {
+    ) -> (LocationRoot, Option<ParentProjection>) {
         let place = self.products.location(id);
         (place.root, place.parent.zip(place.projection))
     }

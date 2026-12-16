@@ -3,7 +3,7 @@ use std::io;
 use super::super::model::Ty;
 use super::scalar_assembly::piece;
 use super::{Unit, abi, object_type, scalar};
-use crate::syntax::assembly::{AssemblyRegister, MaskedMode, MaskedMove, StreamingMove};
+use crate::assembly::{AssemblyRegister, MaskedMode, MaskedMove, StreamingMove};
 
 #[derive(Clone, Copy)]
 pub(super) enum VectorTemplate {

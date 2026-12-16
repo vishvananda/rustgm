@@ -1,8 +1,8 @@
 use super::*;
-use crate::literal::number::FloatType;
 use crate::names::types::x86_intrinsics::{
     Condition, Immediate, Instruction, MachineEncoding, MemoryOperand, OpcodeFormat,
 };
+use crate::numeric::FloatType;
 use std::fmt::Write as _;
 
 impl Lower<'_> {

@@ -370,7 +370,10 @@ impl Provenance {
         })
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the work budget and output buffer are reused independently for each path and program location"
+    )]
     pub(super) fn resolve(
         &mut self,
         cx: &Context<'_>,
@@ -384,7 +387,10 @@ impl Provenance {
         self.resolve_from(cx, points, places, path, None, location, budget, output)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the initial reference is distinct from the remaining path and location during a chained dereference"
+    )]
     pub(super) fn resolve_from(
         &mut self,
         cx: &Context<'_>,
@@ -479,7 +485,10 @@ impl Provenance {
         Ok(())
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the search tracks a local at a particular point and updates the caller's query and work budget independently"
+    )]
     fn load(
         &mut self,
         points: &Points,
@@ -574,7 +583,10 @@ impl Provenance {
         Ok(())
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "value propagation writes candidates separately from its mutable place lookup and query state"
+    )]
     fn value(
         &mut self,
         cx: &Context<'_>,
@@ -714,7 +726,10 @@ impl Provenance {
         Ok(())
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the starting path and loan must remain distinct from the projected query and candidate buffer"
+    )]
     fn borrow_path(
         &mut self,
         places: &mut Places,

@@ -14,9 +14,15 @@ and placement review. These files are outside the student export.
 - `native.py` links independently emitted clients, replays metadata and
   checks the observable effects of polling a completed future at O0 and O3.
   The PA29 override clients have synthetic main functions. Only those
-  entry points are localized before testing for a collision.
+  entry points are localized before testing for a collision. Each imported
+  client must agree under full metadata replay. Both readers must reject
+  a truncated indexed closure provider. The PA31 rotation probe from Sol
+  `5de67cbd` checks direct intrinsic lowering against pinned rustc at zero,
+  exact-width and oversized shift counts.
 - `env.py` checks the PA34 guest environments against separate rustc builds,
   then compiles and runs both RustGM source graphs with a native exit check.
+- `counts.py` checks counting views against the full listings and diagnostics,
+  including file output, failed analyses and incompatible options.
 
 Each driver accepts `--app` and `--work`. Use the storage wrapper when
 running a driver directly. A typical focused command is

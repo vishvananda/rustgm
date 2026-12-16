@@ -205,8 +205,12 @@ impl Annotation<'_, '_> {
                 continue;
             }
             if self.checker.graph.call_trait(definition).is_some() {
-                if self.checker.type_table && !self.checker.for_lowir {
-                    let output = graph.callable_output_member().unwrap();
+                if self.checker.type_table && !graph.source_provider() {
+                    // Preserve the written binder and output projection in
+                    // inspection mode even when executable bodies are checked.
+                    let output = graph.callable_output_member().ok_or_else(|| {
+                        self.checker.error(bound, "missing callable output member")
+                    })?;
                     principal = Some(self.lower_source_object_callable(
                         bound,
                         path,

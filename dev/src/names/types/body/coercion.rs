@@ -465,15 +465,13 @@ impl Body<'_, '_> {
                     relation_site,
                     diagnostic,
                 )?;
-                self.adjusted(
-                    source,
-                    if unsize {
-                        Adjustment::RawPointer
-                    } else {
-                        Adjustment::Equality
-                    },
-                    expected,
-                );
+                if unsize {
+                    self.adjusted(source, Adjustment::RawPointer, expected);
+                } else if mutable != want_mutable || !self.checker.type_table {
+                    // A raw pointer returned unchanged needs no adjustment
+                    // in the type listing. Lowering retains the relation.
+                    self.adjusted(source, Adjustment::Equality, expected);
+                }
             }
             (Some(Shape::Pointer(true, from)), Some(Shape::Pointer(false, to))) => {
                 if self.checker.for_regions {

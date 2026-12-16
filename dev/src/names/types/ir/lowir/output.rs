@@ -77,7 +77,7 @@ impl Display for SymbolName<'_> {
             Symbol::Rust(def)
                 if let Some(&(kind, index)) = self.0.callable_closure_names.get(&def) =>
             {
-                write!(out, "@{prefix}rg.closure.adapter.{}.i{index}", kind.name())
+                write!(out, "@{prefix}rg.closure.adapter.{kind}.i{index}")
             }
             Symbol::Rust(def) if let Some(&(shape, slot)) = self.0.virtual_names.get(&def) => {
                 write!(out, "@{prefix}rg.virtual.{shape}.{slot}")
@@ -289,6 +289,25 @@ impl Program {
 
     fn prefix(&self) -> &str {
         self.library_prefix.as_deref().unwrap_or_default()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
+        let (mut bodies, mut blocks, mut instructions) = (0usize, 0usize, 0usize);
+        for body in self
+            .procedures
+            .iter()
+            .filter_map(|procedure| procedure.body.as_ref())
+        {
+            bodies += 1;
+            blocks += body.blocks.len();
+            instructions += body.insts.len();
+        }
+        writeln!(
+            out,
+            "procedures={} bodies={bodies} blocks={blocks} instructions={instructions} constants={}",
+            self.procedures.len(),
+            self.constants.len()
+        )
     }
 
     pub(crate) fn write(&self, out: impl Write) -> io::Result<()> {
@@ -757,7 +776,7 @@ impl Program {
                         writeln!(out, "asm {name}({})", show(input))?;
                     }
                     Inst::AssemblyBit(action, wide, [address, index, output]) => {
-                        let op = crate::syntax::assembly::ScalarAssembly::Bit(action, wide);
+                        let op = crate::assembly::ScalarAssembly::Bit(action, wide);
                         writeln!(
                             out,
                             "asm @rg.asm.{}({}, {}, {})",

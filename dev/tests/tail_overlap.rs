@@ -1,7 +1,6 @@
 //! Coherence excludes a Sized blanket only with an independently justified tail.
 use crate::native_references as native;
 use crate::qualify as rustc;
-use crate::semantic;
 
 const CASES: &[(&str, bool, &str)] = &[
     (
@@ -86,7 +85,7 @@ fn storage_disjointness_retains_header_lifetime_premises() -> Result<(), Box<dyn
 {
     for &(name, expected, source) in CASES {
         rustc::qualify(&format!("tail-overlap-{name}"), source, expected)?;
-        let result = semantic::analyze(source);
+        let result = rustgm::analyze(source);
         assert_eq!(result.is_ok(), expected, "{name}: {:?}", result.err());
     }
     Ok(())

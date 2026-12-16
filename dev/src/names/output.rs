@@ -11,12 +11,10 @@ impl Graph {
         for (id, name) in self.names.presented() {
             writeln!(output, "name {id} {name:?}")?;
         }
-        let mut modules = 0;
         for (id, module) in self.modules.records.iter().enumerate() {
             let Some(scope) = module.scope else {
                 continue;
             };
-            modules += 1;
             write!(
                 output,
                 "module {id} name={} file={} scope={scope} parent=",
@@ -121,18 +119,44 @@ impl Graph {
                 task.site.file, task.site.node, task.scope
             )?;
         }
+        let modules = self.module_count();
+        output.write_all(b"eof ")?;
+        self.name_counts(&mut output, modules)?;
+        if self.expansion.is_some() {
+            output.write_all(b"end-expanded-crate ")?;
+            self.summary(&mut output, modules)?;
+        }
+        output.flush()
+    }
+
+    fn module_count(&self) -> usize {
+        self.modules
+            .records
+            .iter()
+            .filter(|record| record.scope.is_some())
+            .count()
+    }
+
+    pub(crate) fn write_counts(&self, output: impl Write) -> io::Result<()> {
+        self.summary(output, self.module_count())
+    }
+
+    fn name_counts(&self, mut output: impl Write, modules: usize) -> io::Result<()> {
         writeln!(
             output,
-            "eof files={} modules={} definitions={} references={}",
+            "files={} modules={} definitions={} references={}",
             self.modules.files.len(),
             modules,
             self.definitions.len(),
             self.references.len()
-        )?;
+        )
+    }
+
+    fn summary(&self, mut output: impl Write, modules: usize) -> io::Result<()> {
         if let Some(expansion) = &self.expansion {
             writeln!(
                 output,
-                "end-expanded-crate files {} modules {} macros {} invocations {} captures {} definitions {} references {}",
+                "files {} modules {} macros {} invocations {} captures {} definitions {} references {}",
                 self.modules.files.len(),
                 modules,
                 expansion.macro_count(),
@@ -140,8 +164,9 @@ impl Graph {
                 expansion.capture_count(),
                 self.definitions.len(),
                 self.references.len()
-            )?;
+            )
+        } else {
+            self.name_counts(output, modules)
         }
-        output.flush()
     }
 }

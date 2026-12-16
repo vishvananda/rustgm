@@ -272,7 +272,11 @@ impl Evaluation<'_, '_> {
                     })?;
                 Value::scalar(self.const_offset(source, field.base, &[field.step])?.into())
             }
-            operation if operation.int_bits().is_some() || operation.int_arithmetic().is_some() => {
+            operation
+                if matches!(operation, RotateLeft | RotateRight)
+                    || operation.int_bits().is_some()
+                    || operation.int_arithmetic().is_some() =>
+            {
                 self.const_integer_intrinsic(item, source, operation)?
             }
             ThreeWayCompare => self.const_three_way_compare(item, source)?,
@@ -598,7 +602,14 @@ impl Evaluation<'_, '_> {
                 .checker
                 .error(source, "integer intrinsic requires a primitive integer"));
         };
-        let rhs = self.values.pop().unwrap().bits();
+        let rhs = self
+            .values
+            .pop()
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "missing integer intrinsic argument")
+            })?
+            .bits();
         if let Some(bits) = operation.int_bits() {
             let rhs = rhs & mask(integer);
             if rhs == 0 && operation.bit_count_requires_nonzero() {
@@ -610,8 +621,33 @@ impl Evaluation<'_, '_> {
             }
             return Ok(Value::scalar(bits.evaluate(rhs, integer.width())));
         }
-        let lhs = self.values.pop().unwrap().bits() & mask(integer);
-        let (mode, operator) = operation.int_arithmetic().unwrap();
+        let lhs = self
+            .values
+            .pop()
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "missing integer intrinsic argument")
+            })?
+            .bits()
+            & mask(integer);
+        if matches!(
+            operation,
+            SourceIntrinsic::RotateLeft | SourceIntrinsic::RotateRight
+        ) {
+            let width = integer.width();
+            let count = rhs & u128::from(width - 1);
+            let reverse = count.wrapping_neg() & u128::from(width - 1);
+            let (left, right) = if operation == SourceIntrinsic::RotateLeft {
+                (count, reverse)
+            } else {
+                (reverse, count)
+            };
+            return Ok(Value::scalar((lhs << left | lhs >> right) & mask(integer)));
+        }
+        let (mode, operator) = operation.int_arithmetic().ok_or_else(|| {
+            self.checker
+                .error(source, "unknown integer intrinsic operation")
+        })?;
         let Shape::Primitive(Primitive::Integer(right)) = types.get(inputs[1]) else {
             return Err(self
                 .checker
@@ -779,8 +815,8 @@ pub(super) fn const_float_math(
     second: Option<u128>,
     third: Option<u128>,
 ) -> u128 {
-    use crate::literal::float::{IntegralRounding, fused_multiply_add, round_to_integral};
     use crate::names::source_bindings::FloatMath::*;
+    use crate::numeric::float::{IntegralRounding, fused_multiply_add, round_to_integral};
     if let Some(bits) = operation.bits() {
         return const_float_bits(bits, kind, first, second.unwrap());
     }
@@ -797,7 +833,7 @@ pub(super) fn const_float_math(
 }
 
 fn const_float_bits(operation: FloatBits, kind: FloatType, a: u128, b: u128) -> u128 {
-    let encoding = crate::literal::float::encoding(kind);
+    let encoding = crate::numeric::float::encoding(kind);
     let magnitude = encoding.sign - 1;
     match operation {
         FloatBits::Absolute => a & magnitude,

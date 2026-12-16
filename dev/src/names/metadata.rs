@@ -4,6 +4,7 @@ pub(super) mod foreign_inherent;
 mod graph;
 mod payloads;
 mod proofs;
+pub(crate) use payloads::MetadataSource;
 use payloads::{Payloads, read_file};
 mod implementations;
 mod legacy;
@@ -22,7 +23,7 @@ pub(super) use wire::{Reader, Result as WireResult, Writer};
 
 use crate::fasthash::HashSet;
 use std::collections::BTreeMap;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::ops::{Deref, Range};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -791,6 +792,7 @@ impl From<String> for MetadataLoadError {
 impl MetadataInputs {
     pub(crate) fn load(
         inputs: &[(Option<String>, PathBuf)],
+        open: impl Fn(&std::path::Path) -> io::Result<Box<dyn MetadataSource>>,
         local: Option<&CrateIdentity>,
         self_check: bool,
     ) -> std::result::Result<Self, MetadataLoadError> {
@@ -801,8 +803,10 @@ impl MetadataInputs {
             let identity = if let Some(identity) = paths.get(path) {
                 identity
             } else {
-                let artifact =
-                    read_file(path, self_check).map_err(|error| match error.as_str() {
+                let artifact = open(path)
+                    .map_err(|error| error.to_string())
+                    .and_then(|input| read_file(input, self_check))
+                    .map_err(|error| match error.as_str() {
                         INCOMPATIBLE_VERSION => MetadataLoadError::Version,
                         "source diagnostic identity belongs to a foreign provider" => error.into(),
                         _ => format!("{}: {error}", path.display()).into(),

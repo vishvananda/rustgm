@@ -1947,7 +1947,10 @@ impl Body<'_, '_> {
         }
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "capture paths, slots and fields are borrowed separately while assigning regions and writing loans"
+    )]
     fn bind_capture_borrows(
         &mut self,
         source: Site,

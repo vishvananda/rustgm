@@ -1,3 +1,4 @@
+//! Machine operand and instruction descriptions shared by syntax and LowIR.
 #[path = "assembly/register.rs"]
 mod register;
 pub(crate) use register::ExplicitRegister;
@@ -312,8 +313,8 @@ impl FloatAssembly {
         self.0 >= 4
     }
 
-    pub(crate) fn float(self) -> crate::literal::number::FloatType {
-        use crate::literal::number::FloatType;
+    pub(crate) fn float(self) -> crate::numeric::FloatType {
+        use crate::numeric::FloatType;
         if self.0 & 1 == 0 {
             FloatType::F32
         } else {

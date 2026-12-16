@@ -5,7 +5,7 @@ tables, proofs, work counters and lowering data directly to its tests. Sol
 has different representations. Reusing those Rust modules unchanged would
 require compiling the former compiler as a second implementation.
 
-This directory preserves the 454 integration roots that still depend on that
+This directory preserves the integration roots that still depend on that
 API, their private helpers and the former frontend's invariant tests. The
 old suite registrations preserve their original groups. These sources do
 not run under Cargo or count as passing tests. The active groups in

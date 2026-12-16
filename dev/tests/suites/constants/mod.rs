@@ -1,9 +1,21 @@
 //! Maintainer integration suites for constants.
+#[path = "../../const_functions.rs"]
+mod const_functions;
 #[path = "../../constant_storage.rs"]
 mod constant_storage;
+#[path = "../../discriminant_readiness.rs"]
+mod discriminant_readiness;
 #[path = "../../nan_constants.rs"]
 mod nan_constants;
 #[path = "../../harness/native_references.rs"]
 pub(crate) mod native_references;
+#[path = "../../nominal_constants.rs"]
+mod nominal_constants;
 #[path = "../../product_constants.rs"]
 mod product_constants;
+#[path = "../../helpers/qualify.rs"]
+pub(crate) mod qualify;
+#[path = "../../helpers/source_cases.rs"]
+pub(crate) mod source_cases;
+#[path = "../../harness/warning_contracts.rs"]
+pub(crate) mod warning_contracts;

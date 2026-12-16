@@ -20,6 +20,7 @@ mod projection_regions;
 mod quantified;
 mod refutation;
 mod subgoals;
+pub(in crate::names::types::declarations) use subgoals::closed_type;
 mod tuple;
 mod unsize;
 pub(in crate::names::types) use assumptions::Assumptions;
@@ -3109,135 +3110,6 @@ impl TraitProof {
             (regions, arguments),
             scratch,
         )
-    }
-}
-
-pub(in crate::names::types::declarations) fn closed_type(
-    types: &Types,
-    root: TypeId,
-    allow_local: bool,
-) -> bool {
-    !types.has_parameters(root)
-        && (!types.has_regions(root)
-            || ClosedTypeWalk::default().check(types, root, allow_local, None))
-}
-
-#[derive(Default)]
-struct ClosedTypeWalk {
-    work: Vec<(TypeId, u32)>,
-    seen: HashSet<(TypeId, u32)>,
-}
-
-impl ClosedTypeWalk {
-    fn check(
-        &mut self,
-        types: &Types,
-        root: TypeId,
-        allow_local: bool,
-        cache: Option<&mut HashSet<TypeId>>,
-    ) -> bool {
-        if !self.check_inner(types, root, allow_local, cache.as_deref()) {
-            return false;
-        }
-        if let Some(cache) = cache {
-            // Strict checks admit only static regions. Every visited child
-            // is also closed when tested as a root.
-            cache.extend(self.seen.iter().map(|&(ty, _)| ty));
-        }
-        true
-    }
-
-    fn check_inner(
-        &mut self,
-        types: &Types,
-        root: TypeId,
-        allow_local: bool,
-        cache: Option<&HashSet<TypeId>>,
-    ) -> bool {
-        let Self { work, seen } = self;
-        work.clear();
-        seen.clear();
-        work.push((root, 0));
-        while let Some((ty, depth)) = work.pop() {
-            if !types.has_regions(ty)
-                || cache.is_some_and(|cache| cache.contains(&ty))
-                || !seen.insert((ty, depth))
-            {
-                continue;
-            }
-            if !Self::visit(types, ty, depth, allow_local, work) {
-                return false;
-            }
-        }
-        true
-    }
-
-    fn visit(
-        types: &Types,
-        ty: TypeId,
-        depth: u32,
-        allow_local: bool,
-        work: &mut Vec<(TypeId, u32)>,
-    ) -> bool {
-        let local = |region| {
-            region == Region::Static
-                || allow_local
-                    && matches!(region, Region::Bound { depth: binder, .. } if binder < depth)
-        };
-        match types.get(ty) {
-            Shape::Reference(_, region, child) if local(region) => work.push((child, depth)),
-            Shape::Pointer(_, child)
-            | Shape::Array(child, _)
-            | Shape::DependentArray(child, _)
-            | Shape::Slice(child) => work.push((child, depth)),
-            Shape::Reference(..) => return false,
-            Shape::Tuple(items) => {
-                work.extend(types.lists.get(items).iter().map(|&ty| (ty, depth)))
-            }
-            Shape::Function {
-                binders,
-                parameters,
-                result,
-                ..
-            } if binders == 0 || allow_local => {
-                work.extend(
-                    types
-                        .lists
-                        .get(parameters)
-                        .iter()
-                        .map(|&ty| (ty, depth + 1)),
-                );
-                work.push((result, depth + 1));
-            }
-            Shape::Function { .. } => return false,
-            Shape::Aggregate(_, _, regions, arguments)
-            | Shape::Item(_, _, arguments, regions)
-            | Shape::Opaque(_, _, regions, arguments) => {
-                if types
-                    .region_lists
-                    .get(regions)
-                    .iter()
-                    .any(|&region| !local(region))
-                {
-                    return false;
-                }
-                work.extend(
-                    types
-                        .arguments
-                        .get(arguments)
-                        .iter()
-                        .filter_map(|argument| match argument {
-                            Argument::Type(ty) => ty.concrete().map(|ty| (ty, depth)),
-                            _ => None,
-                        }),
-                );
-                if let Shape::Item(_, signature, ..) = types.get(ty) {
-                    work.push((signature, depth));
-                }
-            }
-            _ => {}
-        }
-        true
     }
 }
 

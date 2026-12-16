@@ -9,13 +9,13 @@ use super::super::flow::Checks;
 use super::super::loans::Verifier;
 use super::regions::ContractInputs;
 use super::*;
-use crate::literal::number::IntType;
 use crate::names::source_bindings::Role;
 use crate::names::types::body::closure::Environment;
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::instances::Instance;
 use crate::names::types::layout::{Alignments, LayoutWork};
 use crate::names::types::{ClosureId, Region};
+use crate::numeric::IntType;
 pub(in crate::names::types::ir) use liveness::Storage;
 use std::sync::Arc;
 

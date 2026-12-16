@@ -108,7 +108,12 @@ impl<'a> AssociatedArguments<'a> {
 }
 
 impl TypedCrate {
-    pub(crate) fn write_constants(&self, graph: &Graph, writer: impl Write) -> io::Result<()> {
+    pub(crate) fn write_constants(
+        &self,
+        graph: &Graph,
+        writer: impl Write,
+        counts: Option<&mut dyn Write>,
+    ) -> io::Result<()> {
         let mut writer = BufWriter::new(writer);
         let empty = Data::default();
         let data = self.data.as_deref().unwrap_or(&empty);
@@ -126,9 +131,17 @@ impl TypedCrate {
         let declarations = output.declarations(&mut writer)?;
         let roots = output.roots(&mut writer)?;
         output.rows(&mut writer)?;
+        // Presentation assigns dense numbers to reachable rows. Keep the
+        // same traversal for counts, discarding rows before this footer.
+        let writer: &mut dyn Write = if let Some(summary) = counts {
+            summary
+        } else {
+            writer.write_all(b"eof ")?;
+            &mut writer
+        };
         writeln!(
             writer,
-            "eof declarations={declarations} roots={roots} values={} allocations={}",
+            "declarations={declarations} roots={roots} values={} allocations={}",
             output.values.len(),
             output.allocations.len()
         )?;

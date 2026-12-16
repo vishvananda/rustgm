@@ -45,12 +45,19 @@ ALLOWED_DEPENDENCIES = {
 MODULE_PHASE = {
     "arena_index": "support", "edition": "support", "fasthash": "support",
     "interner": "support", "source": "support", "identifier": "lex", "lexer": "lex",
-    "cfg": "preprocess", "attribute": "syntax", "token_tree": "syntax", "parser": "syntax",
+    # cfg parses attributes from token trees after literal decoding.
+    "assembly": "support", "numeric": "support", "operator": "support",
+    "cfg": "syntax", "attribute": "syntax", "token_tree": "syntax", "parser": "syntax",
+    "procedural": "syntax",  # token codec and abstract macro host interface
     "token_output": "lex", "literal_output": "literal", "tree_output": "syntax",
     "ast_output": "syntax", "macros": "expand", "names": "resolve", "backend": "lowir",
 }
 NESTED_PHASES = {
     ("names", "expansion"): "expand",
+    # These two modules resolve macro imports and paths against the
+    # authenticated dependency graph before expansion selects a definition.
+    ("names", "expansion", "imported"): "resolve",
+    ("names", "expansion", "paths"): "resolve",
     ("names", "types"): "sema",
     ("names", "types", "store"): "types",
     ("names", "types", "constants"): "const_eval",
@@ -208,9 +215,10 @@ def inspect_file(path, root, roles):
             errors.append(f"line {node.start_point.row + 1}: layout assertion outside #[cfg(test)]")
         # A prefix like crate::names has a different role from a full
         # path into its nested IR modules. Check only the complete path.
+        # A pub(in ...) path names an enclosing scope, not an imported item.
         if owner in ALLOWED_DEPENDENCIES and (
                 node.type == "use_declaration" or
-                node.type in SCOPED and node.parent.type not in SCOPED | IMPORTS):
+                node.type in SCOPED and node.parent.type not in SCOPED | IMPORTS | {"visibility_modifier"}):
             for dependency in sorted(set(crate_dependencies(node, data))):
                 if dependency != owner and dependency not in ALLOWED_DEPENDENCIES[owner]:
                     errors.append(f"line {node.start_point.row + 1}: forbidden phase dependency {owner} -> {dependency}")

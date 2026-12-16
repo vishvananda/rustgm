@@ -1,5 +1,5 @@
 use super::*;
-use crate::syntax::assembly::{ASM_NOMEM, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY};
+use crate::assembly::{ASM_NOMEM, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY};
 
 const I32: OperandType = OperandType::Integer(IntType::I32);
 const U8: OperandType = OperandType::Integer(IntType::U8);

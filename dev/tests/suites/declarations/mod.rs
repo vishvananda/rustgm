@@ -7,10 +7,14 @@ mod layouts_cli;
 pub(crate) mod native_references;
 #[path = "../../helpers/qualify.rs"]
 pub(crate) mod qualify;
+#[path = "../../size_declarations.rs"]
+mod size_declarations;
 #[path = "../../tail_coercions.rs"]
 mod tail_coercions;
 #[path = "../../tail_constraints.rs"]
 mod tail_constraints;
+#[path = "../../tail_overlap.rs"]
+mod tail_overlap;
 #[path = "../../unsized_storage.rs"]
 mod unsized_storage;
 #[path = "../../wide_constraints.rs"]

@@ -89,18 +89,14 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                     return Err(self.error("expected attribute bracket")?);
                 }
                 let spelling = self.spelling_view();
-                let mut fragments: Vec<crate::macros::FragmentTokens<'_>> = Vec::new();
+                let mut pending = Vec::new();
                 let mut attribute = AttributeTokens::default();
                 let group = self
                     .arena
                     .forest
                     .capture(spelling, || {
                         loop {
-                            let token = if let Some(fragment) = fragments.last_mut() {
-                                let Some(token) = fragment.next() else {
-                                    fragments.pop();
-                                    continue;
-                                };
+                            let token = if let Some(token) = pending.pop() {
                                 Some(token)
                             } else {
                                 self.cursor.take()?
@@ -117,7 +113,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                                             == FragmentKind::Literal)
                                 && let Some(opaque) = self.opaque
                             {
-                                fragments.push(opaque.meta_tokens(token));
+                                opaque.push_meta_tokens(token, &mut pending);
                             } else {
                                 if CLASSIFIED && let Some(token) = token {
                                     attribute.observe(token.token, spelling);

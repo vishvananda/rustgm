@@ -550,14 +550,12 @@ impl TypedCrate {
         for (id, range) in patterns.ranges.iter().enumerate() {
             writeln!(out, "range {id} ranks={}:{}", range.low, range.high)?;
         }
-        let mut work = 0u64;
         for (id, m) in patterns.matches.iter().enumerate() {
             writeln!(
                 out,
                 "match {id} source={} input={} arms={}:{} exhaustive=true uninhabited={} work={}",
                 m.source, m.input, m.arms.start, m.arms.end, m.uninhabited, m.work
             )?;
-            work += u64::from(m.work);
         }
         for (id, arm) in patterns.arms.iter().enumerate() {
             write!(
@@ -577,12 +575,9 @@ impl TypedCrate {
             optional(&mut out, " otherwise=", condition.otherwise)?;
             writeln!(out)?;
         }
-        let mut vars = 0;
-        let mut equals = 0;
         for fact in &self.regions {
             if matches!(fact, RegionFact::Variable { .. }) {
                 fact.write(&mut out)?;
-                vars += 1;
             }
         }
         for fact in &self.regions {
@@ -591,7 +586,6 @@ impl TypedCrate {
                 RegionFact::Equal { .. } | RegionFact::AliasEqual { .. }
             ) {
                 fact.write(&mut out)?;
-                equals += 1;
             }
         }
         for fact in &self.regions {
@@ -599,9 +593,26 @@ impl TypedCrate {
                 fact.write(&mut out)?;
             }
         }
+        out.write_all(b"eof ")?;
+        self.write_pattern_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_pattern_counts(&self, mut out: impl Write) -> io::Result<()> {
+        let patterns = &self.patterns;
+        let work: u64 = patterns.matches.iter().map(|m| u64::from(m.work)).sum();
+        let mut vars = 0usize;
+        let mut equals = 0usize;
+        for fact in &self.regions {
+            match fact {
+                RegionFact::Variable { .. } => vars += 1,
+                RegionFact::Equal { .. } | RegionFact::AliasEqual { .. } => equals += 1,
+                _ => {}
+            }
+        }
         writeln!(
             out,
-            "eof roots={} patterns={} fields={} alternatives={} ranges={} matches={} arms={} coverage-work={work} region-vars={vars} region-equalities={equals} conditions={} chains={}",
+            "roots={} patterns={} fields={} alternatives={} ranges={} matches={} arms={} coverage-work={work} region-vars={vars} region-equalities={equals} conditions={} chains={}",
             patterns.roots.len(),
             patterns.nodes.len(),
             patterns.fields.len(),
@@ -611,8 +622,7 @@ impl TypedCrate {
             patterns.arms.len(),
             patterns.conditions.len(),
             patterns.chains.len(),
-        )?;
-        out.flush()
+        )
     }
 }
 

@@ -160,16 +160,22 @@ impl BodyCrate {
             }
             writeln!(out, "end-body")?;
         }
+        out.write_all(b"eof ")?;
+        self.write_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
+        let model = &self.model;
         writeln!(
             out,
-            "eof bodies={} locals={} values={} statements={} blocks={}",
+            "bodies={} locals={} values={} statements={} blocks={}",
             model.bodies.len(),
             model.locals.len(),
             model.values.len(),
             model.statements.len(),
             model.blocks.len()
-        )?;
-        out.flush()
+        )
     }
 
     fn statement(

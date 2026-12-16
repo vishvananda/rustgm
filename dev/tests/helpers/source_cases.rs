@@ -1,7 +1,7 @@
 //! Independently qualified outcomes pass through the complete command-line pipeline.
 use crate::qualify as rustc;
 pub use rustc::{qualify, qualify_at};
-use rustgm::support::diagnostics::WarningCode;
+use rustgm::WarningCode;
 use std::{collections::HashMap, path::Path, process::Command};
 
 pub struct WarningCase<'a> {

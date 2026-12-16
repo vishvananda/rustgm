@@ -13,6 +13,8 @@ mod constructor_matches;
 mod dynamic_pattern_loans;
 #[path = "../../dynamic_patterns.rs"]
 mod dynamic_patterns;
+#[path = "../../float_patterns.rs"]
+mod float_patterns;
 #[path = "../../guard_matches.rs"]
 mod guard_matches;
 #[path = "../../harness/native_references.rs"]
@@ -21,3 +23,7 @@ pub(crate) mod native_references;
 mod negative_literal_patterns;
 #[path = "../../helpers/qualify.rs"]
 pub(crate) mod qualify;
+#[path = "../../slice_patterns.rs"]
+mod slice_patterns;
+#[path = "../../harness/warning_contracts.rs"]
+pub(crate) mod warning_contracts;

@@ -734,7 +734,10 @@ impl Scratch {
 }
 
 impl<'a> Builder<'a> {
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "body construction borrows the shared graph, type results and mutable lowering arenas for different lifetimes"
+    )]
     fn new(
         graph: &'a Graph,
         typed: &'a TypedCrate,

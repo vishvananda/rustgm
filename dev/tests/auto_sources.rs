@@ -1,6 +1,5 @@
 //! Declared outcomes distinguish marker bounds from storage and ordinary traits.
 use crate::qualify as rustc;
-use crate::semantic;
 
 const CASES: &[(&str, &str, bool)] = &[
     ("auto-only", "fn f(_: &(dyn Send+Sync)){}", true),
@@ -232,7 +231,7 @@ fn auto_trait_sources_match_pinned_rustc() -> Result<(), Box<dyn std::error::Err
     let mut failures = Vec::new();
     for &(name, source, accepted) in CASES {
         rustc::qualify(&format!("auto-{name}"), source, accepted)?;
-        let result = semantic::analyze(source);
+        let result = rustgm::analyze(source);
         if result.is_ok() != accepted {
             failures.push(format!("{name}: {:?}", result.err()));
         }

@@ -1,8 +1,6 @@
 //! Maintainer integration suites for constants.
 #[path = "../../harness/checked_sources.rs"]
 pub(crate) mod checked_sources;
-#[path = "../../const_functions.rs"]
-mod const_functions;
 #[path = "../../constant_destruction.rs"]
 mod constant_destruction;
 #[path = "../../constant_layouts.rs"]
@@ -15,8 +13,6 @@ mod constant_queries;
 mod constant_storage;
 #[path = "../../discriminant_execution.rs"]
 mod discriminant_execution;
-#[path = "../../discriminant_readiness.rs"]
-mod discriminant_readiness;
 #[path = "../../discriminants.rs"]
 mod discriminants;
 #[path = "../../dst_tail_metadata.rs"]
@@ -37,8 +33,6 @@ mod interval_publication;
 mod nan_constants;
 #[path = "../../harness/native_references.rs"]
 pub(crate) mod native_references;
-#[path = "../../nominal_constants.rs"]
-mod nominal_constants;
 #[path = "../../product_constants.rs"]
 mod product_constants;
 #[path = "../../helpers/qualify.rs"]

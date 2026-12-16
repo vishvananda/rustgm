@@ -1618,7 +1618,6 @@ impl Contracts {
     pub(crate) fn write(&self, output: impl Write) -> io::Result<()> {
         let mut out = BufWriter::new(output);
         writeln!(out, "regions-crate 1")?;
-        let (mut universals, mut variables) = (0u64, 0u64);
         for (index, body) in self.bodies.iter().enumerate() {
             writeln!(out, "body {index} source={}", body.source)?;
             for index in 0..body.universals {
@@ -1632,8 +1631,6 @@ impl Contracts {
                     body.universals + index + 2
                 )?;
             }
-            universals += u64::from(body.universals);
-            variables += u64::from(body.variables);
             for (index, node) in self.nodes[body.nodes.clone()].iter().enumerate() {
                 match node {
                     Node::Static => writeln!(out, "  region g{index} static")?,
@@ -1654,14 +1651,25 @@ impl Contracts {
             }
             writeln!(out, "end-body")?;
         }
+        out.write_all(b"eof ")?;
+        self.write_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
+        let mut universals = 0u64;
+        let mut variables = 0u64;
+        for body in &self.bodies {
+            universals += u64::from(body.universals);
+            variables += u64::from(body.variables);
+        }
         writeln!(
             out,
-            "eof bodies={} universals={universals} variables={variables} regions={} assumptions={} requirements={}",
+            "bodies={} universals={universals} variables={variables} regions={} assumptions={} requirements={}",
             self.bodies.len(),
             self.nodes.len(),
             self.assumptions.len(),
             self.requirements.len()
-        )?;
-        out.flush()
+        )
     }
 }

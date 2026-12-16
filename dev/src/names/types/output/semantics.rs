@@ -241,6 +241,7 @@ impl TypedCrate {
         graph: &Graph,
         output: impl Write,
         view: SemanticView,
+        counts: Option<&mut dyn Write>,
     ) -> io::Result<()> {
         let traits = view != SemanticView::Crate;
         let mut out = BufWriter::new(output);
@@ -431,9 +432,17 @@ impl TypedCrate {
         let generic_counts = (view == SemanticView::Generic)
             .then(|| self.write_advanced_generics(&mut out, &order))
             .transpose()?;
+        // Presentation assigns dense numbers to reachable rows. Keep the
+        // same traversal for counts, discarding rows before this footer.
+        let mut out: &mut dyn Write = if let Some(summary) = counts {
+            summary
+        } else {
+            out.write_all(b"eof ")?;
+            &mut out
+        };
         write!(
             out,
-            "eof owners={} members={} parameters={} predicates={predicates} impls={} calls={} paths={} impl-uses={}",
+            "owners={} members={} parameters={} predicates={predicates} impls={} calls={} paths={} impl-uses={}",
             self.associated.owners.len(),
             self.associated.members.len(),
             self.associated.parameters.len() + self.associated.lifetime_parameters.len(),

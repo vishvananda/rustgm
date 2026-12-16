@@ -56,7 +56,7 @@ setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 .PHONY: test-reductions
 test-reductions: all
-	@status=0; for check in check native env; do \
+	@status=0; for check in check native env counts; do \
 		$(PYTHON) scripts/storage.py run --prune-under obj/reductions -- \
 		$(PYTHON) tests/reductions/$$check.py --app "$(RUSTGM_TEST_APP)" --work obj/reductions || status=1; \
 	done; exit $$status

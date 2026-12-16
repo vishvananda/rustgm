@@ -1,6 +1,6 @@
 use super::model::Inst;
 use super::*;
-use crate::syntax::assembly::{MaskedMode, MaskedMove};
+use crate::assembly::{MaskedMode, MaskedMove};
 use std::{
     fmt::{self, Display},
     io::{self, Write},

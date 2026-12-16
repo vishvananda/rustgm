@@ -199,10 +199,8 @@ impl Builder<'_> {
                 [right, left]
             }
         } else {
-            let ty = crate::names::types::store::Primitive::Integer(
-                crate::literal::number::IntType::Usize,
-            )
-            .ty();
+            let ty =
+                crate::names::types::store::Primitive::Integer(crate::numeric::IntType::Usize).ty();
             [first, first + 1].map(|field| {
                 let place = self.new_projection(
                     source,

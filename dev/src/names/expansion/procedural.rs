@@ -185,13 +185,7 @@ impl Session<'_> {
             .provider
             .proc_macros()
             .unwrap()
-            .expand(
-                entry,
-                [0, 1, 2],
-                &trees,
-                attribute.as_deref(),
-                |method, frame, reply, errors| bridge.callback(method, frame, reply, errors),
-            )
+            .expand(entry, [0, 1, 2], &trees, attribute.as_deref(), &mut bridge)
             .map_err(|message| {
                 self.error(task.site.file, original.start, message, Some(context))
             })?;
@@ -398,7 +392,7 @@ struct Bridge<'a> {
     normalized_ident: String,
 }
 
-impl Bridge<'_> {
+impl wire::Callbacks for Bridge<'_> {
     fn callback(
         &mut self,
         method: u8,

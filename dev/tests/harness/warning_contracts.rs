@@ -1,5 +1,5 @@
 //! Whole-arm contracts retain exact typed codes, counts, order and byte locations.
-use rustgm::support::diagnostics::WarningCode;
+use rustgm::WarningCode;
 use std::fmt::Write;
 pub(crate) fn unreachable(
     actual: &[u8],

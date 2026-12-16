@@ -3,27 +3,6 @@ use std::ops::Range;
 use super::items::*;
 use super::*;
 
-#[derive(Clone, Copy)]
-pub(crate) struct Relocation {
-    pub(crate) from: Offset,
-    pub(crate) to: Offset,
-}
-
-impl Relocation {
-    pub(crate) fn offset(self, offset: Offset) -> Offset {
-        (i64::from(offset) - i64::from(self.from) + i64::from(self.to))
-            .try_into()
-            .expect("relocated source offset")
-    }
-
-    pub(crate) fn span(self, span: Span) -> Span {
-        Span {
-            start: self.offset(span.start),
-            end: self.offset(span.end),
-        }
-    }
-}
-
 pub(crate) struct Installed {
     old_start: usize,
     new_start: usize,

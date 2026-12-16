@@ -1359,7 +1359,10 @@ impl Body<'_, '_> {
         None
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the syntax sites and expected signature cross the boundary into a new closure scope together"
+    )]
     fn closure_signature_and_body(
         &mut self,
         source: Site,

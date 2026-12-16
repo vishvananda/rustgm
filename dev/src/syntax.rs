@@ -1,12 +1,12 @@
-#[path = "syntax/assembly.rs"]
-pub(crate) mod assembly;
+use crate::assembly;
 #[path = "syntax/configuration.rs"]
 pub(crate) mod configuration;
 #[path = "syntax/items.rs"]
 pub(crate) mod items;
 #[path = "syntax/relocate.rs"]
 mod relocate;
-pub(crate) use relocate::{Installed, Relocation};
+pub(crate) use crate::source::Relocation;
+pub(crate) use relocate::Installed;
 
 use std::fmt;
 use std::num::NonZeroU32;
@@ -121,12 +121,9 @@ impl UnaryOp {
     }
 }
 
-pub(crate) const ASSIGNMENT: u8 = 1;
-pub(crate) const RANGE: u8 = 2;
-pub(crate) const LOGICAL_OR: u8 = 3;
-pub(crate) const LOGICAL_AND: u8 = 4;
-pub(crate) const COMPARISON: u8 = 5;
-pub(crate) const CAST: u8 = 12;
+pub(crate) use crate::operator::{
+    ASSIGNMENT, BinaryOp, CAST, COMPARISON, LOGICAL_AND, LOGICAL_OR, RANGE,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) struct BinaryOperator {
@@ -139,64 +136,6 @@ impl BinaryOperator {
         Span {
             start: self.start,
             end: self.start + self.kind.spelling().len() as Offset,
-        }
-    }
-}
-
-macro_rules! binary_operators {
-    ($($precedence:expr => {$($operator:ident $spelling:literal),+}),+ $(,)?) => {
-        #[derive(Clone, Copy, PartialEq, Eq)]
-        pub(crate) enum BinaryOp { $($($operator),+),+ }
-
-        impl BinaryOp {
-            pub(crate) fn parse(spelling: &str) -> Option<Self> {
-                match spelling {
-                    $($($spelling => Some(Self::$operator),)+)+
-                    _ => None,
-                }
-            }
-
-            pub(crate) fn spelling(self) -> &'static str {
-                match self { $($ (Self::$operator => $spelling,)+)+ }
-            }
-
-            pub(crate) fn precedence(self) -> u8 {
-                match self { $($(Self::$operator)|+ => $precedence,)+ }
-            }
-        }
-    };
-}
-
-binary_operators! {
-    ASSIGNMENT => { Assign "=", AddAssign "+=", SubAssign "-=", MulAssign "*=",
-                    DivAssign "/=", RemAssign "%=", AndAssign "&=", OrAssign "|=",
-                    XorAssign "^=", ShlAssign "<<=", ShrAssign ">>=" },
-    LOGICAL_OR => { Or "||" },
-    LOGICAL_AND => { And "&&" },
-    COMPARISON => { Eq "==", Ne "!=", Lt "<", Le "<=", Gt ">", Ge ">=" },
-    6 => { BitOr "|" },
-    7 => { BitXor "^" },
-    8 => { BitAnd "&" },
-    9 => { Shl "<<", Shr ">>" },
-    10 => { Add "+", Sub "-" },
-    11 => { Mul "*", Div "/", Rem "%" },
-}
-
-impl BinaryOp {
-    pub(crate) fn compound_operator(self) -> Self {
-        use BinaryOp::*;
-        match self {
-            AddAssign => Add,
-            SubAssign => Sub,
-            MulAssign => Mul,
-            DivAssign => Div,
-            RemAssign => Rem,
-            AndAssign => BitAnd,
-            OrAssign => BitOr,
-            XorAssign => BitXor,
-            ShlAssign => Shl,
-            ShrAssign => Shr,
-            _ => unreachable!(),
         }
     }
 }

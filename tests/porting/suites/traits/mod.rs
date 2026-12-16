@@ -3,8 +3,6 @@
 mod alias_obligations;
 #[path = "../../auto_markers.rs"]
 mod auto_markers;
-#[path = "../../auto_sources.rs"]
-mod auto_sources;
 #[path = "../../bound_environments.rs"]
 mod bound_environments;
 #[path = "../../bounds_source.rs"]

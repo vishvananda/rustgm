@@ -61,7 +61,10 @@ impl Coexistence {
         Ok(exclusive)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the reaching definition and loan generation must be checked at the same point using separate region and drop proofs"
+    )]
     pub(super) fn exclusive_definition(
         &mut self,
         points: &Points,
@@ -114,7 +117,10 @@ impl Coexistence {
         Ok(true)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the reachability search shares one work budget across point, region and drop queries for both endpoints"
+    )]
     fn reaches(
         &mut self,
         points: &Points,

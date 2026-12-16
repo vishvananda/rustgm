@@ -1446,7 +1446,10 @@ impl<'g> Body<'_, 'g> {
         }
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "pattern form, rest position and binding mode are independent of the resolved constructor and input type"
+    )]
     fn constructor_pattern(
         &mut self,
         site: Site,

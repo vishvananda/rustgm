@@ -57,8 +57,6 @@ pub(crate) mod semantic;
 mod semantic_view;
 #[path = "../../size_conditions.rs"]
 mod size_conditions;
-#[path = "../../size_declarations.rs"]
-mod size_declarations;
 #[path = "../../helpers/source_cases.rs"]
 pub(crate) mod source_cases;
 #[path = "../../specialization_formation.rs"]
@@ -69,8 +67,6 @@ mod tail_coercions;
 mod tail_constraints;
 #[path = "../../tail_layouts.rs"]
 mod tail_layouts;
-#[path = "../../tail_overlap.rs"]
-mod tail_overlap;
 #[path = "../../tail_rules.rs"]
 mod tail_rules;
 #[path = "../../tuple_coercion_order.rs"]

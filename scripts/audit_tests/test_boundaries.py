@@ -53,6 +53,28 @@ class AuditBoundaries(unittest.TestCase):
                 self.assertTrue(any("forbidden phase dependency" in finding
                                     for finding in self.inspect(path, source)))
 
+    def test_visibility_scope_is_distinct_from_a_dependency(self):
+        model = "dev/src/names/types/ir/lowir/model.rs"
+        scope = "pub(in crate::names::types)"
+        self.assertEqual(self.inspect(model, f"struct Entry {{ {scope} slot: u32 }}"), [])
+        for source in (
+            f"struct Entry {{ {scope} slot: crate::names::types::Checker }}",
+            f"{scope} use crate::names::types::Checker;",
+            f"{scope} fn check() {{ crate::names::types::check(); }}",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.inspect(model, source),
+                                 ["line 1: forbidden phase dependency lowir -> sema"])
+
+    def test_macro_tokens_do_not_give_the_frontend_driver_access(self):
+        for path in ('dev/src/names/expansion.rs', 'dev/src/syntax/configuration.rs'):
+            with self.subTest(path=path):
+                self.assertEqual(self.inspect(path, 'use crate::procedural::Kind;'), [])
+                self.assertTrue(any('forbidden phase dependency' in error
+                                    for error in self.inspect(path, 'use crate::driver::procedural::Hosts;')))
+        self.assertTrue(any('forbidden phase dependency' in error
+                            for error in self.inspect('dev/src/procedural.rs', 'use crate::names::Graph;')))
+
     def test_env_inequality_in_a_macro_is_not_a_process_read(self):
         path = "dev/src/names/types/store.rs"
         comparison = "fn f() { let _ = matches!(value, Some(env) if env != UNIT); }"

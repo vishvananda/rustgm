@@ -254,12 +254,7 @@ impl Graph {
                     .get(&key)
                     .and_then(|history| history.at(before))
                 {
-                    return Some(Binding {
-                        def,
-                        access: self.def(def).access,
-                        ambiguous: false,
-                        origin: crate::names::Origin::Direct,
-                    });
+                    return Some(Binding::direct(def, self.def(def).access));
                 }
                 let region = self.scope(cursor);
                 if region.flags.has(ScopeFlags::BARRIER)

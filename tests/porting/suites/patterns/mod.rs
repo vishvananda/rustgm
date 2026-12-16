@@ -15,8 +15,6 @@ mod dynamic_pattern_loans;
 mod dynamic_patterns;
 #[path = "../../float_domains.rs"]
 mod float_domains;
-#[path = "../../float_patterns.rs"]
-mod float_patterns;
 #[path = "../../guard_matches.rs"]
 mod guard_matches;
 #[path = "../../guard_view_lowering.rs"]
@@ -39,8 +37,6 @@ mod reference_patterns;
 mod scalar_matches;
 #[path = "../../support/semantic.rs"]
 pub(crate) mod semantic;
-#[path = "../../slice_patterns.rs"]
-mod slice_patterns;
 #[path = "../../text_patterns.rs"]
 mod text_patterns;
 

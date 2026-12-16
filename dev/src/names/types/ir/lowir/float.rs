@@ -216,7 +216,7 @@ impl Builder {
             self.store(float, value, slot);
             self.load(integer, slot)
         });
-        let encoding = crate::literal::float::encoding(kind);
+        let encoding = crate::numeric::float::encoding(kind);
         let sign = self.int(encoding.sign);
         let magnitude = self.int(encoding.sign - 1);
         let a_magnitude = self.binary(Binary::And, integer, a, magnitude);
@@ -246,7 +246,7 @@ impl Builder {
         ty: Ty,
         (a, b): (Operand, Operand),
         (maximum, propagate): (bool, bool),
-        encoding: crate::literal::float::FloatEncoding,
+        encoding: crate::numeric::float::FloatEncoding,
         a_magnitude: Operand,
     ) -> Operand {
         let sign = self.int(encoding.sign);

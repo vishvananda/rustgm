@@ -1,7 +1,7 @@
 use super::model::Inst;
 use super::*;
-use crate::literal::number::FloatType;
-use crate::syntax::assembly::FloatAssembly;
+use crate::assembly::FloatAssembly;
+use crate::numeric::FloatType;
 use std::{
     fmt,
     io::{self, Write},

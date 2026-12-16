@@ -23,9 +23,7 @@ use std::ops::Range;
 use super::{
     AggregateOp, Cast, DefId, InitializerKind, NodeId, RegionFact, Scalar, Site, TypeId, Types,
 };
-use crate::syntax::assembly::{
-    FloatAssembly, MaskedMove, MemoryAssembly, ScalarAssembly, StreamingMove,
-};
+use crate::assembly::{FloatAssembly, MaskedMove, MemoryAssembly, ScalarAssembly, StreamingMove};
 use crate::syntax::{BinaryOp, UnaryOp};
 
 macro_rules! ids {
@@ -75,7 +73,7 @@ pub(crate) struct BodyCrate {
     model: Model,
     naked_assembly: Option<Box<crate::fasthash::HashMap<DefId, Site>>>,
     global_assembly: Box<[DefId]>,
-    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::syntax::assembly::template::Template>>>>,
+    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
     intrinsics: Vec<super::instances::Intrinsic>,
     target_features:
         Option<Box<crate::fasthash::HashMap<DefId, super::x86_features::TargetFeatures>>>,

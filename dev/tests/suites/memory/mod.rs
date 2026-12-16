@@ -25,8 +25,14 @@ mod option_storage;
 mod owned_transfers;
 #[path = "../../payload_enum_bytes.rs"]
 mod payload_enum_bytes;
+#[path = "../../pointer_addresses.rs"]
+mod pointer_addresses;
+#[path = "../../pointer_constants.rs"]
+mod pointer_constants;
 #[path = "../../provenance_reads.rs"]
 mod provenance_reads;
+#[path = "../../helpers/qualify.rs"]
+pub(crate) mod qualify;
 #[path = "../../reachable_storage.rs"]
 mod reachable_storage;
 #[path = "../../reference_alignment.rs"]
@@ -35,6 +41,8 @@ mod reference_alignment;
 mod relocation_transport;
 #[path = "../../rust_enum_storage.rs"]
 mod rust_enum_storage;
+#[path = "../../helpers/source_cases.rs"]
+pub(crate) mod source_cases;
 #[path = "../../tagless_enum_bytes.rs"]
 mod tagless_enum_bytes;
 #[path = "../../wide_enum_bytes.rs"]

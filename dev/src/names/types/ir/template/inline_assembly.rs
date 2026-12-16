@@ -1,10 +1,10 @@
 use super::*;
-use crate::names::metadata::Reader;
-use crate::names::types::store::{NEVER, UNIT};
-use crate::syntax::assembly::template::{
+use crate::assembly::template::{
     ClobberAbis, Constraint, MAX_OPERANDS, MAX_TEMPLATE, Modifier, OperandClass, Piece, Template,
 };
-use crate::syntax::assembly::{ASM_MAY_UNWIND, AssemblyRegister, ExplicitRegister};
+use crate::assembly::{ASM_MAY_UNWIND, AssemblyRegister, ExplicitRegister};
+use crate::names::metadata::Reader;
+use crate::names::types::store::{NEVER, UNIT};
 use std::sync::Arc;
 
 impl Encode<'_> {
@@ -138,7 +138,7 @@ impl Decode<'_, '_, '_> {
             if outputs.len() != count
                 || asm.labels != 0
                     && outputs.last().copied()
-                        != Some(Primitive::Integer(crate::literal::number::IntType::U32).ty())
+                        != Some(Primitive::Integer(crate::numeric::IntType::U32).ty())
             {
                 return Err("invalid metadata assembly outputs");
             }

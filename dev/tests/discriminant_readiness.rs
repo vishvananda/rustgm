@@ -1,6 +1,5 @@
 //! Shape constants must query enum values before final layout publication.
 use crate::qualify as rustc;
-use crate::semantic;
 use std::fmt::Write as _;
 
 const ACCEPTED: &[(&str, &str)] = &[
@@ -91,14 +90,14 @@ const REJECTED: &[(&str, &str)] = &[
 #[test]
 fn local_shape_constants_use_queried_discriminants() -> Result<(), String> {
     for &(name, source) in ACCEPTED {
-        semantic::analyze(source).map_err(|e| format!("{name}: {e}"))?;
+        rustgm::analyze(source).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }
 #[test]
 fn provisional_zero_and_invalid_enums_cannot_pass() {
     for &(name, source) in REJECTED {
-        assert!(semantic::analyze(source).is_err(), "{name}: {source}");
+        assert!(rustgm::analyze(source).is_err(), "{name}: {source}");
     }
 }
 #[test]
@@ -122,6 +121,6 @@ fn repeated_last_variant_queries_preserve_one_long_predecessor_chain()
         source.push_str("let _:A<{E::V2047 as usize}>=[0;2051];");
     }
     source.push('}');
-    semantic::analyze(&source)?;
+    rustgm::analyze(&source)?;
     Ok(())
 }

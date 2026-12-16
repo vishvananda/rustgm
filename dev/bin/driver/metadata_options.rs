@@ -1,6 +1,10 @@
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
-use std::path::PathBuf;
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use crate::driver::Failure;
 use crate::names;
@@ -145,6 +149,7 @@ impl Options {
         }
         names::MetadataInputs::load(
             &self.inputs,
+            MetadataFile::open,
             identity.map(names::LibraryIdentity::crate_identity),
             self.self_check,
         )
@@ -157,5 +162,59 @@ impl Options {
             }),
             names::MetadataLoadError::Detail(detail) => Failure::Metadata(detail),
         })
+    }
+}
+
+/// Retain the open descriptor so replacements of the path cannot redirect
+/// lazy template reads. Detect edits to the original file as well.
+struct MetadataFile {
+    file: File,
+    length: u64,
+    modified: Option<SystemTime>,
+}
+
+impl MetadataFile {
+    fn open(path: &Path) -> io::Result<Box<dyn names::MetadataSource>> {
+        let file = File::open(path)?;
+        let info = file.metadata()?;
+        let modified = if info.is_file() {
+            info.modified().ok()
+        } else {
+            None
+        };
+        Ok(Box::new(Self {
+            file,
+            length: info.len(),
+            modified,
+        }))
+    }
+}
+
+impl names::MetadataSource for MetadataFile {
+    fn length(&self) -> u64 {
+        self.length
+    }
+
+    fn indexed(&self) -> bool {
+        self.modified.is_some()
+    }
+
+    fn prefix(&mut self, limit: u64, bytes: &mut Vec<u8>) -> io::Result<()> {
+        (&mut self.file).take(limit).read_to_end(bytes)?;
+        Ok(())
+    }
+
+    fn read_at(&self, start: u32, buffer: &mut [u8]) -> Result<(), &'static str> {
+        self.file
+            .read_exact_at(buffer, start.into())
+            .map_err(|_| "truncated metadata payload")?;
+        let info = self
+            .file
+            .metadata()
+            .map_err(|_| "cannot inspect metadata file")?;
+        if info.len() != self.length || info.modified().ok() != self.modified {
+            return Err("metadata changed while reading a template");
+        }
+        Ok(())
     }
 }

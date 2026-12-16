@@ -61,8 +61,23 @@ def transport(folder, compiler, kind, tools, evidence):
             client.extend(["--crate-name", "client", "--crate-disambiguator", disambiguator])
         if override:
             client.extend(["--source-client", "base@transport"])
-        output = run(*client, source=(files / f"{name}.rs").read_bytes())
+        body = (files / f"{name}.rs").read_bytes()
+        output = run(*client, source=body)
+        checked = run(*client, "--metadata-self-check", source=body)
+        if (output.stdout, output.stderr) != (checked.stdout, checked.stderr):
+            raise ValueError(f"{name} changed under full metadata replay")
+        if closure:
+            # The portable provider uses indexed templates. Corrupt the copy
+            # and check that neither admission path can consume a short file.
+            repeat.write_bytes(artifact.read_bytes()[:-1])
+            bad_client = [f"{alias}={repeat}" if arg == f"{alias}={artifact}" else arg
+                          for arg in client]
+            for flags in ([], ["--metadata-self-check"]):
+                bad = run(*bad_client, *flags, source=body, check=False)
+                if bad.returncode != 1 or bad.stdout or not bad.stderr:
+                    raise ValueError(f"{name} failed to reject truncated metadata cleanly")
         units.append((name, output.stdout))
+    evidence["metadata_replay"] = True
     if kind == "macro":
         return True
     objects = []
@@ -125,6 +140,41 @@ def repoll(folder, compiler, tools, evidence):
     return passed
 
 
+def rotations(folder, compiler, tools, evidence):
+    """Sol 5de67cbd. Cross-check constant and dynamic scalar rotation in both directions."""
+    files = SOURCES / "rotations"
+    provider = Path("pa31/tests/grading/transport/declared-intrinsic-transport/provider.rs")
+    declarations = provider.read_bytes() + b"\n" + (files / "declarations.rs").read_bytes()
+    values = (files / "values.rs").read_bytes()
+    # Use the public integer operations as the independent oracle. The
+    # pinned core intrinsic itself only accepts unsigned FunnelShift types.
+    oracle = (b"const fn rotate_right(x:i8,n:u32)->i8 {x.rotate_right(n)}\n"
+              b"const fn rotate_left(x:u128,n:u32)->u128 {x.rotate_left(n)}\n" + values)
+    obj = folder / "oracle.o"
+    run("rustup", "run", "1.98.0", "rustc", "--edition=2024", "--crate-type=lib",
+        "--emit=obj", "-Cpanic=abort", "-", "-o", obj, source=oracle)
+    command = [compiler, "--emit-lowir", "--edition=2024", "--crate-type=lib",
+               "--crate-name", "test", "--crate-disambiguator", "intrinsic",
+               "--source-core", "test@intrinsic", "--source-profile", "module-body-operations-v14"]
+    bad = run(*command, source=declarations + b"pub fn ptr()->fn(u32,u32)->u32{rotate_left::<u32>}",
+              check=False)
+    if (bad.returncode != 1 or bad.stdout or
+            b"source intrinsic cannot be coerced or cast to a function pointer" not in bad.stderr):
+        raise ValueError(f"invalid rotation function pointer: {bad.returncode} {bad.stderr[:300]!r}")
+    ir = folder / "rotate.lowir"
+    run(*command, "--metadata-output", folder / "rotate.rgm", "-o", ir,
+        source=declarations + values)
+    for opt in ("oracle", "O0", "O3"):
+        if opt != "oracle":
+            obj = folder / f"{opt}.o"
+            run(tools["cppgm"], "-" + opt, "-c", ir, "-o", obj)
+        exe = folder / opt
+        run("cc", obj, files / "observer.c", "-o", exe)
+        run(exe)
+        evidence[opt] = True
+    return True
+
+
 def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     parser = argparse.ArgumentParser(description=__doc__)
@@ -134,11 +184,13 @@ def main():
     args.work.mkdir(parents=True, exist_ok=True)
     tools = backend.load_tools(("cppgm",))
     results = {}
-    for kind in ("closure", "override", "macro", "nested", "repoll"):
+    for kind in ("closure", "override", "macro", "nested", "repoll", "rotations"):
         with tempfile.TemporaryDirectory(dir=args.work) as scratch:
             row = {"passed": False}
             try:
-                if kind == "repoll":
+                if kind == "rotations":
+                    row["passed"] = rotations(Path(scratch), args.app, tools, row)
+                elif kind == "repoll":
                     row["passed"] = repoll(Path(scratch), args.app, tools, row)
                 else:
                     row["passed"] = transport(Path(scratch), args.app, kind, tools, row)

@@ -19,8 +19,10 @@ mod opaque_marks;
 
 use lint_levels::{Expectations, Levels};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum LintKind {
+/// A lint code emitted in RustGM diagnostics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum LintKind {
     UnusedAttributes,
     UnusedMustUse,
     MisplacedDiagnostic,
@@ -87,7 +89,9 @@ impl LintKind {
         Self::DangerousImplicitAutorefs,
     ];
 
-    fn name(self) -> &'static str {
+    /// Name used by the lint attributes and the diagnostic stream.
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::UnusedAttributes => "unused_attributes",
             Self::UnusedMustUse => "unused_must_use",
@@ -212,6 +216,10 @@ impl std::fmt::Display for Warning {
 }
 
 impl Warning {
+    pub(crate) fn code(&self) -> LintKind {
+        self.lint
+    }
+
     pub(crate) fn write_all(warnings: &[Self], out: impl std::io::Write) -> std::io::Result<()> {
         use std::io::{BufWriter, Write};
         if warnings.is_empty() {

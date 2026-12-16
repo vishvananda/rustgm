@@ -26,7 +26,9 @@ pub(crate) trait SourceProvider {
 pub(crate) trait ExpansionProvider: SourceProvider {
     fn read_resource(&mut self, requested: &Path) -> io::Result<Vec<u8>>;
     fn environment(&mut self, name: &str) -> Environment;
-    fn proc_macros(&mut self) -> Option<&mut crate::procedural::Hosts>;
+    fn proc_macros(&mut self) -> Option<&mut dyn crate::procedural::Hosts> {
+        None
+    }
 }
 
 pub(crate) enum Environment {

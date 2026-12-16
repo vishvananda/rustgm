@@ -104,7 +104,10 @@ impl Origins {
         cx.types.has_regions(ty).then_some(ty)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "drop origin solving joins separate point, place and region tables while mutating drop facts under one budget"
+    )]
     pub(super) fn solve(
         &mut self,
         cx: &Context<'_>,

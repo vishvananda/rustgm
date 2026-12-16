@@ -517,7 +517,7 @@ impl Lower<'_> {
                 self.source.callable_adapter_base + closure.ordinal.unwrap().get() as usize - 1;
             self.program
                 .callable_closure_names
-                .insert(symbol, (closure.kind, ordinal));
+                .insert(symbol, (closure.kind.name(), ordinal));
             self.callable_closure_body(
                 target,
                 body_signature,

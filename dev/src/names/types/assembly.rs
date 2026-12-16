@@ -1,7 +1,7 @@
 use super::TypedCrate;
 use super::store::{Primitive, Shape, TypeId};
+use crate::assembly::{AssemblyRegister, template::OperandClass};
 use crate::literal::number::FloatType;
-use crate::syntax::assembly::{AssemblyRegister, template::OperandClass};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Payload {

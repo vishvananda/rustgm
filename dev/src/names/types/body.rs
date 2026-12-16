@@ -110,13 +110,9 @@ enum PendingOp {
     Known(Operation<Term>),
     BoundCall(Operation<Term>),
     Cast(Term, Term),
-    AssemblyOutput(Term, crate::syntax::assembly::OperandKind),
+    AssemblyOutput(Term, crate::assembly::OperandKind),
     AssemblyRegister(Term),
-    InlineOperand(
-        crate::syntax::assembly::template::OperandClass,
-        Term,
-        Option<Term>,
-    ),
+    InlineOperand(crate::assembly::template::OperandClass, Term, Option<Term>),
 }
 
 #[derive(Clone, Copy)]

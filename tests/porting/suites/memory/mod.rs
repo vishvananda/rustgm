@@ -55,14 +55,10 @@ mod offset_intrinsics;
 mod overlapping_transfers;
 #[path = "../../owned_transfers.rs"]
 mod owned_transfers;
-#[path = "../../pointer_addresses.rs"]
-mod pointer_addresses;
 #[path = "../../pointer_casts.rs"]
 mod pointer_casts;
 #[path = "../../pointer_coercions.rs"]
 mod pointer_coercions;
-#[path = "../../pointer_constants.rs"]
-mod pointer_constants;
 #[path = "../../pointer_metadata.rs"]
 mod pointer_metadata;
 #[path = "../../provenance_reads.rs"]

@@ -17,12 +17,19 @@ See [NOTICE](NOTICE) for third-party terms and attribution.
 
 The implementation in `dev/` comes from the Sol `opt` branch at
 `d8360009`, with frontend fixes through `00b4b4f4` on
-`urustc-integration`. The command line, reference wrapper, object emitter
+`urustc-integration` and the scalar rotation and derived enum comparison changes from
+`5de67cbd` and `f4b21e58`.
+The command line, reference wrapper, object emitter
 and self-hosted stages use this implementation. The course retains its
 own dependency lock, proc-macro protocol and pinned CPPGM ABI 5 backend.
 
-`dev/src/lib.rs` exposes the compiler through `rustgm::run`. The driver
-accepts arguments and an object backend factory. Only an object request
+For a standalone Rust 2024 crate, `rustgm::analyze(source)` checks the
+source in memory. The returned `Analysis` exposes lint codes and messages
+through `warnings()`. Use `write_types` and `write_counts` to inspect the
+same result. This entry point has no file, environment or macro host inputs.
+
+For full driver requests, `rustgm::run` accepts arguments and an object
+backend factory. Only an object request
 opens CPPGM. The separate bridge package also owns the standalone LowIR
 model used to construct the independent backend handshake.
 

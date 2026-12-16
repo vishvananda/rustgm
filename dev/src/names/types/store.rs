@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use crate::arena_index::ArenaIndex;
 
 use super::declarations::generics::Argument;
-use crate::literal::number::{FloatType, IntType};
+use crate::numeric::{FloatType, IntType};
 
 pub(super) fn declaration_number(def: super::DefId, parameters: &[super::DefId]) -> usize {
     def.index() - parameters.partition_point(|&parameter| parameter < def)
@@ -1150,7 +1150,7 @@ impl Types {
     }
 
     pub(super) fn general_register_value(&self, ty: TypeId) -> bool {
-        use crate::literal::number::FloatType;
+        use crate::numeric::FloatType;
         match self.get(ty) {
             Shape::Primitive(Primitive::Integer(kind)) => matches!(kind.width(), 16 | 32 | 64),
             Shape::Primitive(Primitive::Float(FloatType::F32 | FloatType::F64))

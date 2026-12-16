@@ -54,7 +54,10 @@ impl Default for Liveness {
 }
 
 impl Liveness {
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "region seeding reads the type and drop proofs while updating place and opaque write liveness separately"
+    )]
     pub(super) fn seed(
         &mut self,
         cx: &Context<'_>,
@@ -203,7 +206,10 @@ impl Liveness {
         regions.mark_opaque(&self.required, budget)
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "an evaluation seed needs both its point and its value in addition to the shared type and region evidence"
+    )]
     fn seed_eval(
         &mut self,
         cx: &Context<'_>,

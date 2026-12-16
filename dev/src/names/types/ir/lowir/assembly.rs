@@ -1,6 +1,6 @@
 use super::model::{Binary, Cmp, Inst};
 use super::*;
-use crate::syntax::assembly::{AssemblyRegister, OperandKind, StreamingMove};
+use crate::assembly::{AssemblyRegister, OperandKind, StreamingMove};
 use std::{
     fmt::{self, Display},
     io::{self, Write},

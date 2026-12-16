@@ -3,7 +3,7 @@ use std::io;
 use super::super::inline_assembly::{Assembly, Carrier};
 use super::super::model::Ty;
 use super::{Unit, abi, object_type, scalar};
-use crate::syntax::assembly::{
+use crate::assembly::{
     ASM_ATT, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, AssemblyRegister,
     ExplicitRegister, MemoryAssembly,
     template::{Constraint, Modifier, OperandClass, Piece},
@@ -109,7 +109,7 @@ fn inline_template(assembly: &Assembly) -> abi::Assembly<'_> {
     result.text = &template.text;
 
     let mut argument = 0;
-    let mut indices = [0; crate::syntax::assembly::template::MAX_OPERANDS];
+    let mut indices = [0; crate::assembly::template::MAX_OPERANDS];
     let mut next_operand = 0;
     for (index, (&constraint, &carrier)) in
         template.operands.iter().zip(&assembly.carriers).enumerate()

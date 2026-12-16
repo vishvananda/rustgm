@@ -109,7 +109,9 @@ impl Checker<'_> {
             }
             _ => {}
         }
-        if (operation.int_bits().is_some() || operation.int_arithmetic().is_some())
+        if (matches!(operation, RotateLeft | RotateRight)
+            || operation.int_bits().is_some()
+            || operation.int_arithmetic().is_some())
             && inputs.iter().any(|&ty| !integer(ty))
         {
             return Err(error("integer intrinsic requires a primitive integer"));

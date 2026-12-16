@@ -576,8 +576,7 @@ impl Builder<'_> {
             return self.eval(source, BOOL, Rvalue::SliceTest(place, minimum, exact));
         }
         let usize_ty =
-            super::super::super::store::Primitive::Integer(crate::literal::number::IntType::Usize)
-                .ty();
+            super::super::super::store::Primitive::Integer(crate::numeric::IntType::Usize).ty();
         let length = self.eval(source, usize_ty, Rvalue::Length(place));
         let bound = self.eval(source, usize_ty, Rvalue::Immediate(minimum));
         let comparison = if exact { BinaryOp::Eq } else { BinaryOp::Ge };

@@ -39,7 +39,7 @@ use crate::fasthash::{HashMap, HashSet};
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 
-use crate::literal::number::{FloatType, IntType};
+use crate::numeric::{FloatType, IntType};
 use crate::syntax::BinaryOp;
 
 use super::destruction::RecipeId;
@@ -1586,10 +1586,7 @@ impl Lower<'_> {
             Rvalue::ScalarAssembly(op, inputs) => {
                 let inputs =
                     inputs.map(|input| input.map(|id| (operand(id), self.ty(value_type(id)).0)));
-                if matches!(
-                    op,
-                    crate::syntax::assembly::ScalarAssembly::RegisterBarrier { .. }
-                ) {
+                if matches!(op, crate::assembly::ScalarAssembly::RegisterBarrier { .. }) {
                     self.register_barrier((id, value.ty), inputs, build);
                     return None;
                 }

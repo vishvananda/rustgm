@@ -634,7 +634,10 @@ impl Parts {
         }));
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "local destruction reads the incoming path and flag tables while appending to separate statement and work buffers"
+    )]
     pub(super) fn select(
         &self,
         emitter: &mut Emitter<'_>,
@@ -661,7 +664,10 @@ impl Parts {
         )
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "replacement has a projection target and consumes the current path state before the new value is stored"
+    )]
     pub(super) fn replace(
         &self,
         emitter: &mut Emitter<'_>,
@@ -699,7 +705,10 @@ impl Parts {
         )
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "both local and projected drops share this emitter with independent selection ranges and mutable outputs"
+    )]
     fn emit(
         &self,
         emitter: &mut Emitter<'_>,
@@ -759,7 +768,10 @@ impl Parts {
         Ok(())
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "recursive variant walks share the cursor, recipe selector and output but narrow the piece range"
+    )]
     fn steps<T: Copy>(
         &self,
         steps: &mut Vec<Step<T>>,

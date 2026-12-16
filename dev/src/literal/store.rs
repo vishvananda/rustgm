@@ -4,8 +4,8 @@ use super::Literal;
 use super::StringKind;
 use super::number::{Decimal, FloatType, IntType, Integer};
 use crate::lexer::Lexed;
+use crate::source::Relocation;
 use crate::source::{Diagnostic, Source, Span};
-use crate::syntax::Relocation;
 
 #[derive(Clone, Copy)]
 enum Entry {

@@ -311,7 +311,10 @@ impl Selection {
         regions
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "keep the instantiation context distinct from the generic receiver and its selected application"
+    )]
     pub(super) fn capture_bound_call(
         &mut self,
         checker: &mut Checker<'_>,

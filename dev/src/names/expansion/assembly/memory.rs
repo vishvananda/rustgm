@@ -1,5 +1,6 @@
 use super::*;
-use crate::syntax::{Children, assembly::MemoryInstruction};
+use crate::assembly::MemoryInstruction;
+use crate::syntax::Children;
 
 pub(super) fn repeated_forward(
     template: &str,

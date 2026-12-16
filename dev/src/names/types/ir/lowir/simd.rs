@@ -965,7 +965,7 @@ fn simd_binary(op: BinaryOp, signed: bool) -> Binary {
     }
 }
 
-fn funnel_shift(
+pub(super) fn funnel_shift(
     build: &mut Builder,
     ty: Ty,
     left: bool,
@@ -983,6 +983,10 @@ fn funnel_shift(
     };
     let main = build.binary(main_op, ty, main, shift);
     let cross = build.binary(cross_op, ty, cross, reverse);
+    // For a rotate the two inputs coincide, even at count zero.
+    if a == b {
+        return build.binary(Binary::Or, ty, main, cross);
+    }
     // A zero shift keeps the main input and suppresses the wrapped shift.
     let zero = build.int(0);
     let has_shift = build.cmp(Cmp::Ne, ty, shift, zero);

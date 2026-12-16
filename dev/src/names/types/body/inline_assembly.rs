@@ -1,5 +1,5 @@
 use super::*;
-use crate::syntax::assembly::{AssemblyRegister, template::OperandClass};
+use crate::assembly::{AssemblyRegister, template::OperandClass};
 
 impl Checker<'_> {
     pub(super) fn type_global_assembly(

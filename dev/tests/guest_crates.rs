@@ -571,7 +571,11 @@ pub(crate) fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, C
     prepare_graph(name, guests, true)
 }
 
-fn prepare_graph(name: &str, guests: &[(&str, &str)], bringup: bool) -> Result<(PathBuf, Command)> {
+pub(crate) fn prepare_graph(
+    name: &str,
+    guests: &[(&str, &str)],
+    bringup: bool,
+) -> Result<(PathBuf, Command)> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../obj/guest-crates")
         .join(format!("{name}-{}", std::process::id()));

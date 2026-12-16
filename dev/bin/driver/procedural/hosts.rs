@@ -5,17 +5,14 @@ use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::codec::invalid;
 use super::interface::MAGIC;
 use super::process::{Process, describe_io};
 use super::{
     Kind, Reader, Selection, Tree, Writer,
     protocol::{self, notify, tag},
 };
+use crate::procedural::{Callbacks, EntryKey, invalid};
 use crate::source::Span;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct EntryKey(u32, u32);
 
 struct Entry {
     span: Span,
@@ -40,12 +37,6 @@ pub(crate) struct Hosts {
 }
 
 impl Hosts {
-    pub(crate) fn has_item_macros(&self) -> bool {
-        self.hosts
-            .iter()
-            .any(|host| host.entries.iter().any(|entry| entry.kind != Kind::Bang))
-    }
-
     pub(in crate::driver) fn load(
         selection: &Selection,
         timeout: Option<Duration>,
@@ -85,18 +76,26 @@ impl Hosts {
         }
         Ok(Some(Box::new(hosts)))
     }
+}
 
-    pub(crate) fn contains(&self, name: &str) -> bool {
+impl crate::procedural::Hosts for Hosts {
+    fn has_item_macros(&self) -> bool {
+        self.hosts
+            .iter()
+            .any(|host| host.entries.iter().any(|entry| entry.kind != Kind::Bang))
+    }
+
+    fn contains(&self, name: &str) -> bool {
         self.paths.contains_key(name)
     }
 
-    pub(crate) fn crate_names(&self) -> Vec<&str> {
+    fn crate_names(&self) -> Vec<&str> {
         let mut names: Vec<_> = self.paths.keys().map(String::as_str).collect();
         names.sort_unstable();
         names
     }
 
-    pub(crate) fn exports(&self, name: &str) -> Option<Vec<(&str, Kind, EntryKey)>> {
+    fn exports(&self, name: &str) -> Option<Vec<(&str, Kind, EntryKey)>> {
         let &host = self.paths.get(name)?;
         let mut entries: Vec<_> = self.hosts[host as usize]
             .exports
@@ -115,28 +114,28 @@ impl Hosts {
         Some(entries)
     }
 
-    pub(crate) fn entry(&self, krate: &str, name: &str, kind: Kind) -> Option<EntryKey> {
+    fn entry(&self, krate: &str, name: &str, kind: Kind) -> Option<EntryKey> {
         let &index = self.paths.get(krate)?;
         let entry = self.hosts[index as usize].exports.get(name)?[kind as usize]?;
         Some(EntryKey(index, entry))
     }
 
-    pub(crate) fn definition(&self, key: EntryKey) -> (&Path, Span) {
+    fn definition(&self, key: EntryKey) -> (&Path, Span) {
         let host = &self.hosts[key.0 as usize];
         (&host.source, host.entries[key.1 as usize].span)
     }
 
-    pub(crate) fn helpers(&self, key: EntryKey) -> &[Box<str>] {
+    fn helpers(&self, key: EntryKey) -> &[Box<str>] {
         &self.hosts[key.0 as usize].entries[key.1 as usize].helpers
     }
 
-    pub(crate) fn expand(
+    fn expand(
         &mut self,
         entry: EntryKey,
         spans: [u32; 3],
         input: &[Tree],
         attribute: Option<&[Tree]>,
-        mut callback: impl FnMut(u8, &mut Reader<'_>, &mut Writer, &mut Vec<String>) -> io::Result<()>,
+        callbacks: &mut dyn Callbacks,
     ) -> Result<Vec<Tree>, String> {
         let host = &mut self.hosts[entry.0 as usize];
         let deadline = Instant::now() + self.timeout;
@@ -164,7 +163,9 @@ impl Hosts {
                 tag::CALL => {
                     let method = frame.byte().map_err(describe_io)?;
                     let mut reply = Writer::new(tag::REPLY);
-                    callback(method, &mut frame, &mut reply, &mut errors).map_err(describe_io)?;
+                    callbacks
+                        .callback(method, &mut frame, &mut reply, &mut errors)
+                        .map_err(describe_io)?;
                     frame.end().map_err(describe_io)?;
                     process.send(reply, deadline)?;
                 }

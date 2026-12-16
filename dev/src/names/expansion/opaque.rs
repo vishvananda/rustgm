@@ -70,17 +70,19 @@ impl OpaqueFragments for OpaqueStore {
         self.procedural_items
     }
 
-    fn meta_tokens(&self, token: Lexed) -> crate::macros::FragmentTokens<'_> {
+    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>) {
         let entry = &self.entries[FragmentKind::opaque_index(token.suffix_start)];
         let batch = &self.batches[entry.batch as usize];
-        batch.matched.fragment_tokens(
+        let start = pending.len();
+        pending.extend(batch.matched.fragment_tokens(
             entry.capture,
             &batch.input,
             Relocation {
                 from: entry.source_start,
                 to: token.token.span.start,
             },
-        )
+        ));
+        pending[start..].reverse();
     }
 
     fn visibility(&self, token: Lexed, arena: &mut Arena) -> crate::syntax::items::Visibility {

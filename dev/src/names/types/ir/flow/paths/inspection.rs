@@ -346,14 +346,19 @@ impl Ownership {
             }
             writeln!(out, "end-body")?;
         }
+        out.write_all(b"eof ")?;
+        self.write_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
         writeln!(
             out,
-            "eof bodies={} paths={} copies={} moves={}",
+            "bodies={} paths={} copies={} moves={}",
             self.bodies.len(),
             self.paths.len(),
             self.copies,
             self.selected.len() - self.copies
-        )?;
-        out.flush()
+        )
     }
 }

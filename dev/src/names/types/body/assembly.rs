@@ -1,5 +1,5 @@
 use super::*;
-use crate::syntax::assembly::{
+use crate::assembly::{
     FloatAssembly, MaskedMode, MaskedMove, MemoryAssembly, OperandKind, ScalarAssembly,
     StreamingMove,
 };

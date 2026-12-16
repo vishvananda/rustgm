@@ -66,6 +66,7 @@ enum LifetimeMode {
     ClosureOutput,
     ImplHeader,
     Output,
+    Alias,
     Predicate,
 }
 
@@ -1139,7 +1140,10 @@ impl Checker<'_> {
         let declaration = &self.graph.modules.file(owner.file).arena.items.records[item.0 as usize];
         let alias_result = matches!(declaration.kind, ItemKind::TypeAlias(_, Some(value))
             if owner.child(value) == site);
-        let binder = self.nominal_binder(owner, declaration.generics)?;
+        let mut binder = self.nominal_binder(owner, declaration.generics)?;
+        if alias_result {
+            binder.mode = LifetimeMode::Alias;
+        }
         let mut lower = Annotation::new(self, terms, facts, None, None);
         lower.frames.push(binder);
         lower.projection_owner = Some(def);
@@ -1879,10 +1883,10 @@ impl<'a, 'g> Annotation<'a, 'g> {
             inputs.push(ty);
             let current = self.frames.last().unwrap();
             if !current.ambiguous && current.candidate.is_some() {
-                if !self.checker.for_regions || candidate != current.candidate {
-                    count += 1;
-                    candidate = current.candidate;
-                }
+                // Elision chooses one input parameter. Two parameters can
+                // name the same lifetime without identifying a unique input.
+                count += 1;
+                candidate = current.candidate;
             } else if current.ambiguous {
                 count += 2;
             }
@@ -2888,6 +2892,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 frame.observe(region);
                 Ok(region)
             }
+            LifetimeMode::Alias => Err(self.checker.error(site, "missing lifetime specifier")),
             LifetimeMode::Predicate => Err(self
                 .checker
                 .error(site, "bound references require explicit named lifetimes")),

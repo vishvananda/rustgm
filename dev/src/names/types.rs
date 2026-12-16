@@ -25,6 +25,7 @@ mod type_patterns;
 mod x86_features;
 mod x86_intrinsics;
 
+pub use attributes::LintKind as WarningCode;
 pub(crate) use attributes::Warning;
 pub(crate) use ir::lowir::{ObjectWriter, Program, UnitWriter};
 pub(crate) use linkage::LibraryIdentity;
@@ -569,7 +570,7 @@ pub(crate) struct TypedCrate {
     autoderefs: HashMap<Site, u32>,
     functions: Vec<Function>,
     naked_assembly: Option<Box<HashMap<DefId, Site>>>,
-    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::syntax::assembly::template::Template>>>>,
+    inline_assembly: Option<Box<Vec<std::sync::Arc<crate::assembly::template::Template>>>>,
     closures: Vec<Function>,
     closure_count: u32,
     closure_signature_owners: Option<Box<HashMap<ClosureId, body::closure::SignatureOwner>>>,
@@ -1262,12 +1263,6 @@ impl Graph {
                     def.site.is_some()
                         && matches!(def.kind, super::Kind::Trait | super::Kind::SelfType)
                 }));
-        let typed_body_regions = inspect_type_contracts
-            || type_table && self.requests_feature("repr_simd")
-            || type_table
-                && self.definitions.iter().enumerate().any(|(index, def)| {
-                    def.kind == super::Kind::Static && self.mutable_static(DefId::new(index))
-                });
         let inspect_traits = inspecting_source
             || inspect_type_contracts
             || matches!(
@@ -1278,8 +1273,13 @@ impl Graph {
             matches!(mode, TypeMode::LowIr | TypeMode::Constants { .. }) || inspect_traits;
         let (associated_values, associated_types) =
             self.associated_references(use_associated_types);
-        let for_lowir = matches!(mode, TypeMode::LowIr | TypeMode::Constants { .. })
-            || type_table && self.source_provider();
+        // The public type listing and the library must check the same bodies
+        // accepted by lowering, including closures and generic aggregates.
+        // Constructing the IR still belongs to the lowering request.
+        let for_lowir = matches!(
+            mode,
+            TypeMode::Types | TypeMode::LowIr | TypeMode::Constants { .. }
+        );
         let mut checker = Checker {
             graph: self,
             metadata_self_check,
@@ -1289,11 +1289,10 @@ impl Graph {
             accessible_types: crate::fasthash::HashSet::default(),
             field_names: HashMap::default(),
             object_reflection: None,
-            for_bodies: attributes.is_some() && (!type_table || typed_body_regions)
-                || mode == TypeMode::Layouts,
+            for_bodies: attributes.is_some() || mode == TypeMode::Layouts,
             type_table,
             for_lowir,
-            for_const_calls: for_lowir || type_table && self.has_const_trait_syntax,
+            for_const_calls: for_lowir,
             inspect_constants: matches!(mode, TypeMode::Constants { .. }),
             aggregate_const,
             constant_language: (self.has_source_sysroot()
@@ -1307,7 +1306,7 @@ impl Graph {
             inspect_generics: inspecting_source
                 || mode == TypeMode::Semantics(SemanticView::Generic),
             for_patterns: mode == TypeMode::Patterns,
-            for_regions: typed_body_regions
+            for_regions: type_table
                 || matches!(
                     mode,
                     TypeMode::Regions

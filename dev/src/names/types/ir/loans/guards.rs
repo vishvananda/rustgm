@@ -61,7 +61,10 @@ impl BorrowedGuards {
         result
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "guard entry and actual access points differ and require separate binding and test evidence"
+    )]
     fn check(
         &mut self,
         cx: &Context<'_>,

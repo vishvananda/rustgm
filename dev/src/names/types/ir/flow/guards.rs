@@ -23,7 +23,10 @@ pub(super) struct Protection {
 }
 
 impl Protection {
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "guard analysis combines the immutable body and type tables with the independently mutable path and borrow analyses"
+    )]
     pub(super) fn verify(
         &mut self,
         model: &Model,

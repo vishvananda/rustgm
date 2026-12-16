@@ -287,7 +287,10 @@ impl Selection {
         Ok(Some(adapter))
     }
 
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the adapter identity includes the receiver, call trait and source in addition to the callable signature"
+    )]
     pub(in crate::names::types::instances) fn intern_callable_target(
         &mut self,
         ty: TypeId,

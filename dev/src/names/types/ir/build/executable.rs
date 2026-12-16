@@ -835,12 +835,10 @@ impl TypedCrate {
                 };
                 *id = *literals.entry((body.source.file, *id)).or_insert_with(|| {
                     file.arena.literals.with(&file.source, *id, |literal| {
-                        let crate::literal::Literal::String(kind, bytes) = literal else {
+                        let Some((bytes, _)) = literal.text_bytes() else {
                             unreachable!()
                         };
-                        self.patterns
-                            .text
-                            .intern(&crate::literal::runtime_text(*kind, bytes))
+                        self.patterns.text.intern(&bytes)
                     })
                 });
             }

@@ -442,7 +442,7 @@ impl Lower<'_> {
             }
             Shape::Primitive(Primitive::Str) => {
                 let base = self.address(body, projection.base, build).unwrap();
-                let byte = Primitive::Integer(crate::literal::number::IntType::U8).ty();
+                let byte = Primitive::Integer(crate::numeric::IntType::U8).ty();
                 (byte, base.metadata.unwrap(), Some(base), false)
             }
             _ => unreachable!(),

@@ -12,21 +12,10 @@ pub(crate) fn emit(
     options: &Options,
     output: impl Write,
 ) -> io::Result<Option<Diagnostic>> {
-    let forest = match Forest::collect(source) {
-        Ok(forest) => forest,
+    let (forest, attributes) = match analyze(source, options) {
+        Ok(value) => value,
         Err(error) => return Ok(Some(error)),
     };
-    let mut attributes = Attributes::new(source, options);
-    let mut roots = forest.roots();
-    loop {
-        if let Err(error) = attributes.read_at(&mut roots) {
-            return Ok(Some(error));
-        }
-        if roots.next().is_none() {
-            break;
-        }
-    }
-
     let mut output = BufWriter::new(output);
     let leaves = forest.dump(|id, depth, tree| write_tree(source, &mut output, id, depth, tree))?;
     for (id, attribute) in attributes.records.iter().enumerate() {
@@ -35,6 +24,22 @@ pub(crate) fn emit(
     writeln!(output, "eof {}", source.len())?;
     output.flush()?;
     Ok(None)
+}
+
+pub(crate) fn analyze<'a>(
+    source: &'a Source,
+    options: &'a Options,
+) -> Result<(Forest, Attributes<'a>), Diagnostic> {
+    let forest = Forest::collect(source)?;
+    let mut attributes = Attributes::new(source, options);
+    let mut roots = forest.roots();
+    loop {
+        attributes.read_at(&mut roots)?;
+        if roots.next().is_none() {
+            break;
+        }
+    }
+    Ok((forest, attributes))
 }
 
 #[inline(always)]

@@ -138,8 +138,8 @@ impl Encode<'_> {
                 self.row.byte(22);
                 let file = self.graph.modules.file(self.source.file);
                 file.arena.literals.with(&file.source, literal, |literal| {
-                    if let crate::literal::Literal::String(kind, bytes) = literal {
-                        self.row.bytes(&crate::literal::runtime_text(*kind, bytes));
+                    if let Some((bytes, _)) = literal.text_bytes() {
+                        self.row.bytes(&bytes);
                         Ok(())
                     } else {
                         Err("invalid literal in metadata body")
@@ -251,7 +251,7 @@ impl Decode<'_, '_, '_> {
         value: &Value,
         previous: &[Value],
     ) -> WireResult<()> {
-        use crate::syntax::assembly::OperandKind::*;
+        use crate::assembly::OperandKind::*;
         let shape = |value: ValueId| {
             previous
                 .get(value.index())
@@ -280,14 +280,10 @@ impl Decode<'_, '_, '_> {
             {
                 Ok(())
             }
-            (
-                Float32,
-                Some(Shape::Primitive(Primitive::Float(crate::literal::number::FloatType::F32))),
-            )
-            | (
-                Float64,
-                Some(Shape::Primitive(Primitive::Float(crate::literal::number::FloatType::F64))),
-            ) => Ok(()),
+            (Float32, Some(Shape::Primitive(Primitive::Float(crate::numeric::FloatType::F32))))
+            | (Float64, Some(Shape::Primitive(Primitive::Float(crate::numeric::FloatType::F64)))) => {
+                Ok(())
+            }
             _ => Err("invalid metadata streaming assembly value"),
         }
     }
@@ -307,7 +303,7 @@ impl Decode<'_, '_, '_> {
                 .map(|value| types.get(value.ty))
         };
         let integer = |input, bits| matches!(shape(input), Some(Shape::Primitive(Primitive::Integer(kind))) if kind.width() == bits);
-        use crate::literal::number::IntType;
+        use crate::numeric::IntType;
         let valid = match op {
             ScalarAssembly::ReadFlags => value.ty == Primitive::Integer(IntType::U64).ty(),
             ScalarAssembly::WriteFlags => {
@@ -337,7 +333,7 @@ impl Decode<'_, '_, '_> {
         value: &Value,
         previous: &[Value],
     ) -> WireResult<()> {
-        use crate::literal::number::IntType;
+        use crate::numeric::IntType;
         let (inputs, count, width) = match &value.kind {
             Rvalue::CpuId(leaf, subleaf) => (&[*leaf, *subleaf][..], 4, IntType::U32),
             Rvalue::DivideWide(inputs) => (&inputs[..], 2, IntType::U64),
@@ -415,7 +411,7 @@ impl Decode<'_, '_, '_> {
         value: &Value,
         previous: &[Value],
     ) -> WireResult<()> {
-        use crate::syntax::assembly::MaskedMode;
+        use crate::assembly::MaskedMode;
         let Rvalue::MaskedAssembly(op, [address, mask, source]) = value.kind else {
             unreachable!()
         };
@@ -629,7 +625,7 @@ impl Decode<'_, '_, '_> {
                 }
                 Rvalue::MaskedAssembly(op, inputs)
             }
-            30 if ty == Primitive::Integer(crate::literal::number::IntType::Usize).ty() => {
+            30 if ty == Primitive::Integer(crate::numeric::IntType::Usize).ty() => {
                 let owner = self.ty()?;
                 let count = self.input.row.count(8)?;
                 if count == 0 {

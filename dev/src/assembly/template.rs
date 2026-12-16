@@ -146,19 +146,22 @@ impl Modifier {
 
 impl Template {
     pub(crate) fn parse(
-        raw: &str,
+        input: &str,
         named: &[&str],
         operands: Box<[Constraint]>,
         (options, clobber_abis): (u16, ClobberAbis),
     ) -> Result<Self, &'static str> {
-        if raw.len() > MAX_TEMPLATE || raw.contains('\0') || operands.len() > MAX_OPERANDS {
+        if input.len() > MAX_TEMPLATE || input.contains('\0') || operands.len() > MAX_OPERANDS {
             return Err("assembly template or operand list exceeds its limits");
         }
         let (inputs, outputs, labels) = Self::counts(options, clobber_abis, &operands)?;
         let (text, pieces) = if options & ASM_RAW != 0 {
-            (raw.into(), Box::from([Piece::Text(0, raw.len() as u32)]))
+            (
+                input.into(),
+                Box::from([Piece::Text(0, template_offset(input.len())?)]),
+            )
         } else {
-            parse_pieces(raw, named, &operands)?
+            parse_pieces(input, named, &operands)?
         };
         let template = Self {
             options,
@@ -295,28 +298,32 @@ impl Template {
     }
 }
 
+fn template_offset(offset: usize) -> Result<u32, &'static str> {
+    u32::try_from(offset).map_err(|_| "assembly template or operand list exceeds its limits")
+}
+
 fn parse_pieces(
-    mut raw: &str,
+    mut input: &str,
     named: &[&str],
     operands: &[Constraint],
 ) -> Result<(Box<str>, Box<[Piece]>), &'static str> {
-    let mut text = String::with_capacity(raw.len());
+    let mut text = String::with_capacity(input.len());
     let mut pieces = Vec::new();
     let mut start = 0;
     let mut next = 0;
-    while let Some(index) = raw.find(['{', '}']) {
-        let marker = raw.as_bytes()[index];
-        text.push_str(&raw[..index]);
-        raw = &raw[index..];
-        if raw.as_bytes().get(1) == Some(&marker) {
+    while let Some(index) = input.find(['{', '}']) {
+        let marker = input.as_bytes()[index];
+        text.push_str(&input[..index]);
+        input = &input[index..];
+        if input.as_bytes().get(1) == Some(&marker) {
             text.push(marker.into());
-            raw = &raw[2..];
+            input = &input[2..];
             continue;
         }
         if marker == b'}' {
             return Err("unmatched closing brace in assembly template");
         }
-        let (reference, rest) = raw[1..]
+        let (reference, rest) = input[1..]
             .split_once('}')
             .ok_or("unclosed assembly template operand")?;
         let (label, modifier) = reference.split_once(':').unwrap_or((reference, ""));
@@ -346,15 +353,24 @@ fn parse_pieces(
         let modifier =
             Modifier::parse(modifier, operand.class).ok_or("invalid assembly register modifier")?;
         if start < text.len() {
-            pieces.push(Piece::Text(start as u32, text.len() as u32));
+            pieces.push(Piece::Text(
+                template_offset(start)?,
+                template_offset(text.len())?,
+            ));
             start = text.len();
         }
-        pieces.push(Piece::Operand(index as u8, modifier));
-        raw = rest;
+        pieces.push(Piece::Operand(
+            u8::try_from(index).map_err(|_| "assembly operand index out of range")?,
+            modifier,
+        ));
+        input = rest;
     }
-    text.push_str(raw);
+    text.push_str(input);
     if start < text.len() {
-        pieces.push(Piece::Text(start as u32, text.len() as u32));
+        pieces.push(Piece::Text(
+            template_offset(start)?,
+            template_offset(text.len())?,
+        ));
     }
     Ok((text.into(), pieces.into_boxed_slice()))
 }

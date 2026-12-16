@@ -95,17 +95,22 @@ impl LoanInspection {
             self.write_body(&mut out, body)?;
             writeln!(out, "end-body")?;
         }
+        out.write_all(b"eof ")?;
+        self.write_counts(&mut out)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_counts(&self, mut out: impl Write) -> io::Result<()> {
         writeln!(
             out,
-            "eof bodies={} loans={} places={} points={} region_words={} state_words={}",
+            "bodies={} loans={} places={} points={} region_words={} state_words={}",
             self.bodies.len(),
             self.loans.len(),
             self.paths.len(),
             self.points,
             self.regions.len(),
             self.states.len()
-        )?;
-        out.flush()
+        )
     }
 
     fn write_body(&self, out: &mut impl Write, body: &BodyOutput) -> io::Result<()> {

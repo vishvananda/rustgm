@@ -219,6 +219,23 @@ impl Lower<'_> {
             AggregateRawPtr => {
                 self.raw_pointer_from_parts(output, result, (inputs[0], inputs[1]), build)
             }
+            RotateLeft | RotateRight => {
+                let ty = self.ty(result).0;
+                let value = self.values[inputs[0].index()]?;
+                let shift = self.values[inputs[1].index()]?;
+                let shift =
+                    build.scalar_cast(Cast::IntegerToInteger, (ty, false), (Ty::U32, false), shift);
+                let mask = build.int((ty.width() - 1).into());
+                let shift = build.binary(Binary::And, ty, shift, mask);
+                Some(simd::funnel_shift(
+                    build,
+                    ty,
+                    operation == RotateLeft,
+                    value,
+                    value,
+                    shift,
+                ))
+            }
             operation if let Some(bits) = operation.int_bits() => {
                 let value = self.values[inputs[0].index()].unwrap();
                 let ty = self.ty(parameters[0]).0;

@@ -3,10 +3,11 @@
 pub mod backend;
 #[path = "../bin/driver/mod.rs"]
 mod driver;
-use driver::procedural;
+mod procedural;
 pub use driver::run;
 
 mod arena_index;
+mod assembly;
 mod ast_output;
 mod attribute;
 mod cfg;
@@ -18,7 +19,10 @@ mod lexer;
 mod literal;
 mod literal_output;
 mod macros;
+pub use names::{Analysis, WarningCode, analyze};
 mod names;
+mod numeric;
+mod operator;
 mod parser;
 mod source;
 mod syntax;

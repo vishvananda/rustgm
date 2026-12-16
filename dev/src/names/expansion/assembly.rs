@@ -1,7 +1,7 @@
 use super::*;
 mod inline;
 use super::builtins::EagerAction;
-use crate::syntax::assembly::{
+use crate::assembly::{
     ASM_ATT, ASM_MAY_UNWIND, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY,
     AssemblyRegister, BitAction, FloatAssembly, MaskedMode, MaskedMove, MemoryAssembly,
     ScalarAssembly, StreamingMove,

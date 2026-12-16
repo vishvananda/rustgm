@@ -1004,8 +1004,6 @@ impl SourceIntrinsic {
                 | Self::Assume
                 | Self::DisjointBitOr
                 | Self::CarryingMulAdd
-                | Self::RotateLeft
-                | Self::RotateRight
                 | Self::UncheckedFunnelShl
                 | Self::UncheckedFunnelShr
                 | Self::CarrylessMul
@@ -1030,6 +1028,8 @@ impl SourceIntrinsic {
         matches!(
             self,
             Self::PtrGuaranteedCmp
+                | Self::RotateLeft
+                | Self::RotateRight
                 | Self::TypedSwapNonoverlapping
                 | Self::OverflowChecks
                 | Self::ConstAllocate

@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use std::ops::Range;
 
 use super::super::{BlockId, DefId};
-use crate::syntax::assembly::{BitAction, MaskedMove, StreamingMove};
+use crate::assembly::{BitAction, MaskedMove, StreamingMove};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) enum Ty {
@@ -145,7 +145,7 @@ pub(crate) struct Program {
     pub(super) virtual_names: HashMap<DefId, (u32, u32)>,
     pub(super) callable_virtual_names: HashMap<DefId, u32>,
     pub(super) callable_target_names: HashMap<DefId, u32>,
-    pub(super) callable_closure_names: HashMap<DefId, (crate::names::external::CallTrait, usize)>,
+    pub(super) callable_closure_names: HashMap<DefId, (&'static str, usize)>,
     pub(super) owned_closure_names: HashMap<DefId, (DefId, bool)>,
     pub(super) recipe_numbers: Vec<u32>,
     pub(super) linkage_symbols: HashMap<DefId, Box<str>>,
@@ -554,9 +554,9 @@ pub(super) enum Inst {
     AssemblyBit(BitAction, bool, [Operand; 3]),
     AssemblyCpuId(u32),
     AssemblyDivideWide(u32),
-    AssemblyMemory(crate::syntax::assembly::MemoryAssembly, u32),
+    AssemblyMemory(crate::assembly::MemoryAssembly, u32),
     InlineAssembly(u32),
-    AssemblyFloat(crate::syntax::assembly::FloatAssembly, u32),
+    AssemblyFloat(crate::assembly::FloatAssembly, u32),
     AssemblyBreakpoint,
     AssemblyPause,
     AssemblyXgetbv(u32),

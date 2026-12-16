@@ -2,7 +2,7 @@ use std::io;
 
 use super::super::model::Ty;
 use super::{Unit, abi, scalar};
-use crate::syntax::assembly::{BitAction, FloatAssembly, ScalarAssembly};
+use crate::assembly::{BitAction, FloatAssembly, ScalarAssembly};
 
 #[derive(Clone, Copy)]
 pub(super) enum ScalarTemplate {

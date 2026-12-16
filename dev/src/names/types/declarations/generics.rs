@@ -1627,7 +1627,9 @@ impl Annotation<'_, '_> {
         element: Term,
     ) -> Result<Shape<Term>> {
         let usize_ty = Primitive::Integer(IntType::Usize).ty();
-        if !self.checker.for_regions {
+        if !self.checker.for_regions
+            || self.checker.type_table && matches!(self.checker.syntax(site), Syntax::Literal(_))
+        {
             let length = self.checker.array_length(site)?;
             return Ok(Shape::Array(element, length_words(length)));
         }

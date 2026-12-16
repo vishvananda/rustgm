@@ -243,7 +243,9 @@ pub(crate) trait OpaqueFragments {
     fn procedural_items(&self) -> bool;
     fn visibility(&self, token: Lexed, arena: &mut Arena) -> Visibility;
 
-    fn meta_tokens(&self, token: Lexed) -> crate::macros::FragmentTokens<'_>;
+    /// Push the forwarded fragment in reverse so nested fragments are
+    /// consumed before the remainder of the enclosing attribute.
+    fn push_meta_tokens(&self, token: Lexed, pending: &mut Vec<Lexed>);
 
     fn install(
         &self,

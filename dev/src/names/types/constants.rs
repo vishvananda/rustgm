@@ -45,7 +45,7 @@ pub(super) use retained::{Data, NamedValue, PromotionOwner, Reference, TypedValu
 use crate::fasthash::{HashMap, HashSet};
 use std::ops::Range;
 
-use crate::literal::number::{FloatType, IntType};
+use crate::numeric::{FloatType, IntType};
 use crate::syntax::BlockFlavor;
 
 use super::patterns::ranks;
@@ -1611,13 +1611,12 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                         _ => None,
                     };
                     self.checker.literal(site, literal, |literal| {
-                        let crate::literal::Literal::String(kind, bytes) = literal else {
+                        let Some((bytes, is_c_string)) = literal.text_bytes() else {
                             return Err(self
                                 .checker
                                 .error(site, "constant scalar literal has no checked value"));
                         };
-                        let bytes = crate::literal::runtime_text(*kind, bytes);
-                        let backing = if matches!(kind, crate::literal::StringKind::C) {
+                        let backing = if is_c_string {
                             Some(
                                 referent
                                     .and_then(|ty| {
@@ -2157,12 +2156,12 @@ fn float_binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
     match kind {
         FloatType::F32 => apply!(f32, u32),
         FloatType::F64 => apply!(f64, u64),
-        _ => crate::literal::float::binary(op, kind, a, b),
+        _ => crate::numeric::float::binary(op, kind, a, b),
     }
 }
 
 pub(super) fn cast(from: Primitive, to: Primitive, bits: u128) -> u128 {
-    use crate::literal::float;
+    use crate::numeric::float;
     use Primitive::*;
     match (from, to) {
         (Integer(from), Integer(to)) => extend(bits, from) & mask(to),

@@ -783,7 +783,6 @@ impl Graph {
             (Kind::SelfType, Some(ItemKind::Impl { constant: true, .. })) => CONST_IMPL,
             _ => return,
         };
-        self.has_const_trait_syntax = true;
         self.api_policies.entry(def).or_default().flags |= flag;
     }
 

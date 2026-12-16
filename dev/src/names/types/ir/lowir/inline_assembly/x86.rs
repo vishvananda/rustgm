@@ -1,6 +1,6 @@
 use super::*;
+use crate::assembly::{ASM_RAW, ExplicitRegister};
 use crate::names::types::x86_intrinsics::{Encoding, OperandType, Operation};
-use crate::syntax::assembly::{ASM_RAW, ExplicitRegister};
 use model::{Binary, Cmp};
 
 mod encoded;

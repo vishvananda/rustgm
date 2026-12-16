@@ -333,7 +333,7 @@ impl Evaluation<'_, '_> {
         {
             return self.map_constant_lanes(source, to, |this, index| {
                 let bits = this.numeric_simd_lane(source, array, index)?;
-                let valid = crate::literal::float::truncate_finite(from_kind, bits).and_then(
+                let valid = crate::numeric::float::truncate_finite(from_kind, bits).and_then(
                     |(negative, magnitude)| {
                         if negative {
                             let limit = if to_kind.is_signed() {

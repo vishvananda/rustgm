@@ -90,7 +90,7 @@ impl Resolver {
         }
     }
 
-    pub(super) fn run(&mut self, proc_macros: Option<&crate::procedural::Hosts>) -> Result {
+    pub(super) fn run(&mut self, proc_macros: Option<&dyn crate::procedural::Hosts>) -> Result {
         self.graph.index_coroutine_markers()?;
         self.gate_source_const_traits =
             self.graph.has_source_sysroot() && !self.graph.requests_feature("const_trait_impl");

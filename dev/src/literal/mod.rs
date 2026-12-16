@@ -1,4 +1,3 @@
-pub(crate) mod float;
 pub(crate) mod number;
 mod store;
 mod text;
@@ -30,7 +29,17 @@ pub(crate) enum Literal<'source> {
     String(StringKind, Cow<'source, [u8]>),
 }
 
-pub(crate) fn runtime_text(kind: StringKind, bytes: &[u8]) -> Cow<'_, [u8]> {
+impl Literal<'_> {
+    /// Runtime representation and whether it needs C string backing storage.
+    pub(crate) fn text_bytes(&self) -> Option<(Cow<'_, [u8]>, bool)> {
+        let Self::String(kind, bytes) = self else {
+            return None;
+        };
+        Some((runtime_text(*kind, bytes), matches!(kind, StringKind::C)))
+    }
+}
+
+fn runtime_text(kind: StringKind, bytes: &[u8]) -> Cow<'_, [u8]> {
     match kind {
         StringKind::C => {
             let mut terminated = Vec::with_capacity(bytes.len() + 1);

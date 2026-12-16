@@ -1,11 +1,11 @@
 use crate::names::external::{ComparisonHeader, ComparisonMethod};
 
 use super::*;
-use crate::literal::number::IntType;
 use crate::names::types::{
     declarations::traits::comparison::ComparisonForward, instances::ComparisonCalls,
     store::Primitive,
 };
+use crate::numeric::IntType;
 
 mod derived;
 mod sequences;

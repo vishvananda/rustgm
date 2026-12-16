@@ -322,7 +322,7 @@ impl Resolver {
 
     pub(super) fn install_proc_macro_externs(
         &mut self,
-        hosts: &crate::procedural::Hosts,
+        hosts: &dyn crate::procedural::Hosts,
     ) -> Result {
         for name in hosts.crate_names() {
             let alias = self.graph.names.intern(name);

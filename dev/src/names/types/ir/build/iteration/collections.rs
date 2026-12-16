@@ -162,7 +162,7 @@ impl Builder<'_> {
             self.emit(source, Instruction::Store(snapshot, value));
         }
         let slice = self.project(source, if mutable { rest } else { snapshot }, rest_type);
-        let length_type = Primitive::Integer(crate::literal::number::IntType::Usize).ty();
+        let length_type = Primitive::Integer(crate::numeric::IntType::Usize).ty();
         let length = self.eval(source, length_type, Rvalue::Length(slice));
         let zero = self.eval(source, length_type, Rvalue::Immediate(0));
         let empty = self.eval(source, BOOL, Rvalue::Binary(BinaryOp::Eq, length, zero));

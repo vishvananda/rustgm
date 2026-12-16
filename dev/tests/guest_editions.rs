@@ -1,5 +1,5 @@
 //! Declared mixed-edition source controls in PA34's guest-editions packet.
-//! rustc compiles each guest separately; only the bring-up transport is specific
+//! rustc compiles each guest separately; only the source graph transport is specific
 //! to `RustGM`. Each crate retains its implemented edition rules.
 use std::{
     path::PathBuf,
@@ -14,7 +14,7 @@ fn session(name: &str, guests: &[(&str, &str)]) -> Result<Output> {
 }
 
 fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
-    let (folder, mut command) = crate::guest_crates::prepare(name, &[])?;
+    let (folder, mut command) = crate::guest_crates::prepare_graph(name, &[], false)?;
     let inputs = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join(PACKET);
@@ -22,14 +22,11 @@ fn prepare(name: &str, guests: &[(&str, &str)]) -> Result<(PathBuf, Command)> {
         std::fs::copy(inputs.join(source), folder.join(source))?;
     }
     std::fs::copy(inputs.join("host.rs"), folder.join("core.rs"))?;
-    let skip = folder.join("skip.tsv");
-    std::fs::write(&skip, "")?;
-    command.args(["--bringup-skip-list"]).arg(skip);
     for (index, &(guest, source)) in guests.iter().enumerate() {
         let root = folder.join(format!("guest-{index}.rs"));
         std::fs::copy(inputs.join(source), &root)?;
         command
-            .arg("--bringup-guest")
+            .arg("--source-guest")
             .arg(format!("{guest}={}", root.display()));
     }
     Ok((folder, command))
@@ -117,7 +114,7 @@ fn guest_editions_do_not_change_the_host_or_allow_repeated_roots() -> Result {
     assert!(String::from_utf8_lossy(&output.stderr).contains("file 0:"));
 
     let (folder, mut command) = prepare("root-edition", &[("legacy@2021", "reserved.rs")])?;
-    command.arg("--bringup-guest").arg(format!(
+    command.arg("--source-guest").arg(format!(
         "modern@2024={}",
         folder.join("guest-0.rs").display()
     ));
@@ -198,9 +195,9 @@ fn rust_2015_guests_inject_a_private_crate_root_item() -> Result {
         let guest = folder.join("guest.rs");
         std::fs::write(&guest, format!("#![no_main]\n{attrs}\n{contents}\n"))?;
         let output = command
-            .arg("--bringup-guest")
+            .arg("--source-guest")
             .arg(format!("std@2018={}", std.display()))
-            .arg("--bringup-guest")
+            .arg("--source-guest")
             .arg(format!("app@{edition}={}", guest.display()))
             .arg(folder.join("core.rs"))
             .output()?;

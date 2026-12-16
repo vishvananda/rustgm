@@ -13,7 +13,7 @@ pub(super) struct Guests {
 
 struct Guest {
     name: String,
-    edition: Edition,
+    edition: Option<Edition>,
     path: OsString,
     cfg: Option<cfg::Options>,
 }
@@ -38,18 +38,21 @@ impl Guests {
         match option {
             b"--source-guest" => {
                 let value = args.next().ok_or(Failure::Usage(
-                    "expected NAME@EDITION=FILE after --source-guest",
+                    "--source-guest requires NAME[@EDITION]=ROOT.rs",
                 ))?;
                 let (head, path) = split_value(&value)?;
                 let path = path
                     .filter(|path| !path.is_empty() && *path != "-")
                     .ok_or(Failure::Usage("expected a source guest file"))?;
-                let (name, edition) = head.split_once('@').ok_or(Failure::Usage(
-                    "expected NAME@EDITION=FILE after --source-guest",
-                ))?;
+                // The edition option can follow the guest on the command line.
+                // Resolve inherited editions only after parsing all arguments.
+                let (name, edition) = match head.split_once('@') {
+                    Some((name, edition)) => (name, Some(parse_edition(edition.as_bytes())?)),
+                    None => (head, None),
+                };
                 self.units.push(Guest {
                     name: name.into(),
-                    edition: parse_edition(edition.as_bytes())?,
+                    edition,
                     path: path.into(),
                     cfg: None,
                 });
@@ -66,7 +69,7 @@ impl Guests {
             }
             b"--source-guest-env" => {
                 const EXPECTED: Failure =
-                    Failure::Usage("expected GUEST=NAME=VALUE after --source-guest-env");
+                    Failure::Usage("--source-guest-env requires NAME=VARIABLE=VALUE");
                 let value = args.next().ok_or(EXPECTED)?;
                 let (guest, setting) = split_value(&value)?;
                 let (name, value) = setting
@@ -97,6 +100,7 @@ impl Guests {
     pub(super) fn validate(
         &mut self,
         core_name: &str,
+        edition: Edition,
         overflow_checks: bool,
         unwind: bool,
         application_macros: &procedural::Selection,
@@ -115,14 +119,20 @@ impl Guests {
                 cfg.overflow_checks = overflow_checks;
                 cfg.unwind = unwind;
                 for setting in settings {
-                    cfg.define_expansion(setting, guest.edition)
+                    cfg.define_expansion(setting, guest.edition.unwrap_or(edition))
                         .map_err(Failure::Usage)?;
                 }
                 guest.cfg = Some(cfg);
+            } else if self.environments.contains_key(&guest.name) {
+                return Err(Failure::Usage(
+                    "--source-guest-env: the crate needs its own --source-guest-cfg scope",
+                ));
             }
         }
         if !self.cfgs.is_empty() {
-            return Err(Failure::Usage("cfg names an undeclared source guest"));
+            return Err(Failure::Usage(
+                "--source-guest-cfg: no --source-guest names this crate",
+            ));
         }
         if self
             .environments
@@ -130,7 +140,7 @@ impl Guests {
             .any(|name| !names.contains(name.as_str()))
         {
             return Err(Failure::Usage(
-                "environment names an undeclared source guest",
+                "--source-guest-env: no --source-guest names this crate",
             ));
         }
         if self
@@ -198,12 +208,46 @@ fn split_value(value: &OsStr) -> Result<(&str, Option<&OsStr>), Failure> {
 }
 
 impl Invocation {
+    /// Check aliases before opening the output or starting the first unit.
+    pub(super) fn validate_roots(&self, files: &dyn SourceFiles) -> Result<(), Failure> {
+        let mut roots = HashSet::default();
+        if let Some(source) = self.source.as_deref().filter(|path| *path != "-") {
+            roots.insert(
+                files
+                    .canonicalize(Path::new(source))
+                    .map_err(Failure::Read)?,
+            );
+        }
+        for guest in &self.source_graph.units {
+            let path = files
+                .canonicalize(Path::new(&guest.path))
+                .map_err(Failure::Read)?;
+            if !roots.insert(path) {
+                return Err(Failure::Metadata(format!(
+                    "{} shares its root source with another crate",
+                    guest.name
+                )));
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn run_proc_macro_interface(&self, files: &dyn SourceFiles) -> Result<(), Failure> {
         let Mode::ExpandedCrate(cfg) = &self.mode else {
-            unreachable!()
+            return Err(Failure::Usage(
+                "procedural interfaces require expanded crates",
+            ));
         };
-        let guest = self.source_graph.units.last().unwrap();
-        let input = read_input(files, Some(&guest.path), guest.edition)?;
+        let guest = self
+            .source_graph
+            .units
+            .last()
+            .ok_or(Failure::Usage("expected a procedural macro guest"))?;
+        let input = read_input(
+            files,
+            Some(&guest.path),
+            guest.edition.unwrap_or(self.edition),
+        )?;
         procedural::write_interface(
             input,
             guest.cfg.as_ref().unwrap_or(cfg),
@@ -218,11 +262,20 @@ impl Invocation {
         emit: impl FnOnce(names::ObjectWriter, u32, Option<&Path>) -> io::Result<()>,
     ) -> Result<(), Failure> {
         let Mode::LowIr(cfg) = &self.mode else {
-            unreachable!()
+            return Err(Failure::Usage("source graphs require LowIR"));
         };
         if let Some(path) = self.metadata.target_census.path() {
             let mut census = names::TargetIntrinsicCensus::default();
-            self.build_source_graph(files, cfg, |_, _| unreachable!(), Some(&mut census))?;
+            self.build_source_graph(
+                files,
+                cfg,
+                |_, _| {
+                    Err(Failure::Metadata(
+                        "unexpected object during target census".into(),
+                    ))
+                },
+                Some(&mut census),
+            )?;
             return target_census::write(path, census);
         }
         let write_error = |error| Failure::Write("LowIR", error);
@@ -285,8 +338,14 @@ impl Invocation {
         mut census: Option<&mut names::TargetIntrinsicCensus>,
     ) -> Result<names::NativeLinks, Failure> {
         let mut artifacts = names::SourceArtifacts::default();
-        let core = self.library_identity.as_ref().unwrap();
-        let core_name = self.crate_name.as_deref().unwrap();
+        let core = self
+            .library_identity
+            .as_ref()
+            .ok_or(Failure::Usage("expected source core identity"))?;
+        let core_name = self
+            .crate_name
+            .as_deref()
+            .ok_or(Failure::Usage("expected source core name"))?;
         let mut options = self.source_options.clone();
         options.portable_bodies = true;
         // The source sysroot uses the pointer ABI for transparent carriers,
@@ -343,7 +402,8 @@ impl Invocation {
         options.sysroot = names::Sysroot::Client(core.crate_identity().clone());
         let mut guests = self.source_graph.units.iter().peekable();
         while let Some(guest) = guests.next() {
-            let identity = names::LibraryIdentity::new(&guest.name, "source").unwrap();
+            let identity = names::LibraryIdentity::new(&guest.name, "source")
+                .ok_or(Failure::Usage("invalid source guest name"))?;
             options.identity = Some(Box::new(identity.crate_identity().clone()));
             let library = guests.peek().is_some();
             let macros = self
@@ -353,7 +413,7 @@ impl Invocation {
                 .or_else(|| (!library).then_some(&self.procedural.selected));
             build(SourceUnit {
                 name: &guest.name,
-                edition: guest.edition,
+                edition: guest.edition.unwrap_or(self.edition),
                 path: Some(&guest.path),
                 identity: &identity,
                 cfg: guest.cfg.as_ref().unwrap_or(cfg),

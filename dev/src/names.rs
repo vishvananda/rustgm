@@ -1,3 +1,5 @@
+mod analysis;
+pub use analysis::{Analysis, analyze};
 mod api_policy;
 mod collect;
 mod definitions;
@@ -32,7 +34,10 @@ use crate::interner::{NameId, Names};
 pub(crate) use expansion::{ExpansionError, expand};
 use load::Modules;
 pub(crate) use load::{Environment, ExpansionProvider, Input, SourceProvider};
-pub(crate) use metadata::{MetadataInputs, MetadataLoadError, MetadataOutput, SourceArtifacts};
+pub(crate) use metadata::{
+    MetadataInputs, MetadataLoadError, MetadataOutput, MetadataSource, SourceArtifacts,
+};
+pub use types::WarningCode;
 pub(crate) use types::{
     LibraryIdentity, NativeLinks, ObjectWriter, Program, SemanticView, TargetIntrinsicCensus,
     UnitWriter, Warning,
@@ -269,6 +274,17 @@ struct Binding {
     ambiguous: bool,
 }
 
+impl Binding {
+    fn direct(def: DefId, access: Access) -> Self {
+        Self {
+            def,
+            access,
+            origin: Origin::Direct,
+            ambiguous: false,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 struct Key {
     scope: ScopeId,
@@ -391,7 +407,6 @@ pub(crate) struct Graph {
     has_impl_traits: bool,
     has_async_signatures: bool,
     has_trait_objects: bool,
-    has_const_trait_syntax: bool,
     anonymous_inputs: AnonymousTypeInputs,
     expansions: Vec<Expansion>,
     imports: Vec<imports::Import>,
@@ -510,7 +525,6 @@ impl Graph {
             has_impl_traits: false,
             has_async_signatures: false,
             has_trait_objects: false,
-            has_const_trait_syntax: false,
             anonymous_inputs: AnonymousTypeInputs::None,
             expansions: Vec::new(),
             imports: Vec::new(),
@@ -692,12 +706,7 @@ impl Graph {
                 && self.displaced_parameter(key).is_none()
             {
                 let def = self.new_def(definition);
-                let binding = Binding {
-                    def,
-                    access,
-                    origin: Origin::Direct,
-                    ambiguous: false,
-                };
+                let binding = Binding::direct(def, access);
                 self.displaced_parameters
                     .get_or_insert_with(Box::default)
                     .insert(key, binding);
@@ -723,15 +732,7 @@ impl Graph {
         }
         let def = self.new_def(definition);
         if bind {
-            let previous = self.replace_binding(
-                key,
-                Some(Binding {
-                    def,
-                    access,
-                    origin: Origin::Direct,
-                    ambiguous: false,
-                }),
-            );
+            let previous = self.replace_binding(key, Some(Binding::direct(def, access)));
             if matches!(definition.kind, Kind::Local | Kind::Parameter)
                 && let Some(previous) = previous
                 && !matches!(self.def(previous.def).kind, Kind::Local | Kind::Parameter)

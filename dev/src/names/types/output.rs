@@ -35,7 +35,8 @@ impl TypedCrate {
             Some(graph),
             |def| super::store::declaration_number(def, &self.generic_parameters),
         )?;
-        let definitions = self.write_definitions(graph, &mut out, definitions_order.as_ref())?;
+        let definitions =
+            self.write_definitions(graph, &mut out, definitions_order.as_ref(), true)?;
         let functions = self.write_functions(
             graph,
             foreign || graph.requests_feature("repr_simd"),
@@ -67,7 +68,6 @@ impl TypedCrate {
                 fact.write(&mut out)?;
             }
         }
-        let receivers = self.inspected_receivers.len();
         for &(parameter, binding, def, ty, mutable) in &self.inspected_receivers {
             writeln!(
                 out,
@@ -180,9 +180,41 @@ impl TypedCrate {
                 }
             }
         }
+        out.write_all(b"eof ")?;
+        self.type_summary(&mut out, definitions, functions)?;
+        out.flush()
+    }
+
+    pub(crate) fn write_type_counts(
+        &self,
+        graph: &Graph,
+        foreign: bool,
+        out: impl Write,
+    ) -> io::Result<()> {
+        let mut sink = io::sink();
+        let order = (!self.generic_parameters.is_empty()).then(|| {
+            semantics::DefinitionOrder::new(graph, &self.generic_parameters, SemanticView::Crate)
+        });
+        let definitions = self.write_definitions(graph, &mut sink, order.as_ref(), false)?;
+        let foreign = foreign || graph.requests_feature("repr_simd");
+        let functions = if graph.source_provider() {
+            self.write_source_functions(graph, foreign, &mut sink, DefId::index)?
+        } else {
+            self.functions.len() + self.imported_functions(graph, foreign).count()
+        };
+        self.type_summary(out, definitions, functions)
+    }
+
+    fn type_summary(
+        &self,
+        mut out: impl Write,
+        definitions: usize,
+        functions: usize,
+    ) -> io::Result<()> {
+        let receivers = self.inspected_receivers.len();
         write!(
             out,
-            "eof types={} definitions={definitions} nodes={} functions={} initializers={}",
+            "types={} definitions={definitions} nodes={} functions={} initializers={}",
             self.types.shapes.len(),
             self.fact_count,
             functions,
@@ -195,8 +227,7 @@ impl TypedCrate {
                 self.aggregates.destructors.len()
             )?;
         }
-        writeln!(out)?;
-        out.flush()
+        writeln!(out)
     }
 
     fn simd_field_operation(&self, operation: Operation<TypeId>) -> bool {
@@ -233,22 +264,16 @@ impl TypedCrate {
         Some(array_length(length))
     }
 
-    fn write_functions(
-        &self,
-        graph: &Graph,
+    fn imported_functions<'a>(
+        &'a self,
+        graph: &'a Graph,
         foreign: bool,
-        out: &mut impl Write,
-        number: impl Fn(DefId) -> usize,
-    ) -> io::Result<usize> {
+    ) -> impl Iterator<Item = (DefId, Site, TypeId)> + 'a {
         use crate::syntax::items::ItemKind;
-        if graph.source_provider() {
-            return self.write_source_functions(graph, foreign, out, number);
-        }
-        let mut imports = self
-            .definitions
+        self.definitions
             .iter()
             .enumerate()
-            .filter_map(|(index, &ty)| {
+            .filter_map(move |(index, &ty)| {
                 let Shape::Item(def, signature, ..) = self.types.get(ty?) else {
                     return None;
                 };
@@ -270,7 +295,19 @@ impl TypedCrate {
                 ) && (self.traits.method_traits.contains_key(&def) || foreign && abi.uses_sysv()))
                 .then_some((def, source, signature))
             })
-            .peekable();
+    }
+
+    fn write_functions(
+        &self,
+        graph: &Graph,
+        foreign: bool,
+        out: &mut impl Write,
+        number: impl Fn(DefId) -> usize,
+    ) -> io::Result<usize> {
+        if graph.source_provider() {
+            return self.write_source_functions(graph, foreign, out, number);
+        }
+        let mut imports = self.imported_functions(graph, foreign).peekable();
         let mut count = 0;
         for function in &self.functions {
             while let Some((def, source, signature)) =
@@ -383,6 +420,7 @@ impl TypedCrate {
         graph: &Graph,
         out: &mut impl Write,
         order: Option<&semantics::DefinitionOrder>,
+        render: bool,
     ) -> io::Result<usize> {
         let mut definitions = 0;
         let canonical = order
@@ -404,6 +442,9 @@ impl TypedCrate {
             }
             if let Some(ty) = self.definitions[def.index()] {
                 definitions += 1;
+                if !render {
+                    continue;
+                }
                 let index = order.map_or(def.index(), |order| order.number(def));
                 self.write_definition(graph, out, def, ty, index, false)?;
             }

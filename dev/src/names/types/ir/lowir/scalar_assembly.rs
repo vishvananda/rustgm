@@ -1,6 +1,6 @@
 use super::model::{Binary, Convert, Inst};
 use super::*;
-use crate::syntax::assembly::{BitAction, ScalarAssembly};
+use crate::assembly::{BitAction, ScalarAssembly};
 use std::io::{self, Write};
 
 const CPUID: u16 = 1 << 10;

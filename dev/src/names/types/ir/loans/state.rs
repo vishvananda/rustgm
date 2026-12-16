@@ -136,7 +136,10 @@ pub(super) struct State {
 }
 
 impl State {
-    #[expect(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "loan checking borrows separate point, region, drop and place proofs and optionally records inspection rows"
+    )]
     pub(super) fn verify(
         &mut self,
         graph: &Graph,
