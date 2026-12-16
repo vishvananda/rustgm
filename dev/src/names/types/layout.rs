@@ -2014,7 +2014,10 @@ impl LayoutView {
                 Shape::Array(element, length) => writeln!(
                     out,
                     " array element={element} stride={} length={}",
-                    self.layouts.get(element).unwrap().size,
+                    self.layouts
+                        .get(element)
+                        .ok_or(crate::source::Missing("array element layout"))?
+                        .size,
                     array_length(length)
                 )?,
                 Shape::Tuple(list) => {
@@ -2035,13 +2038,15 @@ impl LayoutView {
                     }
                     let nominal = &aggregates.nominals[id as usize];
                     for (ordinal, variant) in aggregates.variants(id).iter().enumerate() {
-                        let discr =
-                            aggregates.discriminant(nominal.variants.start + ordinal as u32);
+                        let discr = aggregates.discriminant(
+                            nominal.variants.start + crate::source::output_index(ordinal)?,
+                        );
                         writeln!(out, "variant {index}:{ordinal} discriminant={discr}")?;
-                        for (ordinal_field, field) in variant.fields.as_usize().enumerate() {
-                            let offset =
-                                self.layouts.field_offset(TypeId::new(index), field as u32);
-                            let ty = aggregates.field_type(TypeId::new(index), field as u32);
+                        for (ordinal_field, field) in
+                            (variant.fields.start..variant.fields.end).enumerate()
+                        {
+                            let offset = self.layouts.field_offset(TypeId::new(index), field);
+                            let ty = aggregates.field_type(TypeId::new(index), field);
                             writeln!(
                                 out,
                                 "field {index}:{ordinal}:{ordinal_field} type={ty} offset={offset}"

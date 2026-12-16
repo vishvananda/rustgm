@@ -79,7 +79,10 @@ impl Symbols {
                     "    %result = call ptr {fallback}({args})\n    return ptr %result\n}}"
                 )?;
             }
-            self.entries.get_mut(&hook).unwrap().defined = true;
+            self.entries
+                .get_mut(&hook)
+                .ok_or(crate::source::Missing("allocator hook"))?
+                .defined = true;
         }
 
         if let Some(symbol) = self

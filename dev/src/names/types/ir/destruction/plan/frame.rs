@@ -2,6 +2,7 @@ use super::{
     AwaitPoint, BUDGET, Body, EMPTY, FULL, Graph, LocalId, MAYBE, Model, NonZeroU32, Paths,
     Planner, Range, Result, STORAGE, Step, TypeId, TypedCrate, WORK,
 };
+use crate::names::types::ir::table_index;
 use crate::names::types::layout::LayoutWork;
 
 #[derive(Clone, Copy)]
@@ -199,7 +200,7 @@ impl Planner {
                     .get() as usize
                     - 1
             };
-            self.flag[slot] = NonZeroU32::new(index as u32 + 1);
+            self.flag[slot] = NonZeroU32::new(table_index(index + 1)?);
         }
         Ok(cleanup.flag_count())
     }

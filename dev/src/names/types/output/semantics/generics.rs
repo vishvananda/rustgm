@@ -183,23 +183,20 @@ impl TypedCrate {
     }
 
     fn write_dispatch_proofs(&self, out: &mut impl Write, counts: &mut Counts) -> io::Result<()> {
-        let scoped = self.contracts.scoped_proofs.as_deref();
-        let mut scopes = scoped
-            .into_iter()
-            .flat_map(|scoped| &scoped.scopes)
-            .peekable();
+        let empty = ScopedProofs::default();
+        let scoped = self.contracts.scoped_proofs.as_deref().unwrap_or(&empty);
+        let mut pending = scoped.scopes.iter().peekable();
         for (index, proof) in self.contracts.dispatch_proofs.iter().enumerate() {
-            let scope = scopes.next_if(|scope| scope.proof as usize == index);
+            let scope = pending.next_if(|scope| scope.proof as usize == index);
             let binders = scope.map_or(0, |scope| scope.universals);
-            let layout = scope.and_then(|scope| scoped.unwrap().layout(scope));
+            let layout = scope.and_then(|scope| scoped.layout(scope));
             writeln!(
                 out,
                 "proof {index} body={} source={} pending",
                 proof.body, proof.source
             )?;
             if let Some(Layout::Sourced(blocks)) = layout {
-                let steps =
-                    &scoped.unwrap().steps[blocks.steps.start as usize..blocks.steps.end as usize];
+                let steps = &scoped.steps[blocks.steps.start as usize..blocks.steps.end as usize];
                 for (source, step) in steps.iter().enumerate() {
                     writeln!(
                         out,
@@ -223,8 +220,7 @@ impl TypedCrate {
                 | None => None,
             };
             if let Some(groups) = groups {
-                let groups =
-                    &scoped.unwrap().condition_groups[groups.start as usize..groups.end as usize];
+                let groups = &scoped.condition_groups[groups.start as usize..groups.end as usize];
                 for (position, group) in groups.iter().enumerate() {
                     write_proof_scope(
                         out,
@@ -252,13 +248,13 @@ impl TypedCrate {
             }
             match layout {
                 Some(Layout::Sourced(blocks)) => {
-                    let steps = &scoped.unwrap().steps
-                        [blocks.steps.start as usize..blocks.steps.end as usize];
+                    let steps =
+                        &scoped.steps[blocks.steps.start as usize..blocks.steps.end as usize];
                     self.write_sourced_blocks(out, counts, index, (start, end), steps)?;
                 }
                 Some(Layout::Signature(blocks)) => {
-                    let steps = &scoped.unwrap().steps
-                        [blocks.steps.start as usize..blocks.steps.end as usize];
+                    let steps =
+                        &scoped.steps[blocks.steps.start as usize..blocks.steps.end as usize];
                     write_proof_block(out, (index, 0), (0, false, 0), start.region..end.region)?;
                     let mut cursor = start;
                     for (block, step) in (1..).zip(steps) {
@@ -285,7 +281,7 @@ impl TypedCrate {
                         counts,
                         index,
                         (start, end),
-                        (scoped.unwrap(), layout),
+                        (scoped, layout),
                     )?;
                 }
                 Some(
@@ -307,8 +303,8 @@ impl TypedCrate {
                                 0..end.region - start.region,
                             )?;
                         } else {
-                            let slots = &scoped.unwrap().binder_slots
-                                [slots.start as usize..slots.end as usize];
+                            let slots =
+                                &scoped.binder_slots[slots.start as usize..slots.end as usize];
                             write_proof_binders(
                                 out,
                                 counts,
@@ -378,7 +374,7 @@ impl TypedCrate {
             write_proof_block(
                 out,
                 (proof, block),
-                (scope as u32 + 1, false, 0),
+                (crate::source::output_index(scope)? + 1, false, 0),
                 end.region..end.region,
             )?;
             let mut effect = group.first_effect;

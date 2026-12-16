@@ -265,7 +265,8 @@ impl BodyCrate {
             Rvalue::Scalar(index) => self.scalars[index as usize].write_value(out),
             Rvalue::ImportedScalar(index) => Scalar {
                 site: source,
-                kind: super::super::ScalarKind::of_type(&self.types, value.ty).unwrap(),
+                kind: super::super::ScalarKind::of_type(&self.types, value.ty)
+                    .ok_or(crate::source::Missing("scalar value type"))?,
                 bits: self.imported_scalars[index as usize],
             }
             .write_value(out),

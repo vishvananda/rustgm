@@ -17,7 +17,7 @@ impl Unit<'_> {
         let mut walk = DataWalk::default();
         let program = self.program;
         for (index, object) in program.constants.iter().enumerate() {
-            let index = index as u32;
+            let index = crate::source::output_index(index)?;
             let symbol = self.symbol(GeneratedSymbol::Data(index))?;
             let ty = object_type(object.size, object.align);
             let storage = u32::from(!object.needs_fixup && !object.mutable);
@@ -53,7 +53,7 @@ impl Unit<'_> {
         }
         for (index, _) in program.vtables.iter().enumerate() {
             data.clear();
-            self.vtable(index as u32, &mut data)?;
+            self.vtable(crate::source::output_index(index)?, &mut data)?;
         }
         Ok(())
     }

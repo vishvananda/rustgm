@@ -1,4 +1,5 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 use std::ops::Range;
 
 use crate::names::types::{TypedCrate, layout::Layouts, store::Shape};
@@ -394,20 +395,20 @@ impl Parts {
                         Piece::Variant {
                             ordinal: variant,
                             end: 0,
-                            first_slot: self.count as u32,
+                            first_slot: table_index(self.count)?,
                         },
                         0,
                     );
                 }
                 Expand::Close => {
-                    let end = self.nodes.len() as u32;
+                    let end = table_index(self.nodes.len())?;
                     let open = self.markers.pop().unwrap();
                     self.nodes[open].piece = match self.nodes[open].piece {
                         Piece::Switch { offset, ty, .. } => Piece::Switch {
                             offset,
                             ty,
                             end,
-                            end_slot: self.count as u32,
+                            end_slot: table_index(self.count)?,
                         },
                         Piece::Variant {
                             ordinal,
@@ -425,7 +426,8 @@ impl Parts {
                     };
                 }
                 Expand::EndMember(path, start) => {
-                    self.divided.insert(path, start..self.nodes.len() as u32);
+                    self.divided
+                        .insert(path, start..table_index(self.nodes.len())?);
                 }
             }
             if self.storage() > STORAGE {
@@ -468,7 +470,7 @@ impl Parts {
             return Ok(());
         };
         self.pending
-            .push(Expand::EndMember(path, self.nodes.len() as u32));
+            .push(Expand::EndMember(path, table_index(self.nodes.len())?));
         if let Shape::Array(element, _) | Shape::DependentArray(element, _) = typed.types.get(ty) {
             let stride = if typed.types.has_parameters(element) {
                 0
@@ -526,7 +528,7 @@ impl Parts {
                             + if abstract_layout {
                                 0
                             } else {
-                                layouts.tuple_offset(ty, field as u32)
+                                layouts.tuple_offset(ty, table_index(field)?)
                             },
                         bits,
                     );
@@ -731,7 +733,7 @@ impl Parts {
         {
             return Ok(());
         }
-        let start = emitter.steps.len() as u32;
+        let start = table_index(emitter.steps.len())?;
         let mut index = pieces.start;
         self.steps(
             emitter.steps,
@@ -752,13 +754,13 @@ impl Parts {
             false,
         )?;
         if emitter.steps.len() != start as usize {
-            let id = emitter.partials.len() as u32;
+            let id = table_index(emitter.partials.len())?;
             emitter.partials.push(PartialDrop {
                 place: Place::Local(local),
                 access,
                 ty,
                 start,
-                end: emitter.steps.len() as u32,
+                end: table_index(emitter.steps.len())?,
             });
             statements.push(Statement {
                 source,
@@ -842,7 +844,7 @@ impl Parts {
                             within,
                             true,
                         )?;
-                        steps[mark] = Step::Switch(offset, ty, flag, steps.len() as u32);
+                        steps[mark] = Step::Switch(offset, ty, flag, table_index(steps.len())?);
                     } else {
                         *index = stop as usize;
                     }
@@ -865,7 +867,7 @@ impl Parts {
                         within,
                         variant_group,
                     )?;
-                    steps[mark] = Step::Variant(variant, steps.len() as u32);
+                    steps[mark] = Step::Variant(variant, table_index(steps.len())?);
                 }
                 Piece::OwnedBox {
                     offset,
@@ -907,7 +909,7 @@ impl Parts {
                             owner,
                             shell,
                             flag,
-                            end: steps.len() as u32,
+                            end: table_index(steps.len())?,
                         };
                     }
                 }

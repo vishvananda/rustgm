@@ -251,7 +251,9 @@ fn write_operand(
     output: i32,
 ) -> io::Result<()> {
     if carrier.ty == Ty::Object {
-        let storage = carrier.storage.unwrap();
+        let storage = carrier
+            .storage
+            .ok_or(crate::source::Missing("inline assembly storage"))?;
         write!(out, "  operand obj<{}x{}>", storage.size, storage.align())?;
     } else {
         write!(out, "  operand {}", carrier.ty)?;

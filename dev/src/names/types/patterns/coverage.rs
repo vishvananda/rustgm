@@ -794,7 +794,7 @@ impl Decisions {
                 match fields.length {
                     SliceLength::Exact(length) => {
                         domain.rank_place = RankPlace::SliceAlias;
-                        Step::Index(Member::offset(length - u64::from(offset)))
+                        Step::Index(super::length_words(length - u64::from(offset)))
                     }
                     _ => {
                         domain.rank_place = RankPlace::SliceSuffix;

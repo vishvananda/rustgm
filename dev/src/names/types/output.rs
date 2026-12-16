@@ -518,7 +518,7 @@ impl Types {
                 Shape::Pattern(base, restriction) => {
                     let mut pattern = String::new();
                     self.describe_pattern(&mut pattern, base, restriction)
-                        .unwrap();
+                        .map_err(|_| crate::source::Missing("formatted type pattern"))?;
                     writeln!(out, "pattern base={base} constraint={pattern}")?;
                 }
                 Shape::Tuple(list) => {
@@ -798,7 +798,7 @@ impl Types {
         semantics: Option<&[DefId]>,
     ) -> io::Result<()> {
         match argument {
-            Argument::Type(ty) => write!(out, "type:{}", ty.concrete().unwrap()),
+            Argument::Type(ty) => write!(out, "type:{}", ty.resolved_type()?),
             Argument::Const(value) => self.write_const(out, value, semantics, "const-parameter"),
         }
     }

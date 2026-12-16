@@ -458,19 +458,18 @@ fn write_node(
             list(binders.unwrap_or_default()),
             list(bounds)
         )?,
-        Syntax::Generic(_) | Syntax::FunctionType(_) | Syntax::Variant(_) | Syntax::UseTree(_) => {
+        Syntax::Generic(_)
+        | Syntax::FunctionType(_)
+        | Syntax::Variant(_)
+        | Syntax::UseTree(_)
+        | Syntax::FieldDefinition(..)
+        | Syntax::RestrictedFieldDefinition(..) => {
             items::write_payload(output, source, arena, node.kind)?;
         }
         Syntax::TraitType(opaque, bounds) => {
             write!(output, "trait-type {opaque} {}", list(bounds))?;
         }
         Syntax::PreciseCapture(names) => write!(output, "precise-capture {}", list(names))?,
-        Syntax::FieldDefinition(..) | Syntax::RestrictedFieldDefinition(..) => {
-            let (name, vis, ty) = node.kind.field().unwrap();
-            output.write_all(b"field-definition")?;
-            quote(output, source, name)?;
-            write!(output, " {} {ty}", items::Visible(vis))?;
-        }
         Syntax::StructPattern(path, fields, rest) => {
             write!(output, "struct-pattern {path} {} {rest}", list(fields))?;
         }

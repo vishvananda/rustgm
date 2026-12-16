@@ -91,7 +91,12 @@ impl LoanInspection {
         let mut out = BufWriter::new(output);
         writeln!(out, "loans-crate 1")?;
         for (index, body) in self.bodies.iter().enumerate() {
-            writeln!(out, "body {index} source={}", body.source.unwrap())?;
+            writeln!(
+                out,
+                "body {index} source={}",
+                body.source
+                    .ok_or(crate::source::Missing("loan body source"))?
+            )?;
             self.write_body(&mut out, body)?;
             writeln!(out, "end-body")?;
         }

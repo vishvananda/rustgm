@@ -49,10 +49,9 @@ impl Model {
             if !matches!(self.value(body, value).kind, Rvalue::Call { .. }) {
                 continue;
             }
-            calls.sites.push((
-                value.index() as u32,
-                site(body.source.child(statement.source)),
-            ));
+            calls
+                .sites
+                .push((value.ordinal(), site(body.source.child(statement.source))));
         }
         calls.sites.sort_unstable_by_key(|&(value, _)| value);
         calls

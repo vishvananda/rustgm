@@ -5,6 +5,7 @@ use super::{
     Syntax, Term, UnaryOp, raw_pointer, store,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::store::length_words;
 
 impl Body<'_, '_> {
     pub(super) fn reference_cast(
@@ -229,7 +230,7 @@ impl Body<'_, '_> {
                     .children(value, elements)
                     .filter(|&site| self.checker.active(site))
                     .count() as u64;
-                length = Some([n as u32, (n >> 32) as u32]);
+                length = Some(length_words(n));
             }
             break;
         }

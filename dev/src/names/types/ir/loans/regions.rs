@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::names::types::ir::table_index;
 
 use super::drop_origins::DropFacts;
 use super::{Budget, Check, LoanFacts, MAX_INSPECTION_WORDS, RegionWord, RuntimeClasses};
@@ -178,7 +179,8 @@ impl Regions {
                     std::mem::swap(&mut left, &mut right);
                 }
                 self.components[left] += self.components[right];
-                self.components[right] = left as i32;
+                self.components[right] =
+                    i32::try_from(left).map_err(|_| "too many runtime region components")?;
             }
         }
         self.opaque.resize(nodes, false);
@@ -186,7 +188,7 @@ impl Regions {
             self.opaque[component(&mut self.components, region)] = true;
         }
         for region in 0..nodes {
-            let root = component(&mut self.components, region as u32);
+            let root = component(&mut self.components, table_index(region)?);
             self.opaque[region] = self.opaque[root];
         }
         Ok(())
@@ -397,7 +399,7 @@ impl Regions {
     pub(super) fn snapshot(&self, points: u32) -> Check<Vec<RegionWord>> {
         debug_assert!(!self.inherit);
         let width = points.div_ceil(64);
-        let regions = 0..self.all.len() as u32;
+        let regions = 0..table_index(self.all.len())?;
         let full = regions
             .clone()
             .filter(|&region| self.always_live(region))

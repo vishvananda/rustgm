@@ -1,4 +1,5 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 use std::num::NonZeroU32;
 
 use super::places::{Places, Root, Step, offset};
@@ -131,14 +132,15 @@ impl Provenance {
                 continue;
             };
             self.resolve(cx, points, places, loan.path, location, budget, &mut output)?;
-            let start = self.candidates.len() as u32;
+            let start = table_index(self.candidates.len())?;
             self.candidates.extend(output.iter().copied());
+            let loan_id = table_index(id)?;
             self.by_root
-                .extend(output.iter().map(|c| (places[c.path].root, id as u32)));
-            if let Some(path) = places.capture_path(id as u32) {
-                self.by_root.push((places[path].root, id as u32));
+                .extend(output.iter().map(|c| (places[c.path].root, loan_id)));
+            if let Some(path) = places.capture_path(loan_id) {
+                self.by_root.push((places[path].root, loan_id));
             }
-            self.sources[id] = (start, self.candidates.len() as u32);
+            self.sources[id] = (start, table_index(self.candidates.len())?);
         }
         self.by_root.sort_unstable();
         self.by_root.dedup();
@@ -172,7 +174,7 @@ impl Provenance {
                 budget.charge(1)?;
                 let location = Location {
                     block,
-                    point: start + offset as u32,
+                    point: start + table_index(offset)?,
                 };
                 let (local, definition) = match statement.kind {
                     Instruction::Eval(id) => {
@@ -803,7 +805,7 @@ impl Provenance {
             suffix: query.suffix.len(),
             previous: query.shared_borrow,
         });
-        query.shared_borrow = self.shared_borrows.len() as u32;
+        query.shared_borrow = table_index(self.shared_borrows.len())?;
         Ok(())
     }
 }

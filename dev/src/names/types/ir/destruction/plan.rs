@@ -1,4 +1,5 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 use std::collections::VecDeque;
 use std::num::NonZeroU32;
 use std::ops::Range;
@@ -296,7 +297,7 @@ impl Planner {
         self.slot.clear();
         self.slot.resize(locals.len(), None);
         for (ordinal, &(local, _)) in owners.iter().enumerate() {
-            self.slot[local.index()] = NonZeroU32::new(ordinal as u32 + 1);
+            self.slot[local.index()] = NonZeroU32::new(table_index(ordinal + 1)?);
         }
         let values = &model.values[body.values.indices()];
         let blocks = model.blocks(body);
@@ -332,7 +333,7 @@ impl Planner {
                 if let Some(slot) = self.slot[local.index()] {
                     let slot = slot.get() as usize - 1;
                     match self.current[slot] {
-                        FULL => actions.push((index as u32 + 3, owners[slot].1)),
+                        FULL => actions.push((table_index(index + 3)?, owners[slot].1)),
                         EMPTY => {}
                         _ => return Ok(false),
                     }
@@ -726,7 +727,7 @@ impl Planner {
         self.touched.resize(self.slot.len(), 0);
         let values = &model.values[body.values.indices()];
         for &block in &self.order {
-            let key = block.index() as u32 + 1;
+            let key = block.ordinal() + 1;
             let row = &model.blocks(body)[block.index()];
             let statements = model.statements(row);
             if let Some(variants) = &mut self.variant_edges
@@ -797,7 +798,7 @@ impl Planner {
         self.states.resize(cells, 0);
         self.states[..words].fill(EMPTY);
         for (row, &id) in self.order.iter().enumerate() {
-            self.row[id.index()] = Some(row as u32);
+            self.row[id.index()] = Some(table_index(row)?);
             self.queued[id.index()] = true;
         }
         self.pending.extend(self.order.iter().copied());
@@ -1009,7 +1010,7 @@ impl Planner {
         recipes: &mut Recipes,
     ) -> std::result::Result<(), &'static str> {
         let body = model.bodies.last().unwrap();
-        let original = model.statement_start as u32;
+        let original = table_index(model.statement_start)?;
         let mut emitter = Emitter {
             typed,
             layouts,
@@ -1052,14 +1053,14 @@ impl Planner {
             if self.real[id.index()] {
                 self.enter(id);
             }
-            let start = self.rewritten.len() as u32 + original;
+            let start = table_index(self.rewritten.len() + original as usize)?;
             for point in block.statements.start..=block.statements.end {
                 while let Some(&(block, old, value)) = self.ends.get(next_end)
                     && block == id
                     && point == old
                 {
                     temporary_ends.get_mut(&value).unwrap().statement =
-                        self.rewritten.len() as u32 + original;
+                        table_index(self.rewritten.len() + original as usize)?;
                     next_end += 1;
                 }
                 if point == block.statements.end {
@@ -1072,7 +1073,7 @@ impl Planner {
                     self.rewritten.push(*statement);
                 }
             }
-            let end = self.rewritten.len() as u32 + original;
+            let end = table_index(self.rewritten.len() + original as usize)?;
             self.blocks.push((id, start, end));
             if self.rewritten.len() + self.blocks.len() > POINTS
                 || self.rewritten.capacity() * size_of::<Statement>()
@@ -1090,7 +1091,7 @@ impl Planner {
         debug_assert_eq!(next_end, self.ends.len());
         model.statements.truncate(original as usize);
         model.statements.append(&mut self.rewritten);
-        let flags = self.flag.iter().flatten().count() as u32;
+        let flags = table_index(self.flag.iter().flatten().count())?;
         if flags != 0 {
             model.destruction.flags.insert(body.def, flags);
             model.destruction.flag_writes += self.flag_writes + flags as usize * 2;
@@ -1367,7 +1368,7 @@ impl Emitter<'_> {
             return Ok(());
         }
         let recipe = self.recipes.select(self.typed, self.layouts, ty)?;
-        let index = self.operations.len() as u32;
+        let index = table_index(self.operations.len())?;
         self.operations.push(DropOp {
             place,
             ty,

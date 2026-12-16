@@ -277,7 +277,14 @@ impl Program {
         for argument in &self.inline_arguments[assembly.arguments()] {
             write!(out, "{separator}")?;
             match *argument {
-                Argument::Value(value) => write!(out, "{}", Show(body.unwrap(), value))?,
+                Argument::Value(value) => write!(
+                    out,
+                    "{}",
+                    Show(
+                        body.ok_or(crate::source::Missing("inlined call body"))?,
+                        value
+                    )
+                )?,
                 Argument::Constant(index) => write!(
                     out,
                     "{}",
@@ -364,7 +371,7 @@ impl Program {
     ) -> io::Result<()> {
         let mut data = DataWalk::default();
         let mut tables = self.vtable_roots.iter().copied().peekable();
-        for index in 0..=self.constants.len() as u32 {
+        for index in 0..=crate::source::output_index(self.constants.len())? {
             while let Some((table, _)) = tables.next_if(|&(_, position)| position == index) {
                 self.write_vtable(out, table as usize)?;
             }
@@ -378,7 +385,7 @@ impl Program {
                 self.write_global_data(out, &mut data, index, object)?;
             }
         }
-        let roots = self.vtable_roots.len() as u32;
+        let roots = crate::source::output_index(self.vtable_roots.len())?;
         if self.vtable_numbers.len() > roots as usize {
             for (table, &number) in self.vtable_numbers.iter().enumerate() {
                 if number >= roots {
@@ -438,7 +445,7 @@ impl Program {
             }
         }
         for index in 0..self.global_assembly_count {
-            self.write_inline_call(out, None, index as u32)?;
+            self.write_inline_call(out, None, crate::source::output_index(index)?)?;
         }
         Ok(())
     }
@@ -586,7 +593,7 @@ impl Program {
 
     fn write_vtable(&self, out: &mut impl Write, index: usize) -> io::Result<()> {
         let table = &self.vtables[index];
-        let name = symbols::VtableName(self, index as u32);
+        let name = symbols::VtableName(self, crate::source::output_index(index)?);
         let bytes = 24 + 8 * (table.methods.len() + table.upcasts.len());
         writeln!(
             out,
@@ -663,7 +670,8 @@ impl Program {
             }
             write!(out, "%p{index} : ")?;
             if *ty == Ty::Object {
-                let object = self.object_params[&(signature.params.start + index as u32)];
+                let object = self.object_params
+                    [&(signature.params.start + crate::source::output_index(index)?)];
                 write!(out, "obj<{}x{}>", object.bytes, object.align)?;
                 if let Some(classes) = object.classes {
                     write!(out, " [classes={classes}]")?;
@@ -707,7 +715,9 @@ impl Program {
         let mut objects = body.objects.iter();
         for (index, ty) in body.slots.iter().enumerate() {
             if *ty == Ty::Object {
-                let (bytes, align) = objects.next().unwrap();
+                let (bytes, align) = objects
+                    .next()
+                    .ok_or(crate::source::Missing("stack object"))?;
                 writeln!(out, "  slot $s{index} : obj<{bytes}x{align}>")?;
             } else {
                 writeln!(out, "  slot $s{index} : {ty}")?;
@@ -836,7 +846,11 @@ impl Program {
                         Self::write_atomic(
                             out,
                             body,
-                            &body.target.as_ref().unwrap().atomics[index as usize],
+                            &body
+                                .target
+                                .as_ref()
+                                .ok_or(crate::source::Missing("LowIR function target"))?
+                                .atomics[index as usize],
                         )?;
                     }
                     Inst::AtomicFence { order, signal } => {
@@ -1033,7 +1047,11 @@ fn write_assembly_call(
     count: usize,
 ) -> io::Result<()> {
     let start = first as usize;
-    let arguments = &body.target.as_ref().unwrap().arguments[start..start + count];
+    let arguments = &body
+        .target
+        .as_ref()
+        .ok_or(crate::source::Missing("LowIR function target"))?
+        .arguments[start..start + count];
     write!(out, "asm {name}(")?;
     let mut separator = "";
     for &argument in arguments {

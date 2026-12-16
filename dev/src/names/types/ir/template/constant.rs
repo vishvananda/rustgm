@@ -97,11 +97,11 @@ impl Execution<'_> {
         }
     }
     fn local(&self, local: LocalId) -> u32 {
-        self.local_base + local.index() as u32
+        self.local_base + local.ordinal()
     }
 
     fn temporary(&self, value: ValueId) -> u32 {
-        self.value_base + value.index() as u32
+        self.value_base + value.ordinal()
     }
 
     fn operand(&self, eval: &Evaluation<'_, '_>, value: ValueId) -> Constant {

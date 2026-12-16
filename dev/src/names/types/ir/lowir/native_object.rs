@@ -150,7 +150,7 @@ impl ObjectWriter {
             }
         }
         for index in 0..program.global_assembly_count {
-            unit.module_assembly(index as u32, None)?;
+            unit.module_assembly(crate::source::output_index(index)?, None)?;
         }
         Ok(())
     }
@@ -206,7 +206,10 @@ impl Unit<'_> {
             ),
             GeneratedSymbol::Vtable(index) => (VtableName(self.program, index).to_string(), None),
         };
-        let id = self.context.symbol(name.strip_prefix('@').unwrap())?;
+        let id = self.context.symbol(
+            name.strip_prefix('@')
+                .ok_or(crate::source::Missing("generated symbol prefix"))?,
+        )?;
         if let Some(name) = def.and_then(|def| self.program.object_symbols.as_ref()?.get(&def)) {
             self.object_names.entry(id).or_insert_with(|| name.clone());
         }

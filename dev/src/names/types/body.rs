@@ -34,6 +34,7 @@ mod transmute;
 mod unary;
 mod unsize;
 
+use crate::names::types::store::length_words;
 use std::num::NonZeroU32;
 
 use crate::literal::{
@@ -2827,7 +2828,7 @@ impl Body<'_, '_> {
                             let length = bytes.len() as u64;
                             self.checker.typed.types.intern(Shape::Array(
                                 Primitive::Integer(IntType::U8).ty(),
-                                [length as u32, (length >> 32) as u32],
+                                length_words(length),
                             ))
                         }
                         StringKind::C => {

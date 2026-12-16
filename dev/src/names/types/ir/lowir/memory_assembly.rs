@@ -64,9 +64,11 @@ pub(super) fn instruction_text(instruction: MemoryInstruction) -> &'static str {
 
 pub(super) fn write_templates(mut out: impl Write, mut enabled: u32) -> io::Result<()> {
     while enabled != 0 {
-        let tag = enabled.trailing_zeros() as u8;
+        let tag = u8::try_from(enabled.trailing_zeros())
+            .map_err(|_| crate::source::Missing("representable bit position"))?;
         enabled &= enabled - 1;
-        let op = MemoryAssembly::from_tag(tag).unwrap();
+        let op = MemoryAssembly::from_tag(tag)
+            .ok_or(crate::source::Missing("MemoryAssembly template"))?;
         let (effect, read, write) = memory_effects(op.instruction());
         let effect = if effect == 2 { "write" } else { "readwrite" };
         writeln!(

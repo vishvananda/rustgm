@@ -1,4 +1,6 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
+use crate::names::types::store::length_words;
 use std::ops::Range;
 
 use super::{
@@ -126,7 +128,7 @@ impl Places {
                         unreachable!()
                     };
                     let end = offset(first) + offset(length);
-                    Step::Range(first, [end as u32, (end >> 32) as u32])
+                    Step::Range(first, length_words(end))
                 }
                 ProjectionKind::Slice(SliceProjection::Index(index)) => Step::Index([index, 0]),
                 ProjectionKind::Slice(SliceProjection::FromEnd(index, minimum)) => {
@@ -168,7 +170,7 @@ impl Places {
                 } else {
                     std::slice::from_ref(&path)
                 };
-                let start = self.loans.len() as u32;
+                let start = table_index(self.loans.len())?;
                 if let Some(region) = cx.reference_region(id, proof) {
                     let kind = if cx.model.two_phase.contains_key(&(first + index)) {
                         Kind::TwoPhase
@@ -200,7 +202,7 @@ impl Places {
                         self.publish(path);
                     }
                 }
-                let end = self.loans.len() as u32;
+                let end = table_index(self.loans.len())?;
                 if matches!(borrow, BorrowKind::MutableCapture) {
                     for slot in start..end {
                         let captured = self.loans[slot as usize].path;

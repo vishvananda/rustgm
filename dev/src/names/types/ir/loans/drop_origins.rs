@@ -1,4 +1,5 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 use std::ops::Range;
 
 use super::places::Places;
@@ -160,7 +161,7 @@ impl Origins {
             };
             let mut next = 0;
             while next < self.versions.len() {
-                self.expand(&mut query, next as u32, budget)?;
+                self.expand(&mut query, table_index(next)?, budget)?;
                 next += 1;
             }
             self.record(facts, budget)?;
@@ -339,7 +340,7 @@ impl Origins {
                         query.points,
                         id,
                         Demand {
-                            entity: local.index() as u32,
+                            entity: local.ordinal(),
                             at,
                         },
                         budget,

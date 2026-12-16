@@ -37,9 +37,11 @@ pub(super) fn operand_type(kind: OperandKind) -> Ty {
 
 pub(super) fn write_templates(mut out: impl Write, mut enabled: u32) -> io::Result<()> {
     while enabled != 0 {
-        let tag = enabled.trailing_zeros() as u8;
+        let tag = u8::try_from(enabled.trailing_zeros())
+            .map_err(|_| crate::source::Missing("representable bit position"))?;
         enabled &= enabled - 1;
-        let movement = StreamingMove::from_tag(tag).unwrap();
+        let movement =
+            StreamingMove::from_tag(tag).ok_or(crate::source::Missing("StreamingMove template"))?;
         write_template(&mut out, movement)?;
     }
     Ok(())

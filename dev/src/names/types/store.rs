@@ -265,6 +265,14 @@ impl<T> ObjectBound<T> {
     }
 }
 
+pub(super) fn length_words(length: u64) -> [u32; 2] {
+    let [lo0, lo1, lo2, lo3, hi0, hi1, hi2, hi3] = length.to_le_bytes();
+    [
+        u32::from_le_bytes([lo0, lo1, lo2, lo3]),
+        u32::from_le_bytes([hi0, hi1, hi2, hi3]),
+    ]
+}
+
 pub(super) fn array_length(words: [u32; 2]) -> u64 {
     u64::from(words[0]) | (u64::from(words[1]) << 32)
 }

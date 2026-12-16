@@ -1,6 +1,7 @@
 use super::TypedCrate;
 use super::aggregates::Aggregates;
 use super::store::{List, Primitive, Shape, TypeId, Types, array_length};
+use crate::names::types::store::length_words;
 
 impl Aggregates {
     /// Follow completed struct and tuple storage to the field that owns the
@@ -122,6 +123,6 @@ impl TypedCrate {
         let bytes = bytes as u64;
         self.types
             .is_byte(element)
-            .then_some(Shape::Array(element, [bytes as u32, (bytes >> 32) as u32]))
+            .then_some(Shape::Array(element, length_words(bytes)))
     }
 }

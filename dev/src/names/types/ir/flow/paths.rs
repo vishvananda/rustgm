@@ -1,3 +1,4 @@
+use crate::names::types::ir::table_index;
 mod inspection;
 
 pub(super) use inspection::Inspection;
@@ -364,7 +365,7 @@ impl Paths {
         }
         if let Some(selected) = selection {
             self.selections.push(selected);
-            self.slots[index] = NonZeroU32::new(self.selections.len() as u32);
+            self.slots[index] = NonZeroU32::new(table_index(self.selections.len())?);
         }
         Ok(selection)
     }
@@ -503,12 +504,13 @@ impl Paths {
             self.array_boundaries += 1;
         }
         let index = self.edges.len();
-        self.members.insert((owner, ordinal), index as u32);
+        let position = table_index(index)?;
+        self.members.insert((owner, ordinal), position);
         self.edges.push(Edge {
             owner,
             ordinal,
             child: None,
-            position: index as u32,
+            position,
             array,
         });
         Ok(index)

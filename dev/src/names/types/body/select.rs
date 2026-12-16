@@ -1,4 +1,5 @@
 use crate::literal::StringKind;
+use crate::names::types::store::length_words;
 use crate::syntax::PatternFlavor;
 use crate::syntax::items::Shape as Form;
 
@@ -1432,7 +1433,7 @@ impl<'g> Body<'_, 'g> {
     fn make_array(&mut self, element: Term, length: u64) -> Term {
         self.scratch.terms.structure(
             &mut self.checker.typed.types,
-            Shape::Array(element, [length as u32, (length >> 32) as u32]),
+            Shape::Array(element, length_words(length)),
             &[],
         )
     }

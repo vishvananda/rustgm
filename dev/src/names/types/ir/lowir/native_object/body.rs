@@ -104,7 +104,7 @@ impl Unit<'_> {
         let result = result_type(self.program, signature);
         let mut start = 0;
         for (index, block) in function.blocks.iter().enumerate() {
-            let index = index as u32;
+            let index = crate::source::output_index(index)?;
             let end = block.end as usize;
             for inst in &function.insts[start..end] {
                 let mut lowered = body.instruction(self, inst)?;
@@ -286,15 +286,21 @@ impl Body<'_> {
             Inst::CopyObj(index) => {
                 let copy = &self.function.copies[index as usize];
                 let mut inst = CopyObject.instruction(Ty::Void);
-                inst.sub = copy.align.trailing_zeros() as u8;
+                inst.sub = u8::try_from(copy.align.trailing_zeros())
+                    .map_err(|_| crate::source::Missing("representable bit position"))?;
                 inst.immediate = copy.size as i64;
                 inst.ops[0] = self.value(copy.source);
                 inst.ops[1] = self.value(copy.target);
                 inst
             }
-            Inst::Atomic(index) => {
-                self.atomic(&self.function.target.as_ref().unwrap().atomics[index as usize])
-            }
+            Inst::Atomic(index) => self.atomic(
+                &self
+                    .function
+                    .target
+                    .as_ref()
+                    .ok_or(crate::source::Missing("native function target"))?
+                    .atomics[index as usize],
+            ),
             Inst::AtomicFence { order, signal } => {
                 let mut inst = if signal {
                     AtomicSignalFence
@@ -397,7 +403,12 @@ impl Body<'_> {
         first: u32,
         count: usize,
     ) -> io::Result<abi::Instruction> {
-        let args = &self.function.target.as_ref().unwrap().arguments[first as usize..][..count];
+        let args = &self
+            .function
+            .target
+            .as_ref()
+            .ok_or(crate::source::Missing("native function target"))?
+            .arguments[first as usize..][..count];
         let values: Vec<_> = args.iter().map(|&operand| self.value(operand)).collect();
         self.assembly(id, values)
     }

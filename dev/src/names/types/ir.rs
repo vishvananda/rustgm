@@ -27,6 +27,12 @@ use super::{
 use crate::assembly::{FloatAssembly, MaskedMove, MemoryAssembly, ScalarAssembly, StreamingMove};
 use crate::syntax::{BinaryOp, UnaryOp};
 
+/// Body tables store compact offsets. Reject an unrepresentable body before
+/// publishing an index that aliases an earlier row.
+fn table_index(index: usize) -> std::result::Result<u32, &'static str> {
+    u32::try_from(index).map_err(|_| "body IR table exceeds the 32-bit index range")
+}
+
 macro_rules! ids {
     ($($name:ident: $prefix:literal),+ $(,)?) => {$(
         #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
@@ -37,8 +43,12 @@ macro_rules! ids {
                 Self(NonZeroU32::new(u32::try_from(index).unwrap() + 1).unwrap())
             }
 
+            fn ordinal(self) -> u32 {
+                self.0.get() - 1
+            }
+
             fn index(self) -> usize {
-                (self.0.get() - 1) as usize
+                self.ordinal() as usize
             }
         }
 

@@ -512,11 +512,10 @@ impl TypedCrate {
         graph: &Graph,
     ) -> io::Result<[usize; 4]> {
         let mut counts = [0; 4];
-        let results = self.traits.results.as_deref();
         for member in &self.associated.members {
             if self.traits.constant_owner(member.def).is_some() {
                 let def = order.number(member.def);
-                let ty = self.definitions[member.def.index()].unwrap();
+                let ty = self.definition_type(member.def)?;
                 writeln!(out, "associated-constant def={def} type={ty}")?;
                 counts[3] += 1;
                 continue;
@@ -524,7 +523,7 @@ impl TypedCrate {
             if graph.def(member.def).kind != crate::names::Kind::Alias {
                 continue;
             }
-            let ty = self.definitions[member.def.index()].unwrap();
+            let ty = self.definition_type(member.def)?;
             let def = order.number(member.def);
             writeln!(out, "associated-type def={def} type={ty}")?;
             counts[0] += 1;
@@ -533,8 +532,9 @@ impl TypedCrate {
             {
                 continue;
             }
-            let contract = results
-                .unwrap()
+            let contract = self
+                .traits
+                .results()?
                 .retained_contract(&self.types, member.def, ty);
             writeln!(out, "result-contract def={def} projection={ty}")?;
             counts[1] += 1;
@@ -670,8 +670,8 @@ impl TypedCrate {
     ) -> io::Result<()> {
         for (index, owner) in self.associated.owners.iter().enumerate() {
             let def = owner.self_def;
-            let source = graph.def(def).site.unwrap();
-            let ty = self.definitions[def.index()].unwrap();
+            let source = graph.def(def).source_site()?;
+            let ty = self.definition_type(def)?;
             let unsafe_ = owner.unsafe_;
             let def = order.number(def);
             match owner.kind {
@@ -878,7 +878,7 @@ impl TypedCrate {
                 if !group_trait_header {
                     count += self.write_supertrait_predicates(out, order, owner)?;
                 }
-                let source = graph.def(owner).site.unwrap();
+                let source = graph.def(owner).source_site()?;
                 count +=
                     self.write_predicates(out, order, owner, [(source, Predicate::Trait(goal))])?;
                 if group_trait_header {
@@ -943,7 +943,7 @@ impl TypedCrate {
         let mut members = Vec::new();
         for implementation in &self.traits.implementations {
             let owner = order.number(implementation.owner);
-            let source = graph.def(implementation.owner).site.unwrap();
+            let source = graph.def(implementation.owner).source_site()?;
             write!(out, "impl owner={owner} source={source} ")?;
             self.write_trait_application(out, order, implementation.application)?;
             for method in &self.traits.methods

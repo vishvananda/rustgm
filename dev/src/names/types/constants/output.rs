@@ -497,7 +497,7 @@ impl Output<'_> {
                         closure.0
                     )?;
                 } else {
-                    let instance = self.typed.definitions[def.index()].unwrap();
+                    let instance = self.typed.definition_type(def)?;
                     let constant = self
                         .typed
                         .function_body(def)
@@ -566,7 +566,10 @@ impl Output<'_> {
                 if length == 0 {
                     write!(writer, "none")
                 } else {
-                    let element_ty = self.typed.constant_element_type(ty, variant, 0).unwrap();
+                    let element_ty = self
+                        .typed
+                        .constant_element_type(ty, variant, 0)
+                        .ok_or(crate::source::Missing("repeated constant element type"))?;
                     write!(writer, "v{}", self.value(element_ty, element))
                 }
             }
@@ -584,7 +587,7 @@ impl Output<'_> {
                     let ty = self
                         .typed
                         .constant_element_type(ty, variant, index)
-                        .unwrap();
+                        .ok_or(crate::source::Missing("constant element type"))?;
                     write!(writer, "v{}", self.value(ty, field))?;
                 }
                 write!(writer, "]")
@@ -683,7 +686,8 @@ impl Output<'_> {
             }
             AllocationKey::Location(location) => {
                 let (_, projection) = self.data.location(location);
-                let (parent, projection) = projection.unwrap();
+                let (parent, projection) =
+                    projection.ok_or(crate::source::Missing("constant allocation projection"))?;
                 let owner = match projection {
                     StorageProjection::Field(owner, _)
                     | StorageProjection::Index(owner, _)

@@ -3,6 +3,7 @@ mod formation;
 mod parameter_constraints;
 mod record_results;
 mod signature_regions;
+use crate::names::types::store::length_words;
 pub(in crate::names::types) use formation::{
     NominalApplications, rebase_callable_goal, rebase_callable_requirement, rebase_callable_types,
     rewrite_goal_regions,
@@ -1674,10 +1675,6 @@ pub(in crate::names::types) fn substitute_length<T>(
         }
         _ => Shape::DependentArray(element, parameter),
     }
-}
-
-fn length_words(length: u64) -> [u32; 2] {
-    [length as u32, (length >> 32) as u32]
 }
 
 pub(in crate::names::types) fn split_arguments(

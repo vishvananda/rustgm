@@ -8,6 +8,7 @@ use super::{
     TypeId, TypedCrate, Value, ValueId,
 };
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 
 #[derive(Clone, Copy)]
 struct DropUse {
@@ -88,13 +89,13 @@ impl Liveness {
         self.move_kills.clear();
         self.drop_regions.reset();
         let locals = cx.model.locals(cx.body);
-        let local_count = locals.len() as u32;
+        let local_count = table_index(locals.len())?;
         for &block in &points.order {
             let entry = &cx.blocks()[block.index()];
             let start = points.block(block).start;
             for (offset, statement) in cx.model.statements(entry).iter().enumerate() {
                 budget.charge(1)?;
-                let point = start + offset as u32;
+                let point = start + table_index(offset)?;
                 if let Instruction::GuardEnd(id) = statement.kind {
                     let guard = &cx.model.guards[id as usize];
                     budget.charge(guard.tests.len() + guard.bindings.len())?;
@@ -312,16 +313,17 @@ impl Liveness {
                 .resize(cx.body.values.indices().len(), u32::MAX);
             self.block_definitions.clear();
             self.live_ends.resize(points.len() as usize, 0);
-            let local_count = locals.len() as u32;
+            let local_count = table_index(locals.len())?;
             for (point, &entity) in self.definitions.iter().enumerate() {
+                let point = table_index(point)?;
                 if let Some(slot) = entity
                     .checked_sub(local_count)
                     .and_then(|id| self.temporary_definitions.get_mut(id as usize))
                 {
-                    *slot = point as u32;
+                    *slot = point;
                 }
                 if entity != u32::MAX && cx.types.has_regions(entity_type(cx, locals, entity)) {
-                    self.block_definitions.push((entity, point as u32));
+                    self.block_definitions.push((entity, point));
                 }
             }
             self.block_definitions.sort_unstable();
@@ -430,7 +432,7 @@ impl Liveness {
             if self.required.is_empty() {
                 continue;
             }
-            let epoch = epoch as u32;
+            let epoch = table_index(epoch)?;
             for &DropUse { point, block, .. } in group {
                 if self.visited[point as usize] != epoch {
                     self.visited[point as usize] = epoch;
@@ -566,8 +568,8 @@ impl Recorder<'_, '_> {
             place = self.cx.model.projection(self.cx.body, id).base;
         }
         match place {
-            Place::Local(id) => Some(id.index() as u32),
-            Place::Temporary(id) => Some(self.local_count + id.index() as u32),
+            Place::Local(id) => Some(id.ordinal()),
+            Place::Temporary(id) => Some(self.local_count + id.ordinal()),
             Place::Static(_) | Place::Projection(_) => None,
         }
     }
@@ -578,7 +580,7 @@ impl Recorder<'_, '_> {
     }
 
     fn value(&mut self, id: ValueId) {
-        self.record(self.local_count + id.index() as u32, self.cx.value(id).ty);
+        self.record(self.local_count + id.ordinal(), self.cx.value(id).ty);
     }
 
     fn place(&mut self, mut place: Place) {
@@ -588,7 +590,7 @@ impl Recorder<'_, '_> {
         match place {
             Place::Local(id) => {
                 let ty = self.cx.model.locals(self.cx.body)[id.index()].ty;
-                self.record(id.index() as u32, ty);
+                self.record(id.ordinal(), ty);
             }
             Place::Temporary(id) => self.value(id),
             Place::Static(_) | Place::Projection(_) => {}
@@ -598,16 +600,16 @@ impl Recorder<'_, '_> {
     fn statement(&mut self, statement: &Instruction) -> Option<u32> {
         match *statement {
             Instruction::Live(id) | Instruction::Dead(id) | Instruction::TransferTemporary(id) => {
-                Some(id.index() as u32)
+                Some(id.ordinal())
             }
             Instruction::Eval(id) => {
                 self.eval(id);
-                Some(self.local_count + id.index() as u32)
+                Some(self.local_count + id.ordinal())
             }
             Instruction::Store(place, id) => {
                 self.value(id);
                 if let Place::Local(local) = place {
-                    return Some(local.index() as u32);
+                    return Some(local.ordinal());
                 }
                 self.place(place);
                 None
@@ -627,7 +629,7 @@ impl Recorder<'_, '_> {
             }
             Instruction::BindView(local, place) => {
                 self.place(place);
-                Some(local.index() as u32)
+                Some(local.ordinal())
             }
             Instruction::GuardEnd(id) => {
                 let guard = &self.cx.model.guards[id as usize];

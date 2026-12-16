@@ -204,6 +204,13 @@ pub(super) fn write_payload(
             )?;
             quote(out, source, tree.alias.map(|id| arena.node(id).span))
         }
-        _ => unreachable!("item payload syntax"),
+        _ => {
+            let (name, vis, ty) = kind
+                .field()
+                .ok_or(crate::source::Missing("item payload syntax"))?;
+            out.write_all(b"field-definition")?;
+            quote(out, source, name)?;
+            write!(out, " {} {ty}", Visible(vis))
+        }
     }
 }

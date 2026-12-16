@@ -1,4 +1,5 @@
 use crate::fasthash::{HashMap, HashSet};
+use crate::names::types::ir::table_index;
 use std::ops::Range;
 
 use super::{Budget, Check, Region, Shape, TypeId, TypedCrate, Walk};
@@ -78,7 +79,7 @@ impl DropRegions {
         children: usize,
         budget: &mut Budget,
     ) -> Check<()> {
-        let first = self.regions.len() as u32;
+        let first = table_index(self.regions.len())?;
         if custom {
             if matches!(typed.types.get(ty), Shape::Aggregate(_, nominal, ..)
                 if typed.aggregates.may_dangle(nominal).is_some())
@@ -135,7 +136,8 @@ impl DropRegions {
         if self.regions.len() > 1_000_000 {
             return Err("destructor region type walk budget exhausted");
         }
-        self.ranges.insert(ty, first..self.regions.len() as u32);
+        self.ranges
+            .insert(ty, first..table_index(self.regions.len())?);
         Ok(())
     }
 }
@@ -180,7 +182,7 @@ impl Ownership {
                     if let Some(dangles) = aggregates.may_dangle(nominal) {
                         for (index, &region) in lifetimes.iter().enumerate() {
                             budget.charge(1)?;
-                            if dangles.binary_search(&(index as u32)).is_err() {
+                            if dangles.binary_search(&table_index(index)?).is_err() {
                                 output.push(remap(region, regions));
                             }
                         }
@@ -188,7 +190,7 @@ impl Ownership {
                             budget.charge(1)?;
                             if let Argument::Type(argument) = argument
                                 && dangles
-                                    .binary_search(&((lifetimes.len() + index) as u32))
+                                    .binary_search(&table_index(lifetimes.len() + index)?)
                                     .is_err()
                             {
                                 extend_free(

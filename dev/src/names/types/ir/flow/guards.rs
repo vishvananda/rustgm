@@ -1,5 +1,6 @@
 use super::Predecessors;
 use crate::fasthash::HashMap;
+use crate::names::types::ir::table_index;
 use std::ops::Range;
 
 use super::super::super::{aggregates::Aggregates, store::Shape};
@@ -50,7 +51,7 @@ impl Protection {
         self.borrowed.start(&context, borrow_guards);
         self.alias_issue = None;
         let guards = model.guard_range(body);
-        let first_guard = guards.start as u32;
+        let first_guard = table_index(guards.start)?;
         self.starts.clear();
         self.starts.resize(guards.len(), None);
         self.uses.clear();
@@ -65,7 +66,7 @@ impl Protection {
         for (index, block) in blocks.iter().enumerate() {
             let id = BlockId::new(index);
             for (offset, statement) in model.statements(block).iter().enumerate() {
-                let position = block.statements.start + offset as u32;
+                let position = block.statements.start + table_index(offset)?;
                 match statement.kind {
                     Instruction::GuardStart(guard) => {
                         self.starts[(guard - first_guard) as usize] = Some((id, position));

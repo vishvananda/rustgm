@@ -45,7 +45,7 @@ impl Expansion {
                         .capture_spelling(source, start, end, &mut spelling),
                 )?;
                 let nodes = matched
-                    .syntax(id as u32, source)
+                    .syntax(crate::source::output_index(id)?, source)
                     .map_or(0, |(syntax, _, _)| syntax.nodes);
                 writeln!(out, " nodes {nodes}")?;
             }
@@ -58,7 +58,10 @@ impl Expansion {
                     }
                     Piece::Invocation(_) | Piece::Lifetime(..) => {
                         let position = piece.invocation_position();
-                        let token = invocation.input.token(position).unwrap();
+                        let token = invocation
+                            .input
+                            .token(position)
+                            .ok_or(crate::source::Missing("matched invocation token"))?;
                         write!(out, "token invocation {} ", label(token.kind))?;
                         spelling.clear();
                         quote(

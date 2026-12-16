@@ -177,7 +177,7 @@ impl Model {
                 };
                 (matches!(self.value(body, value).kind, Rvalue::Call { .. })
                     && receivers.contains_key(&body.source.child(statement.source)))
-                .then_some((statement.source, value.index() as u32))
+                .then_some((statement.source, value.ordinal()))
             })
             .collect()
     }

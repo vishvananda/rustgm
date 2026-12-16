@@ -1,6 +1,7 @@
 mod coverage;
 pub(super) mod ranks;
 
+use crate::names::types::store::length_words;
 use std::io::{self, BufWriter, Write};
 use std::num::NonZeroU32;
 
@@ -106,15 +107,11 @@ pub(super) enum Member {
 
 impl Member {
     pub(super) fn index(index: u64) -> Self {
-        Self::Index(Self::offset(index))
+        Self::Index(length_words(index))
     }
 
     pub(super) fn subarray(start: u64, end: u64) -> Self {
-        Self::Subarray(Self::offset(start), Self::offset(end))
-    }
-
-    fn offset(value: u64) -> [u32; 2] {
-        [value as u32, (value >> 32) as u32]
+        Self::Subarray(length_words(start), length_words(end))
     }
 }
 

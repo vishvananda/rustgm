@@ -25,7 +25,10 @@ pub(super) fn scalar(op: FloatAssembly) -> Ty {
 
 pub(super) fn write_templates(mut out: impl Write, mut enabled: u8) -> io::Result<()> {
     while enabled != 0 {
-        let op = FloatAssembly::from_tag(enabled.trailing_zeros() as u8).unwrap();
+        let tag = u8::try_from(enabled.trailing_zeros())
+            .map_err(|_| crate::source::Missing("representable bit position"))?;
+        let op =
+            FloatAssembly::from_tag(tag).ok_or(crate::source::Missing("FloatAssembly template"))?;
         enabled &= enabled - 1;
         let ty = scalar(op);
         let inputs = op.inputs();

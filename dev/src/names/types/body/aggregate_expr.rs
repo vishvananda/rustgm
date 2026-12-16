@@ -1,3 +1,4 @@
+use crate::names::types::store::length_words;
 use crate::names::{Kind, ModuleId, ROOT};
 
 use super::super::store::{List, array_length};
@@ -414,7 +415,7 @@ impl Body<'_, '_> {
         diverges: bool,
         hint: Option<Term>,
     ) -> Value {
-        let length = [count as u32, (count >> 32) as u32];
+        let length = length_words(count);
         if self.checker.inspect_traits
             && !self.const_query
             && let Some(expected) = hint

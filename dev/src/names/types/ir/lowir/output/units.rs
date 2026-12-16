@@ -127,7 +127,10 @@ impl Symbols {
                 out,
                 "    call void {DEFAULT}(%p0, %p1)\n    unreachable\n}}"
             )?;
-            self.entries.get_mut(HANDLER).unwrap().defined = true;
+            self.entries
+                .get_mut(HANDLER)
+                .ok_or(crate::source::Missing("allocation error handler"))?
+                .defined = true;
         }
         Ok(())
     }
@@ -170,7 +173,8 @@ impl Symbols {
             SymbolName(program, symbol).to_string(),
             External {
                 kind: "function",
-                signature: String::from_utf8(signature).unwrap(),
+                signature: String::from_utf8(signature)
+                    .map_err(|_| crate::source::Missing("UTF-8 symbol signature"))?,
                 defined,
                 never: ty.never,
                 may_return,
@@ -192,7 +196,8 @@ impl Symbols {
             GlobalName(program, index).to_string(),
             External {
                 kind: "global",
-                signature: String::from_utf8(signature).unwrap(),
+                signature: String::from_utf8(signature)
+                    .map_err(|_| crate::source::Missing("UTF-8 symbol signature"))?,
                 defined: !imported,
                 never: false,
                 may_return: false,

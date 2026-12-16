@@ -1017,6 +1017,9 @@ fn report(result: Result<(), Failure>) -> ExitCode {
     // An absent compiler fact must never qualify a negative source test.
     let internal = match &result {
         Err(Failure::Names(error)) => error.is_internal(),
+        Err(Failure::Write(_, error)) => {
+            matches!(error.get_ref(), Some(cause) if cause.is::<crate::source::Missing>())
+        }
         Err(Failure::SourceUnit(_, error) | Failure::Expansion(error)) => error.is_internal(),
         _ => false,
     };
@@ -1074,11 +1077,19 @@ mod failure_tests {
         let invariant = || names::Error::internal("unpublished compiler fact");
         for failure in [
             Failure::Names(invariant()),
+            Failure::Write("LowIR", crate::source::Missing("unpublished symbol").into()),
             Failure::Expansion(invariant().into()),
             Failure::SourceUnit("guest".into(), invariant().into()),
         ] {
             assert_eq!(report(Err(failure)), ExitCode::from(86));
         }
+        assert_eq!(
+            report(Err(Failure::Write(
+                "LowIR",
+                std::io::Error::other("broken stream")
+            ))),
+            ExitCode::FAILURE
+        );
         let source = names::Error::root_source(super::SourceError::TooLong);
         assert_eq!(
             report(Err(Failure::Expansion(source.into()))),

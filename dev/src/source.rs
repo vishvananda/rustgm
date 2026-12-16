@@ -33,7 +33,27 @@ impl Relocation {
 
 /// A required fact was absent after its producing phase completed.
 /// Carry only a static description on the successful path through `ok_or`.
+#[derive(Debug)]
 pub(crate) struct Missing(pub(crate) &'static str);
+
+impl fmt::Display for Missing {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "missing compiler fact: {}", self.0)
+    }
+}
+
+impl std::error::Error for Missing {}
+
+impl From<Missing> for std::io::Error {
+    fn from(missing: Missing) -> Self {
+        Self::other(missing)
+    }
+}
+
+/// Table identifiers and lengths in the output protocols are 32-bit.
+pub(crate) fn output_index(index: usize) -> Result<u32, Missing> {
+    u32::try_from(index).map_err(|_| Missing("representable output index"))
+}
 
 #[derive(Debug)]
 pub(crate) struct Diagnostic {

@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::names::types::ir::table_index;
 use std::collections::hash_map::Entry;
 use std::ops::Range;
 
@@ -175,11 +176,11 @@ impl BorrowedGuards {
                         budget,
                         &mut self.candidates,
                     )?;
-                    let start = self.prefix_paths.len() as u32;
+                    let start = table_index(self.prefix_paths.len())?;
                     self.prefix_paths
                         .extend(self.candidates.iter().map(|candidate| candidate.path));
                     missing
-                        .insert(start..self.prefix_paths.len() as u32)
+                        .insert(start..table_index(self.prefix_paths.len())?)
                         .clone()
                 }
             };

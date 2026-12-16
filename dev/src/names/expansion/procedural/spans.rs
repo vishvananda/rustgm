@@ -154,16 +154,18 @@ impl Bridge<'_> {
                 reply.wide(if method == LINE { line } else { column }.into());
             }
             FILE | LOCAL_FILE => {
-                let requested = place.file.map_or(self.definition, |file| {
+                let requested = if let Some(file) = place.file {
                     &self
                         .graph
                         .modules
                         .file(file)
                         .expansion
                         .as_ref()
-                        .unwrap()
+                        .ok_or(crate::source::Missing("procedural macro source file"))?
                         .requested
-                });
+                } else {
+                    self.definition
+                };
                 if method == FILE {
                     reply.text(&builtins::requested_name(requested));
                 } else {
@@ -191,8 +193,11 @@ impl Bridge<'_> {
                 let end = bound(frame, true, size)?;
                 let subspan = match (start, end) {
                     (Some(start), Some(end)) if start <= end && end <= size => {
-                        place.span.end = place.span.start + end as u32;
-                        place.span.start += start as u32;
+                        place.span.end = place.span.start
+                            + u32::try_from(end)
+                                .map_err(|_| crate::source::Missing("bounded subspan offset"))?;
+                        place.span.start += u32::try_from(start)
+                            .map_err(|_| crate::source::Missing("bounded subspan offset"))?;
                         self.source_text(place)
                             .is_some()
                             .then(|| self.spans.push(place))

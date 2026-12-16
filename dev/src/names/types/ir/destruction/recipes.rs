@@ -1,4 +1,5 @@
 use crate::fasthash::HashMap;
+use crate::names::types::ir::table_index;
 use std::{num::NonZeroU32, ops::Range};
 
 use super::super::{DefId, TypeId};
@@ -365,7 +366,7 @@ impl Recipes {
         };
         let mut method = None;
         let mut method_type = None;
-        let first = self.steps.len() as u32;
+        let first = table_index(self.steps.len())?;
         let storage = match typed.types.get(ty) {
             Shape::Closure(_, _, _, env) => env,
             _ => ty,
@@ -382,7 +383,7 @@ impl Recipes {
             Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..) => Kind::Deferred(ty),
             Shape::Future(..) if abstract_layout => Kind::Deferred(ty),
             Shape::Future(..) => {
-                let start = self.variants.len() as u32;
+                let start = table_index(self.variants.len())?;
                 let storage = typed.types.frame_storage(ty).unwrap();
                 let Shape::Tuple(fields) = typed.types.get(storage) else {
                     unreachable!()
@@ -395,7 +396,7 @@ impl Recipes {
                     self.complete_frame_parts(typed, layouts, (ty, storage), cleanup);
                 } else {
                     for group in future_drops(typed, ty).chunk_by(|a, b| a.0 == b.0) {
-                        let first = self.steps.len() as u32;
+                        let first = table_index(self.steps.len())?;
                         for &(_, field) in group {
                             self.field(
                                 typed,
@@ -404,10 +405,10 @@ impl Recipes {
                             );
                         }
                         self.variants
-                            .push((group[0].0, first..self.steps.len() as u32));
+                            .push((group[0].0, first..table_index(self.steps.len())?));
                     }
                 }
-                Kind::Future(ty, start..self.variants.len() as u32)
+                Kind::Future(ty, start..table_index(self.variants.len())?)
             }
             Shape::Array(child, length) => {
                 if let Some(child) = element_recipe(child) {
@@ -432,11 +433,11 @@ impl Recipes {
                     let offset = if abstract_layout {
                         0
                     } else {
-                        layouts.tuple_offset(ty, index as u32)
+                        layouts.tuple_offset(ty, table_index(index)?)
                     };
                     self.field(typed, child, offset);
                 }
-                Kind::Product(first..self.steps.len() as u32)
+                Kind::Product(first..table_index(self.steps.len())?)
             }
             Shape::Aggregate(_, aggregate, _, _) => {
                 let nominal = &typed.aggregates.nominals[aggregate as usize];
@@ -448,9 +449,9 @@ impl Recipes {
                     // when its owner has only lifetime arguments.
                     method_type = Some(ty);
                 }
-                let start = self.variants.len() as u32;
+                let start = table_index(self.variants.len())?;
                 for variant in nominal.variants.clone().filter(|_| !nominal.is_union) {
-                    let first = self.steps.len() as u32;
+                    let first = table_index(self.steps.len())?;
                     for field in typed.aggregates.variants[variant as usize].fields.clone() {
                         let offset = if abstract_layout {
                             0
@@ -461,14 +462,14 @@ impl Recipes {
                     }
                     if nominal.is_enum {
                         self.variants
-                            .push((variant, first..self.steps.len() as u32));
+                            .push((variant, first..table_index(self.steps.len())?));
                     }
                 }
                 if nominal.is_enum && self.steps.len() != first as usize {
-                    Kind::Sum(ty, start..self.variants.len() as u32)
+                    Kind::Sum(ty, start..table_index(self.variants.len())?)
                 } else {
                     self.variants.truncate(start as usize);
-                    Kind::Product(first..self.steps.len() as u32)
+                    Kind::Product(first..table_index(self.steps.len())?)
                 }
             }
             _ => unreachable!("only owning types need destruction"),

@@ -63,16 +63,17 @@ impl Unit<'_> {
         packet.properties = 1;
         packet.state_read = state_read;
         packet.state_write = state_write;
-        packet.arguments = argument_count(operation) as u32;
+        packet.arguments = crate::source::output_index(argument_count(operation))?;
         packet.text = instruction_text(operation.instruction());
-        packet
-            .pieces
-            .push(abi::piece_text(0, packet.text.len() as u32));
+        packet.pieces.push(abi::piece_text(
+            0,
+            crate::source::output_index(packet.text.len())?,
+        ));
         for (index, (ty, register, access, output)) in operands(operation).enumerate() {
             let register = abi::register(0, register, 0, 0);
             packet.operand(
                 scalar(ty),
-                index as u32,
+                crate::source::output_index(index)?,
                 output.unwrap_or(abi::NO_ID),
                 access,
                 false,

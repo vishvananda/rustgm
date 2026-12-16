@@ -80,7 +80,7 @@ impl ObjectWriter {
             .get("__rdl_alloc")
             .is_some_and(|func| func.defined)
         {
-            let allocators: &[(&str, &[Ty], Ty, usize)] = &[
+            let allocators: &[(&str, &[Ty], Ty, u32)] = &[
                 ("alloc", &[I64, Ptr], Ptr, 1),
                 ("alloc_zeroed", &[I64, Ptr], Ptr, 1),
                 ("dealloc", &[Ptr, I64, Ptr], Void, 2),
@@ -103,9 +103,9 @@ impl ObjectWriter {
                 };
                 hook.require(&hook_name, params, result, false)?;
                 let mut default_params = params.to_vec();
-                default_params[alignment] = I64;
+                default_params[alignment as usize] = I64;
                 fallback.require(&default_name, &default_params, result, false)?;
-                let body = wrapper(hook, Some(fallback.symbol), Some(alignment as u32));
+                let body = wrapper(hook, Some(fallback.symbol), Some(alignment));
                 self.context.define_runtime(hook, binding, body)?;
                 self.definitions.insert(hook.symbol);
             }

@@ -5,6 +5,7 @@ use super::{
     NonZeroU32, Operation, PointerAddress, Primitive, Range, Result, Sequence, Shape, Site, Syntax,
     TypeId, TypedCrate, Types, UnaryOp, Use, Value, pop_value, products, query, store,
 };
+use crate::names::types::store::length_words;
 
 mod memory;
 mod raw;
@@ -1733,7 +1734,7 @@ impl Evaluation<'_, '_> {
         // A byte view keeps the original literal allocation. Record its
         // physical array shape so indexing and relocations share one path.
         let length = self.products.text(text).len() as u64;
-        let shape = Shape::Array(element, [length as u32, (length >> 32) as u32]);
+        let shape = Shape::Array(element, length_words(length));
         let array = if let Some(array) = types.find_shape(shape) {
             array
         } else {

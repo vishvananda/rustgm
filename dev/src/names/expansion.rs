@@ -528,8 +528,7 @@ impl Expanded {
         ExpansionError { error, trace }
     }
 
-    pub(super) fn write_files(&self, graph: &Graph, out: &mut impl Write) -> io::Result<()> {
-        writeln!(out, "expanded-crate 1")?;
+    fn write_macro_history(&self, graph: &Graph, out: &mut impl Write) -> io::Result<()> {
         for (id, record) in self.records.iter().enumerate() {
             write!(
                 out,
@@ -591,9 +590,19 @@ impl Expanded {
             }
             writeln!(out, " parser-calls={}", call.parser_calls)?;
         }
+        Ok(())
+    }
+
+    pub(super) fn write_files(&self, graph: &Graph, out: &mut impl Write) -> io::Result<()> {
+        writeln!(out, "expanded-crate 1")?;
+        self.write_macro_history(graph, out)?;
         for (id, file) in graph.modules.files.iter().enumerate() {
             writeln!(out, "file {id}")?;
-            if let Some(template) = file.expansion.as_ref().unwrap().template {
+            let expansion = file
+                .expansion
+                .as_ref()
+                .ok_or(crate::source::Missing("expanded file"))?;
+            if let Some(template) = expansion.template {
                 let label = match template {
                     MacroSite::Items(_) => "Items(Module)",
                     MacroSite::Statements => "Statements",
@@ -605,7 +614,7 @@ impl Expanded {
                 out,
                 &file.source,
                 &file.arena,
-                file.expansion.as_ref().unwrap().root,
+                expansion.root,
                 &file.configuration,
             )?;
             for origin in &self.origins[id] {
