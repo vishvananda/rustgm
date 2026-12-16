@@ -1261,6 +1261,53 @@ impl Checker<'_> {
         Ok(())
     }
 
+    fn check_negative_auto_impl(
+        &mut self,
+        source: Site,
+        implementation: Implementation,
+        assumptions: &mut Assumptions,
+        (trait_proof, terms, proof): (&mut TraitProof, &mut Terms, &mut regions::Proof),
+    ) -> Result<()> {
+        let goal = implementation.application;
+        // Negative auto impls must cover the whole nominal type.
+        if self
+            .schema_slots(implementation.owner, goal.subject)
+            .is_err()
+        {
+            return Err(self.error(source, "negative auto impl cannot specialize its target"));
+        }
+        // Establish the impl requirements using only the nominal
+        // type's premises. A built-in or implied bound need not
+        // appear verbatim in the nominal declaration.
+        let declared: Vec<_> = self
+            .nominal_requirements(source, goal.subject, true)?
+            .into_iter()
+            .map(|bound| (source, bound))
+            .collect();
+        assumptions.clear();
+        assumptions.extend_predicates(self, source, &declared)?;
+        proof.start(implementation.universals, 0, &[]);
+        for &(site, predicate) in &assumptions.implied {
+            proof.predicate(&self.typed, predicate, true, site);
+        }
+        for (site, bound) in self.owner_predicates(implementation.owner).to_vec() {
+            if matches!(
+                bound,
+                Predicate::Trait(_) | Predicate::ProjectionEq(..) | Predicate::ForAll(_)
+            ) && !trait_proof.prove_type_requirement(
+                self,
+                site,
+                terms,
+                assumptions,
+                bound,
+                proof,
+            )? {
+                return Err(self.error(site, "negative auto impl adds a trait requirement"));
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types) fn validate_trait_headers(
         &mut self,
         quantified_supertraits: &mut Vec<regions::quantified::Clause>,
@@ -1320,27 +1367,12 @@ impl Checker<'_> {
                 if self.is_auto_trait(goal.definition)
                     && matches!(self.typed.types.get(goal.subject), Shape::Aggregate(..))
                 {
-                    // Negative auto impls must cover the whole nominal type.
-                    if self
-                        .schema_slots(implementation.owner, goal.subject)
-                        .is_err()
-                    {
-                        return Err(
-                            self.error(source, "negative auto impl cannot specialize its target")
-                        );
-                    }
-                    let declared = self.nominal_requirements(source, goal.subject, true)?;
-                    if self
-                        .owner_predicates(implementation.owner)
-                        .iter()
-                        .any(|(_, bound)| {
-                            matches!(bound, Predicate::Trait(_)) && !declared.contains(bound)
-                        })
-                    {
-                        return Err(
-                            self.error(source, "negative auto impl adds a trait requirement")
-                        );
-                    }
+                    self.check_negative_auto_impl(
+                        source,
+                        implementation,
+                        &mut assumptions,
+                        (&mut trait_proof, &mut terms, &mut proof),
+                    )?;
                 }
                 continue;
             }

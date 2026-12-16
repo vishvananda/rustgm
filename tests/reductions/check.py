@@ -32,7 +32,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
-    parser.add_argument("--group", choices=["bootstrap", "sol-repair", "opus-repair", "splits"])
+    parser.add_argument("--group", choices=["bootstrap", "sol-repair", "opus-repair", "splits", "feature-gates"])
     args = parser.parse_args()
     app = args.app.resolve(strict=True)
     sys.path.insert(0, str(Path.cwd() / "scripts"))

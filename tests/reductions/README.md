@@ -9,7 +9,10 @@ and placement review. These files are outside the student export.
 
 - `check.py` compares declared compile outcomes with pinned rustc and the
   selected RustGM compiler. Use `--group bootstrap` to select the integration
-  regressions. A rejected control needs status 1 and a diagnostic. Inspect
+  regressions. Use `--group feature-gates` to replay seven positive and
+  negative pairs from the PA26 unsized parameter and PA31 negative coherence
+  packets. These use the original assignment files and their declared
+  outcomes. A rejected control needs status 1 and a diagnostic. Inspect
   the JSON for the diagnostic and any blocked companion cases.
 - `native.py` links independently emitted clients, replays metadata and
   checks the observable effects of polling a completed future at O0 and O3.
