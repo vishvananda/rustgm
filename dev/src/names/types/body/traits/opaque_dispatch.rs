@@ -3,6 +3,7 @@ use super::{
     Missing, NonZeroU32, Outcome, Position, Predicate, Region, RegionFact, RegionOrigin,
     RegionUnit, Result, Shape, Site, Syntax, Term, TypeId, TypedCrate, declarations, store,
 };
+use crate::names::types::FactResult;
 use store::List;
 mod compound;
 mod parent;
@@ -161,7 +162,7 @@ impl Body<'_, '_> {
             .pop()
             .ok_or(Missing("pending trait obligation"))?;
         let start = self
-            .dispatch_proof_position()
+            .dispatch_proof_position()?
             .ok_or(Missing("dispatch proof position"))?;
         let outcome = self.prove_body_trait(source, &pending.1)?;
         let Outcome::Proven(Evidence::Implemented {
@@ -171,16 +172,16 @@ impl Body<'_, '_> {
         }) = outcome
         else {
             if matches!(outcome, Outcome::Proven(_)) {
-                self.retain_dispatch_proof(source, Some(start));
+                self.retain_dispatch_proof(source, Some(start))?;
             } else {
                 self.scratch.trait_work.pending.push(pending);
             }
             return Ok(None);
         };
         if self.regions.next.get() == start.region {
-            self.retain_opaque_method_binder(source, start, binders, captures);
+            self.retain_opaque_method_binder(source, start, binders, captures)?;
         } else {
-            self.retain_dispatch_proof(source, Some(start));
+            self.retain_dispatch_proof(source, Some(start))?;
         }
         let written = if let Some(selected) =
             self.select_call_opaques(source, method, result, (implementation, selected, regions))?
@@ -223,7 +224,7 @@ impl Body<'_, '_> {
         start: Position,
         binders: u32,
         captures: List,
-    ) {
+    ) -> FactResult<()> {
         let slots = &mut self
             .scratch
             .opaque_capture_uses
@@ -257,13 +258,15 @@ impl Body<'_, '_> {
             source,
             start,
             self.regions.next.get(),
-        );
+        )?;
         self.checker
             .typed
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)
-            .push_binder(proof, binders, slots);
+            .push_binder(proof, binders, slots)?;
+
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn opaque_call_dispatch(
@@ -345,7 +348,7 @@ impl Body<'_, '_> {
             return Ok(None);
         }
         let pending = self.scratch.trait_work.pending.remove(index);
-        let start = self.dispatch_proof_position();
+        let start = self.dispatch_proof_position()?;
         let outcome = self.prove_body_trait(source, &pending.1)?;
         if matches!(outcome, Outcome::Proven(_)) {
             if dispatch.qualification
@@ -354,9 +357,9 @@ impl Body<'_, '_> {
             {
                 // The qualified item has a closed trait application. Its
                 // dispatch still checks the independently formed call.
-                self.retain_dispatch_proof(source, self.dispatch_proof_position());
+                self.retain_dispatch_proof(source, self.dispatch_proof_position()?)?;
             }
-            self.retain_dispatch_proof(source, start);
+            self.retain_dispatch_proof(source, start)?;
         }
         match outcome {
             Outcome::Proven(Evidence::Implemented {
@@ -403,9 +406,9 @@ impl Body<'_, '_> {
             typed.regions.extend([identity, identity]);
         }
         let start = self
-            .dispatch_proof_position()
+            .dispatch_proof_position()?
             .ok_or(Missing("dispatch proof position"))?;
-        self.retain_opaque_method_binder(source, start, binders, captures);
+        self.retain_opaque_method_binder(source, start, binders, captures)?;
         Ok(())
     }
 }

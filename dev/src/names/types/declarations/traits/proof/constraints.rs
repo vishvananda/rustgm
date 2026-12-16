@@ -1842,7 +1842,7 @@ impl TraitProof {
             && application.contains_projection(&checker.typed.types)
         {
             let first_input_equation = self.equalities.len();
-            let input_start = self.mark_condition_order();
+            let input_start = self.mark_condition_order()?;
             // In witness-free lookup, the parent of this projection can
             // still owe a quantified premise. Track only the receiver's
             // projection, not unrelated projections in the arguments.
@@ -1859,7 +1859,7 @@ impl TraitProof {
                 self.normalize_application_inputs(checker, source, assumptions, application, mode)?;
             if key != application {
                 let end_input_equations = self.equalities.len();
-                let input_end = self.mark_condition_order();
+                let input_end = self.mark_condition_order()?;
                 let revised = Goal::from_application(&checker.typed.types, key);
                 let revised = Goal {
                     origin: goal.origin,

@@ -45,31 +45,33 @@ impl TypedCrate {
 
 #[derive(Default)]
 pub(in crate::names::types) struct Instantiation {
-    len: usize,
+    len: u32,
     inline: [Option<Region>; 4],
     overflow: Vec<Option<Region>>,
 }
 
 impl Instantiation {
     pub(in crate::names::types) fn copy_from(&mut self, other: &Self) {
-        self.reset(other.len as u32);
+        self.reset(other.len);
         self.inline
-            .get_mut(..self.len)
+            .get_mut(..self.len as usize)
             .unwrap_or(&mut self.overflow)
             .copy_from_slice(other.bindings());
     }
 
     pub(in crate::names::types) fn bindings(&self) -> &[Option<Region>] {
-        self.inline.get(..self.len).unwrap_or(&self.overflow)
+        self.inline
+            .get(..self.len as usize)
+            .unwrap_or(&self.overflow)
     }
 
     pub(in crate::names::types) fn reset(&mut self, count: u32) {
-        self.len = count as usize;
-        if let Some(slots) = self.inline.get_mut(..self.len) {
+        self.len = count;
+        if let Some(slots) = self.inline.get_mut(..self.len as usize) {
             slots.fill(None);
         } else {
             self.overflow.clear();
-            self.overflow.resize(self.len, None);
+            self.overflow.resize(self.len as usize, None);
         }
     }
 
@@ -87,7 +89,7 @@ impl Instantiation {
             Region::Bound { depth: 0, index } => {
                 let slots = self
                     .inline
-                    .get_mut(..self.len)
+                    .get_mut(..self.len as usize)
                     .unwrap_or(&mut self.overflow);
                 *slots[index as usize].get_or_insert(actual)
             }

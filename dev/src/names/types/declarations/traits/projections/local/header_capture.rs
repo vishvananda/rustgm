@@ -53,7 +53,7 @@ impl CallableHeaders {
         unit: &mut RegionUnit,
     ) -> Result<()> {
         let first = unit.next;
-        let start = Position::body(&checker.typed, first.get());
+        let start = Position::body(&checker.typed, first.get())?;
         let opened = self.quantify(
             (checker, source, terms),
             proof,
@@ -116,7 +116,7 @@ impl CallableHeaders {
                 .map(|predicate| (unit.root, source, predicate)),
         );
         proof.rebase_projection_subject(&mut checker.typed.types, template, &self.lifetimes);
-        super::super::ranked_signature::retain_scope(&mut checker.typed, unit, source, start);
+        super::super::ranked_signature::retain_scope(&mut checker.typed, unit, source, start)?;
         Ok(())
     }
 }

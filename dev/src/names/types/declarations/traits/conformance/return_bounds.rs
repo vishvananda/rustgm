@@ -1,7 +1,7 @@
 use super::{
     Argument, Checker, Conformance, DefId, Dispatch, HashSet, Implementation, LIFETIME, List,
-    Missing, NonZeroU32, Predicate, Region, Result, STRONGER, Shape, Site, Substitute, Terms,
-    TraitProof, TypeEnvironment, TypeId, Types, regions,
+    Missing, Predicate, Region, Result, STRONGER, Shape, Site, Substitute, Terms, TraitProof,
+    TypeEnvironment, TypeId, Types, regions,
 };
 use crate::names::types::FactResult;
 use crate::names::types::declarations::opaque::OpaqueOverride;
@@ -25,24 +25,26 @@ impl Conformance {
             .intern(&self.opened_regions);
         let parent_regions =
             checker.typed.traits.schemas[&implementation.application.definition].lifetimes;
-        let scope = universals + late_count(&self.expected_regions)?;
-        if scope != universals + late_count(&self.actual_regions)? {
+        let late = late_count(&self.expected_regions)?;
+        let scope = universals
+            .checked_add(late)
+            .ok_or(Missing("late region range"))?;
+        if late != late_count(&self.actual_regions)? {
             return Err(checker.error(source, LIFETIME));
         }
         terms.reset();
         if checker.inspect_generics && scope != universals {
             // Compare the override's local inference application before
             // replacing its late lifetimes with the shared rigid lifetimes.
-            let mut next = 0;
+            let mut pending = Region::first_pending(late);
             self.opened_regions.clear();
-            self.opened_regions
-                .extend(self.actual_regions.iter().map(|&region| {
-                    if region != Region::Erased {
-                        return region;
-                    }
-                    next += 1;
-                    Region::Pending(NonZeroU32::new(next).unwrap())
-                }));
+            for &region in &self.actual_regions {
+                self.opened_regions.push(if region == Region::Erased {
+                    pending.next().ok_or(Missing("late method region"))?
+                } else {
+                    region
+                });
+            }
             Self::selected_type_substitution(&self.selected_arguments, checker, terms, source)
                 .with_reversed_tuples(true)
                 .open_call(

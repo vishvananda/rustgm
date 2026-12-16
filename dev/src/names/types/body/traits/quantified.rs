@@ -1389,7 +1389,7 @@ impl Body<'_, '_> {
         (signature, scope): (Option<Term>, ProjectionEqualityScope),
     ) -> Result<()> {
         self.checker.spend_trait_work(site)?;
-        let start = self.dispatch_proof_position();
+        let start = self.dispatch_proof_position()?;
         let first = self.regions.next.get();
         let mut inline = [Region::Erased; 4];
         let mut wide = Vec::new();
@@ -1462,15 +1462,15 @@ impl Body<'_, '_> {
             call_output.and_then(|_| self.scratch.trait_work.proof.call_output_comparison());
         if let Some(comparison) = comparison.filter(|_| start.is_some()) {
             let proof = self.checker.typed.contracts.dispatch_proofs.len();
-            self.retain_dispatch_proof(site, start);
+            self.retain_dispatch_proof(site, start)?;
             self.checker
                 .typed
                 .contracts
                 .scoped_proofs
                 .get_or_insert_with(Box::default)
-                .push_comparison(proof, clause.regions, comparison);
+                .push_comparison(proof, clause.regions, comparison)?;
         } else {
-            self.retain_quantified_proof(site, start, clause.regions, None);
+            self.retain_quantified_proof(site, start, clause.regions, None)?;
         }
         if let Some(input) = self
             .scratch
@@ -1613,7 +1613,7 @@ impl Body<'_, '_> {
         retain_assumption: bool,
     ) -> Result<()> {
         self.checker.spend_trait_work(site)?;
-        let start = self.dispatch_proof_position();
+        let start = self.dispatch_proof_position()?;
         let mut inline = [Region::Erased; 4];
         let mut wide = Vec::new();
         let lifetimes =
@@ -1624,7 +1624,7 @@ impl Body<'_, '_> {
         };
         self.prove_opened_quantified(site, clause, lifetimes, (origin, None))?;
         if clause.regions != 0 {
-            self.retain_quantified_proof(site, start, clause.regions, None);
+            self.retain_quantified_proof(site, start, clause.regions, None)?;
         }
         Ok(())
     }
@@ -1635,7 +1635,7 @@ impl Body<'_, '_> {
         defining_body: Option<Site>,
         clauses: impl Iterator<Item = QuantifierId>,
     ) -> Result<()> {
-        let start = self.dispatch_proof_position();
+        let start = self.dispatch_proof_position()?;
         let mut groups = self
             .scratch
             .trait_work
@@ -1643,19 +1643,21 @@ impl Body<'_, '_> {
             .take()
             .unwrap_or_default();
         groups.clear();
-        let first_step = start.map(|_| {
-            self.checker
+        let first_step = if start.is_some() {
+            let scoped = self
+                .checker
                 .typed
                 .contracts
                 .scoped_proofs
-                .get_or_insert_with(Box::default)
-                .steps
-                .len() as u32
-        });
+                .get_or_insert_with(Box::default);
+            Some(u32::try_from(scoped.steps.len())?)
+        } else {
+            None
+        };
         for id in clauses {
             self.checker.spend_trait_work(source)?;
             let clause = self.checker.typed.quantified(id);
-            let (scope, open) = groups.scope(self.regions.next.get(), clause.regions);
+            let (scope, open) = groups.scope(self.regions.next.get(), clause.regions)?;
             let opened = open.then(|| {
                 self.allocate_quantified_lifetimes(source, clause.regions);
                 self.regions.next
@@ -1667,10 +1669,10 @@ impl Body<'_, '_> {
             self.prove_opened_quantified(
                 source,
                 clause,
-                groups.lifetimes(scope),
+                groups.lifetimes(scope)?,
                 (origin, defining_body),
             )?;
-            if let Some(end) = self.dispatch_proof_position() {
+            if let Some(end) = self.dispatch_proof_position()? {
                 self.checker
                     .typed
                     .contracts
@@ -1686,15 +1688,23 @@ impl Body<'_, '_> {
                     });
             }
         }
-        let source_blocks = first_step.map(|first| {
-            let scoped = self.checker.typed.contracts.scoped_proofs.as_mut().unwrap();
-            SourceBlocks {
-                groups: scoped.add_groups(&groups),
-                steps: first..scoped.steps.len() as u32,
-            }
-        });
+        let source_blocks = if let Some(first) = first_step {
+            let scoped = self
+                .checker
+                .typed
+                .contracts
+                .scoped_proofs
+                .as_mut()
+                .ok_or(Missing("scoped proofs"))?;
+            Some(SourceBlocks {
+                groups: scoped.add_groups(&groups)?,
+                steps: first..u32::try_from(scoped.steps.len())?,
+            })
+        } else {
+            None
+        };
         self.scratch.trait_work.quantified_binders = Some(groups);
-        self.retain_quantified_proof(self.regions.root, start, 0, source_blocks);
+        self.retain_quantified_proof(self.regions.root, start, 0, source_blocks)?;
         Ok(())
     }
 
@@ -1704,17 +1714,19 @@ impl Body<'_, '_> {
         start: Option<Position>,
         universals: u32,
         source_blocks: Option<SourceBlocks>,
-    ) {
+    ) -> FactResult<()> {
         if start.is_some() {
             let proof = self.checker.typed.contracts.dispatch_proofs.len();
-            self.retain_dispatch_proof(source, start);
+            self.retain_dispatch_proof(source, start)?;
             self.checker
                 .typed
                 .contracts
                 .scoped_proofs
                 .get_or_insert_with(Box::default)
-                .push(proof, universals, source_blocks);
+                .push(proof, universals, source_blocks)?;
         }
+
+        Ok(())
     }
 
     fn open_quantified_lifetimes<'a>(
@@ -1860,13 +1872,15 @@ impl Body<'_, '_> {
                         &mut self.scratch.substitutions,
                         predicate,
                         &|region, nesting| {
-                            lifetimes
-                                .iter()
-                                .position(|&opened| opened == region)
-                                .map_or(region, |index| Region::Bound {
-                                    depth: nesting,
-                                    index: index as u32,
+                            (0_u32..)
+                                .zip(lifetimes.iter())
+                                .find_map(|(index, &opened)| {
+                                    (opened == region).then_some(Region::Bound {
+                                        depth: nesting,
+                                        index,
+                                    })
                                 })
+                                .unwrap_or(region)
                         },
                     );
                 }

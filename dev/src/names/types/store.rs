@@ -109,8 +109,21 @@ pub(super) enum Region {
 }
 
 impl Region {
+    // A bound slot is zero-based. Only slots in this signature have aliases.
+    pub(super) fn signature_alias(self, nesting: u32, binders: u32) -> Self {
+        if let Self::Bound { depth, index } = self
+            && depth == nesting
+            && index < binders
+            && let Some(slot) = NonZeroU32::MIN.checked_add(index)
+        {
+            Self::Pending(slot)
+        } else {
+            self
+        }
+    }
+
     // Inference slots start at one. Both ranges exclude zero by construction.
-    pub(super) fn first_pending(count: u32) -> impl Iterator<Item = Self> {
+    pub(super) fn first_pending(count: u32) -> impl Iterator<Item = Self> + Clone {
         (1..=count).filter_map(NonZeroU32::new).map(Self::Pending)
     }
 

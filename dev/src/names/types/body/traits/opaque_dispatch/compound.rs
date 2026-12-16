@@ -204,7 +204,7 @@ impl Body<'_, '_> {
                 let Some(Shape::Opaque(_, flags, captures, arguments)) = body.shape(term).1 else {
                     unreachable!()
                 };
-                let opened = body.open_compound_leaf(source, binders, captures);
+                let opened = body.open_compound_leaf(source, binders, captures)?;
                 if inferred {
                     work.leaves.push(Leaf {
                         term,
@@ -279,35 +279,40 @@ impl Body<'_, '_> {
         Ok(QualifiedOpaqueCall::Opened(opened.into()))
     }
 
-    fn open_compound_leaf(&mut self, source: Site, binders: u32, captures: List) -> List {
-        let start = self.dispatch_proof_position().unwrap();
-        self.retain_opaque_method_binder(source, start, binders, captures);
+    fn open_compound_leaf(
+        &mut self,
+        source: Site,
+        binders: u32,
+        captures: List,
+    ) -> FactResult<List> {
+        let start = self
+            .dispatch_proof_position()?
+            .ok_or(Missing("dispatch proof position"))?;
+        self.retain_opaque_method_binder(source, start, binders, captures)?;
         let slots = &self
             .scratch
             .opaque_capture_uses
             .as_ref()
-            .unwrap()
+            .ok_or(Missing("opaque captures"))?
             .method_slots;
         let types = &mut self.checker.typed.types;
         let opened = &mut self.scratch.call_binders;
         opened.clear();
-        opened.extend(
-            types
-                .region_lists
-                .get(captures)
-                .iter()
-                .map(|&region| match region {
-                    Region::Bound { depth: 0, index } => {
-                        slots.binary_search(&index).ok().map_or(region, |position| {
-                            Region::Pending(
-                                NonZeroU32::new(start.region + position as u32).unwrap(),
-                            )
-                        })
-                    }
-                    _ => region,
-                }),
-        );
-        types.region_lists.intern(opened)
+        for &region in types.region_lists.get(captures) {
+            if let Region::Bound { depth: 0, index } = region
+                && let Ok(position) = slots.binary_search(&index)
+            {
+                let ordinal = start
+                    .region
+                    .checked_add(crate::source::output_index(position)?)
+                    .and_then(NonZeroU32::new)
+                    .ok_or(Missing("compound proof region"))?;
+                opened.push(Region::Pending(ordinal));
+            } else {
+                opened.push(region);
+            }
+        }
+        Ok(types.region_lists.intern(opened))
     }
 
     pub(in crate::names::types::body) fn has_scoped_opaque_call(&self, source: Site) -> bool {
@@ -372,7 +377,7 @@ impl Body<'_, '_> {
             .last_mut()
             .ok_or(Missing("active opaque call"))?;
         for leaf in &mut work.leaves[call.first..] {
-            leaf.opened = self.open_compound_leaf(source, call.binders, leaf.captures);
+            leaf.opened = self.open_compound_leaf(source, call.binders, leaf.captures)?;
         }
         call.phase = CallPhase::Reopened;
         self.scratch
@@ -434,7 +439,7 @@ impl Body<'_, '_> {
         let mut leaves = work.leaves.drain(call.first..);
         let selected = self
             .rewrite_compound_opaques(source, method, public, true, |body, id, term| {
-                let leaf = leaves.next().unwrap();
+                let leaf = leaves.next().ok_or(Missing("compound opaque leaf"))?;
                 debug_assert_eq!(leaf.term, term);
                 let Some(Shape::Opaque(_, flags, ..)) = body.shape(term).1 else {
                     unreachable!()

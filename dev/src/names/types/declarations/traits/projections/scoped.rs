@@ -430,7 +430,7 @@ impl Annotation<'_, '_> {
             // projection parents in the consumer's environment.
             self.checker.generics.projection_aliases.insert(alias);
             if !family {
-                self.retain_captured_alias_receiver(member, goal, nesting);
+                self.retain_captured_alias_receiver(member, goal, nesting)?;
             }
         } else if let Some(owner) = self.projection_owner
             // The default is a template until its caller omits this argument.
@@ -656,19 +656,14 @@ impl Checker<'_> {
         owner: DefId,
         body: Site,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         if !self.has_associated_families() || !self.has_associated_equations() {
-            return;
+            return Ok(());
         }
         let mut regions = regions::types::Walk::default();
         // The body owns the opened version of every written premise, even
         // when no parameter or return type consumes its associated result.
-        let alias = |region, nesting| match region {
-            Region::Bound { depth, index } if depth == nesting && index < binders => {
-                Region::Pending(NonZeroU32::new(index + 1).unwrap())
-            }
-            _ => region,
-        };
+        let alias = |region: Region, nesting| region.signature_alias(nesting, binders);
         let mut substitute = regions::substitute::Substituter::default();
         let mut retained = false;
         for index in 0..self.owner_predicates(owner).len() {
@@ -683,9 +678,10 @@ impl Checker<'_> {
         if retained {
             self.body_regions.signatures.insert(
                 body,
-                super::super::generics::SignatureRegions::aliases(binders),
+                super::super::generics::SignatureRegions::aliases(binders)?,
             );
         }
+        Ok(())
     }
 
     fn family_equation_uses_signature_slot(
@@ -1797,7 +1793,11 @@ impl Checker<'_> {
         (Some(result) == self.typed.definitions[member.index()]
             && matches!(types.get(referent), Shape::Parameter(def, _) if def == schema.self_def)
             && !early.iter().any(|slot| slot.index == index))
-        .then(|| (member, binders - early.len() as u32))
+        .then_some(())?;
+        Some((
+            member,
+            binders.checked_sub(u32::try_from(early.len()).ok()?)?,
+        ))
     }
 
     pub(in crate::names::types) fn early_projected_signature(&self, owner: DefId) -> bool {
@@ -2617,17 +2617,9 @@ impl ScopedProof {
         self.rebase.reset();
         let opened =
             self.rebase
-                .rewrite(
-                    &mut checker.typed.types,
-                    written,
-                    0,
-                    &|region, nesting| match region {
-                        Region::Bound { depth, index } if depth == nesting && index < binders => {
-                            Region::Pending(NonZeroU32::new(index + 1).unwrap())
-                        }
-                        _ => region,
-                    },
-                );
+                .rewrite(&mut checker.typed.types, written, 0, &|region, nesting| {
+                    region.signature_alias(nesting, binders)
+                });
         Some((written, opened, binders))
     }
 

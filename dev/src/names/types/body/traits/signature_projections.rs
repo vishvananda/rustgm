@@ -23,13 +23,39 @@ pub(super) struct SignatureProofWork {
     terms: Terms,
     substitute: Substituter,
     rebase: WitnessRebase,
-    opened: HashMap<Region, u32>,
-    anchors: Vec<Region>,
+    anchors: SignatureAnchors,
     path: Vec<u32>,
     groups: BinderGroups,
     lexical: Option<Box<LexicalScopes>>,
     written: Vec<Option<TypeId>>,
     outer: Vec<(Site, DefId, Application)>,
+}
+
+#[derive(Default)]
+struct SignatureAnchors {
+    slots: HashMap<Region, u32>,
+    regions: Vec<Region>,
+}
+
+impl SignatureAnchors {
+    fn reset(&mut self) -> RefCell<&mut Self> {
+        self.slots.clear();
+        self.regions.clear();
+        RefCell::new(self)
+    }
+
+    fn slot(&mut self, region: Region) -> FactResult<u32> {
+        let entry = self.slots.entry(region);
+        match entry {
+            std::collections::hash_map::Entry::Occupied(slot) => Ok(*slot.get()),
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                let index = crate::source::output_index(self.regions.len())?;
+                self.regions.push(region);
+                slot.insert(index);
+                Ok(index)
+            }
+        }
+    }
 }
 
 impl SignatureProofWork {
@@ -39,7 +65,7 @@ impl SignatureProofWork {
         mut lexical: u32,
         join: bool,
         first: u32,
-    ) -> u32 {
+    ) -> FactResult<u32> {
         let mut parent = 0;
         while lexical != 0 {
             let entry = scopes.get(lexical);
@@ -53,12 +79,12 @@ impl SignatureProofWork {
         while let Some(lexical) = self.path.pop() {
             parent = self
                 .groups
-                .append(first, scopes.get(lexical).binders, parent);
+                .append(first, scopes.get(lexical).binders, parent)?;
             if join {
                 scopes.set_proof(lexical, parent);
             }
         }
-        parent
+        Ok(parent)
     }
 }
 
@@ -152,8 +178,8 @@ impl Body<'_, '_> {
             .collect_projections(&mut pending)
             .in_callable_scopes(Some(&mut scopes))
             .apply(ty)?;
-            let start = Position::body(&self.checker.typed, self.regions.next.get());
-            let steps = self.signature_step_position();
+            let start = Position::body(&self.checker.typed, self.regions.next.get())?;
+            let steps = self.signature_step_position()?;
             for request in pending.drain(..) {
                 if request.family.is_some() {
                     continue;
@@ -185,8 +211,8 @@ impl Body<'_, '_> {
                 {
                     self.retain_signature_step(
                         source,
-                        work.scope(&mut scopes, request.depth, true, start.region),
-                    );
+                        work.scope(&mut scopes, request.depth, true, start.region)?,
+                    )?;
                 }
             }
             self.finish_signature_proof(source, start, steps, &work.groups)?;
@@ -213,29 +239,27 @@ impl Body<'_, '_> {
                     premise.open(&mut self.regions, &mut self.checker.typed.regions, source);
                     continue;
                 }
-                work.opened.clear();
-                work.anchors.clear();
-                let bounds = RefCell::new((&mut work.opened, &mut work.anchors));
+                let bounds = work.anchors.reset();
                 let map = |region, inner| {
-                    let Region::Bound { depth, index } = region else {
-                        return region;
-                    };
-                    if depth != inner {
-                        return region;
+                    if let Region::Bound { depth, index } = region
+                        && depth == inner
+                    {
+                        bounds
+                            .borrow_mut()
+                            .slot(Region::Bound { depth: 0, index })?;
+                        let alias = NonZeroU32::MIN
+                            .checked_add(index)
+                            .ok_or(Missing("signature alias"))?;
+                        Ok(Region::Pending(alias))
+                    } else {
+                        Ok(region)
                     }
-                    let (opened, anchors) = &mut *bounds.borrow_mut();
-                    let anchor = Region::Bound { depth: 0, index };
-                    opened.entry(anchor).or_insert_with(|| {
-                        anchors.push(anchor);
-                        anchors.len() as u32 - 1
-                    });
-                    Region::Pending(NonZeroU32::new(index + 1).unwrap())
                 };
                 let typed = &mut self.checker.typed;
                 work.substitute.reset();
-                let canonical = work
-                    .substitute
-                    .application(&mut typed.types, application, &map);
+                let canonical =
+                    work.substitute
+                        .try_application(&mut typed.types, application, &map)?;
                 typed.types.intern(Shape::Projection(
                     member,
                     canonical.subject,
@@ -243,7 +267,7 @@ impl Body<'_, '_> {
                     canonical.arguments,
                 ));
                 let first = self.regions.next;
-                for &anchor in &work.anchors {
+                for &anchor in &work.anchors.regions {
                     let fresh =
                         self.regions
                             .fresh(&mut typed.regions, source, RegionOrigin::Inference);
@@ -258,7 +282,7 @@ impl Body<'_, '_> {
                     &mut self.regions,
                     &mut typed.regions,
                     source,
-                    &work.opened,
+                    &work.anchors.slots,
                     first,
                 );
             }
@@ -337,8 +361,8 @@ impl Body<'_, '_> {
                 continue;
             };
             let (_, application) = self.checker.projection_goal(written);
-            let start = Position::body(&self.checker.typed, self.regions.next.get());
-            let steps = self.signature_step_position();
+            let start = Position::body(&self.checker.typed, self.regions.next.get())?;
+            let steps = self.signature_step_position()?;
             if let Some(SignatureProjection::Normalized(ty)) = self.prove_signature_projection(
                 source,
                 (request.member, application),
@@ -359,8 +383,8 @@ impl Body<'_, '_> {
                 work.groups.clear();
                 self.retain_signature_step(
                     source,
-                    work.scope(scopes, lexical, false, start.region),
-                );
+                    work.scope(scopes, lexical, false, start.region)?,
+                )?;
                 self.finish_signature_proof(source, start, steps, &work.groups)?;
             } else {
                 pending.push(request);
@@ -408,11 +432,9 @@ impl Body<'_, '_> {
         let mark = self.checker.typed.types.checkpoint();
         let revision = self.checker.type_publication_revision();
         let start = self.regions.next;
-        work.opened.clear();
-        work.anchors.clear();
+        let slots = work.anchors.reset();
         work.substitute.reset();
-        let slots = RefCell::new((&mut work.opened, &mut work.anchors));
-        let opened = work.substitute.application(
+        let opened = work.substitute.try_application(
             &mut self.checker.typed.types,
             application,
             &|region, inner| {
@@ -421,33 +443,31 @@ impl Body<'_, '_> {
                     index,
                 } = region
                 else {
-                    return region;
+                    return Ok(region);
                 };
                 let Some(owner) = owner.checked_sub(inner) else {
-                    return region;
+                    return Ok(region);
                 };
                 if owner >= depth {
-                    return Region::Bound {
+                    return Ok(Region::Bound {
                         depth: owner + inner - depth,
                         index,
-                    };
+                    });
                 }
-                let (seen, anchors) = &mut *slots.borrow_mut();
-                let anchor = Region::Bound {
+                let offset = slots.borrow_mut().slot(Region::Bound {
                     depth: owner,
                     index,
-                };
-                let offset = *seen.entry(anchor).or_insert_with(|| {
-                    anchors.push(anchor);
-                    anchors.len() as u32 - 1
-                });
-                Region::Pending(start.checked_add(offset).unwrap())
+                })?;
+                let id = start
+                    .checked_add(offset)
+                    .ok_or(Missing("signature projection region"))?;
+                Ok(Region::Pending(id))
             },
-        );
+        )?;
         let first = start
-            .checked_add(u32::try_from(work.anchors.len())?)
+            .checked_add(u32::try_from(work.anchors.regions.len())?)
             .ok_or_else(|| Error::internal("region index exceeds representation"))?;
-        let selected = if work.anchors.is_empty() {
+        let selected = if work.anchors.regions.is_empty() {
             None
         } else {
             work.solver.prove_signature_projection(
@@ -470,7 +490,7 @@ impl Body<'_, '_> {
                     if let Region::Pending(id) = region
                         && let Some(index) = id.get().checked_sub(start.get())
                     {
-                        if let Some(&anchor) = work.anchors.get(index as usize) {
+                        if let Some(&anchor) = work.anchors.regions.get(index as usize) {
                             return crate::names::types::regions::substitute::shift(anchor, inner);
                         }
                         escaping_witness.set(true);
@@ -498,7 +518,7 @@ impl Body<'_, '_> {
             }
             return Ok(None);
         };
-        for &anchor in &work.anchors {
+        for &anchor in &work.anchors.regions {
             let fresh = self.regions.fresh(
                 &mut self.checker.typed.regions,
                 source,
@@ -530,17 +550,19 @@ impl Body<'_, '_> {
         Ok(Some(result))
     }
 
-    fn signature_step_position(&self) -> u32 {
-        self.checker
-            .typed
-            .contracts
-            .scoped_proofs
-            .as_ref()
-            .map_or(0, |proofs| proofs.steps.len() as u32)
+    fn signature_step_position(&self) -> FactResult<u32> {
+        crate::source::output_index(
+            self.checker
+                .typed
+                .contracts
+                .scoped_proofs
+                .as_ref()
+                .map_or(0, |proofs| proofs.steps.len()),
+        )
     }
 
-    fn retain_signature_step(&mut self, source: Site, scope: u32) {
-        let end = Position::body(&self.checker.typed, self.regions.next.get());
+    fn retain_signature_step(&mut self, source: Site, scope: u32) -> FactResult<()> {
+        let end = Position::body(&self.checker.typed, self.regions.next.get())?;
         self.checker
             .typed
             .contracts
@@ -553,6 +575,8 @@ impl Body<'_, '_> {
                 scope,
                 opened: None,
             });
+
+        Ok(())
     }
 
     fn finish_signature_proof(
@@ -562,12 +586,12 @@ impl Body<'_, '_> {
         steps: u32,
         groups: &BinderGroups,
     ) -> FactResult<()> {
-        let end = self.signature_step_position();
+        let end = self.signature_step_position()?;
         if end == steps {
             return Ok(());
         }
         let index = self.checker.typed.contracts.dispatch_proofs.len();
-        self.retain_dispatch_proof(source, Some(start));
+        self.retain_dispatch_proof(source, Some(start))?;
         let proofs = self
             .checker
             .typed
@@ -575,14 +599,14 @@ impl Body<'_, '_> {
             .scoped_proofs
             .as_mut()
             .ok_or(Missing("scoped proofs"))?;
-        let groups = proofs.add_groups(groups);
+        let groups = proofs.add_groups(groups)?;
         proofs.push_signature(
             index,
             SourceBlocks {
                 groups,
                 steps: steps..end,
             },
-        );
+        )?;
         Ok(())
     }
 }

@@ -5,6 +5,7 @@ use super::{
     Outcome, Predicate, ProjectionProof, Region, RegionFact, RegionOrigin, RegionUnit, Relation,
     Result, Site, Syntax, Term, Terms, TraitProof, TypeId, TypedCrate, regions, table_slot,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::DeferredFamily;
 
 mod binder_scope;
@@ -318,7 +319,8 @@ impl LocalProjections {
     ) -> Result<bool> {
         let site = request.demand.site;
         let scope = (checker.inspect_generics && checker.has_region_free_projected_method(site))
-            .then(|| regions::scoped_proofs::Position::body(&checker.typed, regions.next.get()));
+            .then(|| regions::scoped_proofs::Position::body(&checker.typed, regions.next.get()))
+            .transpose()?;
         let Some((ty, proof)) = self.prove_family(
             checker,
             terms,
@@ -349,9 +351,12 @@ impl LocalProjections {
                     .map(|&(left, right)| RegionFact::equality(regions.root, site, left, right)),
             );
             if let Some(start) = scope {
-                checker
-                    .typed
-                    .retain_dispatch_proof(regions.root, site, start, regions.next.get());
+                checker.typed.retain_dispatch_proof(
+                    regions.root,
+                    site,
+                    start,
+                    regions.next.get(),
+                )?;
             }
         }
         Ok(true)
@@ -548,7 +553,7 @@ impl LocalProjections {
                 regions,
                 (site, template, application),
                 (nesting, family.0, prepare_borrowed_scope),
-            )
+            )?
         {
             return Ok(Some((projection, None)));
         }
@@ -560,7 +565,7 @@ impl LocalProjections {
                 regions,
                 (site, member, application),
                 (roots[0], published, binders, family.0),
-            );
+            )?;
             return Ok(Some((roots[0], None)));
         }
         if nesting == 0
@@ -593,7 +598,7 @@ impl LocalProjections {
         regions: &mut RegionUnit,
         (site, member, application): (Site, DefId, Application),
         (result, published, binders, family): (TypeId, bool, u32, List),
-    ) {
+    ) -> FactResult<()> {
         let borrowed = self
             .borrowed_family_results
             .get_or_insert_with(Box::default);
@@ -610,10 +615,12 @@ impl LocalProjections {
                 invocation: List::EMPTY,
             })
         } else {
-            borrowed.retain(checker, regions, site, result, binders, family);
+            borrowed.retain(checker, regions, site, result, binders, family)?;
             BorrowedCallable::Path
         };
         borrowed.callables.insert(site, callable);
+
+        Ok(())
     }
 
     fn complete_family_result(
@@ -679,7 +686,7 @@ impl LocalProjections {
         checker: &mut Checker<'_>,
         regions: &mut RegionUnit,
         site: Site,
-    ) {
+    ) -> FactResult<()> {
         if let Some(work) = self.borrowed_family_results.as_mut()
             && let Some(BorrowedCallable::Method(method)) = work.callables.remove(&site)
         {
@@ -691,7 +698,7 @@ impl LocalProjections {
                     result,
                     method.binders,
                     method.family,
-                );
+                )?;
             }
             let typed = &mut checker.typed;
             typed.regions.extend(
@@ -705,6 +712,8 @@ impl LocalProjections {
                     .map(|region| RegionFact::equality(regions.root, site, region, region)),
             );
         }
+
+        Ok(())
     }
 
     pub(in crate::names::types) fn checked_borrowed_family_path(&mut self, site: Site) -> bool {
@@ -720,7 +729,7 @@ impl LocalProjections {
         regions: &mut RegionUnit,
         (site, template, application): (Site, TypeId, Application),
         (nesting, family, preparing): (u32, List, bool),
-    ) -> bool {
+    ) -> FactResult<bool> {
         use regions::scoped_proofs::Position;
         if nesting == 1
             && preparing
@@ -735,21 +744,21 @@ impl LocalProjections {
             let work = self
                 .borrowed_family_results
                 .get_or_insert_with(Box::default);
-            let start = work.open_slots(&mut checker.typed, regions, site, binders, family);
-            work.retain_scope(&mut checker.typed, regions, site, start, binders);
+            let start = work.open_slots(&mut checker.typed, regions, site, binders, family)?;
+            work.retain_scope(&mut checker.typed, regions, site, start, binders)?;
             work.callables
                 .insert(site, BorrowedCallable::Assumed(template, application));
-            return true;
+            return Ok(true);
         }
         if nesting != 0 || !self.borrowed_family_results.as_mut().is_some_and(|work| {
             matches!(work.callables.get(&site), Some(BorrowedCallable::Assumed(selected, parent))
                     if *selected == template && *parent == application)
                 && work.callables.remove(&site).is_some()
         }) {
-            return false;
+            return Ok(false);
         }
         let typed = &mut checker.typed;
-        let start = Position::body(typed, regions.next.get());
+        let start = Position::body(typed, regions.next.get())?;
         typed.regions.extend(
             typed
                 .types
@@ -760,8 +769,8 @@ impl LocalProjections {
                 .filter(|region| matches!(region, Region::Pending(_)))
                 .map(|region| RegionFact::equality(regions.root, site, region, region)),
         );
-        typed.retain_dispatch_proof(regions.root, site, start, regions.next.get());
-        true
+        typed.retain_dispatch_proof(regions.root, site, start, regions.next.get())?;
+        Ok(true)
     }
 }
 
@@ -820,7 +829,7 @@ impl BorrowedResults {
         }
         // Use the selected family's template in the proof's own lifetime
         // environment before instantiating the bound result for the item.
-        let start = self.open_slots(&mut checker.typed, regions, site, binders, family.0);
+        let start = self.open_slots(&mut checker.typed, regions, site, binders, family.0)?;
         let types = &mut checker.typed.types;
         self.arguments.clear();
         self.arguments.extend(
@@ -841,7 +850,7 @@ impl BorrowedResults {
             .arguments
             .with_family(application.arguments, (witness, family.1));
         self.instantiate(checker, site, selection, template, inputs)?;
-        self.retain_scope(&mut checker.typed, regions, site, start, binders);
+        self.retain_scope(&mut checker.typed, regions, site, start, binders)?;
         Ok(true)
     }
 
@@ -853,9 +862,9 @@ impl BorrowedResults {
         result: TypeId,
         binders: u32,
         family: List,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut checker.typed;
-        let start = self.open_slots(typed, regions, site, binders, family);
+        let start = self.open_slots(typed, regions, site, binders, family)?;
         self.substitute.reset();
         self.substitute
             .rewrite(&mut typed.types, result, 0, &|region, depth| match region {
@@ -867,7 +876,9 @@ impl BorrowedResults {
                 }
                 _ => region,
             });
-        self.retain_scope(typed, regions, site, start, binders);
+        self.retain_scope(typed, regions, site, start, binders)?;
+
+        Ok(())
     }
 
     fn open_slots(
@@ -877,8 +888,8 @@ impl BorrowedResults {
         site: Site,
         binders: u32,
         family: List,
-    ) -> regions::scoped_proofs::Position {
-        let start = regions::scoped_proofs::Position::body(typed, regions.next.get());
+    ) -> FactResult<regions::scoped_proofs::Position> {
+        let start = regions::scoped_proofs::Position::body(typed, regions.next.get())?;
         self.bound.clear();
         self.bound.resize(binders as usize, None);
         self.slots.clear();
@@ -898,7 +909,7 @@ impl BorrowedResults {
                 );
             }
         }
-        start
+        Ok(start)
     }
 
     fn retain_scope(
@@ -908,14 +919,16 @@ impl BorrowedResults {
         site: Site,
         start: regions::scoped_proofs::Position,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         let proof = typed.contracts.dispatch_proofs.len();
-        typed.retain_dispatch_proof(regions.root, site, start, regions.next.get());
+        typed.retain_dispatch_proof(regions.root, site, start, regions.next.get())?;
         typed
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)
-            .push_binder(proof, binders, &self.slots);
+            .push_binder(proof, binders, &self.slots)?;
+
+        Ok(())
     }
 }
 

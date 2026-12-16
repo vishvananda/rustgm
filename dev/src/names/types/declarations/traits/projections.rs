@@ -1335,7 +1335,7 @@ impl Annotation<'_, '_> {
         let subject = subject?;
         let (goal, originals) = self.projection_trait_goal(site, path, subject, trait_def)?;
         if retain_contract {
-            self.retain_partial_projection_contract(declaration, &goal);
+            self.retain_partial_projection_contract(declaration, &goal)?;
         }
         let original_subject = if self.checker.inspect_traits {
             self.checker.typed.source_type(subject_site, subject)
@@ -1355,24 +1355,26 @@ impl Annotation<'_, '_> {
         )
     }
 
-    fn retain_partial_projection_contract(&mut self, member: DefId, goal: &Goal) {
+    fn retain_partial_projection_contract(&mut self, member: DefId, goal: &Goal) -> Result<()> {
         let typed = &mut self.checker.typed;
         let regions = typed.types.region_lists.get(goal.lifetimes);
         if !regions.iter().any(|&region| region != Region::Static) || !goal.arguments.is_empty() {
-            return;
+            return Ok(());
         }
         // Retain the contract with its trait arguments supplied while
         // the subject still belongs to the surrounding inference graph.
         // The formal receiver has no caller slots. Number anonymous trait
         // inputs in this schematic application independently of the
         // surrounding body. The real goal keeps its original regions.
-        let slots = regions
-            .iter()
-            .copied()
-            .enumerate()
-            .map(|(index, region)| match region {
-                Region::Pending(_) => Region::Pending(NonZeroU32::new(index as u32 + 1).unwrap()),
-                _ => region,
+        let count = u32::try_from(regions.len())?;
+        let slots = Region::first_pending(count)
+            .zip(regions.iter().copied())
+            .map(|(slot, region)| {
+                if matches!(region, Region::Pending(_)) {
+                    slot
+                } else {
+                    region
+                }
             });
         let lifetimes = if slots.clone().eq(regions.iter().copied()) {
             goal.lifetimes
@@ -1390,6 +1392,7 @@ impl Annotation<'_, '_> {
         typed
             .types
             .intern(Shape::Projection(member, subject, lifetimes, List::EMPTY));
+        Ok(())
     }
 
     fn apply_projection(
@@ -1695,7 +1698,7 @@ impl Annotation<'_, '_> {
                 && let Some(regions) = self.regions.as_deref_mut()
             {
                 let typed = &mut self.checker.typed;
-                let start = regions::scoped_proofs::Position::body(typed, regions.next.get());
+                let start = regions::scoped_proofs::Position::body(typed, regions.next.get())?;
                 ranked_signature::retain_comparison(
                     typed,
                     regions,
@@ -1703,7 +1706,7 @@ impl Annotation<'_, '_> {
                     start,
                     List::EMPTY,
                     List::EMPTY,
-                );
+                )?;
             }
             if !formal
                 && let ProjectionUse::Substituted {

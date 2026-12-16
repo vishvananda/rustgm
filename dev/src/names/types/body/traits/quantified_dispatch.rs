@@ -88,7 +88,7 @@ impl Body<'_, '_> {
         equation: &mut DispatchEquation,
     ) -> Result<()> {
         let start = self
-            .dispatch_proof_position()
+            .dispatch_proof_position()?
             .ok_or(Missing("dispatch proof position"))?;
         equation.compare_result(self.checker, source, result)?;
         let compared = equation.result_regions();
@@ -105,13 +105,13 @@ impl Body<'_, '_> {
             RegionOrigin::QuantifiedProof,
         );
         let index = self.checker.typed.contracts.dispatch_proofs.len();
-        self.retain_dispatch_proof(source, Some(start));
+        self.retain_dispatch_proof(source, Some(start))?;
         self.checker
             .typed
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)
-            .push_explicit_binder(index, clause.regions);
+            .push_explicit_binder(index, clause.regions)?;
 
         // The caller's copy has its own inference slots and carries the
         // same resolved result independently of the scoped comparison.

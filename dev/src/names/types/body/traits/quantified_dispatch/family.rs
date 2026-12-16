@@ -159,7 +159,7 @@ impl Body<'_, '_> {
         occurrences: usize,
     ) -> FactResult<TypeId> {
         let start = self
-            .dispatch_proof_position()
+            .dispatch_proof_position()?
             .ok_or(Missing("dispatch proof position"))?;
         let bound = self.region_var(source, RegionOrigin::QuantifiedUniversal(1));
         self.open_family_trait_slots(source, clause.regions, RegionOrigin::QuantifiedProof);
@@ -174,13 +174,13 @@ impl Body<'_, '_> {
             &[compared],
         );
         let proof = self.checker.typed.contracts.dispatch_proofs.len();
-        self.retain_dispatch_proof(source, Some(start));
+        self.retain_dispatch_proof(source, Some(start))?;
         self.checker
             .typed
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)
-            .push_explicit_binder(proof, 1);
+            .push_explicit_binder(proof, 1)?;
 
         self.open_family_trait_slots(source, clause.regions, RegionOrigin::Inference);
         let witness = self.region_var(source, RegionOrigin::Inference);

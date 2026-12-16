@@ -2,6 +2,7 @@ use super::{
     Body, DefId, Function, Predicate, Region, RegionFact, RegionOrigin, Shape, Site, Term, TypeId,
     shift,
 };
+use crate::names::types::FactResult;
 use crate::names::types::declarations::traits::Goal;
 use crate::names::types::regions::{quantified, scoped_proofs::Position};
 use crate::names::types::store::List;
@@ -38,24 +39,24 @@ impl Body<'_, '_> {
         source: Site,
         declaration: DefId,
         goal: &Goal,
-    ) {
+    ) -> FactResult<()> {
         let Some(Family::Result { parent, selected }) = self.forwarded_family else {
-            return;
+            return Ok(());
         };
         let Some((invocation, hint)) = self.constructor_hint else {
-            return;
+            return Ok(());
         };
         if hint.concrete() != Some(selected)
             || self.reborrow_source(self.regions.root) != invocation
             || goal.lifetimes != List::EMPTY
             || !goal.arguments.is_empty()
         {
-            return;
+            return Ok(());
         }
         let checker = &self.checker;
         let types = &checker.typed.types;
         let Some((formal, 1)) = checker.borrowed_family_result(declaration) else {
-            return;
+            return Ok(());
         };
         let Shape::Reference(_, capture, subject) = types.get(parent) else {
             unreachable!()
@@ -71,7 +72,7 @@ impl Body<'_, '_> {
         let (lifetimes, arguments) = types.arguments.family_arguments(inputs);
         let (formal_lifetimes, formal_arguments) = types.arguments.family_arguments(formal_inputs);
         let [slot @ Region::Bound { depth: 0, index }] = *types.region_lists.get(lifetimes) else {
-            return;
+            return Ok(());
         };
         let universal_count = self.scratch.trait_work.universal_count;
         if member != formal_member
@@ -83,24 +84,24 @@ impl Body<'_, '_> {
             || types.region_lists.get(formal_lifetimes) != [Region::Bound { depth: 0, index: 0 }]
             || index >= universal_count
         {
-            return;
+            return Ok(());
         }
         let Some((receiver, 1)) = self.method_receiver_shape(declaration) else {
-            return;
+            return Ok(());
         };
         let Shape::Reference(mutable, Region::Bound { depth: 0, index: 0 }, _) =
             types.get(receiver)
         else {
-            return;
+            return Ok(());
         };
         let Some(item) = checker.typed.definitions[declaration.index()] else {
-            return;
+            return Ok(());
         };
         let Shape::Item(_, signature, ..) = types.get(item) else {
-            return;
+            return Ok(());
         };
         let Shape::Function { parameters, .. } = types.get(signature) else {
-            return;
+            return Ok(());
         };
         if types
             .lists
@@ -108,13 +109,13 @@ impl Body<'_, '_> {
             .iter()
             .any(|&ty| types.contains_projection(ty))
         {
-            return;
+            return Ok(());
         }
         // Keep the nominal capture proof at lookup. The invocation uses the
         // caller alias of the method slot supplied by the result context.
         self.open_dispatch_aliases(source);
         let lifetime = self.scratch.trait_work.universal_alias(slot);
-        let position = Position::body(&self.checker.typed, self.regions.next.get());
+        let position = Position::body(&self.checker.typed, self.regions.next.get())?;
         let witness = self.region_var(source, RegionOrigin::QuantifiedProof);
         self.checker.typed.regions.push(RegionFact::equality(
             self.regions.root,
@@ -122,7 +123,7 @@ impl Body<'_, '_> {
             witness,
             capture,
         ));
-        self.retain_forwarding_proof(source, position, 1);
+        self.retain_forwarding_proof(source, position, 1)?;
         self.forwarded_family = Some(Family::Invocation(Call {
             source,
             invocation,
@@ -133,6 +134,8 @@ impl Body<'_, '_> {
             mutable,
             checked: false,
         }));
+
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn forwarded_family_call_lifetime(
@@ -154,19 +157,21 @@ impl Body<'_, '_> {
         source: Site,
         start: Position,
         binders: u32,
-    ) {
+    ) -> FactResult<()> {
         let typed = &mut self.checker.typed;
         let proof = typed.contracts.dispatch_proofs.len();
-        typed.retain_dispatch_proof(self.regions.root, source, start, self.regions.next.get());
+        typed.retain_dispatch_proof(self.regions.root, source, start, self.regions.next.get())?;
         let scoped = typed
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default);
         if binders == 0 {
-            scoped.push(proof, 0, None);
+            scoped.push(proof, 0, None)?;
         } else {
-            scoped.push_explicit_binder(proof, binders);
+            scoped.push_explicit_binder(proof, binders)?;
         }
+
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn retain_forwarded_invocation_use(

@@ -689,7 +689,7 @@ impl Checker<'_> {
             && binder.next != 0
             && let Some(body) = body
         {
-            self.retain_signature_family_regions(id, source.child(body), binder.next);
+            self.retain_signature_family_regions(id, source.child(body), binder.next)?;
         }
         let normalized =
             self.normalize_signature_equations(id, source, written, facts, &scoped_facts)?;

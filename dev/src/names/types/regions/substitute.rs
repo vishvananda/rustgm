@@ -1,6 +1,7 @@
 use super::super::declarations::generics::Argument;
 use super::super::store::{List, ObjectBound, ObjectInputs, Shape};
 use super::{HashMap, NonZeroU32, Region, TypeId, Types};
+use crate::names::types::FactResult;
 use crate::names::types::declarations::traits::Application;
 
 pub(in crate::names::types) struct Substitution<'a> {
@@ -43,13 +44,9 @@ pub(in crate::names::types) fn shift(region: Region, amount: u32) -> Region {
 }
 
 pub(in crate::names::types) fn is_identity(arguments: &[Region]) -> bool {
-    arguments.iter().enumerate().all(|(index, &region)| {
-        region
-            == Region::Bound {
-                depth: 0,
-                index: index as u32,
-            }
-    })
+    arguments.iter().enumerate().all(
+        |(slot, &region)| matches!(region, Region::Bound {depth:0,index} if index as usize == slot),
+    )
 }
 
 #[derive(Default)]
@@ -390,6 +387,27 @@ impl Substituter {
         env: &Substitution<'_>,
     ) -> TypeId {
         self.rewrite(types, ty, depth, &|region, depth| env.region(region, depth))
+    }
+
+    // The shared traversal accepts an infallible map. Stop assigning slots on
+    // the first error and discard the rewritten application in that case.
+    pub(in crate::names::types) fn try_application(
+        &mut self,
+        types: &mut Types,
+        goal: Application,
+        map: &impl Fn(Region, u32) -> FactResult<Region>,
+    ) -> FactResult<Application> {
+        let failure = std::cell::RefCell::new(None);
+        let result = self.application(types, goal, &|region, depth| {
+            if failure.borrow().is_none() {
+                match map(region, depth) {
+                    Ok(mapped) => return mapped,
+                    Err(error) => *failure.borrow_mut() = Some(error),
+                }
+            }
+            region
+        });
+        failure.into_inner().map_or(Ok(result), Err)
     }
 
     pub(in crate::names::types) fn application(

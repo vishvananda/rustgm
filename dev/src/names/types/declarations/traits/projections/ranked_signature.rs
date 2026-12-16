@@ -3,6 +3,7 @@ use super::{
     ProjectionSubstitution, Region, RegionFact, RegionUnit, Result, Site, Term, Terms, TraitProof,
     TypeId, TypedCrate,
 };
+use crate::names::types::FactResult;
 use crate::names::types::regions::scoped_proofs::Position;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -193,7 +194,7 @@ pub(super) fn retain_comparison(
     start: Position,
     written: List,
     opened: List,
-) {
+) -> FactResult<()> {
     let regions = &typed.types.region_lists;
     typed.regions.extend(
         regions
@@ -204,15 +205,24 @@ pub(super) fn retain_comparison(
             .filter(|&(actual, witness)| actual != witness)
             .map(|(actual, witness)| RegionFact::equality(unit.root, site, actual, witness)),
     );
-    retain_scope(typed, unit, site, start);
+    retain_scope(typed, unit, site, start)?;
+
+    Ok(())
 }
 
-pub(super) fn retain_scope(typed: &mut TypedCrate, unit: &RegionUnit, site: Site, start: Position) {
+pub(super) fn retain_scope(
+    typed: &mut TypedCrate,
+    unit: &RegionUnit,
+    site: Site,
+    start: Position,
+) -> FactResult<()> {
     let proof = typed.contracts.dispatch_proofs.len();
-    typed.retain_dispatch_proof(unit.root, site, start, unit.next.get());
+    typed.retain_dispatch_proof(unit.root, site, start, unit.next.get())?;
     typed
         .contracts
         .scoped_proofs
         .get_or_insert_with(Box::default)
-        .push_explicit_binder(proof, 0);
+        .push_explicit_binder(proof, 0)?;
+
+    Ok(())
 }

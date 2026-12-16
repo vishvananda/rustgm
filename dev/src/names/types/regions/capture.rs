@@ -300,9 +300,8 @@ impl OutputSources {
                             index: node - 2,
                         })
                     } else if (binders + 2..binders + variables + 2).contains(&node) {
-                        expand(Region::Pending(
-                            NonZeroU32::new(node - binders - 1).unwrap(),
-                        ))
+                        NonZeroU32::new(node - binders - 1)
+                            .is_some_and(|slot| expand(Region::Pending(slot)))
                     } else {
                         true
                     }

@@ -1768,21 +1768,30 @@ impl TraitProof {
     ) -> Result<()> {
         let bindings = slots.bindings();
         let count = u32::try_from(bindings.len())?;
-        for _ in 0..2 * count {
+        let middle = first
+            .checked_add(count)
+            .ok_or(Missing("premise region range"))?;
+        let end = middle
+            .checked_add(count)
+            .ok_or(Missing("comparison region range"))?;
+        for _ in first.get()..end.get() {
             self.witness_region(checker, source)?;
         }
-        let bound = |index| Region::Pending(first.checked_add(index).unwrap());
         // Opening the caller premise and comparing it with the callee's
         // predicate use independent slots. Unused slots keep their position.
-        self.equalities
-            .extend(bindings.iter().enumerate().filter_map(|(index, region)| {
-                region.map(|_| (bound(index as u32), bound(count + index as u32)))
-            }));
+        let inputs = || Region::pending_between(first, middle);
+        let pairs = inputs().zip(Region::pending_between(middle, end));
         self.equalities.extend(
             bindings
                 .iter()
-                .enumerate()
-                .filter_map(|(index, region)| region.map(|actual| (actual, bound(index as u32)))),
+                .zip(pairs)
+                .filter_map(|(slot, pair)| slot.map(|_| pair)),
+        );
+        self.equalities.extend(
+            bindings
+                .iter()
+                .zip(inputs())
+                .filter_map(|(slot, bound)| slot.map(|actual| (actual, bound))),
         );
         Ok(())
     }

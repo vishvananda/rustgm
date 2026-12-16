@@ -871,7 +871,7 @@ impl Body<'_, '_> {
             let source_parameter = template
                 .and_then(|template| self.call_argument_source(template, position))
                 .unwrap_or(parameter);
-            return Ok(self.record_trait_call_input(arg, source_parameter, value.term, inputs));
+            return Ok(self.record_trait_call_input(arg, source_parameter, value.term, inputs)?);
         }
         Ok(inputs)
     }

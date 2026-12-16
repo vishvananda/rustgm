@@ -50,22 +50,22 @@ impl ConditionFrame {
         parent: u32,
         first: u32,
         regions: u32,
-    ) -> (u32, bool) {
+    ) -> FactResult<(u32, bool)> {
         if let Some(scope) = self.first
             && groups.groups[scope.get() as usize - 1].universals == regions
         {
-            return (scope.get(), false);
+            return Ok((scope.get(), false));
         }
         if let Some(&scope) = self.arities.get(&regions) {
-            return (scope, false);
+            return Ok((scope, false));
         }
-        let scope = groups.append(first, regions, parent);
+        let scope = groups.append(first, regions, parent)?;
         if self.first.is_some() {
             self.arities.insert(regions, scope);
         } else {
             self.first = NonZeroU32::new(scope);
         }
-        (scope, true)
+        Ok((scope, true))
     }
 }
 
@@ -78,7 +78,7 @@ struct ConditionCheck {
 
 pub(super) struct ConditionCheckpoint {
     cursor: Option<EffectPosition>,
-    check: Option<ConditionCheck>,
+    check: Option<(NonZeroU32, ConditionCheck)>,
     groups: usize,
     allocations: usize,
     effects: usize,
@@ -123,13 +123,13 @@ impl ImplementationConditions {
         }
     }
 
-    fn flush(&mut self, end: EffectPosition) {
+    fn flush(&mut self, end: EffectPosition) -> FactResult<()> {
         let start = self.cursor.replace(end).unwrap_or(end);
         let Some(check) = self.active_check else {
-            return;
+            return Ok(());
         };
         if start == end {
-            return;
+            return Ok(());
         }
         debug_assert!(start.facts <= end.facts && start.requirements <= end.requirements);
         self.effects.push(ConditionEffects {
@@ -137,7 +137,7 @@ impl ImplementationConditions {
             end,
             next: None,
         });
-        let id = NonZeroU32::new(self.effects.len() as u32);
+        let id = NonZeroU32::new(crate::source::output_index(self.effects.len())?);
         let check = &mut self.checks[check.get() as usize - 1];
         if let Some(last) = check.last {
             self.effects[last.get() as usize - 1].next = id;
@@ -145,6 +145,8 @@ impl ImplementationConditions {
             check.first = id;
         }
         check.last = id;
+
+        Ok(())
     }
 
     fn mark(&self) -> ConditionCheckpoint {
@@ -152,7 +154,7 @@ impl ImplementationConditions {
             cursor: self.cursor,
             check: self
                 .active_check
-                .map(|id| self.checks[id.get() as usize - 1]),
+                .map(|id| (id, self.checks[id.get() as usize - 1])),
             groups: self.groups.groups.len(),
             allocations: self.allocations.len(),
             effects: self.effects.len(),
@@ -174,8 +176,8 @@ impl ImplementationConditions {
         self.checks.truncate(checkpoint.checks);
         self.specialized.truncate(checkpoint.specialized);
         self.untracked_binder = checkpoint.untracked_binder;
-        if let Some(check) = checkpoint.check {
-            self.checks[self.active_check.unwrap().get() as usize - 1] = check;
+        if let Some((id, check)) = checkpoint.check {
+            self.checks[id.get() as usize - 1] = check;
             if let Some(last) = check.last {
                 self.effects[last.get() as usize - 1].next = None;
             }
@@ -204,7 +206,7 @@ impl TraitProof {
         projection: TypeId,
         (scopes, lexical): (&mut LexicalScopes, u32),
     ) -> Result<Option<TypeId>> {
-        let start = self.condition_position();
+        let start = self.condition_position()?;
         let work = self
             .implementation_conditions
             .get_or_insert_with(Box::default);
@@ -218,7 +220,7 @@ impl TraitProof {
             .implementation_conditions
             .as_mut()
             .ok_or(Missing("implementation conditions"))?;
-        work.flush(start);
+        work.flush(start)?;
         work.active_scope = scope;
         work.checks.push(ConditionCheck {
             scope,
@@ -284,12 +286,12 @@ impl TraitProof {
             opened,
             (0, Normalization::Constraint),
         );
-        let end = self.condition_position();
+        let end = self.condition_position()?;
         let work = self
             .implementation_conditions
             .as_mut()
             .ok_or(Missing("implementation conditions"))?;
-        work.flush(end);
+        work.flush(end)?;
         (work.active_scope, work.active_check) = parent;
         self.quantified_witnesses
             .as_mut()
@@ -375,7 +377,7 @@ impl TraitProof {
                 .as_mut()
                 .ok_or(Missing("implementation conditions"))?;
             let binders = scopes.get(path).binders;
-            parent = work.groups.append(first, binders, parent);
+            parent = work.groups.append(first, binders, parent)?;
             scopes.set_proof(path, parent);
             let depth = work.groups.groups[parent as usize - 1].depth;
             self.quantified_witnesses
@@ -443,18 +445,23 @@ impl TraitProof {
         Ok(())
     }
 
-    pub(super) fn mark_condition_order(&mut self) -> Option<u32> {
+    pub(super) fn mark_condition_order(&mut self) -> FactResult<Option<u32>> {
         if !self.retains_implementation_condition() {
-            return None;
+            return Ok(None);
         }
-        let end = self.condition_position();
-        let work = self.implementation_conditions.as_mut()?;
-        work.flush(end);
-        Some(
-            work.checks[work.active_check?.get() as usize - 1]
+        let end = self.condition_position()?;
+        let Some(work) = self.implementation_conditions.as_mut() else {
+            return Ok(None);
+        };
+        work.flush(end)?;
+        let Some(check) = work.active_check else {
+            return Ok(None);
+        };
+        Ok(Some(
+            work.checks[check.get() as usize - 1]
                 .last
                 .map_or(0, NonZeroU32::get),
-        )
+        ))
     }
 
     pub(super) fn move_condition_inputs_after_comparison(
@@ -462,12 +469,12 @@ impl TraitProof {
         start: u32,
         inputs: u32,
     ) -> FactResult<()> {
-        let end = self.condition_position();
+        let end = self.condition_position()?;
         let work = self
             .implementation_conditions
             .as_mut()
             .ok_or(Missing("implementation condition state"))?;
-        work.flush(end);
+        work.flush(end)?;
         if start == inputs {
             return Ok(());
         }
@@ -533,7 +540,7 @@ impl TraitProof {
         };
         let (owner, captures, arguments) = environment;
         let inspect = self.body_condition_mode == Some(true);
-        let start = self.condition_position();
+        let start = self.condition_position()?;
         let work = self
             .implementation_conditions
             .get_or_insert_with(Box::default);
@@ -550,10 +557,10 @@ impl TraitProof {
         })?;
         let parent_scope = work.active_scope;
         let (scope, opening) =
-            frame.scope(&mut work.groups, parent_scope, first.get(), clause.regions);
+            frame.scope(&mut work.groups, parent_scope, first.get(), clause.regions)?;
         let parent_check = work.active_check;
         if inspect {
-            work.flush(start);
+            work.flush(start)?;
             work.checks.push(ConditionCheck {
                 scope,
                 first: None,
@@ -565,13 +572,13 @@ impl TraitProof {
         work.active_scope = scope;
         let result =
             self.check_condition_in_scope(checker, source, terms, assumptions, clause, opening);
-        let end = self.condition_position();
+        let end = self.condition_position()?;
         let work = self
             .implementation_conditions
             .as_mut()
             .ok_or(Missing("implementation conditions"))?;
         if inspect {
-            work.flush(end);
+            work.flush(end)?;
             work.active_check = parent_check;
         }
         work.active_scope = parent_scope;
@@ -661,7 +668,7 @@ impl TraitProof {
         let predicate = clause.open(
             &mut checker.typed.types,
             &mut work.substitute,
-            work.groups.lifetimes(work.active_scope),
+            work.groups.lifetimes(work.active_scope)?,
         );
         if self.body_condition_mode == Some(true)
             && matches!(predicate, Predicate::Trait(application) if application.contains_projection(&checker.typed.types))
@@ -699,11 +706,11 @@ impl TraitProof {
         result
     }
 
-    fn condition_position(&self) -> EffectPosition {
-        EffectPosition {
-            facts: self.equalities.len() as u32,
-            requirements: self.requirements.len() as u32,
-        }
+    fn condition_position(&self) -> FactResult<EffectPosition> {
+        Ok(EffectPosition {
+            facts: crate::source::output_index(self.equalities.len())?,
+            requirements: crate::source::output_index(self.requirements.len())?,
+        })
     }
 
     pub(in crate::names::types::declarations::traits) fn object_slot_capability(
@@ -803,7 +810,7 @@ impl TraitProof {
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default);
-        let groups = scoped.add_groups(&work.groups);
+        let groups = scoped.add_groups(&work.groups)?;
         let allocations = output_index(scoped.allocations.len())?;
         let effects = output_index(scoped.condition_effects.len())?;
         scoped.allocations.extend_from_slice(&work.allocations);
@@ -821,7 +828,7 @@ impl TraitProof {
                 allocations: allocations..output_index(scoped.allocations.len())?,
                 effects: effects..output_index(scoped.condition_effects.len())?,
             },
-        );
+        )?;
         Ok(())
     }
 

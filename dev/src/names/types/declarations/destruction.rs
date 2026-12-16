@@ -306,7 +306,7 @@ impl DropImpls {
                 let body = method_site.child(body);
                 checker.body_regions.signatures.insert(
                     body,
-                    SignatureRegions::from_equalities(body, universals, &work.equalities),
+                    SignatureRegions::from_equalities(body, universals, &work.equalities)?,
                 );
             }
         }
@@ -407,14 +407,15 @@ impl Method {
         signature: TypeId,
         binder: &Binder,
     ) -> Result<()> {
-        if binder.names.values().any(|lifetime| {
-            lifetime.index.unwrap() >= self.binder.next
+        for lifetime in binder.names.values() {
+            if lifetime.index.ok_or(Missing("Drop lifetime index"))? >= self.binder.next
                 && (lifetime.predicate || (lifetime.output && !lifetime.input))
-        }) {
-            return Err(checker.error(
-                source,
-                "Drop method cannot introduce early-bound lifetime parameters",
-            ));
+            {
+                return Err(checker.error(
+                    source,
+                    "Drop method cannot introduce early-bound lifetime parameters",
+                ));
+            }
         }
         let Shape::Function {
             parameters, result, ..

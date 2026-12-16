@@ -2079,9 +2079,12 @@ impl Body<'_, '_> {
             }
             Some(super::methods::OpenedReceiver::Binders(first)) => {
                 self.scratch.call_binders.clear();
-                self.scratch.call_binders.extend(
-                    (0..binders).map(|slot| Region::Pending(first.checked_add(slot).unwrap())),
-                );
+                let end = first
+                    .checked_add(binders)
+                    .ok_or(Missing("receiver binder range"))?;
+                self.scratch
+                    .call_binders
+                    .extend(Region::pending_between(first, end));
             }
             None => self.open_call_binders(site, binders),
         }

@@ -199,7 +199,7 @@ impl Body<'_, '_> {
                 .map(|predicate| (self.regions.root, source, predicate)),
         );
         let start = self
-            .dispatch_proof_position()
+            .dispatch_proof_position()?
             .ok_or(Missing("dispatch proof position"))?;
         let work = &mut self.scratch.trait_work;
         let crate_data = &mut self.checker.typed;
@@ -223,12 +223,17 @@ impl Body<'_, '_> {
                 .map(|(left, right)| RegionFact::equality(self.regions.root, source, left, right)),
         );
         let proof = crate_data.contracts.dispatch_proofs.len();
-        crate_data.retain_dispatch_proof(self.regions.root, source, start, self.regions.next.get());
+        crate_data.retain_dispatch_proof(
+            self.regions.root,
+            source,
+            start,
+            self.regions.next.get(),
+        )?;
         crate_data
             .contracts
             .scoped_proofs
             .get_or_insert_with(Box::default)
-            .push_explicit_binder(proof, 0);
+            .push_explicit_binder(proof, 0)?;
 
         Ok(Some(OpaqueImplementation {
             proof: u32::try_from(proof)?,

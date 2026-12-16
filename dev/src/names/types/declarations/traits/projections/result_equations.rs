@@ -288,7 +288,11 @@ impl Annotation<'_, '_> {
                                 };
                                 let mut name = argument.child(name);
                                 if let Syntax::Path(false, parts) = self.checker.syntax(name) {
-                                    name = self.checker.children(name, parts).next().unwrap();
+                                    let Some(first) = self.checker.children(name, parts).next()
+                                    else {
+                                        return false;
+                                    };
+                                    name = first;
                                 }
                                 self.checker.graph.modules.file(name.file).name(name.node)
                                     == member_name

@@ -233,9 +233,10 @@ impl TraitProof {
         }
         lifetimes.clear();
         self.enter_quantified_witnesses(checker, source, clause.regions)?;
-        lifetimes.extend(
-            (0..clause.regions).map(|index| Region::Pending(base.checked_add(index).unwrap())),
-        );
+        let end = base
+            .checked_add(clause.regions)
+            .ok_or(Missing("callable binder range"))?;
+        lifetimes.extend(Region::pending_between(base, end));
         let receiver = regions::quantified::Clause {
             predicate: Predicate::Trait(application),
             ..clause

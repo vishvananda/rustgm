@@ -324,19 +324,9 @@ impl TraitWork {
         let Some(&Region::Pending(first)) = self.universal_aliases.first() else {
             return (arguments, lifetimes);
         };
-        let aliases = self
-            .universal_aliases
-            .iter()
-            .enumerate()
-            .map(|(index, &alias)| {
-                (
-                    Region::Bound {
-                        depth: 0,
-                        index: index as u32,
-                    },
-                    alias,
-                )
-            });
+        let aliases = (0_u32..)
+            .zip(&self.universal_aliases)
+            .map(|(index, &alias)| (Region::Bound { depth: 0, index }, alias));
         self.witness_captures
             .get_or_insert_with(Box::default)
             .captures(types, first, aliases, arguments, lifetimes)
@@ -485,11 +475,13 @@ impl TraitWork {
         }
     }
 
-    fn push_call_input(&mut self, input: CallInput) -> NonZeroU32 {
+    fn push_call_input(&mut self, input: CallInput) -> FactResult<NonZeroU32> {
         let inputs = self.call_inputs.get_or_insert_with(Box::default);
-        let index = NonZeroU32::new(inputs.operands.len() as u32 + 1).unwrap();
+        let index = NonZeroU32::MIN
+            .checked_add(crate::source::output_index(inputs.operands.len())?)
+            .ok_or(Missing("trait input index"))?;
         inputs.operands.push(input);
-        index
+        Ok(index)
     }
 
     pub(super) fn finish_call_inputs(
@@ -595,12 +587,16 @@ impl Body<'_, '_> {
             let free = &self.scratch.region_types.summary(crate_data, ty).free;
             let work = &mut self.scratch.trait_work;
             let aliases = &work.universal_aliases;
-            let quantified = (quantified != store::List::EMPTY).then(|| {
-                work.callable_scopes
-                    .as_mut()
-                    .unwrap()
-                    .quantified(quantified)
-            });
+            let quantified = if quantified == store::List::EMPTY {
+                None
+            } else {
+                Some(
+                    work.callable_scopes
+                        .as_mut()
+                        .ok_or(Missing("callable scopes"))?
+                        .quantified(quantified),
+                )
+            };
             for &region in free {
                 if let Region::Bound { depth: 0, index } = region
                     && index < binders
@@ -1172,15 +1168,12 @@ impl Body<'_, '_> {
 
     pub(super) fn bind_universal_aliases(&mut self, source: Site) {
         self.scratch.trait_work.alias_bindings_start = Some(self.checker.typed.regions.len());
-        for (index, &alias) in self.scratch.trait_work.universal_aliases.iter().enumerate() {
+        for (index, &alias) in (0_u32..).zip(&self.scratch.trait_work.universal_aliases) {
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
                 source,
                 alias,
-                Region::Bound {
-                    depth: 0,
-                    index: index as u32,
-                },
+                Region::Bound { depth: 0, index },
             ));
         }
     }
@@ -1400,19 +1393,22 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn dispatch_proof_position(&self) -> Option<Position> {
+    fn dispatch_proof_position(&self) -> FactResult<Option<Position>> {
         (self.checker.inspect_generics && !self.const_query)
             .then(|| Position::body(&self.checker.typed, self.regions.next.get()))
+            .transpose()
     }
 
-    fn retain_dispatch_proof(&mut self, source: Site, start: Option<Position>) {
-        let Some(start) = start else { return };
+    fn retain_dispatch_proof(&mut self, source: Site, start: Option<Position>) -> FactResult<()> {
+        let Some(start) = start else { return Ok(()) };
         self.checker.typed.retain_dispatch_proof(
             self.regions.root,
             source,
             start,
             self.regions.next.get(),
-        );
+        )?;
+
+        Ok(())
     }
 
     pub(super) fn projected_scalar_operand_conflicts(
@@ -1597,7 +1593,7 @@ impl Body<'_, '_> {
         parameter: Term,
         value: Term,
         previous: Option<NonZeroU32>,
-    ) -> Option<NonZeroU32> {
+    ) -> FactResult<Option<NonZeroU32>> {
         let types = &self.checker.typed.types;
         let mut needs_provenance = |term| {
             self.scratch
@@ -1606,16 +1602,16 @@ impl Body<'_, '_> {
                 .concrete()
                 .is_none_or(|ty| types.has_regions(ty) || types.has_parameters(ty))
         };
-        if needs_provenance(parameter) || needs_provenance(value) {
+        Ok(if needs_provenance(parameter) || needs_provenance(value) {
             Some(self.scratch.trait_work.push_call_input(CallInput {
                 source,
                 parameter,
                 value,
                 previous,
-            }))
+            })?)
         } else {
             previous
-        }
+        })
     }
 
     fn trait_assumptions_use_universals(&mut self, owner: DefId) -> bool {
@@ -2388,7 +2384,7 @@ impl Body<'_, '_> {
             && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
             && goal.lifetimes == store::List::EMPTY
         {
-            self.dispatch_proof_position()
+            self.dispatch_proof_position()?
         } else {
             None
         };
@@ -2559,7 +2555,8 @@ impl Body<'_, '_> {
         let condition_start = work
             .proof
             .has_implementation_conditions()
-            .then(|| Position::body(&self.checker.typed, witness_base.get()));
+            .then(|| Position::body(&self.checker.typed, witness_base.get()))
+            .transpose()?;
         if matches!(goal.origin, Some(GoalOrigin::Callable { executes: false })) {
             // Type checking still selects a valid implementation.
             // Region proof needs its constraints only on reachable calls.
@@ -2583,7 +2580,7 @@ impl Body<'_, '_> {
         let work = &mut self.scratch.trait_work;
         if let Some(start) = condition_start {
             let typed = &mut self.checker.typed;
-            let end = Position::body(typed, self.regions.next.get());
+            let end = Position::body(typed, self.regions.next.get())?;
             work.proof.publish_implementation_conditions(
                 typed,
                 (self.regions.root, site),
@@ -2593,7 +2590,7 @@ impl Body<'_, '_> {
             let caller_capture = matches!(outcome, Outcome::Proven(Evidence::Assumed(application))
                 if binders != 0 && self.retain_opaque_dispatch_captures(site, application.subject));
             let proof = self.checker.typed.contracts.dispatch_proofs.len();
-            self.retain_dispatch_proof(site, Some(start));
+            self.retain_dispatch_proof(site, Some(start))?;
             if binders != 0 {
                 let scopes = self
                     .checker
@@ -2604,7 +2601,7 @@ impl Body<'_, '_> {
                 if caller_capture {
                     scopes.push_caller_capture_binder(proof, binders)?;
                 } else {
-                    scopes.push_explicit_binder(proof, binders);
+                    scopes.push_explicit_binder(proof, binders)?;
                 }
             }
         } else if let Some(start) = dispatch_scope
@@ -2615,12 +2612,12 @@ impl Body<'_, '_> {
         {
             let typed = &mut self.checker.typed;
             let proof = typed.contracts.dispatch_proofs.len();
-            typed.retain_dispatch_proof(self.regions.root, site, start, self.regions.next.get());
+            typed.retain_dispatch_proof(self.regions.root, site, start, self.regions.next.get())?;
             typed
                 .contracts
                 .scoped_proofs
                 .get_or_insert_with(Box::default)
-                .push_explicit_binder(proof, 0);
+                .push_explicit_binder(proof, 0)?;
         }
         if self.checker.inspect_semantics
             && body_environment

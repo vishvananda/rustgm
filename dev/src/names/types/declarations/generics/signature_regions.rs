@@ -3,6 +3,7 @@ use super::{
     Checker, DefId, HashSet, ItemKind, Missing, NonZeroU32, Predicate, Region, RegionFact,
     RegionOrigin, RegionUnit, Result, Shape, Site, Syntax, Terms, TypeId, regions,
 };
+use crate::names::types::FactResult;
 use regions::substitute::{Substituter, Substitution};
 
 pub(in crate::names::types) struct SignatureRegions {
@@ -24,52 +25,50 @@ impl Default for SignatureRegions {
 }
 
 impl SignatureRegions {
-    pub(in crate::names::types) fn aliases(alias_count: u32) -> Self {
-        Self {
-            next: NonZeroU32::new(alias_count + 1).unwrap(),
+    pub(in crate::names::types) fn aliases(alias_count: u32) -> FactResult<Self> {
+        Ok(Self {
+            next: NonZeroU32::MIN
+                .checked_add(alias_count)
+                .ok_or(Missing("signature region index"))?,
             alias_count,
             ..Self::default()
-        }
+        })
     }
 
     pub(in crate::names::types) fn alias_facts(
         root: Site,
         count: u32,
     ) -> impl Iterator<Item = RegionFact> {
-        (0..count).flat_map(move |index| {
-            let region = Region::Pending(NonZeroU32::new(index + 1).unwrap());
-            [
-                RegionFact::Variable {
-                    body: root,
-                    source: root,
-                    region,
-                    origin: RegionOrigin::UniversalAlias,
-                },
-                RegionFact::equality(root, root, region, Region::Bound { depth: 0, index }),
-            ]
-        })
+        Region::first_pending(count)
+            .zip(0..count)
+            .flat_map(move |(region, index)| {
+                [
+                    RegionFact::Variable {
+                        body: root,
+                        source: root,
+                        region,
+                        origin: RegionOrigin::UniversalAlias,
+                    },
+                    RegionFact::equality(root, root, region, Region::Bound { depth: 0, index }),
+                ]
+            })
     }
 
     pub(in crate::names::types) fn from_equalities(
         root: Site,
         alias_count: u32,
         equalities: &[(Region, Region)],
-    ) -> Self {
-        let mut result = Self::aliases(alias_count);
+    ) -> FactResult<Self> {
+        let mut result = Self::aliases(alias_count)?;
         let mut facts: Vec<_> = Self::alias_facts(root, alias_count).collect();
-        let alias = |region| match region {
-            Region::Bound { depth: 0, index } if index < alias_count => {
-                Region::Pending(NonZeroU32::new(index + 1).unwrap())
-            }
-            _ => region,
-        };
+        let alias = |region: Region| region.signature_alias(0, alias_count);
         facts.extend(
             equalities
                 .iter()
                 .map(|&(left, right)| RegionFact::equality(root, root, alias(left), alias(right))),
         );
         result.facts = facts.into_boxed_slice();
-        result
+        Ok(result)
     }
 }
 

@@ -1,6 +1,6 @@
 use super::{DispatchProof, HashMap, NonZeroU32, Range, Region, Site, TypedCrate};
 use crate::names::types::FactResult;
-use crate::source::output_index;
+use crate::source::{Missing, output_index};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct Position {
@@ -16,12 +16,12 @@ pub(in crate::names::types) struct EffectPosition {
 }
 
 impl Position {
-    pub(in crate::names::types) fn body(typed: &TypedCrate, region: u32) -> Self {
-        Self {
+    pub(in crate::names::types) fn body(typed: &TypedCrate, region: u32) -> FactResult<Self> {
+        Ok(Self {
             region,
-            facts: typed.regions.len() as u32,
-            requirements: typed.contracts.uses.len() as u32,
-        }
+            facts: output_index(typed.regions.len())?,
+            requirements: output_index(typed.contracts.uses.len())?,
+        })
     }
 
     pub(in crate::names::types) fn effects(self) -> EffectPosition {
@@ -39,8 +39,8 @@ impl TypedCrate {
         source: Site,
         start: Position,
         next_region: u32,
-    ) {
-        let end = Position::body(self, next_region);
+    ) -> FactResult<()> {
+        let end = Position::body(self, next_region)?;
         self.contracts.dispatch_proofs.push(DispatchProof {
             body,
             source,
@@ -48,6 +48,7 @@ impl TypedCrate {
             facts: start.facts..end.facts,
             requirements: start.requirements..end.requirements,
         });
+        Ok(())
     }
 }
 
@@ -110,22 +111,26 @@ impl BinderGroups {
         self.arities.clear();
     }
 
-    pub(in crate::names::types) fn scope(&mut self, first: u32, universals: u32) -> (u32, bool) {
+    pub(in crate::names::types) fn scope(
+        &mut self,
+        first: u32,
+        universals: u32,
+    ) -> FactResult<(u32, bool)> {
         if self
             .groups
             .first()
             .is_some_and(|group| group.universals == universals)
         {
-            return (1, false);
+            return Ok((1, false));
         }
         if let Some(&scope) = self.arities.get(&universals) {
-            return (scope, false);
+            return Ok((scope, false));
         }
-        let scope = self.append(first, universals, 0);
+        let scope = self.append(first, universals, 0)?;
         if scope != 1 {
             self.arities.insert(universals, scope);
         }
-        (scope, true)
+        Ok((scope, true))
     }
 
     pub(in crate::names::types) fn append(
@@ -133,11 +138,14 @@ impl BinderGroups {
         first: u32,
         universals: u32,
         parent: u32,
-    ) -> u32 {
+    ) -> FactResult<u32> {
         let depth = if parent == 0 {
             1
         } else {
-            self.groups[parent as usize - 1].depth + 1
+            self.groups[parent as usize - 1]
+                .depth
+                .checked_add(1)
+                .ok_or(Missing("binder nesting depth"))?
         };
         self.groups.push(ConditionGroup {
             first,
@@ -146,17 +154,20 @@ impl BinderGroups {
             depth,
             first_effect: None,
         });
-        self.groups.len() as u32
+        output_index(self.groups.len())
     }
 
-    pub(in crate::names::types) fn lifetimes(&mut self, scope: u32) -> &[Region] {
+    pub(in crate::names::types) fn lifetimes(&mut self, scope: u32) -> FactResult<&[Region]> {
         let group = self.groups[scope as usize - 1];
         self.lifetimes.clear();
-        self.lifetimes.extend(
-            (group.first..group.first + group.universals)
-                .map(|slot| Region::Pending(NonZeroU32::new(slot).unwrap())),
-        );
-        &self.lifetimes
+        if group.universals != 0 {
+            let first = NonZeroU32::new(group.first).ok_or(Missing("first binder region"))?;
+            let end = first
+                .checked_add(group.universals)
+                .ok_or(Missing("binder region range"))?;
+            self.lifetimes.extend(Region::pending_between(first, end));
+        }
+        Ok(&self.lifetimes)
     }
 }
 
@@ -192,30 +203,37 @@ pub(in crate::names::types) struct ScopedProofs {
 }
 
 impl ScopedProofs {
-    pub(in crate::names::types) fn add_groups(&mut self, groups: &BinderGroups) -> Range<u32> {
-        let start = self.condition_groups.len() as u32;
+    pub(in crate::names::types) fn add_groups(
+        &mut self,
+        groups: &BinderGroups,
+    ) -> FactResult<Range<u32>> {
+        let start = output_index(self.condition_groups.len())?;
         self.condition_groups.extend_from_slice(&groups.groups);
-        start..self.condition_groups.len() as u32
+        Ok(start..output_index(self.condition_groups.len())?)
     }
     pub(in crate::names::types) fn push(
         &mut self,
         proof: usize,
         universals: u32,
         source_blocks: Option<SourceBlocks>,
-    ) {
-        self.push_layout(proof, universals, source_blocks.map(Layout::Sourced));
+    ) -> FactResult<()> {
+        self.push_layout(proof, universals, source_blocks.map(Layout::Sourced))
     }
 
     pub(in crate::names::types) fn push_implementation(
         &mut self,
         proof: usize,
         layout: ConditionLayout,
-    ) {
-        self.push_layout(proof, 0, Some(Layout::Implementation(layout)));
+    ) -> FactResult<()> {
+        self.push_layout(proof, 0, Some(Layout::Implementation(layout)))
     }
 
-    pub(in crate::names::types) fn push_signature(&mut self, proof: usize, layout: SourceBlocks) {
-        self.push_layout(proof, 0, Some(Layout::Signature(layout)));
+    pub(in crate::names::types) fn push_signature(
+        &mut self,
+        proof: usize,
+        layout: SourceBlocks,
+    ) -> FactResult<()> {
+        self.push_layout(proof, 0, Some(Layout::Signature(layout)))
     }
 
     pub(in crate::names::types) fn push_comparison(
@@ -223,8 +241,8 @@ impl ScopedProofs {
         proof: usize,
         binders: u32,
         start: NonZeroU32,
-    ) {
-        self.push_layout(proof, binders, Some(Layout::Comparisons(start)));
+    ) -> FactResult<()> {
+        self.push_layout(proof, binders, Some(Layout::Comparisons(start)))
     }
 
     pub(in crate::names::types) fn push_binder(
@@ -232,42 +250,23 @@ impl ScopedProofs {
         proof: usize,
         binders: u32,
         slots: &[u32],
-    ) {
-        if slots.iter().copied().eq(0..slots.len() as u32) {
+    ) -> FactResult<()> {
+        if slots.iter().copied().eq(0..output_index(slots.len())?) {
             // The proof's region interval supplies the contiguous slots.
-            // Reuse the layout across proofs with different interval sizes.
-            let layout = *self.contiguous_binder.get_or_insert_with(|| {
-                self.layouts.push(Layout::Binder(0..0));
-                NonZeroU32::new(self.layouts.len() as u32).unwrap()
-            });
-            self.scopes.push(Scope {
-                proof: proof as u32,
-                universals: binders,
-                layout: Some(layout),
-            });
-            return;
+            return self.push_layout(proof, binders, Some(Layout::Binder(0..0)));
         }
-        let first = self.binder_slots.len() as u32;
+        let first = output_index(self.binder_slots.len())?;
         self.binder_slots.extend_from_slice(slots);
-        self.push_layout(
-            proof,
-            binders,
-            Some(Layout::Binder(first..self.binder_slots.len() as u32)),
-        );
+        let slots = first..output_index(self.binder_slots.len())?;
+        self.push_layout(proof, binders, Some(Layout::Binder(slots)))
     }
 
-    pub(in crate::names::types) fn push_explicit_binder(&mut self, proof: usize, binders: u32) {
-        // Captures already carry their own equalities. One layout serves
-        // every such proof, independent of its binder count and effects.
-        let layout = *self.explicit_binder.get_or_insert_with(|| {
-            self.layouts.push(Layout::ExplicitBinder);
-            NonZeroU32::new(self.layouts.len() as u32).unwrap()
-        });
-        self.scopes.push(Scope {
-            proof: proof as u32,
-            universals: binders,
-            layout: Some(layout),
-        });
+    pub(in crate::names::types) fn push_explicit_binder(
+        &mut self,
+        proof: usize,
+        binders: u32,
+    ) -> FactResult<()> {
+        self.push_layout(proof, binders, Some(Layout::ExplicitBinder))
     }
 
     pub(in crate::names::types) fn push_caller_capture_binder(
@@ -275,35 +274,45 @@ impl ScopedProofs {
         proof: usize,
         binders: u32,
     ) -> FactResult<()> {
-        // The dispatch proves the use of captures that also belong to the
-        // enclosing caller. Both retained views refer to the same facts.
-        let layout = if let Some(layout) = self.caller_capture_binder {
-            layout
-        } else {
-            self.layouts.push(Layout::CallerCaptureBinder);
-            let layout = NonZeroU32::new(output_index(self.layouts.len())?)
-                .ok_or(crate::source::Missing("caller capture layout"))?;
-            self.caller_capture_binder = Some(layout);
-            layout
-        };
-        self.scopes.push(Scope {
-            proof: output_index(proof)?,
-            universals: binders,
-            layout: Some(layout),
-        });
-        Ok(())
+        self.push_layout(proof, binders, Some(Layout::CallerCaptureBinder))
     }
 
-    fn push_layout(&mut self, proof: usize, universals: u32, layout: Option<Layout>) {
-        let layout = layout.map(|layout| {
-            self.layouts.push(layout);
-            NonZeroU32::new(self.layouts.len() as u32).unwrap()
-        });
+    // Binder layouts without a slot payload are independent of proof
+    // identity and arity. Store just one of each kind in the layout table.
+    fn intern_layout(&mut self, layout: Layout) -> FactResult<NonZeroU32> {
+        let cached = match &layout {
+            Layout::Binder(slots) if slots.is_empty() => Some(&mut self.contiguous_binder),
+            Layout::ExplicitBinder => Some(&mut self.explicit_binder),
+            Layout::CallerCaptureBinder => Some(&mut self.caller_capture_binder),
+            _ => None,
+        };
+        if let Some(&Some(id)) = cached.as_deref() {
+            return Ok(id);
+        }
+        let id = NonZeroU32::MIN
+            .checked_add(output_index(self.layouts.len())?)
+            .ok_or(Missing("proof layout index"))?;
+        self.layouts.push(layout);
+        if let Some(slot) = cached {
+            *slot = Some(id);
+        }
+        Ok(id)
+    }
+
+    fn push_layout(
+        &mut self,
+        proof: usize,
+        universals: u32,
+        layout: Option<Layout>,
+    ) -> FactResult<()> {
+        let proof = output_index(proof)?;
+        let layout = layout.map(|value| self.intern_layout(value)).transpose()?;
         self.scopes.push(Scope {
-            proof: proof as u32,
+            proof,
             universals,
             layout,
         });
+        Ok(())
     }
 
     pub(in crate::names::types) fn layout(&self, scope: &Scope) -> Option<&Layout> {

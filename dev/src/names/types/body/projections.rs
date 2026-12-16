@@ -1425,7 +1425,7 @@ impl Body<'_, '_> {
             return Ok(());
         }
         if let Some(work) = &mut self.scratch.local_projections.pending {
-            work.finish_borrowed_family_call(self.checker, &mut self.regions, callee);
+            work.finish_borrowed_family_call(self.checker, &mut self.regions, callee)?;
             let assumptions = &self.scratch.trait_work.assumptions;
             work.advance_call_families(
                 self.checker,
@@ -1672,16 +1672,18 @@ impl Body<'_, '_> {
                 && nesting == 0
                 && requirements.contains(&Predicate::Type(call.subject, call.lifetime))
         });
-        let position = invocation.map(|call| {
-            let start = Position::body(&self.checker.typed, self.regions.next.get());
+        let position = if let Some(call) = invocation {
+            let start = Position::body(&self.checker.typed, self.regions.next.get())?;
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
                 site,
                 call.lifetime,
                 call.lifetime,
             ));
-            start
-        });
+            Some(start)
+        } else {
+            None
+        };
         for (left, right) in equalities {
             self.checker.typed.regions.push(RegionFact::equality(
                 self.regions.root,
@@ -1718,7 +1720,7 @@ impl Body<'_, '_> {
             }
         }
         if let Some((start, call)) = position.zip(invocation) {
-            self.retain_forwarding_proof(site, start, 0);
+            self.retain_forwarding_proof(site, start, 0)?;
             self.retain_forwarded_invocation_use(site, call);
         }
         if bare_parameter {

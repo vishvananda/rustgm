@@ -100,7 +100,9 @@ impl BorrowSlots {
             .partition_point(|range| range.end < requested.end);
         let start = self.ranges[first].start;
         let end = self.ranges[last].end;
-        let offset = start as u32;
+        let Ok(offset) = u32::try_from(start) else {
+            return false;
+        };
         proof.start_at(0, 0, offset, &self.variables[start..end]);
         let first = self.requirements.partition_point(|row| row.slot < start);
         let last = self.requirements.partition_point(|row| row.slot < end);

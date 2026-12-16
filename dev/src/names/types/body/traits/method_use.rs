@@ -167,7 +167,7 @@ impl Body<'_, '_> {
                     )
                 }));
         if bound && self.checker.inspect_generics && self.direct_callee == Some(site) {
-            self.prepare_forwarded_family_call(site, declaration, &goal);
+            self.prepare_forwarded_family_call(site, declaration, &goal)?;
         }
         let owned = if !bound
             && !checked_dispatch
@@ -263,7 +263,7 @@ impl Body<'_, '_> {
         {
             // Lookup already found the complete caller premise, with no
             // generic inputs or witnesses left to open for dispatch.
-            self.retain_dispatch_proof(site, self.dispatch_proof_position());
+            self.retain_dispatch_proof(site, self.dispatch_proof_position()?)?;
             self.retain_bound_opaque_callable(site, callable)?;
         }
         Ok(Value::new(callable))

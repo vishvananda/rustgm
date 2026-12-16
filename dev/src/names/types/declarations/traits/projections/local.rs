@@ -312,7 +312,8 @@ impl CallableHeaders {
         (arguments, comparison): (&[Argument], Option<List>),
     ) -> Result<Goal> {
         let start = comparison
-            .map(|_| regions::scoped_proofs::Position::body(&checker.typed, regions.next.get()));
+            .map(|_| regions::scoped_proofs::Position::body(&checker.typed, regions.next.get()))
+            .transpose()?;
         quantify_lifetimes(
             checker,
             source,
@@ -335,7 +336,7 @@ impl CallableHeaders {
                 start,
                 written,
                 opened.lifetimes,
-            );
+            )?;
         }
         Ok(opened)
     }

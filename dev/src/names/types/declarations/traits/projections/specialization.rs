@@ -5,7 +5,7 @@ use super::{
 
 #[derive(Default)]
 pub(super) struct CallableAliasWork {
-    starts: Vec<u32>,
+    starts: Vec<NonZeroU32>,
     substitute: regions::substitute::Substituter,
 }
 
@@ -32,12 +32,12 @@ impl Checker<'_> {
         let binder_work = work.callable_alias.get_or_insert_with(Box::default);
         let starts = &mut binder_work.starts;
         starts.clear();
-        starts.push(1);
+        starts.push(NonZeroU32::MIN);
         for count in binders {
             for _ in 0..count {
                 work.regions.open_projection_binder();
             }
-            starts.push(work.regions.declaration_witness_base().get());
+            starts.push(work.regions.declaration_witness_base());
         }
         let first = work.regions.declaration_witness_base();
         binder_work.substitute.reset();
@@ -48,9 +48,10 @@ impl Checker<'_> {
                     if let Region::Bound { depth, index } = region
                         && let Some(depth) = depth.checked_sub(inner)
                         && let Some(frame) = starts.len().checked_sub(depth as usize + 2)
-                        && index < starts[frame + 1] - starts[frame]
+                        && let Some(id) = starts[frame].checked_add(index)
+                        && id < starts[frame + 1]
                     {
-                        return Region::Pending(NonZeroU32::new(starts[frame] + index).unwrap());
+                        return Region::Pending(id);
                     }
                     region
                 });
@@ -90,10 +91,17 @@ impl Checker<'_> {
                 rebase.rewrite_type_with(&mut self.typed.types, selected, &|region, inner| {
                     if let Region::Pending(id) = region {
                         if id < first {
-                            let frame = starts.partition_point(|&start| start <= id.get()) - 1;
+                            let frame = starts.partition_point(|&start| start <= id) - 1;
+                            let Some(depth) = u32::try_from(starts.len() - frame - 2)
+                                .ok()
+                                .and_then(|outer| inner.checked_add(outer))
+                            else {
+                                escaping_witness.set(true);
+                                return region;
+                            };
                             return Region::Bound {
-                                depth: inner + (starts.len() - frame - 2) as u32,
-                                index: id.get() - starts[frame],
+                                depth,
+                                index: id.get() - starts[frame].get(),
                             };
                         }
                         escaping_witness.set(true);

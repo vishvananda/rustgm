@@ -5,6 +5,7 @@ use super::{
     projections, regions,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::FactResult;
 use crate::names::types::terms::{Failure, Relation};
 mod families;
 mod return_bounds;
@@ -73,8 +74,8 @@ impl SourceMethodViews {
         {
             return Ok(());
         }
-        let written = signature(checker, declared);
-        let actual = checker.typed.types.get(signature(checker, selected));
+        let written = signature(checker, declared)?;
+        let actual = checker.typed.types.get(signature(checker, selected)?);
         if !matches!(actual, Shape::Function { binders: 1.., .. })
             || checker.typed.types.contains_projection(written)
         {
@@ -120,8 +121,8 @@ impl Conformance {
     ) -> Result<()> {
         let source = checker.graph.def(method.selected).source_site()?;
         self.rigid_parameters(checker, method, source)?;
-        let expected = signature(checker, method.declaration);
-        let actual = signature(checker, method.selected);
+        let expected = signature(checker, method.declaration)?;
+        let actual = signature(checker, method.selected)?;
         let goal = implementation.application;
         let schema = checker.typed.traits.schemas[&goal.definition];
         let rigid = self.declared_arguments.len();
@@ -145,7 +146,7 @@ impl Conformance {
             (&lifetimes, implementation.universals),
         )?;
         if checker.inspect_traits && universals != 0 {
-            self.retain_comparison_result_scope(checker, expected, goal.definition);
+            self.retain_comparison_result_scope(checker, expected, goal.definition, universals);
         }
         let mut environment = TypeEnvironment::new(
             checker,
@@ -384,7 +385,7 @@ impl Conformance {
             } = checker.typed.types.get(expected)
             && checker.borrowed_family_projection(result)
         {
-            self.retain_family_comparison(checker, expected, actual);
+            self.retain_family_comparison(checker, expected, actual)?;
         }
         let written_expected = expected;
         let mut roots = [actual, expected];
@@ -670,7 +671,7 @@ impl Conformance {
         checker: &mut Checker<'_>,
         expected: TypeId,
         actual: TypeId,
-    ) {
+    ) -> FactResult<()> {
         let types = &mut checker.typed.types;
         let expected = types.get(expected);
         let Shape::Function { binders, .. } = expected else {
@@ -693,16 +694,28 @@ impl Conformance {
             [expected, expected],
             0,
         );
+        let first = NonZeroU32::MIN
+            .checked_add(binders)
+            .ok_or(Missing("family comparison base"))?;
+        first
+            .checked_add(actual_binders)
+            .ok_or(Missing("family comparison range"))?;
         self.substitutions
-            .rewrite(types, result, 0, &|region, depth| match region {
-                Region::Bound {
+            .rewrite(types, result, 0, &|region, depth| {
+                if let Region::Bound {
                     depth: binder,
                     index,
-                } if depth == binder && index < actual_binders => {
-                    Region::Pending(NonZeroU32::new(binders + index + 1).unwrap())
+                } = region
+                    && depth == binder
+                    && index < actual_binders
+                    && let Some(slot) = first.checked_add(index)
+                {
+                    Region::Pending(slot)
+                } else {
+                    region
                 }
-                _ => region,
             });
+        Ok(())
     }
 
     fn start_proof(
@@ -800,6 +813,7 @@ impl Conformance {
         checker: &mut Checker<'_>,
         signature: TypeId,
         owner: DefId,
+        universals: u32,
     ) {
         let types = &checker.typed.types;
         let Shape::Function {
@@ -819,13 +833,11 @@ impl Conformance {
             return;
         }
         self.opened_regions.clear();
-        self.opened_regions
-            .extend(self.expected_regions.iter().map(|&region| match region {
-                Region::Bound { depth: 0, index } => {
-                    Region::Pending(NonZeroU32::new(index + 1).unwrap())
-                }
-                other => other,
-            }));
+        self.opened_regions.extend(
+            self.expected_regions
+                .iter()
+                .map(|&region| region.signature_alias(0, universals)),
+        );
         self.substitutions.reset();
         let opened = application.substitute_regions(
             &mut checker.typed.types,
@@ -1092,14 +1104,19 @@ impl Conformance {
                 types,
                 actual,
                 0,
-                &|region, depth| match region {
-                    Region::Bound {
+                &|region, depth| {
+                    if let Region::Bound {
                         depth: binder,
                         index,
-                    } if binder == depth && index >= universals => {
-                        Region::Pending(NonZeroU32::new(index - universals + 1).unwrap())
+                    } = region
+                        && binder == depth
+                        && let Some(offset) = index.checked_sub(universals)
+                        && let Some(slot) = NonZeroU32::MIN.checked_add(offset)
+                    {
+                        Region::Pending(slot)
+                    } else {
+                        region
                     }
-                    _ => region,
                 },
                 regions::substitute::SignatureOrder::Inputs,
             );
@@ -1132,7 +1149,7 @@ impl Conformance {
             expected,
             shared.clone(),
             &mut self.expected_regions,
-        );
+        )?;
         method_regions(
             checker,
             method.selected,
@@ -1140,7 +1157,7 @@ impl Conformance {
             actual,
             shared,
             &mut self.actual_regions,
-        );
+        )?;
         Ok(impl_binders + u32::try_from(actual.len())?)
     }
 
@@ -1280,7 +1297,7 @@ impl Conformance {
                         promise.lifetimes,
                         actual_regions,
                         (region_indices, matched_lifetimes),
-                    );
+                    )?;
                 }
             } else if let Predicate::ProjectionEq(left, right) = instantiated {
                 if !solver.prove_projection_equality(
@@ -1323,7 +1340,7 @@ impl Conformance {
         matched: List,
         opened: &[Region],
         (indices, lifetimes): (&mut Vec<u32>, &mut Vec<Region>),
-    ) {
+    ) -> FactResult<()> {
         // The conformance proof relates the selected assumption to the
         // override's requirement in both directions. Express the matched
         // application in the override's own binder if every slot maps back.
@@ -1331,7 +1348,7 @@ impl Conformance {
             indices.resize(opened.len(), u32::MAX);
             for (position, &region) in opened.iter().enumerate() {
                 if let Region::Bound { depth: 0, index } = region {
-                    indices[index as usize] = position as u32;
+                    indices[index as usize] = crate::source::output_index(position)?;
                 }
             }
         }
@@ -1342,9 +1359,9 @@ impl Conformance {
                 Region::Static => region,
                 Region::Bound { depth: 0, index } => match indices.get(index as usize) {
                     Some(&index) if index != u32::MAX => Region::Bound { depth: 0, index },
-                    _ => return,
+                    _ => return Ok(()),
                 },
-                _ => return,
+                _ => return Ok(()),
             });
         }
         let lifetimes = types.region_lists.intern(lifetimes);
@@ -1354,6 +1371,7 @@ impl Conformance {
             .conformed_lifetimes
             .get_or_insert_with(Box::default)
             .insert(predicate, lifetimes);
+        Ok(())
     }
 }
 
@@ -1367,15 +1385,15 @@ impl Checker<'_> {
     }
 }
 
-fn signature(checker: &Checker<'_>, method: DefId) -> TypeId {
+fn signature(checker: &Checker<'_>, method: DefId) -> FactResult<TypeId> {
     let Shape::Item(_, signature, ..) = checker
         .typed
         .types
-        .get(checker.typed.definitions[method.index()].unwrap())
+        .get(checker.typed.definitions[method.index()].ok_or(Missing("method type"))?)
     else {
         unreachable!()
     };
-    signature
+    Ok(signature)
 }
 
 fn method_regions(
@@ -1385,8 +1403,8 @@ fn method_regions(
     early: &[regions::EarlyParameter],
     shared: impl Iterator<Item = Region>,
     regions: &mut Vec<Region>,
-) {
-    let Shape::Function { binders, .. } = checker.typed.types.get(signature(checker, method))
+) -> FactResult<()> {
+    let Shape::Function { binders, .. } = checker.typed.types.get(signature(checker, method)?)
     else {
         unreachable!()
     };
@@ -1396,6 +1414,7 @@ fn method_regions(
     for (parameter, region) in early.iter().zip(shared) {
         regions[parameter.index as usize] = region;
     }
+    Ok(())
 }
 
 fn open_signature(
@@ -1488,16 +1507,14 @@ fn retain_comparison_types_with_projection(
             continue;
         }
         opened.clear();
-        opened.extend((0..binders).map(|index| {
-            if rigid {
-                Region::Bound {
-                    depth: 0,
-                    index: universals + index,
-                }
-            } else {
-                Region::Pending(NonZeroU32::new(index + 1).unwrap())
-            }
-        }));
+        if rigid {
+            opened.extend((0..binders).map(|index| Region::Bound {
+                depth: 0,
+                index: universals + index,
+            }));
+        } else {
+            opened.extend(Region::first_pending(binders));
+        }
         let env = regions::substitute::Substitution {
             arguments: opened,
             captures: &[],
