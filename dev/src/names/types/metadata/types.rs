@@ -156,7 +156,7 @@ impl TypeEncoder {
         exports: &mut Exports,
         out: &mut Writer,
     ) -> WireResult<()> {
-        out.count(self.types.len());
+        out.count(self.types.len())?;
         for &ty in &self.types {
             out.row(|row| self.write_type(graph, typed, exports, row, ty))?;
         }
@@ -175,7 +175,7 @@ impl TypeEncoder {
         let shape = types.get(ty);
         if let Shape::Object(region, bounds) = shape {
             let operands = object_operand_types(types, bounds);
-            out.count(operands.clone().count());
+            out.count(operands.clone().count())?;
             for ty in operands {
                 out.word(self.ids[&ty]);
             }
@@ -212,7 +212,7 @@ impl TypeEncoder {
             _ => (&[][..], None, List::EMPTY),
         };
         let argument_count = argument_types(types, arguments).count();
-        out.count(children.len() + usize::from(result.is_some()) + argument_count);
+        out.count(children.len() + usize::from(result.is_some()) + argument_count)?;
         for ty in children
             .iter()
             .copied()
@@ -754,7 +754,7 @@ fn type_arguments(types: &Types, arguments: List) -> impl Iterator<Item = &Argum
 
 pub(super) fn write_regions(out: &mut Writer, types: &Types, regions: List) -> WireResult<()> {
     let regions = types.region_lists.get(regions);
-    out.count(regions.len());
+    out.count(regions.len())?;
     for &region in regions {
         write_type_region(out, region)?;
     }
@@ -776,7 +776,7 @@ pub(super) fn write_arguments(
     args: List,
 ) -> WireResult<()> {
     let args = types.arguments.get(args);
-    out.count(args.len());
+    out.count(args.len())?;
     for &argument in args {
         write_argument(out, graph, exports, argument, |_| None)?;
     }

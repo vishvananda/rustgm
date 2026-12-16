@@ -31,12 +31,12 @@ impl TypedCrate {
                 .drop_arguments
                 .get(&id)
                 .map_or(&[][..], Box::as_ref);
-            out.count(arguments.len());
+            out.count(arguments.len())?;
             for &argument in arguments {
                 out.word(argument);
             }
             if let Some(dangles) = dangles {
-                out.count(dangles.len());
+                out.count(dangles.len())?;
                 for &slot in dangles {
                     out.word(slot);
                 }
@@ -44,7 +44,7 @@ impl TypedCrate {
         }
         let nominal = &self.aggregates.nominals[id as usize];
         let repr = nominal.repr;
-        out.count(self.types.region_lists.get(regions).len());
+        out.count(self.types.region_lists.get(regions).len())?;
         self.write_nominal_contract(def, arguments != List::EMPTY, graph, exports, encoder, out)?;
         out.byte(repr.c.into());
         out.byte(repr.rust.into());
@@ -88,7 +88,7 @@ impl TypedCrate {
         out.word(repr.packed);
         out.word(repr.align);
         out.byte(repr.integer.map_or(0, PrimitiveIndex::integer));
-        out.count(nominal.variants.len());
+        out.count(nominal.variants.len())?;
         for variant_id in nominal.variants.clone() {
             let variant = &self.aggregates.variants[variant_id as usize];
             out.byte(match variant.form {
@@ -99,7 +99,7 @@ impl TypedCrate {
             if nominal.explicit {
                 out.bits(self.aggregates.discriminant(variant_id));
             }
-            out.count(variant.fields.len());
+            out.count(variant.fields.len())?;
             for field in self.aggregates.fields(variant) {
                 out.word(encoder.index(&self.types, field.ty));
                 out.byte((field.access == Access::PUBLIC).into());
@@ -109,7 +109,7 @@ impl TypedCrate {
                     out.string(crate::interner::normalize(
                         file.source.spelling(name.span()),
                         &mut normalized,
-                    ));
+                    ))?;
                 }
             }
         }
@@ -130,23 +130,23 @@ impl TypedCrate {
             return Ok(());
         };
         out.byte(1 | (u8::from(!contract.parameter_bounds.is_empty()) << 1));
-        out.count(contract.variance.len());
+        out.count(contract.variance.len())?;
         for &variance in &contract.variance {
             out.byte(variance);
         }
         if has_arguments {
-            out.count(contract.argument_variance.len());
+            out.count(contract.argument_variance.len())?;
             for &variance in &contract.argument_variance {
                 out.byte(variance);
             }
         }
-        out.count(contract.bounds.len());
+        out.count(contract.bounds.len())?;
         for &(longer, shorter) in &contract.bounds {
             types::write_region(out, longer)?;
             types::write_region(out, shorter)?;
         }
         if !contract.parameter_bounds.is_empty() {
-            out.count(contract.parameter_bounds.len());
+            out.count(contract.parameter_bounds.len())?;
             for &(parameter, shorter) in &contract.parameter_bounds {
                 out.word(parameter);
                 types::write_region(out, shorter)?;
@@ -288,9 +288,16 @@ impl Checker<'_> {
         let source = self.metadata_site();
         let is_enum = self.graph.def(def).kind == Kind::Enum;
         let start = wire_index(self.typed.aggregates.variants.len())?;
-        let discr_start = explicit.then(|| {
-            NonZeroU32::new(self.typed.aggregates.discriminants.len() as u32 + 1).unwrap()
-        });
+        let discr_start = if explicit {
+            let index = wire_index(self.typed.aggregates.discriminants.len())?;
+            Some(
+                NonZeroU32::MIN
+                    .checked_add(index)
+                    .ok_or("metadata discriminant table too large")?,
+            )
+        } else {
+            None
+        };
         let variants = input.row.count(5)?;
         if !is_enum && variants != 1 {
             return Err("invalid metadata record variant count");
@@ -496,8 +503,8 @@ impl Checker<'_> {
 }
 
 impl aggregates::Aggregates {
-    pub(super) fn reserve_imported_nominal(&mut self, source: Site) -> u32 {
-        let index = self.nominals.len() as u32;
+    pub(super) fn reserve_imported_nominal(&mut self, source: Site) -> WireResult<u32> {
+        let index = wire_index(self.nominals.len())?;
         self.nominals.push(Nominal {
             source,
             ty: store::UNIT,
@@ -516,7 +523,7 @@ impl aggregates::Aggregates {
             discr_start: None,
             constructor: None,
         });
-        index
+        Ok(index)
     }
 }
 

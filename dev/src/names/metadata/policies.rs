@@ -77,7 +77,7 @@ impl Pool {
     }
 }
 
-pub(super) fn write(policies: &[(u32, &Policy)], out: &mut Writer) {
+pub(super) fn write(policies: &[(u32, &Policy)], out: &mut Writer) -> WireResult<()> {
     let mut ids = HashMap::default();
     let mut bytes = Writer::default();
     let mut owners = Writer::default();
@@ -86,11 +86,11 @@ pub(super) fn write(policies: &[(u32, &Policy)], out: &mut Writer) {
     let mut next = 0u32;
     for &(ordinal, policy) in policies {
         bytes.0.clear();
-        policy.write(&mut bytes);
+        policy.write(&mut bytes)?;
         let id = if let Some(&id) = ids.get(bytes.0.as_slice()) {
             id
         } else {
-            let id = ids.len() as u32;
+            let id = wire_index(ids.len())?;
             out.0.extend_from_slice(&bytes.0);
             ids.insert(bytes.0.clone(), id);
             id
@@ -99,7 +99,8 @@ pub(super) fn write(policies: &[(u32, &Policy)], out: &mut Writer) {
         owners.compact_word(id);
         next = ordinal + 1;
     }
-    out.0[count..count + 4].copy_from_slice(&(ids.len() as u32).to_le_bytes());
-    out.count(policies.len());
+    out.0[count..count + 4].copy_from_slice(&wire_index(ids.len())?.to_le_bytes());
+    out.count(policies.len())?;
     out.0.extend_from_slice(&owners.0);
+    Ok(())
 }

@@ -272,10 +272,11 @@ impl Graph {
             {
                 return Err("missing source constructor number");
             }
+            let number = wire_index(ordinal)?;
             let body = owners
-                .next_if(|&(owner, _)| owner == ordinal as u32)
+                .next_if(|&(owner, _)| owner == number)
                 .map(|(_, flavor)| flavor);
-            if overrides.next_if_eq(&wire_index(ordinal)?).is_some()
+            if overrides.next_if_eq(&number).is_some()
                 && !body.is_some_and(|flavor| flavor.generic && !flavor.closure())
             {
                 return Err("source override has no portable body");
@@ -579,15 +580,12 @@ impl Graph {
         // Explicit paths, bounds, and supertraits are loaded independently by
         // the normal declaration worklist. Older artifacts need not publish
         // a complete member directory, so leave those scopes unfiltered.
-        if complete {
+        if complete && let Some(metadata) = &self.metadata {
             traits.retain(|&def| {
-                let Some((krate, _)) = self.metadata.as_ref().and_then(|m| m.locate(def)) else {
+                let Some((krate, _)) = metadata.locate(def) else {
                     return true;
                 };
-                if self.metadata.as_ref().unwrap().artifacts[krate]
-                    .spellings
-                    .is_none()
-                {
+                if metadata.artifacts[krate].spellings.is_none() {
                     return true;
                 }
                 let Some(scope) = self.def(def).members else {
@@ -665,10 +663,10 @@ impl Exports {
             out.compact_word(0);
             out.compact_word(0);
         } else {
-            out.string("$closure");
-            out.string("");
+            out.string("$closure")?;
+            out.string("")?;
         }
-        out.count(0);
+        out.count(0)?;
         Ok(())
     }
 
@@ -677,7 +675,7 @@ impl Exports {
         out: &mut Writer,
     ) -> WireResult<()> {
         out.byte(item_tag(kind, Namespace::Value)?);
-        out.string("_");
+        out.string("_")?;
         Ok(())
     }
 
@@ -971,17 +969,17 @@ impl Exports {
             self.privacy.types.push(ordinal as usize);
         }
         out.byte(item_tag(definition.kind, definition.namespace)?);
-        Spellings::write(&mut self.spellings, graph, definition.name, out);
+        Spellings::write(&mut self.spellings, graph, definition.name, out)?;
         if matches!(definition.kind, Kind::Function | Kind::Static) {
             let symbol = symbol.ok_or("export has no native symbol")?;
             if self.spellings.is_some() {
                 let suffix = symbol.strip_prefix(prefix).filter(|s| !s.is_empty());
                 let name = suffix.unwrap_or(symbol);
                 let size = name.len() * 2 + usize::from(suffix.is_some());
-                out.compact_count(size);
+                out.compact_count(size)?;
                 out.0.extend_from_slice(name.as_bytes());
             } else {
-                out.string(symbol);
+                out.string(symbol)?;
             }
         }
         if definition.kind == Kind::Function {
@@ -990,7 +988,7 @@ impl Exports {
                 .as_ref()
                 .and_then(|legacy| legacy.positions.get(&def))
                 .map_or(&[][..], Box::as_ref);
-            out.count(positions.len());
+            out.count(positions.len())?;
             for &position in positions {
                 out.word(position);
             }
@@ -1008,7 +1006,7 @@ impl Exports {
         source_ordinals: Option<&HashSet<DefId>>,
         indexed: bool,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let roles = graph
             .source_roles
             .as_ref()
@@ -1040,19 +1038,19 @@ impl Exports {
         }
         out.0.extend(flags.to_le_bytes());
         if let Some(roles) = roles {
-            roles.write(|def| Some(self.ordinals[&def]), out);
+            roles.write(|def| Some(self.ordinals[&def]), out)?;
         }
         if indexed && !policies.is_empty() {
-            policies::write(&policies, out);
+            policies::write(&policies, out)?;
         } else if !policies.is_empty() {
-            out.count(policies.len());
+            out.count(policies.len())?;
             for (ordinal, policy) in policies {
                 out.word(ordinal);
-                policy.write(out);
+                policy.write(out)?;
             }
         }
         if !intrinsics.is_empty() {
-            out.count(intrinsics.len());
+            out.count(intrinsics.len())?;
             for ordinal in intrinsics {
                 out.word(ordinal);
             }
@@ -1061,7 +1059,7 @@ impl Exports {
             let private = graph
                 .role(source_bindings::Role::SliceLen)
                 .is_some_and(|def| graph.def(def).access != Access::PUBLIC);
-            out.count(slice_methods.len() + usize::from(private));
+            out.count(slice_methods.len() + usize::from(private))?;
             if private {
                 out.word(0);
             }
@@ -1070,10 +1068,10 @@ impl Exports {
             }
         }
         if let Some(overrides) = source_ordinals {
-            super::source_ordinals::Ordinals::write(graph, self, overrides, out);
+            super::source_ordinals::Ordinals::write(graph, self, overrides, out)?;
         }
         super::source_ordinals::write_identities(self, out);
-        super::defining_paths::Paths::write(graph, self, out);
+        super::defining_paths::Paths::write(graph, self, out)?;
         if !graph.source_provider()
             && let Some(roles) = &graph.source_roles
             && roles.iter().any(|(role, def)| {
@@ -1082,7 +1080,7 @@ impl Exports {
             })
         {
             out.0.extend(b"ALC1");
-            roles.write(|def| self.ordinal(def), out);
+            roles.write(|def| self.ordinal(def), out)?;
         }
         if let Some(heads) = &graph.incoherent_inherent_heads {
             let mut local: Vec<_> = heads
@@ -1092,12 +1090,13 @@ impl Exports {
             if !local.is_empty() {
                 local.sort_unstable();
                 out.0.extend(b"INH1");
-                out.count(local.len());
+                out.count(local.len())?;
                 for ordinal in local {
                     out.word(ordinal);
                 }
             }
         }
+        Ok(())
     }
 
     pub(in crate::names) fn write_bindings(
@@ -1111,17 +1110,18 @@ impl Exports {
                 .enumerate()
                 .filter_map(|(ordinal, &def)| {
                     let (owner, name) = self.private_module_value_binding(graph, def)?;
-                    Some((owner, name, ordinal as u32))
+                    Some((owner, name, ordinal))
                 })
                 .collect()
         } else {
             Vec::new()
         };
-        out.count(self.bindings.len() + private.len() + self.source_associated_owners.len());
+        out.count(self.bindings.len() + private.len() + self.source_associated_owners.len())?;
         for (owner, name, ordinal) in private {
+            let ordinal = wire_index(ordinal)?;
             out.row(|row| {
                 row.word(owner);
-                Spellings::write(&mut self.spellings, graph, name, row);
+                Spellings::write(&mut self.spellings, graph, name, row)?;
                 ItemRef { krate: 0, ordinal }.write(row);
                 row.byte(1);
                 Ok(())
@@ -1130,7 +1130,7 @@ impl Exports {
         for &(owner, name, target) in &self.source_associated_owners {
             out.row(|row| {
                 row.word(owner);
-                Spellings::write(&mut self.spellings, graph, name, row);
+                Spellings::write(&mut self.spellings, graph, name, row)?;
                 target.write(row);
                 row.byte(2);
                 Ok(())
@@ -1139,13 +1139,13 @@ impl Exports {
         for &(owner, name, target) in &self.bindings {
             out.row(|row| {
                 row.word(owner);
-                Spellings::write(&mut self.spellings, graph, name, row);
+                Spellings::write(&mut self.spellings, graph, name, row)?;
                 target.write(row);
                 Ok(())
             })?;
         }
         if let Some(pool) = &self.spellings {
-            pool.finish(graph, out);
+            pool.finish(graph, out)?;
         }
         Ok(())
     }

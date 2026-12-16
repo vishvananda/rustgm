@@ -55,8 +55,12 @@ macro_rules! ids {
                 Self(NonZeroU32::new(u32::try_from(index).unwrap() + 1).unwrap())
             }
 
+            fn ordinal(self) -> u32 {
+                self.0.get()-1
+            }
+
             fn index(self) -> usize {
-                (self.0.get() - 1) as usize
+                self.ordinal() as usize
             }
         }
 

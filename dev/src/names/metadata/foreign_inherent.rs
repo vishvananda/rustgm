@@ -24,11 +24,11 @@ impl Exports {
         graph: &Graph,
         head: DefId,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let item = if graph.def(head).kind == Kind::Primitive {
-            let ordinal = (0..super::super::types::METADATA_PRIMITIVES as u32)
+            let ordinal = (0..wire_index(super::super::types::METADATA_PRIMITIVES)?)
                 .find(|&ordinal| graph.primitive_definition(ordinal) == Some(head))
-                .unwrap();
+                .ok_or("unknown primitive inherent head")?;
             ItemRef {
                 krate: PRIMITIVE_BINDINGS,
                 ordinal,
@@ -37,6 +37,7 @@ impl Exports {
             self.reference(graph, head)
         };
         item.write(out);
+        Ok(())
     }
 }
 
@@ -58,10 +59,7 @@ impl Artifact {
         Ok(self.foreign_inherent_frame()?.is_some())
     }
 
-    pub(in crate::names) fn finish_foreign_inherent_root(
-        &self,
-        row: &mut Reader<'_>,
-    ) -> WireResult<()> {
+    pub(in crate::names) fn finish_foreign_inherent_root(row: &mut Reader<'_>) -> WireResult<()> {
         if row.remaining().starts_with(TAG) {
             // The name graph already indexed and validated these rows.
             row.take(row.remaining().len())?;

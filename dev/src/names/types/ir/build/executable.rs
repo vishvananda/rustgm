@@ -640,7 +640,7 @@ impl TypedCrate {
                         &scratch.generator_loop_exits,
                         &scratch.await_children,
                         row,
-                    );
+                    )?;
                 }
                 model.write_template(
                     graph,

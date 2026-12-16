@@ -57,11 +57,12 @@ struct Availability {
 }
 
 impl Availability {
-    fn write(&self, out: &mut Writer) {
+    fn write(&self, out: &mut Writer) -> WireResult<()> {
         out.byte(self.unstable.into());
-        out.string(&self.feature);
-        out.string(self.implied_by.as_deref().unwrap_or_default());
-        out.string(self.old_name.as_deref().unwrap_or_default());
+        out.string(&self.feature)?;
+        out.string(self.implied_by.as_deref().unwrap_or_default())?;
+        out.string(self.old_name.as_deref().unwrap_or_default())?;
+        Ok(())
     }
 
     fn read(input: &mut Reader<'_>) -> WireResult<Self> {
@@ -128,17 +129,17 @@ impl Policy {
         Ok(())
     }
 
-    pub(super) fn write(&self, out: &mut Writer) {
+    pub(super) fn write(&self, out: &mut Writer) -> WireResult<()> {
         out.0.extend(self.flags.to_le_bytes());
         out.byte(self.availability.is_some().into());
         if let Some(availability) = &self.availability {
-            availability.write(out);
+            availability.write(out)?;
         }
         out.byte(
             u8::from(self.const_availability.is_some()) | (u8::from(self.const_indirect) << 1),
         );
         if let Some(availability) = &self.const_availability {
-            availability.write(out);
+            availability.write(out)?;
         }
         out.byte(if self.deprecated.is_some() {
             1 + u8::from(self.deprecated_in_future)
@@ -146,8 +147,9 @@ impl Policy {
             0
         });
         if let Some(note) = &self.deprecated {
-            out.string(note);
+            out.string(note)?;
         }
+        Ok(())
     }
 
     pub(super) fn read(input: &mut Reader<'_>) -> WireResult<Self> {

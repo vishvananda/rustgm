@@ -26,13 +26,22 @@ impl HeapImage {
         }
     }
 
-    pub(super) fn record_edges(&mut self, image: &Image, ids: &HashMap<(TypeId, Value), u32>) {
-        self.edges
-            .extend(image.relocations().map(|(offset, width, ty, value)| Edge {
-                offset: offset as u32,
-                width: width as u8,
-                value: ids[&(ty, value)],
-            }));
+    pub(super) fn record_edges(
+        &mut self,
+        image: &Image,
+        ids: &HashMap<(TypeId, Value), u32>,
+    ) -> WireResult<()> {
+        for (offset, width, ty, value) in image.relocations() {
+            self.edges.push(Edge {
+                offset: u32::try_from(offset)
+                    .map_err(|_| "metadata heap offset exceeds 32 bits")?,
+                width: u8::try_from(width).map_err(|_| "metadata heap relocation is too wide")?,
+                value: *ids
+                    .get(&(ty, value))
+                    .ok_or("missing metadata heap relocation")?,
+            });
+        }
+        Ok(())
     }
 
     pub(super) fn storage(&self) -> usize {
@@ -42,18 +51,19 @@ impl HeapImage {
             + size_of_val(self.edges.as_slice())
     }
 
-    pub(super) fn write(&self, out: &mut Writer) {
+    pub(super) fn write(&self, out: &mut Writer) -> WireResult<()> {
         out.word(self.align);
-        out.bytes(&self.bytes);
+        out.bytes(&self.bytes)?;
         for &word in &self.initialized {
             out.wide(word);
         }
-        out.count(self.edges.len());
+        out.count(self.edges.len())?;
         for edge in &self.edges {
             out.word(edge.offset);
             out.byte(edge.width);
             out.word(edge.value);
         }
+        Ok(())
     }
 
     pub(super) fn read(input: &mut Reader<'_>, nodes: usize) -> WireResult<Self> {

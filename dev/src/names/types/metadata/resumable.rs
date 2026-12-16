@@ -6,6 +6,8 @@ use crate::fasthash::HashSet;
 use crate::names::metadata::{BodyFlavor, BodyOwner};
 use crate::names::source_bindings::Role;
 use crate::names::types::FactResult;
+use crate::source::Missing;
+use crate::source::output_index;
 use store::Abi;
 
 const FUTURE: u8 = 1;
@@ -71,13 +73,16 @@ impl TypedCrate {
         if !graph.source_options.generated_bodies || self.async_closures.is_none() {
             return Ok(());
         }
-        let closure = ClosureId::from_symbol(def, self.closure_count).unwrap();
+        let closure = ClosureId::from_symbol(def, self.closure_count)
+            .ok_or(Missing("async closure symbol"))?;
         if !self.is_async_closure(closure) {
             return Ok(());
         }
-        let function = *self.closure_body(def).unwrap();
+        let function = *self
+            .closure_body(def)
+            .ok_or(Missing("async closure body"))?;
         let source = function.source;
-        let ty = self.facts[source.file.index()][source.node.index()].unwrap();
+        let ty = self.exported_type(source)?;
         let (captured, borrowed) = self.environment(closure).map_or((0, 0), |env| {
             (
                 env.fields.len(),
@@ -125,7 +130,7 @@ impl TypedCrate {
             let frame = types.intern(Shape::Future(
                 store::OpaqueId {
                     owner: function.def,
-                    index: mode as u32,
+                    index: output_index(mode)?,
                 },
                 List::EMPTY,
                 arguments,
@@ -147,9 +152,9 @@ impl TypedCrate {
                     facts: function.facts,
                     frame,
                     signature,
-                    capture_projections: Some(
-                        (captured + borrowed + usize::from(dereference)) as u32,
-                    ),
+                    capture_projections: Some(output_index(
+                        captured + borrowed + usize::from(dereference),
+                    )?),
                 },
             );
             *slot = Some(def);
@@ -224,10 +229,13 @@ impl TypedCrate {
         }
     }
 
-    pub(super) fn metadata_generated_blocks(&mut self, graph: &Graph) -> GeneratedBlockExports {
+    pub(super) fn metadata_generated_blocks(
+        &mut self,
+        graph: &Graph,
+    ) -> FactResult<GeneratedBlockExports> {
         let mut exports = GeneratedBlockExports::default();
         if !graph.source_options.generated_bodies {
-            return exports;
+            return Ok(exports);
         }
         let owners: HashMap<_, _> = self
             .functions
@@ -239,8 +247,10 @@ impl TypedCrate {
             let Some(&owner) = owners.get(&facts) else {
                 continue;
             };
-            let frame = self.facts[site.file.index()][site.node.index()].unwrap();
-            let def = self.frame_owner(frame).unwrap();
+            let frame = self.exported_type(site)?;
+            let def = self
+                .frame_owner(frame)
+                .ok_or(Missing("generated frame owner"))?;
             let result = self.resumable_result(frame);
             let parameters = self.resumable_capture_types(def);
             let parameters = self.types.lists.intern(&parameters);
@@ -285,7 +295,7 @@ impl TypedCrate {
                 }
             }
         }
-        exports
+        Ok(exports)
     }
 }
 

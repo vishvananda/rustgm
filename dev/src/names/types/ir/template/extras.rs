@@ -39,21 +39,21 @@ impl Model {
         }
         wire.row.byte(flags);
         if let Some(guards) = guards {
-            guards.write(wire);
+            guards.write(wire)?;
         }
         if promotions {
             wire.row
-                .count(self.promoted_temporaries.len() - start.promotions);
+                .count(self.promoted_temporaries.len() - start.promotions)?;
             for index in body.values.indices() {
                 if let Some(&PromotedTemporary::Local(operand)) =
                     self.promoted_temporaries.get(&index)
                 {
-                    wire.row.count(index - body.values.first());
+                    wire.row.count(index - body.values.first())?;
                     wire.row.word(wire.inline.promotion(operand)?);
                 }
             }
         }
-        calls.write(wire);
+        calls.write(wire)?;
         Ok(())
     }
 
@@ -71,12 +71,9 @@ impl Model {
                     .proofs
                     .as_mut()
                     .ok_or("missing shared proof table")?
-                    .intern(out, |row| proof.write_metadata(row));
+                    .intern(out, |row| proof.write_metadata(row))?;
             }
-            TemplateProof::Direct(proof) => out.row(|out| {
-                proof.write_metadata(out);
-                Ok(())
-            })?,
+            TemplateProof::Direct(proof) => out.row(|out| proof.write_metadata(out))?,
             TemplateProof::Inline(ordinal) => out.word(ordinal),
         }
         out.row(|out| self.write_loan_inputs(body, start.statements, out))
@@ -100,17 +97,17 @@ impl Model {
                 })
                 .collect()
         };
-        out.compact_count(activations.len());
+        out.compact_count(activations.len())?;
         for (borrow, call) in activations {
-            out.compact_count(borrow);
-            out.compact_count(call);
+            out.compact_count(borrow)?;
+            out.compact_count(call)?;
         }
         let mut ends: Vec<_> = self.temporary_ends.iter().collect();
         ends.sort_unstable_by_key(|(value, _)| value.index());
-        out.compact_count(ends.len());
+        out.compact_count(ends.len())?;
         for (value, end) in ends {
-            out.compact_count(value.index());
-            out.compact_count(end.block.index());
+            out.compact_count(value.index())?;
+            out.compact_count(end.block.index())?;
             out.compact_word(end.statement - statement_base);
         }
         Ok(())

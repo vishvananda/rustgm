@@ -21,11 +21,11 @@ impl TypedCrate {
             return Ok(());
         };
         let range = generics.range(owner);
-        out.count(range.len());
+        out.count(range.len())?;
         if range.is_empty() {
             return Ok(());
         }
-        out.count(range.len() - generics.anonymous_parameters(owner).len());
+        out.count(range.len() - generics.anonymous_parameters(owner).len())?;
         for parameter in &generics.parameters[range] {
             let def = parameter.def;
             exports.reference(graph, def).write(out);

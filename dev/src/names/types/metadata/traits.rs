@@ -43,7 +43,7 @@ impl ConstArguments {
         encoder: &mut TypeEncoder,
         out: &mut Writer,
     ) -> WireResult<()> {
-        out.count(self.values.len());
+        out.count(self.values.len())?;
         for &(ty, value) in &self.values {
             let value = typed
                 .data
@@ -115,12 +115,12 @@ pub(super) fn write_application(
 ) -> WireResult<()> {
     out.word(encoder.index(types, application.subject));
     let regions = types.region_lists.get(application.lifetimes);
-    out.count(regions.len());
+    out.count(regions.len())?;
     for &region in regions {
         types::write_region(out, region)?;
     }
     let arguments = types.arguments.get(application.arguments);
-    out.count(arguments.len());
+    out.count(arguments.len())?;
     for &argument in arguments {
         if let Some(values) = values {
             values.write_argument(argument, graph, types, exports, encoder, out)?;
@@ -220,7 +220,7 @@ impl TypedCrate {
         if has_qualified_parents {
             out.word(QUALIFIED_PARENTS);
         }
-        out.count(parents.len());
+        out.count(parents.len())?;
         for &(site, parent) in parents {
             if has_qualified_parents {
                 let qualifier = declarations::traits::source_const_bound(graph, site);
@@ -242,11 +242,11 @@ impl TypedCrate {
         let members = traits.members.get(&def).map_or(&[][..], Vec::as_slice);
         self.write_trait_members(graph, members, exports, encoder, out)?;
         let results = traits.results.get(&def).map_or(&[][..], Vec::as_slice);
-        out.count(results.len());
+        out.count(results.len())?;
         for &member in results {
             exports.reference(graph, member).write(out);
         }
-        self.write_trait_constants(graph, def, exports, out);
+        self.write_trait_constants(graph, def, exports, out)?;
         self.write_object_interface(graph, def, exports, out)?;
         Ok(())
     }
@@ -259,7 +259,7 @@ impl TypedCrate {
         encoder: &mut TypeEncoder,
         out: &mut Writer,
     ) -> WireResult<()> {
-        out.count(members.len());
+        out.count(members.len())?;
         for member in members {
             if graph.def(member.def).kind != Kind::Function {
                 return Err("trait member is outside the metadata profile");
@@ -332,7 +332,7 @@ impl TypedCrate {
             exports.reference(graph, parent.owner).write(out);
             types::write_regions(out, &self.types, parent.lifetimes)?;
             let arguments = self.types.arguments.get(parent.arguments);
-            out.count(arguments.len());
+            out.count(arguments.len())?;
             for &argument in arguments {
                 values.write_argument(argument, graph, &self.types, exports, encoder, out)?;
             }
@@ -346,15 +346,15 @@ impl TypedCrate {
             out,
             Some(&values),
         )?;
-        out.count(results.len());
+        out.count(results.len())?;
         for &(member, definition) in results {
             exports.reference(graph, member).write(out);
             exports.reference(graph, definition).write(out);
         }
-        self.write_impl_constants(graph, implementation.owner, exports, out);
+        self.write_impl_constants(graph, implementation.owner, exports, out)?;
         let methods = &self.traits.methods
             [implementation.methods.0 as usize..implementation.methods.1 as usize];
-        out.count(methods.len());
+        out.count(methods.len())?;
         for method in methods {
             exports.reference(graph, method.declaration).write(out);
             exports.reference(graph, method.selected).write(out);
@@ -399,7 +399,7 @@ impl TypedCrate {
             exports.reference(graph, owner).write(out);
         }
         if let Some(symbol) = specialization {
-            out.string(symbol.spelling);
+            out.string(symbol.spelling)?;
         }
         if let Some(template) = self.templates.get(&def) {
             self.write_generic_frame(graph, def, exports, encoder, out)?;
@@ -428,7 +428,7 @@ impl TypedCrate {
         encoder: &mut TypeEncoder,
         out: &mut Writer,
     ) -> WireResult<()> {
-        out.count(parameters.len());
+        out.count(parameters.len())?;
         for &(def, slot) in parameters {
             exports.reference(graph, def).write(out);
             out.word(slot);

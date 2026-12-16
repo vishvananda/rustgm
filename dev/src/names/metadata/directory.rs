@@ -6,19 +6,28 @@ use super::{
     Range, Reader, WireResult, Writer, item_kind, proofs,
 };
 
-fn strip<const N: usize>(bytes: &mut Vec<u8>, mut entry: impl FnMut([u8; N], usize)) {
+fn strip<const N: usize>(
+    bytes: &mut Vec<u8>,
+    mut entry: impl FnMut([u8; N], usize) -> WireResult<()>,
+) -> WireResult<()> {
     let mut start = 0;
     let mut dest = 0;
     while start < bytes.len() {
-        let length = u32::from_le_bytes(bytes[start..start + 4].try_into().unwrap()) as usize;
-        start += 4;
-        let end = start + length;
-        entry(bytes[start..start + N].try_into().unwrap(), length - N);
-        bytes.copy_within(start + N..end, dest);
-        dest += length - N;
+        let mut input = Reader::new(&bytes[start..]);
+        let length = input.word()? as usize;
+        let row = input.take(length)?;
+        let (header, data) = row
+            .split_first_chunk::<N>()
+            .ok_or("short metadata template header")?;
+        entry(*header, data.len())?;
+        let count = data.len();
+        let end = start + 4 + length;
+        bytes.copy_within(end - count..end, dest);
+        dest += count;
         start = end;
     }
     bytes.truncate(dest);
+    Ok(())
 }
 
 impl MetadataOutput {
@@ -29,35 +38,38 @@ impl MetadataOutput {
         inline_count: usize,
         mut inline: Writer,
         proofs: Option<proofs::Proofs>,
-    ) {
-        self.tail.count(count);
+    ) -> WireResult<()> {
+        self.tail.count(count)?;
         if self.payloads.is_none() {
             self.append_section(bodies);
-            self.tail.count(inline_count);
+            self.tail.count(inline_count)?;
             self.append_section(inline);
-            return;
+            return Ok(());
         }
         let mut slots = Vec::with_capacity(count);
         strip::<5>(&mut bodies.0, |header, length| {
-            let owner = u32::from_le_bytes(header[..4].try_into().unwrap());
-            slots.push((owner, header[4], slots.len()));
-            self.tail.compact_count(length);
-        });
+            let [a, b, c, d, flags] = header;
+            slots.push((u32::from_le_bytes([a, b, c, d]), flags, slots.len()));
+            self.tail.compact_count(length)
+        })?;
         slots.sort_unstable_by_key(|slot| slot.0);
         let mut previous = 0;
         for (owner, flags, slot) in slots {
             self.tail.compact_word(owner - previous);
             self.tail.byte(flags);
-            self.tail.compact_count(slot);
+            self.tail.compact_count(slot)?;
             previous = owner;
         }
-        self.tail.count(inline_count);
+        self.tail.count(inline_count)?;
         strip::<8>(&mut inline.0, |header, length| {
             self.tail.0.extend(header);
-            self.tail.compact_count(length);
-        });
-        proofs.unwrap().publish(&mut self.tail, &mut inline.0);
+            self.tail.compact_count(length)
+        })?;
+        proofs
+            .ok_or("missing template proofs")?
+            .publish(&mut self.tail, &mut inline.0)?;
         self.payloads = Some((bodies.0, inline.0));
+        Ok(())
     }
 }
 

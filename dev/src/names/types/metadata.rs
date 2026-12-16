@@ -297,7 +297,7 @@ impl<'a> MetadataWriter<'a> {
                 .filter(|flavor| !flavor.has_code())
             {
                 self.bodies.row(|row| {
-                    row.count(ordinal);
+                    row.count(ordinal)?;
                     row.byte(flavor.flags());
                     Ok(())
                 })?;
@@ -312,8 +312,8 @@ impl<'a> MetadataWriter<'a> {
             graph.metadata.as_deref(),
             graph.source_options.generated_bodies,
             indexed,
-        );
-        output.tail.count(index);
+        )?;
+        output.tail.count(index)?;
         output.privacy = std::mem::take(&mut exports.privacy);
         output.privacy.constants = self.plan.traits.record_hidden_constants(graph, exports);
         output.append_section(definitions);
@@ -325,7 +325,7 @@ impl<'a> MetadataWriter<'a> {
             self.plan.inline.entries().len(),
             self.inline_rows,
             exports.proofs.take(),
-        );
+        )?;
         output.append_section(impl_rows);
         let mut slice_methods: Vec<_> = graph
             .role(crate::names::source_bindings::Role::SliceLen)
@@ -344,7 +344,7 @@ impl<'a> MetadataWriter<'a> {
             source_ordinals.then_some(&self.plan.concrete_overrides),
             indexed,
             &mut output.tail,
-        );
+        )?;
         output.write_edition(graph.edition());
         if graph.source_options.unwind {
             output.write_unwind_profile(typed.requires_unwind);
@@ -380,6 +380,15 @@ fn check_contract_bytes(
 }
 
 impl TypedCrate {
+    fn exported_type(&self, site: Site) -> super::FactResult<TypeId> {
+        self.facts
+            .get(site.file.index())
+            .and_then(|facts| facts.get(site.node.index()))
+            .copied()
+            .flatten()
+            .ok_or(Missing("exported expression type"))
+    }
+
     fn write_declaration(
         &self,
         graph: &Graph,
@@ -411,12 +420,12 @@ impl TypedCrate {
             && graph.source_provider()
             && graph.source_inherent_root() == Some(def)
         {
-            self.write_source_root_members(graph, def, traits, exports, encoder, out);
+            self.write_source_root_members(graph, def, traits, exports, encoder, out)?;
         } else if kind == Kind::Module
             && def == exports.definitions[0]
             && !traits.foreign_methods.is_empty()
         {
-            self.write_foreign_inherent_members(graph, traits, exports, encoder, out);
+            self.write_foreign_inherent_members(graph, traits, exports, encoder, out)?;
         }
         if matches!(kind, Kind::Module | Kind::Generic | Kind::SelfType) {
             return Ok(());
@@ -427,7 +436,7 @@ impl TypedCrate {
         if kind == Kind::Trait {
             self.write_trait(graph, def, traits, exports, encoder, out)?;
             if traits.inherent_methods.contains_key(&def) {
-                self.write_inherent_methods(graph, def, traits, exports, encoder, out);
+                self.write_inherent_methods(graph, def, traits, exports, encoder, out)?;
             }
             return Ok(());
         }
@@ -453,7 +462,7 @@ impl TypedCrate {
                 out,
             )?;
             if graph.role(crate::names::source_bindings::Role::SliceLen) == Some(def) {
-                self.write_inherent_methods(graph, def, traits, exports, encoder, out);
+                self.write_inherent_methods(graph, def, traits, exports, encoder, out)?;
             }
         }
         match kind {
@@ -516,13 +525,13 @@ impl TypedCrate {
                     .map_or(&[][..], Vec::as_slice);
                 let has_methods = traits.inherent_methods.contains_key(&def);
                 if !members.is_empty() || has_methods {
-                    out.count(members.len());
+                    out.count(members.len())?;
                     for &member in members {
                         exports.reference(graph, member).write(out);
                     }
                 }
                 if has_methods {
-                    self.write_inherent_methods(graph, def, traits, exports, encoder, out);
+                    self.write_inherent_methods(graph, def, traits, exports, encoder, out)?;
                 }
             }
             _ => unreachable!(),
@@ -1047,7 +1056,7 @@ impl<'g> Checker<'g> {
             self.read_inherent_methods(def, input)?;
             artifact.finish_source_root(&mut input.row, self.graph)?;
         } else if kind == Kind::Module && def == artifact.def(0) {
-            artifact.finish_foreign_inherent_root(&mut input.row)?;
+            crate::names::metadata::Artifact::finish_foreign_inherent_root(&mut input.row)?;
         }
         if matches!(kind, Kind::Module | Kind::Generic | Kind::SelfType) {
             return Ok(());
@@ -1358,7 +1367,7 @@ fn write_signature(
         return Ok(());
     };
     out.byte(1);
-    out.count(signature.early.len());
+    out.count(signature.early.len())?;
     for parameter in &signature.early {
         out.word(parameter.index);
         out.byte(parameter.input.into());
@@ -1387,7 +1396,7 @@ fn write_predicates_with_arguments(
     out: &mut Writer,
     arguments: Option<&traits::ConstArguments>,
 ) -> WireResult<()> {
-    out.count(predicates.len());
+    out.count(predicates.len())?;
     let types = &crate_data.types;
     for &(site, predicate) in predicates {
         let predicate = if let regions::Predicate::ForAll(id) = predicate {

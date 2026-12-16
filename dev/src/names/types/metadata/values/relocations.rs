@@ -4,6 +4,7 @@ use super::{
     ValueGraph, WireResult, Writer, constants, portable_absolute, portable_reference, store,
     str_reference,
 };
+use crate::names::metadata::wire_index;
 use constants::{LocationRoot, ProductStorage, StorageProjection};
 use std::num::NonZeroU32;
 
@@ -107,7 +108,7 @@ impl ValueGraph {
             target = Some(parent_ty);
         };
         relocations.steps[first..].reverse();
-        Ok(relocations.complete(root, first))
+        relocations.complete(root, first)
     }
 
     pub(super) fn read_path(
@@ -128,7 +129,7 @@ impl ValueGraph {
             };
             relocations.steps.push(step);
         }
-        Ok(relocations.complete(root, first))
+        relocations.complete(root, first)
     }
 }
 
@@ -137,16 +138,16 @@ impl Relocations {
         matches!(self.paths[index as usize].root, Root::Owned(_))
     }
 
-    fn complete(&mut self, root: Root, first: usize) -> u32 {
-        let ordinal = self.paths.len() as u32;
+    fn complete(&mut self, root: Root, first: usize) -> WireResult<u32> {
+        let ordinal = wire_index(self.paths.len())?;
         self.paths.push(Path {
             root,
             steps: Range32 {
-                first: first as u32,
-                end: self.steps.len() as u32,
+                first: wire_index(first)?,
+                end: wire_index(self.steps.len())?,
             },
         });
-        ordinal
+        Ok(ordinal)
     }
 
     pub(super) fn storage(&self) -> usize {
@@ -161,10 +162,12 @@ impl Relocations {
         out: &mut Writer,
         native: Option<&mut NativeValues<'_>>,
         (types, encoder): (&Types, &mut TypeEncoder),
-    ) {
+    ) -> WireResult<()> {
         let path = self.paths[index as usize];
         match path.root {
-            Root::Static(def) => write_target(out, native.unwrap(), def),
+            Root::Static(def) => {
+                write_target(out, native.ok_or("missing static relocation context")?, def);
+            }
             Root::Owned(index) => out.word(index),
         }
         out.word(path.steps.end - path.steps.first);
@@ -189,6 +192,7 @@ impl Relocations {
                 }
             }
         }
+        Ok(())
     }
 
     fn allocation(

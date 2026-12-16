@@ -27,14 +27,15 @@ impl Writer {
 
     pub(in crate::names) fn compact_word(&mut self, mut value: u32) {
         while value >= 0x80 {
-            self.byte(value as u8 | 0x80);
+            self.byte(value.to_le_bytes()[0] | 0x80);
             value >>= 7;
         }
-        self.byte(value as u8);
+        self.byte(value.to_le_bytes()[0]);
     }
 
-    pub(in crate::names) fn compact_count(&mut self, count: usize) {
-        self.compact_word(count.try_into().expect("metadata table exceeds u32"));
+    pub(in crate::names) fn compact_count(&mut self, count: usize) -> Result<()> {
+        self.compact_word(wire_index(count)?);
+        Ok(())
     }
 
     pub(in crate::names) fn wide(&mut self, value: u64) {
@@ -45,17 +46,19 @@ impl Writer {
         self.0.extend(value.to_le_bytes());
     }
 
-    pub(in crate::names) fn string(&mut self, value: &str) {
-        self.bytes(value.as_bytes());
+    pub(in crate::names) fn string(&mut self, value: &str) -> Result<()> {
+        self.bytes(value.as_bytes())
     }
 
-    pub(in crate::names) fn bytes(&mut self, value: &[u8]) {
-        self.count(value.len());
+    pub(in crate::names) fn bytes(&mut self, value: &[u8]) -> Result<()> {
+        self.count(value.len())?;
         self.0.extend(value);
+        Ok(())
     }
 
-    pub(in crate::names) fn count(&mut self, count: usize) {
-        self.word(count.try_into().expect("metadata table exceeds u32"));
+    pub(in crate::names) fn count(&mut self, count: usize) -> Result<()> {
+        self.word(wire_index(count)?);
+        Ok(())
     }
 
     // Row lengths frame payloads so readers can index the table without

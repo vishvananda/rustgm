@@ -24,7 +24,7 @@ impl TypedCrate {
             .opaque_returns
             .as_ref()
             .ok_or("missing opaque return table")?;
-        out.count(indices.len());
+        out.count(indices.len())?;
         for &index in indices {
             let declaration = &returns.declarations[index as usize];
             let selected = &returns.overrides[&(owner, index)];
@@ -53,12 +53,12 @@ impl TypedCrate {
                 .as_ref()
                 .and_then(|bodies| bodies.get(&owner))
             {
-                out.count(0);
+                out.count(0)?;
                 out.word(encoder.index(&self.types, *result));
             }
             return Ok(());
         }
-        out.count(returns.indices(owner).count());
+        out.count(returns.indices(owner).count())?;
         for index in returns.indices(owner) {
             let id = OpaqueId { owner, index };
             let declaration = returns.get(id);
@@ -76,13 +76,13 @@ impl TypedCrate {
             out.byte(declaration.quantified_family.into());
             types::write_regions(out, &self.types, declaration.outlives)?;
             let captures = declaration.region_map.as_deref().unwrap_or_default();
-            out.count(captures.len());
+            out.count(captures.len())?;
             for capture in captures {
                 out.word(capture.map_or(0, NonZeroU32::get));
             }
             write_predicates(&declaration.bounds, graph, self, exports, encoder, out)?;
             let groups = returns.quantified_groups(id);
-            out.count(groups.clone().count());
+            out.count(groups.clone().count())?;
             for group in groups {
                 out.word(group.start);
                 out.word(group.end);

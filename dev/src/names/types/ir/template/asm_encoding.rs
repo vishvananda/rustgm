@@ -11,13 +11,13 @@ use crate::names::types::store::{NEVER, UNIT};
 use std::sync::Arc;
 
 impl Encode<'_> {
-    pub(super) fn write_inline_assembly(&mut self, template: u32) {
+    pub(super) fn write_inline_assembly(&mut self, template: u32) -> WireResult<()> {
         let asm = &self.typed.inline_assembly[template as usize];
         self.row.byte(asm.options.to_le_bytes()[0]);
         // The high bit of the ABI byte carries the first extended option.
         self.row
             .byte(asm.clobber_abis.wire() | (u8::from(asm.may_unwind()) << 7));
-        self.row.count(asm.operands.len());
+        self.row.count(asm.operands.len())?;
         for operand in &asm.operands {
             match operand.class {
                 OperandClass::Register(register) => write_register(self.row, register),
@@ -32,8 +32,8 @@ impl Encode<'_> {
                     | (u8::from(operand.discard) << 3),
             );
         }
-        self.row.string(&asm.text);
-        self.row.count(asm.pieces.len());
+        self.row.string(&asm.text)?;
+        self.row.count(asm.pieces.len())?;
         for &piece in &asm.pieces {
             match piece {
                 Piece::Text(start, end) => {
@@ -48,6 +48,7 @@ impl Encode<'_> {
                 }
             }
         }
+        Ok(())
     }
 }
 

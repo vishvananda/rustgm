@@ -11,7 +11,7 @@ const SOURCE_POINTER_ABI: u8 = 2;
 pub(super) fn write_identities(exports: &Exports, out: &mut Writer) {
     out.0.extend(IDENTITIES);
     for &def in &exports.definitions {
-        out.word(def.index() as u32);
+        out.word(def.ordinal());
     }
 }
 
@@ -39,12 +39,11 @@ impl Graph {
                 .locate(def)
                 .map(|(index, ordinal)| (&metadata.artifacts[index], ordinal))
         }) {
-            let offset = artifact.declaration_identities as usize + ordinal as usize * 4;
-            let identity =
-                u32::from_le_bytes(artifact.bytes[offset..offset + 4].try_into().unwrap());
+            let identities = &artifact.bytes[artifact.declaration_identities as usize..];
+            let identity = u32::from_le_bytes(identities.as_chunks::<4>().0[ordinal as usize]);
             return (Some(&artifact.identity), identity);
         }
-        (self.source_options.identity.as_deref(), def.index() as u32)
+        (self.source_options.identity.as_deref(), def.ordinal())
     }
 }
 
@@ -112,7 +111,7 @@ impl Ordinals {
         exports: &Exports,
         overrides: &HashSet<DefId>,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let mut width = 1;
         let mut symbol = 1;
         let mut declarations = Vec::new();
@@ -141,11 +140,12 @@ impl Ordinals {
             (u8::from(graph.source_options.portable_bodies) * PORTABLE_BODIES)
                 | (u8::from(graph.local_source_pointer_abi()) * SOURCE_POINTER_ABI),
         );
-        out.count(declarations.len());
+        out.count(declarations.len())?;
         for (export, symbol) in declarations {
             out.word(export);
             out.word(symbol);
         }
+        Ok(())
     }
 
     pub(super) fn read(

@@ -40,7 +40,7 @@ impl TypedCrate {
         if graph.source_options.portable_bodies && !graph.source_options.generated_bodies {
             return self.write_impl_buckets(graph, traits, exports, encoder, out);
         }
-        out.count(traits.implementations.len());
+        out.count(traits.implementations.len())?;
         for &index in &traits.implementations {
             let implementation = self.traits.implementations[index as usize];
             let owner = implementation.owner;
@@ -96,7 +96,7 @@ impl TypedCrate {
                 let (definition, head) = bucket[0].0;
                 definition.write(row);
                 head.write(row);
-                row.compact_count(bucket.len());
+                row.compact_count(bucket.len())?;
                 let mut last = 0;
                 for &(_, ordinal, index) in bucket {
                     let owner = self.traits.implementations[index as usize].owner;
@@ -118,7 +118,7 @@ impl TypedCrate {
                         encoder,
                         &mut payload,
                     )?;
-                    row.compact_count(payload.0.len());
+                    row.compact_count(payload.0.len())?;
                     row.0.extend_from_slice(&payload.0);
                 }
                 Ok(())

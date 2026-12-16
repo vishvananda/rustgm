@@ -616,17 +616,22 @@ impl Roles {
         Ok(())
     }
 
-    pub(super) fn write(&self, ordinal: impl Fn(DefId) -> Option<u32>, out: &mut Writer) {
+    pub(super) fn write(
+        &self,
+        ordinal: impl Fn(DefId) -> Option<u32>,
+        out: &mut Writer,
+    ) -> WireResult<()> {
         let entries = || {
             self.iter()
                 .filter_map(|(role, def)| Some((role, ordinal(def)?)))
         };
-        out.count(entries().count());
+        out.count(entries().count())?;
         for (role, ordinal) in entries() {
             out.byte(if role.diagnostic() { 254 } else { 253 });
-            out.string(role.spelling());
+            out.string(role.spelling())?;
             ItemRef { krate: 0, ordinal }.write(out);
         }
+        Ok(())
     }
 
     pub(super) fn read(input: &mut Reader<'_>, definitions: usize) -> WireResult<Vec<(Role, u32)>> {

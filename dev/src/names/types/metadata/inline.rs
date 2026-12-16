@@ -1,3 +1,5 @@
+use crate::names::types::FactResult;
+use crate::source::output_index;
 use std::sync::Arc;
 
 use super::{
@@ -39,9 +41,9 @@ struct PromotionEntries {
 }
 
 impl InlinePublication {
-    pub(super) fn collect(typed: &TypedCrate, exports: &Exports) -> Self {
+    pub(super) fn collect(typed: &TypedCrate, exports: &Exports) -> FactResult<Self> {
         let Some(sources) = &typed.inline_constants else {
-            return Self::default();
+            return Ok(Self::default());
         };
         let mut roots = HashMap::<Site, Vec<Site>>::default();
         let mut children = HashMap::<Site, Vec<Site>>::default();
@@ -81,8 +83,8 @@ impl InlinePublication {
             };
             pending.extend(sites.into_iter().rev().map(|site| (site, INLINE_ROOT)));
             while let Some((source, parent)) = pending.pop() {
-                let ordinal = result.entries.len() as u32;
-                let ty = typed.facts[source.file.index()][source.node.index()].unwrap();
+                let ordinal = output_index(result.entries.len())?;
+                let ty = typed.exported_type(source)?;
                 result.entries.push(InlineEntry {
                     source,
                     owner: def,
@@ -97,7 +99,7 @@ impl InlinePublication {
                 }
             }
         }
-        result
+        Ok(result)
     }
 
     pub(in crate::names::types) fn ordinal(&self, site: Site) -> WireResult<u32> {
@@ -115,9 +117,9 @@ impl InlinePublication {
         &mut self,
         typed: &TypedCrate,
         bodies: &HashMap<DefId, BodyFlavor>,
-    ) {
+    ) -> FactResult<()> {
         let Some(records) = &typed.metadata_promotions else {
-            return;
+            return Ok(());
         };
         let mut promotions = PromotionEntries {
             first: self.entries.len(),
@@ -136,8 +138,8 @@ impl InlinePublication {
             else {
                 continue;
             };
-            let ty = typed.facts[record.base.file.index()][record.base.node.index()].unwrap();
-            entry.insert(self.entries.len() as u32);
+            let ty = typed.exported_type(record.base)?;
+            entry.insert(output_index(self.entries.len())?);
             promotions.operands.push(record.operand);
             self.entries.push(InlineEntry {
                 source: record.base,
@@ -151,6 +153,7 @@ impl InlinePublication {
         if !promotions.operands.is_empty() {
             self.promotions = Some(Box::new(promotions));
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn promotion(&self, operand: Site) -> WireResult<u32> {

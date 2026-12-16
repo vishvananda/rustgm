@@ -17,9 +17,9 @@ pub(in crate::names) struct MacroFrame<'a> {
     pub(in crate::names) permissions: u8,
     pub(in crate::names) rules: &'a str,
     pub(in crate::names) edition: crate::edition::Edition,
-    token_editions: &'a [u8],
-    item_scopes: &'a [u8],
-    features: &'a [u8],
+    pub(in crate::names) token_editions: Vec<(crate::source::Span, crate::edition::Edition)>,
+    item_scopes: &'a [[u8; 4]],
+    pub(in crate::names) features: Vec<&'a str>,
 }
 
 impl<'a> MacroFrame<'a> {
@@ -27,11 +27,14 @@ impl<'a> MacroFrame<'a> {
         let builtin = row.byte()?;
         let permissions = row.byte()?;
         let rules = row.string()?;
-        if builtin != 0 && !artifact.can_export_builtin_macro(builtin)
-            || (builtin != 0 && !rules.is_empty())
-            || (builtin == 0 && rules.is_empty())
-            || builtin != 0 && permissions & 0x80 != 0
-        {
+        let invalid = if builtin == 0 {
+            rules.is_empty()
+        } else {
+            !rules.is_empty()
+                || permissions & 0x80 != 0
+                || !artifact.can_export_builtin_macro(builtin)
+        };
+        if invalid {
             return Err("invalid metadata macro declaration");
         }
         let item_scopes = if row.remaining().starts_with(&[0; 4]) {
@@ -44,7 +47,7 @@ impl<'a> MacroFrame<'a> {
             {
                 return Err("invalid metadata macro scope path");
             }
-            scopes
+            scopes.as_chunks::<4>().0
         } else {
             &[]
         };
@@ -55,34 +58,35 @@ impl<'a> MacroFrame<'a> {
         } else {
             artifact.edition
         };
-        let token_editions = if row.remaining().starts_with(&TOKEN_EDITIONS.to_le_bytes()) {
+        let mut token_editions = Vec::new();
+        if row.remaining().starts_with(&TOKEN_EDITIONS.to_le_bytes()) {
             row.word()?;
             let count = row.count(9)?;
-            let bytes = row.take(count * 9)?;
-            let mut end = 0;
-            for range in bytes.chunks_exact(9) {
-                let (start, next) = edition_range(range);
-                if start < end
-                    || start >= next
+            let mut previous_end = 0;
+            for _ in 0..count {
+                let start = row.word()?;
+                let end = row.word()?;
+                let edition = crate::edition::Edition::from_wire(row.byte()?)
+                    .ok_or("invalid metadata token edition range")?;
+                if start < previous_end
+                    || start >= end
                     || !rules.is_char_boundary(start as usize)
-                    || !rules.is_char_boundary(next as usize)
-                    || crate::edition::Edition::from_wire(range[8]).is_none()
+                    || !rules.is_char_boundary(end as usize)
                 {
                     return Err("invalid metadata token edition range");
                 }
-                end = next;
+                token_editions.push((crate::source::Span { start, end }, edition));
+                previous_end = end;
             }
-            bytes
-        } else {
-            &[]
-        };
-        let features = row.remaining();
+        }
+        let mut features = Vec::new();
         let mut previous = "";
         while !row.finished() {
             let feature = row.string()?;
             if feature <= previous || !super::super::api_policy::feature_name(feature) {
                 return Err("invalid metadata macro feature allowance");
             }
+            features.push(feature);
             previous = feature;
         }
         Ok(Self {
@@ -96,27 +100,8 @@ impl<'a> MacroFrame<'a> {
         })
     }
 
-    pub(in crate::names) fn token_editions(
-        &self,
-    ) -> impl ExactSizeIterator<Item = (crate::source::Span, crate::edition::Edition)> + 'a {
-        self.token_editions.chunks_exact(9).map(|range| {
-            let (start, end) = edition_range(range);
-            (
-                crate::source::Span { start, end },
-                crate::edition::Edition::from_wire(range[8]).unwrap(),
-            )
-        })
-    }
-
     pub(in crate::names) fn item_scopes(&self) -> impl Iterator<Item = u32> + 'a {
-        self.item_scopes
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
-    }
-
-    pub(in crate::names) fn features(&self) -> impl Iterator<Item = &'a str> {
-        let mut reader = Reader::new(self.features);
-        std::iter::from_fn(move || (!reader.finished()).then(|| reader.string().unwrap()))
+        self.item_scopes.iter().copied().map(u32::from_le_bytes)
     }
 }
 
@@ -129,13 +114,6 @@ impl Artifact {
             self.is_source_provider() && valid_tag(tag)
         }
     }
-}
-
-fn edition_range(range: &[u8]) -> (u32, u32) {
-    (
-        u32::from_le_bytes(range[..4].try_into().unwrap()),
-        u32::from_le_bytes(range[4..8].try_into().unwrap()),
-    )
 }
 
 #[derive(Default)]

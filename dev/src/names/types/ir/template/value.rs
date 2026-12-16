@@ -23,7 +23,7 @@ impl Encode<'_> {
             }
             Rvalue::Length(place) => {
                 self.row.byte(2);
-                self.place(place);
+                self.place(place)?;
             }
             Rvalue::Immediate(bits) => {
                 self.row.byte(3);
@@ -35,7 +35,7 @@ impl Encode<'_> {
                     Rvalue::Reify(_) => 5,
                     _ => 6,
                 });
-                self.row.count(id.index());
+                self.row.count(id.index())?;
             }
             Rvalue::Scalar(id) => {
                 self.row.byte(7);
@@ -58,30 +58,30 @@ impl Encode<'_> {
             }
             Rvalue::Read(place, kind) => {
                 self.row.byte(11);
-                self.place(place);
+                self.place(place)?;
                 self.row.byte(kind as u8);
             }
             Rvalue::Borrow(place, kind) => {
                 self.row.byte(12);
-                self.place(place);
+                self.place(place)?;
                 self.row.byte(kind as u8);
             }
             Rvalue::Unary(operator, id, checked) => {
                 self.row.byte(13);
                 self.row.byte(operator as u8);
-                self.row.count(id.index());
+                self.row.count(id.index())?;
                 self.row.byte(checked.into());
             }
             Rvalue::Binary(operator, left, right) => {
                 self.row.byte(14);
-                self.row.string(operator.spelling());
-                self.row.count(left.index());
-                self.row.count(right.index());
+                self.row.string(operator.spelling())?;
+                self.row.count(left.index())?;
+                self.row.count(right.index())?;
             }
             Rvalue::Cast(cast, id) => {
                 self.row.byte(15);
                 self.row.byte(cast as u8);
-                self.row.count(id.index());
+                self.row.count(id.index())?;
             }
             Rvalue::Call {
                 signature,
@@ -93,7 +93,7 @@ impl Encode<'_> {
             } => {
                 self.row.byte(16);
                 self.ty(signature);
-                self.row.count(callee.index());
+                self.row.count(callee.index())?;
                 let (first, count) = args.bounds(large_calls);
                 self.row.word(first - start.arguments);
                 if matches!(
@@ -118,33 +118,33 @@ impl Encode<'_> {
             }
             Rvalue::VariantTest(place, variant) => {
                 self.row.byte(18);
-                self.place(place);
+                self.place(place)?;
                 self.variant(variant);
             }
             Rvalue::RangeTest(place, range) => {
                 self.row.byte(19);
-                self.place(place);
+                self.place(place)?;
                 let ranks = self.typed.patterns.ranges[range as usize];
                 self.row.bits(ranks.low);
                 self.row.bits(ranks.high);
             }
             Rvalue::SliceTest(place, length, exact) => {
                 self.row.byte(20);
-                self.place(place);
+                self.place(place)?;
                 self.row.word(length);
                 self.row.byte(exact.into());
             }
             Rvalue::TextTest(place, text) => {
                 self.row.byte(21);
-                self.place(place);
-                self.row.bytes(self.typed.patterns.text.get(text));
+                self.place(place)?;
+                self.row.bytes(self.typed.patterns.text.get(text))?;
             }
             Rvalue::TextLiteral(literal) => {
                 self.row.byte(22);
                 let file = self.graph.modules.file(self.source.file);
                 file.arena.literals.with(&file.source, literal, |literal| {
                     if let Some((bytes, _)) = literal.text_bytes() {
-                        self.row.bytes(&bytes);
+                        self.row.bytes(&bytes)?;
                         Ok(())
                     } else {
                         Err("invalid literal in metadata body")
@@ -176,30 +176,30 @@ impl Encode<'_> {
             Rvalue::StreamingStore(op, address, input) => {
                 self.row.byte(25);
                 self.row.byte(op.tag());
-                self.row.count(address.index());
-                self.row.count(input.index());
+                self.row.count(address.index())?;
+                self.row.count(input.index())?;
             }
             Rvalue::StreamingLoad(op, address) => {
                 self.row.byte(26);
                 self.row.byte(op.tag());
-                self.row.count(address.index());
+                self.row.count(address.index())?;
             }
             Rvalue::ScalarAssembly(op, inputs) => {
                 self.row.byte(27);
                 self.row.byte(op.tag());
                 for operand in inputs.into_iter().flatten() {
-                    self.row.count(operand.index());
+                    self.row.count(operand.index())?;
                 }
             }
             Rvalue::CpuId(leaf, subleaf) => {
                 self.row.byte(28);
-                self.row.count(leaf.index());
-                self.row.count(subleaf.index());
+                self.row.count(leaf.index())?;
+                self.row.count(subleaf.index())?;
             }
             Rvalue::DivideWide(inputs) => {
                 self.row.byte(31);
                 for input in inputs {
-                    self.row.count(input.index());
+                    self.row.count(input.index())?;
                 }
             }
             Rvalue::MemoryAssembly(op, first) => {
@@ -214,25 +214,25 @@ impl Encode<'_> {
             Rvalue::InlineAssembly(template, first) => {
                 self.row.byte(34);
                 self.row.word(first - start.arguments);
-                self.write_inline_assembly(template);
+                self.write_inline_assembly(template)?;
             }
             Rvalue::InlineOutput(packet, index) => {
                 self.row.byte(35);
-                self.row.count(packet.index());
+                self.row.count(packet.index())?;
                 self.row.byte(index);
             }
             Rvalue::FloatAssembly(op, inputs) => {
                 self.row.byte(33);
                 self.row.byte(op.tag());
                 for input in inputs.into_iter().flatten() {
-                    self.row.count(input.index());
+                    self.row.count(input.index())?;
                 }
             }
             Rvalue::MaskedAssembly(op, inputs) => {
                 self.row.byte(29);
                 self.row.byte(op.tag());
                 for input in inputs.into_iter().flatten() {
-                    self.row.count(input.index());
+                    self.row.count(input.index())?;
                 }
             }
             Rvalue::LayoutOffset(owner, start, count) => {

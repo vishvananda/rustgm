@@ -141,11 +141,11 @@ impl Expanded {
             .permissions();
         out.byte(builtin);
         out.byte(permissions | if modern { MODERN_MACRO } else { 0 });
-        out.string(rules.map_or("", |rules| file.source.spelling(rules)));
+        out.string(rules.map_or("", |rules| file.source.spelling(rules)))?;
         if let Some(module) = graph.opaque_macro_module(def) {
             let mut scopes = graph.module_ancestors(module);
             out.word(0);
-            out.count((graph.modules.get(module).depth as usize + 1) * 4);
+            out.count((graph.modules.get(module).depth as usize + 1) * 4)?;
             scopes.try_for_each(|module| {
                 let def = graph
                     .modules
@@ -175,7 +175,7 @@ impl Expanded {
             self.write_token_editions(graph, site.file, rules, edition, out);
         }
         for feature in self.internal_features.get(&site).into_iter().flatten() {
-            out.string(feature);
+            out.string(feature)?;
         }
         Ok(())
     }
@@ -449,7 +449,7 @@ impl Session<'_> {
             attributes,
             item_scopes,
         });
-        let features: Box<[_]> = frame.features().map(Box::from).collect();
+        let features: Box<[_]> = frame.features.into_iter().map(Box::from).collect();
         if !features.is_empty() {
             self.expansion.imported_features.insert(index, features);
         }
@@ -500,9 +500,8 @@ impl Session<'_> {
             }
             let mut source = Source::from_bytes_in(frame.rules.as_bytes().to_vec(), frame.edition)
                 .map_err(|_| error("invalid metadata macro source"))?;
-            let foreign =
-                frame.edition != self.graph.edition() || frame.token_editions().len() != 0;
-            for (span, edition) in frame.token_editions() {
+            let foreign = frame.edition != self.graph.edition() || !frame.token_editions.is_empty();
+            for (span, edition) in frame.token_editions {
                 source.record_token_edition(span, edition);
             }
             let forest =

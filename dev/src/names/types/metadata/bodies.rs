@@ -1,5 +1,7 @@
 use crate::fasthash::HashSet;
 use crate::names::metadata::wire_index;
+use crate::names::types::FactResult;
+use crate::source::output_index;
 
 use super::{
     AggregateOp, DeclarationReader, DefId, Error, Exports, FileId, Graph, HashMap,
@@ -66,10 +68,10 @@ impl ExportTraits {
         def: DefId,
         exports: &mut Exports,
         native: &mut Vec<DefId>,
-    ) {
+    ) -> FactResult<()> {
         let primitive_heads = (graph.source_provider()
             && graph.source_inherent_root() == Some(def))
-        .then_some(0..super::super::METADATA_PRIMITIVES as u32)
+        .then_some(0..output_index(super::super::METADATA_PRIMITIVES)?)
         .into_iter()
         .flatten()
         .filter_map(|ordinal| graph.primitive_definition(ordinal));
@@ -87,8 +89,11 @@ impl ExportTraits {
                 }
             }
         }
+        Ok(())
     }
 }
+
+type LocalImplementations = HashMap<DefId, Vec<u32>>;
 
 impl ExportPlan {
     // Only roots from the actual linkage plan are callable across crates.
@@ -210,13 +215,13 @@ impl TypedCrate {
         let concrete_overrides = self.portable_concrete_overrides(graph);
         let mut traits = ExportTraits::default();
         let (mut native, mut local_implementations) =
-            self.plan_trait_exports(graph, &mut exports, &mut traits);
+            self.plan_trait_exports(graph, &mut exports, &mut traits)?;
         let mut types = TypeEncoder::default();
         let mut values = super::values::NamedValues::default();
         let mut addresses = Vec::new();
-        let (closures, mut closure_children) = self.metadata_closures();
+        let (closures, mut closure_children) = self.metadata_closures()?;
         let local_frames = self.local_frame_consumers(graph, &closures);
-        let mut generated_blocks = self.metadata_generated_blocks(graph);
+        let mut generated_blocks = self.metadata_generated_blocks(graph)?;
         let mut closure_work = Vec::new();
         let mut initializers = Vec::new();
         let mut index = 0;
@@ -293,7 +298,7 @@ impl TypedCrate {
             if let Some(&(owner, _)) = self.traits.method_traits.get(&def) {
                 exports.reference(graph, owner);
             }
-            traits.publish_inherent(graph, def, &mut exports, &mut native);
+            traits.publish_inherent(graph, def, &mut exports, &mut native)?;
             if let Some(constants) = &self.traits.constants {
                 for &(member, _) in constants.trait_members(def) {
                     exports.reference(graph, member);
@@ -413,8 +418,8 @@ impl TypedCrate {
         native.sort_unstable();
         native.dedup();
         traits.implementations.sort_unstable();
-        let mut inline = InlinePublication::collect(self, &exports);
-        inline.add_promotions(self, &bodies);
+        let mut inline = InlinePublication::collect(self, &exports)?;
+        inline.add_promotions(self, &bodies)?;
         self.metadata_promotions = None;
         let deferred_native =
             self.deferred_native_bodies(graph, library, attributes, &bodies, &addresses);
@@ -563,7 +568,7 @@ impl TypedCrate {
         graph: &Graph,
         exports: &mut Exports,
         traits: &mut ExportTraits,
-    ) -> (Vec<DefId>, HashMap<DefId, Vec<u32>>) {
+    ) -> FactResult<(Vec<DefId>, LocalImplementations)> {
         if let Some(returns) = &self.opaque_returns {
             for &(owner, index) in returns.overrides.keys() {
                 if graph.def(owner).site.is_some() {
@@ -579,11 +584,12 @@ impl TypedCrate {
             }
         }
         let mut native = Vec::new();
-        let mut local_implementations = HashMap::<DefId, Vec<u32>>::default();
+        let mut local_implementations = LocalImplementations::default();
         for (index, implementation) in self.traits.implementations.iter().enumerate() {
             if graph.def(implementation.owner).site.is_none() {
                 continue;
             }
+            let index = output_index(index)?;
             let definition = implementation.application.definition;
             if graph.auto_marker(definition).is_some()
                 || graph
@@ -591,13 +597,13 @@ impl TypedCrate {
                     .as_ref()
                     .is_some_and(|inputs| inputs.locate(definition).is_some())
             {
-                self.plan_implementation(graph, index as u32, exports, &mut native);
-                traits.implementations.push(index as u32);
+                self.plan_implementation(graph, index, exports, &mut native);
+                traits.implementations.push(index);
             } else {
                 local_implementations
                     .entry(definition)
                     .or_default()
-                    .push(index as u32);
+                    .push(index);
             }
         }
         let slice_length = graph.role(crate::names::source_bindings::Role::SliceLen);
@@ -677,7 +683,7 @@ impl TypedCrate {
                 members.sort_unstable();
             }
         }
-        (native, local_implementations)
+        Ok((native, local_implementations))
     }
 
     // These items have to retain portable code for the caller's target or

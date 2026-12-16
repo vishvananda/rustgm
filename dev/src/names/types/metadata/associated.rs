@@ -65,17 +65,18 @@ impl TypedCrate {
         def: DefId,
         exports: &mut Exports,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let members = self
             .traits
             .constants
             .as_ref()
             .map_or(&[][..], |facts| facts.trait_members(def));
-        out.count(members.len());
+        out.count(members.len())?;
         for &(member, default) in members {
             exports.reference(graph, member).write(out);
             out.byte(default.into());
         }
+        Ok(())
     }
 
     pub(super) fn write_impl_constants(
@@ -84,17 +85,18 @@ impl TypedCrate {
         owner: DefId,
         exports: &mut Exports,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let choices = self
             .traits
             .constants
             .as_ref()
             .map_or(&[][..], |facts| facts.implementations(owner));
-        out.count(choices.len());
+        out.count(choices.len())?;
         for choice in choices {
             exports.reference(graph, choice.declaration).write(out);
             exports.reference(graph, choice.selected).write(out);
         }
+        Ok(())
     }
 }
 
@@ -390,12 +392,12 @@ fn write_constant_arguments(
     (lifetimes, arguments): (List, List),
 ) -> WireResult<()> {
     let lifetimes = types.region_lists.get(lifetimes);
-    out.count(lifetimes.len());
+    out.count(lifetimes.len())?;
     for &region in lifetimes {
         types::write_type_region(out, region)?;
     }
     let arguments = types.arguments.get(arguments);
-    out.count(arguments.len());
+    out.count(arguments.len())?;
     for &argument in arguments {
         types::write_argument(out, graph, exports, argument, |ty| {
             Some(encoder.index(types, ty))

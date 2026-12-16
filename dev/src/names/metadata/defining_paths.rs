@@ -24,7 +24,7 @@ pub(in crate::names) fn named_definition(kind: Kind) -> bool {
 }
 
 impl Paths {
-    pub(super) fn write(graph: &Graph, exports: &Exports, out: &mut Writer) {
+    pub(super) fn write(graph: &Graph, exports: &Exports, out: &mut Writer) -> WireResult<()> {
         let mut known = HashMap::default();
         let mut prefixes = Vec::new();
         let mut entries = Vec::new();
@@ -40,29 +40,30 @@ impl Paths {
                 if prefix.is_empty() {
                     return None;
                 }
-                let index = prefixes.len() as u32;
+                let index = prefixes.len();
                 prefixes.push(prefix);
                 Some(index)
             });
             if let Some(index) = index {
-                entries.push((ordinal as u32, index));
+                entries.push((super::wire_index(ordinal)?, super::wire_index(index)?));
             }
         }
         if entries.is_empty() {
-            return;
+            return Ok(());
         }
         out.0.extend(TAG);
-        out.count(prefixes.len());
+        out.count(prefixes.len())?;
         for prefix in prefixes {
-            out.string(&prefix);
+            out.string(&prefix)?;
         }
-        out.compact_count(entries.len());
+        out.compact_count(entries.len())?;
         let mut previous = 0;
         for (ordinal, prefix) in entries {
             out.compact_word(ordinal - previous);
             out.compact_word(prefix);
             previous = ordinal;
         }
+        Ok(())
     }
 
     pub(super) fn read(

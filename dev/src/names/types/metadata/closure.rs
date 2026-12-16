@@ -5,6 +5,8 @@ use super::{
 };
 use crate::names::external::CallTrait;
 use crate::names::metadata::{BodyFlavor, INLINE_ROOT};
+use crate::names::types::FactResult;
+use crate::source::Missing;
 
 #[derive(Clone, Copy)]
 pub(super) struct ClosureOwner {
@@ -14,10 +16,13 @@ pub(super) struct ClosureOwner {
 
 pub(super) type ClosureChildren = HashMap<DefId, Vec<DefId>>;
 
+type ClosureOwners = HashMap<DefId, ClosureOwner>;
+type AsyncFrames = [Option<(DefId, u32)>; 2];
+
 impl TypedCrate {
-    pub(super) fn metadata_closures(&mut self) -> (HashMap<DefId, ClosureOwner>, ClosureChildren) {
+    pub(super) fn metadata_closures(&mut self) -> FactResult<(ClosureOwners, ClosureChildren)> {
         let Some(sources) = self.closure_lexical_owners.take() else {
-            return (HashMap::default(), HashMap::default());
+            return Ok((HashMap::default(), HashMap::default()));
         };
         let owners: HashMap<_, _> = self
             .functions
@@ -33,7 +38,8 @@ impl TypedCrate {
         let mut records = HashMap::with_capacity_and_hasher(sources.len(), crate::fasthash::Build);
         let mut children = ClosureChildren::default();
         for closure in &self.closures {
-            let id = ClosureId::from_symbol(closure.def, self.closure_count).unwrap();
+            let id = ClosureId::from_symbol(closure.def, self.closure_count)
+                .ok_or(Missing("metadata closure symbol"))?;
             let Some(&(site, inline)) = sources.get(&id) else {
                 continue;
             };
@@ -49,18 +55,14 @@ impl TypedCrate {
             );
             children.entry(declaration).or_default().push(closure.def);
         }
-        (records, children)
+        Ok((records, children))
     }
 
     pub(super) fn write_closure_declaration(
         &self,
         def: DefId,
         owner: ClosureOwner,
-        (graph, inline, frames): (
-            &Graph,
-            &InlinePublication,
-            Option<[Option<(DefId, u32)>; 2]>,
-        ),
+        (graph, inline, frames): (&Graph, &InlinePublication, Option<AsyncFrames>),
         exports: &mut Exports,
         encoder: &mut TypeEncoder,
         out: &mut Writer,

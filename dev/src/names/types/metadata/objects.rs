@@ -63,7 +63,7 @@ pub(super) fn write_object(
 ) -> WireResult<()> {
     types::write_type_region(out, region)?;
     let bounds = types.object_bound_list(bounds);
-    out.count(bounds.len());
+    out.count(bounds.len())?;
     for &bound in bounds {
         let (tag, def) = match bound {
             ObjectBound::Principal(def, _) => (0, def),
@@ -214,7 +214,7 @@ impl TypedCrate {
         } else {
             out.byte(1);
             for members in [&interface.required, &interface.methods] {
-                out.count(members.len());
+                out.count(members.len())?;
                 for &member in members {
                     exports.reference(graph, member).write(out);
                 }

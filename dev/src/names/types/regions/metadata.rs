@@ -4,11 +4,11 @@ use crate::names::metadata::{Reader, WireResult, Writer};
 use super::{Edge, LIMIT, Node, NonZeroU32, Proof, Site};
 
 impl Proof {
-    pub(in crate::names::types) fn write_metadata(&self, out: &mut Writer) {
+    pub(in crate::names::types) fn write_metadata(&self, out: &mut Writer) -> WireResult<()> {
         out.compact_word(self.universals);
         out.compact_word(self.variables);
         out.compact_word(self.declaration_offset);
-        out.compact_count(self.nodes.len() - 2);
+        out.compact_count(self.nodes.len() - 2)?;
         for node in &self.nodes[2..] {
             // Most body regions are depth-zero variables.
             let tag = match *node {
@@ -19,21 +19,22 @@ impl Proof {
             out.compact_word(tag);
         }
         for edges in [&self.assumptions, &self.requirements] {
-            out.compact_count(edges.len());
+            out.compact_count(edges.len())?;
             for edge in edges {
                 out.compact_word(edge.longer);
                 out.compact_word(edge.shorter);
             }
         }
-        out.compact_count(self.closure_inputs.len());
+        out.compact_count(self.closure_inputs.len())?;
         for &(id, node) in &self.closure_inputs {
             out.compact_word(id.get());
             out.compact_word(node);
         }
-        out.compact_count(self.declaration_witnesses.len());
+        out.compact_count(self.declaration_witnesses.len())?;
         for &node in &self.declaration_witnesses {
             out.compact_word(node);
         }
+        Ok(())
     }
 
     pub(in crate::names::types) fn read_metadata(

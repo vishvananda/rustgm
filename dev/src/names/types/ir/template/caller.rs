@@ -63,25 +63,27 @@ impl CallSites {
         self.sites.is_empty() && self.definition.is_none()
     }
 
-    pub(super) fn write(self, wire: &mut Encode<'_>) {
+    pub(super) fn write(self, wire: &mut Encode<'_>) -> WireResult<()> {
         if self.is_empty() {
-            return;
+            return Ok(());
         }
-        wire.row.compact_count(self.files.len());
+        wire.row.compact_count(self.files.len())?;
         for file in self.files {
-            wire.row.bytes(wire.graph.caller_filename(file).as_bytes());
+            wire.row
+                .bytes(wire.graph.caller_filename(file).as_bytes())?;
         }
         wire.row.byte(self.definition.is_some().into());
         if let Some(site) = self.definition {
             write_site(wire.row, site);
         }
-        wire.row.compact_count(self.sites.len());
+        wire.row.compact_count(self.sites.len())?;
         let mut previous = 0;
         for (value, site) in self.sites {
             wire.row.compact_word(value - previous);
             write_site(wire.row, site);
             previous = value;
         }
+        Ok(())
     }
 }
 

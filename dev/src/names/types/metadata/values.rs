@@ -178,7 +178,7 @@ impl TypedCrate {
                 PendingValue::Value(value) => value,
                 PendingValue::HeapRelocations(image, heap) => {
                     graph.heap.as_mut().ok_or("missing allocation graph")?[heap as usize]
-                        .record_edges(data.image(image), &ids);
+                        .record_edges(data.image(image), &ids)?;
                     continue;
                 }
                 PendingValue::Allocation(id) => {
@@ -209,7 +209,7 @@ impl TypedCrate {
                     let node = if let Value::Text(text) = value
                         && ty == Primitive::Str.ty()
                     {
-                        ValueNode::AllocationText(graph.add_text(data.bytes(text)))
+                        ValueNode::AllocationText(graph.add_text(data.bytes(text))?)
                     } else if ready {
                         ValueNode::Allocation(ids[&(ty, value)])
                     } else {
@@ -309,7 +309,7 @@ impl TypedCrate {
             ids.insert((value.ty, value.value), index);
             graph.nodes.push((value.ty, node));
         }
-        graph.write(&self.types, encoder, out, native);
+        graph.write(&self.types, encoder, out, native)?;
         Ok(())
     }
 
@@ -369,7 +369,7 @@ impl TypedCrate {
                     } if ty.is_none_or(|ty| ty == Primitive::Str.ty())
                         && portable_reference(self, value.ty, Primitive::Str.ty()) =>
                     {
-                        Text(graph.add_text(data.bytes(text)))
+                        Text(graph.add_text(data.bytes(text))?)
                     }
                     constants::Reference::Owned {
                         ty: Some(ty),
@@ -482,7 +482,7 @@ impl TypedCrate {
                 if self.types.byte_array_length(value.ty) != Some(bytes.len() as u64) {
                     return Err("constant byte array disagrees with its storage type");
                 }
-                ByteArray(graph.add_text(bytes))
+                ByteArray(graph.add_text(bytes)?)
             }
             Value::Product(id) => {
                 let (variant, sequence) = self
@@ -560,13 +560,13 @@ impl ValueGraph {
         })
     }
 
-    fn add_text(&mut self, bytes: &[u8]) -> Range32 {
-        let first = self.text.len() as u32;
+    fn add_text(&mut self, bytes: &[u8]) -> WireResult<Range32> {
+        let first = wire_index(self.text.len())?;
         self.text.extend_from_slice(bytes);
-        Range32 {
+        Ok(Range32 {
             first,
-            end: self.text.len() as u32,
-        }
+            end: wire_index(self.text.len())?,
+        })
     }
 
     fn backing_type(&self, index: u32) -> WireResult<TypeId> {
@@ -599,14 +599,17 @@ impl ValueGraph {
         let Some(end) = start.checked_add(size).filter(|&end| end <= length) else {
             return false;
         };
+        let view = || Some(usize::try_from(start).ok()?..usize::try_from(end).ok()?);
         let byte = |index: u32| match self.nodes[index as usize].1 {
-            ValueNode::Scalar(bits) => Some(u128::from_ne_bytes(bits) as u8),
+            ValueNode::Scalar(bits) => u8::try_from(u128::from_ne_bytes(bits)).ok(),
             _ => None,
         };
         match node {
             ValueNode::ByteArray(range) => {
                 let bytes = &self.text[range.first as usize..range.end as usize];
-                std::str::from_utf8(&bytes[start as usize..end as usize]).is_ok()
+                view()
+                    .and_then(|range| bytes.get(range))
+                    .is_some_and(|s| std::str::from_utf8(s).is_ok())
             }
             ValueNode::Repeat { child, length } => {
                 end <= length && (size == 0 || byte(child).is_some_and(|byte| byte.is_ascii()))
@@ -619,7 +622,10 @@ impl ValueGraph {
                 let mut scalar = [0; 4];
                 let mut pending = 0;
                 let fields = &self.fields[first as usize..end as usize];
-                for &child in &fields[start as usize..start as usize + size as usize] {
+                let Some(selected) = view().and_then(|range| fields.get(range)) else {
+                    return false;
+                };
+                for &child in selected {
                     let Some(byte) = byte(child) else {
                         return false;
                     };
@@ -660,8 +666,8 @@ impl ValueGraph {
         encoder: &mut TypeEncoder,
         out: &mut Writer,
         mut native: Option<NativeValues<'_>>,
-    ) {
-        out.count(self.nodes.len());
+    ) -> WireResult<()> {
+        out.count(self.nodes.len())?;
         for (ty, node) in self.nodes {
             out.word(encoder.index(types, ty));
             match node {
@@ -688,8 +694,7 @@ impl ValueGraph {
                 ValueNode::Repeat { child, length } => {
                     out.byte(3);
                     out.word(child);
-                    out.word(length as u32);
-                    out.word((length >> 32) as u32);
+                    out.wide(length);
                 }
                 ValueNode::Union {
                     variant,
@@ -707,11 +712,11 @@ impl ValueGraph {
                 }
                 ValueNode::Text(range) => {
                     out.byte(6);
-                    out.bytes(&self.text[range.first as usize..range.end as usize]);
+                    out.bytes(&self.text[range.first as usize..range.end as usize])?;
                 }
                 ValueNode::ByteArray(range) => {
                     out.byte(21);
-                    out.bytes(&self.text[range.first as usize..range.end as usize]);
+                    out.bytes(&self.text[range.first as usize..range.end as usize])?;
                 }
                 ValueNode::Absolute(pointer) => {
                     let PointerAddress::Absolute(address) = pointer.address else {
@@ -731,26 +736,39 @@ impl ValueGraph {
                     out.word(encoder.index(types, object));
                 }
                 ValueNode::RelocatedReference(path) => {
-                    let relocations = self.relocations.as_ref().unwrap();
+                    let relocations = self
+                        .relocations
+                        .as_ref()
+                        .ok_or("missing value relocation table")?;
                     out.byte(if relocations.is_owned(path) { 12 } else { 8 });
-                    relocations.write(path, out, native.as_mut(), (types, encoder));
+                    relocations.write(path, out, native.as_mut(), (types, encoder))?;
                 }
                 ValueNode::RelocatedPointer(path, metadata) => {
-                    let relocations = self.relocations.as_ref().unwrap();
+                    let relocations = self
+                        .relocations
+                        .as_ref()
+                        .ok_or("missing value relocation table")?;
                     out.byte(if relocations.is_owned(path) { 13 } else { 9 });
-                    relocations.write(path, out, native.as_mut(), (types, encoder));
+                    relocations.write(path, out, native.as_mut(), (types, encoder))?;
                     out.wide(metadata);
                 }
                 ValueNode::RelocatedSubslice(path, first, length) => {
-                    let relocations = self.relocations.as_ref().unwrap();
+                    let relocations = self
+                        .relocations
+                        .as_ref()
+                        .ok_or("missing value relocation table")?;
                     out.byte(if relocations.is_owned(path) { 14 } else { 10 });
-                    relocations.write(path, out, native.as_mut(), (types, encoder));
+                    relocations.write(path, out, native.as_mut(), (types, encoder))?;
                     out.wide(first);
                     out.wide(length);
                 }
                 ValueNode::Function(def) => {
                     out.byte(11);
-                    relocations::write_target(out, native.as_mut().unwrap(), def);
+                    relocations::write_target(
+                        out,
+                        native.as_mut().ok_or("missing native value context")?,
+                        def,
+                    );
                 }
                 ValueNode::Allocation(child) => {
                     out.byte(15);
@@ -758,10 +776,11 @@ impl ValueGraph {
                 }
                 ValueNode::AllocationText(range) => {
                     out.byte(16);
-                    out.bytes(&self.text[range.first as usize..range.end as usize]);
+                    out.bytes(&self.text[range.first as usize..range.end as usize])?;
                 }
                 ValueNode::Callable(item) => {
-                    let (graph, exports, _, closures) = native.as_mut().unwrap();
+                    let (graph, exports, _, closures) =
+                        native.as_mut().ok_or("missing native value context")?;
                     match types.get(item) {
                         Shape::Item(def, ..) => {
                             exports.reference(graph, def);
@@ -783,10 +802,15 @@ impl ValueGraph {
                 }
                 ValueNode::Heap(index) => {
                     out.byte(18);
-                    self.heap.as_ref().unwrap()[index as usize].write(out);
+                    self.heap
+                        .as_ref()
+                        .and_then(|images| images.get(index as usize))
+                        .ok_or("missing constant allocation image")?
+                        .write(out)?;
                 }
             }
         }
+        Ok(())
     }
 
     pub(super) fn read(
@@ -853,7 +877,7 @@ impl ValueGraph {
                     let text = input.row.bytes()?;
                     std::str::from_utf8(text)
                         .map_err(|_| "invalid UTF-8 in metadata text value")?;
-                    let range = graph.add_text(text);
+                    let range = graph.add_text(text)?;
                     if tag == 6 {
                         ValueNode::Text(range)
                     } else {
@@ -944,7 +968,7 @@ impl ValueGraph {
                     if typed.types.byte_array_length(ty) != Some(bytes.len() as u64) {
                         return Err("metadata byte array disagrees with its storage type");
                     }
-                    ValueNode::ByteArray(graph.add_text(bytes))
+                    ValueNode::ByteArray(graph.add_text(bytes)?)
                 }
                 _ => return Err("invalid metadata constant value tag"),
             };

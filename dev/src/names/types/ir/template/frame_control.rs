@@ -17,23 +17,24 @@ pub(in crate::names::types::ir) fn write_frame_control(
     exits: &[(BlockId, BlockId)],
     awaits: &[AwaitPoint],
     row: &mut Writer,
-) {
-    row.count(exits.len());
+) -> WireResult<()> {
+    row.count(exits.len())?;
     for &(exit, header) in exits {
-        row.count(exit.index());
-        row.count(header.index());
+        row.count(exit.index())?;
+        row.count(header.index())?;
     }
-    row.count(awaits.len());
+    row.count(awaits.len())?;
     for AwaitPoint {
         pending,
         child,
         poll,
     } in awaits
     {
-        row.count(pending.index());
-        row.count(child.index());
-        row.count(poll.index());
+        row.count(pending.index())?;
+        row.count(child.index())?;
+        row.count(poll.index())?;
     }
+    Ok(())
 }
 
 impl FrameControl {

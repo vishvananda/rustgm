@@ -93,9 +93,10 @@ impl CrateIdentity {
         }
     }
 
-    pub(super) fn write(&self, out: &mut Writer) {
-        out.string(&self.name);
-        out.string(&self.disambiguator);
+    pub(super) fn write(&self, out: &mut Writer) -> WireResult<()> {
+        out.string(&self.name)?;
+        out.string(&self.disambiguator)?;
+        Ok(())
     }
 
     pub(in crate::names) fn symbol_prefix(&self) -> String {
@@ -1228,7 +1229,7 @@ impl MetadataOutput {
         imports: Option<&MetadataInputs>,
         generated: bool,
         indexed: bool,
-    ) -> Self {
+    ) -> WireResult<Self> {
         let mut out = Writer::default();
         out.0.extend(MAGIC);
         if generated {
@@ -1247,18 +1248,18 @@ impl MetadataOutput {
         if indexed {
             out.word(0);
         }
-        identity.write(&mut out);
+        identity.write(&mut out)?;
         let dependencies = imports.map_or(&[][..], MetadataInputs::artifacts);
-        out.count(dependencies.len());
+        out.count(dependencies.len())?;
         for dependency in dependencies {
-            dependency.identity.write(&mut out);
+            dependency.identity.write(&mut out)?;
         }
-        Self {
+        Ok(Self {
             tail: out,
             privacy: SourcePrivacy::default(),
             sections: Vec::new(),
             payloads: indexed.then(|| (Vec::new(), Vec::new())),
-        }
+        })
     }
 
     pub(super) fn append_section(&mut self, section: Writer) {

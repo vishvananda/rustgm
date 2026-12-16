@@ -227,10 +227,10 @@ impl Model {
             blocks.len(),
             statements.len(),
         ] {
-            wire.row.count(count);
+            wire.row.count(count)?;
         }
         for local in locals {
-            wire.local(local);
+            wire.local(local)?;
         }
         for projection in projections {
             wire.projection(projection)?;
@@ -251,7 +251,7 @@ impl Model {
                 ..(aggregate.fields.end - start.fields) as usize;
             for &(field, value) in &fields[range] {
                 wire.row.word(field - base);
-                wire.row.count(value.index());
+                wire.row.count(value.index())?;
             }
         }
         for value in values {
@@ -259,7 +259,7 @@ impl Model {
             wire.value(&value.kind, &start, &self.large_calls)?;
         }
         for &value in arguments {
-            wire.row.count(value.index());
+            wire.row.count(value.index())?;
         }
         for block in blocks {
             let statements = &block.statements;

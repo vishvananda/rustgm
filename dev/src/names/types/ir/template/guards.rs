@@ -38,7 +38,7 @@ impl<'a> TemplateGuards<'a> {
         [self.facts.guards.first, self.first_view]
     }
 
-    pub(super) fn write(self, wire: &mut Encode<'_>) {
+    pub(super) fn write(self, wire: &mut Encode<'_>) -> WireResult<()> {
         let tests = &self.model.guard_tests[self.facts.tests.indices()];
         let views_end = self
             .guards
@@ -59,7 +59,7 @@ impl<'a> TemplateGuards<'a> {
             bindings.len(),
             selections.len(),
         ] {
-            wire.row.count(count);
+            wire.row.count(count)?;
         }
         for guard in self.guards {
             for (range, base) in [
@@ -72,11 +72,11 @@ impl<'a> TemplateGuards<'a> {
             }
         }
         for &test in tests {
-            wire.place(test);
+            wire.place(test)?;
         }
         for (index, view) in views.iter().enumerate() {
             wire.row.word(view.guard - self.facts.guards.first);
-            wire.row.count(view.local.index());
+            wire.row.count(view.local.index())?;
             wire.row.byte(view.by_ref.into());
             let id = self.first_view + index as u32;
             let origins = if view.multiple {
@@ -84,17 +84,18 @@ impl<'a> TemplateGuards<'a> {
             } else {
                 view.origin.as_slice()
             };
-            wire.row.count(origins.len());
+            wire.row.count(origins.len())?;
             for &origin in origins {
-                wire.place(origin);
+                wire.place(origin)?;
             }
         }
         for &binding in bindings {
-            wire.place(binding);
+            wire.place(binding)?;
         }
         for &selection in selections {
-            wire.row.count(selection.index());
+            wire.row.count(selection.index())?;
         }
+        Ok(())
     }
 }
 

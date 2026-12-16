@@ -10,10 +10,14 @@ pub(super) struct Spellings {
 }
 
 impl Spellings {
-    pub(super) fn write(pool: &mut Option<Self>, graph: &Graph, name: NameId, out: &mut Writer) {
+    pub(super) fn write(
+        pool: &mut Option<Self>,
+        graph: &Graph,
+        name: NameId,
+        out: &mut Writer,
+    ) -> WireResult<()> {
         let Some(pool) = pool else {
-            out.string(graph.names.get(name));
-            return;
+            return out.string(graph.names.get(name));
         };
         if pool.by_name.len() <= name.index() {
             pool.by_name.resize(name.index() + 1, 0);
@@ -21,16 +25,18 @@ impl Spellings {
         let id = &mut pool.by_name[name.index()];
         if *id == 0 {
             pool.names.push(name);
-            *id = pool.names.len() as u32;
+            *id = super::wire_index(pool.names.len())?;
         }
         out.compact_word(*id);
+        Ok(())
     }
 
-    pub(super) fn finish(&self, graph: &Graph, out: &mut Writer) {
-        out.count(self.names.len());
+    pub(super) fn finish(&self, graph: &Graph, out: &mut Writer) -> WireResult<()> {
+        out.count(self.names.len())?;
         for &name in &self.names {
-            out.string(graph.names.get(name));
+            out.string(graph.names.get(name))?;
         }
+        Ok(())
     }
 }
 

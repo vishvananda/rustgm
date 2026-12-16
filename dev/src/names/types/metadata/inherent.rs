@@ -51,19 +51,28 @@ impl TypedCrate {
         exports: &mut Exports,
         encoder: &mut TypeEncoder,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         out.0.extend(crate::names::metadata::foreign_inherent::TAG);
-        out.count(traits.foreign_methods.len());
+        out.count(traits.foreign_methods.len())?;
         for &(head, member, owner) in &traits.foreign_methods {
-            exports.write_foreign_inherent_head(graph, head, out);
-            out.word(exports.ordinal(owner).unwrap());
-            out.word(exports.ordinal(member.def).unwrap());
+            exports.write_foreign_inherent_head(graph, head, out)?;
+            out.word(
+                exports
+                    .ordinal(owner)
+                    .ok_or("missing exported inherent owner")?,
+            );
+            out.word(
+                exports
+                    .ordinal(member.def)
+                    .ok_or("missing exported inherent member")?,
+            );
             out.byte(member.receiver.is_some().into());
             if let Some((ty, depth)) = member.receiver {
                 out.word(encoder.index(&self.types, ty));
                 out.word(depth);
             }
         }
+        Ok(())
     }
 
     pub(super) fn write_source_root_members(
@@ -74,11 +83,11 @@ impl TypedCrate {
         exports: &mut Exports,
         encoder: &mut TypeEncoder,
         out: &mut Writer,
-    ) {
-        let heads = (0..super::super::METADATA_PRIMITIVES as u32).filter_map(|ordinal| {
+    ) -> WireResult<()> {
+        let heads = (0..wire_index(super::super::METADATA_PRIMITIVES)?).filter_map(|ordinal| {
             graph
                 .primitive_definition(ordinal)
-                .map(|head| (ordinal as u8, head))
+                .map(|head| (ordinal, head))
         });
         let count: usize = heads
             .clone()
@@ -88,31 +97,46 @@ impl TypedCrate {
             })
             .sum();
         if count == 0 && !traits.inherent_methods.contains_key(&root) {
-            return;
+            return Ok(());
         }
-        self.write_inherent_methods(graph, root, traits, exports, encoder, out);
+        self.write_inherent_methods(graph, root, traits, exports, encoder, out)?;
         if count == 0 {
-            return;
+            return Ok(());
         }
         out.0
             .extend(crate::names::metadata::primitive_inherent::TAG);
-        out.count(count);
+        out.count(count)?;
         for (ordinal, head) in heads {
+            let ordinal =
+                u8::try_from(ordinal).map_err(|_| "primitive ordinal exceeds one byte")?;
             for &(method, owner) in traits.inherent_methods.get(&head).into_iter().flatten() {
                 out.byte(ordinal);
-                out.word(exports.ordinal(method.def).unwrap());
-                out.word(exports.ordinal(owner).unwrap());
+                out.word(
+                    exports
+                        .ordinal(method.def)
+                        .ok_or("missing exported inherent method")?,
+                );
+                out.word(
+                    exports
+                        .ordinal(owner)
+                        .ok_or("missing exported inherent owner")?,
+                );
                 out.byte(u8::from(method.receiver.is_some()));
                 if let Some((receiver, depth)) = method.receiver {
                     out.word(encoder.index(&self.types, receiver));
-                    out.byte(depth as u8);
+                    out.byte(u8::try_from(depth).map_err(|_| "receiver depth exceeds one byte")?);
                 }
             }
             for &constant in traits.inherent_constants.get(&head).into_iter().flatten() {
                 out.byte(ordinal);
-                out.word(exports.ordinal(constant).unwrap());
+                out.word(
+                    exports
+                        .ordinal(constant)
+                        .ok_or("missing exported inherent constant")?,
+                );
             }
         }
+        Ok(())
     }
 
     pub(super) fn write_inherent_methods(
@@ -123,12 +147,12 @@ impl TypedCrate {
         exports: &mut Exports,
         encoder: &mut TypeEncoder,
         out: &mut Writer,
-    ) {
+    ) -> WireResult<()> {
         let methods = traits
             .inherent_methods
             .get(&head)
             .map_or(&[][..], Vec::as_slice);
-        out.count(methods.len());
+        out.count(methods.len())?;
         for &(member, owner) in methods {
             exports.reference(graph, owner).write(out);
             exports.reference(graph, member.def).write(out);
@@ -138,6 +162,7 @@ impl TypedCrate {
                 out.word(depth);
             }
         }
+        Ok(())
     }
 }
 
@@ -410,7 +435,8 @@ impl Checker<'_> {
                 method
                     .index()
                     .checked_sub(base)
-                    .is_none_or(|ordinal| methods.binary_search(&(ordinal as u32)).is_err())
+                    .and_then(|ordinal| u32::try_from(ordinal).ok())
+                    .is_none_or(|ordinal| methods.binary_search(&ordinal).is_err())
             }) {
                 return Err("slice method index does not match its inherent declarations");
             }
@@ -478,14 +504,14 @@ impl Checker<'_> {
             {
                 return Err("duplicate metadata inherent method");
             }
+            let next_owner = wire_index(typed.associated.owners.len())?;
             let owner = *owners.entry(method.owner).or_insert_with(|| {
-                let owner = typed.associated.owners.len() as u32;
                 typed.associated.owners.push(Owner {
                     self_def: method.owner,
                     kind: OwnerKind::Inherent,
                     unsafe_: false,
                 });
-                owner
+                next_owner
             });
             typed.associated.members.push(Member {
                 def: method.method,

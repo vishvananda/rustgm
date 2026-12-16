@@ -281,13 +281,16 @@ impl<'a> ImportWork<'a> {
                         .map(|nominal| (def, nominal))
                         .ok_or("metadata builtin nominal has no declaration");
                 }
-                let nominal = *self.nominal_indices.entry(def).or_insert_with(|| {
-                    let index = aggregates.reserve_imported_nominal(source);
-                    if self.demanded.insert(def) {
-                        self.pending.push(def);
+                let nominal = match self.nominal_indices.entry(def) {
+                    std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                    std::collections::hash_map::Entry::Vacant(entry) => {
+                        let index = aggregates.reserve_imported_nominal(source)?;
+                        if self.demanded.insert(def) {
+                            self.pending.push(def);
+                        }
+                        *entry.insert(index)
                     }
-                    index
-                });
+                };
                 Ok((def, nominal))
             })?;
             row.finish()?;
