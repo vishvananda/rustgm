@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Adjustment, BodyScratch, Checker, DefId, FactOffsets, HashMap, Missing, NodeLink, Operation,
+    Predicate, RegionFact, Result, Scalar, Site, Terms, TypeId, TypedCrate, closure, ir, patterns,
+};
 use crate::fasthash::HashSet;
 use crate::names::types::store::OpaqueId;
 

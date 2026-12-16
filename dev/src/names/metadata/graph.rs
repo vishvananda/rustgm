@@ -1,5 +1,13 @@
 use super::spellings::Spellings;
-use super::*;
+use super::{
+    ATOMIC_BUILTINS, ATOMIC_FLAG, AUTO_BUILTINS, Access, Arc, Artifact, Binding, BuildHasher,
+    CALLABLE_BUILTINS, DefId, EXPORTED_MACROS, Graph, HashMap, HashSet, INLINE_PROMOTION,
+    INLINE_ROOT, ItemRef, Key, Kind, MEMORY_BUILTINS, MEMORY_FLAG, MacroFrame, MetadataInputs,
+    NameId, Namespace, OPTION_BUILTINS, OPTION_FLAG, ORDERING_FLAG, Origin, PRIMITIVE_BINDINGS,
+    RESULT_BUILTINS, RESULT_FLAG, ROOT, ROOT_SCOPE, SOURCE_INTRINSICS, SOURCE_POLICIES,
+    SOURCE_PROVIDER, SOURCE_SLICE_METHODS, ScopeFlags, ScopeId, Site, Syntax, Sysroot, Target,
+    WireResult, Writer, api_policy, item_kind, item_tag, policies, source_bindings,
+};
 
 impl Graph {
     pub(in crate::names) fn install_metadata(
@@ -630,6 +638,7 @@ pub(in crate::names) struct Exports {
     spellings: Option<Spellings>,
     pub(in crate::names) proofs: Option<super::proofs::Proofs>,
     bindings: Vec<(u32, NameId, ItemRef)>,
+    pub(in crate::names) hidden_values: Vec<(usize, Box<str>)>,
     source_associated_owners: Vec<(u32, NameId, ItemRef)>,
     macro_scopes: Option<Box<HashSet<ScopeId>>>,
     pub(in crate::names) builtins: u16,
@@ -679,6 +688,7 @@ impl Exports {
                 && !graph.source_options.generated_bodies)
                 .then(Spellings::default),
             bindings: Vec::new(),
+            hidden_values: Vec::new(),
             source_associated_owners: Vec::new(),
             macro_scopes: None,
             builtins: 0,
@@ -728,7 +738,25 @@ impl Exports {
                         } else {
                             table.reference(graph, binding.def)
                         };
-                        table.bindings.push((index as u32, entry.key.name, target));
+                        table.bindings.push((
+                            u32::try_from(index).map_err(|_| "metadata binding index overflow")?,
+                            entry.key.name,
+                            target,
+                        ));
+                    } else if graph.compact_layout()
+                        && entry.key.context == 0
+                        && entry.key.namespace == Namespace::Value
+                        && let Some(binding) = entry.binding
+                        && !binding.ambiguous
+                        && binding.origin == Origin::Direct
+                        && binding.access != Access::PUBLIC
+                        && graph.def(owner).kind == Kind::Module
+                    {
+                        // Only remember the spelling and owner for diagnostics.
+                        // This must never cause the value or body to be exported.
+                        table
+                            .hidden_values
+                            .push((index, graph.names.get(entry.key.name).into()));
                     }
                 }
             }

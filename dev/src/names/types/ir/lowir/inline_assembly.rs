@@ -1,5 +1,8 @@
 use super::model::{Inst, OperandKind};
-use super::*;
+use super::{
+    Body, Builder, Convert, DefId, End, HashMap, Layout, Lower, Memory, Operand, Primitive,
+    Procedure, Rvalue, Shape, SignatureId, Slot, Symbol, Ty, TypeId, UNIT, ValueId, model,
+};
 use crate::assembly::{
     ASM_ATT, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, AssemblyRegister,
     ExplicitRegister,
@@ -276,7 +279,7 @@ fn write_operand(
 }
 
 fn write_registers(out: &mut impl Write, register: AssemblyRegister) -> io::Result<()> {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Abcd, Byte, General, Mask, Xmm, Ymm, Zmm};
     if let Some(fixed) = register.explicit() {
         let index = fixed.number();
         match fixed.class() {
@@ -506,7 +509,7 @@ impl Lower<'_> {
     }
 
     fn inline_carrier(&self, class: OperandClass, ty: Option<TypeId>) -> Carrier {
-        use AssemblyRegister::*;
+        use AssemblyRegister::{Byte, Mask, Xmm, Ymm, Zmm};
         let register = match class {
             OperandClass::Constant => {
                 return Carrier {

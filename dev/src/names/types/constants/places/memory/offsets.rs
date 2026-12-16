@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ConstantPointer, Evaluation, Extent, IntType, Missing, Place, PointerAddress, Primitive,
+    Result, Shape, Site, StorageProjection, TypeId, Value, store,
+};
 
 enum PointerLocation {
     Absolute(u64),
@@ -67,7 +70,7 @@ impl Evaluation<'_, '_> {
         (left, right): (Value, Value),
         ty: TypeId,
     ) -> Result<Value> {
-        use PointerLocation::*;
+        use PointerLocation::{Absolute, Allocation};
         let a = self.pointer_location(left, ty, source)?;
         let b = self.pointer_location(right, ty, source)?;
         let result = match (a, b) {

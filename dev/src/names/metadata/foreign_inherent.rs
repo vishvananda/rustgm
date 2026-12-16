@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Access, Artifact, DefId, Exports, Graph, ItemRef, Kind, MetadataInputs, NameId,
+    PRIMITIVE_BINDINGS, Reader, WireResult, Writer, item_kind,
+};
 
 pub(in crate::names) const TAG: &[u8; 4] = b"FIM1";
 

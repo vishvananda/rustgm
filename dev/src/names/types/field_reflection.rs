@@ -4,7 +4,7 @@ use super::declarations::{
 };
 use super::layout::OffsetStep;
 use super::store::{List, Primitive, Shape};
-use super::*;
+use super::{Checker, DefId, Graph, Result, Site, TypeId, TypedCrate, Types, aggregates};
 use crate::literal::number::IntType;
 use crate::names::source_bindings::Role;
 use crate::names::{Key, ModuleId, NameId, Namespace};

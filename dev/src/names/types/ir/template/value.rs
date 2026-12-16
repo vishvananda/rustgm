@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BinaryOp, BorrowKind, Cast, Decode, Encode, FloatAssembly, Instance, MaskedMove,
+    MemoryAssembly, Primitive, ReadKind, Rvalue, ScalarAssembly, ScalarKind, Shape, StreamingMove,
+    TemplateStart, TypeId, TypedCrate, UnaryOp, Value, ValueId, WireResult,
+};
 use crate::names::Kind;
 use crate::names::types::instances::InstanceConstant;
 use crate::names::types::layout::OffsetStep;
@@ -251,7 +255,9 @@ impl Decode<'_, '_, '_> {
         value: &Value,
         previous: &[Value],
     ) -> WireResult<()> {
-        use crate::assembly::OperandKind::*;
+        use crate::assembly::OperandKind::{
+            Float32, Float64, Int32, Int64, Vector16, Vector32, Vector64,
+        };
         let shape = |value: ValueId| {
             previous
                 .get(value.index())
@@ -293,6 +299,8 @@ impl Decode<'_, '_, '_> {
         value: &Value,
         previous: &[Value],
     ) -> WireResult<()> {
+        use crate::numeric::IntType;
+
         let Rvalue::ScalarAssembly(op, [first, second]) = value.kind else {
             unreachable!()
         };
@@ -303,7 +311,7 @@ impl Decode<'_, '_, '_> {
                 .map(|value| types.get(value.ty))
         };
         let integer = |input, bits| matches!(shape(input), Some(Shape::Primitive(Primitive::Integer(kind))) if kind.width() == bits);
-        use crate::numeric::IntType;
+
         let valid = match op {
             ScalarAssembly::ReadFlags => value.ty == Primitive::Integer(IntType::U64).ty(),
             ScalarAssembly::WriteFlags => {

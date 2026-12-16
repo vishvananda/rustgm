@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Body, Checker, DefId, HashMap, Kind, Namespace, Predicate, Region, RegionFact, RegionOrigin,
+    Result, Shape, Site, Span, Syntax, Target, Term, TypeId, TypedCrate, UnaryOp, declarations,
+    generics, site_key, store,
+};
 use crate::fasthash::HashSet;
 use crate::syntax::TypeFlavor;
 use crate::syntax::items::GenericKind;

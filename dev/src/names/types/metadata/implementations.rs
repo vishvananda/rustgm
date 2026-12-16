@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, ExportTraits, Exports, Graph, ImportWork, Result, Shape,
+    Site, TypeEncoder, TypeId, TypedCrate, WireResult, Writer, store, terms,
+};
 use crate::names::metadata::{ImplHead, ImplRow};
 use store::Primitive;
 use terms::Term;

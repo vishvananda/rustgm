@@ -2,7 +2,11 @@ use std::fmt::Write as _;
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, BufWriter, Write};
 
-use super::model::*;
+use super::model::{
+    Atomic, AtomicKind, Binary, Callee, Cmp, ConstantData, ConstantObject, Convert, DataKind,
+    DataWalk, End, Function, GeneratedSymbol, Inst, Memory, ObjectClasses, Operand, OperandKind,
+    Procedure, Program, Relocation, SignatureId, Slot, Symbol, Ty, Unary, VectorOp,
+};
 
 pub(super) mod symbols;
 mod units;

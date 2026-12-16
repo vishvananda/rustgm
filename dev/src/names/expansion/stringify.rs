@@ -5,7 +5,7 @@ use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 use crate::macros::Position;
 use crate::token_tree::{Classified, TreeId};
 
-use super::*;
+use super::{Context, ExpandResult, FileId, Lexed, Location, MacroInput, Session, Span, TokenKind};
 
 const TOKEN_LIMIT: usize = 1_000_000;
 const FRAME_LIMIT: usize = 4096;

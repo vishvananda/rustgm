@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Abi, AggregateDeclarations, Application, Argument, Checker, DefId, IntType, List, Primitive,
+    Region, Schema, Shape, TypeId, instances,
+};
 use crate::names::external::{ComparisonHeader, ComparisonMethod, ComparisonTrait};
 
 impl Checker<'_> {

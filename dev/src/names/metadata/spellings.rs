@@ -1,7 +1,7 @@
 //! Name indices are local to one artifact and assigned in first-use order.
 //! A consumer interns each spelling once. It expands a relative native symbol
 //! only when the type checker actually demands the corresponding declaration.
-use super::*;
+use super::{Artifact, Graph, NameId, Reader, WireResult, Writer};
 
 #[derive(Default)]
 pub(super) struct Spellings {

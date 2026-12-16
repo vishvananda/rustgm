@@ -1,5 +1,8 @@
 use super::super::regions::Predicate;
-use super::*;
+use super::{
+    AggregateDeclarations, Aggregates, Checker, ConstructorWork, DefId, HashMap, List, Missing,
+    Result, Shape, Site, Syntax, Term, Terms, TypeId,
+};
 use crate::names::types::declarations::generics::Argument;
 use crate::syntax::items::Item;
 

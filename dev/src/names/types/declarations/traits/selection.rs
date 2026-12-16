@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Checker, Class, ConstArgument, DefId, HashMap, Implementation, List,
+    Predicate, Region, Result, Shape, Site, Substitute, Term, Terms, Traits, TypeId, TypedCrate,
+    Types, store,
+};
 
 type CandidateHead = (DefId, Head);
 type CandidateBucket = (DefId, Option<Head>);
@@ -678,6 +682,8 @@ impl Traits {
 
 impl Checker<'_> {
     pub(super) fn callable_heads(&mut self, root: TypeId) -> Option<[Head; 2]> {
+        const LIMIT: usize = 64;
+
         // Only index signatures whose entire shape can be determined without
         // substitutions. Local and captured lifetimes are checked by proof.
         match self.typed.traits.callable_headers.get(&root).copied() {
@@ -691,7 +697,7 @@ impl Checker<'_> {
         let types = &mut self.typed.types;
         let checkpoint = types.checkpoint();
         // Larger and unsupported shapes use the general callable bucket.
-        const LIMIT: usize = 64;
+
         let mut remaining = LIMIT;
         let erased = callable_shape(types, root, &mut remaining, &mut [TypeId::new(0); LIMIT]);
         if erased.is_none() {
@@ -916,13 +922,15 @@ impl Checker<'_> {
             for (arg, parameter) in arguments.into_iter().zip(&generics.parameters[range]) {
                 let arg = match arg {
                     Argument::Type(term) => {
+                        use super::super::declarations::generics::{CLONE, COPY};
+
                         let Some(ty) = terms
                             .finish_known(types, term)
                             .map_err(|error| self.graph.type_diagnostic(source, error.message()))?
                         else {
                             break;
                         };
-                        use super::super::declarations::generics::{CLONE, COPY};
+
                         if (parameter.sized && !types.sized(ty))
                             || (parameter.required & COPY != 0 && !types.is_copy(ty))
                             || (parameter.required & CLONE != 0 && !types.is_clone(ty))

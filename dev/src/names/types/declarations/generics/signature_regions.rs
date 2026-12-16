@@ -1,5 +1,8 @@
 use super::super::traits::{Application, Assumptions, Evidence, Goal, Outcome, TraitProof};
-use super::*;
+use super::{
+    Checker, DefId, HashSet, ItemKind, Missing, NonZeroU32, Predicate, Region, RegionFact,
+    RegionOrigin, RegionUnit, Result, Shape, Site, Syntax, Terms, TypeId, regions,
+};
 use regions::substitute::{Substituter, Substitution};
 
 pub(in crate::names::types) struct SignatureRegions {

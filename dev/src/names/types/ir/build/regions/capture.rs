@@ -1,4 +1,4 @@
-use super::*;
+use super::{HashMap, Range, Region, RegionFact, Shape, Site, TypedCrate};
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::{RegionCoercion, regions::nominals::INVARIANT};
 

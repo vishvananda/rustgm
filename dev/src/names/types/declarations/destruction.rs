@@ -1,7 +1,12 @@
 use super::generics::{Argument, ConstArgument, SignatureRegions};
 use super::receivers::{Member, Method};
 use super::traits::{Assumptions, TraitProof};
-use super::*;
+use super::{
+    Annotation, Binder, Checker, DefId, GenericKind, Graph, HashMap, InputType, Item, ItemKind,
+    LifetimeMode, Literal, Missing, Namespace, NodeId, Predicate, Region, Result, Shape, Site,
+    Syntax, Target, Term, Terms, TypeId, TypedCrate, UNIT, generics, instances, path_lifetimes,
+    regions, store,
+};
 use crate::fasthash::HashSet;
 use crate::names::{Kind, ScopeId};
 use crate::syntax::items::{FunctionQualifiers, Visibility};

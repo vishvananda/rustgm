@@ -1,5 +1,8 @@
 use super::super::store::UNIT;
-use super::*;
+use super::{
+    Argument, Checker, ConstArgument, DefId, List, NonZeroU32, Primitive, Result, Selection, Shape,
+    Site, TypeId, TypedCrate, Types, ir, store, table_slot,
+};
 use crate::literal::number::IntType;
 use crate::names::external::{AtomicOp, MemoryOp};
 use crate::names::source_bindings::{Role, SimdIntrinsic, SourceAtomic, SourceIntrinsic};
@@ -56,7 +59,10 @@ impl Checker<'_> {
         signature: TypeId,
         operation: SourceIntrinsic,
     ) -> Result<()> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            AggregateRawPtr, FieldOffset, FloatAbs, FloatToIntUnchecked, OffsetOf, RotateLeft,
+            RotateRight, ThreeWayCompare, VaArg,
+        };
         let types = &self.typed.types;
         let Shape::Function {
             parameters, result, ..

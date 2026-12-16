@@ -1,7 +1,10 @@
 use super::super::declarations::generics::Argument;
 use super::super::patterns::{Arm, Edges, Match, PatternId};
 use super::select::PatternBorrow;
-use super::*;
+use super::{
+    Body, Children, DefId, Missing, NEVER, Reference, RegionCoercion, Result, Shape, Site, Syntax,
+    Term, UnaryOp, Value,
+};
 
 impl Body<'_, '_> {
     pub(super) fn match_expression(

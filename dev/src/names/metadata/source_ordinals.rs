@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    CrateIdentity, DefId, Definition, Exports, Graph, HashSet, Kind, Namespace, Range, Reader,
+    Syntax, Sysroot, WireResult, Writer, item_kind,
+};
 
 const TAG: &[u8; 4] = b"ORD1";
 const IDENTITIES: &[u8; 4] = b"TID1";

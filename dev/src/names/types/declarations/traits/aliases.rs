@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use super::*;
+use super::{
+    Annotation, Checker, DefId, HashMap, HashSet, ItemKind, Missing, Predicate, Region, Result,
+    Shape, Site, Syntax, Terms, TypeEnvironment, TypeId, TypedCrate,
+};
 
 type Clauses = Arc<[(Site, Predicate)]>;
 

@@ -1,5 +1,5 @@
 use super::pointer::MetadataWord;
-use super::*;
+use super::{Graph, LayoutWork, Layouts, Result, Shape, TypeId, TypedCrate};
 
 impl LayoutWork {
     pub(in crate::names::types) fn prepare_transmute_roots(

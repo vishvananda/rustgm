@@ -1,7 +1,10 @@
 use super::objects::{
     object_operand_types, read_object, reference_object_declarations, write_object,
 };
-use super::*;
+use super::{
+    ClosureId, DefId, Graph, HashMap, Kind, NonZeroU32, Reader, Region, TypeId, TypedCrate, Types,
+    WireResult, Writer,
+};
 use crate::names::metadata::{Exports, ItemRef};
 use crate::names::types::declarations::generics::{Argument, ConstArgument};
 use crate::names::types::store::{Abi, List, OpaqueId, Primitive, Shape};

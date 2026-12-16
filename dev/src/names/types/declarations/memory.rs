@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, IntType, List, Primitive, Shape, TypeId, Types, UNIT, instances, store};
 use crate::names::external::MemoryOp;
 
 impl Checker<'_> {

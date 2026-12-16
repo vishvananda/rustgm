@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Body, DefId, List, Region, RegionFact, RegionOrigin, Result, Shape, Site, Term, TypeId,
+};
 use crate::names::types::declarations::generics::{split_path_arguments, substitute::Substitute};
 use crate::names::types::terms::Relation;
 

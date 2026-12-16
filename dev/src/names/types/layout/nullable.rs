@@ -4,7 +4,11 @@ use crate::names::source_bindings::Role;
 
 use super::super::patterns::ranks;
 use super::super::type_patterns::PatternId;
-use super::*;
+use super::{
+    ALIGNED, Aggregates, Graph, INHABITED, IntType, Layout, Layouts, Nominal, NonZeroU32,
+    Primitive, REFERENCES, Record, Repr, Shape, TypeId, Types, ZERO_FIELDS, align_up, compact,
+    primitive_size,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct Nullable {

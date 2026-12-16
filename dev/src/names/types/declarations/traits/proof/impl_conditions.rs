@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions, ConstArgument, DefId,
+    Predicate, Region, Result, Site, Terms, TraitProof, Types, cap_holds,
+    complete_projection_arguments, parameter_capabilities, regions, replace_region,
+    resolve_condition_type, retain_condition_shape, retain_outlives_shape,
+};
 
 impl TraitProof {
     pub(super) fn check_conditions(

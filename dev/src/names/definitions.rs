@@ -1,7 +1,7 @@
 //! Imports occupy a single stable interval between the built-in prefix and
 //! local declarations. Imported headers have no syntax site or local module
 //! access, and source-only passes can skip the whole interval.
-use super::*;
+use super::{Access, DefId, Definition, Kind, NameId, Namespace, ScopeId};
 
 #[derive(Default)]
 pub(super) struct Definitions {

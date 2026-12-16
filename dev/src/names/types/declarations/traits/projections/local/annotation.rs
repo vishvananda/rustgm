@@ -1,5 +1,8 @@
 use super::super::super::proof::AnnotationPremise;
-use super::*;
+use super::{
+    Assumptions, Checker, DefId, DispatchEquation, EquationMatchWork, LocalProjections, Missing,
+    NonZeroU32, Predicate, Region, RegionUnit, Result, Site, TypeId,
+};
 use crate::names::types::regions::substitute::Substituter;
 
 #[derive(Default)]

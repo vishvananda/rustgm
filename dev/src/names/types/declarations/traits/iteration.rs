@@ -1,6 +1,9 @@
 use crate::names::external::{IteratorTrait, RANGE_WIDTHS};
 
-use super::*;
+use super::{
+    Abi, Application, Argument, Checker, DefId, Graph, List, Predicate, Primitive, Region, Schema,
+    Shape, Site, TypeId, Types, instances,
+};
 
 mod collections;
 

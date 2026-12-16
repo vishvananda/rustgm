@@ -26,7 +26,12 @@ const UNSAFE_WEAK_STATIC_IMPORT: u8 = 5;
 pub(super) use bodies::ExportPlan;
 use bodies::ExportTraits;
 
-use super::*;
+use super::{
+    AggregateOp, Checker, ClosureId, DefId, Error, FileId, Graph, HashMap, HashSet,
+    LibraryIdentity, Missing, Namespace, NodeLink, NonZeroU32, Operation, Region, Result, Site,
+    Target, TypeId, TypedCrate, Types, aggregates, attributes, constants, declarations, instances,
+    ir, layout, linkage, regions, site_key, store, terms,
+};
 use crate::names::Kind;
 use crate::names::metadata::{Exports, MetadataOutput, Reader, WireResult, Writer};
 pub(super) use associated::{read_constant_operand, write_constant_operand};
@@ -304,6 +309,7 @@ impl<'a> MetadataWriter<'a> {
             indexed,
         );
         output.tail.count(index);
+        output.hidden_values = std::mem::take(&mut exports.hidden_values);
         output.append_section(definitions);
         exports.write_bindings(graph, &mut output.tail)?;
         encoder.write(graph, typed, exports, &mut output.tail)?;
@@ -564,6 +570,8 @@ impl<'g> Checker<'g> {
                 self.load_foreign_inherent_member(&mut work, entry, self.metadata_site())?;
             }
         } else {
+            use crate::names::source_bindings::{RangeForm, Role};
+
             for reference in &self.graph.references {
                 match reference.target {
                     Target::Def(def) | Target::Associated(def) | Target::SelfConstructor(def) => {
@@ -594,7 +602,7 @@ impl<'g> Checker<'g> {
             {
                 work.demand(members.root);
             }
-            use crate::names::source_bindings::{RangeForm, Role};
+
             let ranges = self.graph.source_range_uses;
             let range_types = RangeForm::ALL
                 .into_iter()
@@ -1143,6 +1151,8 @@ impl<'g> Checker<'g> {
                 }
             }
             Kind::Static => {
+                use constants::ImportedStaticValue;
+
                 let foreign = match input.row.remaining() {
                     [SAFE_STATIC_IMPORT] => Some((false, false)),
                     [UNSAFE_STATIC_IMPORT] => Some((true, false)),
@@ -1150,7 +1160,7 @@ impl<'g> Checker<'g> {
                     [UNSAFE_WEAK_STATIC_IMPORT] => Some((true, true)),
                     _ => None,
                 };
-                use constants::ImportedStaticValue;
+
                 let value = if foreign.is_some() {
                     input.row.byte()?;
                     ImportedStaticValue::Foreign

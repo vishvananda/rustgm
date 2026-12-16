@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AggregateDeclarations, Checker, DefId, GenericKind, IntType, List, NonZeroU32, Primitive,
+    Region, Shape, TypeId, UNIT, generics, instances, store,
+};
 use crate::names::metadata::WireResult;
 use crate::names::source_bindings::SourceAtomic;
 use crate::names::{
@@ -15,7 +18,10 @@ impl Checker<'_> {
         unsafe_: bool,
         operation: SourceAtomic,
     ) -> WireResult<()> {
-        use AtomicOp::*;
+        use AtomicOp::{
+            CompareExchange, CompareExchangeWeak, FetchAdd, FetchAnd, FetchNand, FetchOr, FetchSub,
+            FetchXor, Load, Store, Swap,
+        };
         let type_count = operation.type_parameters();
         if !unsafe_ || formals.len() != type_count + operation.order_parameters() {
             return Err("incorrect source intrinsic parameters");

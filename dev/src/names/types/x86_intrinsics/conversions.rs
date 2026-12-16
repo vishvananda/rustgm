@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    DOUBLE2, DOUBLE4, DOUBLE8, DWORD4, DWORD8, DWORD16, Encoding, FLOAT4, FLOAT8, FLOAT16,
+    Immediate, Instruction, IntType, MachineEncoding, OperandType, QWORD2, QWORD4, QWORD8, WORD8,
+    WORD16, WORD32, vector,
+};
 
 const MASK8: OperandType = OperandType::Mask(IntType::U8);
 const MASK16: OperandType = OperandType::Mask(IntType::U16);

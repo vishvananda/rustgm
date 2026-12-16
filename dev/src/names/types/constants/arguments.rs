@@ -3,7 +3,9 @@ use std::hash::BuildHasher;
 use crate::arena_index::ArenaIndex;
 
 use super::super::declarations::generics::ConstArgument;
-use super::*;
+use super::{
+    Evaluation, HashMap, Result, Sequence, Shape, Site, TypeId, TypedCrate, Value, products, query,
+};
 
 #[derive(Debug, Eq, Hash, PartialEq)]
 enum Node {

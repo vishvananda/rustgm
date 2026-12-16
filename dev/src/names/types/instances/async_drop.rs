@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Checker, DefId, Graph, HashMap, Intrinsic, IntrinsicOp, List, Missing, Primitive,
+    Region, Result, Selection, Shape, Site, Substitute, Substituter, Terms, TypeId, TypedCrate,
+    declarations, ir, store,
+};
 use crate::names::source_bindings::Role;
 use declarations::traits::{Application, Assumptions, Evidence, Goal, Outcome, TraitProof};
 use store::UNIT;
@@ -39,6 +43,8 @@ impl Checker<'_> {
         let arguments = types.arguments.intern(&[UNIT.into(), target.into()]);
         let frame = types.intern(Shape::Future(id, List::EMPTY, arguments));
         if types.frame_storage(frame).is_none() {
+            use crate::literal::number::IntType;
+
             if ancestors.len() == 128 || ancestors.contains(&target) {
                 return Err(self.error(
                     site,
@@ -51,7 +57,7 @@ impl Checker<'_> {
             ancestors.pop();
             let types = &mut self.typed.types;
             let reference = types.intern(Shape::Reference(true, Region::Erased, target));
-            use crate::literal::number::IntType;
+
             let state = if components.is_some() {
                 IntType::U32
             } else {

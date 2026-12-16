@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    BinaryOp, DefId, Graph, Key, Kind, Namespace, NonZeroU32, ROOT, Resolver, ScopeId, Site,
+};
 use crate::names::source_bindings::Role;
 use crate::syntax::UnaryOp;
 
@@ -62,8 +64,11 @@ operators! {
 
 impl Operator {
     pub(in crate::names) fn source_value_role(self) -> Option<Role> {
-        use BinaryOp::*;
-        use Operator::*;
+        use BinaryOp::{
+            Add, AddAssign, AndAssign, BitAnd, BitOr, BitXor, Div, DivAssign, Mul, MulAssign,
+            OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign, XorAssign,
+        };
+        use Operator::{Binary, Unary};
         Some(match self {
             Binary(Add) => Role::Add,
             Binary(Sub) => Role::Sub,

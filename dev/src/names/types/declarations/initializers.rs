@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Annotation, Checker, DefId, Initializer, InitializerKind, ItemKind, List, Missing, NodeId,
+    Result, Shape, Site, Syntax, Term, Terms, TypeFlavor, UNIT, UnaryOp, constants,
+};
 
 impl Checker<'_> {
     pub(super) fn reserve_initializers(

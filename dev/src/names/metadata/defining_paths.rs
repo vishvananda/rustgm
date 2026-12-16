@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    DefId, Exports, Graph, HashMap, Kind, ROOT_SCOPE, Range, Reader, ScopeId, WireResult, Writer,
+};
 
 const TAG: &[u8; 4] = b"NAM1";
 

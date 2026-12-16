@@ -1,7 +1,10 @@
 use super::super::super::patterns::Kind;
 use super::super::super::{patterns::ranks, store::Primitive};
 use super::selected::{BOOL, CHOICE, Choice};
-use super::*;
+use super::{
+    BinaryOp, BlockId, Body, Builder, Edges, Instruction, LocalId, NodeId, PatternId, Place,
+    ProjectionId, ProjectionKind, Rvalue, Shape, Terminator, TypeId, ValueId,
+};
 
 #[derive(Clone, Copy)]
 struct Continuations {

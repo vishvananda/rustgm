@@ -3,7 +3,10 @@ use crate::fasthash::HashMap;
 use crate::syntax::items::{GenericKind, ItemKind, Shape, Visibility};
 use crate::syntax::{Children, NodeId, Syntax};
 
-use super::*;
+use super::{
+    Access, Binding, DefId, Definition, Error, FileId, Graph, Key, Kind, MetadataInputs, ModuleId,
+    NameId, Namespace, Origin, ROOT, ROOT_SCOPE, Result, ScopeFlags, ScopeId, Site, Sysroot,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Role {

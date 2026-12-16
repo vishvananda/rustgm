@@ -4,7 +4,12 @@ use super::super::declarations::traits::constants::ConstantUse;
 use super::super::patterns::{Capture, Edges, Kind, Match, Member, PatternId};
 use super::places::RawPlace;
 use super::places::{Place, SliceView, StorageProjection};
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, BodyEvaluation, Checker, Children, ClosureId, ConstantPointer, DefId,
+    Evaluation, ExpansionError, Function, HashMap, Key, MethodCall, Missing, NodeId, NonZeroU32,
+    Operation, PointerAddress, Primitive, Result, Sequence, Shape, Site, Syntax, Task, TypeId,
+    TypedValue, Types, Use, Value, pop_value, ranks, statements, store,
+};
 use crate::names::source_bindings::Role;
 
 #[derive(Clone, Copy)]

@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, GeneratorContract, Region, Result, Role, Shape, Site, store};
 use store::List;
 
 impl Checker<'_> {

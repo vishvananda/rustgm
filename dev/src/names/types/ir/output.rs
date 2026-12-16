@@ -1,7 +1,10 @@
 use std::io::{self, BufWriter, Write};
 
 use super::super::output::punctuation;
-use super::*;
+use super::{
+    Body, BodyCrate, BodyKind, InitializerKind, Instruction, Local, LocalRole, Place, Projection,
+    ProjectionKind, Rvalue, Scalar, Site, SliceProjection, Statement, Terminator, Value, fmt,
+};
 
 impl BodyCrate {
     pub(crate) fn write(&self, output: impl Write) -> io::Result<()> {

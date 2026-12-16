@@ -1,5 +1,10 @@
 use super::control::Call;
-use super::*;
+use super::{
+    AggregateOp, BodyEvaluation, ConstantPointer, DefId, DerefStep, Error, Evaluation,
+    ExpansionError, HashSet, Initializer, InitializerKind, IntType, Key, Missing, NodeId,
+    NonZeroU32, Operation, PointerAddress, Primitive, Range, Result, Sequence, Shape, Site, Syntax,
+    TypeId, TypedCrate, Types, UnaryOp, Use, Value, pop_value, products, query, store,
+};
 
 mod memory;
 mod raw;

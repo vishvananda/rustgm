@@ -4,7 +4,10 @@ use crate::literal::number::IntType;
 use crate::source::Span;
 
 use super::collect::Resolver;
-use super::*;
+use super::{
+    Access, Binding, DefId, Definition, Error, FileId, Graph, Key, Kind, ModuleId, NameId,
+    Namespace, NonZeroU32, ROOT, ROOT_SCOPE, Result, ScopeFlags, ScopeId, Site, SliceLength,
+};
 use crate::syntax::BinaryOp;
 
 mod assignment;
@@ -905,11 +908,14 @@ impl Resolver {
     }
 
     fn manually_drop_header(&mut self, library: ScopeId) {
+        use Kind::{Function, Generic, SelfType, Struct};
+
+        use Namespace::{Type, Value};
+
         if self.external.manually_drop_header.is_some() {
             return;
         }
-        use Kind::{Function, Generic, SelfType, Struct};
-        use Namespace::{Type, Value};
+
         let module = self.synthetic_scope();
         self.synthetic(library, Type, Kind::Module, "mem", Some(module));
         let members = self.synthetic_scope();
@@ -954,11 +960,14 @@ impl Resolver {
     }
 
     fn range_nominal(&mut self) -> (DefId, DefId) {
+        use Kind::{Generic, Struct};
+
+        use Namespace::Type;
+
         if let Some(nominal) = self.external.range_nominal {
             return nominal;
         }
-        use Kind::{Generic, Struct};
-        use Namespace::Type;
+
         self.init_library();
         let fields = self.synthetic_scope();
         let definition = self.synthetic(
@@ -1031,11 +1040,14 @@ impl Resolver {
     }
 
     fn finish_clone_hook(&mut self) {
+        use Kind::{Function, Generic, SelfType};
+
+        use Namespace::{Type, Value};
+
         if !self.external.clone_method_demand && self.external.clone_method.is_none() {
             return;
         }
-        use Kind::{Function, Generic, SelfType};
-        use Namespace::{Type, Value};
+
         let library = self.init_library();
         let scope = self.library_module(library, "clone").unwrap();
         let name = self.graph.names.intern("Clone");
@@ -1471,11 +1483,14 @@ impl Resolver {
     }
 
     fn iteration_headers(&mut self) -> ScopeId {
+        use Kind::{Generic, Lifetime, SelfType};
+
+        use Namespace::Type;
+
         if let Some(scope) = self.external.iterator_module {
             return scope;
         }
-        use Kind::{Generic, Lifetime, SelfType};
-        use Namespace::Type;
+
         let library = self.init_library();
         self.option_header(library);
         let iter = self.synthetic_scope();
@@ -1547,11 +1562,14 @@ impl Resolver {
     }
 
     fn slice_iteration_headers(&mut self, library: ScopeId, source: Option<Site>) {
+        use Kind::{Function, Generic, Lifetime, SelfType};
+
+        use Namespace::{Type, Value};
+
         if self.external.slice_headers {
             return;
         }
-        use Kind::{Function, Generic, Lifetime, SelfType};
-        use Namespace::{Type, Value};
+
         self.iteration_headers();
         let slice = self.slice_module(library);
         let records = [false, true].map(|mutable| {

@@ -3,7 +3,10 @@ use super::super::{
     destruction::{Kind, PartialStep, RecipeId},
 };
 use super::model::{Binary, Cmp};
-use super::*;
+use super::{
+    Address, BlockId, Body, Builder, Callee, End, Instruction, IntType, Lower, Memory, Operand,
+    Place, Primitive, Procedure, SignatureId, Symbol, Ty, TypeId, primitive,
+};
 
 #[derive(Clone, Copy)]
 enum Tag {

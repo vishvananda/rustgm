@@ -1,5 +1,8 @@
 use super::super::selection::Head;
-use super::*;
+use super::{
+    Annotation, Application, Checker, DefId, Implementation, List, NonZeroU32, Region, Shape,
+    TypeId, Types,
+};
 use crate::names::types::regions::substitute::{Substituter, Substitution};
 
 #[derive(Clone, Copy)]

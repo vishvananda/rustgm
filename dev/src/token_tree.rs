@@ -223,12 +223,14 @@ impl Forest {
         mut next: impl FnMut() -> Result<Option<Lexed>, Diagnostic>,
         captured: bool,
     ) -> Result<(), Diagnostic> {
+        const NO_OPENER: TreeId = TreeId::MAX;
+
         let nodes = &mut self.nodes;
         // Consecutive opener IDs form a run. Its first node temporarily
         // links to the previous run, so capture needs no separate stack
         // allocation. All open-group spans and boundaries are finalized
         // before the forest is returned.
-        const NO_OPENER: TreeId = TreeId::MAX;
+
         let mut open = NO_OPENER;
         let mut run_start = NO_OPENER;
         while let Some(Lexed {

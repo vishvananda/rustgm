@@ -1,4 +1,4 @@
-use super::*;
+use super::{BlockFlavor, Body, Children, NodeId, Site, Span, Syntax, UnaryOp};
 use crate::syntax::TypeFlavor;
 
 #[derive(Clone, Copy, Default)]

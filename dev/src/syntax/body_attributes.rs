@@ -102,6 +102,11 @@ impl BodyAttribute {
         attachment: &Attachment,
         record: &Attribute,
     ) -> Option<Self> {
+        use BodyAttributeKind::{
+            Bench, DiagnosticDirective, Documentation, Inline, Linkage, Lint, MustUse, Naked,
+            PrimitiveDocumentation, Test, TestCase, TrackCaller, TraitDiagnostic, WordPath,
+        };
+
         let Syntax::Meta { path, input } = &record.syntax else {
             return None;
         };
@@ -109,7 +114,7 @@ impl BodyAttribute {
             let raw = source.spelling(arena.forest.nodes[id as usize].span);
             raw.strip_prefix("r#").unwrap_or(raw)
         };
-        use BodyAttributeKind::*;
+
         let diagnostic_group = || match input {
             Input::Group(group) if paren(arena, *group) => NonZeroU32::new(*group),
             _ => None,
@@ -263,7 +268,10 @@ impl BodyAttribute {
         trees: u32,
         spans: crate::syntax::Relocation,
     ) -> Self {
-        use BodyAttributeKind::*;
+        use BodyAttributeKind::{
+            DiagnosticDirective, Documentation, Linkage, Lint, MustUse, PrimitiveDocumentation,
+            TraitDiagnostic, WordPath,
+        };
         let kind = match self.kind {
             MustUse(self::MustUse::String(id)) => MustUse(self::MustUse::String(id + trees)),
             Lint(level, group) => Lint(level, group.map(|id| id + trees)),

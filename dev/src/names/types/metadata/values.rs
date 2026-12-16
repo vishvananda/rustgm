@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AggregateOp, DeclarationReader, DefId, Exports, Graph, HashMap, Kind, Reader, Shape,
+    TypeEncoder, TypeId, TypedCrate, Types, WireResult, Writer, constants, is_scalar_value, store,
+};
 use constants::{ConstantPointer, PointerAddress, Reference, Sequence, TypedValue, Value};
 use store::Primitive;
 
@@ -317,7 +320,11 @@ impl TypedCrate {
         native: Option<&Graph>,
         owned: Option<u32>,
     ) -> WireResult<ValueNode> {
-        use ValueNode::*;
+        use ValueNode::{
+            Absolute, ByteArray, Callable, Fields, Function, Reference, RelocatedPointer,
+            RelocatedReference, RelocatedSubslice, Repeat, Scalar, Text, TypeIdentity, Union,
+            Variant, Vtable,
+        };
         let fields = &mut graph.fields;
         let node = match value.value {
             Value::Scalar(bits) => Scalar(bits),

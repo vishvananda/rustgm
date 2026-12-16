@@ -1,6 +1,9 @@
 use crate::literal::{Literal, StringKind};
 
-use super::*;
+use super::{
+    Context, ExpandResult, FileId, MacroSite, ModuleId, NameAttribute, NodeId, Session, Site, Span,
+    Syntax, Task, TokenKind, Work, load, parser,
+};
 
 pub(super) struct Demand {
     start: u32,

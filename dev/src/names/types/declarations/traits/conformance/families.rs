@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Checker, Conformance, DefId, Dispatch, HashSet, Implementation, List,
+    Missing, NonZeroU32, Region, Result, Shape, Site, Terms, TypeEnvironment, TypeId, Types,
+    regions, retain_comparison_types, signature_arguments,
+};
 
 #[derive(Default)]
 pub(super) struct Results {

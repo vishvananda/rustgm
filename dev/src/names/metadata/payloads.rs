@@ -1,7 +1,7 @@
 //! Indexed source artifacts keep template bytes after the admission data.
 //! Offsets are file-relative, including when the compiler publishes the
 //! producer's two buffers directly to the next source build.
-use super::*;
+use super::{Artifact, MAGIC, MetadataOutput, OnceLock, Range, Reader, WireResult, io, wire};
 
 const LENGTH: usize = MAGIC.len() + 2;
 const PREAMBLE: usize = LENGTH + 4;

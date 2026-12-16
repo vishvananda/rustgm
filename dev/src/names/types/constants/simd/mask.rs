@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Evaluation, Primitive, Result, Sequence, Shape, Site, SourceIntrinsic, TypeId, Value,
+    pop_value, simd,
+};
 
 impl Evaluation<'_, '_> {
     pub(in crate::names::types::constants) fn const_simd_mask(
@@ -7,7 +10,7 @@ impl Evaluation<'_, '_> {
         source: Site,
         operation: SourceIntrinsic,
     ) -> Result<Value> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{SimdBitmask, SimdSelect};
         let typed = &self.checker.typed;
         let Shape::Item(_, signature, ..) = typed.types.get(item) else {
             unreachable!()

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, ConstArgument, Evidence, GoalOrigin, HashMap, List, Missing, NonZeroU32,
+    Outcome, Region, Result, Shape, Site, Syntax, Term, TypeId, declarations,
+};
 use crate::names::types::regions::substitute::Substitution;
 
 type Override = (declarations::traits::Implementation, List, List);

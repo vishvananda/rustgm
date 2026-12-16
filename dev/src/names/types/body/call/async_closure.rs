@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, CallTrait, CalleeAdjustment, CalleeDemand, ClosureId, DefId, Graph, Region,
+    Shape, Term, TypeId, TypedCrate, declarations, store,
+};
 use crate::names::source_bindings::Role;
 use store::List;
 

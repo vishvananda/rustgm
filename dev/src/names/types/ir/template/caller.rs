@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Body, BodyKind, Decode, Encode, Instruction, Model, Rvalue, TemplateStart, WireResult, Writer,
+};
 use crate::fasthash::HashMap;
 use crate::names::FileId;
 use crate::names::source_bindings::Role;

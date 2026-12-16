@@ -1,6 +1,10 @@
 use super::super::generics::{rebase_callable_types, substitute::LexicalScopes};
 use super::constraints::Normalization;
-use super::*;
+use super::{
+    Argument, Assumptions, CapabilityFailure, Checker, ConditionSite, Conditions, DefId, HashMap,
+    Missing, NonZeroU32, Predicate, PredicateTypeGraph, Region, Result, Shape, Site, Substitute,
+    Terms, TraitProof, TypeId, TypedCrate, Types, regions,
+};
 use crate::names::types::regions::{
     DispatchProof,
     quantified::{Clause, Id, rewrite},

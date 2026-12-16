@@ -15,7 +15,11 @@ use std::io::{self, BufWriter, Write};
 use std::ops::Range;
 
 use super::store::{Shape, TypeId};
-use super::*;
+use super::{
+    Checker, ClosureId, DefId, Function, Graph, HashMap, HashSet, Missing, NodeLink, NonZeroU32,
+    Region, RegionCoercion, RegionFact, RegionOrigin, RegionUnit, Result, Site, Syntax, TypedCrate,
+    Types, declarations, store,
+};
 
 pub(super) use borrow_slots::BorrowSlots;
 pub(super) use diagnostic::{tail as tail_expression, tail_call_operand};

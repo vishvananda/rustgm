@@ -1,6 +1,9 @@
 use super::immediates::CheckedOperand;
 use super::model::{Binary, Cmp, Convert, Unary, VectorOp};
-use super::*;
+use super::{
+    BinaryOp, Body, Builder, Callee, Cast, End, Lower, Memory, Operand, Primitive, Shape, Slot, Ty,
+    TypeId, ValueId, bits, primitive,
+};
 use crate::names::source_bindings::{FloatBits, SimdArithmetic, SimdReduction, SourceIntrinsic};
 use crate::names::types::constants::{Sequence, Value as Constant};
 
@@ -603,7 +606,7 @@ impl Lower<'_> {
         inputs: &[ValueId],
         build: &mut Builder,
     ) -> Option<Operand> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{SimdInsert, SimdInsertDyn, SimdSplat};
         if operation == SimdSplat {
             let lane = self.ty(self.source.model.value(body, inputs[0]).ty).0;
             let slot = self.simd_result((output, result), build);
@@ -739,7 +742,7 @@ fn lane_storage_type(width: u8) -> Ty {
 }
 
 fn scale_simd_offset(build: &mut Builder, from: Ty, to: Ty, at: Operand) -> Operand {
-    use std::cmp::Ordering::*;
+    use std::cmp::Ordering::{Equal, Greater, Less};
     match to.width().cmp(&from.width()) {
         Equal => at,
         Greater => {

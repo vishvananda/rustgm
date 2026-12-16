@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Checker, DefId, HashMap, HashSet, List, NonZeroU32, Predicate, Region, Shape,
+    Term, TypeId, regions,
+};
 use crate::names::types::regions::Capability;
 
 #[derive(Default)]

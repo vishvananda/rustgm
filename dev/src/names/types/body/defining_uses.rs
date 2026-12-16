@@ -1,5 +1,8 @@
 use super::super::regions::substitute::shift;
-use super::*;
+use super::{
+    Body, DefId, HashMap, HashSet, Missing, Region, Result, Shape, Site, Term, TypeId,
+    declarations, store,
+};
 use declarations::generics::{
     Argument, ConstArgument,
     substitute::{OpaqueDefinition, Substitute},

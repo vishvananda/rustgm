@@ -1,6 +1,9 @@
 use super::super::declarations::generics::Argument;
 use super::super::store::List;
-use super::*;
+use super::{
+    Body, Primitive, ReborrowTarget, Reference, ReferenceRelation, Relation, Result, Shape, Site,
+    Syntax, Term, UnaryOp, raw_pointer, store,
+};
 use crate::names::source_bindings::Role;
 
 impl Body<'_, '_> {

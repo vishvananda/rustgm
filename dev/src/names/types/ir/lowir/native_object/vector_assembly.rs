@@ -96,7 +96,7 @@ fn streaming(packet: &mut abi::Assembly<'_>, text: &mut String, movement: Stream
 }
 
 fn masked(packet: &mut abi::Assembly<'_>, text: &mut String, op: MaskedMove) {
-    use MaskedMode::*;
+    use MaskedMode::{Merge, Store, Zero};
     let (mnemonic, mode, _) = op.describe();
     packet.arguments = super::super::masked_assembly::argument_count(op) as u32;
     (packet.memory, packet.properties) = if mode == Store { (2, 1) } else { (1, 2) };

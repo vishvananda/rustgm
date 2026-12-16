@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, ExportTraits, Exports, Graph, HashMap, ImportWork, Kind,
+    Missing, Result, Shape, Site, TypeEncoder, TypeId, TypedCrate, WireResult, Writer,
+    declarations,
+};
 use crate::names::NameId;
 use declarations::receivers::{Member, Owner, OwnerKind, closed_shape, inherent_head};
 

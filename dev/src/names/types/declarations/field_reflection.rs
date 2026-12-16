@@ -1,6 +1,6 @@
 use super::super::layout::OffsetStep;
 use super::generics::{Argument, ConstArgument};
-use super::*;
+use super::{Annotation, IntType, List, Namespace, Primitive, Result, Shape, Site, Syntax, Term};
 use crate::names::{ROOT, source_bindings::Role};
 
 impl Annotation<'_, '_> {

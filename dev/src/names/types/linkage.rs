@@ -6,7 +6,11 @@ use crate::syntax::configuration::{BodyAttributeKind, LinkageAttribute};
 use crate::syntax::items::ItemKind;
 
 use super::store::{Abi, Shape};
-use super::*;
+use super::{
+    Checker, DefId, Error, ExpansionError, FileId, Graph, HashMap, Missing, NodeId, ROOT_SCOPE,
+    Region, Result, Site, Syntax, TypeId, TypedCrate, Types, constants, layout, metadata, regions,
+    store,
+};
 
 mod native_links;
 mod target_intrinsics;
@@ -895,7 +899,10 @@ impl ExactAttributes {
 }
 
 fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
-    use LinkageAttribute::*;
+    use LinkageAttribute::{
+        ExportName, LinkName, NativeLibrary, NoMangle, PanicHandler, StdInternalSymbol,
+        SymbolLinkage,
+    };
     let mut names = HashMap::<Site, ExactAttributes>::default();
     for (index, file) in graph.modules.files.iter().enumerate() {
         let file_id = FileId::new(index);

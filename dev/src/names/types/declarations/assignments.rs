@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, List, Region, Shape, instances, store};
 use crate::names::external::AssignmentHeader;
 
 impl Checker<'_> {

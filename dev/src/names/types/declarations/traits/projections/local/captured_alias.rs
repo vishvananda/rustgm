@@ -1,7 +1,11 @@
 use super::super::super::generics::rewrite_goal_regions;
 use super::super::captured::CapturedReceiver;
 use super::aliases::ResolvedAlias;
-use super::*;
+use super::{
+    Application, Checker, DefId, Goal, HashMap, HeaderMatch, Implementation, LocalProjections,
+    Missing, ProjectionHeader, Region, RegionUnit, Result, Shape, Site, Term, Terms, TraitProof,
+    TypeId, quantify_lifetimes, regions,
+};
 
 pub(super) struct CaptureScope<'a, 'b> {
     pub(super) member: DefId,

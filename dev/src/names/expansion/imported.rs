@@ -4,7 +4,11 @@ use crate::names::metadata::{
 use crate::source::Source;
 use crate::token_tree::{Delimiter, Forest, TreeKind};
 
-use super::*;
+use super::{
+    Context, DefId, ExpandResult, Expanded, FileId, Graph, HashMap, ItemKind, Location,
+    MacroAttributes, MacroDefinition, MacroEvent, MacroId, MacroKind, MacroRecord, NameId, NodeId,
+    NonZeroU32, Offset, ROOT, Session, Site, Span, Task, macros, paths, source_builtins,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct Definition {

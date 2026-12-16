@@ -506,6 +506,8 @@ pub(crate) fn round_to_integral(kind: FloatType, bits: u128, mode: IntegralRound
 }
 
 pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> u128 {
+    use Class::{Finite, Infinite, Nan};
+
     match kind {
         FloatType::F32 => {
             return f32::from_bits(a as u32)
@@ -525,7 +527,7 @@ pub(crate) fn fused_multiply_add(kind: FloatType, a: u128, b: u128, c: u128) -> 
     let (a, b, extra) = (format.decode(a), format.decode(b), format.decode(c));
     let product_sign = a.sign ^ b.sign;
     let sign = |negative: bool| if negative { format.sign_bit() } else { 0 };
-    use Class::*;
+
     let (mut product, product_power, mut addend, addend_power) =
         match (a.class, b.class, extra.class) {
             (Nan, _, _) | (_, Nan, _) | (_, _, Nan) => return format.nan(),
@@ -653,7 +655,7 @@ fn truncated_magnitude(significant: u128, power: i32) -> Option<u128> {
 }
 
 pub(crate) fn binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
-    use BinaryOp::*;
+    use BinaryOp::{Add, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Rem, Sub};
     let format = Format::new(kind);
     let sign_bit = format.sign_bit();
     if matches!(op, Eq | Ne | Lt | Le | Gt | Ge) {

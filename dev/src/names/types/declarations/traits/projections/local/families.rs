@@ -1,5 +1,10 @@
 use super::super::super::families::ScopedFamilySubstitution;
-use super::*;
+use super::{
+    Application, Argument, Assumptions, BodyProjections, Checker, Class, DefId, Evidence, Failure,
+    Goal, HashMap, List, LocalProjections, MISSING_VALIDATED_IMPLEMENTATION, Missing, NonZeroU32,
+    Outcome, Predicate, ProjectionProof, Region, RegionFact, RegionOrigin, RegionUnit, Relation,
+    Result, Site, Syntax, Term, Terms, TraitProof, TypeId, TypedCrate, regions, table_slot,
+};
 use crate::names::types::declarations::generics::substitute::DeferredFamily;
 
 mod binder_scope;

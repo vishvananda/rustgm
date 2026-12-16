@@ -1,5 +1,5 @@
 use super::super::LocalId;
-use super::*;
+use super::{Address, Body, Builder, HashMap, Lower, Memory, Operand, Place, Ty, TypeId, ValueId};
 
 #[derive(Default)]
 pub(super) struct Operands {

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, Cast, ConstantPointer, DefId, Error, Evaluation, LocationRoot, Missing,
+    PointerAddress, Primitive, Range, Result, Shape, Site, StorageProjection, TypeId, Value,
+    extend, store,
+};
 use crate::names::types::constants::ConstantPlace;
 
 impl Evaluation<'_, '_> {

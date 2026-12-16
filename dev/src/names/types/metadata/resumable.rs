@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Checker, ClosureId, DeclarationReader, DefId, Exports, Graph, HashMap, ImportWork, Kind, List,
+    NodeLink, Shape, Site, TypeId, TypedCrate, WireResult, instances, store,
+};
 use crate::fasthash::HashSet;
 use crate::names::metadata::{BodyFlavor, BodyOwner};
 use crate::names::source_bindings::Role;

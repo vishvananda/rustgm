@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Adjustment, Argument, BinaryOp, Body, Class, DefId, DerefStep, Missing, NodeLink, Operation,
+    PendingOp, Predicate, Primitive, Reference, Region, RegionCoercion, RegionOrigin, Result,
+    Shape, Site, Syntax, Term, UNIT, UnaryOp, Value, closure, declarations, methods, store,
+};
 use crate::names::external::Operator;
 use crate::names::source_bindings::Role;
 use declarations::traits::{Goal, GoalOrigin, Outcome};

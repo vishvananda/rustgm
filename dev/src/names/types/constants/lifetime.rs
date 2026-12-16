@@ -1,5 +1,8 @@
 use super::places::RawPlace;
-use super::*;
+use super::{
+    ClosureId, Evaluation, HashSet, LocationRoot, Missing, Result, Sequence, Shape, Site, TypeId,
+    Value, products, regions,
+};
 
 impl Evaluation<'_, '_> {
     pub(super) fn validate_retained_storage(

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ApplicationWork, ArenaRange, Argument, Checker, HashMap, List, Missing, Result, Shape, Site,
+    TypeId, complete_nominal_properties,
+};
 use crate::names::types::layout::dependency;
 use crate::names::types::store::UNIT;
 

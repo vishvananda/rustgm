@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Binary, Body, Builder, Cast, Cmp, Convert, LaneIndex, LaneStorage, Lower, MAX_UNROLLED_LANES,
+    Memory, Operand, SourceIntrinsic, Ty, TypeId, Unary, ValueId, VectorOp, constant_lane,
+    lane_mask, lane_storage_type, select_lane_bits, simd_lane_loop, simd_lanes,
+};
 
 impl Lower<'_> {
     pub(in super::super) fn simd_mask(

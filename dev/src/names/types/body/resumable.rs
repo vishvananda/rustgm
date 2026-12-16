@@ -1,7 +1,11 @@
 use crate::names::source_bindings::Role;
 
 use super::declarations::generics::Argument;
-use super::*;
+use super::{
+    AwaitPlan, Body, Checker, Children, Class, DefId, Function, Graph, Kind, Missing, NodeId,
+    Operation, PendingOp, Predicate, Region, Result, Shape, Site, Syntax, Term, TypeId, UNIT,
+    Value, store,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct GeneratorContract {

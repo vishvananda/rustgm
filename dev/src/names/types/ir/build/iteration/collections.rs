@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, BOOL, BinaryOp, BodyKind, BorrowKind, Builder, DefId, Graph, Instruction,
+    LocalRole, Model, NodeId, Place, ProjectionKind, ReadKind, Rvalue, Scratch, Shape, Site,
+    SliceProjection, Terminator, TypeId, TypedCrate, ValueId,
+};
 use crate::names::external::SliceCursorHeader;
 use crate::names::types::store::Primitive;
 

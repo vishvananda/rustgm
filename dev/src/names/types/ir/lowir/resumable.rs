@@ -2,7 +2,10 @@ use super::super::Block;
 use super::super::build::resumable::{FrameKind, GeneratorFrame, Storage};
 use super::caller::CallerOperand;
 use super::model::Cmp;
-use super::*;
+use super::{
+    Address, BlockId, Body, Builder, Convert, DefId, End, HashMap, Lower, Memory, Operand, Shape,
+    Slot, Terminator, Ty, TypeId, ValueId,
+};
 
 const FUTURE_RUNNING: u32 = 1;
 const FUTURE_COMPLETE: u32 = 2;

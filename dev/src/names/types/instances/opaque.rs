@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Checker, ConstArgument, DefId, HashMap, Instance, List, Missing, Result, Shape, Site,
+    Terms, TypeId, TypedCrate, Types, declarations, ir, store,
+};
 use crate::fasthash::HashSet;
 use crate::names::source_bindings::Role;
 use declarations::opaque::HiddenSubstitution;

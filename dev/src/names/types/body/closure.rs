@@ -2,7 +2,14 @@ use super::super::declarations::generics::Argument;
 use super::super::regions::OUTLIVES;
 use super::super::regions::substitute::SignatureOrder;
 use super::super::regions::types::Walk;
-use super::*;
+use super::{
+    Adjustment, AggregateOp, Binder, BlockFlavor, Body, BodyScratch, Checker, Children, Class,
+    ClosureId, DefId, DerefStep, ExpansionError, FactOffsets, Function, HashMap, Kind, Missing,
+    ModuleId, NodeLink, NonZeroU32, Operation, Parameter, PendingAdjustment, PendingLiteral,
+    PendingOp, Predicate, Region, RegionCoercion, RegionFact, RegionOrigin, RegionUnit, Relation,
+    Result, Scalar, Shape, Site, Syntax, Term, Terms, TypeId, TypedCrate, Types, UNIT, UnaryOp,
+    Value, declarations, instances, methods, store, terms,
+};
 use crate::names::external::CallTrait;
 use store::{Abi, List};
 
@@ -425,6 +432,8 @@ impl Body<'_, '_> {
         predicates: impl IntoIterator<Item = Predicate> + Clone,
         subject: impl Fn(TypeId) -> bool,
     ) -> Option<(ContextualCallable, u32)> {
+        use crate::names::source_bindings::Role;
+
         use declarations::generics::Argument;
         let graph = self.checker.graph;
         let types = &self.checker.typed.types;
@@ -501,7 +510,7 @@ impl Body<'_, '_> {
         let Some((subject, inputs, binders, parameters, asynchronous)) = source_inputs else {
             return selected;
         };
-        use crate::names::source_bindings::Role;
+
         let output = graph.role(if asynchronous {
             Role::AsyncFnOnceOutput
         } else {

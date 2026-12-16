@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Data, HashMap, HashSet, LocationRoot, PointerAddress, Sequence, Shape, Site, TypeId,
+    TypedCrate, TypedValue, Value,
+};
 
 #[derive(Default)]
 pub(in crate::names::types) struct RuntimeTables {

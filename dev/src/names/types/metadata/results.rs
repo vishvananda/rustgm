@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, ExportTraits, Exports, Graph, ImportWork, Kind, List,
+    Region, Shape, TypeEncoder, TypeId, TypedCrate, WireResult, Writer, declarations,
+    read_predicates, read_predicates_for, regions, write_predicates,
+};
 use crate::syntax::items::GenericKind;
 use declarations::generics::{Argument, ConstArgument};
 use declarations::traits::families::Family;

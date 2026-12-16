@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, Checker, Children, Class, Operation, PendingOp, Region, Result, Role, Shape,
+    Site, Suspension, Syntax, Term, UNIT, Value, store,
+};
 use crate::syntax::items::Shape as Form;
 use store::List;
 

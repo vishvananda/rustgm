@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    ConstantPointer, DefId, Evaluation, HashMap, HashSet, Initializer, InitializerKind,
+    LocationRoot, NonZeroU32, PointerAddress, Result, Site, StorageProjection, Task, TypeId, Value,
+    places, products, regions, site_key,
+};
 use products::{Products, Sequence};
 
 #[derive(Clone, Copy)]

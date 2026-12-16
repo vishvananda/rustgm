@@ -50,7 +50,13 @@ use crate::syntax::BlockFlavor;
 
 use super::patterns::ranks;
 use super::store::{Primitive, Shape};
-use super::*;
+use super::{
+    Adjustment, AggregateOp, BinaryOp, Cast, Checker, Children, ClosureId, DefId, DerefStep, Error,
+    ExpansionError, FactOffsets, FileId, Function, Graph, Initializer, InitializerKind, MethodCall,
+    Missing, Namespace, NodeId, NodeLink, NonZeroU32, Operation, ReborrowKind, Region, RegionFact,
+    RegionOrigin, RegionUnit, Result, Scalar, Site, Syntax, TypeId, TypedCrate, Types, UnaryOp,
+    caller, declarations, instances, regions, site_key, store, table_slot,
+};
 
 #[derive(Default)]
 pub(super) struct ConstantFacts {
@@ -2079,7 +2085,7 @@ pub(super) fn integer_binary(
     b: u128,
     discriminant: bool,
 ) -> std::result::Result<u128, &'static str> {
-    use BinaryOp::*;
+    use BinaryOp::{Add, BitAnd, BitOr, BitXor, Div, Mul, Rem, Shl, Shr, Sub};
     const OVERFLOW: &str = "constant integer arithmetic overflows or divides by zero";
     match op {
         BitAnd => return Ok(a & b),
@@ -2145,7 +2151,7 @@ fn float_width(kind: FloatType) -> u32 {
 }
 
 fn float_binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
-    use BinaryOp::*;
+    use BinaryOp::{Add, Div, Mul, Rem, Sub};
     macro_rules! apply {
         ($float:ty, $bits:ty) => {{
             let (a, b) = (
@@ -2176,7 +2182,7 @@ fn float_binary(op: BinaryOp, kind: FloatType, a: u128, b: u128) -> u128 {
 
 pub(super) fn cast(from: Primitive, to: Primitive, bits: u128) -> u128 {
     use crate::numeric::float;
-    use Primitive::*;
+    use Primitive::{Bool, Char, Float, Integer};
     match (from, to) {
         (Integer(from), Integer(to)) => extend(bits, from) & mask(to),
         (Bool | Char, Integer(to)) => bits & mask(to),

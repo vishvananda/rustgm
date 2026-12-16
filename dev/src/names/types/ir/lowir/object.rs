@@ -1,5 +1,8 @@
 use super::aggregates::Address;
-use super::*;
+use super::{
+    BlockId, Body, BodyCrate, Builder, Callee, Cast, DefId, End, HashMap, Instruction, Lower,
+    Memory, Operand, Place, Procedure, Rvalue, Shape, SignatureId, Symbol, Ty, TypeId, VecDeque,
+};
 use crate::names::types::{
     instances::object::{CallableReceiver, CallableTarget, ObjectTable, VirtualMethod},
     ir::RecipeId,

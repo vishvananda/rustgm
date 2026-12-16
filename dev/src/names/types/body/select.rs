@@ -8,7 +8,11 @@ use super::super::patterns::{
     ranks,
 };
 use super::super::store::{List, array_length};
-use super::*;
+use super::{
+    Adjustment, Body, CallOperand, Checker, Children, Class, DefId, ExpansionError, HashMap,
+    IntType, Literal, LocalInitializer, Missing, Namespace, Primitive, Region, RegionCoercion,
+    RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp, Value, store,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {

@@ -1,5 +1,10 @@
 use super::proof::{Elaboration, PredicateTypeGraph};
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, Goal, HashMap, HashSet, ItemKind, List,
+    Missing, NonZeroU32, OwnerKind, Predicate, Region, Result, Shape, Site, Syntax, Terms,
+    TraitProof, TypeEnvironment, TypeId, Types, regions, results, retain_condition_shape,
+    selection,
+};
 use crate::names::Kind;
 
 impl Checker<'_> {

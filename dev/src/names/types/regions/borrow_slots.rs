@@ -1,4 +1,4 @@
-use super::*;
+use super::{Edge, Node, Proof, Range, RegionFact, Site};
 
 struct Requirement {
     slot: usize,

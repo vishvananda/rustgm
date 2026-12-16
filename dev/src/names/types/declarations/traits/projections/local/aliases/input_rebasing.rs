@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Checker, Goal, LocalProjections, Missing, Region, Result, Selected, Shape, Site, Term, Terms,
+};
 
 impl LocalProjections {
     pub(in crate::names::types) fn rebase_callable_alias_inputs(&mut self, old: usize, new: usize) {

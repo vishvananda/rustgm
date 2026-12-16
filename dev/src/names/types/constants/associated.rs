@@ -4,7 +4,12 @@ use super::super::declarations::traits::constants::{
     ConstantDispatch, ConstantImpl, ConstantOperand, ConstantUse,
 };
 use super::control::ConstantFrame;
-use super::*;
+use super::{
+    Checker, Data, DefId, Evaluation, Function, HashMap, HashSet, Key, LocationRoot, Missing,
+    NamedValue, Region, RegionFact, RegionOrigin, RegionUnit, Result, Sequence, Shape, Site,
+    Syntax, Task, TypeId, TypedCrate, TypedValue, Types, Value, instances, products, query,
+    regions, store,
+};
 
 mod dependencies;
 pub(super) mod patterns;

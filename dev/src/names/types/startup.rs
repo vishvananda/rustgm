@@ -2,7 +2,7 @@ use super::declarations::generics::Argument;
 use super::declarations::traits::{Application, Assumptions, TraitProof};
 use super::store::List;
 use super::terms::Terms;
-use super::*;
+use super::{Checker, DefId, Graph, Result, Site, TypeId, regions};
 use crate::names::source_bindings::Role;
 
 #[derive(Clone, Copy)]

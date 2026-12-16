@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BinaryOp, Builder, Children, HashMap, Instruction, LocalId, LocalRole, NodeId, Statement,
+    Syntax, Task, UnaryOp,
+};
 use crate::syntax::BlockFlavor;
 
 #[derive(Clone, Copy)]

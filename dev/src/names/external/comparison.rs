@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BinaryOp, DefId, FileId, Graph, Key, Kind, Namespace, OptionHeader, Resolver, ScopeId, Site,
+    VariantHeader,
+};
 
 #[derive(Clone, Copy, core::cmp::PartialEq, core::cmp::Eq)]
 pub(in crate::names) enum ComparisonTrait {
@@ -27,7 +30,10 @@ impl ComparisonTrait {
     }
 
     fn methods(self) -> &'static [ComparisonMethod] {
-        use ComparisonMethod::*;
+        use ComparisonMethod::{
+            Clamp, Compare, Equal, Greater, GreaterEqual, Less, LessEqual, Max, Min, NotEqual,
+            PartialCompare,
+        };
         match self {
             PartialEq => &[Equal, NotEqual],
             Eq => &[],
@@ -71,7 +77,10 @@ impl ComparisonMethod {
     }
 
     pub(in crate::names) fn name(self) -> &'static str {
-        use ComparisonMethod::*;
+        use ComparisonMethod::{
+            Clamp, Compare, Equal, Greater, GreaterEqual, Less, LessEqual, Max, Min, NotEqual,
+            PartialCompare,
+        };
         match self {
             Equal => "eq",
             NotEqual => "ne",
@@ -104,7 +113,7 @@ impl ComparisonMethod {
     }
 
     pub(in crate::names) fn binary(self) -> Option<BinaryOp> {
-        use BinaryOp::*;
+        use BinaryOp::{Eq, Ge, Gt, Le, Lt, Ne};
         Some(match self {
             Self::Equal => Eq,
             Self::NotEqual => Ne,
@@ -117,7 +126,7 @@ impl ComparisonMethod {
     }
 
     pub(in crate::names) fn from_binary(op: BinaryOp) -> Option<Self> {
-        use BinaryOp::*;
+        use BinaryOp::{Eq, Ge, Gt, Le, Lt, Ne};
         Some(match op {
             Eq => Self::Equal,
             Ne => Self::NotEqual,

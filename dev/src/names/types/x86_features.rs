@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, FileId, Graph, HashMap, Offset, Result, Site, TypedCrate, metadata};
 use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::ItemKind;
 use crate::token_tree::{Delimiter, TreeId, TreeKind};

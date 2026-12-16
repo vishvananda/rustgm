@@ -32,7 +32,7 @@ const TILE_START: u8 = 72;
 
 impl ExplicitRegister {
     pub(crate) fn call_clobbers(sysv: bool) -> impl Iterator<Item = Self> {
-        use View::*;
+        use View::{Mask, Mmx, Qword, Tile, X87, Xmm};
         [0, 1, 2, 6, 7, 8, 9, 10, 11]
             .into_iter()
             .filter(move |slot| sysv || !matches!(slot, 6 | 7))
@@ -53,7 +53,7 @@ impl ExplicitRegister {
     }
 
     pub(super) fn legacy(register: AssemblyRegister) -> Self {
-        use AssemblyRegister::*;
+        use AssemblyRegister::{Al, Eax, Ecx, Edx, Rax, Rcx, Rdi, Rdx, Rsi};
         let (slot, view) = match register {
             Al => (0, View::Byte),
             Eax => (0, View::Dword),
@@ -70,7 +70,7 @@ impl ExplicitRegister {
     }
 
     pub(crate) fn parse(name: &str) -> Option<Self> {
-        use View::*;
+        use View::{Byte, Dword, HighByte, Mask, Mmx, Qword, Tile, Word, X87, Xmm, Ymm, Zmm};
         const GENERAL: &[[&str; 5]] = &[
             ["al", "ah", "ax", "eax", "rax"],
             ["cl", "ch", "cx", "ecx", "rcx"],
@@ -150,7 +150,7 @@ impl ExplicitRegister {
     }
 
     pub(crate) fn from_wire(slot: u8, view: u8) -> Option<Self> {
-        use View::*;
+        use View::{Byte, Dword, HighByte, Mask, Mmx, Qword, Tile, Word, X87, Xmm, Ymm, Zmm};
         let (view, valid) = match view {
             0 => (Byte, slot < 16),
             1 => (HighByte, slot < 4),

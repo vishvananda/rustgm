@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Body, DefId, Error, Function, Goal, HashMap, NonZeroU32, Position, Predicate,
+    Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeId,
+    WitnessRebase,
+};
 use crate::names::types::declarations::generics::substitute::{
     DeferredProjection, LexicalScopes, Substitute,
 };

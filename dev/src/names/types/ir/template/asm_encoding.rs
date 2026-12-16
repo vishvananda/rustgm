@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Decode, Encode, Model, Primitive, Rvalue, Shape, TypeId, Value, ValueId, WireResult, Writer,
+};
 use crate::assembly::template::{
     ClobberAbis, Constraint, MAX_OPERANDS, MAX_TEMPLATE, Modifier, OperandClass, Piece, Template,
 };
@@ -216,7 +218,7 @@ impl Decode<'_, '_, '_> {
 }
 
 fn write_register(out: &mut Writer, register: AssemblyRegister) {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Abcd, Byte, General, Mask, Xmm, Ymm, Zmm};
     out.byte(match register {
         General => 0,
         Byte => 1,
@@ -235,7 +237,7 @@ fn write_register(out: &mut Writer, register: AssemblyRegister) {
 }
 
 fn read_register(tag: u8, input: &mut Reader<'_>) -> WireResult<AssemblyRegister> {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Abcd, Byte, Explicit, General, Mask, Xmm, Ymm, Zmm};
     Ok(match tag {
         0 => General,
         1 => Byte,

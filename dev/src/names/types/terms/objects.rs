@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Alpha, Argument, Entry, Failure, INVARIANT_INPUT, List, Lists, OBJECT_INPUT, Region, Relation,
+    Shape, Term, Terms, TypeId, Types, captures_inner_region, watch,
+};
 use crate::names::types::store::{ObjectBound, ObjectInputs};
 
 #[derive(Default)]

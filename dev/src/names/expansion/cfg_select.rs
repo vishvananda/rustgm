@@ -5,7 +5,10 @@ use crate::parser::FragmentKind;
 use crate::source::Spelling;
 use crate::token_tree::{Delimiter, Siblings, TreeId, TreeKind};
 
-use super::*;
+use super::{
+    Context, Error, ExpandResult, MacroEvent, MacroSite, NodeId, Offset, Session, Span, Task,
+    TokenKind, parser,
+};
 
 impl Session<'_> {
     pub(super) fn cfg_select(

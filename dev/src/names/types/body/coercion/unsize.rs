@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Adjustment, Body, Class, Missing, Predicate, Reference, Result, Shape, Site, Term,
+    declarations, store,
+};
 use crate::names::source_bindings::Role;
 use declarations::generics::Argument;
 use declarations::traits::{Goal, Outcome};

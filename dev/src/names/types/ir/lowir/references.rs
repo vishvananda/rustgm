@@ -1,6 +1,10 @@
 use super::super::{BorrowKind, DereferenceUse, LocalId, Projection, SliceProjection};
 use super::model::{Binary, Cmp};
-use super::*;
+use super::{
+    Address, BlockId, Body, Builder, Callee, End, Instruction, Layout, LocalRole, Lower, Memory,
+    Operand, Place, Primitive, Procedure, ProjectionKind, Rvalue, Shape, Slot, Symbol, Terminator,
+    Ty, TypeId, UNIT, ValueId,
+};
 use crate::names::types::store::Region;
 
 const USED: u8 = 1;

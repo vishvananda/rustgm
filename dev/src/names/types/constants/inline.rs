@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BodyEvaluation, Checker, DefId, Evaluation, HashMap, HashSet, Key, Missing, NodeId, Result,
+    Shape, Site, Task, TypeId, TypedCrate, TypedValue, Value, control, instances, query, site_key,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct InlineSource {

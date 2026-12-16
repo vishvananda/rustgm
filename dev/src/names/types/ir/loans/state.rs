@@ -7,7 +7,11 @@ use super::places::{Kind, Places, Root, Step};
 use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, Visit};
 use super::regions::Regions;
-use super::*;
+use super::{
+    BlockId, BodyKind, BorrowKind, Budget, Check, Context, Instruction, LoanFacts, LocalId,
+    LocalRole, NodeId, PathId, Place, ProjectionKind, ReadKind, RegionWalk, Result, Rvalue, Shape,
+    StateWord, Statement, TypedCrate, ValueId,
+};
 
 mod expiration;
 use expiration::Expirations;
@@ -339,7 +343,7 @@ fn merge(entry: &BlockWords, row: &[Word], scratch: &mut Vec<Word>) -> bool {
     let mut left = entry.iter().peekable();
     let mut right = row.iter().copied().peekable();
     while let (Some(a), Some(b)) = (left.peek(), right.peek()) {
-        use std::cmp::Ordering::*;
+        use std::cmp::Ordering::{Equal, Greater, Less};
         scratch.push(match a.index.cmp(&b.index) {
             Less => left.next().unwrap(),
             Greater => right.next().unwrap(),

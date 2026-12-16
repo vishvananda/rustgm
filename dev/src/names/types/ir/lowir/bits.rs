@@ -1,6 +1,6 @@
 use super::model::{Binary, Cmp, Convert, Unary};
 use super::simd::choose_lane;
-use super::*;
+use super::{Builder, Cast, Operand, Ty};
 use crate::names::source_bindings::IntBits;
 
 pub(super) fn lower(

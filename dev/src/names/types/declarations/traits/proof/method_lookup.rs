@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Assumptions, Checker, ConditionSite, Conditions, DefId, Failure, Goal, GoalOrigin,
+    InherentMatch, InherentScope, NonZeroU32, Outcome, Predicate, Region, Relation, Result, Shape,
+    Site, Substitute, Term, Terms, TraitProof, UNSATISFIED, WitnessMode, fresh_arguments, regions,
+};
 
 impl TraitProof {
     pub(in crate::names::types) fn probe_method(

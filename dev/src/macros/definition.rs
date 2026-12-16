@@ -404,6 +404,8 @@ impl Compiler<'_> {
                             nullable &= repeat.operator != Operator::Plus;
                         }
                         TreeKind::Leaf(Kind::Identifier | Kind::RawIdentifier) => {
+                            use crate::edition::Edition;
+
                             let spelling = self.source.spelling(next.span);
                             if spelling == "crate" {
                                 self.definition.matcher.push(Inst::Crate);
@@ -423,7 +425,7 @@ impl Compiler<'_> {
                                     FragmentKind::parse(self.source.spelling(tree.span))
                                 })
                                 .ok_or(error(pos, "unknown macro fragment specifier"))?;
-                            use crate::edition::Edition;
+
                             let inferred_pat_param =
                                 kind == FragmentKind::Pat && self.edition < Edition::E2021;
                             let kind = match kind {

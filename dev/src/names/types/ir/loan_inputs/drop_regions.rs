@@ -1,7 +1,7 @@
 use crate::fasthash::{HashMap, HashSet};
 use std::ops::Range;
 
-use super::*;
+use super::{Budget, Check, Region, Shape, TypeId, TypedCrate, Walk};
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::layout::dependency;
 use crate::names::types::store::{List, Lists};

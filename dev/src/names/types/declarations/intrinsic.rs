@@ -1,5 +1,8 @@
 mod headers;
-use super::*;
+use super::{
+    Abi, Checker, DefId, FileId, GenericKind, Graph, IntType, List, Missing, Primitive, Result,
+    Shape, Site, TypeId, UNIT, generics, regions, store,
+};
 use crate::fasthash::HashSet;
 use crate::names::metadata::WireResult;
 use crate::names::source_bindings::{IntArithmetic, Role, SourceIntrinsic};
@@ -69,7 +72,7 @@ impl Checker<'_> {
         signature: TypeId,
         operation: SourceIntrinsic,
     ) -> WireResult<()> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic as Op;
         let types = &self.typed.types;
         let Shape::Function {
             binders,
@@ -83,7 +86,7 @@ impl Checker<'_> {
             return Err("incorrect source intrinsic signature");
         };
         let formals = &self.generics.parameters[self.generics.range(def)];
-        if matches!(operation, VaArg | VaCopy | VaEnd) {
+        if matches!(operation, Op::VaArg | Op::VaCopy | Op::VaEnd) {
             return self.check_variadic_intrinsic(
                 operation,
                 (binders, unsafe_),
@@ -92,8 +95,8 @@ impl Checker<'_> {
             );
         }
         let expected_binders = match operation {
-            DiscriminantValue => 1,
-            RawEq => 2,
+            Op::DiscriminantValue => 1,
+            Op::RawEq => 2,
             _ => 0,
         };
         if binders != expected_binders {
@@ -125,7 +128,8 @@ impl Checker<'_> {
                 .check_atomic_intrinsic_signature(formals, parameters, result, unsafe_, operation);
         }
         let type_count = operation.type_parameters();
-        let integer_index = matches!(operation, SveTupleGet | SveTupleSet) || operation.prefetch();
+        let integer_index =
+            matches!(operation, Op::SveTupleGet | Op::SveTupleSet) || operation.prefetch();
         let simd_arithmetic = operation.simd_arithmetic();
         let simd_reduction = operation.simd_reduction();
         let masked = operation.simd_masked_memory();
@@ -140,29 +144,29 @@ impl Checker<'_> {
             || unsafe_
                 != (matches!(
                     operation,
-                    Transmute
-                        | TransmuteUnchecked
-                        | SimdShuffle
-                        | Assume
-                        | Unreachable
-                        | Offset
-                        | ArithOffset
-                        | SliceGetUnchecked
-                        | DisjointBitOr
-                        | UncheckedFunnelShl
-                        | UncheckedFunnelShr
-                        | CatchUnwind
-                        | PtrOffsetFrom
-                        | PtrOffsetFromUnsigned
-                        | RawEq
-                        | CompareBytes
-                        | ConstAllocate
-                        | ConstDeallocate
-                        | ConstMakeGlobal
-                        | VtableSize
-                        | VtableAlign
-                        | SizeOfVal
-                        | AlignOfVal
+                    Op::Transmute
+                        | Op::TransmuteUnchecked
+                        | Op::SimdShuffle
+                        | Op::Assume
+                        | Op::Unreachable
+                        | Op::Offset
+                        | Op::ArithOffset
+                        | Op::SliceGetUnchecked
+                        | Op::DisjointBitOr
+                        | Op::UncheckedFunnelShl
+                        | Op::UncheckedFunnelShr
+                        | Op::CatchUnwind
+                        | Op::PtrOffsetFrom
+                        | Op::PtrOffsetFromUnsigned
+                        | Op::RawEq
+                        | Op::CompareBytes
+                        | Op::ConstAllocate
+                        | Op::ConstDeallocate
+                        | Op::ConstMakeGlobal
+                        | Op::VtableSize
+                        | Op::VtableAlign
+                        | Op::SizeOfVal
+                        | Op::AlignOfVal
                 ) || matches!(
                     operation.int_arithmetic(),
                     Some((IntArithmetic::Exact | IntArithmetic::Unchecked, _))
@@ -186,7 +190,7 @@ impl Checker<'_> {
             return Err("incorrect SIMD alignment const parameter type");
         }
         let inputs = types.lists.get(parameters);
-        if operation == ConstEvalSelect {
+        if operation == Op::ConstEvalSelect {
             return self.check_const_selector(def, formals, inputs, result);
         }
         let first = formals
@@ -198,7 +202,7 @@ impl Checker<'_> {
         let third = formals
             .get(2)
             .and_then(|p| self.typed.definitions[p.def.index()]);
-        if matches!(operation, Autodiff | Offload | ReturnAddress) {
+        if matches!(operation, Op::Autodiff | Op::Offload | Op::ReturnAddress) {
             let parameter_type =
                 |index: usize| self.typed.definitions[formals[index].def.index()].unwrap();
             let u32_ty = Primitive::Integer(IntType::U32).ty();
@@ -207,7 +211,7 @@ impl Checker<'_> {
                 if element == u32_ty && store::array_length(length) == 3)
             };
             let valid = match (operation, inputs) {
-                (Autodiff, [target, derivative, arguments]) => {
+                (Op::Autodiff, [target, derivative, arguments]) => {
                     [*target, *derivative, *arguments, result]
                         == [
                             parameter_type(0),
@@ -216,14 +220,14 @@ impl Checker<'_> {
                             parameter_type(3),
                         ]
                 }
-                (Offload, [kernel, workgroups, threads, cache, arguments]) => {
+                (Op::Offload, [kernel, workgroups, threads, cache, arguments]) => {
                     [*kernel, *arguments, result]
                         == [parameter_type(0), parameter_type(1), parameter_type(2)]
                         && dimensions(*workgroups)
                         && dimensions(*threads)
                         && *cache == u32_ty
                 }
-                (ReturnAddress, []) => {
+                (Op::ReturnAddress, []) => {
                     matches!(types.get(result), Shape::Pointer(false, store::UNIT))
                 }
                 _ => false,
@@ -234,7 +238,7 @@ impl Checker<'_> {
                 Err("incorrect target intrinsic signature")
             };
         }
-        if operation == TypeName {
+        if operation == Op::TypeName {
             return if !formals[0].sized
                 && inputs.is_empty()
                 && matches!(types.get(result), Shape::Reference(false, store::Region::Static, target) if target == Primitive::Str.ty())
@@ -246,18 +250,18 @@ impl Checker<'_> {
         }
         if matches!(
             operation,
-            TypeIdentity
-                | TypeIdentityEq
-                | TypeIdentitySize
-                | TypeIdentityVariants
-                | TypeIdentityFields
-                | FieldActualIdentity
-                | TypeIdentityVtable
-                | TypeIdentityField
-                | TypeInfo
+            Op::TypeIdentity
+                | Op::TypeIdentityEq
+                | Op::TypeIdentitySize
+                | Op::TypeIdentityVariants
+                | Op::TypeIdentityFields
+                | Op::FieldActualIdentity
+                | Op::TypeIdentityVtable
+                | Op::TypeIdentityField
+                | Op::TypeInfo
         ) {
             let valid = self.type_identity_signature(operation, inputs, result)
-                && (operation != TypeIdentity || !formals[0].sized);
+                && (operation != Op::TypeIdentity || !formals[0].sized);
             return if valid {
                 Ok(())
             } else {
@@ -288,89 +292,89 @@ impl Checker<'_> {
             };
         }
         let valid = match (operation, inputs) {
-            (FloatToIntUnchecked, [value]) => Some(*value) == first && Some(result) == second,
-            (FloatAbs, [value]) => Some(*value) == first && result == *value,
+            (Op::FloatToIntUnchecked, [value]) => Some(*value) == first && Some(result) == second,
+            (Op::FloatAbs, [value]) => Some(*value) == first && result == *value,
             (operation, [a, b]) if operation.float_binary().is_some() => Some(*a) == first && a == b && *a == result,
-            (Transmute | TransmuteUnchecked, [input]) => Some(*input) == first && Some(result) == second,
-            (WriteBoxViaMove, [boxed, input]) => result == *boxed && Some(*input) == first
+            (Op::Transmute | Op::TransmuteUnchecked, [input]) => Some(*input) == first && Some(result) == second,
+            (Op::WriteBoxViaMove, [boxed, input]) => result == *boxed && Some(*input) == first
                 && self.boxed_uninit_signature(*boxed, *input),
-            (OffsetOf, [variant, field]) => *variant == u32_ty && *field == u32_ty && result == usize_ty,
-            (FieldOffset, []) => result == usize_ty && formals[0].sized && self.graph.role(Role::Field).is_some(),
-            (PtrMetadata, [pointer]) => matches!(types.get(*pointer), Shape::Pointer(false, pointee)
+            (Op::OffsetOf, [variant, field]) => *variant == u32_ty && *field == u32_ty && result == usize_ty,
+            (Op::FieldOffset, []) => result == usize_ty && formals[0].sized && self.graph.role(Role::Field).is_some(),
+            (Op::PtrMetadata, [pointer]) => matches!(types.get(*pointer), Shape::Pointer(false, pointee)
                 if Some(pointee) == first && Some(result) == second
                     && self.check_pointer_metadata_contract(def, pointee, result)),
-            (AggregateRawPtr, [data, metadata]) => Some(result) == first && Some(*data) == second && Some(*metadata) == third,
-            (Abort | Unreachable, []) => result == store::NEVER,
-            (CallerLocation, []) => self.caller_location_type(result).is_some(),
-            (ColdPath | Breakpoint, []) => result == UNIT,
-            (OverflowChecks, []) => result == boolean,
-            (SizeOf | AlignOf | VariantCount, []) => result == usize_ty && formals[0].sized,
-            (SizeOfVal | AlignOfVal, [ptr]) => result == usize_ty && !formals[0].sized && pointer_to_first(*ptr, false),
-            (VtableSize | VtableAlign, [table]) => result == usize_ty
+            (Op::AggregateRawPtr, [data, metadata]) => Some(result) == first && Some(*data) == second && Some(*metadata) == third,
+            (Op::Abort | Op::Unreachable, []) => result == store::NEVER,
+            (Op::CallerLocation, []) => self.caller_location_type(result).is_some(),
+            (Op::ColdPath | Op::Breakpoint, []) => result == UNIT,
+            (Op::OverflowChecks, []) => result == boolean,
+            (Op::SizeOf | Op::AlignOf | Op::VariantCount, []) => result == usize_ty && formals[0].sized,
+            (Op::SizeOfVal | Op::AlignOfVal, [ptr]) => result == usize_ty && !formals[0].sized && pointer_to_first(*ptr, false),
+            (Op::VtableSize | Op::VtableAlign, [table]) => result == usize_ty
                 && matches!(types.get(*table), Shape::Pointer(false, target) if target == UNIT),
-            (ConstAllocate, [size, align]) => *size == usize_ty && *align == usize_ty && byte_pointer(result, true),
-            (ConstDeallocate, [ptr, size, align]) => byte_pointer(*ptr, true) && *size == usize_ty && *align == usize_ty && result == UNIT,
-            (ConstMakeGlobal, [ptr]) => byte_pointer(*ptr, true) && byte_pointer(result, false),
-            (ContractCheckRequires, [cond]) => Some(*cond) == first && result == UNIT,
-            (ContractCheckEnsures, [cond, value]) => Some(*value) == second && result == *value
+            (Op::ConstAllocate, [size, align]) => *size == usize_ty && *align == usize_ty && byte_pointer(result, true),
+            (Op::ConstDeallocate, [ptr, size, align]) => byte_pointer(*ptr, true) && *size == usize_ty && *align == usize_ty && result == UNIT,
+            (Op::ConstMakeGlobal, [ptr]) => byte_pointer(*ptr, true) && byte_pointer(result, false),
+            (Op::ContractCheckRequires, [cond]) => Some(*cond) == first && result == UNIT,
+            (Op::ContractCheckEnsures, [cond, value]) => Some(*value) == second && result == *value
                 && matches!(types.get(*cond), Shape::Aggregate(owner, _, _, args)
                     if Some(owner) == self.graph.role(Role::Option)
                         && matches!(types.arguments.get(args), [generics::Argument::Type(arg)] if arg.concrete() == first)),
-            (AssertInhabited | AssertZeroValid | AssertUninitializedValid, []) => result == UNIT && formals[0].sized,
-            (NeedsDrop, []) => result == boolean && !formals[0].sized,
-            (DiscriminantValue, [reference]) => matches!(types.get(*reference), Shape::Reference(false, _, ty)
+            (Op::AssertInhabited | Op::AssertZeroValid | Op::AssertUninitializedValid, []) => result == UNIT && formals[0].sized,
+            (Op::NeedsDrop, []) => result == boolean && !formals[0].sized,
+            (Op::DiscriminantValue, [reference]) => matches!(types.get(*reference), Shape::Reference(false, _, ty)
                 if Some(ty) == first && matches!(types.get(result), Shape::Projection(member, subject, List::EMPTY, List::EMPTY)
                     if subject == ty && Some(member) == self.graph.role(Role::Discriminant))),
-            (CatchUnwind, [run, data, catch]) => pointer_to_first(*data, true) && result == boolean
+            (Op::CatchUnwind, [run, data, catch]) => pointer_to_first(*data, true) && result == boolean
                 && self.catch_unwind_callbacks((*run, *catch), *data),
-            (Offset, [pointer, delta]) => Some(*pointer) == first && Some(*delta) == second && result == *pointer,
-            (ArithOffset | PtrMask, [pointer, operand]) => matches!(types.get(*pointer),
+            (Op::Offset, [pointer, delta]) => Some(*pointer) == first && Some(*delta) == second && result == *pointer,
+            (Op::ArithOffset | Op::PtrMask, [pointer, operand]) => matches!(types.get(*pointer),
                 Shape::Pointer(false, pointee) if Some(pointee) == first)
-                && *operand == if operation == ArithOffset { isize_ty } else { usize_ty }
+                && *operand == if operation == Op::ArithOffset { isize_ty } else { usize_ty }
                 && result == *pointer,
-            (SliceGetUnchecked, [slice, index]) => Some(*slice) == second && *index == usize_ty && Some(result) == first,
-            (PtrOffsetFrom | PtrOffsetFromUnsigned | PtrGuaranteedCmp, [pointer, base]) =>
+            (Op::SliceGetUnchecked, [slice, index]) => Some(*slice) == second && *index == usize_ty && Some(result) == first,
+            (Op::PtrOffsetFrom | Op::PtrOffsetFromUnsigned | Op::PtrGuaranteedCmp, [pointer, base]) =>
                 pointer_to_first(*pointer, false) && pointer == base && result == match operation {
-                    PtrOffsetFrom => isize_ty,
-                    PtrOffsetFromUnsigned => usize_ty,
+                    Op::PtrOffsetFrom => isize_ty,
+                    Op::PtrOffsetFromUnsigned => usize_ty,
                     _ => u8_ty,
                 },
-            (RawEq, [a, b]) => result == boolean && [a, b].into_iter().all(|&ty| {
+            (Op::RawEq, [a, b]) => result == boolean && [a, b].into_iter().all(|&ty| {
                 matches!(types.get(ty), Shape::Reference(false, _, target) if Some(target) == first)
             }),
-            (CompareBytes, [a, b, count]) => a == b && matches!(types.get(*a), Shape::Pointer(false, byte) if byte == u8_ty)
+            (Op::CompareBytes, [a, b, count]) => a == b && matches!(types.get(*a), Shape::Pointer(false, byte) if byte == u8_ty)
                 && *count == usize_ty && result == Primitive::Integer(IntType::I32).ty(),
-            (IsValStaticallyKnown, [input]) => Some(*input) == first && result == boolean,
-            (ReadViaCopy | VolatileLoad | UnalignedVolatileLoad, [source]) =>
+            (Op::IsValStaticallyKnown, [input]) => Some(*input) == first && result == boolean,
+            (Op::ReadViaCopy | Op::VolatileLoad | Op::UnalignedVolatileLoad, [source]) =>
                 pointer_to_first(*source, false) && Some(result) == first,
-            (TypedSwapNonoverlapping, [left, right]) =>
+            (Op::TypedSwapNonoverlapping, [left, right]) =>
                 left == right && pointer_to_first(*left, true) && result == UNIT,
-            (WriteViaMove | NontemporalStore | VolatileStore | UnalignedVolatileStore, [target, value]) =>
+            (Op::WriteViaMove | Op::NontemporalStore | Op::VolatileStore | Op::UnalignedVolatileStore, [target, value]) =>
                 pointer_to_first(*target, true) && Some(*value) == first && result == UNIT,
-            (Copy | CopyNonoverlapping, [source, target, count]) =>
+            (Op::Copy | Op::CopyNonoverlapping, [source, target, count]) =>
                 pointer_to_first(*source, false) && pointer_to_first(*target, true) && *count == usize_ty && result == UNIT,
-            (VolatileCopyNonoverlapping | VolatileCopy, [target, source, count]) =>
+            (Op::VolatileCopyNonoverlapping | Op::VolatileCopy, [target, source, count]) =>
                 pointer_to_first(*target, true) && pointer_to_first(*source, false) && *count == usize_ty && result == UNIT,
-            (WriteBytes | VolatileFill, [target, value, count]) =>
+            (Op::WriteBytes | Op::VolatileFill, [target, value, count]) =>
                 pointer_to_first(*target, true) && *value == u8_ty && *count == usize_ty && result == UNIT,
-            (Assume, [condition]) => *condition == boolean && result == UNIT,
-            (UbChecks, []) => result == boolean,
-            (Forget, [input]) => Some(*input) == first && result == UNIT,
-            (PrefetchReadData | PrefetchWriteData | PrefetchReadInstruction | PrefetchWriteInstruction, [pointer]) =>
+            (Op::Assume, [condition]) => *condition == boolean && result == UNIT,
+            (Op::UbChecks, []) => result == boolean,
+            (Op::Forget, [input]) => Some(*input) == first && result == UNIT,
+            (Op::PrefetchReadData | Op::PrefetchWriteData | Op::PrefetchReadInstruction | Op::PrefetchWriteInstruction, [pointer]) =>
                 matches!(types.get(*pointer), Shape::Pointer(false, target) if Some(target) == first) && result == UNIT,
             (operation, [input]) if let Some(bits) = operation.int_bits() =>
                 Some(*input) == first && result == if bits.returns_count() { u32_ty } else { *input },
-            (ThreeWayCompare, [a, b]) => Some(*a) == first && a == b
+            (Op::ThreeWayCompare, [a, b]) => Some(*a) == first && a == b
                 && matches!(types.get(result), Shape::Aggregate(owner, ..) if Some(owner) == self.graph.role(Role::OrderingEnum)),
-            (BlackBox | RustcPeek, [input]) => Some(*input) == first && result == *input,
-            (DisjointBitOr | CarrylessMul, [a, b]) => Some(*a) == first && a == b && result == *a,
-            (CarryingMulAdd, [a, b, c, d]) => Some(*a) == first && a == b && a == c && a == d
+            (Op::BlackBox | Op::RustcPeek, [input]) => Some(*input) == first && result == *input,
+            (Op::DisjointBitOr | Op::CarrylessMul, [a, b]) => Some(*a) == first && a == b && result == *a,
+            (Op::CarryingMulAdd, [a, b, c, d]) => Some(*a) == first && a == b && a == c && a == d
                 && match types.get(result) {
                     Shape::Tuple(fields) => matches!(types.lists.get(fields), [low, high] if Some(*low) == second && high == a),
                     _ => false,
                 },
-            (RotateLeft | RotateRight, [a, shift]) => Some(*a) == first && *shift == u32_ty && result == *a,
-            (UncheckedFunnelShl | UncheckedFunnelShr, [a, b, shift]) =>
+            (Op::RotateLeft | Op::RotateRight, [a, shift]) => Some(*a) == first && *shift == u32_ty && result == *a,
+            (Op::UncheckedFunnelShl | Op::UncheckedFunnelShr, [a, b, shift]) =>
                 Some(*a) == first && a == b && *shift == u32_ty && result == *a,
             (operation, [a, b]) if let Some((mode, operator)) = operation.int_arithmetic() => Some(*a) == first
                 && if matches!(operator, crate::syntax::BinaryOp::Shl | crate::syntax::BinaryOp::Shr) {
@@ -378,35 +382,35 @@ impl Checker<'_> {
                 } else if matches!(mode, IntArithmetic::Overflowing) {
                     a == b && matches!(types.get(result), Shape::Tuple(fields) if types.lists.get(fields) == [*a, boolean])
                 } else { a == b && result == *a },
-            (SelectUnpredictable, [condition, yes, no]) =>
+            (Op::SelectUnpredictable, [condition, yes, no]) =>
                 *condition == boolean && Some(*yes) == first && yes == no && result == *yes,
-            (SveTupleCreate2, [a, b]) => Some(*a) == first && a == b && Some(result) == second,
-            (SveTupleCreate3, [a, b, c]) => Some(*a) == first && a == b && a == c && Some(result) == second,
-            (SveTupleCreate4, [a, b, c, d]) => Some(*a) == first && a == b && a == c && a == d && Some(result) == second,
-            (SveTupleGet, [tuple]) => Some(*tuple) == first && Some(result) == second,
-            (SveTupleSet, [tuple, vector]) => Some(*tuple) == first && Some(*vector) == second && result == *tuple,
-            (SimdInsert | SimdInsertDyn, [vector, index, lane]) =>
+            (Op::SveTupleCreate2, [a, b]) => Some(*a) == first && a == b && Some(result) == second,
+            (Op::SveTupleCreate3, [a, b, c]) => Some(*a) == first && a == b && a == c && Some(result) == second,
+            (Op::SveTupleCreate4, [a, b, c, d]) => Some(*a) == first && a == b && a == c && a == d && Some(result) == second,
+            (Op::SveTupleGet, [tuple]) => Some(*tuple) == first && Some(result) == second,
+            (Op::SveTupleSet, [tuple, vector]) => Some(*tuple) == first && Some(*vector) == second && result == *tuple,
+            (Op::SimdInsert | Op::SimdInsertDyn, [vector, index, lane]) =>
                 Some(*vector) == first && *index == u32_ty && Some(*lane) == second && result == *vector,
-            (SimdExtract | SimdExtractDyn, [vector, index]) =>
+            (Op::SimdExtract | Op::SimdExtractDyn, [vector, index]) =>
                 Some(*vector) == first && *index == u32_ty && Some(result) == second,
-            (SimdSplat, [lane]) => Some(*lane) == second && Some(result) == first,
-            (SimdCast | SimdAs, [input]) => Some(*input) == first && Some(result) == second,
-            (SimdEq | SimdNe | SimdLt | SimdLe | SimdGt | SimdGe, [a, b]) =>
+            (Op::SimdSplat, [lane]) => Some(*lane) == second && Some(result) == first,
+            (Op::SimdCast | Op::SimdAs, [input]) => Some(*input) == first && Some(result) == second,
+            (Op::SimdEq | Op::SimdNe | Op::SimdLt | Op::SimdLe | Op::SimdGt | Op::SimdGe, [a, b]) =>
                 a == b && Some(*a) == first && Some(result) == second,
-            (SimdShuffle, [a, b, index]) => a == b && Some(*a) == first && Some(*index) == second && Some(result) == third,
-            (SimdGather | SimdScatter | SimdMaskedLoad | SimdMaskedStore, [a, pointer, b]) =>
+            (Op::SimdShuffle, [a, b, index]) => a == b && Some(*a) == first && Some(*index) == second && Some(result) == third,
+            (Op::SimdGather | Op::SimdScatter | Op::SimdMaskedLoad | Op::SimdMaskedStore, [a, pointer, b]) =>
                 Some(*a) == first && Some(*pointer) == second && Some(*b) == third
                     && result == if operation.simd_writes() { UNIT } else if masked { *b } else { *a },
-            (SimdReduceAddOrdered | SimdReduceMulOrdered, [vector, initial]) =>
+            (Op::SimdReduceAddOrdered | Op::SimdReduceMulOrdered, [vector, initial]) =>
                 Some(*vector) == first && Some(*initial) == second && *initial == result,
-            (SimdReduceAddUnordered | SimdReduceMulUnordered | SimdReduceMin | SimdReduceMax
-                | SimdReduceAnd | SimdReduceOr | SimdReduceXor, [vector]) => Some(*vector) == first && Some(result) == second,
-            (SimdReduceAll | SimdReduceAny, [vector]) => Some(*vector) == first && result == boolean,
-            (SimdBitmask, [vector]) => Some(*vector) == first && Some(result) == second,
-            (SimdSelect | SimdSelectBitmask, [mask, yes, no]) =>
+            (Op::SimdReduceAddUnordered | Op::SimdReduceMulUnordered | Op::SimdReduceMin | Op::SimdReduceMax
+                | Op::SimdReduceAnd | Op::SimdReduceOr | Op::SimdReduceXor, [vector]) => Some(*vector) == first && Some(result) == second,
+            (Op::SimdReduceAll | Op::SimdReduceAny, [vector]) => Some(*vector) == first && result == boolean,
+            (Op::SimdBitmask, [vector]) => Some(*vector) == first && Some(result) == second,
+            (Op::SimdSelect | Op::SimdSelectBitmask, [mask, yes, no]) =>
                 Some(*mask) == first && Some(*yes) == second && *yes == *no && *yes == result,
-            (SimdArithOffset, [ptr, offset]) => Some(*ptr) == first && Some(*offset) == second && *ptr == result,
-            (SimdCastPtr | SimdExposeProvenance | SimdWithExposedProvenance, [input]) =>
+            (Op::SimdArithOffset, [ptr, offset]) => Some(*ptr) == first && Some(*offset) == second && *ptr == result,
+            (Op::SimdCastPtr | Op::SimdExposeProvenance | Op::SimdWithExposedProvenance, [input]) =>
                 Some(*input) == first && Some(result) == second,
             _ => false,
         };
@@ -423,7 +427,11 @@ impl Checker<'_> {
         inputs: &[TypeId],
         result: TypeId,
     ) -> bool {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            FieldActualIdentity, TypeIdentity, TypeIdentityEq, TypeIdentityField,
+            TypeIdentityFields, TypeIdentitySize, TypeIdentityVariants, TypeIdentityVtable,
+            TypeInfo,
+        };
         let types = &self.typed.types;
         let identity = |ty| matches!(types.get(ty), Shape::Aggregate(def, ..) if self.graph.role(Role::TypeId) == Some(def));
         let usize_ty = Primitive::Integer(IntType::Usize).ty();
@@ -480,7 +488,7 @@ impl Checker<'_> {
         formals: &[generics::ParameterDecl],
         (inputs, result): (&[TypeId], TypeId),
     ) -> WireResult<()> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{VaArg, VaCopy, VaEnd};
         let error = "incorrect variadic intrinsic signature";
         let types = &self.typed.types;
         let [input] = inputs else {

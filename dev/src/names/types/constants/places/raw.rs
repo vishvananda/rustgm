@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Evaluation, LocationRoot, Operation, Place, RawPlace, Result, Shape, Site, Syntax, Task,
+    TypeId, UnaryOp, Value,
+};
 
 impl Evaluation<'_, '_> {
     pub(super) fn queue_raw_index_base(&mut self, mut base: Site, index: Site) -> bool {

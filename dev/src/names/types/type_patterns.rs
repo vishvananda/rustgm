@@ -9,7 +9,7 @@ use crate::syntax::PatternFlavor;
 use super::declarations::generics::ConstArgument;
 use super::patterns::ranks;
 use super::store::{Primitive, Shape};
-use super::*;
+use super::{Checker, Children, Missing, Result, Site, Syntax, TypeId, Types};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct PatternId(NonZeroU32);

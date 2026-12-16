@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, Capability, CapabilityCause, Checker, DefId,
+    Formation, GenericKind, Goal, HashMap, LIFETIME_CONTRACT, List, Missing, NominalApplications,
+    NonZeroU32, Predicate, Proof, Region, RegionOrigin, Result, Shape, Site, Substitute, Term,
+    Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, Types, closed_type,
+    nominal_requirement, open_family_slot, open_family_slot_after, projections, regions,
+};
 use crate::names::types::declarations::generics::substitute::{DeferredFamily, Scratch};
 use projections::FamilyDemand;
 use regions::quantified::Id as QuantifierId;

@@ -1,6 +1,11 @@
 use super::super::super::layout::Layout;
 use super::super::image::Image;
-use super::*;
+use super::{
+    AggregateOp, ConstantPointer, Error, Evaluation, HashSet, InitializerKind, IntType, Key,
+    Location, LocationRoot, Missing, NonZeroU32, Place, PointerAddress, Primitive, RawPlace,
+    Result, Sequence, Shape, Site, StorageProjection, Task, TypeId, TypedCrate, Value, pop_value,
+    products, store,
+};
 use crate::names::external::MemoryOp;
 
 mod comparisons;

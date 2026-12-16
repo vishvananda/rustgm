@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Adjustment, Body, CallOperand, Cast, Kind, Operation, PendingOp, Primitive, RegionCoercion,
+    Relation, Result, Shape, Site, Syntax, Term, TypeId, UnaryOp, Value, closure,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Metadata {

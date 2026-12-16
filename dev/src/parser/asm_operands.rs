@@ -1,4 +1,4 @@
-use super::*;
+use super::{NodeId, Offset, Parser, Result, Span, Syntax, literal};
 use crate::assembly::template::{ClobberAbis, OperandClass};
 use crate::assembly::{
     ASM_ATT, ASM_MAY_UNWIND, ASM_NOMEM, ASM_NORETURN, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE,

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Checker, Conformance, DefId, Dispatch, HashSet, Implementation, LIFETIME, List,
+    Missing, NonZeroU32, Predicate, Region, Result, STRONGER, Shape, Site, Substitute, Terms,
+    TraitProof, TypeEnvironment, TypeId, Types, regions,
+};
 use crate::names::types::declarations::opaque::OpaqueOverride;
 use crate::names::types::store::OpaqueId;
 

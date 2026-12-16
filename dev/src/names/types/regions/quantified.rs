@@ -1,5 +1,7 @@
 use super::substitute::{Substituter, shift};
-use super::*;
+use super::{
+    DefId, Graph, HashMap, NonZeroU32, Predicate, Region, Result, Site, TypedCrate, Types,
+};
 use crate::names::types::declarations::generics::{Argument, substitute::Substitute};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

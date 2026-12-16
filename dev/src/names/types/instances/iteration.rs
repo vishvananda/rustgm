@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, List, Result, Selection, Shape, Site, TypeId, store};
 
 impl Selection {
     pub(super) fn resolve_slice_cursor(

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, Evidence, Goal, Outcome, Predicate, Result, Site, Terms,
+    TraitProof, TypedCrate, WitnessMode, regions,
+};
 
 impl TraitProof {
     pub(in crate::names::types) fn prove_application(

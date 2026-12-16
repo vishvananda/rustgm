@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, Checker, DefId, HashMap, HashSet, List, Shape, TypeId, regions};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct ProjectedRecordResult {

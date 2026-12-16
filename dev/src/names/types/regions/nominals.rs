@@ -3,7 +3,10 @@ use std::collections::VecDeque;
 
 use super::super::declarations::generics::Argument;
 use super::types::Walk;
-use super::*;
+use super::{
+    BUDGET, Checker, DefId, HashMap, LIMIT, Missing, Predicate, Proof, Region, Result, Shape, Site,
+    TypeId, TypedCrate, Types, declarations, store,
+};
 
 mod variance;
 use variance::GenericVariance;

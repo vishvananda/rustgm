@@ -5,7 +5,11 @@ use crate::names::metadata::MacroKey;
 use crate::procedural::Kind as ProcKind;
 use crate::syntax::items::Visibility;
 
-use super::*;
+use super::{
+    Access, Builtin, ExpandResult, Expanded, Graph, HashMap, Kind, MacroId, MacroKind, ModuleId,
+    NameId, NodeId, ROOT, Session, Site, Snapshot, Syntax, Task, VecDeque, Work, load,
+    test_attributes,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum AliasScope {

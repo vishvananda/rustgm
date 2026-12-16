@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, MethodSelection, Result, SelectedReceiver, Site, Term, Value};
 use crate::names::source_bindings::Role;
 
 impl Body<'_, '_> {

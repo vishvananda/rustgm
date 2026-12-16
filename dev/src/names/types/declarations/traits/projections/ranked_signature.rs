@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, HashMap, List, Predicate, ProjectionInputs,
+    ProjectionSubstitution, Region, RegionFact, RegionUnit, Result, Site, Term, Terms, TraitProof,
+    TypeId, TypedCrate,
+};
 use crate::names::types::regions::scoped_proofs::Position;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]

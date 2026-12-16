@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Adjustment, AdjustmentPath, AggregateOp, BorrowKind, Builder, Cast, DereferenceUse,
+    Instruction, NodeId, NonZeroU32, Place, ProjectionKind, ReadKind, ReborrowKind, Rvalue, Shape,
+    TypeId, ValueId,
+};
 
 impl Builder<'_> {
     pub(super) fn adjust_from(

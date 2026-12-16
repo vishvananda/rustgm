@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, Body, Function, Role, Shape, Syntax};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn retain_source_resume_body_regions(

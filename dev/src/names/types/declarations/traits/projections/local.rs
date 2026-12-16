@@ -4,7 +4,14 @@ use super::super::proof::{
 };
 use super::super::selection::{ArgumentKey, Head, exact_arguments, nominal_term_arguments};
 use super::ranked_signature::Comparison as SignatureComparison;
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Class, ClosureId, ConstArgument, DefId,
+    DeferredProjection, DispatchEquation, EquationMatchWork, Evidence, ExpansionError, Goal,
+    GoalOrigin, Graph, HashMap, HashSet, Implementation, List, MISSING_VALIDATED_IMPLEMENTATION,
+    Missing, NonZeroU32, Outcome, Predicate, ProjectionInputs, ProjectionProvenance, Region,
+    RegionFact, RegionOrigin, RegionUnit, Result, Selection, Shape, Site, Syntax, Term, Terms,
+    TraitProof, TypeId, TypedCrate, Types, regions, table_slot,
+};
 use crate::names::types::terms::{Failure, Relation};
 
 mod aliases;
@@ -811,6 +818,8 @@ impl LocalProjections {
         mut scope: HeaderScope<'_>,
         aliases: Option<&mut regions::BodyAliases<'_>>,
     ) -> Result<Option<(Selected, Term)>> {
+        use crate::names::source_bindings::Role;
+
         *escapes_binder = false;
         if Self::awaits_call_operands(checker, terms, site, goal, &scope) {
             return Ok(None);
@@ -828,7 +837,7 @@ impl LocalProjections {
         } else {
             &[]
         };
-        use crate::names::source_bindings::Role;
+
         let pointee = checker.graph.role(Role::Pointee) == Some(goal.definition);
         let discriminant = checker.graph.role(Role::DiscriminantKind) == Some(goal.definition);
         let field = checker.graph.role(Role::Field) == Some(goal.definition);

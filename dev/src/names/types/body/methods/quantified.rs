@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Body, DefId, Goal, List, Missing, ReceiverInspection, ReceiverLifetimes,
+    Region, RegionFact, RegionOrigin, Result, SelectedReceiver, Shape, Site, Substitution, Syntax,
+    Term,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn remember_receiver_constructor(

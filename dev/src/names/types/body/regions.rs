@@ -1,6 +1,10 @@
 pub(super) mod forwarded;
 
-use super::*;
+use super::{
+    Body, CallOperand, DefId, Function, HashMap, Missing, Reference, Region, RegionCoercion,
+    RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp,
+    declarations, store,
+};
 use crate::names::types::declarations::traits::Application;
 use crate::names::types::declarations::{generics::Argument, path_lifetimes};
 use crate::names::types::regions::{

@@ -1,6 +1,6 @@
 use super::super::declarations::generics::Argument;
 use super::super::store::UNIT;
-use super::*;
+use super::{Graph, IntType, Primitive, Shape, TypeId, TypedCrate, Types};
 use crate::names::source_bindings::{Role, SourceIntrinsic};
 
 #[derive(Clone, Copy)]

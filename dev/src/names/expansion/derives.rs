@@ -7,7 +7,12 @@ use crate::syntax::items::{GenericKind, Item, Shape};
 use crate::token_tree::TreeId;
 
 use super::source_builtins::SourceBuiltin;
-use super::*;
+use super::{
+    Context, Event, ExpandResult, Graph, HashMap, HashSet, Invocation, ItemKind, Location, MacroId,
+    MacroKind, MacroSite, ModuleId, NameAttribute, NameId, Names, NodeId, NonZeroU32, Offset,
+    Origin, OutputMarks, Session, Site, Snapshot, Span, Syntax, Task, TokenKind, Work, load,
+    parser,
+};
 
 mod projection_bounds;
 mod standard;

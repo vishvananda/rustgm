@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BinaryOp, Body, BodyKind, Builder, Instruction, LocalId, NodeId, Place, ProjectionId, ReadKind,
+    Rvalue, Shape, Terminator, TypeId, UnaryOp, ValueId,
+};
 
 use crate::names::source_bindings::Role;
 use crate::names::types::store::Primitive;

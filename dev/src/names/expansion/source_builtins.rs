@@ -1,7 +1,10 @@
 use crate::token_tree::TreeId;
 
 use super::format_macro::FormatMode;
-use super::*;
+use super::{
+    Builtin, Context, ExpandResult, HashMap, Location, MacroDefinition, MacroEvent, MacroKind,
+    MacroSite, NameId, NodeId, Offset, Session, Site, Span, Task, TokenKind, load, macros,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum SourceBuiltin {

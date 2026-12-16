@@ -14,7 +14,10 @@ use crate::token_output::write_spelling;
 
 use super::aggregates::{Aggregates, ArenaRange, Nominal, Repr};
 use super::store::{Primitive, Shape, array_length};
-use super::*;
+use super::{
+    Checker, DefId, Error, ExpansionError, Function, Graph, HashMap, Missing, NonZeroU32, Result,
+    Site, Syntax, TypeId, TypedCrate, Types, aggregates, store,
+};
 
 const POINTER_BYTES: u32 = 8;
 

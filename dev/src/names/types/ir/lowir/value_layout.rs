@@ -1,5 +1,5 @@
 use super::model::{Binary, Cmp, Convert, Unary};
-use super::*;
+use super::{Address, Builder, Lower, Operand, Ty, TypeId, ValueId};
 use crate::names::source_bindings::SourceIntrinsic;
 use crate::names::types::layout::{DynamicLayout, DynamicTail};
 
@@ -11,7 +11,7 @@ impl Lower<'_> {
         inputs: &[ValueId],
         build: &mut Builder,
     ) -> Operand {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{SizeOf, SizeOfVal, VariantCount};
         if operation == VariantCount {
             return build.int(
                 self.source

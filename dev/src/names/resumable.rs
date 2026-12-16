@@ -1,4 +1,4 @@
-use super::*;
+use super::{Error, FileId, Graph, Offset, Result, Site, Syntax};
 
 impl Graph {
     pub(super) fn index_coroutine_markers(&mut self) -> Result {

@@ -1,6 +1,9 @@
 use super::aggregates::Address;
 use super::model::{AtomicKind, Binary, Cmp, Convert, Inst};
-use super::*;
+use super::{
+    AtomicInstance, BlockId, Builder, Callee, End, Lower, Memory, Operand, Primitive, Procedure,
+    Shape, Slot, Symbol, Ty, TypeId, ValueId, primitive,
+};
 use crate::names::external::AtomicOp;
 use crate::names::source_bindings::SourceAtomic;
 
@@ -160,7 +163,7 @@ impl Lower<'_> {
 }
 
 fn dispatch(build: &mut Builder, op: AtomicOp) {
-    use AtomicOp::*;
+    use AtomicOp::Load;
     let source = Operand::parameter(0);
     let value = Operand::parameter(1);
     let ordering = Operand::parameter(if op == Load { 1 } else { 2 });
@@ -184,7 +187,7 @@ fn dispatch(build: &mut Builder, op: AtomicOp) {
 }
 
 fn needs_retry(op: AtomicOp, ty: Ty) -> bool {
-    use AtomicOp::*;
+    use AtomicOp::{FetchAnd, FetchMax, FetchMin, FetchNand, FetchOr, FetchXor, Load};
     // CPPGM's 128-bit load and compare-exchange use cmpxchg16b.
     // Its native exchange and add-fetch only update one word at that width.
     op != Load
@@ -202,7 +205,7 @@ fn memory_atomic(
     order: u8,
     scratch: Option<Slot>,
 ) -> Option<Operand> {
-    use AtomicOp::*;
+    use AtomicOp::{FetchAdd, FetchSub, Load, Store, Swap};
     if operation == Load {
         return build.atomic(ty, pointer, order, AtomicKind::Load);
     }
@@ -258,7 +261,9 @@ fn retry_update(
     (source, value): (Operand, Operand),
     order: u8,
 ) -> Operand {
-    use AtomicOp::*;
+    use AtomicOp::{
+        FetchAdd, FetchAnd, FetchMax, FetchMin, FetchNand, FetchOr, FetchSub, FetchXor, Store, Swap,
+    };
     let observed = build.atomic(ty, source, 0, AtomicKind::Load).unwrap();
     build.store(ty, observed, scratch);
     let expected = build.memory_address(Memory::Slot(scratch));

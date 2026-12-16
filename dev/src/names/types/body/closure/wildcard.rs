@@ -1,7 +1,10 @@
 use std::hash::BuildHasher;
 use std::ops::Range;
 
-use super::*;
+use super::{
+    AggregateOp, Body, ClosureId, DefId, HashMap, HashSet, Kind, Missing, NonZeroU32, Operation,
+    PendingOp, Region, Result, Scope, Site, Syntax, Term, UNIT, UnaryOp, Value, signature,
+};
 use crate::arena_index::ArenaIndex;
 
 pub(in crate::names::types::body) struct Lexical<'a> {

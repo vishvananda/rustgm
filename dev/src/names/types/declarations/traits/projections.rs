@@ -1,6 +1,14 @@
 use super::generics::NominalApplications;
 use super::generics::substitute::DeferredProjection;
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, CONST_CAPTURE, Checker, Children, Class,
+    ClosureId, ConstArgument, DefId, DispatchEquation, EquationMatchWork, Evidence, ExpansionError,
+    FileId, GenericKind, Goal, GoalOrigin, Graph, HashMap, HashSet, Implementation, InputType,
+    ItemKind, LifetimeMode, List, Missing, NameId, NodeId, NonZeroU32, Outcome, Predicate,
+    Primitive, ProjectionRequirement, Region, RegionFact, RegionOrigin, RegionUnit, Result, Shape,
+    Site, Substitute, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeFlavor, TypeId,
+    TypedCrate, Types, UNIT, closed_type, formation, proof, regions, results, table_slot,
+};
 use crate::names::types::terms::{ProjectionProvenance, Relation};
 
 mod captured;

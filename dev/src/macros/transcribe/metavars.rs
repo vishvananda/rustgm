@@ -3,7 +3,7 @@ use crate::lexer::{Kind, Lexed, Lexer, Token};
 use crate::literal::{Literal, StringKind};
 
 use super::super::definition::metavars::{Operation, Part};
-use super::*;
+use super::{GeneratedIdent, Parent, Piece, RepeatId, Result, Transcriber, VariableId, error};
 
 impl Transcriber<'_> {
     pub(super) fn metavar(&mut self, id: u32) -> Result<()> {

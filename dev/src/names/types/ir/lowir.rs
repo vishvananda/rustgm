@@ -790,7 +790,7 @@ fn primitive(kind: Primitive) -> Option<ScalarType> {
         Primitive::Bool => (Ty::I1, false),
         Primitive::Char => (Ty::U32, false),
         Primitive::Integer(int) => {
-            use IntType::*;
+            use IntType::{I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize};
             let ty = match int {
                 I8 => Ty::I8,
                 U8 => Ty::U8,

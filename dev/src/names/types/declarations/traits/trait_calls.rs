@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Checker, DefId, Goal, Implementation, List, Missing, Result, Shape, Site, Substitute,
+    Terms, TypeId, projections,
+};
 
 impl Checker<'_> {
     pub(in crate::names::types) fn source_clone_item(

@@ -4,8 +4,8 @@ use std::ops::Range;
 use crate::names::types::{TypedCrate, layout::Layouts, store::Shape};
 
 use super::super::{
+    BOX_PAYLOAD, Instruction, LocalId, NodeId, NonZeroU32, Place, ProjectionId, Statement, TypeId,
     flow::{Bits, Paths, Root},
-    *,
 };
 use super::plan::{BUDGET, Emitter, FULL, MAYBE, STORAGE};
 use super::recipes::RecipeId;

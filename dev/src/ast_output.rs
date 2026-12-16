@@ -150,39 +150,37 @@ fn write_node(
     id: NodeId,
     node: &Node,
 ) -> io::Result<()> {
-    use Syntax::*;
-
     let Span { start, end } = node.span;
     write!(output, "node {id} {start} {end} ")?;
     let list = |children| List(arena, children);
     match node.kind {
-        Literal(literal) => {
+        Syntax::Literal(literal) => {
             writeln!(output, "literal {literal}")?;
             write!(output, "value {literal} ")?;
             return arena.literals.with(source, literal, |value| {
                 write_literal(output, node.span, value)
             });
         }
-        Name | MethodName(_) => {
+        Syntax::Name | Syntax::MethodName(_) => {
             output.write_all(b"name")?;
-            let spelling = if let MethodName(name) = node.kind {
+            let spelling = if let Syntax::MethodName(name) = node.kind {
                 name
             } else {
                 node.span
             };
             quote(output, source, Some(spelling))?;
         }
-        Path(absolute, segments) => write!(output, "path {absolute} {}", list(segments))?,
-        CrateRoot => write!(output, "crate-root 0")?,
-        Group(child) => write!(output, "group {child}")?,
-        Expansion(children, tail) => write!(
+        Syntax::Path(absolute, segments) => write!(output, "path {absolute} {}", list(segments))?,
+        Syntax::CrateRoot => write!(output, "crate-root 0")?,
+        Syntax::Group(child) => write!(output, "group {child}")?,
+        Syntax::Expansion(children, tail) => write!(
             output,
             "expansion {} tail={}",
             list(children),
             Optional(tail)
         )?,
-        Tuple(children) => write!(output, "tuple {}", list(children))?,
-        AssemblyArguments(templates, operands, options, abis) => {
+        Syntax::Tuple(children) => write!(output, "tuple {}", list(children))?,
+        Syntax::AssemblyArguments(templates, operands, options, abis) => {
             write!(
                 output,
                 "assembly-arguments {} options={options} {}",
@@ -193,11 +191,11 @@ fn write_node(
                 write!(output, " clobber-abis={}", abis.wire())?;
             }
         }
-        AssemblyValueOperand(value, name, class) => {
+        Syntax::AssemblyValueOperand(value, name, class) => {
             write!(output, "assembly-value-operand {class:?} {value}")?;
             quote(output, source, Some(name))?;
         }
-        AssemblyOperand(input, result, name, class, _) => {
+        Syntax::AssemblyOperand(input, result, name, class, _) => {
             write!(
                 output,
                 "assembly-operand {class:?} input={} output={}",
@@ -206,46 +204,48 @@ fn write_node(
             )?;
             quote(output, source, Some(name))?;
         }
-        AssemblyAssignment(place, result) => {
+        Syntax::AssemblyAssignment(place, result) => {
             write!(output, "assembly-assignment {place} {result}")?;
         }
-        AssemblyOutputs(packet, places) => {
+        Syntax::AssemblyOutputs(packet, places) => {
             write!(output, "assembly-outputs {packet} {}", list(places))?;
         }
-        InlineAssembly(template, inputs) => write!(
+        Syntax::InlineAssembly(template, inputs) => write!(
             output,
             "inline-assembly template={template} {}",
             list(inputs)
         )?,
-        AssemblyWord(index, wide) => {
+        Syntax::AssemblyWord(index, wide) => {
             write!(output, "assembly-word {index}")?;
             if wide {
                 write!(output, " 64")?;
             }
         }
-        NakedAssembly(template, inputs) => write!(
+        Syntax::NakedAssembly(template, inputs) => write!(
             output,
             "naked-assembly template={template} {}",
             list(inputs)
         )?,
-        GlobalAssembly(template, inputs) => write!(
+        Syntax::GlobalAssembly(template, inputs) => write!(
             output,
             "global-assembly template={template} {}",
             list(inputs)
         )?,
-        AssemblyPointer(index) => write!(output, "assembly-pointer {index}")?,
-        AssemblyRegisterValue(index) => write!(output, "assembly-register-value {index}")?,
-        MemoryAssembly(op, inputs, order) => write!(
+        Syntax::AssemblyPointer(index) => write!(output, "assembly-pointer {index}")?,
+        Syntax::AssemblyRegisterValue(index) => write!(output, "assembly-register-value {index}")?,
+        Syntax::MemoryAssembly(op, inputs, order) => write!(
             output,
             "assembly {} {} order={order}",
             op.instruction().name(),
             list(inputs)
         )?,
-        CpuId([first, second], reverse) => write!(output, "cpuid {first} {second} {reverse}")?,
-        DivideWide([first, second, third], order) => {
+        Syntax::CpuId([first, second], reverse) => {
+            write!(output, "cpuid {first} {second} {reverse}")?;
+        }
+        Syntax::DivideWide([first, second, third], order) => {
             write!(output, "div-wide {first} {second} {third} {order}")?;
         }
-        FloatAssembly(op, [first, second, third], order) => write!(
+        Syntax::FloatAssembly(op, [first, second, third], order) => write!(
             output,
             "assembly {} {} {} {} order={order}",
             op.name(),
@@ -253,7 +253,7 @@ fn write_node(
             Optional(second),
             Optional(third)
         )?,
-        MaskedAssembly(op, [first, second, third], order) => {
+        Syntax::MaskedAssembly(op, [first, second, third], order) => {
             let (mnemonic, mode, _) = op.describe();
             write!(
                 output,
@@ -263,21 +263,21 @@ fn write_node(
                 Optional(third)
             )?;
         }
-        StreamingStore(op, [first, second], address_first) => {
+        Syntax::StreamingStore(op, [first, second], address_first) => {
             write!(
                 output,
                 "streaming-store {} {first} {second} {address_first}",
                 op.describe().mnemonic
             )?;
         }
-        StreamingLoad(op, address) => {
+        Syntax::StreamingLoad(op, address) => {
             write!(
                 output,
                 "streaming-load {} {address}",
                 op.describe().mnemonic
             )?;
         }
-        ScalarAssembly(op, inputs, invert) => {
+        Syntax::ScalarAssembly(op, inputs, invert) => {
             write!(
                 output,
                 "assembly {} {} {} {invert}",
@@ -286,50 +286,50 @@ fn write_node(
                 Optional(inputs[1])
             )?;
         }
-        Array(children) => write!(output, "array {}", list(children))?,
-        Repeat(value, count) => write!(output, "repeat {value} {count}")?,
-        Unary(op, value) => write!(output, "unary {} {value}", op.spelling())?,
-        Binary(op, left, right) => write!(
+        Syntax::Array(children) => write!(output, "array {}", list(children))?,
+        Syntax::Repeat(value, count) => write!(output, "repeat {value} {count}")?,
+        Syntax::Unary(op, value) => write!(output, "unary {} {value}", op.spelling())?,
+        Syntax::Binary(op, left, right) => write!(
             output,
             "binary {} {left} {right}",
             source.spelling(op.span())
         )?,
-        Range(inclusive, from, to) => write!(
+        Syntax::Range(inclusive, from, to) => write!(
             output,
             "range {inclusive} {} {}",
             Optional(from),
             Optional(to)
         )?,
-        Cast(value, ty) => write!(output, "cast {value} {ty}")?,
-        Call(callee, arguments) => write!(output, "call {callee} {}", list(arguments))?,
-        MethodCall(receiver, name, arguments) => {
+        Syntax::Cast(value, ty) => write!(output, "cast {value} {ty}")?,
+        Syntax::Call(callee, arguments) => write!(output, "call {callee} {}", list(arguments))?,
+        Syntax::MethodCall(receiver, name, arguments) => {
             write!(output, "method-call {receiver}")?;
             quote(output, source, Some(name))?;
             write!(output, " {}", list(arguments))?;
         }
-        Index(value, index) => write!(output, "index {value} {index}")?,
-        Field(value, name) => {
+        Syntax::Index(value, index) => write!(output, "index {value} {index}")?,
+        Syntax::Field(value, name) => {
             write!(output, "field {value}")?;
             quote(output, source, Some(name))?;
         }
-        Struct(path, fields, base) => {
+        Syntax::Struct(path, fields, base) => {
             write!(output, "struct {path} {} {}", list(fields), Optional(base))?;
         }
-        FieldInit(name, value) => {
+        Syntax::FieldInit(name, value) => {
             output.write_all(b"field-init")?;
             quote(output, source, Some(name))?;
             write!(output, " {value}")?;
         }
-        Block(flavor, statements, tail) => write!(
+        Syntax::Block(flavor, statements, tail) => write!(
             output,
             "block {flavor:?} {} {}",
             list(statements),
             Optional(tail)
         )?,
-        TryBlock(block) => write!(output, "try-block {block}")?,
-        EmptyStatement => output.write_all(b"empty-statement")?,
-        Statement(value, _) => write!(output, "statement {value}")?,
-        Let {
+        Syntax::TryBlock(block) => write!(output, "try-block {block}")?,
+        Syntax::EmptyStatement => output.write_all(b"empty-statement")?,
+        Syntax::Statement(value, _) => write!(output, "statement {value}")?,
+        Syntax::Let {
             super_let,
             pattern,
             ty,
@@ -343,30 +343,32 @@ fn write_node(
             Optional(value),
             Optional(otherwise)
         )?,
-        LetCondition(pattern, value) => write!(output, "let-condition {pattern} {value}")?,
-        If(condition, yes, no) => write!(output, "if {condition} {yes} {}", Optional(no))?,
-        Loop(body) => write!(output, "loop {body}")?,
-        While(condition, body) => write!(output, "while {condition} {body}")?,
-        For(pattern, iterator, body) => write!(output, "for {pattern} {iterator} {body}")?,
-        Label(label, value) => {
+        Syntax::LetCondition(pattern, value) => write!(output, "let-condition {pattern} {value}")?,
+        Syntax::If(condition, yes, no) => write!(output, "if {condition} {yes} {}", Optional(no))?,
+        Syntax::Loop(body) => write!(output, "loop {body}")?,
+        Syntax::While(condition, body) => write!(output, "while {condition} {body}")?,
+        Syntax::For(pattern, iterator, body) => write!(output, "for {pattern} {iterator} {body}")?,
+        Syntax::Label(label, value) => {
             output.write_all(b"label")?;
             quote(output, source, Some(label))?;
             write!(output, " {value}")?;
         }
-        Return(value) => write!(output, "return {}", Optional(value))?,
-        Break(label, value) => {
+        Syntax::Return(value) => write!(output, "return {}", Optional(value))?,
+        Syntax::Break(label, value) => {
             output.write_all(b"break")?;
             quote(output, source, label)?;
             write!(output, " {}", Optional(value))?;
         }
-        Yield(value) => write!(output, "yield {}", Optional(value))?,
-        Continue(label) => {
+        Syntax::Yield(value) => write!(output, "yield {}", Optional(value))?,
+        Syntax::Continue(label) => {
             output.write_all(b"continue")?;
             quote(output, source, label)?;
         }
-        Match(scrutinee, arms) => write!(output, "match {scrutinee} {}", list(arms))?,
-        Arm(pattern, guard, value) => write!(output, "arm {pattern} {} {value}", Optional(guard))?,
-        Closure {
+        Syntax::Match(scrutinee, arms) => write!(output, "match {scrutinee} {}", list(arms))?,
+        Syntax::Arm(pattern, guard, value) => {
+            write!(output, "arm {pattern} {} {value}", Optional(guard))?;
+        }
+        Syntax::Closure {
             moving,
             asynchronous,
             static_,
@@ -380,10 +382,10 @@ fn write_node(
             list(parameters),
             Optional(result)
         )?,
-        ConstClosure(closure) => write!(output, "const-closure {closure}")?,
-        Parameter(pattern, ty) => write!(output, "parameter {pattern} {}", Optional(ty))?,
-        Macro(path, capture) => write!(output, "macro {path} {capture}")?,
-        Binding {
+        Syntax::ConstClosure(closure) => write!(output, "const-closure {closure}")?,
+        Syntax::Parameter(pattern, ty) => write!(output, "parameter {pattern} {}", Optional(ty))?,
+        Syntax::Macro(path, capture) => write!(output, "macro {path} {capture}")?,
+        Syntax::Binding {
             mutable,
             by_ref,
             name,
@@ -393,27 +395,29 @@ fn write_node(
             quote(output, source, Some(name))?;
             write!(output, " {}", Optional(subpattern))?;
         }
-        Wildcard => output.write_all(b"wildcard")?,
-        RestPattern => output.write_all(b"rest-pattern")?,
-        InferType => output.write_all(b"infer-type")?,
-        NeverType => output.write_all(b"never-type")?,
-        Pattern(flavor, path, children) => write!(
+        Syntax::Wildcard => output.write_all(b"wildcard")?,
+        Syntax::RestPattern => output.write_all(b"rest-pattern")?,
+        Syntax::InferType => output.write_all(b"infer-type")?,
+        Syntax::NeverType => output.write_all(b"never-type")?,
+        Syntax::Pattern(flavor, path, children) => write!(
             output,
             "pattern {flavor:?} {} {}",
             Optional(path),
             list(children)
         )?,
-        ReferencePattern(mutable, pattern) => {
+        Syntax::ReferencePattern(mutable, pattern) => {
             write!(output, "reference-pattern {mutable} {pattern}")?;
         }
-        Type(flavor, children) => write!(output, "type {flavor:?} {}", list(children))?,
-        Crate(children) => write!(output, "crate {}", list(children))?,
-        Item(item, modifier) => {
+        Syntax::Type(flavor, children) => write!(output, "type {flavor:?} {}", list(children))?,
+        Syntax::Crate(children) => write!(output, "crate {}", list(children))?,
+        Syntax::Item(item, modifier) => {
             writeln!(output, "item {}", item.0)?;
             return items::write_item(output, source, arena, item, modifier);
         }
-        Attributed(first, end, child) => write!(output, "attributed {first} {end} {child}")?,
-        DeferredLiteral(kind, _) => {
+        Syntax::Attributed(first, end, child) => {
+            write!(output, "attributed {first} {end} {child}")?;
+        }
+        Syntax::DeferredLiteral(kind, _) => {
             write!(
                 output,
                 "deferred-literal {}",
@@ -421,22 +425,22 @@ fn write_node(
             )?;
             quote(output, source, Some(node.span))?;
         }
-        Applied(base, arguments, result, _) => write!(
+        Syntax::Applied(base, arguments, result, _) => write!(
             output,
             "applied {base} {} {}",
             list(arguments),
             Optional(result)
         )?,
-        Qualified(ty, trait_path, rest) => {
+        Syntax::Qualified(ty, trait_path, rest) => {
             write!(output, "qualified {ty} {} {rest}", Optional(trait_path))?;
         }
-        Constraint(target, equality, bounds) => write!(
+        Syntax::Constraint(target, equality, bounds) => write!(
             output,
             "constraint {target} {} {}",
             Optional(equality),
             list(bounds)
         )?,
-        Bound(relaxed, binders, value, constant) => {
+        Syntax::Bound(relaxed, binders, value, constant) => {
             let prefix = if matches!(constant, crate::syntax::BoundConst::None) {
                 ""
             } else {
@@ -448,50 +452,54 @@ fn write_node(
                 list(binders.unwrap_or_default())
             )?;
         }
-        Where(binders, subject, bounds) => write!(
+        Syntax::Where(binders, subject, bounds) => write!(
             output,
             "where {} {subject} {}",
             list(binders.unwrap_or_default()),
             list(bounds)
         )?,
-        Generic(_) | FunctionType(_) | Variant(_) | UseTree(_) => {
+        Syntax::Generic(_) | Syntax::FunctionType(_) | Syntax::Variant(_) | Syntax::UseTree(_) => {
             items::write_payload(output, source, arena, node.kind)?;
         }
-        TraitType(opaque, bounds) => write!(output, "trait-type {opaque} {}", list(bounds))?,
-        PreciseCapture(names) => write!(output, "precise-capture {}", list(names))?,
-        FieldDefinition(..) | RestrictedFieldDefinition(..) => {
+        Syntax::TraitType(opaque, bounds) => {
+            write!(output, "trait-type {opaque} {}", list(bounds))?;
+        }
+        Syntax::PreciseCapture(names) => write!(output, "precise-capture {}", list(names))?,
+        Syntax::FieldDefinition(..) | Syntax::RestrictedFieldDefinition(..) => {
             let (name, vis, ty) = node.kind.field().unwrap();
             output.write_all(b"field-definition")?;
             quote(output, source, name)?;
             write!(output, " {} {ty}", items::Visible(vis))?;
         }
-        StructPattern(path, fields, rest) => {
+        Syntax::StructPattern(path, fields, rest) => {
             write!(output, "struct-pattern {path} {} {rest}", list(fields))?;
         }
-        PatternField(name, value) => {
+        Syntax::PatternField(name, value) => {
             output.write_all(b"pattern-field")?;
             quote(output, source, Some(name))?;
             write!(output, " {value}")?;
         }
-        PatternRange(start, end, range) => write!(
+        Syntax::PatternRange(start, end, range) => write!(
             output,
             "pattern-range {} {} {}",
             Optional(start),
             Optional(end),
             range.inclusive()
         )?,
-        Receiver(mutable, lifetime) => {
+        Syntax::Receiver(mutable, lifetime) => {
             write!(output, "receiver {mutable}")?;
             quote(output, source, Some(lifetime))?;
         }
-        LayoutOffset(owner, path) => write!(output, "layout-offset {owner} {path}")?,
-        FieldRepresentation(owner, path) => write!(output, "field-representation {owner} {path}")?,
-        GenericMethodCall(receiver, method, args) => write!(
+        Syntax::LayoutOffset(owner, path) => write!(output, "layout-offset {owner} {path}")?,
+        Syntax::FieldRepresentation(owner, path) => {
+            write!(output, "field-representation {owner} {path}")?;
+        }
+        Syntax::GenericMethodCall(receiver, method, args) => write!(
             output,
             "generic-method-call {receiver} {method} {}",
             list(args)
         )?,
-        Variadic => output.write_all(b"variadic")?,
+        Syntax::Variadic => output.write_all(b"variadic")?,
     }
     output.write_all(b"\n")
 }

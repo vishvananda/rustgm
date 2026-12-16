@@ -1,6 +1,9 @@
 use super::super::declarations::generics::Argument;
 use super::super::terms::{Term, Terms};
-use super::*;
+use super::{
+    BUDGET, Equivalence, Graph, HashMap, LIMIT, NonZeroU32, Predicate, Proof, Region,
+    RegionCoercion, RegionFact, Result, Shape, Site, TypeId, TypedCrate, solve,
+};
 
 // Trace source regions that reach a closure result or a write into captured
 // storage. The complete body proof still checks the constraints, including

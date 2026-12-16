@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    DefId, Error, Found, Graph, HashMap, Kind, NameId, Namespace, Query, Resolver, Result, ScopeId,
+    Site,
+};
 use crate::source::Offset;
 use crate::token_tree::TreeId;
 

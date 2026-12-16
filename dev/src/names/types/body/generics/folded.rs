@@ -1,5 +1,8 @@
 use super::super::super::declarations::traits::{Application, Goal, Implementation};
-use super::*;
+use super::{
+    Argument, Body, ConstArgument, DefId, HashMap, List, Missing, Region, Result, Shape, Site,
+    Term, TypeId, declarations, substitute,
+};
 
 #[derive(Default)]
 pub(in crate::names::types::body) struct BoundEquationTemplates {

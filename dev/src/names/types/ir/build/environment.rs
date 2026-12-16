@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AggregateOp, Body, BorrowKind, Builder, Instruction, LocalRole, NodeId, PatternId, Place,
+    ProjectionKind, Rvalue, Shape, Task, TypeId,
+};
 use crate::names::types::ClosureId;
 use crate::names::types::body::closure::{AdjustmentPath, CaptureProjection, Environment};
 

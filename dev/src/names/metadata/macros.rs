@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Artifact, CrateIdentity, DefId, EXPORTED_MACROS, HashMap, HashSet, ItemRef, Kind,
+    MetadataInputs, Reader, Sysroot, WireResult, item_kind, source_bindings,
+};
 
 pub(in crate::names) const MACRO_EDITION: u32 = u32::MAX;
 pub(in crate::names) const TOKEN_EDITIONS: u32 = u32::MAX - 1;

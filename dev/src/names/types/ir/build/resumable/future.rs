@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, Argument, AwaitPoint, BodyKind, BorrowKind, Builder, CallOperands, DefId, Graph,
+    Instruction, List, LocalId, LocalRole, Model, NodeId, Operation, Place, ProjectionKind,
+    ReadKind, Rvalue, Scratch, Shape, Site, Terminator, TypeId, TypedCrate, ValueId, selected,
+};
 use crate::names::source_bindings::Role;
 use crate::names::types::Function;
 use crate::names::types::instances::Instance;

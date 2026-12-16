@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Candidate, Checker, Conditions, Evidence, Goal, Outcome, Predicate,
+    Result, Shape, Site, Terms, TraitProof, TypeId, regions,
+};
 
 impl TraitProof {
     pub(super) fn select_family_result_bound(

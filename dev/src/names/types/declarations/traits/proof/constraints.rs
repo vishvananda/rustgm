@@ -1,7 +1,12 @@
 use super::super::generics::NominalApplications;
 use super::super::projections::{EquationOrigin, ResultEquations};
 use super::quantified::{EquationMatchWork, SignatureEquationProof};
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Conditions, DefId, DeferredProjection, Evidence,
+    Failure, Goal, GoalOrigin, HashMap, HashSet, List, Missing, NonZeroU32, Outcome, Predicate,
+    Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId, TypedCrate, Types,
+    WitnessMode, projections, regions, retain_condition_shape,
+};
 use crate::names::types::declarations::generics::substitute::{LexicalScopes, Scratch, Substitute};
 use crate::names::types::{store::TypeCheckpoint, terms::Checkpoint};
 use std::cell::Cell;

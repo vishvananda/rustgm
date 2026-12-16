@@ -1,5 +1,9 @@
 use super::selected::BOOL;
-use super::*;
+use super::{
+    ASSIGNMENT, AggregateOp, BinaryOp, BodyKind, BorrowKind, Builder, DefId, Graph, Instruction,
+    LocalRole, Model, NodeId, Operation, Place, ProjectionKind, ReadKind, Rvalue, Scratch, Shape,
+    Site, SliceProjection, Syntax, Target, Task, Terminator, TypeId, TypedCrate, UnaryOp, ValueId,
+};
 
 mod collections;
 

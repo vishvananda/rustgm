@@ -1,5 +1,5 @@
 use super::history::History;
-use super::*;
+use super::{HashMap, MacroId, NameId};
 
 #[derive(Clone, Copy, Default)]
 pub(super) struct Snapshot {

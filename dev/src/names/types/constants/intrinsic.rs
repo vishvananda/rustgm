@@ -2,7 +2,11 @@ use super::super::caller::CallSite;
 use super::super::layout::OffsetStep;
 use super::control::Call;
 use super::places::StorageProjection;
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, ConstantPointer, Evaluation, FloatType, IntType, Key, Missing,
+    PointerAddress, Primitive, Result, Shape, Site, Task, TypeId, Value, extend, float_binary,
+    int_max, integer_binary, mask, pop_value, query,
+};
 use crate::names::source_bindings::{FloatBits, IntArithmetic, SourceIntrinsic};
 use crate::names::types::declarations::generics::Argument;
 
@@ -14,18 +18,22 @@ impl Evaluation<'_, '_> {
         operation: SourceIntrinsic,
         origin: CallSite,
     ) -> Result<()> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic as Op;
         if let Some(message) = operation.unavailable_backend() {
             return Err(self.checker.error(source, message));
         }
         let value = match operation {
-            TypeIdentity | TypeIdentityEq | TypeIdentitySize | TypeIdentityVariants
-            | TypeIdentityFields | FieldActualIdentity | TypeIdentityVtable | TypeIdentityField => {
-                self.const_reflection(item, source, operation)?
-            }
-            TypeInfo => self.const_type_info(item, source)?,
-            TypeName => self.const_type_name(item, source)?,
-            VaArg => {
+            Op::TypeIdentity
+            | Op::TypeIdentityEq
+            | Op::TypeIdentitySize
+            | Op::TypeIdentityVariants
+            | Op::TypeIdentityFields
+            | Op::FieldActualIdentity
+            | Op::TypeIdentityVtable
+            | Op::TypeIdentityField => self.const_reflection(item, source, operation)?,
+            Op::TypeInfo => self.const_type_info(item, source)?,
+            Op::TypeName => self.const_type_name(item, source)?,
+            Op::VaArg => {
                 return Err(self
                     .checker
                     .error(source, "va_arg requires a live variadic cursor"));
@@ -37,8 +45,16 @@ impl Evaluation<'_, '_> {
                         "runtime-only intrinsic is not allowed during constant evaluation",
                     ));
                 }
-                let third = (math.arity() == 3).then(|| self.values.pop().unwrap().bits());
-                let second = (math.arity() >= 2).then(|| self.values.pop().unwrap().bits());
+                let third = if math.arity() == 3 {
+                    Some(pop_value(&mut self.values)?.bits())
+                } else {
+                    None
+                };
+                let second = if math.arity() >= 2 {
+                    Some(pop_value(&mut self.values)?.bits())
+                } else {
+                    None
+                };
                 let first = pop_value(&mut self.values)?.bits();
                 Value::scalar(const_float_math(math, kind, first, second, third))
             }
@@ -46,35 +62,13 @@ impl Evaluation<'_, '_> {
                 if let Some(operator) = operation.float_binary()
                     && !operation.float_unchecked() =>
             {
-                let types = &self.checker.typed.types;
-                let Shape::Item(_, signature, ..) = types.get(item) else {
-                    unreachable!()
-                };
-                let Shape::Function { result, .. } = types.get(signature) else {
-                    unreachable!()
-                };
-                let Shape::Primitive(Primitive::Float(kind)) = types.get(result) else {
-                    return Err(self
-                        .checker
-                        .error(source, "floating intrinsic requires a primitive float"));
-                };
+                let kind = self.float_intrinsic_result(item, source)?;
                 let b = pop_value(&mut self.values)?.bits();
                 let a = pop_value(&mut self.values)?.bits();
                 Value::scalar(float_binary(operator, kind, a, b))
             }
-            FloatAbs => {
-                let types = &self.checker.typed.types;
-                let Shape::Item(_, signature, ..) = types.get(item) else {
-                    unreachable!()
-                };
-                let Shape::Function { result, .. } = types.get(signature) else {
-                    unreachable!()
-                };
-                let Shape::Primitive(Primitive::Float(kind)) = types.get(result) else {
-                    return Err(self
-                        .checker
-                        .error(source, "floating intrinsic requires a primitive float"));
-                };
+            Op::FloatAbs => {
+                let kind = self.float_intrinsic_result(item, source)?;
                 Value::scalar(const_float_bits(
                     FloatBits::Absolute,
                     kind,
@@ -82,15 +76,17 @@ impl Evaluation<'_, '_> {
                     0,
                 ))
             }
-            Transmute | TransmuteUnchecked => return self.const_transmute(item, source),
-            DiscriminantValue => self.const_discriminant_value(item, source)?,
-            RawEq | CompareBytes => self.compare_raw_bytes(source, item, operation == RawEq)?,
-            ConstEvalSelect => return self.const_select(item, source, origin),
-            OverflowChecks => Value::scalar(1),
-            ConstAllocate => self.const_allocate(source)?,
-            ConstDeallocate => self.const_deallocate(source)?,
-            ConstMakeGlobal => self.const_make_global(source)?,
-            SizeOf | AlignOf | VariantCount => {
+            Op::Transmute | Op::TransmuteUnchecked => return self.const_transmute(item, source),
+            Op::DiscriminantValue => self.const_discriminant_value(item, source)?,
+            Op::RawEq | Op::CompareBytes => {
+                self.compare_raw_bytes(source, item, operation == Op::RawEq)?
+            }
+            Op::ConstEvalSelect => return self.const_select(item, source, origin),
+            Op::OverflowChecks => Value::scalar(1),
+            Op::ConstAllocate => self.const_allocate(source)?,
+            Op::ConstDeallocate => self.const_deallocate(source)?,
+            Op::ConstMakeGlobal => self.const_make_global(source)?,
+            Op::SizeOf | Op::AlignOf | Op::VariantCount => {
                 let typed = &self.checker.typed;
                 let Shape::Item(_, _, arguments, _) = typed.types.get(item) else {
                     unreachable!()
@@ -103,91 +99,91 @@ impl Evaluation<'_, '_> {
                     return Err(self.checker.error(source, "generic argument must be sized"));
                 }
                 let value = match operation {
-                    SizeOf => self.transfer_layout(ty)?.size,
-                    AlignOf => u64::from(self.transfer_layout(ty)?.align()),
+                    Op::SizeOf => self.transfer_layout(ty)?.size,
+                    Op::AlignOf => u64::from(self.transfer_layout(ty)?.align()),
                     _ => typed.aggregates.variant_count(&typed.types, ty),
                 };
                 Value::scalar(value.into())
             }
-            SizeOfVal | AlignOfVal => {
-                self.const_value_layout(item, operation == SizeOfVal, source)?
+            Op::SizeOfVal | Op::AlignOfVal => {
+                self.const_value_layout(item, operation == Op::SizeOfVal, source)?
             }
-            CallerLocation => self.const_caller_location(origin),
-            PtrMetadata | AggregateRawPtr => {
-                self.const_pointer_parts(source, item, operation == AggregateRawPtr)?
+            Op::CallerLocation => self.const_caller_location(origin),
+            Op::PtrMetadata | Op::AggregateRawPtr => {
+                self.const_pointer_parts(source, item, operation == Op::AggregateRawPtr)?
             }
-            BlackBox => return Ok(()),
-            Forget => {
+            Op::BlackBox => return Ok(()),
+            Op::Forget => {
                 self.values.pop();
                 Value::scalar(0)
             }
-            Abort
-            | Breakpoint
-            | RustcPeek
-            | PtrMask
-            | CatchUnwind
-            | VtableSize
-            | VtableAlign
-            | SveTupleCreate2
-            | SveTupleCreate3
-            | SveTupleCreate4
-            | SveTupleGet
-            | SveTupleSet
-            | SimdCarrylessMul
-            | SimdReduceAddUnordered
-            | SimdReduceMulUnordered
-            | SimdExposeProvenance
-            | SimdFsqrt
-            | SimdFsin
-            | SimdFcos
-            | SimdFexp
-            | SimdFexp2
-            | SimdFlog10
-            | SimdFlog2
-            | SimdFlog
-            | AtomicCompareExchange
-            | AtomicCompareExchangeWeak
-            | AtomicLoad
-            | AtomicStore
-            | AtomicSwap
-            | AtomicAdd
-            | AtomicSub
-            | AtomicAnd
-            | AtomicNand
-            | AtomicOr
-            | AtomicXor
-            | AtomicMax
-            | AtomicMin
-            | AtomicUnsignedMin
-            | AtomicUnsignedMax
-            | AtomicFence
-            | AtomicSignalFence
-            | VolatileCopyNonoverlapping
-            | VolatileCopy
-            | VolatileFill
-            | VolatileLoad
-            | VolatileStore
-            | UnalignedVolatileLoad
-            | UnalignedVolatileStore
-            | FloatAddFast
-            | FloatSubFast
-            | FloatMulFast
-            | FloatDivFast
-            | FloatRemFast
-            | FloatToIntUnchecked => {
+            Op::Abort
+            | Op::Breakpoint
+            | Op::RustcPeek
+            | Op::PtrMask
+            | Op::CatchUnwind
+            | Op::VtableSize
+            | Op::VtableAlign
+            | Op::SveTupleCreate2
+            | Op::SveTupleCreate3
+            | Op::SveTupleCreate4
+            | Op::SveTupleGet
+            | Op::SveTupleSet
+            | Op::SimdCarrylessMul
+            | Op::SimdReduceAddUnordered
+            | Op::SimdReduceMulUnordered
+            | Op::SimdExposeProvenance
+            | Op::SimdFsqrt
+            | Op::SimdFsin
+            | Op::SimdFcos
+            | Op::SimdFexp
+            | Op::SimdFexp2
+            | Op::SimdFlog10
+            | Op::SimdFlog2
+            | Op::SimdFlog
+            | Op::AtomicCompareExchange
+            | Op::AtomicCompareExchangeWeak
+            | Op::AtomicLoad
+            | Op::AtomicStore
+            | Op::AtomicSwap
+            | Op::AtomicAdd
+            | Op::AtomicSub
+            | Op::AtomicAnd
+            | Op::AtomicNand
+            | Op::AtomicOr
+            | Op::AtomicXor
+            | Op::AtomicMax
+            | Op::AtomicMin
+            | Op::AtomicUnsignedMin
+            | Op::AtomicUnsignedMax
+            | Op::AtomicFence
+            | Op::AtomicSignalFence
+            | Op::VolatileCopyNonoverlapping
+            | Op::VolatileCopy
+            | Op::VolatileFill
+            | Op::VolatileLoad
+            | Op::VolatileStore
+            | Op::UnalignedVolatileLoad
+            | Op::UnalignedVolatileStore
+            | Op::FloatAddFast
+            | Op::FloatSubFast
+            | Op::FloatMulFast
+            | Op::FloatDivFast
+            | Op::FloatRemFast
+            | Op::FloatToIntUnchecked => {
                 return Err(self.checker.error(
                     source,
                     "runtime-only intrinsic is not allowed during constant evaluation",
                 ));
             }
-            Unreachable => {
+            Op::Unreachable => {
                 self.runtime_fault = true;
                 return Err(self.checker.error(
                     source,
                     "entered unreachable intrinsic during constant evaluation",
                 ));
             }
-            AssertInhabited | AssertZeroValid | AssertUninitializedValid => {
+            Op::AssertInhabited | Op::AssertZeroValid | Op::AssertUninitializedValid => {
                 let typed = &self.checker.typed;
                 let Shape::Item(_, _, arguments, _) = typed.types.get(item) else {
                     unreachable!()
@@ -215,7 +211,7 @@ impl Evaluation<'_, '_> {
                 }
                 Value::scalar(0)
             }
-            NeedsDrop => {
+            Op::NeedsDrop => {
                 let types = &self.checker.typed.types;
                 let Shape::Item(_, _, arguments, _) = types.get(item) else {
                     unreachable!()
@@ -225,19 +221,19 @@ impl Evaluation<'_, '_> {
                 };
                 Value::scalar(types.storage_needs_drop(ty.resolved_type()?).into())
             }
-            Offset
-            | ArithOffset
-            | SliceGetUnchecked
-            | PtrOffsetFrom
-            | PtrOffsetFromUnsigned
-            | PtrGuaranteedCmp => {
+            Op::Offset
+            | Op::ArithOffset
+            | Op::SliceGetUnchecked
+            | Op::PtrOffsetFrom
+            | Op::PtrOffsetFromUnsigned
+            | Op::PtrGuaranteedCmp => {
                 let result = self.const_scalar_pointer(item, operation, source);
                 if result.is_err() {
                     self.runtime_fault = true;
                 }
                 result?
             }
-            OffsetOf => {
+            Op::OffsetOf => {
                 let field = pop_value(&mut self.values)?.bits() as u32;
                 let variant = pop_value(&mut self.values)?.bits() as u32;
                 let types = &self.checker.typed.types;
@@ -256,7 +252,7 @@ impl Evaluation<'_, '_> {
                     .into(),
                 )
             }
-            FieldOffset => {
+            Op::FieldOffset => {
                 let typed = &self.checker.typed;
                 let Shape::Item(_, _, arguments, _) = typed.types.get(item) else {
                     unreachable!()
@@ -275,67 +271,118 @@ impl Evaluation<'_, '_> {
                 Value::scalar(self.const_offset(source, field.base, &[field.step])?.into())
             }
             operation
-                if matches!(operation, RotateLeft | RotateRight)
+                if matches!(operation, Op::RotateLeft | Op::RotateRight)
                     || operation.int_bits().is_some()
                     || operation.int_arithmetic().is_some() =>
             {
                 self.const_integer_intrinsic(item, source, operation)?
             }
-            ThreeWayCompare => self.const_three_way_compare(item, source)?,
-            SimdInsert | SimdInsertDyn | SimdExtract | SimdExtractDyn | SimdSplat => {
-                self.const_simd_lane(item, source, operation)?
-            }
-            SimdAdd | SimdSub | SimdMul | SimdDiv | SimdRem | SimdShl | SimdShr | SimdFunnelShl
-            | SimdFunnelShr | SimdAnd | SimdOr | SimdXor | SimdNeg | SimdFabs
-            | SimdMinimumNumberNsz | SimdMaximumNumberNsz | SimdSaturatingAdd
-            | SimdSaturatingSub | SimdBswap | SimdBitreverse | SimdCtlz | SimdCtpop | SimdCttz
-            | SimdCeil | SimdFloor | SimdRound | SimdRoundTiesEven | SimdTrunc | SimdFma
-            | SimdRelaxedFma => self.const_simd_arithmetic(
+            Op::ThreeWayCompare => self.const_three_way_compare(item, source)?,
+            Op::SimdInsert
+            | Op::SimdInsertDyn
+            | Op::SimdExtract
+            | Op::SimdExtractDyn
+            | Op::SimdSplat => self.const_simd_lane(item, source, operation)?,
+            Op::SimdAdd
+            | Op::SimdSub
+            | Op::SimdMul
+            | Op::SimdDiv
+            | Op::SimdRem
+            | Op::SimdShl
+            | Op::SimdShr
+            | Op::SimdFunnelShl
+            | Op::SimdFunnelShr
+            | Op::SimdAnd
+            | Op::SimdOr
+            | Op::SimdXor
+            | Op::SimdNeg
+            | Op::SimdFabs
+            | Op::SimdMinimumNumberNsz
+            | Op::SimdMaximumNumberNsz
+            | Op::SimdSaturatingAdd
+            | Op::SimdSaturatingSub
+            | Op::SimdBswap
+            | Op::SimdBitreverse
+            | Op::SimdCtlz
+            | Op::SimdCtpop
+            | Op::SimdCttz
+            | Op::SimdCeil
+            | Op::SimdFloor
+            | Op::SimdRound
+            | Op::SimdRoundTiesEven
+            | Op::SimdTrunc
+            | Op::SimdFma
+            | Op::SimdRelaxedFma => self.const_simd_arithmetic(
                 item,
                 source,
                 operation
                     .simd_arithmetic()
                     .ok_or(Missing("SIMD arithmetic operation"))?,
             )?,
-            SimdCast | SimdAs => self.const_simd_cast(item, source, operation == SimdCast)?,
-            SimdEq | SimdNe | SimdLt | SimdLe | SimdGt | SimdGe => self.const_simd_compare(
-                item,
-                source,
-                operation
-                    .simd_comparison()
-                    .ok_or(Missing("SIMD comparison operation"))?,
-            )?,
-            SimdShuffle => self.const_simd_shuffle(item, source)?,
-            SimdGather | SimdScatter | SimdMaskedLoad | SimdMaskedStore => {
-                self.const_simd_memory(item, source, operation)?
+            Op::SimdCast | Op::SimdAs => {
+                self.const_simd_cast(item, source, operation == Op::SimdCast)?
             }
-            SimdReduceAddOrdered | SimdReduceMulOrdered | SimdReduceAll | SimdReduceAny
-            | SimdReduceMin | SimdReduceMax | SimdReduceAnd | SimdReduceOr | SimdReduceXor => self
-                .const_simd_reduce(
+            Op::SimdEq | Op::SimdNe | Op::SimdLt | Op::SimdLe | Op::SimdGt | Op::SimdGe => self
+                .const_simd_compare(
                     item,
                     source,
                     operation
-                        .simd_reduction()
-                        .ok_or(Missing("SIMD reduction operation"))?,
+                        .simd_comparison()
+                        .ok_or(Missing("SIMD comparison operation"))?,
                 )?,
-            SimdBitmask | SimdSelect | SimdSelectBitmask => {
+            Op::SimdShuffle => self.const_simd_shuffle(item, source)?,
+            Op::SimdGather | Op::SimdScatter | Op::SimdMaskedLoad | Op::SimdMaskedStore => {
+                self.const_simd_memory(item, source, operation)?
+            }
+            Op::SimdReduceAddOrdered
+            | Op::SimdReduceMulOrdered
+            | Op::SimdReduceAll
+            | Op::SimdReduceAny
+            | Op::SimdReduceMin
+            | Op::SimdReduceMax
+            | Op::SimdReduceAnd
+            | Op::SimdReduceOr
+            | Op::SimdReduceXor => self.const_simd_reduce(
+                item,
+                source,
+                operation
+                    .simd_reduction()
+                    .ok_or(Missing("SIMD reduction operation"))?,
+            )?,
+            Op::SimdBitmask | Op::SimdSelect | Op::SimdSelectBitmask => {
                 self.const_simd_mask(item, source, operation)?
             }
-            SimdArithOffset | SimdCastPtr | SimdWithExposedProvenance => {
+            Op::SimdArithOffset | Op::SimdCastPtr | Op::SimdWithExposedProvenance => {
                 self.const_simd_pointer(item, source, operation)?
             }
-            ColdPath
-            | SelectUnpredictable
-            | UbChecks
-            | Assume
-            | PrefetchReadData
-            | PrefetchWriteData
-            | PrefetchReadInstruction
-            | PrefetchWriteInstruction => unreachable!(),
+            Op::ColdPath
+            | Op::SelectUnpredictable
+            | Op::UbChecks
+            | Op::Assume
+            | Op::PrefetchReadData
+            | Op::PrefetchWriteData
+            | Op::PrefetchReadInstruction
+            | Op::PrefetchWriteInstruction => unreachable!(),
             _ => unreachable!("unknown constant source intrinsic"),
         };
         self.values.push(value);
         Ok(())
+    }
+
+    fn float_intrinsic_result(&self, item: TypeId, source: Site) -> Result<FloatType> {
+        let types = &self.checker.typed.types;
+        let Shape::Item(_, signature, ..) = types.get(item) else {
+            return Err(Missing("floating intrinsic item").into());
+        };
+        let Shape::Function { result, .. } = types.get(signature) else {
+            return Err(Missing("floating intrinsic signature").into());
+        };
+        let Shape::Primitive(Primitive::Float(kind)) = types.get(result) else {
+            return Err(self
+                .checker
+                .error(source, "floating intrinsic requires a primitive float"));
+        };
+        Ok(kind)
     }
 
     fn const_select(&mut self, item: TypeId, source: Site, origin: CallSite) -> Result<()> {
@@ -480,7 +527,7 @@ impl Evaluation<'_, '_> {
         operation: SourceIntrinsic,
     ) -> Result<Value> {
         use super::super::layout::simd;
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{SimdInsert, SimdInsertDyn, SimdSplat};
         let typed = &self.checker.typed;
         let Shape::Item(_, signature, ..) = typed.types.get(item) else {
             unreachable!()
@@ -835,7 +882,7 @@ pub(super) fn const_float_math(
     second: Option<u128>,
     third: Option<u128>,
 ) -> u128 {
-    use crate::names::source_bindings::FloatMath::*;
+    use crate::names::source_bindings::FloatMath::{Ceil, Floor, Fma, Round, RoundEven, Trunc};
     use crate::numeric::float::{IntegralRounding, fused_multiply_add, round_to_integral};
     if let Some(bits) = operation.bits() {
         return const_float_bits(bits, kind, first, second.unwrap());

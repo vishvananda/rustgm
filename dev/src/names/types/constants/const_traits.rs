@@ -1,5 +1,8 @@
 use super::control::Call;
-use super::*;
+use super::{
+    DefId, Evaluation, HashMap, HashSet, Key, Result, Shape, Site, TypeId, Value, instances, query,
+    store,
+};
 use crate::names::api_policy::{CONST_IMPL, CONST_TRAIT, NON_CONST_TRAIT_METHOD};
 use crate::names::source_bindings::Role;
 use crate::names::types::declarations::traits::{Assumptions, Evidence, Goal, Outcome, TraitProof};

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ASM_NOSTACK, ASM_PRESERVES_FLAGS, AssemblyRegister, AssemblyResult, Expansion, MemoryAssembly,
+    Operand, Outputs, Syntax, load, placeholder,
+};
 use crate::assembly::MemoryInstruction;
 use crate::syntax::Children;
 
@@ -9,7 +12,7 @@ pub(super) fn repeated_forward(
     file: &load::File,
     inputs: Children,
 ) -> AssemblyResult {
-    use MemoryInstruction::*;
+    use MemoryInstruction::{MoveBytes, MoveWords, StoreBytes, StoreWords};
     let op = match template.trim() {
         "rep movsb" | "rep movsb [rdi], [rsi]" => MoveBytes,
         "rep movsq" => MoveWords,
@@ -76,7 +79,7 @@ fn repeated_operands<const N: usize>(
     inputs: Children,
     names: Option<(&str, &str)>,
 ) -> AssemblyResult {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Al, Ecx, General, Rax, Rcx, Rdi, Rsi};
     let mut order = 0;
     let mut seen = 0u8;
     let mut places = [(

@@ -2,7 +2,10 @@ use super::super::destruction::{RecipeId, Recipes};
 use super::super::flow::{CheckWork, Checks, Orders};
 use super::super::loans::Verifier;
 use super::regions::ContractInputs;
-use super::*;
+use super::{
+    Body, Cast, DefId, Graph, HashSet, Instruction, Model, NonZeroU32, ProjectionKind, Result,
+    Rvalue, Scratch, Shape, Site, TypeId, TypedCrate, destruction,
+};
 use crate::names::types::{
     Checker,
     instances::Instance,

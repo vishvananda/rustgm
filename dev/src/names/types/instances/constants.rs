@@ -3,7 +3,10 @@ use super::super::declarations::traits::{
     Assumptions, Evidence, UNSATISFIED,
     constants::{ConstantDispatch, ConstantImpl, ConstantOperand, ConstantUse},
 };
-use super::*;
+use super::{
+    Argument, Checker, ConstArgument, DefId, Instance, List, Missing, Result, Selection, Shape,
+    Site, Substitute, Terms, TypeId, regions,
+};
 
 pub(in crate::names::types) struct ConstantDemand {
     pub(in crate::names::types) source: Site,

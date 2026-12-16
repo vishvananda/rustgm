@@ -1,4 +1,4 @@
-use super::*;
+use super::{ConstArgument, Dependency, Entry, Term, Terms};
 
 enum Undo {
     Type(Term, Entry),

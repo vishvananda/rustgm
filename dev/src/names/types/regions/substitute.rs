@@ -1,6 +1,6 @@
 use super::super::declarations::generics::Argument;
 use super::super::store::{List, ObjectBound, ObjectInputs, Shape};
-use super::*;
+use super::{HashMap, NonZeroU32, Region, TypeId, Types};
 use crate::names::types::declarations::traits::Application;
 
 pub(in crate::names::types) struct Substitution<'a> {

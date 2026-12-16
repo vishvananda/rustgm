@@ -2,7 +2,7 @@ use std::{cmp::Ordering, ops::Range};
 
 use super::super::flow::{Predecessors, Traversal};
 use super::provenance::Location;
-use super::*;
+use super::{Block, BlockId, Terminator};
 
 #[derive(Default)]
 pub(super) struct Points {

@@ -1,5 +1,9 @@
 use super::super::layout::simd;
-use super::*;
+use super::{
+    BinaryOp, ConstantPointer, Evaluation, ExpansionError, IntType, PointerAddress, Primitive,
+    Result, Sequence, Shape, Site, TypeId, Value, cast, float_binary, float_width, int_max,
+    integer_binary, mask, pop_value,
+};
 use crate::names::source_bindings::{SimdArithmetic, SimdReduction, SourceIntrinsic};
 
 mod mask;
@@ -11,7 +15,7 @@ impl Evaluation<'_, '_> {
         source: Site,
         operation: SourceIntrinsic,
     ) -> Result<Value> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{SimdArithOffset, SimdCastPtr, SimdWithExposedProvenance};
         let typed = &self.checker.typed;
         let Shape::Item(_, signature, ..) = typed.types.get(item) else {
             unreachable!()
@@ -470,8 +474,8 @@ fn scalar_result(
     b: u128,
     third: Option<u128>,
 ) -> std::result::Result<u128, &'static str> {
-    use BinaryOp::*;
-    use SimdArithmetic::*;
+    use BinaryOp::{Add, Gt, Lt, Mul, Ne, Sub};
+    use SimdArithmetic::{Absolute, Binary, Bits, Extremum, Float, Funnel, Negate, Saturating};
     match (operation, primitive) {
         (Binary(op), Primitive::Float(kind)) => Ok(float_binary(op, kind, a, b)),
         (Binary(op), Primitive::Integer(kind)) => match op {

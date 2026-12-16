@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BodyUse, Checker, DefId, Instance, InstanceSubstitution, List, Result, Selection, Shape, Site,
+    Substitution, TypeId, Work, dependencies, object,
+};
 
 impl Selection {
     pub(super) fn reveal_pinned_resume_receiver(

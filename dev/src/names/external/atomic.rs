@@ -1,4 +1,4 @@
-use super::*;
+use super::{DefId, Graph, Kind, Namespace, Resolver, ScopeId, Site, VariantHeader};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::names) enum AtomicOp {
@@ -99,10 +99,12 @@ impl Resolver {
     }
 
     pub(super) fn atomic_module(&mut self, source: Site, storage: bool) {
+        use Namespace::{Type, Value};
+
         if self.graph.atomic.is_some() || !storage && self.graph.atomic_ordering.is_some() {
             return;
         }
-        use Namespace::{Type, Value};
+
         let library = self.init_library();
         let module = if let Some(ordering) = &self.graph.atomic_ordering {
             ordering.module

@@ -1,5 +1,5 @@
 use super::super::layout::DynamicTail;
-use super::*;
+use super::{Evaluation, Missing, Result, Shape, Site, TypeId, Value, pop_value};
 use crate::names::types::declarations::generics::Argument;
 
 impl Evaluation<'_, '_> {

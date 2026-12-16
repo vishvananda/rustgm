@@ -12,7 +12,13 @@ use super::aggregates::AggregateDeclarations;
 use super::regions::Predicate;
 use super::store::{Abi, List, NEVER, Primitive, Shape, TypeId, UNIT};
 use super::terms::{Class, Term, Terms};
-use super::*;
+use super::{
+    BinaryOp, Checker, Children, ClosureId, DefId, Error, ExpansionError, FileId, Function, Graph,
+    Initializer, InitializerKind, MethodCall, Missing, Namespace, NodeId, NonZeroU32, Parameter,
+    Region, RegionFact, RegionOrigin, RegionUnit, Result, Site, Syntax, Target, TypedCrate, Types,
+    UnaryOp, constants, declarations, equality, instances, layout, regions, site_key, store,
+    table_slot, terms,
+};
 
 mod assignments;
 mod destruction;
@@ -334,7 +340,7 @@ impl Checker<'_> {
                     }
                 }
                 ItemKind::Function { .. } => {
-                    self.function_alias_dependencies(source, &item, &mut syntax, &mut dependencies)
+                    self.function_alias_dependencies(source, &item, &mut syntax, &mut dependencies);
                 }
                 ItemKind::Const(ty, _) | ItemKind::Static { ty, .. } => {
                     self.alias_dependencies(source.child(ty), &mut syntax, &mut dependencies);
@@ -1034,7 +1040,7 @@ impl Checker<'_> {
                 Syntax::Type(flavor, list) => match flavor {
                     TypeFlavor::Array => work.extend(self.children(site, list).take(1)),
                     TypeFlavor::Ref | TypeFlavor::RefMut => {
-                        work.extend(self.children(site, list).next_back())
+                        work.extend(self.children(site, list).next_back());
                     }
                     _ => work.extend(self.children(site, list).rev()),
                 },

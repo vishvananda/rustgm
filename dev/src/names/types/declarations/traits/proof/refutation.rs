@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Argument, CLONE, COPY, Checker, Class, ConstArgument, DefId, Region, Shape, Term, Terms,
+};
 use crate::names::types::terms::Checkpoint;
 
 pub(super) fn covers_open_arguments(

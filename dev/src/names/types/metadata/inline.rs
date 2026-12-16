@@ -1,6 +1,10 @@
 use std::sync::Arc;
 
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, HashMap, ImportWork, MetadataWriter, Result,
+    Shape, Site, TypeEncoder, TypeId, TypedCrate, ValueGraph, WireResult, Writer, constants, ir,
+    site_key,
+};
 use crate::names::metadata::{BodyFlavor, INLINE_PROMOTION, INLINE_ROOT, InlineId};
 
 const REPEATED_PAYLOAD: u8 = 1 << 7;

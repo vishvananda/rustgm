@@ -1,6 +1,9 @@
 use super::control::ConstantFrame;
 use super::places::{Place, StorageProjection};
-use super::*;
+use super::{
+    AggregateOp, BodyEvaluation, Children, ClosureId, DefId, Evaluation, Key, Missing, Operation,
+    Result, Shape, Site, Syntax, Task, TypeId, Use, Value, caller, query, store,
+};
 use crate::names::external::CallTrait;
 use crate::names::source_bindings::Role;
 use crate::names::types::body::closure::CaptureProjection;

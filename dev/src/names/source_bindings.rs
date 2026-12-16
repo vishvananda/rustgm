@@ -13,7 +13,10 @@ use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::{GenericKind, ItemKind};
 
 use super::metadata::{CrateIdentity, ItemRef, Reader, WireResult, Writer};
-use super::*;
+use super::{
+    DefId, Error, ExpansionError, FileId, Graph, HashMap, Kind, Missing, ModuleId, Namespace,
+    NodeId, ROOT, Result, ScopeFlags, ScopeId, Site, Syntax, load,
+};
 
 #[derive(Clone, Default)]
 pub(crate) enum Sysroot {
@@ -731,7 +734,11 @@ impl Graph {
     }
 
     pub(super) fn source_trait_has_builtin_impls(&self, definition: DefId) -> bool {
-        use Role::*;
+        use Role::{
+            BikeshedGuaranteedNoDrop, Clone, CoercePointeeValidated, ConstParamTy, Copy, Destruct,
+            DiscriminantKind, Field, FnPtr, LegacyReceiver, MetaSized, Pointee, PointeeSized,
+            Sized, StructuralPartialEq, TransmuteTrait, Tuple, Unsize, VaArgSafe,
+        };
         const BUILTIN: &[Role] = &[
             PointeeSized,
             MetaSized,

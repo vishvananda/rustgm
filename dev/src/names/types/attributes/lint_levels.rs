@@ -18,7 +18,12 @@ impl Levels {
         bindings: None,
     };
     pub(super) const DEFAULT: Self = {
-        use LintKind::*;
+        use LintKind::{
+            DangerousImplicitAutorefs, DeprecatedInFuture, FfiUnwindCalls, ImplicitProvenanceCasts,
+            IneffectiveUnstableTraitImpl, InvalidAtomicOrdering, InvalidNullArguments,
+            MissingDebugImplementations, MissingDocs, MultipleSupertraitUpcastable,
+            OverflowingLiterals, Rust2021IncompatibleOrPatterns, StaticMutRefs, UnreachablePub,
+        };
         let mut levels = Self::ALLOW;
         let mut index = 0;
         while index < LintKind::ALL.len() {

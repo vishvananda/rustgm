@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Argument, Checker, ConstArgument, DefId, DeferredProjection, Goal, Region, Result,
+    Site, Substitute, Term, Terms, TypeId, regions,
+};
 
 pub(in crate::names::types::declarations::traits) fn instantiate(
     checker: &mut Checker<'_>,

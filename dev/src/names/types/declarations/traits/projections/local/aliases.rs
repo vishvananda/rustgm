@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, CaptureScope, Checker, Class, DefId, Goal, HeaderKey,
+    HeaderMatch, HeaderScope, Implementation, LocalProjections, Missing, Predicate,
+    ProjectionHeader, ProjectionScope, Region, RegionOrigin, RegionUnit, Relation, Result,
+    Selected, Shape, Site, Term, Terms, TypeId, Types, quantify_lifetimes, regions, replace_region,
+};
 use crate::names::types::regions::substitute::{Substituter, Substitution};
 
 mod input_rebasing;

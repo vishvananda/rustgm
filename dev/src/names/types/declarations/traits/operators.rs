@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Abi, Application, Argument, BinaryOp, Checker, DefId, List, Primitive, Region, Result, Schema,
+    Shape, Site, TypeId, UNIT, UnaryOp, instances, store,
+};
 use crate::names::external::{Operator, OperatorHeader};
 
 impl Checker<'_> {
@@ -321,7 +324,7 @@ pub(in crate::names::types) fn primitive_binary_operator(
     left: Primitive,
     right: Primitive,
 ) -> bool {
-    use BinaryOp::*;
+    use BinaryOp::{Add, BitAnd, BitOr, BitXor, Div, Mul, Rem, Shl, Shr, Sub};
     match op {
         Shl | Shr => matches!(
             (left, right),

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Annotation, Application, Assumptions, Checker, DefId, Evidence, HashMap, LifetimeMode, List,
+    Missing, NonZeroU32, Predicate, ProofWork, Region, Result, Shape, Site, TypeId, formation,
+    regions,
+};
 use regions::substitute::Substituter;
 
 #[derive(Default)]

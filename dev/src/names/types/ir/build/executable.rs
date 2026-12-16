@@ -11,7 +11,11 @@ use super::super::loans::Verifier;
 use super::super::lowir::{NativeTypes, UNSUPPORTED};
 use super::super::template::TemplateProof;
 use super::regions::{ContractInputs, SourceCleanup};
-use super::*;
+use super::{
+    BlockId, Body, BodyCrate, BodyKind, Builder, CapturedCfg, DefId, GeneratedDependencies, Graph,
+    HashMap, HashSet, InitializerKind, Kind, Model, NonZeroU32, PreparedInstances, Rvalue, Scratch,
+    Shape, TypeId, TypedCrate, destruction,
+};
 use crate::names::metadata::MetadataOutput;
 
 impl TypedCrate {

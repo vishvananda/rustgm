@@ -6,6 +6,8 @@ impl Symbols {
         out: &mut impl Write,
         weak: bool,
     ) -> io::Result<()> {
+        const MARKER: &str = "@__rust_no_alloc_shim_is_unstable_v2";
+
         if !self
             .entries
             .get("@__rdl_alloc")
@@ -79,7 +81,7 @@ impl Symbols {
             }
             self.entries.get_mut(&hook).unwrap().defined = true;
         }
-        const MARKER: &str = "@__rust_no_alloc_shim_is_unstable_v2";
+
         if let Some(symbol) = self
             .entries
             .get_mut(MARKER)

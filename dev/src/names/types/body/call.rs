@@ -1,6 +1,12 @@
 mod argument_coercion;
 mod async_closure;
-use super::*;
+use super::{
+    Adjustment, BinaryOp, BlockFlavor, Body, CallOperand, Children, Class, ClosureId, DefId,
+    DerefStep, Graph, HashMap, Kind, Literal, Missing, NEVER, Namespace, NodeLink, NonZeroU32,
+    Operation, PendingOp, Predicate, Primitive, ReborrowTarget, Reference, Region, RegionCoercion,
+    RegionFact, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, TypedCrate,
+    Types, UNIT, UnaryOp, Value, closure, declarations, methods, store, terms,
+};
 use crate::names::external::CallTrait;
 use crate::names::external::MemoryOp;
 use declarations::generics::Argument;
@@ -1793,13 +1799,15 @@ impl Body<'_, '_> {
         callee: Term,
         adjustment: &CalleeAdjustment,
     ) -> Result<()> {
+        use super::closure::CaptureAccess;
+
         if self.scratch.capture_uses.is_none() {
             return Ok(());
         }
         let Syntax::Call(source, _) = self.checker.syntax(call) else {
             return Ok(());
         };
-        use super::closure::CaptureAccess;
+
         let access = match adjustment.borrow.map(|borrow| self.shape(borrow).1) {
             Some(Some(Shape::Reference(true, ..))) => CaptureAccess::Mutable,
             Some(_) => CaptureAccess::Read,

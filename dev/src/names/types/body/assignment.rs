@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BinaryOp, Body, Capability, CapabilityCause, Class, Operation, PendingOp, RegionOrigin, Result,
+    Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp, Value, closure, declarations,
+};
 use crate::names::Kind;
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::store::{Abi, List};

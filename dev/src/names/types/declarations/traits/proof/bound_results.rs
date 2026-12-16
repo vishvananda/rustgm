@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, Conditions, DefId, Evidence, Goal, HashMap, NonZeroU32,
+    Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId, WitnessMode,
+    regions,
+};
 use std::cell::RefCell;
 
 pub(in crate::names::types) enum SignatureProjection {

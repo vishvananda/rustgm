@@ -1,4 +1,4 @@
-use super::*;
+use super::{DefId, HashMap, NodeLink, Selection, Site, TypedCrate};
 
 #[derive(Clone, Copy)]
 pub(super) struct Kind(u8);

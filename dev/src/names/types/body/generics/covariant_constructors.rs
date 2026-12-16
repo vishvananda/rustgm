@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, Checker, DefId, List, Predicate, ProjectionInputs, ProjectionSubstitution,
+    Region, RegionOrigin, Result, Shape, Site, Term, TypeId, split_path_arguments,
+};
 use crate::names::types::aggregates::has_independent_reference_region;
 use crate::names::types::declarations::generics::substitute::Substitute;
 

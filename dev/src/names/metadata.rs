@@ -29,7 +29,11 @@ use std::ops::{Deref, Range};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use super::*;
+use super::{
+    Access, Binding, BuildHasher, DefId, Definition, ExpansionError, FileId, Graph, HashMap, Key,
+    Kind, LibraryIdentity, NameId, Namespace, Origin, ROOT, ROOT_SCOPE, ScopeFlags, ScopeId, Site,
+    SourceInherentMembers, Syntax, Sysroot, Target, api_policy, fmt, source_bindings, types,
+};
 use wire::{GENERATED_SCHEMA, GENERATED_VERSION, MAGIC, VERSION};
 
 const CALLABLE_BUILTINS: u32 = u32::MAX;
@@ -247,6 +251,8 @@ impl Deref for Artifact {
 }
 
 pub(super) struct ArtifactData {
+    // Source-session diagnostics only. Never read from the metadata stream.
+    hidden_values: Vec<(usize, Box<str>)>,
     bytes: Vec<u8>,
     payloads: Payloads,
     spellings: Option<Vec<Range<u32>>>,
@@ -582,6 +588,7 @@ impl Artifact {
         let panic = PanicProfile::read(&mut input)?;
         input.finish()?;
         let artifact = Self::from_data(Arc::new(ArtifactData {
+            hidden_values: Vec::new(),
             bytes,
             payloads,
             spellings,
@@ -791,6 +798,16 @@ impl From<String> for MetadataLoadError {
 }
 
 impl MetadataInputs {
+    /// The successful lookup path never consults private spellings.
+    pub(super) fn hidden_value(&self, graph: &Graph, scope: ScopeId, name: NameId) -> bool {
+        let spelling = graph.names.get(name);
+        self.artifacts.iter().any(|artifact| {
+            artifact.hidden_values.iter().any(|(owner, value)| {
+                value.as_ref() == spelling && graph.def(artifact.def(*owner)).members == Some(scope)
+            })
+        })
+    }
+
     pub(crate) fn load(
         inputs: &[(Option<String>, PathBuf)],
         open: impl Fn(&std::path::Path) -> io::Result<Box<dyn MetadataSource>>,
@@ -1069,9 +1086,13 @@ impl SourceArtifacts {
     pub(crate) fn publish(
         &mut self,
         alias: &str,
-        metadata: MetadataOutput,
+        mut metadata: MetadataOutput,
     ) -> std::result::Result<(), String> {
-        let artifact = metadata.into_artifact().map_err(str::to_owned)?;
+        let hidden = std::mem::take(&mut metadata.hidden_values);
+        let mut artifact = metadata.into_artifact().map_err(str::to_owned)?;
+        Arc::get_mut(&mut artifact.data)
+            .ok_or("source metadata was already shared")?
+            .hidden_values = hidden;
         self.aliases.insert(alias.into(), artifact.identity.clone());
         self.artifacts
             .insert(artifact.identity.clone(), artifact.data);
@@ -1089,6 +1110,7 @@ impl SourceArtifacts {
 }
 
 pub(crate) struct MetadataOutput {
+    pub(super) hidden_values: Vec<(usize, Box<str>)>,
     pub(super) tail: Writer,
     sections: Vec<Vec<u8>>,
     payloads: Option<(Vec<u8>, Vec<u8>)>,
@@ -1139,6 +1161,7 @@ impl MetadataOutput {
         }
         Self {
             tail: out,
+            hidden_values: Vec::new(),
             sections: Vec::new(),
             payloads: indexed.then(|| (Vec::new(), Vec::new())),
         }
@@ -1194,7 +1217,10 @@ fn item_tag(kind: Kind, namespace: Namespace) -> WireResult<u8> {
 }
 
 fn item_kind(tag: u8) -> WireResult<(Kind, Namespace)> {
-    use Kind::*;
+    use Kind::{
+        Alias, AsyncBlock, Const, Constructor, Enum, ForeignType, Function, GeneratorBlock,
+        Generic, Macro, Module, SelfType, Static, Struct, Trait, TraitAlias, Variant,
+    };
     match tag {
         0 => Ok((Module, Namespace::Type)),
         1 => Ok((Function, Namespace::Value)),

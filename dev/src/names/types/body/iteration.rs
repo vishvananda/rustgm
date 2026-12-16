@@ -1,6 +1,9 @@
 use crate::names::source_bindings::Role;
 
-use super::*;
+use super::{
+    Body, Class, ControlKind, DefId, ForCalls, IntType, Missing, NodeId, Operation, PendingOp,
+    Primitive, Result, Shape, Site, Syntax, Term, UNIT, Value, declarations, store,
+};
 use store::List;
 
 impl Body<'_, '_> {

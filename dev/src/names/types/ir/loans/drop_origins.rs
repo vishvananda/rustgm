@@ -5,7 +5,10 @@ use super::places::Places;
 use super::points::Points;
 use super::provenance::Location;
 use super::regions::Regions;
-use super::*;
+use super::{
+    BlockId, Budget, Check, Context, Instruction, LoanFacts, Place, RegionWalk, Rvalue, Shape,
+    Terminator, TypeId, TypedCrate, ValueId,
+};
 
 const MAX_WORDS: usize = 500_000;
 

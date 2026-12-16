@@ -47,7 +47,14 @@ use super::declarations::Binder;
 use super::regions::{Capability, CapabilityCause, Predicate};
 use super::store::{NEVER, Primitive, Shape, UNIT};
 use super::terms::{Class, Relation, Term, Terms};
-use super::*;
+use super::{
+    Adjustment, AggregateOp, AwaitPlan, BinaryOp, CallDerefChain, Cast, Checker, Children,
+    ClosureId, DefId, DerefStep, Error, ExpansionError, FactOffsets, FileId, ForCalls, Function,
+    Graph, HashMap, HashSet, MethodCall, Missing, Namespace, NodeId, NodeLink, Operation,
+    Parameter, ReborrowKind, Region, RegionCoercion, RegionFact, RegionOrigin, RegionUnit, Result,
+    Scalar, ScalarKind, Site, Span, Syntax, Target, TypeId, TypedCrate, Types, UnaryOp, constants,
+    declarations, instances, ir, layout, patterns, site_key, store, table_slot, terms,
+};
 
 const BOOL: TypeId = TypeId::new(2);
 
@@ -1259,10 +1266,10 @@ impl<'a, 'g> Body<'a, 'g> {
         place: bool,
     ) -> Result<Value> {
         let child = |id| site.child(id);
-        use Syntax::*;
+
         let value = match self.checker.syntax(site) {
-            Literal(id) => self.literal(site, id)?,
-            Name | Path(..) => {
+            Syntax::Literal(id) => self.literal(site, id)?,
+            Syntax::Name | Syntax::Path(..) => {
                 if let Some(value) = self.projected_value_path(site, place, reachable)? {
                     value
                 } else if let Some(value) = self.associated_constant_path(
@@ -1275,10 +1282,10 @@ impl<'a, 'g> Body<'a, 'g> {
                     self.path(site, hint, place, reachable)?
                 }
             }
-            Qualified(ty, None, path) => {
+            Syntax::Qualified(ty, None, path) => {
                 self.qualified_value(site, child(ty), child(path), place, reachable)?
             }
-            Qualified(ty, Some(trait_path), method)
+            Syntax::Qualified(ty, Some(trait_path), method)
                 if self.checker.for_lowir || self.checker.inspect_semantics =>
             {
                 if let Some(value) = self.projected_qualified_value(
@@ -1301,83 +1308,38 @@ impl<'a, 'g> Body<'a, 'g> {
                     self.qualified_trait(site, child(ty), child(trait_path), child(method))?
                 }
             }
-            Group(inner) | Attributed(_, _, inner) => {
+            Syntax::Group(inner) | Syntax::Attributed(_, _, inner) => {
                 self.expression_in_context(child(inner), hint, reachable, place)?
             }
-            Expansion(statements, Some(inner))
+            Syntax::Expansion(statements, Some(inner))
                 if place && self.checker.children(site, statements).len() == 0 =>
             {
                 self.expression_in_context(child(inner), hint, reachable, true)?
             }
-            Expansion(statements, tail) => {
+            Syntax::Expansion(statements, tail) => {
                 return self.block(site, statements, tail, hint, reachable, None);
             }
-            Tuple(list) if self.checker.children(site, list).len() == 0 => Value::new(UNIT),
-            StreamingStore(op, inputs, address_first) => {
-                self.streaming_store(site, op, inputs, address_first, reachable)?
-            }
-            StreamingLoad(op, address) => {
-                self.streaming_load(site, op, child(address), hint, reachable)?
-            }
-            AssemblyAssignment(place, result) => self.assign(
-                site,
-                BinaryOp::Assign,
-                child(place),
-                child(result),
-                reachable,
-            )?,
-            InlineAssembly(template, inputs) => {
-                self.inline_assembly_inputs(site, template, inputs, reachable)?
-                    .0
-            }
-            AssemblyOutputs(packet, writes) => {
-                self.assembly_outputs(site, child(packet), writes, reachable)?
-            }
-            AssemblyWord(_, wide) => self.assembly_word(site, hint, wide)?,
-            CpuId(inputs, _) => self.assembly_packet(site, inputs, IntType::U32, 4, reachable)?,
-            DivideWide(inputs, _) => {
-                self.assembly_packet(site, inputs, IntType::U64, 2, reachable)?
-            }
-            MemoryAssembly(op, inputs, order) => {
-                self.memory_assembly(site, op, inputs, order, reachable)?
-            }
-            AssemblyPointer(_) => self.assembly_pointer(site, hint)?,
-            AssemblyRegisterValue(_) => Value::new(hint.ok_or_else(|| {
-                self.checker
-                    .error(site, "assembly register output requires a typed place")
-            })?),
-            NakedAssembly(template, inputs) => {
-                self.check_naked_assembly(site)?;
-                self.assembly_inputs(site, template, inputs, reachable)?.0
-            }
-            GlobalAssembly(template, inputs) => {
-                self.assembly_inputs(site, template, inputs, reachable)?.0
-            }
-            FloatAssembly(op, inputs, _) => self.float_assembly(site, op, inputs, reachable)?,
-            MaskedAssembly(op, inputs, order) => {
-                self.masked_assembly(site, (op, inputs, order), hint, reachable)?
-            }
-            ScalarAssembly(op, inputs, invert) => {
-                self.scalar_assembly(site, op, inputs, invert, reachable)?
-            }
-            Tuple(list) => self.tuple(site, list, hint, reachable)?,
-            Array(list) => self.array(site, list, hint, reachable)?,
-            Repeat(operand, length) => {
+            Syntax::Tuple(list) if self.checker.children(site, list).len() == 0 => Value::new(UNIT),
+            Syntax::Tuple(list) => self.tuple(site, list, hint, reachable)?,
+            Syntax::Array(list) => self.array(site, list, hint, reachable)?,
+            Syntax::Repeat(operand, length) => {
                 self.repeat(site, child(operand), child(length), hint, reachable)?
             }
-            Field(base, field) => self.field(site, child(base), field, reachable, place)?,
-            Index(base, index) => self.index(site, child(base), child(index), reachable, place)?,
-            Struct(path, fields, base) => self.record_constructor(
+            Syntax::Field(base, field) => self.field(site, child(base), field, reachable, place)?,
+            Syntax::Index(base, index) => {
+                self.index(site, child(base), child(index), reachable, place)?
+            }
+            Syntax::Struct(path, fields, base) => self.record_constructor(
                 site,
                 (child(path), hint),
                 fields,
                 base.map(child),
                 reachable,
             )?,
-            Block(BlockFlavor::Plain, statements, tail) => {
+            Syntax::Block(BlockFlavor::Plain, statements, tail) => {
                 return self.block(site, statements, tail, hint, reachable, None);
             }
-            Block(flavor @ (BlockFlavor::Gen | BlockFlavor::GenMove), statements, tail) => {
+            Syntax::Block(flavor @ (BlockFlavor::Gen | BlockFlavor::GenMove), statements, tail) => {
                 return self.generator(
                     site,
                     statements,
@@ -1385,26 +1347,30 @@ impl<'a, 'g> Body<'a, 'g> {
                     matches!(flavor, BlockFlavor::GenMove),
                 );
             }
-            Block(flavor @ (BlockFlavor::Async | BlockFlavor::AsyncMove), statements, tail) => {
+            Syntax::Block(
+                flavor @ (BlockFlavor::Async | BlockFlavor::AsyncMove),
+                statements,
+                tail,
+            ) => {
                 return self.async_block(
                     site,
                     (statements, tail),
                     matches!(flavor, BlockFlavor::AsyncMove),
                 );
             }
-            Block(BlockFlavor::AssemblyUnreachable, ..) => Value::never(),
-            Block(BlockFlavor::AssemblyLabel, statements, tail) => {
+            Syntax::Block(BlockFlavor::AssemblyUnreachable, ..) => Value::never(),
+            Syntax::Block(BlockFlavor::AssemblyLabel, statements, tail) => {
                 let outer = std::mem::replace(&mut self.unsafe_context, UnsafeContext::Safe);
                 let result = self.block(site, statements, tail, hint, reachable, None);
                 self.unsafe_context = outer;
                 return result;
             }
-            Block(BlockFlavor::Const, statements, tail)
+            Syntax::Block(BlockFlavor::Const, statements, tail)
                 if self.checker.inspect_constants || self.checker.for_lowir =>
             {
                 return self.inline_constant(site, statements, tail, hint, reachable);
             }
-            Block(BlockFlavor::Unsafe, statements, tail)
+            Syntax::Block(BlockFlavor::Unsafe, statements, tail)
                 if self.checker.for_lowir
                     || self.checker.type_table
                     || self.checker.library.is_some()
@@ -1417,7 +1383,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 self.unsafe_context = outer;
                 return result;
             }
-            Statement(inner, semi) => {
+            Syntax::Statement(inner, semi) => {
                 if !self.checker.active(child(inner)) {
                     return Ok(Value::new(UNIT));
                 }
@@ -1453,8 +1419,8 @@ impl<'a, 'g> Body<'a, 'g> {
                     ..value
                 }
             }
-            EmptyStatement => Value::new(UNIT),
-            Item(id, _) => {
+            Syntax::EmptyStatement => Value::new(UNIT),
+            Syntax::Item(id, _) => {
                 let item = &self
                     .checker
                     .graph
@@ -1472,7 +1438,7 @@ impl<'a, 'g> Body<'a, 'g> {
                     _ => Ok(Value::new(UNIT)),
                 };
             }
-            Let {
+            Syntax::Let {
                 pattern,
                 ty,
                 value,
@@ -1486,7 +1452,7 @@ impl<'a, 'g> Body<'a, 'g> {
                 otherwise.map(child),
                 reachable,
             )?,
-            If(condition, then, otherwise) => self.if_expr(
+            Syntax::If(condition, then, otherwise) => self.if_expr(
                 site,
                 child(condition),
                 child(then),
@@ -1494,8 +1460,8 @@ impl<'a, 'g> Body<'a, 'g> {
                 hint,
                 reachable,
             )?,
-            Loop(body) => self.loop_expr(site, None, child(body), hint, reachable, None)?,
-            While(condition, body) => self.loop_expr(
+            Syntax::Loop(body) => self.loop_expr(site, None, child(body), hint, reachable, None)?,
+            Syntax::While(condition, body) => self.loop_expr(
                 site,
                 Some(child(condition)),
                 child(body),
@@ -1503,10 +1469,10 @@ impl<'a, 'g> Body<'a, 'g> {
                 reachable,
                 None,
             )?,
-            For(pattern, value, body) if self.checker.for_lowir => {
+            Syntax::For(pattern, value, body) if self.checker.for_lowir => {
                 self.for_expr(site, [pattern, value, body], reachable, None)?
             }
-            Range(inclusive, start, end)
+            Syntax::Range(inclusive, start, end)
                 if self.checker.for_lowir
                     && (self.checker.graph.has_source_sysroot()
                         || !inclusive && start.is_some() && end.is_some()) =>
@@ -1519,8 +1485,8 @@ impl<'a, 'g> Body<'a, 'g> {
                     reachable,
                 )?
             }
-            Label(_, inner) => return self.label(site, child(inner), hint, reachable),
-            Return(value) => {
+            Syntax::Label(_, inner) => return self.label(site, child(inner), hint, reachable),
+            Syntax::Return(value) => {
                 self.scratch.transfer_seen = true;
                 let expected = self
                     .return_type
@@ -1532,19 +1498,29 @@ impl<'a, 'g> Body<'a, 'g> {
                 }
                 Value::never()
             }
-            Yield(value) => self.yield_value(site, value.map(child), reachable)?,
-            Break(label, value) => {
+            Syntax::Yield(value) => self.yield_value(site, value.map(child), reachable)?,
+            Syntax::Break(label, value) => {
                 return self.transfer(site, label.is_some(), true, value.map(child), reachable);
             }
-            Continue(label) => return self.transfer(site, label.is_some(), false, None, reachable),
-            Unary(UnaryOp::Await, inner) => self.await_value(site, child(inner), reachable)?,
-            Unary(op, inner) => self.unary(site, op, child(inner), hint, reachable, place)?,
-            Binary(op, left, right) => {
+            Syntax::Continue(label) => {
+                return self.transfer(site, label.is_some(), false, None, reachable);
+            }
+            Syntax::Unary(UnaryOp::Await, inner) => {
+                self.await_value(site, child(inner), reachable)?
+            }
+            Syntax::Unary(op, inner) => {
+                self.unary(site, op, child(inner), hint, reachable, place)?
+            }
+            Syntax::Binary(op, left, right) => {
                 return self.binary(site, op.kind, child(left), child(right), reachable);
             }
-            Cast(inner, target) => self.cast(site, child(inner), child(target), hint, reachable)?,
-            LayoutOffset(owner, path) => self.layout_offset(site, child(owner), child(path))?,
-            Closure {
+            Syntax::Cast(inner, target) => {
+                self.cast(site, child(inner), child(target), hint, reachable)?
+            }
+            Syntax::LayoutOffset(owner, path) => {
+                self.layout_offset(site, child(owner), child(path))?
+            }
+            Syntax::Closure {
                 parameters,
                 result,
                 body,
@@ -1553,12 +1529,12 @@ impl<'a, 'g> Body<'a, 'g> {
             } if self.checker.graph.is_coroutine_closure(site) => {
                 self.coroutine(site, parameters, (result.map(child), child(body)), moving)?
             }
-            Closure { static_: true, .. } => {
+            Syntax::Closure { static_: true, .. } => {
                 return Err(self
                     .checker
                     .error(site, "static closure requires a coroutine attribute"));
             }
-            Closure {
+            Syntax::Closure {
                 asynchronous,
                 parameters,
                 result,
@@ -1577,32 +1553,28 @@ impl<'a, 'g> Body<'a, 'g> {
                     hint,
                 )?
             }
-            ConstClosure(inner)
+            Syntax::ConstClosure(inner)
                 if self.checker.for_lowir && self.checker.graph.has_source_sysroot() =>
             {
                 self.const_closure(site, child(inner), hint)?
             }
-            Call(callee, args) => self.call(site, child(callee), args, hint, reachable)?,
-            MethodCall(receiver, name, arguments)
+            Syntax::Call(callee, args) => self.call(site, child(callee), args, hint, reachable)?,
+            Syntax::MethodCall(receiver, name, arguments)
                 if self.checker.for_lowir || self.checker.inspect_semantics =>
             {
                 let name = self.dot_method_name(site.file, name);
                 self.dot_call(site, child(receiver), name, arguments, (hint, reachable))?
             }
-            GenericMethodCall(receiver, method, arguments)
+            Syntax::GenericMethodCall(receiver, method, arguments)
                 if self.checker.for_lowir || self.checker.inspect_semantics =>
             {
                 let name = self.method_name(child(method));
                 self.dot_call(site, child(receiver), name, arguments, (hint, reachable))?
             }
-            Match(subject, arms) => {
+            Syntax::Match(subject, arms) => {
                 self.match_expression(site, child(subject), arms, hint, reachable)?
             }
-            _ => {
-                return Err(self
-                    .checker
-                    .error(site, "unsupported expression in scalar profile"));
-            }
+            syntax => self.assembly_expression(syntax, site, hint, reachable)?,
         };
         self.simple(site, value)
     }
@@ -3050,7 +3022,11 @@ impl Body<'_, '_> {
     }
 
     fn valid_binary(&self, op: BinaryOp, ty: TypeId) -> bool {
-        use BinaryOp::*;
+        use BinaryOp::{
+            Add, AddAssign, And, AndAssign, Assign, BitAnd, BitOr, BitXor, Div, DivAssign, Eq, Ge,
+            Gt, Le, Lt, Mul, MulAssign, Ne, Or, OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr,
+            ShrAssign, Sub, SubAssign, XorAssign,
+        };
         if matches!(ty, UNIT | NEVER) {
             return op.precedence() == COMPARISON;
         }

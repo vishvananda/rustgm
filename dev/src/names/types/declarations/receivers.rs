@@ -1,5 +1,10 @@
 use super::generics::{Argument, ConstArgument, substitute::Substitute};
-use super::*;
+use super::{
+    Annotation, Binder, Checker, Class, DefId, GenericKind, Graph, HashMap, InputType, Item,
+    ItemKind, LifetimeMode, List, MethodCall, Missing, NEVER, Predicate, Primitive, Region, Result,
+    Shape, Site, Syntax, Target, Term, Terms, TypeFlavor, TypeId, TypedCrate, Types, instances,
+    path_arguments, regions, store,
+};
 use crate::fasthash::HashSet;
 use crate::names::{Kind, NameId, ScopeId};
 

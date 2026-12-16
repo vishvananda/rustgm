@@ -750,7 +750,9 @@ pub(crate) fn validate_attribute_literal_group(
         .iter()
         .filter_map(super::super::token_tree::Tree::lexed)
     {
-        use crate::lexer::Kind::*;
+        use crate::lexer::Kind::{
+            Byte, ByteString, CString, Character, RawByteString, RawCString, RawString, String,
+        };
         if matches!(
             token.token.kind,
             String
@@ -1155,7 +1157,7 @@ pub(crate) fn check_range_ellipsis(
     offset: u32,
     has_start: bool,
 ) -> Result<(), Diagnostic> {
-    use crate::edition::Edition::*;
+    use crate::edition::Edition::{E2021, E2024};
     let message = match edition {
         E2024 => "obsolete range pattern is unavailable in edition 2024",
         E2021 => "obsolete range pattern is unavailable in edition 2021",

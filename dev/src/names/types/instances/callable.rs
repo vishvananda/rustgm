@@ -1,5 +1,8 @@
 use super::object::{AdapterSource, CallableReceiver};
-use super::*;
+use super::{
+    Argument, BTreeMap, BoundCall, CaptureCalls, Checker, DefId, HashMap, List, Missing, Region,
+    Result, ScalarKind, Selection, Shape, Site, TypeId, TypedCrate, Types, regions, store,
+};
 use crate::names::external::CallTrait;
 
 #[derive(Default)]

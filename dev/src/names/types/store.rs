@@ -46,8 +46,8 @@ pub(super) enum Primitive {
 
 impl Primitive {
     pub(super) const ALL: [Self; 19] = {
-        use FloatType::*;
-        use IntType::*;
+        use FloatType::{F16, F32, F64, F128};
+        use IntType::{I8, I16, I32, I64, I128, Isize, U8, U16, U32, U64, U128, Usize};
         [
             Self::Bool,
             Self::Char,

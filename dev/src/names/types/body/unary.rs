@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, CallOperand, Missing, Operation, PendingOp, Reference, RegionOrigin, Result, Shape, Site,
+    Syntax, Term, UnaryOp, UnsafeContext, Value, closure,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn require_unsafe(

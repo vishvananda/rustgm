@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, DefId, List, Predicate, Region, Result, Shape, Site, Term,
+    TypeEnvironment, TypeId, regions,
+};
 use regions::quantified::{Clause, Instantiation};
 
 struct CapturedResult {

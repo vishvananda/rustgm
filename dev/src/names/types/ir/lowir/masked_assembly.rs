@@ -1,5 +1,5 @@
 use super::model::Inst;
-use super::*;
+use super::{Body, Builder, Lower, Memory, Ty, TypeId, ValueId};
 use crate::assembly::{MaskedMode, MaskedMove};
 use std::{
     fmt::{self, Display},
@@ -34,7 +34,7 @@ pub(super) fn write_templates(mut out: impl Write, mut enabled: u16) -> io::Resu
 }
 
 fn write_template(out: &mut impl Write, op: MaskedMove) -> io::Result<()> {
-    use MaskedMode::*;
+    use MaskedMode::{Merge, Store, Zero};
     let (mnemonic, mode, _) = op.describe();
     let name = TemplateName(op);
     let effects = if mode == Store { "write 1" } else { "read 2" };

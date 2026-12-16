@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, DefId, Reference, Relation, Result, Shape, Site, Term, TypeId, terms};
 use crate::names::source_bindings::Role;
 
 impl Body<'_, '_> {

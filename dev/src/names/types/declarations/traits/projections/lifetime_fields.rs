@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Annotation, Goal, HashMap, List, Missing, ProjectionInputs, Region, RegionOrigin, Result,
+    Shape, Site, Term, TypeId, local,
+};
 use crate::names::types::declarations::generics::rewrite_goal_regions;
 
 impl Annotation<'_, '_> {

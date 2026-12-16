@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use super::*;
+use super::{
+    Children, Derives, HashSet, Implementation, Item, ItemKind, Names, NodeId, Role, Shape, Site,
+    Span, Syntax, Write, load, projection_bounds,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::expansion) enum Standard {

@@ -1,5 +1,9 @@
 use super::super::generics::substitute::DeferredProjection;
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Conditions, Evidence, Failure, Goal, List,
+    Outcome, Predicate, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId, cap_holds,
+    projections, regions, substitute_type,
+};
 use crate::names::types::store::ObjectBound;
 
 impl TraitProof {

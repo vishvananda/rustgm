@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Aggregates, Checker, Graph, Layout, Primitive, Result, SIMD, Shape, Site, Syntax, TypeId,
+    TypedCrate, Types, aggregates, array_length, primitive_size,
+};
 use crate::names::source_bindings::{SimdArithmetic, SimdReduction, SourceIntrinsic};
 use crate::names::types::store::List;
 
@@ -152,7 +155,7 @@ pub(in crate::names::types) fn lane_intrinsic(
     signature: TypeId,
     operation: SourceIntrinsic,
 ) -> std::result::Result<FixedVector, &'static str> {
-    use SourceIntrinsic::*;
+    use SourceIntrinsic::{SimdExtract, SimdExtractDyn, SimdInsert, SimdInsertDyn, SimdSplat};
     let Shape::Function {
         parameters, result, ..
     } = types.get(signature)
@@ -267,7 +270,7 @@ pub(in crate::names::types) fn mask_intrinsic(
     signature: TypeId,
     operation: SourceIntrinsic,
 ) -> std::result::Result<(FixedVector, Option<FixedVector>), &'static str> {
-    use SourceIntrinsic::*;
+    use SourceIntrinsic::{SimdBitmask, SimdSelect, SimdSelectBitmask};
     let Shape::Function {
         parameters, result, ..
     } = types.get(signature)
@@ -346,7 +349,9 @@ pub(in crate::names::types) fn pointer_intrinsic(
     operation: SourceIntrinsic,
 ) -> std::result::Result<(FixedVector, FixedVector, TypeId), &'static str> {
     use crate::literal::number::IntType::{Isize, Usize};
-    use SourceIntrinsic::*;
+    use SourceIntrinsic::{
+        SimdArithOffset, SimdCastPtr, SimdExposeProvenance, SimdWithExposedProvenance,
+    };
     let Shape::Function {
         parameters, result, ..
     } = types.get(signature)

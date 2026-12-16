@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AdapterSource, Argument, BodyContext, BoundCall, CallTrait, CallableReceiver, CallableTarget,
+    Checker, ClosureTarget, DefId, List, MethodSlots, Missing, NonZeroU32, ObjectInputs, Region,
+    Result, Selection, Shape, Site, TypeId, Types, declarations, regions, store,
+};
 
 impl Selection {
     pub(super) fn consuming_method_target(

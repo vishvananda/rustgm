@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, Builder, Instruction, LocalId, LocalRole, NodeId, Place, ReadKind, Rvalue, Shape,
+    Statement, Syntax, TemporaryEnd, TypeId, UnaryOp, ValueId,
+};
 
 pub(super) enum ExtensionTask {
     Visit(NodeId),
@@ -327,7 +330,7 @@ impl Builder<'_> {
     }
 
     pub(super) fn extend_temporary_places(&mut self, root: NodeId, pattern: NodeId) {
-        use ExtensionTask::*;
+        use ExtensionTask::{Backing, SuperBinding, SuperInitializer, Visit};
         let mut work = std::mem::take(&mut self.scratch.extension_work);
         let extend = self.super_pattern_borrows_storage(pattern);
         self.schedule_extension(&mut work, root, extend, self.arena.has_super_let);

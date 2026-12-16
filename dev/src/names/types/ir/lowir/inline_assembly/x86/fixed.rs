@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    ASM_NOSTACK, ASM_RAW, Arc, Argument, Assembly, Builder, Carrier, End, FixedOperands, Inst,
+    Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol, Template, Ty, TypeId,
+    UNIT, fixed_register,
+};
 use crate::names::types::x86_intrinsics::Fixed;
 
 impl Lower<'_> {

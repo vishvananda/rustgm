@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Body, DefId, Goal, Missing, NonZeroU32, Predicate, ProjectedApplication,
+    ProjectedApplicationKey, Region, RegionFact, RegionOrigin, Result, Shape, Site, Term, TypeId,
+    store,
+};
 use crate::names::types::declarations::generics::substitute::Substitute;
 use crate::names::types::declarations::traits::DispatchEquation;
 use crate::names::types::regions::quantified::Clause;

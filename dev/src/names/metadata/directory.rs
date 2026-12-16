@@ -1,7 +1,10 @@
 //! Move row headers out of the body stream in-place after contract accounting.
 //! The directory stores lengths in capture order and a permutation in owner
 //! order. Each range is accounted for exactly once, even for empty closures.
-use super::*;
+use super::{
+    BodyFlavor, BodyOwner, BodyRow, INLINE_PROMOTION, INLINE_ROOT, InlineRow, Kind, MetadataOutput,
+    Range, Reader, WireResult, Writer, item_kind, proofs,
+};
 
 fn strip<const N: usize>(bytes: &mut Vec<u8>, mut entry: impl FnMut([u8; N], usize)) {
     let mut start = 0;

@@ -1,7 +1,7 @@
 use super::super::declarations::traits::{Assumptions, TraitProof};
 use super::super::regions::{self, Predicate, substitute::Substituter};
 use super::super::terms::Terms;
-use super::*;
+use super::{Checker, HashMap, Region, Result, Shape, Site, TypeId, TypedCrate};
 
 #[derive(Default)]
 pub(in crate::names::types) struct Proofs {

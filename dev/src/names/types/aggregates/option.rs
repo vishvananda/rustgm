@@ -1,7 +1,10 @@
 use crate::names::external::{OptionHeader, ResultHeader, VariantHeader};
 use crate::names::types::regions::nominals;
 
-use super::*;
+use super::{
+    Access, AggregateDeclarations, Checker, ConstructorWork, DefId, Field, Form, List, Nominal,
+    NonZeroU32, Repr, Shape, Site, Variant,
+};
 
 impl Checker<'_> {
     pub(in crate::names::types) fn reserve_library_option(&mut self) {

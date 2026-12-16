@@ -3,7 +3,10 @@ use std::num::NonZeroU32;
 
 use super::places::{Places, Root, Step, offset};
 use super::points::Points;
-use super::*;
+use super::{
+    BlockId, BorrowKind, Budget, Check, Context, Instruction, LocalId, LocalRole, NodeId, PathId,
+    Place, Rvalue, Shape, TemporaryEnd, ValueId, places,
+};
 use crate::names::types::store::Region;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

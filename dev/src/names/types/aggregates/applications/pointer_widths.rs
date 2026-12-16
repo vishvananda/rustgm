@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Generics, Graph, HashSet, List, Range, Result, Shape, Substitute, Terms, TypeId, TypedCrate,
+    is_identity,
+};
 use crate::names::types::declarations::generics::substitute::Scratch;
 
 /// Complete metadata widths for referents that have no by-value use.

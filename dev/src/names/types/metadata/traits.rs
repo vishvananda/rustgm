@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, ExportTraits, Exports, Graph, HashMap, HashSet, Kind, List,
+    Shape, Site, SpecializationSymbol, TypeEncoder, TypeId, TypedCrate, Types, ValueGraph,
+    WireResult, Writer, constants, declarations, instances, read_predicates, read_predicates_for,
+    regions, store, types, write_predicates, write_predicates_with_arguments,
+};
 use crate::names::metadata::ItemRef;
 use crate::syntax::BoundConst;
 use declarations::generics::{Argument, ConstArgument};

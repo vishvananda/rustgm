@@ -1,5 +1,9 @@
 use super::history::History;
-use super::*;
+use super::{
+    Binding, Context, DefId, Expanded, FileId, Graph, HashMap, ItemKind, Kind, Location, MacroKind,
+    MacroRecord, ModuleId, NameId, Namespace, Offset, ScopeFlags, ScopeId, Site, Syntax, imported,
+    metadata,
+};
 
 #[derive(Clone, Copy)]
 struct Anchor {

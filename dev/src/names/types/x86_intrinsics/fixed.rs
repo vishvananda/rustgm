@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    BYTE_DEST, BYTE16, DWORD4, Encoding, Immediate, Instruction, IntType, OperandType, Primitive,
+};
 use crate::assembly::{ASM_NOMEM, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY};
 
 const I32: OperandType = OperandType::Integer(IntType::I32);

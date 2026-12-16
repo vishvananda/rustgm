@@ -2,7 +2,10 @@ use crate::macros::{Capture, CaptureId, Matched};
 use crate::parser::{FragmentKind, OpaqueFragments, fragment::FragmentRoot};
 use crate::syntax::{Arena, Attachment, Relocation};
 
-use super::*;
+use super::{
+    Context, Diagnostic, ExpandResult, FileId, HashMap, Lexed, MacroEvent, MacroInput, NodeId,
+    Offset, Session, Syntax, Token, TokenKind, parser,
+};
 
 #[derive(Default)]
 pub(super) struct OpaqueStore {

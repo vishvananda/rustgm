@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, BodyScratch, Checker, Children, Function, IntType, Kind, Missing, Operation, PendingOp,
+    Primitive, Result, Shape, Site, Syntax, Term, UNIT, Value, store,
+};
 use crate::assembly::{AssemblyRegister, template::OperandClass};
 
 impl Checker<'_> {

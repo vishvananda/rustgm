@@ -1,6 +1,6 @@
 use super::super::CallOperands;
 use super::aggregates::FrameInput;
-use super::*;
+use super::{Address, Body, Builder, Lower, Shape, Ty, TypeId, UNIT, ValueId};
 
 impl Lower<'_> {
     pub(super) fn lower_async_closure_method(

@@ -1,5 +1,8 @@
 use super::super::patterns::ranks;
-use super::*;
+use super::{
+    Graph, HashMap, Layout, LayoutWork, Layouts, Missing, Nominal, Primitive, Result, Shape,
+    TypeId, TypedCrate, store,
+};
 use crate::names::source_bindings::TypeAssertion;
 use std::ops::Range;
 

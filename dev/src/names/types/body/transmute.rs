@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, DefId, Primitive, Result, Shape, Site};
 
 impl Body<'_, '_> {
     pub(super) fn finish_transmute_calls(&mut self) -> Result<()> {

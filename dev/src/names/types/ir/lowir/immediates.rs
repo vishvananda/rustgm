@@ -1,5 +1,8 @@
 use super::simd::{MAX_UNROLLED_SHUFFLE, shuffle_index};
-use super::*;
+use super::{
+    Body, BodyCrate, Cast, Graph, HashMap, Instruction, Intrinsic, IntrinsicOp, LocalId, LocalRole,
+    Place, Primitive, Result, Rvalue, Shape, ValueId,
+};
 use crate::names::types::constants::{
     Sequence, Value as Constant, cast, integer_binary, integer_unary,
 };

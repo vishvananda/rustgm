@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY, Arc, Argument, Assembly,
+    AssemblyRegister, Builder, Carrier, Constraint, Convert, End, HashMap, Inst, Layout, Lower,
+    Memory, Operand, OperandClass, Primitive, Procedure, Shape, SignatureId, Symbol, Template, Ty,
+    TypeId, UNIT, model,
+};
 use crate::assembly::{ASM_RAW, ExplicitRegister};
 use crate::names::types::x86_intrinsics::{Encoding, OperandType, Operation};
 use model::{Binary, Cmp};
@@ -276,7 +281,7 @@ fn packed_test(symbol: Symbol, signature: SignatureId, bytes: u8) -> Procedure {
 }
 
 fn register_class(kind: OperandType) -> OperandClass {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Byte, General, Xmm, Ymm, Zmm};
     OperandClass::Register(match kind {
         OperandType::Vector { lanes, bits, .. } => match u16::from(lanes) * u16::from(bits) {
             128 => Xmm,

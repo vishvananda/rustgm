@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AdjustmentPath, AggregateOp, BorrowKind, Builder, CallArgs, Children, NEVER, NodeId, Operation,
+    Place, ProjectionKind, Rvalue, Shape, Syntax, Task, Terminator, TypeId, UNIT, ValueId,
+};
 
 impl Builder<'_> {
     pub(super) fn begin_method_call(

@@ -1,6 +1,10 @@
 use super::super::generics::substitute::DeferredProjection;
 use super::selection::Head;
-use super::*;
+use super::{
+    Application, Argument, Checker, ConstArgument, DefId, Goal, HashMap, HeaderChecks,
+    Implementation, List, Missing, Outcome, Predicate, Primitive, Region, Result, Shape, Site,
+    Term, Terms, Types, proof, regions, selection,
+};
 use crate::names::Kind;
 use crate::names::types::terms::{Failure, Relation};
 

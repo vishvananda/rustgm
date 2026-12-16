@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Candidate, Checker, Class, Conditions, DefId,
+    DeferredProjection, Evidence, Failure, Goal, Implementation, List, Missing, Outcome, Predicate,
+    Region, Relation, Result, Shape, Site, Term, Terms, TraitProof, TypeId, constraints,
+    has_previewable_result, instantiate_with_projections, projections, regions, store,
+    substitute_condition_type,
+};
 
 enum ProjectionDeduction<'a> {
     Equality,

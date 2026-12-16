@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, BodyKind, Builder, Callee, DefId, End, HashMap, Lower, Operand, Procedure, SignatureId,
+    Symbol, Ty, TypeId, ValueId,
+};
 use crate::names::types::caller::{CallSite, Position};
 
 // Synthetic native-only declarations start below the intrinsic symbol range.

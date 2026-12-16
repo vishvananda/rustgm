@@ -1,10 +1,81 @@
-use super::*;
+use super::{
+    BinaryOp, Body, Children, Class, IntType, NEVER, NodeId, PendingOp, Primitive, Result, Shape,
+    Site, Syntax, Term, TypeId, UNIT, Value, layout, store,
+};
 use crate::assembly::{
     FloatAssembly, MaskedMode, MaskedMove, MemoryAssembly, OperandKind, ScalarAssembly,
     StreamingMove,
 };
 
 impl Body<'_, '_> {
+    pub(super) fn assembly_expression(
+        &mut self,
+        syntax: Syntax,
+        site: Site,
+        hint: Option<Term>,
+        reachable: bool,
+    ) -> Result<Value> {
+        let child = |id| site.child(id);
+        Ok(match syntax {
+            Syntax::StreamingStore(op, inputs, address_first) => {
+                self.streaming_store(site, op, inputs, address_first, reachable)?
+            }
+            Syntax::StreamingLoad(op, address) => {
+                self.streaming_load(site, op, child(address), hint, reachable)?
+            }
+            Syntax::AssemblyAssignment(place, result) => self.assign(
+                site,
+                BinaryOp::Assign,
+                child(place),
+                child(result),
+                reachable,
+            )?,
+            Syntax::InlineAssembly(template, inputs) => {
+                self.inline_assembly_inputs(site, template, inputs, reachable)?
+                    .0
+            }
+            Syntax::AssemblyOutputs(packet, writes) => {
+                self.assembly_outputs(site, child(packet), writes, reachable)?
+            }
+            Syntax::AssemblyWord(_, wide) => self.assembly_word(site, hint, wide)?,
+            Syntax::CpuId(inputs, _) => {
+                self.assembly_packet(site, inputs, IntType::U32, 4, reachable)?
+            }
+            Syntax::DivideWide(inputs, _) => {
+                self.assembly_packet(site, inputs, IntType::U64, 2, reachable)?
+            }
+            Syntax::MemoryAssembly(op, inputs, order) => {
+                self.memory_assembly(site, op, inputs, order, reachable)?
+            }
+            Syntax::AssemblyPointer(_) => self.assembly_pointer(site, hint)?,
+            Syntax::AssemblyRegisterValue(_) => Value::new(hint.ok_or_else(|| {
+                self.checker
+                    .error(site, "assembly register output requires a typed place")
+            })?),
+            Syntax::NakedAssembly(template, inputs) => {
+                self.check_naked_assembly(site)?;
+                self.assembly_inputs(site, template, inputs, reachable)?.0
+            }
+            Syntax::GlobalAssembly(template, inputs) => {
+                self.assembly_inputs(site, template, inputs, reachable)?.0
+            }
+            Syntax::FloatAssembly(op, inputs, _) => {
+                self.float_assembly(site, op, inputs, reachable)?
+            }
+            Syntax::MaskedAssembly(op, inputs, order) => {
+                self.masked_assembly(site, (op, inputs, order), hint, reachable)?
+            }
+            Syntax::ScalarAssembly(op, inputs, invert) => {
+                self.scalar_assembly(site, op, inputs, invert, reachable)?
+            }
+            _ => {
+                return Err(self
+                    .checker
+                    .error(site, "unsupported expression in scalar profile"));
+            }
+        })
+    }
+
     pub(super) fn streaming_store(
         &mut self,
         site: Site,
@@ -437,7 +508,7 @@ impl Body<'_, '_> {
         term: Term,
         kind: OperandKind,
     ) -> Result<()> {
-        use OperandKind::*;
+        use OperandKind::{Float32, Float64, Int32, Int64, Vector16, Vector32, Vector64};
         let typed = &self.checker.typed;
         let valid = self.scratch.terms.root(term).concrete().is_some_and(|ty| {
             match (kind, typed.types.get(ty)) {

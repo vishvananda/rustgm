@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Abi, Annotation, Application, Argument, Checker, Children, DefId, InputType, List, Missing,
+    Predicate, ProjectionRequirement, Region, Result, Shape, Signature, Site, Syntax, Term, TypeId,
+    TypedCrate, regions, store, traits,
+};
 use crate::names::external::CallTrait;
 use crate::names::source_bindings::Role;
 

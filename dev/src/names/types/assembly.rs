@@ -56,8 +56,8 @@ fn payload(
     register: AssemblyRegister,
     ty: TypeId,
 ) -> Result<Payload, &'static str> {
-    use AssemblyRegister::*;
-    use Payload::*;
+    use AssemblyRegister::{Abcd, Byte, General, Mask, Xmm, Ymm, Zmm};
+    use Payload::{Float, Integer, Pointer, Vector};
     let invalid = "invalid value type for assembly register class";
     let value = match typed.types.get(ty) {
         Shape::Primitive(Primitive::Integer(kind)) if kind.width() <= 64 => Integer(kind.width()),

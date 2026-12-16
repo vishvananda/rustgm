@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, Children, DefId, Literal, MemoryOp, NEVER, Result, Shape, Site, Syntax, Term, TypeId,
+    UNIT,
+};
 use crate::fasthash::HashSet;
 use crate::names::types::declarations::generics::Argument;
 

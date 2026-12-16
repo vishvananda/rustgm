@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BinaryOp, Body, COMPARISON, Class, DefId, Missing, Operation, PendingOp, Primitive,
+    RegionCoercion, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, Value,
+    closure, declarations, store, terms,
+};
 use crate::names::external::{ComparisonMethod, ComparisonTrait};
 use crate::names::source_bindings::Role;
 use declarations::generics::Argument;

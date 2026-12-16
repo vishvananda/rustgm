@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Head,
+    List, Missing, Outcome, Region, Result, Shape, Site, Terms, TraitProof, TypeId, TypedCrate,
+    Types, regions,
+};
 use crate::names::external::AutoMarker;
 use crate::names::types::{declarations::opaque::HiddenSubstitution, store::OpaqueId};
 
@@ -53,7 +57,7 @@ impl AutoTrait {
     }
 
     fn pointee(self, raw: bool, mutable: bool) -> Option<std::result::Result<Self, ()>> {
-        use AutoMarker::*;
+        use AutoMarker::{RefUnwindSafe, Send, Sync, Unpin, UnwindSafe};
         match (self.marker(), raw, mutable) {
             (Some(Unpin), ..) => None,
             (Some(Send | Sync), true, _) | (Some(UnwindSafe), false, true) => Some(Err(())),

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Assumptions, BodyProjections, Checker, DefId, Failure, Goal, List, LocalProjections,
+    ProjectionHeader, Relation, Result, Shape, Site, Term, Terms, TypeId,
+};
 use crate::names::types::declarations::generics::substitute::Substitute;
 
 impl BodyProjections {

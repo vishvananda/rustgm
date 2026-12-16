@@ -1,4 +1,4 @@
-use super::*;
+use super::{Evaluation, IntType, PointerAddress, Result, Site, TypeId, Value};
 use crate::names::types::constants::image::Image;
 use crate::names::types::layout::simd::{Alignment, FixedVector};
 
@@ -12,6 +12,8 @@ impl Evaluation<'_, '_> {
         masks: (Value, IntType),
         write: bool,
     ) -> Result<Value> {
+        const UNALIGNED: &str = "constant masked SIMD memory base is unaligned";
+
         let lanes = u64::from(vector.count);
         let mut last = None;
         for index in 0..lanes {
@@ -24,7 +26,7 @@ impl Evaluation<'_, '_> {
             Alignment::Element => self.transfer_layout(vector.lane)?.align(),
             Alignment::Vector => self.transfer_layout(vector_ty)?.align(),
         };
-        const UNALIGNED: &str = "constant masked SIMD memory base is unaligned";
+
         let alignment_site = self.memory_source.unwrap_or(source);
         let inactive = if write { Value::scalar(0) } else { input };
         if last.is_none() {

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Adjustment, BodyEvaluation, Evaluation, Key, ReborrowKind, Result, Shape, Site, Task, TypeId,
+    Value, places, pop_value, store,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct AdjustmentRange {

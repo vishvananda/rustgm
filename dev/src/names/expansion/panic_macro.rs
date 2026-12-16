@@ -1,6 +1,9 @@
 use crate::syntax::Relocation;
 
-use super::*;
+use super::{
+    Context, ExpandResult, Lexed, MacroEvent, NodeId, NonZeroU32, Origin, Session, Span, Task,
+    Token, TokenKind,
+};
 
 impl Session<'_> {
     pub(super) fn forward_panic(

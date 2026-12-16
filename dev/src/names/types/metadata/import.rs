@@ -1,6 +1,9 @@
 use crate::fasthash::HashSet;
 
-use super::*;
+use super::{
+    DefId, Graph, HashMap, Kind, List, Namespace, Reader, Shape, Site, TypeId, TypedCrate,
+    ValueGraph, WireResult, cache, declarations, layout, types,
+};
 use super::{traits::ImplMembers, types::TypeReference};
 use crate::names::metadata::{
     Artifact, BodyFlavor, ImplHead, ImplRow, InlineId, ItemRef, MetadataInputs,

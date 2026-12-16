@@ -4,7 +4,9 @@ use super::super::declarations::generics::NominalApplications;
 use super::super::declarations::traits::Application;
 use super::super::declarations::traits::constants::{ConstantDispatch, ConstantUse};
 use super::super::regions::Predicate;
-use super::*;
+use super::{
+    Checker, DefId, Graph, HashMap, HashSet, Shape, Site, TypeId, TypedCrate, Types, store,
+};
 use store::List;
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -302,7 +304,11 @@ impl Arguments {
         dependency: ConstantDispatch,
         (result, operand): (TypeId, Option<TypeId>),
     ) {
-        use ComputationView::*;
+        use ComputationView::{
+            AppliedPremise, CalleeSelection, CallerSelection, DependencyArguments,
+            DependencySelection, InitializerContract, InitializerStorage, PremiseEvidence,
+            ResultContract, ResultStorage,
+        };
         let implementation = dependency.implementation.unwrap();
         let selected = dependency.selected;
         let caller_scope = |view| LifetimeScope::Computation(body, caller, view);

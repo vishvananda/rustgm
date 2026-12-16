@@ -1,5 +1,8 @@
 use super::model::{Binary, Cmp, Convert, Inst};
-use super::*;
+use super::{
+    Address, BinaryOp, Builder, Callee, Cast, End, Layout, Lower, Memory, Operand, Shape,
+    SignatureId, Symbol, Ty, TypeId, ValueId, bits, simd,
+};
 use crate::names::source_bindings::{IntArithmetic, SourceIntrinsic};
 
 impl Lower<'_> {
@@ -134,7 +137,34 @@ impl Lower<'_> {
         (inputs, parameters): (&[ValueId], &[TypeId]),
         build: &mut Builder,
     ) -> Option<Operand> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            Abort, AggregateRawPtr, ArithOffset, AssertInhabited, AssertUninitializedValid,
+            AssertZeroValid, Assume, AtomicAdd, AtomicAnd, AtomicCompareExchange,
+            AtomicCompareExchangeWeak, AtomicFence, AtomicLoad, AtomicMax, AtomicMin, AtomicNand,
+            AtomicOr, AtomicSignalFence, AtomicStore, AtomicSub, AtomicSwap, AtomicUnsignedMax,
+            AtomicUnsignedMin, AtomicXor, BlackBox, Breakpoint, CallerLocation, CatchUnwind,
+            ColdPath, CompareBytes, ConstAllocate, ConstDeallocate, ConstMakeGlobal,
+            DiscriminantValue, FloatAbs, FloatToIntUnchecked, Forget, NeedsDrop, Offset, OffsetOf,
+            OverflowChecks, PrefetchReadData, PrefetchReadInstruction, PrefetchWriteData,
+            PrefetchWriteInstruction, PtrMask, PtrMetadata, RawEq, RotateLeft, RotateRight,
+            RustcPeek, SelectUnpredictable, SimdAdd, SimdAnd, SimdArithOffset, SimdAs, SimdBitmask,
+            SimdBitreverse, SimdBswap, SimdCarrylessMul, SimdCast, SimdCastPtr, SimdCeil, SimdCtlz,
+            SimdCtpop, SimdCttz, SimdDiv, SimdEq, SimdExposeProvenance, SimdExtract,
+            SimdExtractDyn, SimdFabs, SimdFcos, SimdFexp, SimdFexp2, SimdFlog, SimdFlog2,
+            SimdFlog10, SimdFloor, SimdFma, SimdFsin, SimdFsqrt, SimdFunnelShl, SimdFunnelShr,
+            SimdGather, SimdGe, SimdGt, SimdInsert, SimdInsertDyn, SimdLe, SimdLt, SimdMaskedLoad,
+            SimdMaskedStore, SimdMaximumNumberNsz, SimdMinimumNumberNsz, SimdMul, SimdNe, SimdNeg,
+            SimdOr, SimdReduceAddOrdered, SimdReduceAddUnordered, SimdReduceAll, SimdReduceAnd,
+            SimdReduceAny, SimdReduceMax, SimdReduceMin, SimdReduceMulOrdered,
+            SimdReduceMulUnordered, SimdReduceOr, SimdReduceXor, SimdRelaxedFma, SimdRem,
+            SimdRound, SimdRoundTiesEven, SimdSaturatingAdd, SimdSaturatingSub, SimdScatter,
+            SimdSelect, SimdSelectBitmask, SimdShl, SimdShr, SimdShuffle, SimdSplat, SimdSub,
+            SimdTrunc, SimdWithExposedProvenance, SimdXor, SliceGetUnchecked, SveTupleCreate2,
+            SveTupleCreate3, SveTupleCreate4, SveTupleGet, SveTupleSet, ThreeWayCompare, Transmute,
+            TransmuteUnchecked, UbChecks, UnalignedVolatileLoad, UnalignedVolatileStore,
+            Unreachable, VaArg, VolatileCopy, VolatileCopyNonoverlapping, VolatileFill,
+            VolatileLoad, VolatileStore, VtableAlign, VtableSize,
+        };
         match operation {
             OverflowChecks => Some(build.int(u128::from(self.source.overflow_checks))),
             ConstAllocate => Some(build.int(0)),

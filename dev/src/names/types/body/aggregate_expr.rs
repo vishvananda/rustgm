@@ -1,7 +1,13 @@
 use crate::names::{Kind, ModuleId, ROOT};
 
 use super::super::store::{List, array_length};
-use super::*;
+use super::{
+    Adjustment, AggregateOp, BlockFlavor, Body, Capability, CapabilityCause, Checker, Children,
+    Class, DefId, DerefStep, IntType, Missing, Namespace, NodeLink, NonZeroU32, Operation,
+    PendingAdjustment, PendingOp, Primitive, ReborrowKind, Reference, Region, RegionCoercion,
+    RegionFact, RegionOrigin, Relation, Result, Shape, Site, Span, Syntax, Term, Terms, TypeId,
+    UnaryOp, Value, closure, terms,
+};
 use crate::names::types::declarations::ArrayCount;
 use crate::names::types::declarations::generics::{Argument, ConstArgument};
 
@@ -259,6 +265,11 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn fresh_tuple_storage(&mut self, site: Site, input: Term) -> Result<Option<Term>> {
+        enum Task {
+            Field(Term, u32),
+            Build(Term, Shape<Term>, usize, NonZeroU32),
+        }
+
         let (input, shape) = self.shape(input);
         if !matches!(shape, Some(Shape::Tuple(_))) {
             return Ok(None);
@@ -272,10 +283,7 @@ impl Body<'_, '_> {
         }
         // A literal may still contain an unsolved numeric field. Keep
         // that term open and freshen only the known borrowed components.
-        enum Task {
-            Field(Term, u32),
-            Build(Term, Shape<Term>, usize, NonZeroU32),
-        }
+
         let mut tasks = vec![Task::Field(input, 0)];
         let mut fields = Vec::new();
         let mut remaining = super::super::regions::LIMIT;

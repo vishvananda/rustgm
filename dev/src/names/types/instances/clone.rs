@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, Result, Selection, Shape, Site, TypeId};
 use crate::names::source_bindings::Role;
 
 impl Selection {

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Checker, DefId, HashMap, HashSet, List, Missing, Predicate, Region,
+    Result, Shape, Site, TypeEnvironment, TypeId, TypedCrate, Types, VecDeque, projections,
+    quantified, regions, results,
+};
 
 #[derive(Default)]
 pub(in crate::names::types) struct Assumptions {

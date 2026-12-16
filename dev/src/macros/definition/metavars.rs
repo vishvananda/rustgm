@@ -1,6 +1,9 @@
 use crate::token_tree::Delimiter;
 
-use super::*;
+use super::{
+    Compiler, Definition, Kind, LiteralToken, Offset, Result, Siblings, Span, Template, TreeKind,
+    VariableId, error,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::macros) enum Part {

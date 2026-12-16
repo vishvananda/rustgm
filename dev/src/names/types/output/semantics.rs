@@ -2,7 +2,11 @@ mod generics;
 
 use super::super::declarations::receivers::OwnerKind;
 use super::super::regions::{Capability, Predicate};
-use super::*;
+use super::{
+    Argument, BufWriter, Checker, ConstArgument, DefId, Graph, HashMap, List, Namespace, Region,
+    RegionFact, RegionOrigin, SemanticView, Shape, Site, Syntax, TypedCrate, Write, io, site_key,
+    write_spelling,
+};
 use crate::fasthash::HashSet;
 use crate::syntax::items::GenericKind;
 

@@ -23,7 +23,11 @@ use super::declarations::generics::{Argument, ConstArgument, substitute::Substit
 use super::regions::substitute::Substituter;
 use super::store::{List, Primitive, Shape};
 use super::terms::{Term, Terms};
-use super::*;
+use super::{
+    Checker, ClosureId, DefId, Function, Graph, HashMap, HashSet, Missing, Namespace, NodeLink,
+    NonZeroU32, Region, Result, Scalar, ScalarKind, Site, TypeId, TypedCrate, Types, declarations,
+    ir, layout, regions, store, table_slot,
+};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 

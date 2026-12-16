@@ -15,7 +15,11 @@ use super::super::declarations::{
     generics::{Argument, CLONE, COPY, ConstArgument, split_path_arguments},
 };
 use super::super::store::List;
-use super::*;
+use super::{
+    BlockFlavor, Body, Capability, CapabilityCause, Checker, Children, Class, DefId, HashMap, Kind,
+    Missing, NodeId, NodeLink, Predicate, Primitive, Region, RegionFact, RegionOrigin, Result,
+    Shape, Site, Span, Syntax, Term, Terms, TypeId, TypedCrate, UNIT, UnaryOp, Value, declarations,
+};
 use crate::fasthash::HashSet;
 use std::borrow::Cow;
 use std::cmp::Reverse;

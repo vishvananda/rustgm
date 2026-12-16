@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Access, Binding, Candidates, Graph, HashMap, HashSet, ImportId, Key, NameId, Namespace, Origin,
+    ROOT_SCOPE, Site,
+};
 
 pub(super) fn hidden_glob_reexports(
     graph: &Graph,

@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, ConstArgument, Entry, Failure, Shape, Term, Terms, Types};
 use crate::fasthash::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

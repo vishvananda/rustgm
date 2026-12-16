@@ -1,4 +1,4 @@
-use super::*;
+use super::{DefId, Graph, Kind, Namespace, Resolver, ScopeId, Site};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::names) enum MemoryOp {

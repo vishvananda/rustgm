@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Failure, HashSet, List, Region, Shape, Term, Terms, TypeId, Types,
+    captures_inner_region,
+};
 use crate::fasthash::HashMap;
 use crate::names::types::store::ObjectBound;
 

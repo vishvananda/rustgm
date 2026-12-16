@@ -3,7 +3,7 @@ use std::collections::hash_map::Entry;
 use crate::syntax::configuration::DeprecationInput;
 use crate::token_tree::{Delimiter, TreeKind};
 
-use super::*;
+use super::{Error, Graph, HashMap, Offset, Result, Site, Token, string_value};
 
 pub(super) fn record(
     graph: &Graph,

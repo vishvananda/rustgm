@@ -1,5 +1,10 @@
 use super::generics::{NominalApplications, rebase_callable_goal, rebase_callable_requirement};
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, Checker, Children, DeclarationAliases, DefId,
+    Graph, HashMap, HashSet, Implementation, ItemKind, List, Missing, NameId, OwnerKind, Predicate,
+    Region, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeId,
+    TypedCrate, Types, Visibility, generics, receivers, regions,
+};
 
 impl TypedCrate {
     pub(in crate::names::types) fn note_result_equation(&mut self) {

@@ -1,6 +1,9 @@
 use std::borrow::Cow;
 
-use super::*;
+use super::{
+    Checker, DefId, FileId, Graph, Missing, Offset, Region, Result, Site, Syntax, TypeId,
+    declarations, patterns, store,
+};
 use crate::literal::number::IntType;
 use crate::names::source_bindings::{Role, SourceIntrinsic};
 use declarations::generics::Argument;

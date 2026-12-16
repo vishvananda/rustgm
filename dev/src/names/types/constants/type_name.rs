@@ -2,7 +2,7 @@ use std::fmt::{self, Write};
 
 use super::super::declarations::generics::{Argument, ConstArgument};
 use super::super::store::{Abi, List, ObjectBound, Region, UNIT, array_length};
-use super::*;
+use super::{Checker, ClosureId, DefId, Evaluation, Primitive, Result, Shape, Site, TypeId, Value};
 
 impl Evaluation<'_, '_> {
     pub(super) fn const_type_name(&mut self, item: TypeId, site: Site) -> Result<Value> {

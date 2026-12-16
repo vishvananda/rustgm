@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Arc, DefId, Graph, ItemRef, Kind, MetadataInputs, Range, Reader, WireResult, Writer, types,
+};
 
 // Outer type constructors are stable across consumers. Related types
 // within a bucket still use the existing application matcher.

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Access, AccessRoute, AggregateOp, Body, HashMap, Path, PatternId, PatternPaths, Projection,
+    Region, Result, Shape, Site, Syntax, View,
+};
 use crate::names::types::patterns::{Capture, Edges, Kind, Member};
 
 impl Body<'_, '_> {

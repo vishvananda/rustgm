@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Assumptions, Checker, DefId, Goal, HeaderMatch, Implementation, LocalProjections,
+    Predicate, Region, RegionOrigin, RegionUnit, ResolvedAlias, Result, Shape, Site, Substitution,
+    Terms, regions,
+};
 
 impl LocalProjections {
     pub(super) fn open_named_alias(

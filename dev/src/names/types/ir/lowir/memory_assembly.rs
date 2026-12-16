@@ -1,5 +1,5 @@
 use super::model::Inst;
-use super::*;
+use super::{Address, Builder, Cast, Lower, Operand, Ty, TypeId, ValueId};
 use crate::assembly::{MemoryAssembly, MemoryInstruction, MemoryOperand};
 use std::{
     fmt,
@@ -19,7 +19,7 @@ pub(super) fn argument_count(op: MemoryAssembly) -> usize {
 }
 
 pub(super) fn memory_effects(instruction: MemoryInstruction) -> (u8, u32, u32) {
-    use MemoryInstruction::*;
+    use MemoryInstruction::{MoveBackward, MoveBytes, MoveWords, StoreBytes, StoreWords};
     match instruction {
         StoreBytes | StoreWords => (2, 32, 0),
         MoveBackward => (3, 0, 1),
@@ -50,7 +50,7 @@ pub(super) fn operands(op: MemoryAssembly) -> impl Iterator<Item = (Ty, u8, u8, 
 }
 
 pub(super) fn instruction_text(instruction: MemoryInstruction) -> &'static str {
-    use MemoryInstruction::*;
+    use MemoryInstruction::{MoveBackward, MoveBytes, MoveWords, StoreBytes, StoreWords};
     match instruction {
         MoveBytes => "rep movsb",
         MoveWords => "rep movsq",

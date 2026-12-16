@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Argument, Builder, DefId, Graph, LocalRole, Place, Shape, Syntax, TypeId, TypedCrate, future,
+};
 use crate::names::source_bindings::Role;
 
 impl TypedCrate {

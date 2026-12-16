@@ -8,7 +8,11 @@ use super::super::declarations::traits::{
 };
 use super::super::declarations::{Annotation, BodyAnnotation};
 use super::super::regions::substitute::Substituter;
-use super::*;
+use super::{
+    Body, CapabilityCause, DefId, HashMap, Kind, Missing, NonZeroU32, Predicate, Region,
+    RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, TypeId, UNIT, Value, closure,
+    declarations, generics, store,
+};
 use crate::fasthash::HashSet;
 use std::cell::RefCell;
 
@@ -1358,6 +1362,8 @@ impl Body<'_, '_> {
         (receiver, callable): (Option<super::methods::SelectedReceiver>, Option<Term>),
         signature: Term,
     ) -> Result<()> {
+        use super::methods::ReceiverInspection;
+
         let inferred_opaque =
             receiver.is_none() && self.prepare_family_call_subject(callee, callable)?;
         if !self.checker.inspect_generics && !inferred_opaque {
@@ -1383,7 +1389,7 @@ impl Body<'_, '_> {
                 )?;
             }
         }
-        use super::methods::ReceiverInspection;
+
         if let Some(receiver) = receiver.filter(|receiver| {
             receiver.inspection.borrowed_family()
                 || matches!(receiver.inspection, ReceiverInspection::QuantifiedFamily(_))

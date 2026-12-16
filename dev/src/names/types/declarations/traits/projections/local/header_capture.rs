@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, CallableHeaders, Checker, Goal, HeaderMatch, Implementation, LocalProjections,
+    Predicate, Region, RegionFact, RegionUnit, Result, Site, Terms, TraitProof, TypeId,
+    complete_projection_arguments,
+};
 use crate::names::types::regions::scoped_proofs::Position;
 
 impl LocalProjections {

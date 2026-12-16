@@ -1,6 +1,9 @@
 use super::super::super::patterns::{Arm as SelectedArm, Kind};
 use super::selected::CapturePhase;
-use super::*;
+use super::{
+    BlockId, Builder, DereferenceUse, Edges, Guard, Instruction, Join, LocalId, LocalRole,
+    MatchArms, NodeId, PatternId, Place, PlaceExpression, ProjectionKind, Shape, Task,
+};
 
 pub(super) struct Success {
     guard: u32,

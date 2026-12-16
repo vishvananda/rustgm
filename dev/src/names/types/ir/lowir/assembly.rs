@@ -1,5 +1,5 @@
 use super::model::{Binary, Cmp, Inst};
-use super::*;
+use super::{Builder, Lower, Memory, Operand, Ty, TypeId, ValueId};
 use crate::assembly::{AssemblyRegister, OperandKind, StreamingMove};
 use std::{
     fmt::{self, Display},
@@ -10,7 +10,7 @@ pub(super) struct TemplateName(pub(super) StreamingMove);
 
 impl Display for TemplateName {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        use OperandKind::*;
+        use OperandKind::{Int32, Int64, Vector32, Vector64};
         let op = self.0.describe();
         let suffix = match op.operand {
             Int32 => "32",
@@ -24,7 +24,7 @@ impl Display for TemplateName {
 }
 
 pub(super) fn operand_type(kind: OperandKind) -> Ty {
-    use OperandKind::*;
+    use OperandKind::{Float32, Float64, Int32, Int64, Vector16, Vector32, Vector64};
     match kind {
         Int32 => Ty::I32,
         Int64 => Ty::I64,

@@ -1,5 +1,8 @@
 use super::guards::TemplateGuards;
-use super::*;
+use super::{
+    BlockId, Body, BodyKind, Decode, Encode, Model, NonZeroU32, PromotedTemporary, ProofPayload,
+    Rvalue, TemplateProof, TemplateStart, TemporaryEnd, ValueId, WireResult, Writer,
+};
 use crate::names::metadata::INLINE_PROMOTION;
 
 const GUARDS: u8 = 1;

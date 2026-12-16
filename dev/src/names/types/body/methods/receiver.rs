@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Argument, Body, DefId, DerefStep, IntType, LexicalSelection, List, MethodSelection, Missing,
+    Predicate, Primitive, ReceiverInspection, ReceiverLayer, ReceiverLifetimes, ReceiverLookups,
+    Region, Result, SelectedReceiver, Shape, Site, Term, Value, declarations, split_arguments,
+    store,
+};
 use crate::names::source_bindings::Role;
 use declarations::receivers::receiver_step;
 

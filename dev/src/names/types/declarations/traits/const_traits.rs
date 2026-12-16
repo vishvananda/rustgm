@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, DefId, Evidence, Goal, Graph, HashMap, HashSet,
+    Implementation, List, Missing, NonZeroU32, Outcome, OwnerKind, Predicate, Result, Shape, Site,
+    Syntax, Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, UNSATISFIED, store,
+};
 use crate::names::api_policy::{CONST_IMPL, CONST_TRAIT, NON_CONST_TRAIT_METHOD};
 use crate::names::types::declarations::receivers::Owner;
 use crate::syntax::BoundConst;

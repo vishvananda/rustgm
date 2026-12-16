@@ -1,5 +1,5 @@
 use super::store::array_length;
-use super::*;
+use super::{Aggregates, HashMap, Shape, TypeId, Types, layout};
 
 impl Aggregates {
     pub(in crate::names::types) fn has_interior_mutability_marker(&self) -> bool {

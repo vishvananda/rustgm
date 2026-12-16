@@ -1,5 +1,5 @@
 use super::super::patterns::Condition;
-use super::*;
+use super::{BOOL, BinaryOp, Body, Missing, Result, Site, Syntax, Value};
 
 impl Body<'_, '_> {
     pub(super) fn has_pattern_condition(&mut self, mut site: Site) -> bool {

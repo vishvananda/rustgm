@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 
 use super::super::inhabitation::Inhabitation;
 use super::super::store::{Primitive, Shape, array_length};
-use super::*;
+use super::{
+    Checker, DefId, Edges, Field, Kind, Member, Missing, PatternId, Patterns, Result, Syntax,
+    TypeId, ranks,
+};
 
 const LIMIT: u32 = 1_000_000;
 const EMPTY: u32 = 0;

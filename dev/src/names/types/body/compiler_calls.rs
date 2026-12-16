@@ -1,7 +1,7 @@
 use crate::names::source_bindings::Role;
 
 use super::declarations::traits::Goal;
-use super::*;
+use super::{Body, Checker, DefId, Result, Shape, Site, Term, TypeId, store};
 
 impl Checker<'_> {
     pub(super) fn source_method_signature(

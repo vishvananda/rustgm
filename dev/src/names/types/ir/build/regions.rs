@@ -2,7 +2,11 @@ use super::super::{
     flow::Checks,
     loans::{LoanInspection, Verifier},
 };
-use super::*;
+use super::{
+    BlockId, Body, BodyKind, Builder, CapturedCfg, DefId, Graph, HashMap, InitializerKind,
+    Instruction, Model, Place, ProjectionKind, PromotedTemporary, Range, ReadKind, RegionFact,
+    Result, Rvalue, Scratch, Shape, Site, TypeId, TypedCrate, Types, destruction,
+};
 use crate::names::types::constants::{PromotionOwner, TypedValue};
 use crate::names::types::regions::capture::{CaptureProof, Pending};
 use crate::names::types::regions::substitute::{Substituter, shift};

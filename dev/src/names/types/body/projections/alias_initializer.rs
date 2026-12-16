@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, Missing, Region, RegionFact, RegionOrigin, Result, Shape, Site, Term};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn callable_alias_initializer(

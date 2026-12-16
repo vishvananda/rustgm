@@ -1,6 +1,9 @@
 use super::super::closure::CallableHint;
 use super::super::generics::function_argument;
-use super::*;
+use super::{
+    Argument, Body, CallTemplate, DefId, Missing, Predicate, Region, RegionOrigin, Relation,
+    Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
+};
 use crate::names::source_bindings::Role;
 use declarations::{
     generics::{ConstArgument, rebase_callable_types, substitute::Substitute},

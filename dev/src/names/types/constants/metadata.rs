@@ -1,6 +1,11 @@
 use super::super::caller::CallSite;
 use super::control::ConstantFrame;
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, Cast, Checker, ConstantPlace, ConstantPointer, DefId, Error, Evaluation,
+    ExpansionError, FileId, Graph, HashMap, LocationRoot, Missing, PointerAddress, Primitive,
+    Range, Result, Shape, Site, StorageProjection, TypeId, TypedCrate, TypedValue, Types, UnaryOp,
+    Value, cast, extend, instances, mask, products, query, store,
+};
 use crate::names::metadata::InlineId;
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::metadata::InlinePayload;

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Body, Class, ClosureId, DefId, HashMap, HashSet, List, Missing, NonZeroU32, OUTLIVES,
+    Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape, SignatureOrder, Site,
+    Term, Terms, TypeId, TypedCrate, Walk, declarations, foreign_signature_regions_with,
+};
 use crate::names::types::regions::capture::storage_anchors;
 use crate::names::types::regions::substitute::{Substitution, shift};
 use std::cell::{Cell, RefCell};

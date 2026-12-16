@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Adjustment, Body, Class, DefId, Missing, PendingAdjustment, Predicate, ReborrowKind,
+    ReborrowTarget, Reference, ReferenceRelation, Region, RegionCoercion, RegionFact, RegionOrigin,
+    Relation, Result, Shape, Site, Syntax, Term, TypeId, UNIT, UnaryOp, declarations, regions,
+    store, terms,
+};
 
 mod deref;
 mod unsize;

@@ -195,7 +195,7 @@ fn operand(
 }
 
 fn registers(register: AssemblyRegister) -> Vec<abi::Register> {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Abcd, Byte, General, Mask, Xmm, Ymm, Zmm};
     if let Some(fixed) = register.explicit() {
         let number = fixed.number();
         let (bank, bits, offset) = match fixed.class() {

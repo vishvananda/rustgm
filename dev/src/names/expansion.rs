@@ -36,7 +36,12 @@ use crate::syntax::items::ItemKind;
 
 use self::builtins::Builtin;
 use self::textual::{Snapshot, Textual};
-use super::*;
+use super::{
+    Access, Binding, DefId, Diagnostic, Environment, Error, ExpansionProvider, FileId, Graph,
+    HashMap, Input, Kind, MetadataInputs, ModuleId, Modules, NameId, Names, Namespace, NodeId,
+    NonZeroU32, Offset, Options, ROOT, Result, ScopeFlags, ScopeId, Site, SourceOptions, Syntax,
+    collect, load, metadata, source_bindings,
+};
 
 pub(super) const BUILTINS: [&str; 12] = [
     "cfg",

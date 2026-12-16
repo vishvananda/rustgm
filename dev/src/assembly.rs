@@ -29,7 +29,10 @@ pub(crate) enum AssemblyRegister {
 
 impl AssemblyRegister {
     pub(crate) fn explicit(self) -> Option<ExplicitRegister> {
-        use AssemblyRegister::*;
+        use AssemblyRegister::{
+            Abcd, Al, Byte, Eax, Ecx, Edx, Explicit, General, Mask, Rax, Rcx, Rdi, Rdx, Rsi, Xmm,
+            Ymm, Zmm,
+        };
         Some(match self {
             Eax | Ecx | Edx | Rax | Rdx | Rcx | Rdi | Rsi | Al => ExplicitRegister::legacy(self),
             Explicit(register) => register,
@@ -62,7 +65,7 @@ pub(crate) enum MemoryOperand {
 
 impl MemoryInstruction {
     pub(crate) fn operands(self) -> &'static [MemoryOperand] {
-        use MemoryOperand::*;
+        use MemoryOperand::{Count, Destination, Fill, LeadingCount, Source, WordCount};
         match self {
             Self::MoveBytes | Self::MoveWords => &[Count, Destination, Source],
             Self::StoreBytes | Self::StoreWords => &[Count, Destination, Fill],
@@ -107,7 +110,7 @@ impl MemoryAssembly {
     }
 
     pub(crate) fn instruction(self) -> MemoryInstruction {
-        use MemoryInstruction::*;
+        use MemoryInstruction::{MoveBackward, MoveBytes, MoveWords, StoreBytes, StoreWords};
         [MoveBytes, MoveWords, StoreBytes, StoreWords, MoveBackward][(self.0 >> 2) as usize]
     }
 
@@ -182,7 +185,7 @@ pub(crate) struct MoveDescription {
 // The first four entries preserve the streaming-store CFG tags. New entries
 // are appended so separate artifacts can continue to decode the older tags.
 const MOVES: [MoveDescription; 17] = {
-    use OperandKind::*;
+    use OperandKind::{Float32, Float64, Int32, Int64, Vector16, Vector32, Vector64};
     [
         store("movntps", Vector16, "sse"),
         store("movntdq", Vector16, "sse2"),
@@ -344,7 +347,7 @@ pub(crate) enum MaskedMode {
 }
 
 const MASKED_MOVES: [(&str, MaskedMode, &str); 9] = {
-    use MaskedMode::*;
+    use MaskedMode::{Merge, Store, Zero};
     [
         ("vmovss", Merge, "avx512f"),
         ("vmovss", Zero, "avx512f"),
@@ -442,7 +445,7 @@ impl ScalarAssembly {
     }
 
     pub(crate) fn mnemonic(self) -> &'static str {
-        use BitAction::*;
+        use BitAction::{Complement, Reset, Set, Test};
         match self {
             Self::ReadFlags => "pushfq",
             Self::WriteFlags => "popfq",

@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Abi, Argument, Checker, DefId, Graph, List, Region, Shape, Site, TypeId, Types, instances,
+};
 use crate::names::external::SliceCursorHeader;
 
 impl Checker<'_> {

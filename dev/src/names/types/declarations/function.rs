@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Binder, Checker, DefId, Function, InputType, List, NodeId, Parameter, Result, Shape, Site,
+    Syntax, Term, TypeId, store,
+};
 
 impl Checker<'_> {
     pub(super) fn publish_function_declaration(

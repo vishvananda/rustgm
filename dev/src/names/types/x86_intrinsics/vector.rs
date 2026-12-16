@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BYTE_ADDRESS, BYTE16, BYTE32, BYTE64, Condition, DOUBLE2, DOUBLE4, DWORD4, DWORD8, Encoding,
+    FLOAT4, FLOAT8, Immediate, Instruction, IntType, MachineEncoding, MemoryOperand, OpcodeFormat,
+    OperandType, QWORD2, QWORD4, QWORD8, WORD8, WORD16,
+};
 
 const I32: OperandType = OperandType::Integer(IntType::I32);
 const I64: OperandType = OperandType::Integer(IntType::I64);

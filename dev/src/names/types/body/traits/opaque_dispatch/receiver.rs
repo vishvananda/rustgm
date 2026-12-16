@@ -1,5 +1,7 @@
 use super::parent::OpaqueImplementation;
-use super::*;
+use super::{
+    Body, DefId, Goal, GoalOrigin, List, Missing, Result, Shape, Site, Syntax, Term, store,
+};
 use crate::names::types::body::methods::{ReceiverInspection, SelectedReceiver};
 
 impl Body<'_, '_> {

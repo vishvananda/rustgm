@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, Body, CapturedRegions, Class, ClosureId, DefId, HashMap, HashSet, Lexical, List,
+    Missing, NonZeroU32, Predicate, Region, RegionOrigin, Relation, Result, Scope, Shape, Site,
+    Syntax, Term, Terms, TypeId, TypedCrate, Types, UNIT, Value, declarations, methods,
+};
 use crate::names::external::CallTrait;
 use crate::names::types::patterns::PatternId;
 use crate::names::types::regions::OUTLIVES;

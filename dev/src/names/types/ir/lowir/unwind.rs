@@ -1,5 +1,8 @@
 use super::model::Inst;
-use super::*;
+use super::{
+    BlockId, Body, BodyKind, Builder, Callee, DefId, End, HashMap, Lower, Operand, SignatureId,
+    Slot, Symbol, Terminator, Ty, TypeId, ValueId, model,
+};
 use crate::names::source_bindings::Role;
 
 #[derive(Clone, Copy)]

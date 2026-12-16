@@ -1,6 +1,8 @@
 use std::fmt::Write as _;
 
-use super::*;
+use super::{
+    ExpandResult, HashMap, ItemKind, ModuleId, Offset, Session, Site, Snapshot, Syntax, derives,
+};
 
 #[derive(Default)]
 pub(super) struct Attributes {

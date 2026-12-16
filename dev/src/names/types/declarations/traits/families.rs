@@ -4,7 +4,12 @@ mod signatures;
 
 use super::generics::{NominalApplications, rebase_callable_requirement};
 use super::proof::Elaboration;
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, Binder, Checker, DefId, Goal, HashMap, HashSet,
+    Implementation, List, Missing, NonZeroU32, Predicate, Region, RegionOrigin, Result, Shape,
+    Site, Substitute, Syntax, Term, Terms, TraitProof, TypeEnvironment, TypeId, TypedCrate, Types,
+    closed_type, generics, projections, regions,
+};
 use crate::syntax::items::GenericKind;
 use applications::ClosedWork;
 pub(super) use applications::ScopedFamilySubstitution;

@@ -2,7 +2,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::declarations::generics::{Argument, ConstArgument};
 use super::store::{List, ObjectBound, ObjectInputs, Region, Shape};
-use super::*;
+use super::{Checker, Graph, HashMap, Result, Site, TypeId, TypedCrate};
 
 pub(super) mod table;
 

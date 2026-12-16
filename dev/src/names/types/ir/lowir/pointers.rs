@@ -1,6 +1,6 @@
 use super::model::{Binary, Cmp, Convert};
 use super::references::{store_wide, store_wide_with};
-use super::*;
+use super::{Address, BinaryOp, Builder, Lower, Operand, Shape, Slot, Ty, TypeId, ValueId};
 
 impl Lower<'_> {
     pub(super) fn raw_pointer_metadata(

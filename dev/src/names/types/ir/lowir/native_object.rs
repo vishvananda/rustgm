@@ -10,7 +10,7 @@ use crate::fasthash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 use std::io;
 
-use super::model::*;
+use super::model::{GeneratedSymbol, ObjectClasses, Program, SignatureId, Symbol, Ty};
 use super::output::{GlobalName, SymbolName, symbols::VtableName};
 use crate::names::LibraryIdentity;
 
@@ -288,7 +288,10 @@ fn object_type(size: u64, align: u32) -> u64 {
 }
 
 fn classes(classes: Option<ObjectClasses>) -> u8 {
-    use ObjectClasses::*;
+    use ObjectClasses::{
+        Integer, IntegerInteger, IntegerNone, IntegerSse, Memory, None, NoneInteger, NoneNone,
+        NoneSse, Sse, SseInteger, SseNone, SseSse, SseSseUp,
+    };
     const STATED: u8 = 128;
     STATED
         | match classes {

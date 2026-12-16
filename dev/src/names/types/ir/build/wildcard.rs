@@ -1,4 +1,4 @@
-use super::*;
+use super::{AggregateOp, Builder, Instruction, NodeId, Place, ProjectionKind, Shape};
 
 impl Builder<'_> {
     pub(super) fn closure_mentions(&mut self, source: NodeId) {

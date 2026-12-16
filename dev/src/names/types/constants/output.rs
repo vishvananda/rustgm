@@ -3,7 +3,12 @@ use std::io::{self, BufWriter, Write};
 
 use super::super::declarations::traits::constants::ConstantUse;
 use super::super::layout::pointer::MetadataWord;
-use super::*;
+use super::{
+    AggregateOp, ClosureId, ConstantPointer, Data, DefId, Graph, HashMap, InitializerKind, IntType,
+    LocationRoot, NonZeroU32, PointerAddress, Primitive, PromotionOwner, Reference, Sequence,
+    Shape, Site, StorageProjection, TypeId, TypedCrate, TypedValue, Value, associated, inline,
+    publication, site_key, store,
+};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum ValueKey {

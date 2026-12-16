@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    HashMap, Reader, Shape, TypeId, TypedCrate, Value, ValueNode, WireResult, Writer, constants,
+};
 use constants::image::{Image, MAX_BYTES};
 
 pub(super) struct HeapImage {

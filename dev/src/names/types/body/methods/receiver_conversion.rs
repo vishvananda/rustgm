@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Application, Body, DefId, Kind, LexicalSelection, List, MethodSelection, Missing, OpaqueLookup,
+    PendingMethodCall, Predicate, ReceiverInspection, ReceiverLayer, ReceiverLifetimes,
+    ReceiverMatch, Reference, Region, RegionCoercion, RegionOrigin, Relation, Result,
+    SelectedReceiver, Shape, Site, Syntax, Term, TypeId, receiver_type_step,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn method_receiver_shape(

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, Class, ConstArgument, DefId, Goal, GoalOrigin, Missing, NodeLink, Outcome,
+    PendingProjection, ProjectedResult, RegionOrigin, Result, Shape, Site, Term, Value, store,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn trait_declaration_item(
@@ -29,6 +32,8 @@ impl Body<'_, '_> {
         (bound, result_hint): (bool, Option<Term>),
         mut receiver: Option<&mut super::super::methods::SelectedReceiver>,
     ) -> Result<Value> {
+        use crate::names::source_bindings::Role;
+
         if let Some(subject) = self.scratch.terms.root(goal.subject).concrete()
             && matches!(self.checker.typed.types.get(subject), Shape::Object(..))
             && self
@@ -81,7 +86,7 @@ impl Body<'_, '_> {
                 Argument::Type(ty) => ty.concrete().is_some(),
                 Argument::Const(value) => !matches!(value, ConstArgument::Infer(_)),
             });
-        use crate::names::source_bindings::Role;
+
         let open_projection = match self.shape(goal.subject) {
             (term, Some(shape)) if term.concrete().is_none() => match shape {
                 Shape::Future(..) => [Role::IntoFutureIntoFuture, Role::FuturePoll]

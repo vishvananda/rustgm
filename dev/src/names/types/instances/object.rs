@@ -1,5 +1,9 @@
 use super::super::constants::{TypedValue, object_tables::RuntimeTables};
-use super::*;
+use super::{
+    Argument, BodyContext, BoundCall, Checker, DefId, Graph, HashMap, List, Missing, Region,
+    Result, Selection, Shape, Site, TypeId, TypedCrate, Types, VecDeque, declarations, ir, regions,
+    store,
+};
 use crate::names::external::CallTrait;
 use declarations::traits::Application;
 use regions::{Predicate, quantified::Clause};

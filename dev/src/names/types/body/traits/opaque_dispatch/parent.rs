@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Body, ConstArgument, DefId, Evidence, Goal, GoalOrigin, List, Missing, NonZeroU32,
+    Outcome, Predicate, Region, RegionFact, RegionOrigin, RegionUnit, Result, Shape, Site, Syntax,
+    Term, TypeId, TypedCrate, declarations,
+};
 use crate::names::types::body::call::ArgumentBorrows;
 
 #[derive(Clone, Copy)]

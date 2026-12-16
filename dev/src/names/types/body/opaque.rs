@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Adjustment, Body, CapabilityCause, Class, DefId, Missing, NonZeroU32, Predicate, Region,
+    RegionCoercion, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId,
+    UNIT, declarations, terms,
+};
 use crate::fasthash::{HashMap, HashSet};
 use crate::names::types::store::{List, OpaqueId};
 use declarations::generics::Argument;

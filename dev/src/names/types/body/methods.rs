@@ -6,7 +6,12 @@ use super::super::declarations::traits::{
 };
 use super::super::regions::substitute::Substitution;
 use super::super::store::List;
-use super::*;
+use super::{
+    Body, CapabilityCause, Children, Class, DefId, DerefStep, FileId, FloatType, IntType, Kind,
+    MethodCall, Missing, Namespace, NodeId, NodeLink, NonZeroU32, Predicate, Primitive, Reference,
+    Region, RegionCoercion, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Span, Syntax,
+    Term, TypeId, Value, call, declarations, regions, store,
+};
 
 mod callable;
 mod deferred_calls;

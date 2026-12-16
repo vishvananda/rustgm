@@ -1,7 +1,7 @@
 //! The source library repeats stability and const feature records across many
 //! items. Pool by the exact wire representation, in first declaration order.
 //! A graph borrows the pool through an Arc even when several guests use it.
-use super::*;
+use super::{Arc, DefId, HashMap, Reader, WireResult, Writer, api_policy};
 use api_policy::Policy;
 
 #[derive(Default)]

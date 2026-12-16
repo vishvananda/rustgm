@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AwaitPoint, Block, BlockId, Body, HashSet, Instruction, LocalId, LocalRole, Model, Place,
+    ProjectionKind, ReadKind, Rvalue, SliceProjection, Terminator, TypedCrate, ValueId, future,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(in crate::names::types::ir) enum Storage {

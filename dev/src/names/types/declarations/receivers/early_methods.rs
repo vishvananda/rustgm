@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Associated, Checker, DefId, HashMap, HashSet, Header, Kind, Member, Missing, NameId, Owner,
+    OwnerKind, Result, Shape, Site, Terms, TypeId, closed_shape, inherent_head,
+};
 
 type Key = (DefId, NameId);
 

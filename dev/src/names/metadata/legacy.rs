@@ -1,4 +1,4 @@
-use super::*;
+use super::{DefId, ExpansionError, FileId, Graph, HashMap, HashSet, Kind, Site, Target};
 use crate::syntax::{NodeId, Syntax, configuration::NameAttribute};
 
 #[derive(Default)]

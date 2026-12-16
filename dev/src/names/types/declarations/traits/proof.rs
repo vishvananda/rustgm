@@ -37,7 +37,13 @@ pub(super) use instantiation::{
 pub(in crate::names::types) use quantified::AnnotationPremise;
 pub(in crate::names::types) use quantified::{DispatchEquation, EquationMatchWork};
 
-use super::*;
+use super::{
+    Application, Argument, Checker, ClosureId, ConstArgument, DefId, Error, GenericKind, HashMap,
+    HashSet, Implementation, List, Missing, NonZeroU32, Predicate, Region, RegionFact,
+    RegionOrigin, RegionUnit, Result, Shape, Site, Substitute, Syntax, Term, Terms,
+    TypeEnvironment, TypeId, TypedCrate, Types, UNIT, constants, formation, projections, regions,
+    results, selection, site_key, store, table_slot,
+};
 use crate::names::Kind;
 use crate::names::external::CallTrait;
 use crate::names::types::store::Primitive;

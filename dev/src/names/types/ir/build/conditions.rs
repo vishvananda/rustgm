@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Arm, BlockId, Body, Builder, Join, NodeId, PatternId, Place, Syntax, Task, Terminator,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct ConditionTarget {

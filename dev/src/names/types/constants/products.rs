@@ -1,7 +1,11 @@
 use super::super::aggregates::Aggregates;
 use super::super::patterns::{Edges, Field, Kind, Member, PatternId};
 use super::super::store::array_length;
-use super::*;
+use super::{
+    AggregateOp, Checker, Children, ConstantPointer, DefId, Evaluation, HashMap, HashSet, Key,
+    LocationRoot, Missing, NonZeroU32, Operation, PointerAddress, Primitive, Result, Shape, Site,
+    StorageProjection, Syntax, TypeId, TypedCrate, Value, places, pop_value, ranks,
+};
 
 #[derive(Clone, Copy)]
 enum Product {

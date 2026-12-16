@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Children, Error, NodeId, Resolver, Result, Role, ScopeFlags, ScopeId, Site, Syntax, UnaryOp,
+};
 use crate::names::source_bindings::Role as Language;
 use crate::source::Span;
 use crate::syntax::{Arena, BlockFlavor, PatternFlavor};

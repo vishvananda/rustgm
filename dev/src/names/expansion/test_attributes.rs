@@ -1,7 +1,10 @@
 use crate::syntax::configuration::{BodyAttribute, BodyAttributeKind};
 use crate::token_tree::TreeId;
 
-use super::*;
+use super::{
+    Expanded, FileId, HashMap, HashSet, ItemKind, MacroId, MacroSite, ModuleId, NameId, Names,
+    NodeId, Offset, Session, Site, Syntax, Task, Work, load, paths, procedural,
+};
 
 pub(super) const BUILTIN_TEST: MacroId = u32::MAX;
 

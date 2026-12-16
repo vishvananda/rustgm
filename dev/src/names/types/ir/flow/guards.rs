@@ -5,7 +5,10 @@ use std::ops::Range;
 use super::super::super::{aggregates::Aggregates, store::Shape};
 use super::super::loans::{BorrowedGuards, Context};
 use super::super::{BorrowKind, LocalRole, ProjectionKind};
-use super::*;
+use super::{
+    Access, Bits, BlockId, Body, Budget, Instruction, Issue, MAX_STEPS, Model, Paths, Place,
+    ReadKind, Rvalue, TypeResult, Types, ValueId,
+};
 
 #[derive(Default)]
 pub(super) struct Protection {

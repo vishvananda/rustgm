@@ -1,7 +1,11 @@
 use std::ops::Range;
 
-use super::items::*;
-use super::*;
+use super::items::{
+    FieldName, FunctionQualifiers, ItemId, ItemKind, Modifier, ModifierId, Visibility,
+};
+use super::{
+    Arena, AttributeCapture, Children, NodeId, NonZeroU32, RangeEnd, Relocation, Syntax, items,
+};
 
 pub(crate) struct Installed {
     old_start: usize,
@@ -161,7 +165,22 @@ impl CopySyntax<'_> {
     }
 
     fn syntax(&mut self, kind: Syntax) -> Syntax {
-        use Syntax::*;
+        use Syntax::{
+            Applied, Arm, Array, AssemblyArguments, AssemblyAssignment, AssemblyOperand,
+            AssemblyOutputs, AssemblyPointer, AssemblyRegisterValue, AssemblyValueOperand,
+            AssemblyWord, Attributed, Binary, Binding, Block, Bound, Break, Call, Cast, Closure,
+            ConstClosure, Constraint, Continue, CpuId, Crate, CrateRoot, DeferredLiteral,
+            DivideWide, EmptyStatement, Expansion, Field, FieldDefinition, FieldInit,
+            FieldRepresentation, FloatAssembly, For, FunctionType, Generic, GenericMethodCall,
+            GlobalAssembly, Group, If, Index, InferType, InlineAssembly, Item, Label, LayoutOffset,
+            Let, LetCondition, Literal, Loop, Macro, MaskedAssembly, Match, MemoryAssembly,
+            MethodCall, MethodName, NakedAssembly, Name, NeverType, Parameter, Path, Pattern,
+            PatternField, PatternRange, PreciseCapture, Qualified, Range, Receiver,
+            ReferencePattern, Repeat, RestPattern, RestrictedFieldDefinition, Return,
+            ScalarAssembly, Statement, StreamingLoad, StreamingStore, Struct, StructPattern,
+            TraitType, TryBlock, Tuple, Type, Unary, UseTree, Variadic, Variant, Where, While,
+            Wildcard, Yield,
+        };
         let ids = self.ids;
         let spans = self.spans;
         let n = |id| ids.node(id);
@@ -340,7 +359,11 @@ impl CopySyntax<'_> {
     }
 
     fn item(&mut self, id: ItemId) -> ItemId {
-        use ItemKind::*;
+        use ItemKind::{
+            Const, Enum, ExternBlock, ExternCrate, ForeignType, Function, Impl, MacroDeclaration,
+            MacroInvocation, MacroRules, Module, Static, Struct, Trait, TraitAlias, TypeAlias,
+            Union, Use,
+        };
         let item = &self.original.items.records[id.0 as usize];
         let ids = self.ids;
         let n = |id| ids.node(id);

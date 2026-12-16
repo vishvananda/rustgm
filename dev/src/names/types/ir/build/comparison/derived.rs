@@ -1,5 +1,7 @@
 use super::super::selected::BOOL;
-use super::*;
+use super::{
+    AggregateOp, BlockId, Builder, NodeId, Place, ProjectionKind, Rvalue, Shape, Terminator, TypeId,
+};
 
 impl Builder<'_> {
     pub(super) fn return_derived_equality(

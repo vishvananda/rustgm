@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AggregateOp, Builder, Cast, Children, Kind, NEVER, NodeId, Operation, Place, ProjectionKind,
+    Rvalue, Shape, Syntax, Task, Terminator, UNIT, ValueId,
+};
 
 impl Builder<'_> {
     pub(super) fn begin_assembly(&mut self, source: NodeId, syntax: Syntax) {

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AggregateOp, BodyKind, BorrowKind, Builder, DefId, Graph, LocalRole, Model, Place,
+    ProjectionKind, Rvalue, Scratch, Shape, Site, TypeId, TypedCrate,
+};
 
 impl TypedCrate {
     pub(super) fn build_tuple_clone(

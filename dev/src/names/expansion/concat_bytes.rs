@@ -2,7 +2,7 @@ use crate::literal::number::IntType;
 use crate::literal::{Literal, StringKind};
 use crate::syntax::Children;
 
-use super::*;
+use super::{Context, ExpandResult, NodeId, Session, Syntax, Task, load};
 
 impl Session<'_> {
     pub(super) fn concat_bytes(

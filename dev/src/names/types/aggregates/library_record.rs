@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Access, AggregateDeclarations, Checker, DefId, Field, Form, List, Nominal, NonZeroU32, Region,
+    Repr, Shape, Site, TypeId, Variant, instances, store,
+};
 use crate::names::types::regions::nominals;
 
 impl AggregateDeclarations {

@@ -2,7 +2,11 @@ use super::super::traits::{
     Application, Goal, HeaderPredicateShapes, HeaderResultInputs, compatible_arguments,
     selection::{Head, closed_arguments, exact_arguments},
 };
-use super::*;
+use super::{
+    Argument, Associated, Checker, DefId, HashMap, HashSet, Header, ItemKind, Kind, List, Missing,
+    NEVER, NameId, Owner, OwnerKind, Result, Shape, Site, Syntax, Term, Terms, TypeFlavor, TypeId,
+    Types, closed_shape,
+};
 use crate::names::source_bindings::Role;
 use std::collections::BTreeSet;
 use std::ops::Bound::{Excluded, Unbounded};

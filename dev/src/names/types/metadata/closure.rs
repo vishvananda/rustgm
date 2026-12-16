@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Checker, ClosureId, DeclarationReader, DefId, Exports, Graph, HashMap, InlinePublication, Kind,
+    List, Shape, Site, TypeEncoder, TypedCrate, WireResult, Writer, instances, read_signature,
+    write_signature,
+};
 use crate::names::external::CallTrait;
 use crate::names::metadata::{BodyFlavor, INLINE_ROOT};
 

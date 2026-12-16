@@ -1,5 +1,8 @@
 use super::regions::quantified;
-use super::*;
+use super::{
+    Annotation, Children, DefId, LifetimeMode, Missing, NodeId, Predicate, Region, Result, Shape,
+    Site, TypeId, generics, regions,
+};
 
 impl Annotation<'_, '_> {
     pub(super) fn advanced_bounds(&self) -> bool {

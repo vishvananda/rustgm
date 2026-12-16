@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, Graph, HashMap, List, Namespace, Result, Site, store};
 use crate::names::{Access, ModuleId, NameId, ScopeId};
 
 #[derive(Default)]

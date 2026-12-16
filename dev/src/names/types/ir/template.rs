@@ -12,7 +12,14 @@ use super::super::metadata::InlinePayload;
 use super::super::metadata::{DeclarationReader, InlinePublication, TypeEncoder};
 use super::super::regions::Proof;
 use super::super::{Graph, NodeLink, ScalarKind, TypedCrate, instances::Instance};
-use super::*;
+use super::{
+    AggregateOp, AggregateValue, ArenaRange, AwaitPoint, BinaryOp, Block, BlockId, Body, BodyKind,
+    BorrowKind, CallOperands, Cast, DefId, DereferenceUse, FloatAssembly, Guard, GuardBody,
+    GuardView, InitializerKind, Instruction, Local, LocalId, LocalRole, MaskedMove, MemoryAssembly,
+    Model, NonZeroU32, Place, Projection, ProjectionId, ProjectionKind, PromotedTemporary, Range,
+    ReadKind, Rvalue, ScalarAssembly, Site, SliceProjection, Statement, StreamingMove,
+    TemporaryEnd, Terminator, TypeId, Types, UnaryOp, Value, ValueId,
+};
 use crate::fasthash::HashSet;
 use crate::names::metadata::{
     BodyFlavor, Exports, INLINE_ROOT, InlineId, ItemRef, WireResult, Writer,

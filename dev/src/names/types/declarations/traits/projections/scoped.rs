@@ -1,5 +1,12 @@
 use super::super::generics::{rebase_callable_goal, rewrite_goal_regions};
-use super::*;
+use super::{
+    ASSOCIATED_LIFETIME, Annotation, Application, Argument, Assumptions, CallableParents, Checker,
+    DefId, DeferredProjection, EquationOrigin, Evidence, FileId, Goal, GoalOrigin, HashMap,
+    HashSet, ItemKind, List, MISSING_IMPLEMENTATION, MISSING_VALIDATED_IMPLEMENTATION, Missing,
+    NodeId, NominalApplications, NonZeroU32, Predicate, ProjectionRequirement, ProofWork, Region,
+    RegionUnit, Relation, Result, Selection, Shape, Site, Syntax, Term, Terms, TraitProof,
+    TypeEnvironment, TypeId, regions,
+};
 use crate::names::Kind;
 use std::cell::RefCell;
 

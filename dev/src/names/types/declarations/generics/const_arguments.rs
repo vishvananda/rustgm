@@ -1,6 +1,10 @@
 use crate::syntax::BlockFlavor;
 
-use super::*;
+use super::{
+    CONST_CAPTURE, Checker, ConstArgument, DefId, HashMap, IntType, Kind, List, Literal, Missing,
+    Namespace, Primitive, Result, Shape, Site, Syntax, Terms, TypeId, UnaryOp, regions,
+    split_arguments,
+};
 
 impl Checker<'_> {
     pub(in crate::names::types) fn repeat_length(

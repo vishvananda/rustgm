@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Argument, Body, CallTrait, CalleeAdjustment, CalleeDemand, Children, HashMap, Missing,
+    NonZeroU32, Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Term,
+    TypeId, Types, Value, declarations, store,
+};
 use crate::names::types::regions::quantified::Clause;
 use crate::names::types::terms::Failure;
 use declarations::traits::{Application, EquationMatchWork, Goal, Outcome};
@@ -425,6 +429,8 @@ impl Body<'_, '_> {
                     .iter()
                     .any(|&ty| types.has_regions(ty)))
         {
+            use crate::names::types::regions::substitute::{SignatureOrder, shift};
+
             if self.checker.for_lowir
                 && self.checker.graph.has_source_sysroot()
                 && (self.const_function
@@ -440,7 +446,7 @@ impl Body<'_, '_> {
                     .get_or_insert_with(Box::default)
                     .insert(site, selected.application);
             }
-            use crate::names::types::regions::substitute::{SignatureOrder, shift};
+
             // Tuple premises use body-level regions. The synthetic callable
             // type stores captures outside its own binder, even at arity zero.
             self.scratch.substitutions.map_signature(

@@ -1,7 +1,10 @@
 use super::super::traits::{
     Application, Assumptions, DeclarationAliases, Goal, Outcome, ReceiverCandidateViews, TraitProof,
 };
-use super::*;
+use super::{
+    Checker, DefId, HashMap, Inventory, List, OwnerKind, ReceiverLayer, Result, Shape, Site, Terms,
+    TypeId, receiver_type_step, regions,
+};
 use crate::names::source_bindings::Role;
 
 pub(super) const RECEIVER_TARGET: &str =

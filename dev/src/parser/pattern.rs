@@ -198,9 +198,11 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     fn pattern_range(&mut self, start: Offset, first: Option<NodeId>) -> Result<NodeId> {
+        use crate::syntax::RangeEnd;
+
         let operator = self.text()?;
         let span = self.take()?;
-        use crate::syntax::RangeEnd;
+
         let end = match operator {
             "..." => RangeEnd::Ellipsis(span.start),
             "..=" => RangeEnd::Inclusive,

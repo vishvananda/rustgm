@@ -1,5 +1,5 @@
 use super::model::Inst;
-use super::*;
+use super::{Builder, Lower, Memory, Operand, Ty};
 use crate::assembly::FloatAssembly;
 use crate::numeric::FloatType;
 use std::{

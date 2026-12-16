@@ -1,4 +1,4 @@
-use super::*;
+use super::{Access, DefId, Graph, HashMap, Import, ScopeId, VecDeque};
 
 type Key = (ScopeId, DefId, u32);
 

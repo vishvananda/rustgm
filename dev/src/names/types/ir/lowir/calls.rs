@@ -1,6 +1,9 @@
 use super::super::CallOperands;
 use super::callable_abi::AggregateAbi;
-use super::*;
+use super::{
+    Body, Builder, Callee, Intrinsic, IntrinsicOp, Lower, Memory, Operand, Shape, Symbol, Ty,
+    TypeId, ValueId, immediates, model,
+};
 use crate::names::source_bindings::SourceIntrinsic;
 
 impl Lower<'_> {

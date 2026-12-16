@@ -42,7 +42,15 @@ pub(in crate::names::types) use proof::{
 
 use super::generics::{Argument, ConstArgument, substitute::Substitute};
 use super::receivers::{Inventory, Member, OwnerKind};
-use super::*;
+use super::{
+    Abi, AggregateDeclarations, Annotation, BinaryOp, Binder, CONST_CAPTURE, Checker, Children,
+    Class, ClosureId, DefId, Error, ExpansionError, FileId, GenericKind, Graph, HashMap,
+    Initializer, InitializerKind, InputType, IntType, Item, ItemKind, LifetimeMode, List, Missing,
+    Namespace, NodeId, NonZeroU32, Predicate, Primitive, ProjectionRequirement, Region, RegionFact,
+    RegionOrigin, RegionUnit, Result, Shape, Signature, Site, Syntax, Term, Terms, TypeFlavor,
+    TypeId, TypedCrate, Types, UNIT, UnaryOp, equality, generics, instances, is_lifetime,
+    receivers, regions, site_key, store, table_slot, terms, traits,
+};
 mod opaque_returns;
 use crate::fasthash::HashSet;
 use crate::names::NameId;
@@ -562,6 +570,8 @@ impl Checker<'_> {
         source: Site,
         item: &Item,
     ) -> Result<TypeId> {
+        use super::generics::{CLONE, COPY, SIZED, SOURCE_COPY};
+
         let selected = self.trait_self_bounds(def, source, item);
         let (relaxed, flags) = self.parameter_capabilities(selected.iter().copied(), false)?;
         if relaxed {
@@ -574,7 +584,7 @@ impl Checker<'_> {
                 "relaxed Sized bounds require a declared type parameter",
             ));
         }
-        use super::generics::{CLONE, COPY, SIZED, SOURCE_COPY};
+
         let types = &mut self.typed.types;
         types.parameter_origins.insert(def, (def, 0));
         Ok(types.parameter(
@@ -1171,10 +1181,12 @@ impl Checker<'_> {
         (universals, index, head): (u32, u32, selection::Head),
         site: Site,
     ) -> Result<()> {
+        use std::collections::hash_map::Entry;
+
         if self.is_auto_trait(goal.definition) {
             self.index_auto_trait_header(goal.definition, goal.subject);
         }
-        use std::collections::hash_map::Entry;
+
         let traits = &mut self.typed.traits;
         match traits.by_application.entry(goal) {
             Entry::Vacant(entry) => {
@@ -2115,6 +2127,8 @@ impl HeaderChecks {
         candidates: &mut CoherenceCandidates,
         specializing: Option<specialization::Mode>,
     ) -> Result<()> {
+        use selection::Head;
+
         let implementations = &checker.typed.traits.implementations;
         let implementation = implementations[index];
         if checker.typed.traits.reservations.is_some()
@@ -2127,7 +2141,7 @@ impl HeaderChecks {
         }
         let goal = implementation.application;
         let types = &checker.typed.types;
-        use selection::Head;
+
         let head = Head::of(types, goal.subject);
         let exact = selection::ArgumentKey::new(
             (goal.arguments != List::EMPTY && selection::exact_arguments(types, goal.arguments))

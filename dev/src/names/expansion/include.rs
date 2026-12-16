@@ -4,7 +4,10 @@ use crate::parser::ItemOwner;
 use crate::source::Source;
 use crate::syntax::Relocation;
 
-use super::*;
+use super::{
+    Context, Error, ExpandResult, FileId, Location, MacroSite, NodeId, NonZeroU32, Offset, Origin,
+    OutputMarks, Session, Span, Task, load,
+};
 
 impl Session<'_> {
     pub(super) fn include_source(

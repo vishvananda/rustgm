@@ -1,4 +1,10 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Conditions, DefId, Error, Evidence, Failure, Goal,
+    GoalOrigin, HashMap, HashSet, Kind, List, Missing, NonZeroU32, Outcome, Predicate, Region,
+    RegionFact, RegionOrigin, RegionUnit, Relation, Result, Shape, Site, Syntax, Terms, TraitProof,
+    TypeEnvironment, TypeId, TypedCrate, Types, UNIT, cap_holds, projection_arguments_on_result,
+    regions, selection,
+};
 use crate::names::types::regions::quantified::{Clause, Instantiation};
 
 #[derive(Default)]

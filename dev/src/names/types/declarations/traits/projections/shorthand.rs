@@ -1,5 +1,9 @@
 use super::super::generics::rebase_callable_goal;
-use super::*;
+use super::{
+    Annotation, Application, Assumptions, CONST_CAPTURE, Checker, Children, DefId, Goal, HashMap,
+    HashSet, ItemKind, Missing, NameId, Predicate, ProjectionInputs, ProjectionUse, Region, Result,
+    Shape, Site, Syntax, Term, TypeId, Types, UNIT, regions,
+};
 use crate::names::Kind;
 
 const EXPLICIT_HIGHER_RANKED: &str =

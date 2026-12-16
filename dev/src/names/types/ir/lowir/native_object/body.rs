@@ -7,7 +7,10 @@ use super::{
 };
 use crate::names::types::ir::BlockId;
 
-use super::super::model::{self, *};
+use super::super::model::{
+    self, Atomic, AtomicKind, Callee, End, Function, GeneratedSymbol, Inst, Memory, ObjectClasses,
+    Operand, OperandKind, SignatureId, Symbol, Ty, VectorOp,
+};
 
 const VOLATILE: u8 = 1;
 const CALL_SIGNATURE: u8 = 2;
@@ -216,7 +219,10 @@ impl Body<'_> {
     }
 
     fn instruction(&mut self, unit: &mut Unit<'_>, inst: &Inst) -> io::Result<abi::Instruction> {
-        use Opcode::*;
+        use Opcode::{
+            Addr, AtomicSignalFence, AtomicThreadFence, Binary, Compare, Copy, CopyObject,
+            EhCatchAll, EhCleanup, EhEnd, EhTry, Exception, Index, Load, Store, Unary, VaArg,
+        };
         let instruction = match *inst {
             Inst::Load(result, ty, memory) => {
                 let address = self.memory(unit, memory)?;
@@ -458,7 +464,9 @@ impl Body<'_> {
         from: Ty,
         value: Operand,
     ) -> abi::Instruction {
-        use model::Convert::*;
+        use model::Convert::{
+            FPExt, FPToSI, FPToUI, FPTrunc, SExt, SIToFP, Trunc, TruncExact, UIToFP, ZExt,
+        };
         let sub = match op {
             SExt => 0,
             ZExt => 1,
@@ -503,7 +511,9 @@ impl Body<'_> {
     }
 
     fn atomic(&mut self, atomic: &Atomic) -> abi::Instruction {
-        use Opcode::*;
+        use Opcode::{
+            AtomicAddFetch, AtomicCompareExchange, AtomicExchange, AtomicLoad, AtomicStore,
+        };
         let pointer = self.value(atomic.pointer);
         let (op, sub, ops) = match atomic.kind {
             AtomicKind::Load => (

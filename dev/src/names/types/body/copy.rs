@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, Missing, Predicate, Result, Shape, Terms, declarations, store};
 use crate::fasthash::HashSet;
 use declarations::traits::{Application, Goal, Outcome, UNSATISFIED};
 

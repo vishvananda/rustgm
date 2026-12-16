@@ -1,6 +1,10 @@
 use super::generics::{Argument, substitute::Substitute};
 use super::store::OpaqueId;
-use super::*;
+use super::{
+    Abi, Annotation, Checker, Children, DefId, GenericKind, Graph, HashMap, ItemKind, List,
+    Missing, Namespace, Predicate, Region, Result, Shape, Site, Syntax, Term, Terms, TypeId, UNIT,
+    generics, instances, is_lifetime, regions, table_slot,
+};
 use crate::fasthash::HashSet;
 use crate::names::{AnonymousTypeInputs, ModuleId, ScopeId};
 use crate::names::{Definition, Kind};

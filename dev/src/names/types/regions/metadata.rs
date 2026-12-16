@@ -1,6 +1,6 @@
 use crate::names::metadata::{Reader, WireResult, Writer};
 
-use super::*;
+use super::{Edge, LIMIT, Node, NonZeroU32, Proof, Site};
 
 impl Proof {
     pub(in crate::names::types) fn write_metadata(&self, out: &mut Writer) {

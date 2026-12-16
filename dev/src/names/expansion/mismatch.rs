@@ -1,6 +1,8 @@
 use crate::source::Diagnostic;
 
-use super::*;
+use super::{
+    Context, Error, ExpansionError, FileId, MacroId, MacroKind, Session, TokenKind, source_bindings,
+};
 
 const MISMATCH: &str = "no macro rule matches this invocation";
 

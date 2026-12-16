@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, Children, Missing, Result, Shape, Site, Term};
 use crate::names::external::AtomicOp;
 
 impl Body<'_, '_> {

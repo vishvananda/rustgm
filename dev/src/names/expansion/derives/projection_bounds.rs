@@ -1,4 +1,4 @@
-use super::*;
+use super::{GenericKind, HashSet, Item, Names, NodeId, Span, Syntax, load};
 use crate::syntax::TypeFlavor;
 
 pub(super) fn collect(

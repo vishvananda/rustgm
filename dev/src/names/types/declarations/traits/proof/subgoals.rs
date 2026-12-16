@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Missing,
+    NonZeroU32, Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId, Types,
+    WitnessMode, formation, regions,
+};
 use crate::names::types::store::TypeCheckpoint;
 
 #[derive(Default)]

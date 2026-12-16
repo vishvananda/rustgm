@@ -1,5 +1,8 @@
 use super::super::store::{Abi, array_length};
-use super::*;
+use super::{
+    Checker, DefId, Evaluation, ExpansionError, Primitive, ProductStorage, Result, Shape, Site,
+    TypeId, Value, query,
+};
 use crate::names::{Key, Namespace};
 
 mod aggregate;

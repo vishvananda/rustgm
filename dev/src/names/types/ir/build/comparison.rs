@@ -1,6 +1,10 @@
 use crate::names::external::{ComparisonHeader, ComparisonMethod};
 
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, BlockId, BodyKind, BorrowKind, Builder, CallArgs, Cast, Children, Graph,
+    Instruction, LocalRole, Model, NodeId, Operation, Place, ProjectionKind, Rvalue, Scratch,
+    Shape, Task, Terminator, TypeId, TypedCrate, UnaryOp, ValueId,
+};
 use crate::names::types::{
     declarations::traits::comparison::ComparisonForward, instances::ComparisonCalls,
     store::Primitive,

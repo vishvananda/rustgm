@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ArenaRange, BlockId, Body, CallOperands, Guard, GuardBody, GuardView, Instruction, Local,
+    LocalRole, Model, NonZeroU32, Range, Rvalue,
+};
 use crate::names::types::{TypedCrate, store::Shape};
 
 pub(in crate::names::types) struct CapturedCfg {

@@ -8,7 +8,12 @@ use super::super::destruction::FrameCleanup;
 use super::super::flow::Checks;
 use super::super::loans::Verifier;
 use super::regions::ContractInputs;
-use super::*;
+use super::{
+    AggregateOp, AwaitPoint, Block, BlockId, Body, BodyKind, BorrowKind, Builder, CallOperands,
+    DefId, Graph, HashMap, HashSet, Instruction, LocalId, LocalRole, Model, NEVER, NodeId,
+    NonZeroU32, Operation, Place, ProjectionKind, Range, ReadKind, Result, Rvalue, Scratch, Shape,
+    Site, SliceProjection, Syntax, Task, Terminator, TypeId, TypedCrate, UNIT, ValueId, selected,
+};
 use crate::names::source_bindings::Role;
 use crate::names::types::body::closure::Environment;
 use crate::names::types::declarations::generics::Argument;

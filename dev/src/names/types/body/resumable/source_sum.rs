@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, Checker, DefId, Result, Shape, Site, TypeId, store};
 use crate::syntax::items::Shape as Form;
 use store::List;
 

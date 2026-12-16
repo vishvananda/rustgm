@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, DefId, List, Missing, Predicate, Region, Result, Shape, Syntax, TypeId};
 
 impl Body<'_, '_> {
     pub(super) fn inspects_opaque_body_call(

@@ -1,6 +1,9 @@
 use super::super::layout::pointer::MetadataWord;
 use super::super::store::UNIT;
-use super::*;
+use super::{
+    ConstantPointer, Evaluation, PointerAddress, Result, Shape, Site, TypeId, Value, image,
+    pop_value, query,
+};
 
 impl Evaluation<'_, '_> {
     pub(super) fn const_pointer_parts(

@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Adjustment, Body, CapturedRegions, DerefStep, FactStart, HashMap, HashSet, List, Missing,
+    NonZeroU32, Operation, PendingAdjustment, PendingOp, Predicate, Region, RegionCoercion,
+    RegionFact, RegionOrigin, Result, Scope, Shape, Site, Syntax, Term, Terms, TypedCrate, Types,
+    UnaryOp, Walk, declarations, methods,
+};
 
 pub(super) fn visit_component_regions(
     typed: &TypedCrate,

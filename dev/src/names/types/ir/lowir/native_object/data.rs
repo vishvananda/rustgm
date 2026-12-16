@@ -2,7 +2,9 @@ use crate::fasthash::HashSet;
 use std::collections::BTreeMap;
 use std::io;
 
-use super::super::model::*;
+use super::super::model::{
+    ConstantData, ConstantObject, DataKind, DataWalk, GeneratedSymbol, Relocation, Symbol, Ty,
+};
 use super::{Declaration, Unit, abi, object_type, scalar};
 
 impl Unit<'_> {

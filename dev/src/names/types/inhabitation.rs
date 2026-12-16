@@ -1,5 +1,5 @@
 use super::store::{Shape, array_length};
-use super::*;
+use super::{Graph, HashMap, TypeId, TypedCrate};
 
 #[derive(Default)]
 pub(super) struct Inhabitation {

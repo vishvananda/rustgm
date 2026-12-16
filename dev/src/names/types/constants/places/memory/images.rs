@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, ConstantPointer, Evaluation, Extent, HashSet, Key, Layout, LocationRoot, Missing,
+    NonZeroU32, Place, PointerAddress, Primitive, Result, Sequence, Shape, Site, StorageProjection,
+    TypeId, Value, store,
+};
 use crate::names::types::constants::image::{Image, MAX_BYTES};
 
 impl Evaluation<'_, '_> {

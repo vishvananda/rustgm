@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ClosureId, DefId, Edge, Function, Graph, HashMap, Node, NodeLink, Predicate, Proof, Region,
+    RegionFact, Shape, Site, Syntax, TypeId, TypedCrate, solve, types,
+};
 use crate::syntax::BlockFlavor;
 
 #[derive(Clone, Copy)]

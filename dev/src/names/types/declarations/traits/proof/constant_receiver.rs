@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Checker, ConstantReceiverScope, DefId, Failure, Goal, GoalOrigin, Implementation,
+    List, Missing, Predicate, Region, RegionOrigin, RegionUnit, Relation, Result, Shape, Site,
+    Terms, TraitProof, TypeId, Types, WitnessMode, regions, replace_region,
+};
 
 impl TraitProof {
     pub(in crate::names::types) fn retain_const_argument_scopes(

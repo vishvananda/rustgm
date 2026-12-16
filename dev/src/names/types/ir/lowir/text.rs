@@ -1,7 +1,9 @@
 use std::hash::BuildHasher;
 
 use super::model::{Binary, Cmp, ConstantData, ConstantObject, Convert};
-use super::*;
+use super::{
+    Body, Builder, End, Lower, Memory, Operand, Place, Ty, TypeId, ValueId, model, references,
+};
 
 pub(super) const WORD_DATA_MIN: u64 = 32;
 

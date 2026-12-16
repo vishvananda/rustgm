@@ -10,7 +10,7 @@ pub(in crate::names) enum SourceAtomic {
 
 impl SourceAtomic {
     pub(in crate::names) fn type_parameters(self) -> usize {
-        use AtomicOp::*;
+        use AtomicOp::{FetchAdd, FetchAnd, FetchNand, FetchOr, FetchSub, FetchXor};
         match self {
             Self::Fence { .. } => 0,
             Self::Memory(FetchAdd | FetchSub | FetchAnd | FetchNand | FetchOr | FetchXor) => 2,
@@ -28,8 +28,11 @@ impl SourceAtomic {
 
 impl SourceIntrinsic {
     pub(in crate::names) fn atomic(self) -> Option<SourceAtomic> {
-        use AtomicOp::*;
-        use SourceAtomic::*;
+        use AtomicOp::{
+            CompareExchange, CompareExchangeWeak, FetchAdd, FetchAnd, FetchMax, FetchMin,
+            FetchNand, FetchOr, FetchSub, FetchXor, Load, Store, Swap,
+        };
+        use SourceAtomic::{Extremum, Fence, Memory};
         Some(match self {
             Self::AtomicCompareExchange => Memory(CompareExchange),
             Self::AtomicCompareExchangeWeak => Memory(CompareExchangeWeak),

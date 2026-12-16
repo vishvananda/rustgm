@@ -102,7 +102,7 @@ pub(crate) enum Modifier {
 
 impl Modifier {
     pub(crate) fn parse(value: &str, class: OperandClass) -> Option<Self> {
-        use AssemblyRegister::*;
+        use AssemblyRegister::{Abcd, General, Xmm, Ymm, Zmm};
         use Modifier as M;
         if value.is_empty() {
             return Some(M::Default);
@@ -124,7 +124,7 @@ impl Modifier {
     }
 
     pub(crate) fn from_wire(tag: u8) -> Option<Self> {
-        use Modifier::*;
+        use Modifier::{Byte, Default, Dword, HighByte, Qword, Word, Xmm, Ymm, Zmm};
         [Default, Byte, HighByte, Word, Dword, Qword, Xmm, Ymm, Zmm]
             .get(usize::from(tag))
             .copied()

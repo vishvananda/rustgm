@@ -5,7 +5,7 @@ use std::ops::Range;
 use super::places::Step;
 use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, split_address};
-use super::*;
+use super::{BlockId, Budget, Check, Context, PathId, Place, Places, ProjectionKind, Root};
 
 // The ownership walk identifies accesses between a guard's start and use.
 // Resolve its protected places at entry and each write at its own CFG point.

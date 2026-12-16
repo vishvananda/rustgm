@@ -3,7 +3,11 @@ use std::path::PathBuf;
 use crate::literal::{self, Literal, StringKind};
 use crate::syntax::Children;
 
-use super::*;
+use super::{
+    BUILTINS, Context, Environment, Error, ExpandResult, FileId, Graph, Location, MacroEvent,
+    MacroSite, ModuleId, NodeId, NonZeroU32, Offset, Origin, OutputMarks, Path, ROOT, Result,
+    Session, Site, Span, Syntax, Task, TokenKind, Work, load, parser,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -767,6 +771,8 @@ impl Session<'_> {
             Builtin::Concat => {
                 let mut value = String::new();
                 for arg in args {
+                    use std::fmt::Write as _;
+
                     let offset = file.span(arg).start;
                     let (arg, negate) = match file.arena.node(arg).kind {
                         Syntax::Unary(crate::syntax::UnaryOp::Negate, value) => (value, true),
@@ -775,7 +781,7 @@ impl Session<'_> {
                     let Syntax::Literal(id) = file.arena.node(arg).kind else {
                         return Err(error(offset, "concat requires literal arguments"));
                     };
-                    use std::fmt::Write as _;
+
                     file.arena.literals.with(&file.source, id, |literal| {
                         if negate {
                             if !matches!(literal, Literal::Integer(_) | Literal::Float { .. }) {

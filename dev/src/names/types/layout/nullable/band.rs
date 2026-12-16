@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ALIGNED, Aggregates, Graph, Layout, Layouts, Nominal, Nullable, REFERENCES, Record, Repr,
+    TypeId, Types, align_up,
+};
 
 impl Layouts {
     pub(super) fn multi_niche(

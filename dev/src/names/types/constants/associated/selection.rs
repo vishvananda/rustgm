@@ -1,5 +1,9 @@
 use super::super::control::ConstantFrame;
-use super::*;
+use super::{
+    Argument, Checker, ConstArgument, ConstantDispatch, ConstantUse, DefId, Evaluation, Function,
+    HashMap, HashSet, Missing, OwnerKind, Region, ReplayScope, Result, Shape, Site, TypeId,
+    TypedCrate, Types, instances, query, regions, store,
+};
 use crate::names::types::declarations::generics::Generics;
 use crate::names::types::declarations::generics::substitute::Substitute;
 use crate::names::types::declarations::receivers::Owner;

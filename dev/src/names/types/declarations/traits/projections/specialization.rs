@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, DefId, DeferredProjection, Evidence, Goal, List, NonZeroU32,
+    Region, Relation, Result, Shape, Site, Substitute, Terms, TypeId, regions,
+};
 
 #[derive(Default)]
 pub(super) struct CallableAliasWork {

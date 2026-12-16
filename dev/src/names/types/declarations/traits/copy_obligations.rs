@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, DefId, Goal, HashSet, Implementation, List, Missing,
+    Outcome, Predicate, Result, Shape, Site, Terms, TraitProof, TypeId, regions, selection,
+};
 use crate::names::source_bindings::Role;
 use crate::names::types::declarations::generics::{Argument, NominalApplications};
 

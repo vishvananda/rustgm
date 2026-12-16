@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, List, NonZeroU32,
+    Outcome, Predicate, Region, RegionFact, RegionOrigin, RegionUnit, Result, Site, Terms,
+    TraitProof, TypeEnvironment, TypedCrate, Types, projections, proof, selection,
+};
 use projections::{CallableParents, MISSING_IMPLEMENTATION, Selection};
 use proof::PredicateTypeGraph;
 

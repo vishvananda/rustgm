@@ -10,7 +10,13 @@ use crate::lexer::Lexer;
 use crate::procedural::{self as wire, Delimiter, EntryKey, Node, TokenReader, Tree};
 use crate::token_tree::TreeId;
 
-use super::{builtins::LineIndex, *};
+use super::{
+    Context, Diagnostic, Event, ExpandResult, Expanded, ExpansionError, FileId, Graph, HashMap,
+    HashSet, Invocation, ItemKind, Lexed, Location, MacroEvent, MacroId, MacroKind, MacroRecord,
+    NameId, Names, NodeId, NonZeroU32, Offset, Origin, OutputMarks, ROOT, Session, Site, Span,
+    Syntax, Task, Token, TokenKind, Work, builtins, builtins::LineIndex, forwarded_fragments, load,
+    macros,
+};
 use spans::{Place, SpanTable};
 
 #[derive(Default)]
@@ -400,7 +406,7 @@ impl wire::Callbacks for Bridge<'_> {
         reply: &mut wire::Writer,
         errors: &mut Vec<String>,
     ) -> io::Result<()> {
-        use wire::call::*;
+        use wire::call::{FROM_STR, IDENT, LITERAL_FROM_STR, TO_STRING};
         match method {
             FROM_STR | LITERAL_FROM_STR => {
                 let text = frame.text()?;

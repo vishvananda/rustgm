@@ -4,7 +4,7 @@ use super::drop_origins::DropFacts;
 use super::points::Points;
 use super::provenance::{Location, Provenance, ReachingDefinition};
 use super::regions::Regions;
-use super::*;
+use super::{Budget, Check};
 
 const MAX_PAIRS: usize = 65_536;
 

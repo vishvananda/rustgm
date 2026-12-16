@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, BlockId, Decode, DereferenceUse, Encode, Instruction, Local, LocalId, LocalRole,
+    Place, Projection, ProjectionId, ProjectionKind, Shape, SliceProjection, Terminator, ValueId,
+    WireResult, Writer,
+};
 use crate::names::Kind;
 
 impl Encode<'_> {

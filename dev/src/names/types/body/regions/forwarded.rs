@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, DefId, Function, Predicate, Region, RegionFact, RegionOrigin, Shape, Site, Term, TypeId,
+    shift,
+};
 use crate::names::types::declarations::traits::Goal;
 use crate::names::types::regions::{quantified, scoped_proofs::Position};
 use crate::names::types::store::List;

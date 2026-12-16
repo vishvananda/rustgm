@@ -1,4 +1,4 @@
-use super::*;
+use super::{DefId, Graph, Kind, Role, WireResult};
 use crate::literal::number::FloatType;
 use crate::syntax::BinaryOp;
 
@@ -175,7 +175,10 @@ impl FloatMath {
     }
 
     pub(in crate::names) fn symbol(self, width: FloatType) -> &'static str {
-        use FloatMath::*;
+        use FloatMath::{
+            Ceil, CopySign, Cos, Exp, Exp2, Floor, Fma, Log, Log2, Log10, Maximum, MaximumNumber,
+            Minimum, MinimumNumber, Pow, PowI, Round, RoundEven, Sin, Sqrt, Trunc,
+        };
         let names = match self {
             Ceil => ["ceilf", "ceil", "ceilf128"],
             Floor => ["floorf", "floor", "floorf128"],
@@ -732,7 +735,10 @@ impl SourceIntrinsic {
     }
 
     pub(in crate::names) fn float_binary(self) -> Option<BinaryOp> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            FloatAddAlgebraic, FloatAddFast, FloatDivAlgebraic, FloatDivFast, FloatMulAlgebraic,
+            FloatMulFast, FloatRemAlgebraic, FloatRemFast, FloatSubAlgebraic, FloatSubFast,
+        };
         Some(match self {
             FloatAddFast | FloatAddAlgebraic => BinaryOp::Add,
             FloatSubFast | FloatSubAlgebraic => BinaryOp::Sub,
@@ -844,7 +850,7 @@ impl SourceIntrinsic {
     }
 
     pub(in crate::names) fn simd_reduction(self) -> Option<SimdReduction> {
-        use SimdReduction::*;
+        use SimdReduction::{Binary, Extremum, Mask};
         Some(match self {
             Self::SimdReduceAddOrdered => Binary {
                 operator: BinaryOp::Add,
@@ -883,7 +889,9 @@ impl SourceIntrinsic {
     }
 
     pub(in crate::names) fn simd_arithmetic(self) -> Option<SimdArithmetic> {
-        use SimdArithmetic::*;
+        use SimdArithmetic::{
+            Absolute, Binary, Bits, CarrylessMultiply, Extremum, Float, Funnel, Negate, Saturating,
+        };
         Some(match self {
             Self::SimdAdd => Binary(BinaryOp::Add),
             Self::SimdSub => Binary(BinaryOp::Sub),
@@ -944,7 +952,7 @@ impl SourceIntrinsic {
 
     pub(in crate::names) fn int_arithmetic(self) -> Option<(IntArithmetic, BinaryOp)> {
         use BinaryOp::{Add, Div, Mul, Rem, Shl, Shr, Sub};
-        use IntArithmetic::*;
+        use IntArithmetic::{Exact, Overflowing, Saturating, Unchecked, Wrapping};
         Some(match self {
             Self::AddWithOverflow => (Overflowing, Add),
             Self::SubWithOverflow => (Overflowing, Sub),

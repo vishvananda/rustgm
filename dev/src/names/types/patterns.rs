@@ -4,7 +4,10 @@ pub(super) mod ranks;
 use std::io::{self, BufWriter, Write};
 use std::num::NonZeroU32;
 
-use super::*;
+use super::{
+    Checker, DefId, Graph, Missing, RegionFact, Result, Site, Syntax, TypeId, TypedCrate, Types,
+    aggregates, site_key, store,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct PatternId(NonZeroU32);

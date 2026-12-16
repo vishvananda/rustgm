@@ -1,4 +1,4 @@
-use super::*;
+use super::{Context, ExpandResult, NodeId, Offset, Session, Span, Syntax, Task, load};
 mod inline;
 use super::builtins::EagerAction;
 use crate::assembly::{
@@ -482,7 +482,7 @@ fn streaming_move(template: &str) -> Option<(&str, &str, &str, bool)> {
 }
 
 fn masked(template: &str, operands: [Operand<'_>; 3], options: u16) -> AssemblyResult {
-    use MaskedMode::*;
+    use MaskedMode::{Store, Zero};
     let (mnemonic, names, mode) =
         masked_operands(template).ok_or("malformed masked assembly template")?;
     let op =
@@ -590,7 +590,7 @@ fn flags(first: &str, last: &str, operand: Operand<'_>, options: u16) -> Assembl
 }
 
 fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> AssemblyResult {
-    use BitAction::*;
+    use BitAction::{Complement, Reset, Set, Test};
     let (mnemonic, args) = first
         .trim()
         .split_once(char::is_whitespace)
@@ -650,7 +650,7 @@ fn bit(first: &str, last: &str, operands: [Operand<'_>; 3], options: u16) -> Ass
 }
 
 fn cpuid(templates: [&str; 3], operands: [Operand<'_>; 4], options: u16) -> AssemblyResult {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{Eax, Ecx, Edx, General};
     if templates.map(str::trim) != ["mov {0:r}, rbx", "cpuid", "xchg {0:r}, rbx"] {
         return Err("unsupported CPUID assembly template");
     }
@@ -709,7 +709,7 @@ fn cpuid(templates: [&str; 3], operands: [Operand<'_>; 4], options: u16) -> Asse
 }
 
 fn divide_wide(template: &str, operands: [Operand<'_>; 3], options: u16) -> AssemblyResult {
-    use AssemblyRegister::*;
+    use AssemblyRegister::{General, Rax, Rdx};
     let divisor = template.trim().strip_prefix("div").and_then(placeholder);
     if !matches!(divisor, Some("" | "0" | "0:r")) || options != ASM_PURE | ASM_NOMEM | ASM_NOSTACK {
         return Err(

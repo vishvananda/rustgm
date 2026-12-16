@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, Capability, CapabilityCause, DefId, Missing, NodeLink, Predicate, Region, RegionOrigin,
+    Relation, Result, Shape, Site, Term, TypeId, UNIT, declarations, store,
+};
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::declarations::traits::{
     Application, Assumptions, Goal, Outcome, UNSATISFIED,

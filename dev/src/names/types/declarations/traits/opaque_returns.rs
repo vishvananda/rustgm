@@ -1,5 +1,9 @@
 use super::super::generics::substitute::{OpaqueArguments, Scratch};
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, HashMap, HashSet, Implementation, List,
+    Missing, Predicate, Region, Result, Shape, Site, Substitute, Term, Terms, TypeEnvironment,
+    TypeId, TypedCrate, Types, UNIT, regions,
+};
 use crate::names::types::store::OpaqueId;
 
 pub(in crate::names::types) enum OpaqueOverrideMode {

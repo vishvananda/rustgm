@@ -5,7 +5,10 @@ use crate::syntax::{Arena, BinaryOp, BlockFlavor, Children, PatternFlavor, Unary
 
 use super::super::source_bindings::Role;
 use super::format_plan::{self, Descriptor, Encoding};
-use super::*;
+use super::{
+    Context, ExpandResult, Expanded, FileId, HashMap, Location, MacroEvent, MacroSite, NameId,
+    NodeId, NonZeroU32, Offset, Origin, Session, Span, Syntax, Task, load,
+};
 
 type BuildResult<T> = std::result::Result<T, crate::source::Diagnostic>;
 

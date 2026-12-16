@@ -1,7 +1,10 @@
 use crate::fasthash::{HashMap, HashSet};
 use std::ops::Range;
 
-use super::*;
+use super::{
+    AggregateOp, BOX_PAYLOAD, BorrowKind, Budget, Check, Context, DefId, LoanFacts, LocalId,
+    PathId, Place, ProjectionKind, Rvalue, Shape, SliceProjection, ValueId,
+};
 pub(super) use crate::names::types::store::array_length as offset;
 
 #[derive(Clone, Copy, Eq, PartialEq, Hash, Ord, PartialOrd)]
@@ -499,7 +502,7 @@ impl std::ops::Index<PathId> for Places {
 }
 
 fn selections_overlap(left: Step, right: Step) -> bool {
-    use Step::*;
+    use Step::{Field, FromEnd, Index, Range, Subslice, Tuple};
     match (left, right) {
         (Tuple(a), Tuple(b)) | (Field(a), Field(b)) => a == b,
         (Index(a), Index(b)) => a == b,

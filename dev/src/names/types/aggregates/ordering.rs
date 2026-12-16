@@ -1,6 +1,9 @@
 use crate::names::external::VariantHeader;
 
-use super::*;
+use super::{
+    AggregateDeclarations, Checker, DefId, Form, IntType, List, Nominal, NonZeroU32, Repr, Shape,
+    Site, TypeId, Variant, equality, regions,
+};
 
 impl AggregateDeclarations {
     pub(in crate::names::types) fn declare_fieldless_library_enum<const N: usize>(

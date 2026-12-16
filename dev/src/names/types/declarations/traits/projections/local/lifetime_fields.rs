@@ -1,4 +1,4 @@
-use super::*;
+use super::{LocalProjections, ProjectionProof, ProjectionScope, Region, Request, Shape, Types};
 
 impl LocalProjections {
     pub(super) fn retain_lifetime_field_inputs(

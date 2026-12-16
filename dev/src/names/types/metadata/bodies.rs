@@ -1,6 +1,10 @@
 use crate::fasthash::HashSet;
 
-use super::*;
+use super::{
+    AggregateOp, DeclarationReader, DefId, Error, Exports, FileId, Graph, HashMap,
+    InlinePublication, Kind, Missing, NodeLink, Operation, Result, Shape, Site, TypeEncoder,
+    TypeId, TypedCrate, WireResult, Writer, attributes, declarations, ir, linkage, regions, store,
+};
 use crate::names::{
     Access,
     metadata::{BodyFlavor, BodyOwner, ItemRef},

@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, Checker, Children, DefId, GenericKind, Graph,
+    HashMap, HashSet, Item, ItemKind, LifetimeMode, List, Missing, Namespace, NodeId, Predicate,
+    Region, Result, Shape, Site, Syntax, Terms, TraitProof, Traits, TypeEnvironment, TypeFlavor,
+    TypeId, Types, UNIT, generics, is_lifetime, regions,
+};
 use crate::names::Kind;
 use crate::names::external::CallTrait;
 use crate::names::types::regions::quantified::{self, Clause};
@@ -424,7 +429,7 @@ impl Annotation<'_, '_> {
                     principal = Some(Parent {
                         application,
                         binders,
-                    })
+                    });
                 }
                 Predicate::ProjectionEq(left, right) => equations.push((binders, left, right)),
                 _ => unreachable!(),

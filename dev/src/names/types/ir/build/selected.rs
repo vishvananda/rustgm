@@ -1,5 +1,9 @@
 use super::super::super::patterns::{Capture, Kind, Member};
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, BlockId, Body, BorrowKind, Builder, DereferenceUse, Edges, GuardView,
+    Instruction, LocalId, LocalRole, MatchArms, NodeId, PatternId, Place, ProjectionKind, Rvalue,
+    Shape, SliceProjection, Task, Terminator, TypeId, ValueId, guards,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CaptureReference {

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, Cast, IntType, Literal, Missing, NEVER, NodeLink, Operation, PendingOp, Primitive,
+    Reference, RegionCoercion, Relation, Result, Shape, Site, Syntax, Term, TypeId, UNIT, Value,
+};
 
 impl Body<'_, '_> {
     pub(super) fn cast(
@@ -204,7 +207,7 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn cast_kind(&mut self, site: Site, source: TypeId, target: TypeId) -> Result<Cast> {
-        use Primitive::*;
+        use Primitive::{Bool, Char, Float, Integer};
         let source_ty = self.checker.typed.types.get(source);
         let target_ty = self.checker.typed.types.get(target);
         if matches!(source_ty, Shape::Pointer(..))

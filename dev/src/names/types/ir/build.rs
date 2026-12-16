@@ -33,7 +33,14 @@ use super::super::store::{NEVER, Shape, UNIT};
 use super::super::{Adjustment, Graph, Operation, ReborrowKind, Result, TypedCrate};
 use super::facts::Facts;
 use super::flow::Inspector;
-use super::*;
+use super::{
+    AggregateOp, AggregateValue, ArenaRange, AwaitPoint, BinaryOp, Block, BlockId, Body, BodyCrate,
+    BodyKind, BorrowKind, CallOperands, CapturedCfg, Cast, DefId, DereferenceUse, Guard, GuardBody,
+    GuardView, InitializerKind, Instruction, Local, LocalId, LocalRole, Model, NodeId, NonZeroU32,
+    Ownership, Place, Projection, ProjectionId, ProjectionKind, PromotedTemporary, Range, ReadKind,
+    RegionFact, Rvalue, ScalarAssembly, Site, SliceProjection, Statement, StreamingMove,
+    TemporaryEnd, Terminator, TypeId, Types, UnaryOp, Value, ValueId, destruction,
+};
 use crate::names::Kind;
 
 #[derive(Clone, Copy)]
@@ -1609,9 +1616,9 @@ impl<'a> Builder<'a> {
             }
             self.push(Task::Adjust(source, adjustment));
         }
-        use Syntax::*;
+
         match self.syntax(source) {
-            Literal(literal) => {
+            Syntax::Literal(literal) => {
                 let kind = self
                     .scratch
                     .facts
@@ -1619,10 +1626,12 @@ impl<'a> Builder<'a> {
                     .map_or(Rvalue::TextLiteral(literal), Rvalue::Scalar);
                 self.eval(source, self.ty(source), kind);
             }
-            Path(..) | Qualified(..) if let Some(scalar) = self.scratch.facts.scalar(source) => {
+            Syntax::Path(..) | Syntax::Qualified(..)
+                if let Some(scalar) = self.scratch.facts.scalar(source) =>
+            {
                 self.eval(source, self.ty(source), Rvalue::Scalar(scalar));
             }
-            Name | Path(..) | Qualified(..) => {
+            Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..) => {
                 let def = self.scratch.facts.definition(source).unwrap();
                 let ty = self.ty(source);
                 let kind = match self.graph.def(def).kind {
@@ -1677,18 +1686,20 @@ impl<'a> Builder<'a> {
                     self.terminate(source, Terminator::Unreachable);
                 }
             }
-            Group(inner) | Attributed(_, _, inner) | Label(_, inner) => {
-                if matches!(self.syntax(source), Label(..))
-                    && let Block(_, children, tail) = self.syntax(inner)
+            Syntax::Group(inner) | Syntax::Attributed(_, _, inner) | Syntax::Label(_, inner) => {
+                if matches!(self.syntax(source), Syntax::Label(..))
+                    && let Syntax::Block(_, children, tail) = self.syntax(inner)
                 {
                     self.labeled_block(inner, children, tail, discarded);
                 } else {
                     self.eval_value(inner, discarded);
                 }
             }
-            Tuple(_) if self.ty(source) == UNIT => self.unit(source),
-            EmptyStatement => self.unit(source),
-            Array(children) | Tuple(children) | Struct(_, children, None) => {
+            Syntax::Tuple(_) if self.ty(source) == UNIT => self.unit(source),
+            Syntax::EmptyStatement => self.unit(source),
+            Syntax::Array(children)
+            | Syntax::Tuple(children)
+            | Syntax::Struct(_, children, None) => {
                 self.push(Task::AggregateFields {
                     source,
                     children,
@@ -1698,7 +1709,7 @@ impl<'a> Builder<'a> {
                     rest: None,
                 });
             }
-            Struct(_, children, rest) => {
+            Syntax::Struct(_, children, rest) => {
                 self.push(Task::AggregateFields {
                     source,
                     children,
@@ -1708,7 +1719,7 @@ impl<'a> Builder<'a> {
                     rest,
                 });
             }
-            Repeat(operand, _) => {
+            Syntax::Repeat(operand, _) => {
                 if matches!(
                     self.scratch.facts.operation_at(self.typed, source),
                     Some(Operation::ConstantRepeat)
@@ -1722,34 +1733,34 @@ impl<'a> Builder<'a> {
                     self.push(Task::Eval(operand));
                 }
             }
-            Range(_, Some(start), Some(end)) => {
+            Syntax::Range(_, Some(start), Some(end)) => {
                 self.push(Task::RangeStart(source, end));
                 self.push(Task::Eval(start));
             }
-            Range(_, Some(endpoint), None) | Range(_, None, Some(endpoint)) => {
+            Syntax::Range(_, Some(endpoint), None) | Syntax::Range(_, None, Some(endpoint)) => {
                 self.push(Task::RangeEnd(source, self.scratch.fields.len() as u32));
                 self.push(Task::Eval(endpoint));
             }
-            Range(_, None, None) => {
+            Syntax::Range(_, None, None) => {
                 let (ty, variant) = self.range_constructor(source);
                 self.make_aggregate(source, ty, Some(variant), self.scratch.fields.len());
             }
-            Field(..) | Index(..) => self.project_aggregate(source, true),
-            syntax @ (StreamingStore(..)
-            | StreamingLoad(..)
-            | AssemblyAssignment(..)
-            | AssemblyOutputs(..)
-            | CpuId(..)
-            | DivideWide(..)
-            | MemoryAssembly(..)
-            | InlineAssembly(..)
-            | FloatAssembly(..)
-            | ScalarAssembly(..)
-            | MaskedAssembly(..)
-            | GlobalAssembly(..)
-            | NakedAssembly(..)) => self.begin_assembly(source, syntax),
-            LayoutOffset(owner, _) => self.layout_offset(source, owner),
-            Block(crate::syntax::BlockFlavor::Const, ..)
+            Syntax::Field(..) | Syntax::Index(..) => self.project_aggregate(source, true),
+            syntax @ (Syntax::StreamingStore(..)
+            | Syntax::StreamingLoad(..)
+            | Syntax::AssemblyAssignment(..)
+            | Syntax::AssemblyOutputs(..)
+            | Syntax::CpuId(..)
+            | Syntax::DivideWide(..)
+            | Syntax::MemoryAssembly(..)
+            | Syntax::InlineAssembly(..)
+            | Syntax::FloatAssembly(..)
+            | Syntax::ScalarAssembly(..)
+            | Syntax::MaskedAssembly(..)
+            | Syntax::GlobalAssembly(..)
+            | Syntax::NakedAssembly(..)) => self.begin_assembly(source, syntax),
+            Syntax::LayoutOffset(owner, _) => self.layout_offset(source, owner),
+            Syntax::Block(crate::syntax::BlockFlavor::Const, ..)
                 if !(self.expand_inline_root && source == self.body.source.node)
                     && self
                         .typed
@@ -1765,7 +1776,7 @@ impl<'a> Builder<'a> {
                     Rvalue::InlineConstant(self.body.source.child(source)),
                 );
             }
-            Block(
+            Syntax::Block(
                 crate::syntax::BlockFlavor::Gen
                 | crate::syntax::BlockFlavor::GenMove
                 | crate::syntax::BlockFlavor::Async
@@ -1779,18 +1790,18 @@ impl<'a> Builder<'a> {
             {
                 self.form_generator(source);
             }
-            Expansion(children, tail) | Block(_, children, tail) => {
+            Syntax::Expansion(children, tail) | Syntax::Block(_, children, tail) => {
                 self.begin_block(source, children, tail, discarded);
             }
-            Statement(inner, _) => {
+            Syntax::Statement(inner, _) => {
                 if self.active(inner) {
                     self.push(Task::Unit(source));
                     self.push(Task::EvalDiscarded(inner));
                 }
             }
-            Item(..) => {}
-            Let { pattern, value, .. } => self.local_statement(source, pattern, value),
-            Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, operand) => {
+            Syntax::Item(..) => {}
+            Syntax::Let { pattern, value, .. } => self.local_statement(source, pattern, value),
+            Syntax::Unary(UnaryOp::Borrow | UnaryOp::BorrowMut, operand) => {
                 let Operation::Borrow(mutable) = self.operation(source) else {
                     unreachable!()
                 };
@@ -1801,22 +1812,22 @@ impl<'a> Builder<'a> {
                     self.push(Task::EvalPlace(operand));
                 }
             }
-            Unary(UnaryOp::RawConst | UnaryOp::RawMut, operand) => {
+            Syntax::Unary(UnaryOp::RawConst | UnaryOp::RawMut, operand) => {
                 self.raw_address(source, operand);
             }
-            Unary(UnaryOp::Deref, operand) => self.dereference(source, operand, true),
-            Unary(UnaryOp::Await, operand) => {
+            Syntax::Unary(UnaryOp::Deref, operand) => self.dereference(source, operand, true),
+            Syntax::Unary(UnaryOp::Await, operand) => {
                 self.push(Task::Await(source));
                 self.push(Task::Eval(operand));
             }
-            Unary(_, operand) => {
+            Syntax::Unary(_, operand) => {
                 if self.begin_operator_call(source, operand, None, false) {
                     return;
                 }
                 self.push(Task::Unary(source));
                 self.push(Task::Eval(operand));
             }
-            Binary(operator, left, right) => {
+            Syntax::Binary(operator, left, right) => {
                 let op = operator.kind;
                 if op.precedence() == crate::syntax::COMPARISON
                     && self.begin_comparison_call(source, left, right)
@@ -1858,17 +1869,18 @@ impl<'a> Builder<'a> {
                     self.push(Task::Eval(left));
                 }
             }
-            Cast(inner, _) => {
+            Syntax::Cast(inner, _) => {
                 self.push(Task::Cast(source));
                 self.push(Task::Eval(inner));
             }
-            Closure { .. } => self.form_closure(source),
-            ConstClosure(closure) => self.push(Task::Eval(closure)),
-            Call(callee, children) => self.begin_call(source, callee, children),
-            MethodCall(receiver, _, arguments) | GenericMethodCall(receiver, _, arguments) => {
+            Syntax::Closure { .. } => self.form_closure(source),
+            Syntax::ConstClosure(closure) => self.push(Task::Eval(closure)),
+            Syntax::Call(callee, children) => self.begin_call(source, callee, children),
+            Syntax::MethodCall(receiver, _, arguments)
+            | Syntax::GenericMethodCall(receiver, _, arguments) => {
                 self.begin_method_call(source, receiver, arguments);
             }
-            If(condition, then, otherwise) => {
+            Syntax::If(condition, then, otherwise) => {
                 let (join, blocks) = self.fork(source, discarded);
                 if self.is_chain(condition) {
                     let arms = [
@@ -1886,13 +1898,13 @@ impl<'a> Builder<'a> {
                 });
                 self.eval_condition(source, condition, blocks);
             }
-            Match(subject, _) => {
+            Syntax::Match(subject, _) => {
                 self.push(Task::MatchStart(source, discarded));
                 self.eval_pattern_subject(subject);
             }
-            Loop(body) => self.loop_expr(source, None, body, discarded),
-            While(condition, body) => self.loop_expr(source, Some(condition), body, true),
-            For(_, value, body) => {
+            Syntax::Loop(body) => self.loop_expr(source, None, body, discarded),
+            Syntax::While(condition, body) => self.loop_expr(source, Some(condition), body, true),
+            Syntax::For(_, value, body) => {
                 self.push(Task::ForInit(
                     source,
                     body,
@@ -1901,7 +1913,7 @@ impl<'a> Builder<'a> {
                 ));
                 self.push(Task::Eval(value));
             }
-            Break(_, value) => {
+            Syntax::Break(_, value) => {
                 let target = self.target(source);
                 self.push(Task::Break(source, target));
                 if let Some(value) = value {
@@ -1917,13 +1929,13 @@ impl<'a> Builder<'a> {
                     }
                 }
             }
-            Continue(_) => {
+            Syntax::Continue(_) => {
                 let target = self.target(source);
                 self.end_storage(target.scope, source);
                 self.terminate(source, Terminator::Jump(target.header.unwrap()));
             }
-            Yield(value) => self.begin_yield(source, value),
-            Return(value) => {
+            Syntax::Yield(value) => self.begin_yield(source, value),
+            Syntax::Return(value) => {
                 self.push(Task::Return(source));
                 if let Some(value) = value {
                     self.push(Task::Eval(value));

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, Clause, DefId, Goal, Missing, NonZeroU32, Predicate, Region, RegionFact,
+    RegionOrigin, Result, Shape, Site, Substitute, Term, TypeId, store,
+};
 use crate::names::types::body::methods::SelectedReceiver;
 use store::List;
 

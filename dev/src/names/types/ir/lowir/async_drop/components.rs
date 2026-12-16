@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Address, AsyncDropBody, BlockId, Builder, Cmp, DefId, End, Inst, Lower, Memory, Operand,
+    RecipeId, Shape, Slot, Ty, TypeId, model,
+};
 use crate::names::types::instances::{
     AsyncDropComponents, Component, ComponentPlace, ComponentsKind,
 };

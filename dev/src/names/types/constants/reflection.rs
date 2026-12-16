@@ -1,7 +1,10 @@
 use super::super::declarations::generics::Argument;
 use super::super::layout::OffsetStep;
 use super::super::store::{UNIT, array_length};
-use super::*;
+use super::{
+    ConstantPointer, Evaluation, PointerAddress, Result, Sequence, Shape, Site, TypeId, Value,
+    pop_value, query,
+};
 use crate::names::source_bindings::SourceIntrinsic;
 
 impl Evaluation<'_, '_> {
@@ -11,7 +14,10 @@ impl Evaluation<'_, '_> {
         source: Site,
         operation: SourceIntrinsic,
     ) -> Result<Value> {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            FieldActualIdentity, TypeIdentity, TypeIdentityEq, TypeIdentityField,
+            TypeIdentityFields, TypeIdentitySize, TypeIdentityVariants, TypeIdentityVtable,
+        };
         let types = &self.checker.typed.types;
         let Shape::Item(_, signature, arguments, _) = types.get(item) else {
             unreachable!()

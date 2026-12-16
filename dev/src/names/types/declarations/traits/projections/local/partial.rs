@@ -1,5 +1,9 @@
 use super::super::super::proof::{has_previewable_result, substitute_condition_type};
-use super::*;
+use super::{
+    Argument, Assumptions, Checker, DefId, DeferredProjection, Failure, Goal, HeaderMatch,
+    LocalProjections, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site, Term, Terms,
+    TraitProof, TypeId, Types,
+};
 
 impl LocalProjections {
     pub(super) fn preview_inferred_result(

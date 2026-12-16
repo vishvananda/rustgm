@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AdjustmentPath, BodyKind, BorrowKind, Builder, CallArgs, Children, DefId, Graph, Instruction,
+    LocalRole, Model, NEVER, NodeId, Operation, Place, ProjectionKind, Rvalue, Scratch, Shape,
+    Site, Syntax, Task, Terminator, TypeId, TypedCrate, UnaryOp, ValueId,
+};
 use crate::names::types::DerefStep;
 
 impl Builder<'_> {

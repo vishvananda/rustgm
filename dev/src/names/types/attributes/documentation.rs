@@ -2,7 +2,10 @@ use crate::lexer::Kind;
 use crate::source::Source;
 use crate::token_tree::{Delimiter, Siblings, Tree, TreeId, TreeKind};
 
-use super::*;
+use super::{
+    Attributes, BodyAttribute, Error, Graph, ItemKind, Levels, LintKind, Missing, Offset, Result,
+    Site, literal,
+};
 
 impl Attributes {
     pub(super) fn check_primitive_documentation(

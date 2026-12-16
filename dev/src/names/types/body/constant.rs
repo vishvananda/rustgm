@@ -9,7 +9,11 @@ use super::super::declarations::traits::{
 use super::super::store::List;
 use super::aggregate_expr::ValueDemand;
 use super::methods::LexicalSelection;
-use super::*;
+use super::{
+    Body, Children, Class, DefId, Kind, Missing, NodeId, NodeLink, NonZeroU32, Predicate, Region,
+    RegionFact, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, Types, Value,
+    constants, resumable,
+};
 use crate::names::types::regions::substitute::Substitution;
 use std::ops::Range;
 

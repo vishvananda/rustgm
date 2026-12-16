@@ -1,5 +1,8 @@
 use super::model::{Binary, Cmp, Convert};
-use super::*;
+use super::{
+    Builder, Callee, End, Layout, Lower, Memory, Operand, Procedure, Shape, SignatureId, Symbol,
+    Ty, TypeId, UNIT, ValueId,
+};
 use crate::names::external::MemoryOp;
 use crate::names::source_bindings::SourceIntrinsic;
 
@@ -123,7 +126,10 @@ impl Lower<'_> {
         op: SourceIntrinsic,
         element: TypeId,
     ) -> Procedure {
-        use SourceIntrinsic::*;
+        use SourceIntrinsic::{
+            UnalignedVolatileLoad, UnalignedVolatileStore, VolatileCopy,
+            VolatileCopyNonoverlapping, VolatileFill, VolatileLoad, VolatileStore,
+        };
         let size = self.layouts.get(element).unwrap().size;
         let signature = self.signature(function);
         let mut build = Builder::new(1);

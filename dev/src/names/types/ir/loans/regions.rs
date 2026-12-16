@@ -1,7 +1,7 @@
 use crate::fasthash::HashMap;
 
 use super::drop_origins::DropFacts;
-use super::*;
+use super::{Budget, Check, LoanFacts, MAX_INSPECTION_WORDS, RegionWord, RuntimeClasses};
 
 const MAX_WORDS: usize = 500_000;
 const BUDGET: &str = "runtime region state exceeds 500000 words";

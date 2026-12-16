@@ -15,7 +15,11 @@ use super::super::{Result, TypedCrate, store::Shape};
 use super::loan_inputs::{
     Budget, Check, LoanFacts, RegionWalk, RuntimeClasses, drop_regions::DropRegions,
 };
-use super::*;
+use super::{
+    AggregateOp, BOX_PAYLOAD, Block, BlockId, Body, BodyKind, BorrowKind, DefId, Instruction,
+    Local, LocalId, LocalRole, Model, NodeId, PathId, Place, ProjectionKind, ReadKind, Rvalue,
+    Site, SliceProjection, Statement, TemporaryEnd, Terminator, TypeId, Types, Value, ValueId,
+};
 use places::{Places, Root};
 
 pub(super) use guards::BorrowedGuards;

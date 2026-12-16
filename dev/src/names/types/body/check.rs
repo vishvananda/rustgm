@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, BodyScratch, Checker, DefId, Function, IntType, Kind, ModuleId, Primitive, Result, Shape,
+    Site, TypeId, UnsafeContext, resumable, site_key,
+};
 
 impl Body<'_, '_> {
     pub(super) fn check_const_query_capture(&self, site: Site) -> Result<()> {

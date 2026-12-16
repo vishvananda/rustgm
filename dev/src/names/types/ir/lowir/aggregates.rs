@@ -2,7 +2,10 @@ use crate::syntax::BinaryOp;
 
 use super::super::{AggregateOp, ProjectionId, ProjectionKind};
 use super::model::{Binary, Cmp};
-use super::*;
+use super::{
+    Body, Builder, Cast, End, IntType, LocalRole, Lower, Memory, Operand, Place, Primitive,
+    ScalarType, Shape, Slot, Ty, TypeId, ValueId, primitive,
+};
 use crate::names::types::layout::Layout;
 use crate::names::types::store::array_length;
 

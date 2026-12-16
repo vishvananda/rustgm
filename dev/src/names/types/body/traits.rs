@@ -24,7 +24,12 @@ use super::super::regions::{
     substitute::{Substitution, WitnessRebase},
 };
 use super::super::terms::{Dependency, Failure};
-use super::*;
+use super::{
+    Body, Capability, CapabilityCause, Checker, Class, DefId, Error, ExpansionError, Function,
+    HashMap, Missing, NodeLink, NonZeroU32, Predicate, Reference, Region, RegionFact, RegionOrigin,
+    RegionUnit, Relation, Result, Shape, Site, Syntax, Term, Terms, TypeId, TypedCrate, Types,
+    UNIT, Value, declarations, methods, store, table_slot,
+};
 use crate::fasthash::HashSet;
 use callable_scopes::CallableScopes;
 pub(super) use opaque_dispatch::{OpaqueDispatch, ParentDispatch};

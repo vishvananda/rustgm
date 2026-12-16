@@ -1,7 +1,10 @@
 use super::super::comparison::{
     ComparisonForward, comparison_application, equality_application, forwarded_comparison,
 };
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Class, ConstArgument, Evidence, Failure, Goal,
+    Outcome, Primitive, Relation, Result, Shape, Site, Term, Terms, TraitProof, store,
+};
 use crate::literal::number::IntType;
 use crate::names::external::ComparisonTrait;
 

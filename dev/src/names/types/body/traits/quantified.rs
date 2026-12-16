@@ -1,5 +1,10 @@
 use super::super::{generics::function_argument, regions::item_region_slots};
-use super::*;
+use super::{
+    Application, Argument, Body, Capability, CapabilityCause, Checker, Class, DefId, Goal,
+    GoalOrigin, HashMap, HashSet, Missing, NominalApplications, NonZeroU32, Outcome, Position,
+    Predicate, QuantifierId, Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term,
+    Terms, TraitProof, TypeId, Types, UNIT, UNSATISFIED, declarations, store,
+};
 use crate::names::types::TypedCrate;
 use crate::names::types::declarations::generics::substitute::Substitute;
 use crate::names::types::declarations::traits::ProjectionEqualityScope;

@@ -1,7 +1,10 @@
 use super::super::generics::rebase_callable_goal;
 use super::super::results::sibling_result_equation;
 use super::proof::Elaboration;
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, HashMap, HashSet, List, NameId,
+    NominalApplications, Predicate, Result, Shape, Site, TypeEnvironment, TypeId, regions, results,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ResultQuantifiers {

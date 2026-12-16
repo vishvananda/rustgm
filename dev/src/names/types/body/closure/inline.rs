@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Abi, BlockFlavor, Body, BodyScratch, Class, ClosureId, HashMap, HashSet, List, Missing,
+    PendingAdjustment, PendingLiteral, PendingOp, Region, RegionCoercion, RegionFact, RegionOrigin,
+    Result, Shape, Site, Syntax, Term, Terms, TypeId, Types, UnaryOp, Value,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types::body) struct InlineOutput {

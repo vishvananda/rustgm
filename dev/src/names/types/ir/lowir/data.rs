@@ -10,7 +10,10 @@ use crate::names::types::constants::{
 
 use super::super::{AggregateOp, InitializerKind, Site};
 use super::model::{ConstantData, ConstantObject, DataKind, DataPart, DataWalk, Relocation};
-use super::*;
+use super::{
+    Address, Body, Builder, DefId, HashMap, IntType, Lower, Memory, Operand, Primitive, Shape, Ty,
+    TypeId, ValueId, array_length, primitive,
+};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 enum Owner {

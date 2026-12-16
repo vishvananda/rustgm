@@ -4,7 +4,10 @@ use crate::names::source_bindings::Role;
 use crate::names::{Access, Kind, ROOT};
 use crate::syntax::configuration::NameAttribute;
 
-use super::*;
+use super::{
+    Attributes, Checker, DefId, FileId, Graph, HashMap, Level, Levels, LintKind, Missing, Result,
+    Shape, Site, TypeId, TypedCrate,
+};
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::store::{List, ObjectBound};
 

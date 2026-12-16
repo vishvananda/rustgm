@@ -1,5 +1,8 @@
 use super::model::{Binary, Cmp, Convert};
-use super::*;
+use super::{
+    BinaryOp, Builder, Callee, Cast, End, FloatType, Lower, Operand, Procedure, ScalarType,
+    SignatureId, Slot, Symbol, Ty, TypeId,
+};
 use crate::names::source_bindings::{FloatBits, FloatMath, SourceIntrinsic};
 
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
@@ -30,7 +33,7 @@ pub(super) enum QuadCompare {
 
 impl Runtime {
     pub(super) fn symbol(self) -> &'static str {
-        use FloatType::*;
+        use FloatType::{F16, F32, F64, F128};
         match self {
             Self::Math(operation, width) => operation.symbol(width),
             Self::Convert(F16, F32) => "__extendhfsf2",
@@ -389,7 +392,7 @@ impl Lower<'_> {
         b: Operand,
         build: &mut Builder,
     ) -> Operand {
-        use BinaryOp::*;
+        use BinaryOp::{Add, Div, Eq, Ge, Gt, Le, Lt, Mul, Ne, Rem, Sub};
         let half = ty == Ty::F16;
         let (ty, a, b) = if half {
             let a = self.float_convert(Ty::F16, Ty::F32, a, build);

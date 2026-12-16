@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ASSIGNMENT, BOOL, BinaryOp, Body, COMPARISON, Infix, Missing, Operation, PendingOp, Result,
+    Shape, Site, Syntax, Value, closure,
+};
 
 impl Body<'_, '_> {
     pub(super) fn binary(

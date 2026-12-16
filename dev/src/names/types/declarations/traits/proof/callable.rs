@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, CallTrait, Checker, Class, Conditions, DefId,
+    DispatchEquation, Evidence, Failure, Goal, HashMap, List, Missing, NonZeroU32, Outcome,
+    Predicate, Region, Relation, Result, Shape, Site, Substitute, Term, Terms, TraitProof, TypeId,
+    WitnessMode, cap_holds, has_previewable_result, regions, store, table_slot,
+};
 
 #[derive(Default)]
 pub(super) struct CallOutputWork {

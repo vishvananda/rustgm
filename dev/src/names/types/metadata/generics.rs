@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, ImportWork, Kind, Namespace, Result, Shape,
+    TypeEncoder, TypedCrate, ValueGraph, WireResult, Writer, constants, declarations, store, types,
+};
 use crate::names::metadata::ItemRef;
 use crate::syntax::items::GenericKind;
 use declarations::generics::{Argument, CLONE, COPY, ConstArgument, SIZED, SOURCE_COPY};

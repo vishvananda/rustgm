@@ -7,7 +7,10 @@ use super::declarations::traits::Assumptions;
 use super::store::{OpaqueId, Shape, array_length};
 use crate::names::ModuleId;
 
-use super::*;
+use super::{
+    Checker, DefId, Error, ExpansionError, FileId, Graph, HashMap, Missing, NonZeroU32, Offset,
+    Region, Result, Site, Syntax, Target, TypeId, TypedCrate, Types, UnaryOp, declarations, store,
+};
 
 mod documentation;
 mod public_items;
@@ -625,6 +628,8 @@ impl Attributes {
             .as_ref()
             .map_or(0, |records| records.len());
         while let Some((_, token)) = terms.next() {
+            use crate::lexer::Kind::Punctuation;
+
             let word = name(token).ok_or_else(|| {
                 if capped {
                     error("capped lint attribute requires an identifier path")
@@ -632,7 +637,7 @@ impl Attributes {
                     malformed_path()
                 }
             })?;
-            use crate::lexer::Kind::Punctuation;
+
             if word == "reason" && terms.eat(&file.source, Punctuation, "=") {
                 let reason = terms
                     .next()
@@ -735,6 +740,11 @@ impl Attributes {
         levels: Levels,
         attr: BodyAttribute,
     ) -> Result<()> {
+        use BodyAttributeKind::{
+            Bench, DiagnosticDirective, Documentation, Inline, MustUse, Naked, Test, TestCase,
+            TrackCaller, TraitDiagnostic,
+        };
+
         let fail = |message| Self::diagnostic(graph, site.file, attr.offset, message);
         let item = if let Syntax::Item(id, _) = graph.syntax(site) {
             Some(&graph.modules.file(site.file).arena.items.records[id.0 as usize].kind)
@@ -745,7 +755,7 @@ impl Attributes {
         let lint = |this: &mut Self, lint, message| {
             this.lint(graph, site.file, attr.offset, lint, levels, message)
         };
-        use BodyAttributeKind::*;
+
         match attr.kind {
             Test { .. } if attr.unsafe_wrapped => Err(fail("test is not an unsafe attribute")),
             Test { word: false } => Err(fail("test attribute requires word syntax")),

@@ -1,5 +1,8 @@
 use super::generics::Argument;
-use super::*;
+use super::{
+    Annotation, Checker, DefId, InputType, List, Result, Shape, Site, Term, Terms, TypeId,
+    TypedCrate,
+};
 
 impl Checker<'_> {
     pub(super) fn complete_selected_type(&mut self, site: Site, def: DefId) -> Result<TypeId> {

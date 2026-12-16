@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Constant, ConstantPlace, DereferenceUse, Evaluation, Execution, LocalId, Place, Projection,
+    ProjectionId, ProjectionKind, PromotedTemporary, Result, SliceProjection, array_length, scalar,
+};
 
 impl Execution<'_> {
     fn guard_address(&self, local: LocalId) -> Option<ConstantPlace> {

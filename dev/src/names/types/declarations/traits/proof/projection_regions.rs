@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Conditions, ConstArgument, DefId, HeaderMatch,
+    NonZeroU32, Region, RegionUnit, Result, Site, Terms, TraitProof, TypeId, Types, regions,
+};
 
 impl TraitProof {
     pub(in crate::names::types::declarations::traits) fn complete_alias_premise(

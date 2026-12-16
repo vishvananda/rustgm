@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, HashMap, List, Region, Result, Shape, Term, Walk, regions};
 
 struct Insertion {
     amount: u32,

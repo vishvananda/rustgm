@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Body, Class, ConstArgument, ExpansionError, Failure, Goal, GoalOrigin, Outcome,
+    Predicate, Relation, Shape, Site, Syntax, Term, TraitProof, UNSATISFIED, declarations, store,
+};
 use crate::names::external::CallTrait;
 
 impl Body<'_, '_> {

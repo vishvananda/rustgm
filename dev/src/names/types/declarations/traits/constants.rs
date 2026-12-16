@@ -2,7 +2,13 @@ use std::num::NonZeroU32;
 
 use super::generics::NominalApplications;
 use super::receivers::{MethodSet, Owner};
-use super::*;
+use super::{
+    Annotation, Application, Argument, Assumptions, Binder, Checker, DefId, Dispatch, Evidence,
+    HashMap, HashSet, Implementation, Initializer, InitializerKind, ItemKind, List, Missing,
+    NameId, NodeId, OwnerKind, Predicate, Region, RegionUnit, Result, Shape, Site, Term, Terms,
+    TraitProof, Traits, TypeEnvironment, TypeId, TypedCrate, Types, Visibility, generics,
+    receivers, regions, store, terms,
+};
 
 #[derive(Default)]
 pub(in crate::names::types) struct AssociatedConstants {

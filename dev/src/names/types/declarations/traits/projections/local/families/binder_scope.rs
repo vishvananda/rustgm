@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BodyProjections, Checker, HashMap, LocalProjections, NonZeroU32, Predicate, ProjectionProof,
+    Region, Result, Site, Term, Terms, TypeId, regions,
+};
 use std::{cell::RefCell, ops::Range};
 
 #[derive(Default)]

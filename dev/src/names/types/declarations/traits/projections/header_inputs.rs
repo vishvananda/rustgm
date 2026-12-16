@@ -1,4 +1,4 @@
-use super::*;
+use super::{Checker, DefId, HashMap, HashSet, NameId, Site, Syntax};
 use crate::names::Kind;
 use crate::syntax::items::ItemKind;
 

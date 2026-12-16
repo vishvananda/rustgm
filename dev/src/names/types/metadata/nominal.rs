@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, Kind, List, NonZeroU32, Region, Shape, Site,
+    TypeEncoder, TypeId, TypedCrate, WireResult, Writer, aggregates, read_predicates, regions,
+    store, types, write_predicates,
+};
 use crate::literal::number::IntType;
 use crate::names::Access;
 use crate::syntax::items::Shape as Form;

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Assumptions, Checker, DefId, HashMap, HashSet, Missing, NominalApplications,
+    Predicate, Proof, Region, Result, Shape, Site, TypeId, regions,
+};
 use std::collections::VecDeque;
 use std::ops::Range;
 

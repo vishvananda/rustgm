@@ -1,5 +1,8 @@
 use super::super::store::List;
-use super::*;
+use super::{
+    DefId, Edge, HashMap, HashSet, LIMIT, Node, NonZeroU32, Predicate, Proof, Region,
+    RegionCoercion, Shape, Site, TypeId, TypedCrate, Types, store,
+};
 
 #[derive(Default)]
 pub(in crate::names::types) struct Summary {

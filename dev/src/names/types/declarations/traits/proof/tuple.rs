@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, Evidence, Goal, List, Outcome, Result, Site,
+    Terms, TraitProof,
+};
 use crate::names::source_bindings::Role;
 
 impl Checker<'_> {

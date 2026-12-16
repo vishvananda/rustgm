@@ -1,4 +1,4 @@
-use super::*;
+use super::{IntType, Layouts, Nominal, OBJECT_LIMIT, Record, TypeId, Types, align_up};
 
 pub(super) fn tag_range<T: Ord + Copy>(
     nominal: &Nominal,

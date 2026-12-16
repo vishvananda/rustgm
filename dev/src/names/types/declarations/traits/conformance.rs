@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, DefId, Dispatch, DispatchEquation, Evidence,
+    ExpansionError, GenericKind, HashSet, Implementation, List, Missing, NonZeroU32, Predicate,
+    Region, Result, Shape, Site, Substitute, Terms, TraitProof, TypeEnvironment, TypeId, Types,
+    projections, regions,
+};
 use crate::names::source_bindings::Role;
 use crate::names::types::terms::{Failure, Relation};
 mod families;

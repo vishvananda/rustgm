@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ArgumentBorrows, ArgumentCoercion, Body, ClosureArgument, Missing, NonZeroU32, ReborrowTarget,
+    RegionCoercion, Result, Shape, Site, Term, Value, declarations,
+};
 
 impl Body<'_, '_> {
     pub(super) fn settle_reference_argument(&mut self, expected: Term, actual: Term) -> Result<()> {

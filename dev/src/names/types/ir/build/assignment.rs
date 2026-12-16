@@ -1,4 +1,4 @@
-use super::*;
+use super::{BorrowKind, Builder, NodeId, Operation, Rvalue, Shape, Task, UNIT, ValueId};
 
 impl Builder<'_> {
     pub(super) fn compound_place(&mut self, source: NodeId, left: NodeId) {

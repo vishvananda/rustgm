@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Annotation, Argument, DefId, Missing, ProjectionSubstitution, Region, Result, Shape, Site,
+    Term, TypeId,
+};
 
 impl Annotation<'_, '_> {
     pub(in crate::names::types::declarations) fn retains_closed_callable_alias(

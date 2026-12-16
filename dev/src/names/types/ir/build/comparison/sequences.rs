@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    AggregateOp, BinaryOp, BlockId, BorrowKind, Builder, ComparisonHeader, ComparisonMethod,
+    Instruction, IntType, LocalRole, NodeId, Place, Primitive, ProjectionKind, Rvalue, Shape,
+    Terminator, TypeId, ValueId,
+};
 
 impl Builder<'_> {
     pub(super) fn return_sequence_comparison(

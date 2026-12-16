@@ -8,7 +8,12 @@ use crate::token_output::write_spelling;
 
 use super::declarations::generics::{Argument, ConstArgument};
 use super::store::{Abi, List, ObjectBound, Shape, TypeId, array_length};
-use super::*;
+use super::{
+    Adjustment, AggregateOp, BinaryOp, Checker, DefId, DerefStep, FileId, Function, Graph, HashMap,
+    Initializer, InitializerKind, Namespace, NodeId, NodeLink, Operation, ReborrowKind, Region,
+    RegionCoercion, RegionFact, RegionOrigin, Scalar, ScalarKind, SemanticView, Site, Syntax,
+    TypedCrate, Types, site_key, store,
+};
 
 impl Display for Site {
     fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -1092,7 +1097,11 @@ impl Operation<TypeId> {
 }
 
 pub(super) fn punctuation(op: BinaryOp) -> &'static str {
-    use BinaryOp::*;
+    use BinaryOp::{
+        Add, AddAssign, And, AndAssign, Assign, BitAnd, BitOr, BitXor, Div, DivAssign, Eq, Ge, Gt,
+        Le, Lt, Mul, MulAssign, Ne, Or, OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign,
+        Sub, SubAssign, XorAssign,
+    };
     match op {
         Assign => "=",
         Add | AddAssign => "Plus",

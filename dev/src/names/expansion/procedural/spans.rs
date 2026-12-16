@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Bridge, Context, Expanded, FileId, HashMap, LineIndex, Location, NameId, Span, builtins, io,
+    wire,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Hygiene {
@@ -119,7 +122,10 @@ impl Bridge<'_> {
         frame: &mut wire::Reader<'_>,
         reply: &mut wire::Writer,
     ) -> io::Result<()> {
-        use wire::call::*;
+        use wire::call::{
+            BYTE_RANGE, COLUMN, DEBUG, END, FILE, JOIN, LINE, LOCAL_FILE, PARENT, RESOLVED_AT,
+            SOURCE, SOURCE_TEXT, START, SUBSPAN,
+        };
         let id = frame.word()?;
         let mut place = self.spans.get(id)?;
         match method {

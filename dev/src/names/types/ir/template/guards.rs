@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Body, Decode, Encode, Guard, GuardBody, GuardView, Instruction, LocalId, LocalRole, Model,
+    NonZeroU32, ProjectionId, Shape, WireResult, body_range,
+};
 use crate::names::types::ir::captured::GuardOffsets;
 
 pub(super) struct TemplateGuards<'a> {

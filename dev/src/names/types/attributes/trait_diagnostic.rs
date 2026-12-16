@@ -9,7 +9,11 @@ use super::super::declarations::generics::{Argument, ConstArgument};
 use super::super::declarations::traits::Goal;
 use super::super::store::{UNIT, array_length};
 use super::super::terms::Terms;
-use super::*;
+use super::{
+    Attributes, BodyAttribute, Checker, DefId, Error, ExpansionError, Graph, HashMap, ItemKind,
+    Level, Levels, LintKind, Literal, Offset, Region, Result, Shape, Site, StringKind, Syntax,
+    TypeId, Types, Warning, literal, store,
+};
 
 const MALFORMED: &str = "malformed on_unimplemented attribute";
 const DUPLICATE: &str = "duplicate on_unimplemented option";

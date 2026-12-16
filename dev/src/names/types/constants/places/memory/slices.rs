@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ConstantPointer, Evaluation, Image, IntType, NonZeroU32, Place, PointerAddress, Primitive,
+    RawPlace, Result, Shape, Site, StorageProjection, TypeId, TypedCrate, Value, store,
+};
 
 impl TypedCrate {
     pub(in crate::names::types) fn slice_pointer_element(&self, ty: TypeId) -> Option<TypeId> {

@@ -5,7 +5,11 @@ use crate::procedural::Kind;
 use crate::syntax::items::Item;
 use crate::token_tree::{Style, TreeId};
 
-use super::*;
+use super::{
+    Diagnostic, Event, ExpandResult, ExpansionError, FileId, Graph, HashMap, HashSet, Input,
+    ItemKind, Lexed, Lexer, MacroEvent, MacroId, MacroKind, NameId, Names, NodeId, Offset,
+    OutputMarks, Range, Session, Site, Span, Syntax, Task, Token, TokenKind, Tree, Work, load,
+};
 
 #[derive(Default)]
 pub(in crate::names::expansion) struct Items {

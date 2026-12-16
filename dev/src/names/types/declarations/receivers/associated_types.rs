@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Annotation, Associated, Checker, DefId, HashMap, HashSet, InherentMethods, ItemKind, Kind,
+    MethodSet, NameId, OwnerKind, Result, Shape, Site, Syntax, Term, Terms, TypeId, closed_shape,
+};
 
 #[derive(Default)]
 pub(super) struct InherentTypes {

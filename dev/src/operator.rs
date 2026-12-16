@@ -47,7 +47,10 @@ binary_operators! {
 
 impl BinaryOp {
     pub(crate) fn compound_operator(self) -> Self {
-        use BinaryOp::*;
+        use BinaryOp::{
+            Add, AddAssign, AndAssign, BitAnd, BitOr, BitXor, Div, DivAssign, Mul, MulAssign,
+            OrAssign, Rem, RemAssign, Shl, ShlAssign, Shr, ShrAssign, Sub, SubAssign, XorAssign,
+        };
         match self {
             AddAssign => Add,
             SubAssign => Sub,

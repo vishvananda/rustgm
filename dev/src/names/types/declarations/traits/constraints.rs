@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Annotation, Application, Checker, DefId, HashSet, LifetimeMode, Missing, NameId, Predicate,
+    ProjectionRequirement, Region, RegionOrigin, Result, Shape, Site, Syntax, TypeEnvironment,
+    TypeId, UNSATISFIED,
+};
 
 impl Annotation<'_, '_> {
     pub(super) fn trait_path_arguments(

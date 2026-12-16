@@ -1,5 +1,9 @@
 use super::spans::Hygiene;
-use super::*;
+use super::{
+    Context, Delimiter, ExpandResult, ExpansionError, FileId, Lexed, Lexer, MacroEvent, Node,
+    NodeId, NonZeroU32, Offset, Origin, Session, Span, SpanTable, Task, Token, TokenKind, Tree,
+    valid_ident, wire,
+};
 
 struct Output<'a, 'b> {
     session: &'a mut Session<'b>,

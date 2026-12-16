@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Annotation, Application, Argument, Body, BoundChoice, Class, DefId, Goal, RegionOrigin, Result,
+    Shape, Site, Syntax, Term, TypeId, UNSATISFIED, Value, declarations, projected_tail_call,
+    store,
+};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn projection_parent_source(

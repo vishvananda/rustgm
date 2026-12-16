@@ -1,5 +1,10 @@
 use super::super::generics::NominalApplications;
-use super::*;
+use super::{
+    Application, Argument, Assumptions, Checker, CoherenceCandidates, ConstArgument, DefId,
+    GenericKind, Goal, HashMap, HashSet, HeaderChecks, Implementation, ItemKind, List, Members,
+    Missing, Predicate, Region, Result, Shape, Site, Terms, TraitProof, Traits, TypeEnvironment,
+    TypedCrate, overlap, projections, proof, regions, terms,
+};
 use crate::names::api_policy::{
     DEFAULT, NEGATIVE, SPECIALIZATION_TRAIT, UNSAFE_SPECIALIZATION_MARKER,
 };

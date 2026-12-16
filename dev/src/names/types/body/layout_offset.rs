@@ -1,5 +1,5 @@
 use super::super::layout::OffsetStep;
-use super::*;
+use super::{Body, IntType, Namespace, Primitive, Result, Shape, Site, Span, Syntax, Value};
 
 impl Body<'_, '_> {
     fn offset_feature(&self, site: Site, name: &str) -> bool {

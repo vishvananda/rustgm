@@ -1,5 +1,9 @@
 use super::quantified::Instantiation;
-use super::*;
+use super::{
+    BUDGET, Capability, CapabilityCause, Checker, DefId, Graph, HashMap, LIMIT, Node, Predicate,
+    Proof, Region, RegionCoercion, RegionFact, Result, Shape, Site, TypeId, TypedCrate, Types,
+    store,
+};
 use crate::fasthash::HashSet;
 use crate::names::types::aggregates::Aggregates;
 use crate::names::types::terms::{Failure, Relation, Terms};
@@ -691,6 +695,8 @@ impl<'a> Check<'a> {
                 (Shape::Aggregate(a, ai, ar, aa), Shape::Aggregate(b, bi, br, ba))
                     if a == b && ai == bi =>
                 {
+                    use super::super::declarations::generics::Argument;
+
                     let left = self.types.region_lists.get(ar);
                     let right = self.types.region_lists.get(br);
                     if left.len() != right.len() {
@@ -701,7 +707,7 @@ impl<'a> Check<'a> {
                             return Some(false);
                         }
                     }
-                    use super::super::declarations::generics::Argument;
+
                     let a = self.types.arguments.get(aa);
                     let b = self.types.arguments.get(ba);
                     a.len() == b.len()

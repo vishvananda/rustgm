@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Application, Argument, Body, ConstArgument, DefId, Evidence, Goal, GoalOrigin, HashMap,
+    Missing, NonZeroU32, Outcome, Position, Predicate, Region, RegionFact, RegionOrigin,
+    RegionUnit, Result, Shape, Site, Syntax, Term, TypeId, TypedCrate, declarations, store,
+};
 use store::List;
 mod compound;
 mod parent;

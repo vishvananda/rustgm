@@ -9,7 +9,10 @@ use crate::token_tree::TreeId;
 
 use super::metadata::{Reader, WireResult, Writer};
 use super::source_bindings::string_value;
-use super::*;
+use super::{
+    Access, DefId, Error, FileId, Graph, HashMap, Kind, ModuleId, NodeId, NonZeroU32, Result,
+    ScopeFlags, Site, Syntax, Target, load,
+};
 
 mod deprecation;
 mod language_features;
@@ -189,7 +192,11 @@ impl Policy {
         group: Option<TreeId>,
         offset: Offset,
     ) -> WireResult<()> {
-        use ApiAttribute::*;
+        use ApiAttribute::{
+            AllowConstFnUnstable, AsPtr, Comptime, ConstStable, ConstStableIndirect, ConstUnstable,
+            DenyExplicitImpl, Fundamental, NonConstTraitMethod, NonExhaustive, Promotable,
+            ReservationImpl, SpecializationTrait, Stable, UnsafeSpecializationMarker, Unstable,
+        };
         let flag = match kind {
             DenyExplicitImpl => DENY_IMPL,
             Promotable => PROMOTABLE,
@@ -457,6 +464,8 @@ impl Graph {
             (0, self.aggregate_definitions.as_slice())
         };
         for def in (0..count).map(DefId::new).chain(aggregates.iter().copied()) {
+            use crate::syntax::items::ItemKind;
+
             let definition = self.def(def);
             let Some(site) = definition.site else {
                 continue;
@@ -480,7 +489,7 @@ impl Graph {
             } else {
                 None
             };
-            use crate::syntax::items::ItemKind;
+
             let qualifier = if definition.kind == Kind::SelfType
                 && matches!(
                     self.item_kind_at(site),
@@ -1014,10 +1023,12 @@ impl Graph {
     }
 
     fn unstable_reexports(&self) -> HashSet<Site> {
+        use crate::syntax::items::ItemKind;
+
         if !self.requests_feature("staged_api") {
             return HashSet::default();
         }
-        use crate::syntax::items::ItemKind;
+
         let mut use_attributes = Vec::new();
         for (index, file) in self.modules.files.iter().enumerate() {
             let id = FileId::new(index);

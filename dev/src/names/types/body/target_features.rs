@@ -1,4 +1,4 @@
-use super::*;
+use super::{Body, Result, Shape, Site, Term};
 use crate::names::types::x86_features::TargetFeatures;
 
 impl Body<'_, '_> {

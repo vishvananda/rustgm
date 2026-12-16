@@ -1,4 +1,4 @@
-use super::*;
+use super::{BinaryOp, DefId, Key, Kind, Namespace, Operator, Resolver, Site};
 
 pub(in crate::names) struct AssignmentHeader {
     pub(in crate::names) op: BinaryOp,

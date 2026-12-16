@@ -1,5 +1,5 @@
 use super::super::layout::pointer::MetadataWord;
-use super::*;
+use super::{Abi, Checker, DefId, Result, Shape, Site, TypeId, TypedCrate, layout};
 use crate::fasthash::HashSet;
 use crate::syntax::items::GenericKind;
 

@@ -2,7 +2,12 @@ use std::ops::Deref;
 
 use super::super::declarations::generics::ConstArgument;
 use super::super::regions::Predicate;
-use super::*;
+use super::{
+    Adjustment, Checker, ConstantRange, DefId, Evaluation, ExpansionError, FactOffsets, HashMap,
+    HashSet, IntType, Key, Missing, NodeLink, Operation, Primitive, Range, Region, RegionFact,
+    RegionOrigin, Result, Scalar, Shape, Site, Task, TypeId, TypedCrate, Types, Use, Value,
+    control, enum_readiness, products, site_key, store,
+};
 use crate::names::ModuleId;
 use crate::names::types::body::BodyScratch;
 

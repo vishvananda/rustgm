@@ -30,7 +30,7 @@ impl super::Lower<'_> {
 }
 
 pub(super) fn comparison(op: BinaryOp, signed: bool) -> Option<Cmp> {
-    use BinaryOp::*;
+    use BinaryOp::{Eq, Ge, Gt, Le, Lt, Ne};
     Some(match op {
         Eq => Cmp::Eq,
         Ne => Cmp::Ne,
@@ -127,7 +127,7 @@ impl Builder {
         a: Operand,
         b: Operand,
     ) -> Operand {
-        use BinaryOp::*;
+        use BinaryOp::{Add, BitAnd, BitOr, BitXor, Div, Mul, Rem, Shl, Shr, Sub};
         if let Some(comparison) = comparison(op, signed) {
             let flag = self.cmp(comparison, ty, a, b);
             return self.convert(Convert::Trunc, Ty::I1, Ty::I64, flag);
@@ -400,10 +400,12 @@ impl Builder {
     }
 
     fn integer_cast(&mut self, to: Ty, from: Ty, signed: bool, value: Operand) -> Operand {
+        use std::cmp::Ordering;
+
         if to == from {
             return value;
         }
-        use std::cmp::Ordering;
+
         let conversion = match to.width().cmp(&from.width()) {
             Ordering::Less => Convert::Trunc,
             Ordering::Equal => return self.copy(to, value),

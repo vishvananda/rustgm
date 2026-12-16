@@ -8,8 +8,10 @@ use crate::names::types::{Graph, Result, TypedCrate, layout::Layouts, store::Sha
 use crate::syntax::BoundConst;
 
 use super::super::{
+    AwaitPoint, BlockId, Body, BodyKind, DefId, Instruction, Local, LocalId, LocalRole, Model,
+    NodeId, Place, Projection, ProjectionId, ReadKind, Rvalue, Site, Statement, Terminator, TypeId,
+    Value, ValueId,
     flow::{Paths, Root, Traversal},
-    *,
 };
 use super::parts::{PartialDrop, Parts, Step};
 use super::recipes::{Kind, RecipeId, Recipes};

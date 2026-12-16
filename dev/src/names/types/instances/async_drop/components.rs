@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Checker, DefId, HashMap, List, Missing, Primitive, Result, Role, Selection, Shape, Site,
+    TypeId, ir, store,
+};
 use std::ops::Range;
 
 #[derive(Clone, Copy)]

@@ -1,5 +1,9 @@
 use super::super::super::declarations::generics::{Argument, ParameterConstraints};
-use super::*;
+use super::{
+    CONTRAVARIANT, COVARIANT, Checker, DefId, Equation, HashSet, INVARIANT, Predicate, Region,
+    Result, Shape, Site, TypeId, TypedCrate, Types, Walk, compose, object_variance_inputs,
+    referent,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Parameter {

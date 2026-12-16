@@ -1,6 +1,10 @@
 use crate::fasthash::HashSet;
 
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, ImportWork, Kind, List, Missing, Reader,
+    Region, Result, Shape, TypeId, TypedCrate, Types, WireResult, Writer, declarations, store,
+    types,
+};
 use crate::names::metadata::ItemRef;
 use declarations::generics::{Argument, ConstArgument};
 use declarations::traits::object::{INTERFACE_ERRORS, Interface};

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Checker, ConstantDispatch, ConstantUse, DefId, HashMap, Missing, Region, RegionFact,
+    RegionOrigin, RegionUnit, Result, Site, TypeId, query,
+};
 use crate::names::types::declarations::traits::{
     Application, Evidence, Outcome, TraitProof,
     constants::{ConstantImpl, PatternBody, PatternSelections},

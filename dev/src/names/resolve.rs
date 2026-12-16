@@ -2,7 +2,11 @@ use crate::syntax::items::GenericKind;
 use crate::syntax::{BinaryOp, BoundConst, Children, TypeFlavor, UnaryOp};
 
 use super::collect::{Phase, Resolver, Role, SOURCE_CONST_FEATURE_ERROR, Work};
-use super::*;
+use super::{
+    Access, Binding, DefId, Definition, Error, FileId, Graph, HashMap, Key, Kind, ModuleId, NameId,
+    Namespace, NodeId, Offset, Origin, ROOT, ROOT_SCOPE, Reference, Result, ScopeFlags, ScopeId,
+    Site, Syntax, Target, load,
+};
 
 pub(super) mod alias_attributes;
 mod assignment;
@@ -11,6 +15,7 @@ mod residuals;
 #[derive(Clone, Copy)]
 pub(super) enum Missing {
     Name(Namespace),
+    Member(ScopeId, NameId),
     Private(Namespace, NameId),
     Ambiguous(Namespace, NameId),
     AboveRoot,
@@ -50,7 +55,7 @@ pub(super) struct Query {
 impl Resolver {
     pub(super) fn node(&mut self, site: Site, scope: ScopeId, role: Role) -> Result {
         use Role::{Condition, Type, Value};
-        use Syntax::*;
+
         let Some(site) = self.graph.unwrapped(site) else {
             return Ok(());
         };
@@ -70,14 +75,14 @@ impl Resolver {
             return Ok(());
         }
         match self.graph.syntax(site) {
-            Item(..) => self.work.push(Work::Item(site, scope, None)),
-            Name | CrateRoot | Applied(..) | Path(..) => {
+            Syntax::Item(..) => self.work.push(Work::Item(site, scope, None)),
+            Syntax::Name | Syntax::CrateRoot | Syntax::Applied(..) | Syntax::Path(..) => {
                 if resolving {
                     self.reference_path(site, scope, role)?;
                 }
                 self.path_arguments(site, scope);
             }
-            Qualified(ty, trait_path, rest) => {
+            Syntax::Qualified(ty, trait_path, rest) => {
                 if resolving
                     && (matches!(role, Role::Value)
                         || trait_path.is_none()
@@ -92,7 +97,7 @@ impl Resolver {
                 self.optional(file, trait_path, scope, Type);
                 self.push(file, ty, scope, Type);
             }
-            Macro(..) => {
+            Syntax::Macro(..) => {
                 if resolving {
                     self.graph.expansions.push(super::Expansion { site, scope });
                 } else {
@@ -100,7 +105,7 @@ impl Resolver {
                     *flags = flags.with(ScopeFlags::EXPANSION);
                 }
             }
-            Expansion(statements, tail) => {
+            Syntax::Expansion(statements, tail) => {
                 self.optional(file, tail, scope, role);
                 let unit = self.graph.modules.file(file);
                 if !resolving {
@@ -127,10 +132,10 @@ impl Resolver {
                     }
                 }
             }
-            Block(flavor, statements, tail) => {
+            Syntax::Block(flavor, statements, tail) => {
                 self.block_scope(site, scope, flavor, statements, tail);
             }
-            Let {
+            Syntax::Let {
                 super_let,
                 pattern,
                 ty,
@@ -152,7 +157,7 @@ impl Resolver {
                 self.optional(file, value, scope, Value);
                 self.optional(file, ty, scope, Type);
             }
-            LetCondition(pattern, value) => {
+            Syntax::LetCondition(pattern, value) => {
                 self.work.push(Work::Pattern(
                     Site {
                         file,
@@ -163,18 +168,18 @@ impl Resolver {
                 ));
                 self.push(file, value, scope, Value);
             }
-            If(condition, yes, no) => {
+            Syntax::If(condition, yes, no) => {
                 let inner = self.region(site, scope, ScopeFlags::default());
                 self.optional(file, no, scope, Value);
                 self.push(file, yes, inner, Value);
                 self.push(file, condition, inner, Condition);
             }
-            While(condition, body) => {
+            Syntax::While(condition, body) => {
                 let inner = self.region(site, scope, ScopeFlags::default());
                 self.push(file, body, inner, Value);
                 self.push(file, condition, inner, Condition);
             }
-            For(pattern, value, body) => {
+            Syntax::For(pattern, value, body) => {
                 let inner = self.region(site, scope, ScopeFlags::default());
                 self.push(file, body, inner, Value);
                 self.work.push(Work::Pattern(
@@ -191,11 +196,11 @@ impl Resolver {
                     self.external.has_reference_syntax = true;
                 }
             }
-            Match(value, arms) => {
+            Syntax::Match(value, arms) => {
                 self.nodes(file, arms, scope, Value);
                 self.push(file, value, scope, Value);
             }
-            Arm(pattern, guard, body) => {
+            Syntax::Arm(pattern, guard, body) => {
                 let inner = self.region(site, scope, ScopeFlags::default());
                 self.push(file, body, inner, Value);
                 self.optional(file, guard, inner, Condition);
@@ -208,13 +213,13 @@ impl Resolver {
                     Kind::Local,
                 ));
             }
-            Closure {
+            Syntax::Closure {
                 parameters,
                 result,
                 body,
                 ..
             } => self.closure_scope(site, scope, parameters, result, body),
-            Label(span, body) => {
+            Syntax::Label(span, body) => {
                 let inner = self.region(site, scope, ScopeFlags::default());
                 if resolving {
                     let name = self.span_name(file, span);
@@ -231,82 +236,87 @@ impl Resolver {
                 }
                 self.push(file, body, inner, Value);
             }
-            Break(label, value) => {
+            Syntax::Break(label, value) => {
                 if resolving && let Some(label) = label {
                     self.label_reference(site, scope, label)?;
                 }
                 self.optional(file, value, scope, Value);
             }
-            Continue(label) => {
+            Syntax::Continue(label) => {
                 if resolving && let Some(label) = label {
                     self.label_reference(site, scope, label)?;
                 }
             }
-            Yield(value) => self.optional(file, value, scope, Value),
-            FunctionType(_) | Bound(..) | Where(..) | Constraint(..) => {
+            Syntax::Yield(value) => self.optional(file, value, scope, Value),
+            Syntax::FunctionType(_)
+            | Syntax::Bound(..)
+            | Syntax::Where(..)
+            | Syntax::Constraint(..) => {
                 self.type_clause(site, scope, resolving)?;
             }
-            Variant(id) => {
+            Syntax::Variant(id) => {
                 let variant = &self.graph.modules.file(file).arena.items.variants[id as usize];
                 let (fields, discriminant) = (variant.fields, variant.discriminant);
                 self.optional(file, discriminant, scope, Value);
                 self.nodes(file, fields, scope, Type);
             }
-            Struct(path, fields, rest) => {
+            Syntax::Struct(path, fields, rest) => {
                 self.optional(file, rest, scope, Value);
                 self.nodes(file, fields, scope, Value);
                 self.push(file, path, scope, Type);
             }
-            FieldDefinition(_, _, ty) | RestrictedFieldDefinition(_, _, ty) => {
+            Syntax::FieldDefinition(_, _, ty) | Syntax::RestrictedFieldDefinition(_, _, ty) => {
                 self.push(file, ty, scope, Type);
             }
             Syntax::Type(flavor @ (TypeFlavor::Array | TypeFlavor::Pattern), list) => {
                 self.type_with_value(file, scope, flavor, list);
             }
-            kind @ (Syntax::Type(_, list) | TraitType(_, list) | PreciseCapture(list)) => {
+            kind @ (Syntax::Type(_, list)
+            | Syntax::TraitType(_, list)
+            | Syntax::PreciseCapture(list)) => {
                 self.external.has_reference_syntax |=
                     matches!(kind, Syntax::Type(TypeFlavor::Ref | TypeFlavor::RefMut, _));
-                self.graph.has_impl_traits |= matches!(kind, TraitType(true, _));
-                self.graph.has_trait_objects |= matches!(kind, TraitType(false, _));
+                self.graph.has_impl_traits |= matches!(kind, Syntax::TraitType(true, _));
+                self.graph.has_trait_objects |= matches!(kind, Syntax::TraitType(false, _));
                 self.nodes(file, list, scope, Type);
             }
-            Tuple(list) | Array(list) => self.nodes(file, list, scope, Value),
-            StreamingStore(_, [first, second], _)
-            | AssemblyAssignment(first, second)
-            | CpuId([first, second], _) => {
+            Syntax::Tuple(list) | Syntax::Array(list) => self.nodes(file, list, scope, Value),
+            Syntax::StreamingStore(_, [first, second], _)
+            | Syntax::AssemblyAssignment(first, second)
+            | Syntax::CpuId([first, second], _) => {
                 self.assembly_inputs(file, scope, [Some(first), Some(second)]);
             }
-            AssemblyOutputs(packet, outputs) => {
+            Syntax::AssemblyOutputs(packet, outputs) => {
                 self.nodes(file, outputs, scope, Value);
                 self.push(file, packet, scope, Value);
             }
-            ScalarAssembly(_, inputs, _) => self.assembly_inputs(file, scope, inputs),
-            MaskedAssembly(_, inputs, _) | FloatAssembly(_, inputs, _) => {
+            Syntax::ScalarAssembly(_, inputs, _) => self.assembly_inputs(file, scope, inputs),
+            Syntax::MaskedAssembly(_, inputs, _) | Syntax::FloatAssembly(_, inputs, _) => {
                 self.assembly_inputs(file, scope, inputs);
             }
-            DivideWide(inputs, _) => self.assembly_inputs(file, scope, inputs.map(Some)),
-            MemoryAssembly(_, inputs, _)
-            | InlineAssembly(_, inputs)
-            | NakedAssembly(_, inputs)
-            | GlobalAssembly(_, inputs) => {
+            Syntax::DivideWide(inputs, _) => self.assembly_inputs(file, scope, inputs.map(Some)),
+            Syntax::MemoryAssembly(_, inputs, _)
+            | Syntax::InlineAssembly(_, inputs)
+            | Syntax::NakedAssembly(_, inputs)
+            | Syntax::GlobalAssembly(_, inputs) => {
                 self.resolve_assembly_inputs(site, scope, inputs, resolving);
             }
-            LayoutOffset(owner, _) => self.push(file, owner, scope, Type),
-            FieldRepresentation(owner, _) => self.field_representation(site, scope, owner),
-            Group(child) => self.push(file, child, scope, role),
-            Unary(op, child) => {
+            Syntax::LayoutOffset(owner, _) => self.push(file, owner, scope, Type),
+            Syntax::FieldRepresentation(owner, _) => self.field_representation(site, scope, owner),
+            Syntax::Group(child) => self.push(file, child, scope, role),
+            Syntax::Unary(op, child) => {
                 self.external.has_reference_syntax |=
                     matches!(op, UnaryOp::Borrow | UnaryOp::BorrowMut);
                 self.push(file, child, scope, Value);
             }
-            Loop(child)
-            | Statement(child, _)
-            | Field(child, _)
-            | FieldInit(_, child)
-            | TryBlock(child)
-            | ConstClosure(child)
-            | StreamingLoad(_, child) => self.push(file, child, scope, Value),
-            Binary(op, left, right) => {
+            Syntax::Loop(child)
+            | Syntax::Statement(child, _)
+            | Syntax::Field(child, _)
+            | Syntax::FieldInit(_, child)
+            | Syntax::TryBlock(child)
+            | Syntax::ConstClosure(child)
+            | Syntax::StreamingLoad(_, child) => self.push(file, child, scope, Value),
+            Syntax::Binary(op, left, right) => {
                 if op.kind == BinaryOp::Assign
                     && !resolving
                     && self.graph.has_source_sysroot()
@@ -318,49 +328,49 @@ impl Resolver {
                 self.push(file, right, scope, role);
                 self.push(file, left, scope, role);
             }
-            Index(left, right) | Repeat(left, right) => {
+            Syntax::Index(left, right) | Syntax::Repeat(left, right) => {
                 let right = Site { file, node: right };
                 if resolving
-                    && matches!(self.graph.syntax(site), Repeat(..))
-                    && !matches!(self.graph.syntax(right), InferType)
+                    && matches!(self.graph.syntax(site), Syntax::Repeat(..))
+                    && !matches!(self.graph.syntax(right), Syntax::InferType)
                 {
                     self.remember_expression_module(right, scope);
                 }
                 self.push(file, right.node, scope, Value);
                 self.push(file, left, scope, Value);
             }
-            Cast(value, ty) => {
+            Syntax::Cast(value, ty) => {
                 self.push(file, ty, scope, Type);
                 self.push(file, value, scope, Value);
             }
-            Range(inclusive, left, right) => {
+            Syntax::Range(inclusive, left, right) => {
                 if resolving {
                     self.record_range_use(site, inclusive, left.is_some(), right.is_some());
                 }
                 self.optional(file, right, scope, Value);
                 self.optional(file, left, scope, Value);
             }
-            PatternRange(left, right, _) => {
+            Syntax::PatternRange(left, right, _) => {
                 self.optional(file, right, scope, Value);
                 self.optional(file, left, scope, Value);
             }
-            Call(value, args) | MethodCall(value, _, args) => {
-                if resolving && let MethodCall(_, name, _) = self.graph.syntax(site) {
+            Syntax::Call(value, args) | Syntax::MethodCall(value, _, args) => {
+                if resolving && let Syntax::MethodCall(_, name, _) = self.graph.syntax(site) {
                     self.graph.method_scopes.insert(site, scope);
                     self.record_library_method_name(site, name);
                 }
                 self.nodes(file, args, scope, Value);
                 self.push(file, value, scope, Value);
             }
-            GenericMethodCall(value, method, args) => {
+            Syntax::GenericMethodCall(value, method, args) => {
                 if resolving {
                     self.graph.method_scopes.insert(site, scope);
                     if self.graph.expansion.is_some() {
                         let mut method = Site { file, node: method };
-                        if let Applied(name, ..) = self.graph.syntax(method) {
+                        if let Syntax::Applied(name, ..) = self.graph.syntax(method) {
                             method.node = name;
                         }
-                        if let MethodName(name) = self.graph.syntax(method) {
+                        if let Syntax::MethodName(name) = self.graph.syntax(method) {
                             self.record_library_method_name(site, name);
                         }
                     }
@@ -370,33 +380,33 @@ impl Resolver {
                     .push(Work::PathArguments(Site { file, node: method }, scope));
                 self.push(file, value, scope, Value);
             }
-            Return(value) => self.optional(file, value, scope, Value),
-            Parameter(_, ty) => self.optional(file, ty, scope, Type),
-            Literal(_)
-            | InferType
-            | Wildcard
-            | NeverType
-            | RestPattern
-            | EmptyStatement
-            | Variadic
-            | MethodName(_)
-            | AssemblyWord(..)
-            | AssemblyPointer(_)
-            | AssemblyRegisterValue(_) => {}
-            Crate(_)
-            | Binding { .. }
-            | Attributed(..)
-            | DeferredLiteral(..)
-            | AssemblyArguments(..)
-            | AssemblyOperand(..)
-            | AssemblyValueOperand(..)
-            | Generic(_)
-            | UseTree(_)
-            | Pattern(..)
-            | ReferencePattern(..)
-            | StructPattern(..)
-            | PatternField(..)
-            | Receiver(..) => unreachable!("unexpected semantic node"),
+            Syntax::Return(value) => self.optional(file, value, scope, Value),
+            Syntax::Parameter(_, ty) => self.optional(file, ty, scope, Type),
+            Syntax::Literal(_)
+            | Syntax::InferType
+            | Syntax::Wildcard
+            | Syntax::NeverType
+            | Syntax::RestPattern
+            | Syntax::EmptyStatement
+            | Syntax::Variadic
+            | Syntax::MethodName(_)
+            | Syntax::AssemblyWord(..)
+            | Syntax::AssemblyPointer(_)
+            | Syntax::AssemblyRegisterValue(_) => {}
+            Syntax::Crate(_)
+            | Syntax::Binding { .. }
+            | Syntax::Attributed(..)
+            | Syntax::DeferredLiteral(..)
+            | Syntax::AssemblyArguments(..)
+            | Syntax::AssemblyOperand(..)
+            | Syntax::AssemblyValueOperand(..)
+            | Syntax::Generic(_)
+            | Syntax::UseTree(_)
+            | Syntax::Pattern(..)
+            | Syntax::ReferencePattern(..)
+            | Syntax::StructPattern(..)
+            | Syntax::PatternField(..)
+            | Syntax::Receiver(..) => unreachable!("unexpected semantic node"),
         }
         Ok(())
     }
@@ -430,7 +440,7 @@ impl Resolver {
 
     fn type_clause(&mut self, site: Site, scope: ScopeId, resolving: bool) -> Result {
         use Role::Type;
-        use Syntax::*;
+        use Syntax::{Bound, Constraint, FunctionType, Where};
         let file = site.file;
         match self.graph.syntax(site) {
             FunctionType(id) => {
@@ -1089,6 +1099,18 @@ impl Resolver {
     pub(super) fn lookup_error(&self, site: Site, error: Missing) -> Error {
         let message = match error {
             Missing::Name(ns) => format!("unresolved {} name", ns.label()),
+            Missing::Member(scope, name) => {
+                if self
+                    .graph
+                    .metadata
+                    .as_ref()
+                    .is_some_and(|m| m.hidden_value(&self.graph, scope, name))
+                {
+                    format!("private value name `{}`", self.graph.names.get(name))
+                } else {
+                    "unresolved value name".into()
+                }
+            }
             Missing::Private(ns, name) => format!(
                 "private {} name `{}`",
                 ns.label(),
@@ -1427,6 +1449,12 @@ impl Resolver {
                 && self.graph.scope(scope).flags.has(ScopeFlags::EXPANSION)
             {
                 return Err(Missing::Expansion(scope));
+            } else if !importing
+                && ns == Namespace::Value
+                && self.graph.compact_layout()
+                && let Some(scope) = member_scope
+            {
+                return Err(Missing::Member(scope, name));
             } else {
                 return Err(missing);
             }

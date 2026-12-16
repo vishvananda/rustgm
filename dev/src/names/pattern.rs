@@ -5,7 +5,10 @@ use crate::syntax::{Children, PatternFlavor};
 
 use super::collect::{Phase, Resolver, Role, Work};
 use super::resolve::{Found, Query};
-use super::*;
+use super::{
+    Access, Definition, Error, FileId, Graph, Kind, NameId, Namespace, Result, ScopeId, Site,
+    Syntax,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct PatternBinding {

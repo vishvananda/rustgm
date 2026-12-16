@@ -1,6 +1,6 @@
 //! Pool only identical serialized constraints. A loan's local statement
 //! numbers and its associated verifier inputs remain in the owning body.
-use super::*;
+use super::{HashMap, Writer};
 
 #[derive(Default)]
 pub(in crate::names) struct Proofs {

@@ -1,5 +1,8 @@
 use super::super::super::products::{HeapAllocation, HeapState};
-use super::*;
+use super::{
+    ConstantPointer, Evaluation, Extent, IntType, LocationRoot, Place, PointerAddress, Primitive,
+    Result, Site, StorageProjection, Value, pop_value,
+};
 
 impl Evaluation<'_, '_> {
     pub(in crate::names::types::constants) fn const_allocate(

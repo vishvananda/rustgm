@@ -1,4 +1,4 @@
-use super::*;
+use super::{Attributes, DefId, Graph, HashMap, OpaqueId, Site, TypedCrate};
 use crate::names::types::regions::Predicate;
 use std::collections::VecDeque;
 

@@ -1,6 +1,9 @@
 use crate::fasthash::HashSet;
 
-use super::*;
+use super::{
+    Argument, Checker, DefId, HashMap, List, NonZeroU32, Predicate, Region, Result, Shape, Site,
+    Terms, TypeId, TypedCrate, Types, regions,
+};
 use crate::names::types::aggregates::Aggregates;
 
 impl Checker<'_> {

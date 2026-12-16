@@ -4,7 +4,7 @@ use super::declarations::traits::{Application, Assumptions, TraitProof};
 use super::regions::Predicate;
 use super::store::{List, Primitive, Shape};
 use super::terms::Terms;
-use super::*;
+use super::{Checker, DefId, Graph, HashMap, Result, Site, TypeId, Types, regions};
 use crate::fasthash::HashSet;
 use crate::names::external::ComparisonTrait;
 use crate::names::source_bindings::Role;

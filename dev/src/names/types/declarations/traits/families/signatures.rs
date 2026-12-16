@@ -1,4 +1,4 @@
-use super::*;
+use super::{Application, Argument, Checker, DefId, Region, Shape, TypeId, TypedCrate, regions};
 use regions::substitute::{SignatureOrder, Substituter};
 
 #[derive(Default)]

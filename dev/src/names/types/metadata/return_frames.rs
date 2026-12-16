@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, ImportWork, Kind, List, Region, Shape, Site,
+    TypeEncoder, TypeId, TypedCrate, WireResult, Writer, declarations, read_predicates_for,
+    regions, store, types, write_predicates,
+};
 use crate::names::metadata::ItemRef;
 use crate::names::source_bindings::Role;
 use declarations::opaque::OpaqueOverride;

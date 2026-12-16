@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Checker, DefId, List, Missing, Result, Selection, Shape, Site, Substitute, TypeId,
+    declarations,
+};
 use crate::names::external::{ComparisonHeader, ComparisonMethod};
 use declarations::traits::{
     Evidence, Goal, Outcome,
@@ -22,7 +25,10 @@ impl Selection {
         site: Site,
         index: usize,
     ) -> Result<()> {
-        use ComparisonMethod::*;
+        use ComparisonMethod::{
+            Clamp, Compare, Equal, Greater, GreaterEqual, Less, LessEqual, Max, Min, NotEqual,
+            PartialCompare,
+        };
         let Some(header) = &checker.graph.comparison else {
             return Ok(());
         };

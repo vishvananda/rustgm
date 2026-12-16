@@ -1,7 +1,10 @@
 use super::super::destruction::RecipeId;
 use super::destruction::drop_metadata;
 use super::model::{Cmp, Inst};
-use super::*;
+use super::{
+    Address, BlockId, BodyCrate, Builder, Callee, DefId, End, Lower, Memory, Operand, Procedure,
+    Shape, Slot, Symbol, Ty, TypeId, model,
+};
 use crate::names::types::declarations::generics::Argument;
 use crate::names::types::instances::AsyncDropBody;
 mod components;

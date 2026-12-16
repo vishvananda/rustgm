@@ -4,7 +4,7 @@ use std::ops::Range;
 use super::places::{Kind, Loan, Path, Places, Root, Step, offset};
 use super::points::Points;
 use super::state::State;
-use super::*;
+use super::{Check, Context, MAX_INSPECTION_WORDS, RegionWord, Site, StateWord};
 
 #[derive(Default)]
 pub(crate) struct LoanInspection {

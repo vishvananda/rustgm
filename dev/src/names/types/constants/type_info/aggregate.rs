@@ -1,7 +1,7 @@
 use super::super::super::declarations::generics::{Argument, ConstArgument};
 use super::super::super::layout::OffsetStep;
 use super::super::super::store::List;
-use super::*;
+use super::{DefId, Info, Result, TypeId, Value, query};
 use crate::names::Kind;
 use crate::names::api_policy::NON_EXHAUSTIVE;
 use crate::syntax::items::Shape as Form;

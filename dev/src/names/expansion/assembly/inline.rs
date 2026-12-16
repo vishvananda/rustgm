@@ -1,4 +1,4 @@
-use super::*;
+use super::{ASM_ATT, Context, EagerAction, ExpandResult, NodeId, Session, Span, Syntax, Task};
 use crate::assembly::template::{ClobberAbis, Constraint, OperandClass, Template};
 use crate::syntax::Children;
 use std::sync::Arc;

@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_RAW, ASM_READONLY, Arc, Argument,
+    Assembly, AssemblyRegister, Builder, End, FixedOperands, Inst, Lower, Memory, Operand,
+    OperandClass, OperandType, Primitive, Procedure, SignatureId, Symbol, Template, Ty, TypeId,
+    UNIT, fixed_register, register_class,
+};
 use crate::names::types::x86_intrinsics::{
     Condition, Immediate, Instruction, MachineEncoding, MemoryOperand, OpcodeFormat,
 };

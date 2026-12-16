@@ -1,5 +1,8 @@
 use super::model::{ObjectAbi, ObjectClasses};
-use super::*;
+use super::{
+    Abi, Address, Builder, FloatType, HashSet, Layouts, Lower, Memory, NEVER, Operand, Primitive,
+    Shape, SignatureId, Slot, Ty, TypeId, Types, ValueId, array_length,
+};
 use crate::names::types::aggregates::Aggregates;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -94,6 +97,8 @@ impl Lower<'_> {
         let classes = if layout.size > 16 {
             None
         } else {
+            use Eightbyte::{Empty, Integer, Sse, SseUp};
+
             let mut classification = Classification {
                 types: &self.source.types,
                 layouts: self.layouts,
@@ -112,7 +117,7 @@ impl Lower<'_> {
             }
             classification.visited.clear();
             let mut classes = classification.classes;
-            use Eightbyte::*;
+
             if classes == [Sse, SseUp] {
                 if layout.vector_128() {
                     return AggregateAbi::Object(ObjectAbi {

@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Annotation, Application, Assumptions, Checker, Children, DefId, Evidence, GenericKind, HashSet,
+    InputType, LifetimeMode, List, Predicate, ProofWork, Region, Result, Shape, Site, Syntax,
+    TypeFlavor, TypeId, regions,
+};
 use crate::names::types::declarations::{SignatureParts, is_lifetime, path_argument_sites};
 
 #[derive(Default)]

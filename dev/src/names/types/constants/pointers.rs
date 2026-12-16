@@ -1,4 +1,4 @@
-use super::*;
+use super::{Evaluation, Operation, Shape, Site, Syntax, TypeId, UnaryOp, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::names::types) enum PointerAddress {

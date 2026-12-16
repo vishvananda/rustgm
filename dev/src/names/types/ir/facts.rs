@@ -1,7 +1,7 @@
 use std::num::NonZeroU32;
 
 use super::super::{Adjustment, NodeLink, Operation, TypedCrate};
-use super::*;
+use super::{DefId, NodeId, TypeId};
 
 #[derive(Default)]
 pub(super) struct Facts {

@@ -1,6 +1,6 @@
 use crate::fasthash::{HashMap, HashSet};
 
-use super::*;
+use super::{Argument, ConstArgument, Entry, Failure, List, Term, Terms, TypeId, Types};
 
 /// Source types for one substituted graph. A deferred projection's result
 /// term can have a source type distinct from the term's inference binding.

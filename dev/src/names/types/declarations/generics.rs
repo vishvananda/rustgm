@@ -17,7 +17,12 @@ use crate::fasthash::HashSet;
 use crate::names::Kind;
 use crate::syntax::items::GenericKind;
 
-use super::*;
+use super::{
+    Annotation, CONST_CAPTURE, Checker, Class, DefId, ExpansionError, Graph, HashMap, IntType,
+    ItemKind, List, Literal, Missing, Namespace, NonZeroU32, Predicate, Primitive, Region,
+    RegionFact, RegionOrigin, RegionUnit, Result, Shape, Site, Syntax, Term, Terms, TypeId,
+    TypedCrate, Types, UnaryOp, instances, is_lifetime, path_arguments, regions, site_key, store,
+};
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types) struct ParameterDecl {

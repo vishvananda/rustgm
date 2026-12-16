@@ -1,5 +1,7 @@
 use super::model::{Binary, Convert, Inst};
-use super::*;
+use super::{
+    Address, Builder, End, Lower, Memory, Operand, Procedure, Symbol, Ty, TypeId, ValueId,
+};
 use crate::assembly::{BitAction, ScalarAssembly};
 use std::io::{self, Write};
 

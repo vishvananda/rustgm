@@ -1,6 +1,8 @@
 use std::fmt::Write;
 
-use super::*;
+use super::{
+    Children, Error, NodeId, Resolver, Result, Role, ScopeId, Site, Syntax, UnaryOp, Work,
+};
 use crate::source::Span;
 use crate::syntax::{BinaryOperator, BlockFlavor, PatternFlavor};
 

@@ -1,6 +1,10 @@
 use super::super::generics::ParameterConstraints;
 use super::selection::Head;
-use super::*;
+use super::{
+    Application, Argument, Checker, CoherenceCandidates, ConstArgument, DefId, HashSet,
+    HeaderChecks, Implementation, List, Missing, OVERLAP, Predicate, Region, Result, Shape, Site,
+    TypeId, TypedCrate, regions, selection,
+};
 
 impl Checker<'_> {
     pub(in crate::names::types) fn restore_impl_parameter_plan(

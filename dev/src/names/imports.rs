@@ -10,7 +10,10 @@ use crate::syntax::items::UseTree;
 
 use super::collect::Resolver;
 use super::resolve::{Found, Missing, Query, append_path, path_part_offset};
-use super::*;
+use super::{
+    Access, Binding, DefId, Definition, FileId, Graph, ImportId, Key, Kind, ModuleId, NameId,
+    Namespace, NodeId, Origin, ROOT, ROOT_SCOPE, Result, ScopeId, Site, Syntax,
+};
 use globs::Globs;
 
 #[derive(Clone, Copy)]
@@ -100,7 +103,7 @@ impl Attempt {
 impl From<Missing> for ImportError {
     fn from(value: Missing) -> Self {
         match value {
-            Missing::Name(_) | Missing::Expansion(_) => Self::Missing,
+            Missing::Name(_) | Missing::Member(..) | Missing::Expansion(_) => Self::Missing,
             Missing::Private(..) => Self::Private,
             Missing::Ambiguous(..) => Self::Ambiguous,
             Missing::AboveRoot => Self::AboveRoot,

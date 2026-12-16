@@ -1,5 +1,9 @@
 use super::super::build::resumable::RESUME_PARAMETER;
-use super::*;
+use super::{
+    AggregateOp, AwaitPoint, BlockId, BodyKind, BorrowKind, DefId, Graph, HashSet, ImportedBody,
+    Instruction, Local, LocalId, LocalRole, Model, Place, ProjectionKind, Rvalue, Shape,
+    Terminator, TypeId, TypedCrate, ValueId, WireResult, Writer,
+};
 use crate::fasthash::HashMap;
 use crate::names::metadata::Reader;
 use crate::names::source_bindings::Role;

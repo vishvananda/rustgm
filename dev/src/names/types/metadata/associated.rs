@@ -1,6 +1,10 @@
 use crate::fasthash::HashSet;
 
-use super::*;
+use super::{
+    Checker, DeclarationReader, DefId, Exports, Graph, ImportWork, Kind, List, Shape, TypeEncoder,
+    TypeId, TypedCrate, Types, WireResult, Writer, declarations, read_predicates, types,
+    write_predicates,
+};
 use declarations::generics::Argument;
 use declarations::receivers::{Owner, OwnerKind};
 use declarations::traits::{

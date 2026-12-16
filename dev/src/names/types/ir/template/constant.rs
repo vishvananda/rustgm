@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BlockId, BorrowKind, CallOperands, Cast, DereferenceUse, ImportedBody, Instruction, LocalId,
+    LocalRole, Model, Place, Projection, ProjectionId, ProjectionKind, PromotedTemporary, ReadKind,
+    Rvalue, Shape, Site, SliceProjection, Terminator, TypeId, ValueId,
+};
 use crate::fasthash::HashMap;
 use crate::names::types::Result;
 use crate::names::types::caller::CallSite;

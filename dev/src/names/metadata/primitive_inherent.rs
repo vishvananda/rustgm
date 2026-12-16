@@ -1,4 +1,4 @@
-use super::*;
+use super::{Artifact, DefId, Graph, Kind, NameId, Reader, WireResult};
 
 pub(in crate::names) const TAG: &[u8; 4] = b"PRM1";
 

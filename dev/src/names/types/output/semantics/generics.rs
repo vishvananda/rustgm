@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    DefinitionOrder, Predicate, RegionFact, Shape, TypedCrate, Write, capability_name, io,
+};
 use crate::names::types::regions::scoped_proofs::{
     ConditionLayout, EffectPosition, Layout, Position, ScopedProofs, Step,
 };

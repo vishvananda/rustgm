@@ -2,7 +2,11 @@ use super::drop_origins::{Demand, DropFacts, Origins};
 use super::points::Points;
 use super::provenance::Location;
 use super::regions::Regions;
-use super::*;
+use super::{
+    BlockId, Body, Budget, Check, Context, DropRegions, Instruction, LoanFacts, Local, Place,
+    Places, ProjectionKind, ReadKind, RegionWalk, Rvalue, Shape, SliceProjection, Terminator,
+    TypeId, TypedCrate, Value, ValueId,
+};
 use crate::fasthash::{HashMap, HashSet};
 
 #[derive(Clone, Copy)]

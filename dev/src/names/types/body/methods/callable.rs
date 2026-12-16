@@ -1,4 +1,4 @@
-use super::*;
+use super::{Argument, Body, DefId, List, Region, Result, Shape, Site, Syntax, Term, TypeId};
 
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn specialize_associated_item(

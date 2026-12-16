@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Argument, Class, ConstArgument, DefId, ExpansionError, Graph, HashMap, List, Predicate, Region,
+    Result, Shape, Site, Term, Terms, TypeId, Types, regions, store, substitute_length,
+};
 use crate::names::types::store::ObjectBound;
 
 mod inserted;

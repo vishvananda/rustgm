@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Argument, Body, DefId, Goal, Missing, Region, RegionFact, RegionOrigin, Result,
+    Shape, Site, Syntax, Term, TypeId, store,
+};
 use crate::names::types::declarations::generics::substitute::Substitute;
 use crate::names::types::declarations::traits::projections::{
     ProjectionInputs, ProjectionSubstitution,

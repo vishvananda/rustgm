@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    Application, Assumptions, Checker, Evidence, Goal, List, Missing, Outcome, Primitive, Result,
+    Shape, Site, Terms, TraitProof, TypeId,
+};
 
 impl TraitProof {
     pub(super) fn prove_iterator_blanket(

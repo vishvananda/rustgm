@@ -3,7 +3,10 @@ use super::super::declarations::generics::{
 };
 use super::super::layout::{DependencyOrder, complete_nominal_properties};
 use super::super::regions::substitute::is_identity;
-use super::*;
+use super::{
+    ArenaRange, Checker, DefId, Graph, HashMap, HashSet, List, Missing, Primitive, Range, Region,
+    Result, Shape, Site, Terms, TypeId, TypedCrate, Types, has_independent_reference_region,
+};
 
 mod pointer_widths;
 mod properties;
