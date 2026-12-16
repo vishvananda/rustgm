@@ -252,7 +252,7 @@ impl Records {
         if self.nodes[node].is_some() {
             return false;
         }
-        self.nodes[node] = NonZeroU32::new(fact as u32 + 1);
+        self.nodes[node] = Some(crate::arena_index::slot(fact));
         true
     }
 
@@ -291,12 +291,12 @@ impl Records {
             ProjectionFact::TupleField(field) => PathMember::TupleField(field),
             ProjectionFact::NominalField(field) => PathMember::NominalField(field),
             ProjectionFact::Index(index) => {
-                let id = array_members.len() as u32;
+                let id = crate::arena_index::offset(array_members.len());
                 array_members.push([index, index + 1]);
                 PathMember::Index(id)
             }
             ProjectionFact::Subarray(start, end) => {
-                let id = array_members.len() as u32;
+                let id = crate::arena_index::offset(array_members.len());
                 array_members.push([start, end]);
                 PathMember::Subarray(id)
             }

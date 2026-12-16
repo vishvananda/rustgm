@@ -74,7 +74,7 @@ impl Template {
     pub(super) fn new(parameters: impl Iterator<Item = DefId>) -> Self {
         let mut parameters: Vec<_> = parameters
             .enumerate()
-            .map(|(index, def)| (def, index as u32))
+            .map(|(index, def)| (def, crate::arena_index::offset(index)))
             .collect();
         parameters.sort_unstable_by_key(|&(def, _)| def);
         Self {
@@ -2166,7 +2166,7 @@ impl Instance {
                 arguments[slot as usize]
             {
                 let id = *scalar_ids.entry(value).or_insert_with(|| {
-                    let id = crate_data.scalars.len() as u32;
+                    let id = crate::arena_index::offset(crate_data.scalars.len());
                     let kind = match crate_data.types.get(ty) {
                         Shape::Primitive(store::Primitive::Bool) => ScalarKind::Bool,
                         Shape::Primitive(store::Primitive::Char) => ScalarKind::Char,

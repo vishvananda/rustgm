@@ -49,8 +49,8 @@ impl Cleanup {
         self.locals.insert(
             local,
             CleanupLocal {
-                group: group as u32,
-                position: position as u32,
+                group: crate::arena_index::offset(group),
+                position: crate::arena_index::offset(position),
                 previous: None,
                 active: false,
             },

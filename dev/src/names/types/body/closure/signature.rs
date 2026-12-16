@@ -97,11 +97,9 @@ impl CapturedRegions {
 
     pub(super) fn end(&self) -> u32 {
         self.first.get()
-            + self
-                .imports
-                .borrow()
-                .as_ref()
-                .map_or(0, |imports| imports.origins.len() as u32)
+            + self.imports.borrow().as_ref().map_or(0, |imports| {
+                crate::arena_index::offset(imports.origins.len())
+            })
     }
 
     pub(super) fn has_imports(&self) -> bool {
@@ -138,7 +136,7 @@ impl CapturedRegions {
     pub(super) fn reserve_borrow(&self) -> Region {
         let mut imports = self.imports.borrow_mut();
         let origins = &mut imports.get_or_insert_with(Imports::default).origins;
-        let index = self.first.get() + origins.len() as u32;
+        let index = crate::arena_index::offset(self.first.get() as usize + origins.len());
         origins.push(None);
         Region::Bound { depth: 0, index }
     }
@@ -315,7 +313,7 @@ impl CapturedRegions {
         let mut imports = self.imports.borrow_mut();
         let Imports { slots, origins } = imports.get_or_insert_with(Imports::default);
         let index = *slots.entry(origin).or_insert_with(|| {
-            let index = first + origins.len() as u32;
+            let index = crate::arena_index::offset(first as usize + origins.len());
             origins.push(Some(origin));
             index
         });
@@ -1187,7 +1185,9 @@ impl Scope {
                     .get_or_insert_with(Box::default)
                     .entry(region)
                     .or_insert_with(|| {
-                        let index = scope.origins.len() as u32 + scope.lexical;
+                        let index = crate::arena_index::offset(
+                            scope.lexical as usize + scope.origins.len(),
+                        );
                         scope.origins.push(region);
                         index
                     });
@@ -1235,7 +1235,7 @@ impl Scope {
     }
 
     pub(super) fn imported(&self) -> u32 {
-        self.lexical + self.origins.len() as u32
+        crate::arena_index::offset(self.lexical as usize + self.origins.len())
     }
 
     pub(super) fn lexical(&self) -> u32 {
@@ -1557,7 +1557,8 @@ impl Scope {
                         Ok(slot) => shift(caller_slots[slot].1, depth),
                         Err(before) => Region::Bound {
                             depth,
-                            index: public_slots + index - capture_end - before as u32,
+                            index: public_slots + (index - capture_end)
+                                - crate::arena_index::offset(before),
                         },
                     }
                 }

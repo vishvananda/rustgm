@@ -1,7 +1,6 @@
 use super::{
     Annotation, Application, Assumptions, Checker, DefId, Evidence, HashMap, LifetimeMode, List,
-    Missing, NonZeroU32, Predicate, ProofWork, Region, Result, Shape, Site, TypeId, formation,
-    regions,
+    Missing, Predicate, ProofWork, Region, Result, Shape, Site, TypeId, formation, regions,
 };
 use regions::substitute::Substituter;
 
@@ -114,9 +113,9 @@ impl SignatureReceivers {
             for ty in [proved.source_receiver, proved.impl_receiver] {
                 self.types.rewrite(types, ty, 0, &|region, _| match region {
                     Region::Pending(id) if id.get() > proved.start && id.get() <= proved.end => {
-                        Region::Pending(
-                            NonZeroU32::new(id.get() - proved.start + self.offset).unwrap(),
-                        )
+                        Region::Pending(crate::arena_index::slot(
+                            (id.get() - proved.start - 1 + self.offset) as usize,
+                        ))
                     }
                     _ => region,
                 });

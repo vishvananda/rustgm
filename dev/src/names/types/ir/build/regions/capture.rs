@@ -77,12 +77,12 @@ impl Work<'_> {
             let variables = facts
                 .iter()
                 .filter(|fact| matches!(fact, RegionFact::Variable { .. }))
-                .count() as u32;
+                .count();
             // Only the parent's lexical and body-local lifetimes can
             // identify captured storage. Exclude nested binders and witnesses.
             let local = |region| match region {
                 Region::Bound { depth: 0, .. } => true,
-                Region::Pending(id) => id.get() <= variables,
+                Region::Pending(id) => id.get() as usize <= variables,
                 _ => false,
             };
             let mut pairs = Vec::new();

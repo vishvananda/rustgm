@@ -18,7 +18,7 @@ impl Graph {
             write!(
                 output,
                 "module {id} name={} file={} scope={scope} parent=",
-                self.names.presented_index(module.name),
+                self.names.presented_index(module.name)?,
                 module.file
             )?;
             match module.parent {
@@ -44,7 +44,7 @@ impl Graph {
                 "def {id} {} {} name={} scope={} access={}",
                 def.namespace.label(),
                 def.kind.label(),
-                self.names.presented_index(def.name),
+                self.names.presented_index(def.name)?,
                 def.scope,
                 def.access
             )?;
@@ -80,7 +80,7 @@ impl Graph {
                     output,
                     "binding scope={scope_id} {} name={} def={} ",
                     slot.key.namespace.label(),
-                    self.names.presented_index(slot.key.name),
+                    self.names.presented_index(slot.key.name)?,
                     binding.def
                 )?;
                 match binding.origin {

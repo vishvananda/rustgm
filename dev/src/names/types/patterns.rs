@@ -16,7 +16,7 @@ pub(super) struct PatternId(NonZeroU32);
 
 impl PatternId {
     pub(super) fn new(index: usize) -> Self {
-        Self(NonZeroU32::new(u32::try_from(index + 1).unwrap()).unwrap())
+        Self(crate::arena_index::slot(index))
     }
 
     pub(super) fn index(self) -> usize {
@@ -39,8 +39,8 @@ pub(super) struct Edges {
 impl Edges {
     pub(super) fn new(start: usize, end: usize) -> Self {
         Self {
-            start: u32::try_from(start).unwrap(),
-            end: u32::try_from(end).unwrap(),
+            start: crate::arena_index::offset(start),
+            end: crate::arena_index::offset(end),
         }
     }
 
@@ -313,7 +313,7 @@ impl Patterns {
         let byte_ty = store::Primitive::Integer(crate::literal::number::IntType::U8).ty();
         for (index, &byte) in bytes.iter().enumerate() {
             let pattern = self.reserve(source, byte_ty);
-            let range = self.ranges.len() as u32;
+            let range = crate::arena_index::offset(self.ranges.len());
             self.ranges.push(ranks::Ranks {
                 low: byte.into(),
                 high: byte.into(),
@@ -327,7 +327,7 @@ impl Patterns {
         let fields = Edges::new(start, self.fields.len());
         if matches!(types.get(input), store::Shape::Slice(_)) {
             Kind::Slice {
-                minimum: bytes.len() as u32,
+                minimum: crate::arena_index::offset(bytes.len()),
                 exact: true,
                 fields,
             }
@@ -374,7 +374,7 @@ impl Text {
     }
 
     pub(super) fn push(&mut self, text: &[u8]) -> u32 {
-        let id = self.entries.len() as u32;
+        let id = crate::arena_index::offset(self.entries.len());
         let start = self.bytes.len();
         self.bytes.extend_from_slice(text);
         self.entries.push(Edges::new(start, self.bytes.len()));

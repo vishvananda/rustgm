@@ -2,6 +2,33 @@
 //! hash tag and the arena handle. The owner supplies equality and rehashing.
 
 use std::mem;
+use std::num::NonZeroU32;
+
+// Compact, infallible arenas have a hard capacity like Vec. Check the limit
+// before narrowing, including in optimized builds. Fallible producers (such
+// as metadata readers) use output_index and report an error to the caller.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the assertion bounds the offset in this const constructor"
+)]
+pub(crate) const fn offset(index: usize) -> u32 {
+    assert!(index <= u32::MAX as usize, "compact arena offset exhausted");
+    index as u32
+}
+
+/// A one-based handle to the entry at a zero-based position.
+pub(crate) const fn slot(index: usize) -> NonZeroU32 {
+    advance(NonZeroU32::MIN, offset(index))
+}
+
+/// Move an existing one-based handle into a concatenated arena.
+pub(crate) const fn advance(base: NonZeroU32, count: u32) -> NonZeroU32 {
+    assert!(
+        count <= u32::MAX - base.get(),
+        "compact arena handle exhausted"
+    );
+    base.saturating_add(count)
+}
 
 const WIDTH: usize = 8;
 const LOW_BITS: u64 = 0x7f7f_7f7f_7f7f_7f7f;
@@ -80,12 +107,21 @@ impl<T: Copy> ArenaIndex<T> {
     }
 
     #[inline]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "only the low bits selected by a usize bucket mask participate in probing"
+    )]
+    fn bucket(hash: u64, mask: usize) -> usize {
+        hash as usize & mask
+    }
+
+    #[inline]
     fn locate(&self, hash: u64, mut equal: impl FnMut(&T) -> bool) -> Option<(usize, usize)> {
         if self.len == 0 {
             return None;
         }
         let mask = self.groups.len() - 1;
-        let mut index = hash as usize & mask;
+        let mut index = Self::bucket(hash, mask);
         let mut stride = 0;
         let tag = Self::tag(hash);
         loop {
@@ -143,14 +179,14 @@ impl<T: Copy> ArenaIndex<T> {
     #[inline]
     fn insert(&mut self, hash: u64, entry: T) {
         let mask = self.groups.len() - 1;
-        let mut index = hash as usize & mask;
+        let mut index = Self::bucket(hash, mask);
         let mut stride = 0;
         loop {
             let group = &mut self.groups[index];
             let available = !group.tags & HIGH_BITS;
             if available != 0 {
                 let lane = available.trailing_zeros() as usize / 8;
-                self.used += usize::from((group.tags >> (lane * 8)) as u8 == 0);
+                self.used += usize::from(group.tags & (0xff << (lane * 8)) == 0);
                 group.entries[lane] = entry;
                 group.set_tag(lane, Self::tag(hash));
                 self.len += 1;
@@ -169,7 +205,9 @@ impl<T: Copy> ArenaIndex<T> {
         } else if self.len <= current * 6 {
             current
         } else {
-            current.checked_mul(2).expect("arena index capacity")
+            // The allocation already holds at least eight tag bytes per group.
+            // Its byte size bounds twice the group count.
+            current * 2
         };
         self.rehash(capacity, fill, rehash);
     }

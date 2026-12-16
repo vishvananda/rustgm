@@ -377,7 +377,9 @@ impl Builder<'_> {
                 }
                 if !self.scratch.capture_locals.contains_key(&def) {
                     let role = guard.map_or(LocalRole::Binding { initialized: false }, |_| {
-                        LocalRole::GuardView(self.model.guard_views.len() as u32)
+                        LocalRole::GuardView(crate::arena_index::offset(
+                            self.model.guard_views.len(),
+                        ))
                     });
                     let binding = self.local(node.source.node, local, Some(def), role);
                     if let Some(guard) = guard {

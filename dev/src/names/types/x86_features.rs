@@ -167,7 +167,7 @@ impl TargetFeatures {
     }
 
     fn mask(bits: u128) -> Self {
-        Self([bits as u64, (bits >> 64) as u64])
+        Self([crate::numeric::low_word(bits), (bits >> 64) as u64])
     }
 
     fn add_mask(&mut self, closed_features: u128) {

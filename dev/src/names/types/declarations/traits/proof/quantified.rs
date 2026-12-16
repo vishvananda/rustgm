@@ -632,7 +632,7 @@ impl Premises {
                 selection::insert_index(
                     &mut self.equations,
                     Self::equation_key(types, left),
-                    index as u32,
+                    crate::arena_index::offset(index),
                 );
             }
             _ => unreachable!(),
@@ -753,7 +753,7 @@ impl Premises {
             let Some(subject) = self.receiver_subject(types, index) else {
                 continue;
             };
-            let id = NonZeroU32::new(index as u32 + 1).unwrap();
+            let id = crate::arena_index::slot(index);
             match self.receivers.entry(subject) {
                 std::collections::hash_map::Entry::Occupied(mut entry) => {
                     let chain = entry.get_mut();

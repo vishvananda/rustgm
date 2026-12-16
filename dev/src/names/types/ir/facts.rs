@@ -34,8 +34,9 @@ impl Facts {
             self.slots.resize(node.index() + 1, None);
         }
         let index = self.slots[node.index()].get_or_insert_with(|| {
+            let slot = crate::arena_index::slot(self.nodes.len());
             self.nodes.push((node, NodeFacts::default()));
-            NonZeroU32::new(self.nodes.len() as u32).unwrap()
+            slot
         });
         &mut self.nodes[(index.get() - 1) as usize].1
     }
@@ -91,7 +92,9 @@ impl Facts {
             .resize((end.adjustments - start.adjustments) as usize, None);
         for index in (start.adjustments..end.adjustments).rev() {
             let slot = self.slot(typed.adjustments[index as usize].0.node);
-            let next = slot.adjustment.replace(NonZeroU32::new(index + 1).unwrap());
+            let next = slot
+                .adjustment
+                .replace(crate::arena_index::slot(index as usize));
             self.adjustment_next[(index - start.adjustments) as usize] = next;
         }
     }

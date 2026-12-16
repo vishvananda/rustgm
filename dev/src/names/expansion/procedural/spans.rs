@@ -109,7 +109,7 @@ impl SpanTable {
     }
 
     pub(super) fn push(&mut self, place: Place) -> u32 {
-        let index = self.places.len() as u32;
+        let index = crate::arena_index::offset(self.places.len());
         self.places.push(place);
         index
     }

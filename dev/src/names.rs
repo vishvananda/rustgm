@@ -52,7 +52,7 @@ macro_rules! ids {
 
         impl $id {
             fn new(index: usize) -> Self {
-                Self(NonZeroU32::new(u32::try_from(index).unwrap() + 1).unwrap())
+                Self(crate::arena_index::slot(index))
             }
 
             fn ordinal(self) -> u32 {

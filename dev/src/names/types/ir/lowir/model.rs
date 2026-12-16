@@ -397,8 +397,11 @@ impl Operand {
     pub(super) const NULL: Self = Self(NonZeroU32::new(6).unwrap());
 
     fn tagged(index: u32, tag: u32) -> Self {
-        let packed = index.checked_mul(8).unwrap() + tag;
-        Self(NonZeroU32::new(packed).unwrap())
+        assert!(index <= u32::MAX / 8, "LowIR operand index exhausted");
+        let Some(bits) = NonZeroU32::new(index * 8 + tag) else {
+            unreachable!("tag zero is reserved for small integers biased by one")
+        };
+        Self(bits)
     }
 
     pub(super) fn parameter(index: u32) -> Self {
@@ -677,7 +680,7 @@ impl Builder {
     pub(super) fn end(&mut self, terminator: End) {
         self.body.blocks.push(Block {
             id: self.current,
-            end: self.body.insts.len().try_into().unwrap(),
+            end: crate::arena_index::offset(self.body.insts.len()),
             terminator,
         });
     }
@@ -703,8 +706,9 @@ impl Builder {
     }
 
     pub(super) fn slot(&mut self, ty: Ty) -> Slot {
+        let slot = Slot(crate::arena_index::slot(self.body.slots.len()));
         self.body.slots.push(ty);
-        Slot(NonZeroU32::new(self.body.slots.len().try_into().unwrap()).unwrap())
+        slot
     }
 
     pub(super) fn exception_for_catch(&mut self) -> Operand {
@@ -767,7 +771,9 @@ impl Builder {
         let target = self.memory_address(target);
         self.body
             .insts
-            .push(Inst::CopyObj(self.body.copies.len() as u32));
+            .push(Inst::CopyObj(crate::arena_index::offset(
+                self.body.copies.len(),
+            )));
         self.body.copies.push(ObjectCopy {
             size,
             align,
@@ -802,7 +808,7 @@ impl Builder {
     }
 
     pub(super) fn literal(&mut self, ty: Ty, bits: u128) -> Operand {
-        let operand = Operand::tagged(self.body.literals.len().try_into().unwrap(), 3);
+        let operand = Operand::tagged(crate::arena_index::offset(self.body.literals.len()), 3);
         self.body.literals.push(Literal {
             bits: bits.to_le_bytes(),
             ty,
@@ -891,7 +897,9 @@ impl Builder {
     ) -> Option<Operand> {
         let result = (!matches!(kind, AtomicKind::Store(_))).then(|| self.temp());
         let atomics = &mut self.body.target.get_or_insert_with(Box::default).atomics;
-        self.body.insts.push(Inst::Atomic(atomics.len() as u32));
+        self.body
+            .insts
+            .push(Inst::Atomic(crate::arena_index::offset(atomics.len())));
         atomics.push(Atomic {
             result,
             pointer,
@@ -928,8 +936,8 @@ impl Builder {
             }
             _ => Some(self.temp()),
         };
-        let index = self.body.calls.len().try_into().unwrap();
-        let first = self.body.args.len().try_into().unwrap();
+        let index = crate::arena_index::offset(self.body.calls.len());
+        let first = crate::arena_index::offset(self.body.args.len());
         self.body.args.extend(args);
         self.body.calls.push(Call {
             callee,

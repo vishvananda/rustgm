@@ -1429,7 +1429,7 @@ impl<'a> Builder<'a> {
         debug_assert!(self.current.is_none());
         let block = &mut self.model.blocks[self.body.blocks.first() + id.index()];
         if self.scratch.incoming[id.index()] {
-            block.statements.start = self.model.statements.len() as u32;
+            block.statements.start = crate::arena_index::offset(self.model.statements.len());
             self.current = Some(id);
         }
         self.value = None;
@@ -1452,7 +1452,7 @@ impl<'a> Builder<'a> {
         }
         let current = self.current.take().unwrap();
         let block = &mut self.model.blocks[self.body.blocks.first() + current.index()];
-        block.statements.end = self.model.statements.len() as u32;
+        block.statements.end = crate::arena_index::offset(self.model.statements.len());
         block.terminator = kind;
         block.source = source;
         self.value = None;

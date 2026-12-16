@@ -20,7 +20,7 @@ pub(super) struct TypeId(NonZeroU32);
 
 impl TypeId {
     pub(super) const fn new(index: usize) -> Self {
-        Self(NonZeroU32::new(index as u32 + 1).unwrap())
+        Self(crate::arena_index::slot(index))
     }
 
     pub(super) const fn ordinal(self) -> u32 {
@@ -120,6 +120,15 @@ impl Region {
         } else {
             self
         }
+    }
+
+    // A signature view renumbers the already reserved slots of one binder
+    // after all preceding binders. The source index starts at zero.
+    pub(super) fn binder_slot(preceding: u32, index: u32) -> Self {
+        Self::Pending(crate::arena_index::advance(
+            crate::arena_index::slot(preceding as usize),
+            index,
+        ))
     }
 
     pub(super) fn pending_at(first: NonZeroU32, offset: u32) -> Result<Self, Missing> {
@@ -409,7 +418,7 @@ impl<T: Copy + Eq + std::hash::Hash> Lists<T> {
 
     pub(super) fn rewind(&mut self, checkpoint: usize) {
         for index in (checkpoint..self.ranges.len()).rev() {
-            let id = List(index as u32 + 1);
+            let id = List(crate::arena_index::slot(index).get());
             let hash = self.hash.hash_one(self.get(id));
             assert!(self.table.remove(hash, |other| *other == id));
         }
@@ -440,10 +449,11 @@ impl<T: Copy + Eq + std::hash::Hash> Lists<T> {
         if let Some(&list) = self.table.find(hash, |&list| self.get(list) == values) {
             return list;
         }
-        let id = List(self.ranges.len() as u32 + 1);
-        let start = self.words.len() as u32;
+        let id = List(crate::arena_index::slot(self.ranges.len()).get());
+        let start = crate::arena_index::offset(self.words.len());
         self.words.extend_from_slice(values);
-        self.ranges.push((start, self.words.len() as u32));
+        self.ranges
+            .push((start, crate::arena_index::offset(self.words.len())));
         let Self {
             ranges,
             words,

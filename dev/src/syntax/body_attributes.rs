@@ -282,7 +282,7 @@ impl BodyAttribute {
                 name,
             } => TraitDiagnostic {
                 internal,
-                group: group.map(|id| id.checked_add(trees).unwrap()),
+                group: group.map(|id| crate::arena_index::advance(id, trees)),
                 name: spans.offset(name),
             },
             DiagnosticDirective(kind, group) => {

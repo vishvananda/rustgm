@@ -129,7 +129,7 @@ impl Source {
     }
 
     pub(crate) fn len(&self) -> Offset {
-        self.text.len() as Offset
+        crate::arena_index::offset(self.text.len())
     }
 
     pub(crate) fn spelling(&self, span: Span) -> &str {

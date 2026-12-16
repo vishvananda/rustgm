@@ -226,7 +226,7 @@ impl Configuration {
         source_len: usize,
         target_len: usize,
     ) {
-        let base = self.effects.len() as u32;
+        let base = crate::arena_index::offset(self.effects.len());
         self.selected_attributes
             .extend(source.selected_attributes.iter().map(|(id, tokens)| {
                 (
@@ -234,15 +234,12 @@ impl Configuration {
                     tokens.start + tables.trees..tokens.end + tables.trees,
                 )
             }));
-        self.effects.extend(source.effects.iter().map(|entry| {
-            AttributeEffect {
+        self.effects
+            .extend(source.effects.iter().map(|entry| AttributeEffect {
                 capture: entry.capture + tables.attributes,
-                parent: entry
-                    .parent
-                    .map(|id| NonZeroU32::new(id.get() + base).unwrap()),
+                parent: entry.parent.map(|id| crate::arena_index::advance(id, base)),
                 effect: entry.effect,
-            }
-        }));
+            }));
         self.owners
             .extend(source.owners.iter().map(|entry| ConfiguredOwner {
                 node: installed.node(entry.node),
@@ -522,11 +519,13 @@ impl Arena {
                         } else {
                             expr
                         });
-                        retained =
-                            NonZeroU32::new(last as u32).map_or_else(Default::default, |len| {
+                        retained = NonZeroU32::new(crate::arena_index::offset(last)).map_or_else(
+                            Default::default,
+                            |len| {
                                 self.children[list.get() as usize - 1] = len;
                                 statements
-                            });
+                            },
+                        );
                     }
                 }
             }

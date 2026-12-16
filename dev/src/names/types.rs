@@ -559,7 +559,7 @@ impl RegionUnit {
 
     fn fresh(&mut self, facts: &mut Vec<RegionFact>, source: Site, origin: RegionOrigin) -> Region {
         let region = Region::Pending(self.next);
-        self.next = self.next.checked_add(1).unwrap();
+        self.next = crate::arena_index::advance(self.next, 1);
         facts.push(RegionFact::Variable {
             body: self.root,
             source,

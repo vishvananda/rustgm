@@ -35,7 +35,7 @@ impl TypedCrate {
         let arena = self.contracts.quantifiers.get_or_insert_with(Box::default);
         let id = *arena.ids.entry(clause).or_insert_with(|| {
             self.types.publication_revision += 1;
-            let id = Id(arena.clauses.len() as u32);
+            let id = Id(crate::arena_index::offset(arena.clauses.len()));
             arena.clauses.push(clause);
             id
         });

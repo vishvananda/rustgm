@@ -12,7 +12,7 @@ pub(crate) struct NameId(NonZeroU32);
 
 impl NameId {
     fn new(index: usize) -> Self {
-        Self(NonZeroU32::new(u32::try_from(index).unwrap() + 1).unwrap())
+        Self(crate::arena_index::slot(index))
     }
 
     pub(crate) fn index(self) -> usize {
@@ -65,8 +65,8 @@ impl Names {
         if id.index() == previous && self.presentation.is_none() {
             self.presentation = Some(Box::new(Presentation {
                 names: (0..previous).map(NameId::new).collect(),
-                indices: (1..=previous)
-                    .map(|index| NonZeroU32::new(index as u32))
+                indices: (0..previous)
+                    .map(|index| Some(crate::arena_index::slot(index)))
                     .collect(),
             }));
         }
@@ -81,15 +81,17 @@ impl Names {
         }
     }
 
-    pub(crate) fn presented_index(&self, id: NameId) -> usize {
-        self.presentation
-            .as_ref()
-            .map_or(id.index(), |presentation| {
-                presentation.indices[id.index()]
-                    .expect("published name")
-                    .get() as usize
-                    - 1
-            })
+    pub(crate) fn presented_index(&self, id: NameId) -> Result<usize, crate::source::Missing> {
+        let Some(presentation) = &self.presentation else {
+            return Ok(id.index());
+        };
+        let index = presentation
+            .indices
+            .get(id.index())
+            .copied()
+            .flatten()
+            .ok_or(crate::source::Missing("published name"))?;
+        Ok(index.get() as usize - 1)
     }
 
     pub(crate) fn presented(&self) -> impl Iterator<Item = (usize, &str)> {
@@ -114,10 +116,8 @@ impl Names {
         let id = NameId::new(self.ranges.len());
         let start = self.bytes.len();
         self.bytes.push_str(normalized);
-        self.ranges.push(
-            u32::try_from(start).expect("name arena offset")
-                ..u32::try_from(self.bytes.len()).expect("name arena offset"),
-        );
+        self.ranges
+            .push(crate::arena_index::offset(start)..crate::arena_index::offset(self.bytes.len()));
         let bytes = &self.bytes;
         let ranges = &self.ranges;
         self.index.insert_unique(hash, id, |id| {
@@ -157,8 +157,8 @@ impl Presentation {
         }
         let slot = &mut self.indices[id.index()];
         if slot.is_none() {
+            *slot = Some(crate::arena_index::slot(self.names.len()));
             self.names.push(id);
-            *slot = NonZeroU32::new(self.names.len() as u32);
         }
     }
 }

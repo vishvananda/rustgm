@@ -20,10 +20,10 @@ pub(crate) struct FieldName {
 
 impl FieldName {
     pub(crate) fn new(span: Span) -> Self {
-        debug_assert!(span.start < span.end);
+        assert!(span.start < span.end, "empty field name");
         Self {
             start: span.start,
-            end: NonZeroU32::new(span.end).unwrap(),
+            end: crate::arena_index::slot((span.end - 1) as usize),
         }
     }
 

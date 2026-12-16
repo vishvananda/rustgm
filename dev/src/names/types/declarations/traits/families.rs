@@ -33,9 +33,7 @@ pub(super) fn open_family_slot_after(
         Region::Bound {
             depth: owner,
             index,
-        } if owner == depth && index < binders => {
-            Region::Pending(NonZeroU32::new(preceding + index + 1).unwrap())
-        }
+        } if owner == depth && index < binders => Region::binder_slot(preceding, index),
         _ => region,
     }
 }

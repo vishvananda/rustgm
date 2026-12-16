@@ -152,6 +152,13 @@ impl TypedCrate {
 }
 
 impl Storage {
+    // The top bit selects the owning store and cannot be part of the index.
+    fn tagged_index(&self, position: usize) -> u32 {
+        let index = crate::arena_index::offset(position);
+        assert!(index < TEMPORARY, "constant storage exhausted");
+        index | self.tag
+    }
+
     fn push_image(&mut self, image: super::image::Image) -> FactResult<Value> {
         let images = self.images.get_or_insert_with(Box::default);
         let id = output_index(images.entries.len())? | self.tag;
@@ -182,9 +189,9 @@ impl Storage {
     }
 
     fn push(&mut self, product: Product) -> Value {
-        let index = self.nodes.len() as u32;
+        let index = self.tagged_index(self.nodes.len());
         self.nodes.push(product);
-        Value::Product(index | self.tag)
+        Value::Product(index)
     }
 
     pub(in crate::names::types) fn pack(
@@ -235,9 +242,9 @@ impl Storage {
     }
 
     pub(super) fn reference(&mut self, place: places::Place) -> Value {
-        let id = self.referents.len() as u32;
+        let id = self.tagged_index(self.referents.len());
         self.referents.push(place);
-        Value::Reference(id | self.tag)
+        Value::Reference(id)
     }
 
     pub(in crate::names::types) fn owned_reference(&mut self, ty: TypeId, value: Value) -> Value {
@@ -272,14 +279,16 @@ impl Storage {
     }
 
     pub(in crate::names::types) fn pointer(&mut self, value: ConstantPointer) -> Value {
-        let id = self.pointers.len() as u32;
+        let id = self.tagged_index(self.pointers.len());
         self.pointers.push(value);
-        Value::Pointer(id | self.tag)
+        Value::Pointer(id)
     }
 
     fn location(&mut self, place: places::Location) -> NonZeroU32 {
+        let slot = crate::arena_index::slot(self.locations.len());
+        assert!(slot.get() < TEMPORARY, "constant locations exhausted");
         self.locations.push(place);
-        NonZeroU32::new(self.locations.len() as u32 | self.tag).unwrap()
+        slot | self.tag
     }
 
     pub(in crate::names::types) fn text_literal(

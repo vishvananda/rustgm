@@ -23,11 +23,7 @@ pub(crate) struct NodeId(NonZeroU32);
 
 impl NodeId {
     pub(crate) fn new(index: usize) -> Self {
-        Self(
-            (u32::try_from(index).expect("syntax index") + 1)
-                .try_into()
-                .unwrap(),
-        )
+        Self(crate::arena_index::slot(index))
     }
 
     pub(crate) fn index(self) -> usize {
@@ -135,7 +131,7 @@ impl BinaryOperator {
     pub(crate) fn span(self) -> Span {
         Span {
             start: self.start,
-            end: self.start + self.kind.spelling().len() as Offset,
+            end: self.start + crate::arena_index::offset(self.kind.spelling().len()),
         }
     }
 }
@@ -414,15 +410,15 @@ impl Arena {
     }
 
     pub(crate) fn list(&mut self, children: &[NodeId]) -> Children {
-        let len = u32::try_from(children.len()).expect("child count");
+        let len = crate::arena_index::offset(children.len());
         let Some(len) = NonZeroU32::new(len) else {
             return Children(None);
         };
-        let index = u32::try_from(self.children.len() + 1).expect("child list index");
+        let index = crate::arena_index::slot(self.children.len());
         self.children.reserve(1 + children.len());
         self.children.push(len);
         self.children.extend(children.iter().map(|child| child.0));
-        Children(NonZeroU32::new(index))
+        Children(Some(index))
     }
 
     pub(crate) fn node(&self, id: NodeId) -> &Node {
@@ -438,10 +434,13 @@ impl Arena {
     }
 
     pub(crate) fn trim_owned_children(&mut self, list: Children, len: usize) -> Children {
-        let Some(count) = NonZeroU32::new(len as u32) else {
+        let Some(count) = NonZeroU32::new(crate::arena_index::offset(len)) else {
             return Children::default();
         };
-        let start = list.0.unwrap().get() as usize - 1;
+        let Some(first) = list.0 else {
+            unreachable!("a nonempty prefix requires a nonempty child list")
+        };
+        let start = first.get() as usize - 1;
         debug_assert!(count <= self.children[start]);
         self.children[start] = count;
         list

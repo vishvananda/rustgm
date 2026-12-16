@@ -73,7 +73,7 @@ impl Session<'_> {
             let hosts = self.provider.proc_macros().unwrap();
             let (path, span) = hosts.definition(key);
             provenance.definitions.insert(key, (path.to_owned(), span));
-            let id = self.expansion.records.len() as MacroId;
+            let id = crate::arena_index::offset(self.expansion.records.len());
             self.expansion.records.push(MacroRecord {
                 name,
                 module: ROOT,

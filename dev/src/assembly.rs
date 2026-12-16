@@ -272,7 +272,8 @@ impl StreamingMove {
                     _ => modifier.is_none(),
                 }
             })
-            .map(|index| Self(index as u8))
+            .and_then(|index| u8::try_from(index).ok())
+            .map(Self)
     }
 }
 
@@ -293,7 +294,8 @@ impl FloatAssembly {
         Self::OPERATIONS
             .iter()
             .position(|&operation| name == operation)
-            .map(|index| Self(index as u8))
+            .and_then(|index| u8::try_from(index).ok())
+            .map(Self)
     }
 
     pub(crate) fn tag(self) -> u8 {
@@ -374,7 +376,8 @@ impl MaskedMove {
         MASKED_MOVES
             .iter()
             .position(|&(name, form, _)| (name, form) == (mnemonic, mode))
-            .map(|index| Self(index as u8))
+            .and_then(|index| u8::try_from(index).ok())
+            .map(Self)
     }
 
     pub(crate) fn describe(self) -> (&'static str, MaskedMode, &'static str) {

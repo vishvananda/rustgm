@@ -149,28 +149,28 @@ impl Store {
     }
 
     pub(crate) fn push_boolean(&mut self, value: bool) -> u32 {
-        let id = self.entries.len() as u32;
+        let id = crate::arena_index::offset(self.entries.len());
         self.entries.push(Entry::Boolean(value));
         id
     }
 
     pub(crate) fn push_u32(&mut self, value: u32) -> u32 {
-        let id = self.entries.len() as u32;
+        let id = crate::arena_index::offset(self.entries.len());
         self.entries.push(Entry::Integer(value, Some(IntType::U32)));
         id
     }
 
     pub(crate) fn push_string(&mut self, kind: StringKind, bytes: &[u8]) -> u32 {
-        let start = self.decoded.len() as u32;
+        let start = crate::arena_index::offset(self.decoded.len());
         self.decoded.extend_from_slice(bytes);
         let span = Span {
             start,
-            end: self.decoded.len() as u32,
+            end: crate::arena_index::offset(self.decoded.len()),
         };
-        let index = self.extended.len() as u32;
+        let index = crate::arena_index::offset(self.extended.len());
         self.extended
             .push(Extended::String(Payload { span, pooled: true }, kind));
-        let id = self.entries.len() as u32;
+        let id = crate::arena_index::offset(self.entries.len());
         self.entries.push(Entry::Extended(index));
         id
     }

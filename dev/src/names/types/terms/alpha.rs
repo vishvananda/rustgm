@@ -56,7 +56,7 @@ impl Alpha {
 
     pub(super) fn enter(&mut self, parent: u32) -> u32 {
         let depth = self.depth(parent) + 1;
-        let frame = self.frames.len() as u32 + 1;
+        let frame = crate::arena_index::slot(self.frames.len()).get();
         self.frames.push((parent, depth));
         frame
     }

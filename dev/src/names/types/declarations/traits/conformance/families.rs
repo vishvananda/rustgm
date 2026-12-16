@@ -1,7 +1,7 @@
 use super::{
     Application, Argument, Checker, Conformance, DefId, Dispatch, HashSet, Implementation, List,
-    Missing, NonZeroU32, Region, Result, Shape, Site, Terms, TypeEnvironment, TypeId, Types,
-    regions, retain_comparison_types, signature_arguments,
+    Missing, Region, Result, Shape, Site, Terms, TypeEnvironment, TypeId, Types, regions,
+    retain_comparison_types, signature_arguments,
 };
 
 type ExplicitFamilyResult = ([Shape<TypeId>; 2], Option<TypeId>);
@@ -541,7 +541,6 @@ impl Results {
         else {
             unreachable!()
         };
-        let pending = |slot| Region::Pending(NonZeroU32::new(slot + 1).unwrap());
         substitute.with_reversed_tuples(|substitute| {
             let compared = Shape::Function {
                 binders,
@@ -557,7 +556,7 @@ impl Results {
                 0,
                 &|region, nesting| match region {
                     Region::Bound { depth, index } if depth == nesting && index >= captures => {
-                        pending(index - captures)
+                        Region::binder_slot(0, index - captures)
                     }
                     _ => region,
                 },
@@ -568,7 +567,7 @@ impl Results {
                     work.reset();
                     work.application(types, parent, &|region, nesting| match region {
                         Region::Bound { depth, index } if depth == nesting && index < captures => {
-                            pending(first + index)
+                            Region::binder_slot(first, index)
                         }
                         _ => region,
                     });
@@ -576,9 +575,9 @@ impl Results {
             let apply_result = |region, nesting| match region {
                 Region::Bound { depth, index } if depth == nesting => {
                     if index < captures {
-                        pending(late + captures + late + index)
+                        Region::binder_slot(late + captures + late, index)
                     } else {
-                        pending(late + index)
+                        Region::binder_slot(late, index)
                     }
                 }
                 _ => region,
@@ -637,7 +636,7 @@ impl Results {
             substitute.reset();
             substitute.rewrite(types, parent, 0, &|region, nesting| match region {
                 Region::Bound { depth, index } if depth == nesting && index < captures => {
-                    Region::Pending(NonZeroU32::new(first + index + 1).unwrap())
+                    Region::binder_slot(first, index)
                 }
                 _ => region,
             });
@@ -648,7 +647,7 @@ impl Results {
             0,
             &|region, nesting| match region {
                 Region::Bound { depth, index } if depth == nesting && index >= captures => {
-                    Region::Pending(NonZeroU32::new(index - captures + 1).unwrap())
+                    Region::binder_slot(0, index - captures)
                 }
                 _ => region,
             },
@@ -732,9 +731,7 @@ fn retain_opened_result(
             Region::Bound {
                 depth: owner,
                 index,
-            } if owner == depth && index < binders => {
-                Region::Pending(NonZeroU32::new(offset + index + 1).unwrap())
-            }
+            } if owner == depth && index < binders => Region::binder_slot(offset, index),
             _ => region,
         })
     });

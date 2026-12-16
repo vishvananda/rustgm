@@ -39,7 +39,8 @@ impl Adjacency {
         self.links.resize(edge_count, NONE);
         for (index, edge) in edges {
             let key = if reverse { edge.shorter } else { edge.longer } as usize;
-            self.links[index] = std::mem::replace(&mut self.head[key], index as u32);
+            self.links[index] =
+                std::mem::replace(&mut self.head[key], crate::arena_index::offset(index));
         }
     }
 }
@@ -195,7 +196,7 @@ impl Equivalence {
         components.resize(nodes, NONE);
         order.clear();
         order.reserve(nodes);
-        for node in 0..nodes as u32 {
+        for node in 0..crate::arena_index::offset(nodes) {
             postorder(node, adjacency, &edge, components, order, stack);
         }
 

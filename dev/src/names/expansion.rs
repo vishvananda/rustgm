@@ -547,7 +547,7 @@ impl Expanded {
             write!(
                 out,
                 "macro {id} name={} module={} context={} introduction={}",
-                graph.names.presented_index(record.name),
+                graph.names.presented_index(record.name)?,
                 record.module,
                 record.context,
                 record.introduction
@@ -1993,7 +1993,7 @@ impl Session<'_> {
 
     fn builtin_id(&mut self, name: NameId, builtin: Builtin) -> MacroId {
         *self.builtin_ids[builtin as usize].get_or_insert_with(|| {
-            let id = self.expansion.records.len() as MacroId;
+            let id = crate::arena_index::offset(self.expansion.records.len());
             self.expansion.records.push(MacroRecord {
                 name,
                 module: ROOT,

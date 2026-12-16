@@ -389,7 +389,8 @@ impl Paths {
         while start < self.edges.len() {
             let owner = self.edges[start].owner;
             let end = start + self.edges[start..].partition_point(|edge| edge.owner == owner);
-            self.nodes[owner as usize].edges = start as u32..end as u32;
+            self.nodes[owner as usize].edges =
+                crate::arena_index::offset(start)..crate::arena_index::offset(end);
             start = end;
         }
     }
@@ -520,7 +521,7 @@ impl Paths {
     }
 
     fn node(&mut self, parent: Option<u32>) -> u32 {
-        let path = self.nodes.len().try_into().unwrap();
+        let path = crate::arena_index::offset(self.nodes.len());
         self.nodes.push(Path {
             parent: parent.and_then(|id| NonZeroU32::new(id + 1)),
             bits: Bits::default(),

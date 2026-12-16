@@ -850,8 +850,8 @@ impl Proof {
         if self.overflow {
             return;
         }
-        let delta = (first_fresh_node - first_node) as u32;
-        let first_node = first_node as u32;
+        let delta = crate::arena_index::offset(first_fresh_node - first_node);
+        let first_node = crate::arena_index::offset(first_node);
         for index in first_edge..self.requirements.len() {
             let Edge { longer, shorter } = self.requirements[index];
             if longer >= first_node && shorter >= first_node {
@@ -920,7 +920,7 @@ impl Proof {
                 parent: 1,
                 first: 2,
                 count: self.universals,
-                free: Some(first.checked_add(1).unwrap()),
+                free: Some(crate::arena_index::advance(first, 1)),
             });
         }
         scratch.stack.push(Pair {
@@ -1248,10 +1248,10 @@ impl Proof {
     }
 
     fn frame(&mut self, frames: &mut Vec<Frame>, parent: u32, count: u32, node: Node) -> u32 {
-        let index = frames.len() as u32;
+        let index = crate::arena_index::offset(frames.len());
         frames.push(Frame {
             parent,
-            first: self.nodes.len() as u32,
+            first: crate::arena_index::offset(self.nodes.len()),
             count,
             free: frames[parent as usize].free,
         });

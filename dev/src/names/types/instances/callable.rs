@@ -590,7 +590,7 @@ impl Regions {
         self.application
             .extend((prefix..prefix + captures).map(|index| Region::Bound {
                 depth: 0,
-                index: index as u32,
+                index: crate::arena_index::offset(index),
             }));
         types.region_lists.intern(&self.application)
     }

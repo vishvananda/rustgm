@@ -68,7 +68,7 @@ impl<'source> Lexer<'source> {
         }
         Self {
             text,
-            offset: offset as Offset,
+            offset: crate::arena_index::offset(offset),
             edition: source.edition(),
         }
     }
@@ -122,7 +122,7 @@ impl<'source> Lexer<'source> {
             error.offset += start;
             error
         })?;
-        self.offset += scanned.len();
+        self.offset += scanned.len;
         let span = Span {
             start,
             end: self.offset,
@@ -132,23 +132,23 @@ impl<'source> Lexer<'source> {
                 span,
                 kind: scanned.kind,
             },
-            suffix_start: span.end - scanned.suffix_len(),
+            suffix_start: span.end - scanned.suffix_len,
         }))
     }
 }
 
 struct Scanned {
     kind: Kind,
-    // The low word is the token length and the high word is its suffix length.
-    // Both fit in 32 bits because Source bounds the normalized byte length.
-    lengths: u64,
+    len: Offset,
+    suffix_len: Offset,
 }
 
 impl Scanned {
     fn plain(kind: Kind, end: usize) -> Self {
         Self {
             kind,
-            lengths: end as u64,
+            len: crate::arena_index::offset(end),
+            suffix_len: 0,
         }
     }
 
@@ -156,16 +156,9 @@ impl Scanned {
         let end = suffix_end(text, body_end);
         Self {
             kind,
-            lengths: (((end - body_end) as u64) << 32) | end as u64,
+            len: crate::arena_index::offset(end),
+            suffix_len: crate::arena_index::offset(end - body_end),
         }
-    }
-
-    fn len(&self) -> Offset {
-        self.lengths as Offset
-    }
-
-    fn suffix_len(&self) -> Offset {
-        (self.lengths >> 32) as Offset
     }
 }
 

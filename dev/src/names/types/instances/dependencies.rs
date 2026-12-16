@@ -96,21 +96,21 @@ impl Index {
         // The original offsets identify imported bound receivers and their
         // call values. Index only filtered schedules and reuse them in order.
         if filtered {
-            range.next = first as u32;
-            range.end = self.indices.len() as u32;
+            range.next = crate::arena_index::offset(first);
+            range.end = crate::arena_index::offset(self.indices.len());
             range.kind.0 |= 2;
         } else {
             self.indices.truncate(first);
         }
         self.ranges.insert(def, range);
         if !resume.is_empty() {
-            let next = self.indices.len() as u32;
+            let next = crate::arena_index::offset(self.indices.len());
             self.indices.extend(resume);
             self.resumes.get_or_insert_with(Box::default).insert(
                 def,
                 Range {
                     next,
-                    end: self.indices.len() as u32,
+                    end: crate::arena_index::offset(self.indices.len()),
                     kind: Kind(range.kind.0 | 2),
                     has_bound_call: true,
                 },

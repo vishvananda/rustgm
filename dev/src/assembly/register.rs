@@ -87,7 +87,7 @@ impl ExplicitRegister {
         for (slot, names) in GENERAL.iter().enumerate() {
             if let Some(index) = names.iter().position(|&spelling| spelling == name) {
                 return Some(Self {
-                    slot: slot as u8,
+                    slot: u8::try_from(slot).ok()?,
                     view: [Byte, HighByte, Word, Dword, Qword][index],
                 });
             }

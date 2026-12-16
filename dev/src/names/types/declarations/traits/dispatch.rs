@@ -478,9 +478,9 @@ impl ScopedParentTemplate {
 
     fn region(&self, region: Region, base: NonZeroU32) -> Region {
         match region {
-            Region::Pending(id) if self.start <= id && id < self.end => {
-                Region::Pending(base.checked_add(id.get() - self.start.get()).unwrap())
-            }
+            Region::Pending(id) if self.start <= id && id < self.end => Region::Pending(
+                crate::arena_index::advance(base, id.get() - self.start.get()),
+            ),
             other => other,
         }
     }

@@ -219,7 +219,7 @@ impl Body<'_, '_> {
         rebase.reset();
         rebase.arguments(types, arguments, 0, &|region, _| match region {
             Region::Pending(id) if (first..first + count).contains(&id.get()) => {
-                Region::Pending(id.checked_add(count).unwrap())
+                Region::Pending(crate::arena_index::advance(id, count))
             }
             _ => region,
         });
