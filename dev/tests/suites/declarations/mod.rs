@@ -1,6 +1,10 @@
 //! Maintainer integration suites for declarations.
+#[path = "../../aggregate_bounds.rs"]
+mod aggregate_bounds;
 #[path = "../../constructor_promotions.rs"]
 mod constructor_promotions;
+#[path = "../../harness/executable.rs"]
+pub(crate) mod executable;
 #[path = "../../layouts_cli.rs"]
 mod layouts_cli;
 #[path = "../../harness/native_references.rs"]
@@ -15,6 +19,8 @@ mod tail_coercions;
 mod tail_constraints;
 #[path = "../../tail_overlap.rs"]
 mod tail_overlap;
+#[path = "../../tuple_coercion_order.rs"]
+mod tuple_coercion_order;
 #[path = "../../unsized_storage.rs"]
 mod unsized_storage;
 #[path = "../../wide_constraints.rs"]

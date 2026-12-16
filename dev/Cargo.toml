@@ -103,3 +103,11 @@ path = "tests/suites/declarations/mod.rs"
 [[test]]
 name = "suite_traits"
 path = "tests/suites/traits/mod.rs"
+
+[[test]]
+name = "suite_inference"
+path = "tests/suites/inference/mod.rs"
+
+[[test]]
+name = "suite_regions"
+path = "tests/suites/regions/mod.rs"
