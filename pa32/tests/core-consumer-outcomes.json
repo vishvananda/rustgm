@@ -251,10 +251,11 @@
       "features": [
         "checked, wrapping, saturating and overflowing arithmetic",
         "bit operations",
-        "u128 and i128 arithmetic including division"
+        "u128 and i128 arithmetic including division",
+        "trait methods on integer and float literals that share an inherent method's name"
       ],
-      "source_sha256": "abb254cb2cc75161fd85faa7a72278cf71793f7a25b1b5513fe2847ce6059e3f",
-      "stdout_sha256": "0ab4d4e0278e366b81e2cc34e1acdb8f1a384a63282d5c4d9b3f58661b1789a6"
+      "source_sha256": "37e8f916c47d5f89247ebab3aabe1996a88d82d38d5b37d14bd2ede6a97ae93b",
+      "stdout_sha256": "685c62ba62cbe0930d324142eea53eb28586780f37c7b10decb7cb2dae0950a4"
     },
     {
       "name": "patterns-ranges",

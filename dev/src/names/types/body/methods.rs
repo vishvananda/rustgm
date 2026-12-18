@@ -171,6 +171,16 @@ pub(super) enum OpenedReceiver {
     Binders(NonZeroU32),
 }
 
+/// Whether a receiver probe assembles the inherent methods of its receiver.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InherentCandidates {
+    Include,
+    /// A primitive head probed for a numeric inference variable. The
+    /// variable has no inherent methods, so only bound and in-scope trait
+    /// methods apply; `{integer}.pow(2)` finds no method.
+    Exclude,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct SelectedReceiver {
     pub(super) base: Term,
@@ -2145,6 +2155,7 @@ impl Body<'_, '_> {
                     actual,
                     name,
                     (self.checker.listing.semantics, constructor),
+                    InherentCandidates::Include,
                     misses,
                 );
             }
@@ -2155,13 +2166,21 @@ impl Body<'_, '_> {
             site,
             name,
         )?;
-        if candidates == List::EMPTY && !self.has_numeric_inherent(name) {
+        if candidates == List::EMPTY {
             return Ok(None);
         }
         // Numeric inference supplies a finite set of primitive receiver heads.
-        // Probe each compatible head using the ordinary candidate ranking.
-        let default_choice =
-            self.dot_selection(site, default.ty().into(), name, (false, None), None);
+        // Probe each compatible head for the in-scope trait methods. As in
+        // rustc, the inherent methods of a head never apply to the variable,
+        // so a trait method is found even where `i32::abs` exists.
+        let default_choice = self.dot_selection(
+            site,
+            default.ty().into(),
+            name,
+            (false, None),
+            InherentCandidates::Exclude,
+            None,
+        );
         let origin = |choice: &Result<Option<(MethodSelection, SelectedReceiver)>>| match choice {
             Ok(Some((MethodSelection::Trait(method), receiver))) => {
                 Some((method.origin(), receiver.borrow))
@@ -2182,7 +2201,14 @@ impl Body<'_, '_> {
             {
                 continue;
             }
-            let choice = self.dot_selection(site, candidate.ty().into(), name, (false, None), None);
+            let choice = self.dot_selection(
+                site,
+                candidate.ty().into(),
+                name,
+                (false, None),
+                InherentCandidates::Exclude,
+                None,
+            );
             if matches!(choice, Ok(None)) {
                 continue;
             }
@@ -2229,21 +2255,6 @@ impl Body<'_, '_> {
         choice
     }
 
-    fn has_numeric_inherent(&self, name: crate::names::NameId) -> bool {
-        let graph = self.checker.graph;
-        graph.has_primitive_member_name(name)
-            || graph.has_foreign_primitive_name(name)
-            || graph.source_provider()
-                && Primitive::ALL.into_iter().any(|kind| {
-                    matches!(kind, Primitive::Integer(_) | Primitive::Float(_))
-                        && graph
-                            .primitive_definition(kind.ordinal())
-                            .is_some_and(|head| {
-                                self.checker.inherent.names.contains_key(&(head, name))
-                            })
-                })
-    }
-
     fn inherent_receiver_key(
         &mut self,
         site: Site,
@@ -2278,6 +2289,7 @@ impl Body<'_, '_> {
         actual: Term,
         name: crate::names::NameId,
         (retain_lookup_types, constructor): (bool, Option<Term>),
+        inherent: InherentCandidates,
         misses: Option<&mut ProbeMisses>,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
         let mut layers = [ReceiverLayer::Shared; 129];
@@ -2289,9 +2301,14 @@ impl Body<'_, '_> {
             self.prepare_local_result_contract(site, ty, member)?;
         }
         let end = self.extend_wrapped_receiver(site, count, &mut layers, &mut referents)?;
-        let key = self.inherent_receiver_key(site, name, target_shape)?;
-        let pointer_method = self.pointer_method(name, target_shape);
-        let slice_method = self.slice_inherent(name);
+        let (key, pointer_method, slice_method) = match inherent {
+            InherentCandidates::Include => (
+                self.inherent_receiver_key(site, name, target_shape)?,
+                self.pointer_method(name, target_shape),
+                self.slice_inherent(name),
+            ),
+            InherentCandidates::Exclude => (None, None, None),
+        };
         let mut lexical = None;
         let mut unavailable = None;
         let mut lookups = ReceiverLookups::default();
@@ -2346,6 +2363,7 @@ impl Body<'_, '_> {
                         },
                     }
                 } else if end != count
+                    && inherent == InherentCandidates::Include
                     && let Some((method, subject)) = self.pick_wrapped_inherent(
                         site,
                         name,

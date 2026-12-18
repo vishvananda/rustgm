@@ -179,6 +179,15 @@ type-relative path such as `Layout::padding_needed_for(&layout, 32)` chooses
 the same way. Report the unstable method only when no other method applies
 (`tests/spec/core-consumers/cells-mem.rs`).
 
+A literal's integer or float type can still be an inference variable when
+its method is looked up. The variable has no inherent methods, so only
+in-scope trait methods apply, even where every integer type has an inherent
+method of that name. With a trait implemented for `i8` and `i32`,
+`(1 << shift).abs()` calls the trait's `abs` and its impls decide the type.
+Without an applicable trait the call is an error: `let x = 2; x.pow(2)`, or
+`48.is_ascii_digit()` although only `u8` has that method
+(`tests/spec/core-consumers/integers.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

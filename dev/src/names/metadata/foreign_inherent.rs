@@ -146,13 +146,4 @@ impl Graph {
         let entries = &entries[first..];
         &entries[..entries.partition_point(|entry| entry.key() == (name, head))]
     }
-
-    pub(in crate::names) fn has_foreign_primitive_name(&self, name: NameId) -> bool {
-        let entries = self.foreign_inherent_members();
-        let first = entries.partition_point(|entry| entry.name < name);
-        entries[first..]
-            .iter()
-            .take_while(|entry| entry.name == name)
-            .any(|entry| self.def(entry.head).kind == Kind::Primitive)
-    }
 }

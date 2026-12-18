@@ -125,6 +125,53 @@ fn collatz(mut n: u64) -> u32 {
     steps
 }
 
+/// Shares its method name with the inherent `abs` of signed integers and
+/// floats. A literal's type is still an inference variable when its method
+/// is looked up. The variable has no inherent methods, so only this trait
+/// applies, and the variable's type follows from the trait's impls.
+trait Magnitude {
+    fn abs(&self) -> Self;
+}
+
+impl Magnitude for i8 {
+    fn abs(&self) -> Self {
+        100 + i8::abs(*self)
+    }
+}
+
+impl Magnitude for i32 {
+    fn abs(&self) -> Self {
+        1000 + i32::abs(*self)
+    }
+}
+
+impl Magnitude for f64 {
+    fn abs(&self) -> Self {
+        0.5 + f64::abs(*self)
+    }
+}
+
+/// num-integer computes a power of two for a signed type this way.
+fn power(shift: u32) -> i32 {
+    (1 << shift).abs()
+}
+
+trait Twice {
+    fn twice(&self) -> Self;
+}
+
+impl Twice for i64 {
+    fn twice(&self) -> Self {
+        *self * 2
+    }
+}
+
+impl Twice for u8 {
+    fn twice(&self) -> Self {
+        *self * 2
+    }
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "wrapping {} {} {} {}", 250u8.wrapping_add(10), 0u8.wrapping_sub(1), i32::MAX.wrapping_add(1), i8::MIN.wrapping_neg())?;
     writeln!(out, "wrapping {} {} {}", 200u8.wrapping_mul(3), i64::MIN.wrapping_abs(), 1u32.wrapping_shl(35))?;
@@ -209,5 +256,9 @@ fn run(out: &mut Out) -> fmt::Result {
     let mixed = (7u8 as i8 as i32 - 300) as u16 as u64 * 3;
     let precedence = 2 + 3 * 4 - 10 / 3 % 2 << 1 & 0xff | 1 ^ 8;
     writeln!(out, "mixed {} {} {}", mixed, precedence, -2i32.pow(2))?;
+    let small: i8 = (-5).abs();
+    let later = 7;
+    let doubled: i64 = later.twice();
+    writeln!(out, "literal traits {} {} {} {} {}", power(3), small, (-7).abs(), (-2.25).abs(), doubled + later.abs())?;
     Ok(())
 }
