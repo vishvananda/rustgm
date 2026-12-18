@@ -2,6 +2,7 @@
 #![no_main]
 
 use core::fmt::{self, Write};
+use core::pin::Pin;
 
 #[link(name = "c")]
 unsafe extern "C" {
@@ -85,6 +86,25 @@ fn total(values: impl Iterator<Item = u32>) -> u32 {
 
 fn dynamic(values: &mut dyn Iterator<Item = u32>) -> u32 {
     values.fold(0, |acc, v| acc * 10 + v)
+}
+
+/// Core's `impl<I: Iterator> IntoIterator for I` cannot cover
+/// `Pin<&mut Values<T>>`. `Pin` and `&mut` are fundamental, so only this
+/// crate could make that type an iterator, and it does not.
+struct Values<T> {
+    items: [T; 3],
+}
+
+impl<'a, T: Copy> IntoIterator for Pin<&'a mut Values<T>> {
+    type Item = T;
+    type IntoIter = core::array::IntoIter<T, 3>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+fn into_total<I: IntoIterator<Item = u8>>(items: I) -> u32 {
+    items.into_iter().map(u32::from).sum()
 }
 
 fn run(out: &mut Out) -> fmt::Result {
@@ -220,5 +240,11 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "unzip-free max_by_key {:?}", values.iter().enumerate().max_by_key(|(_, v)| **v))?;
     writeln!(out, "double ended {:?} {:?}", values.iter().next_back(), values.iter().rfind(|v| **v < 0))?;
     writeln!(out, "is_sorted {} {}", values.is_sorted(), [1, 2, 2, 9].is_sorted())?;
+    let mut pinned = Values { items: [4u8, 5, 6] };
+    let mut looped = 0u32;
+    for item in Pin::new(&mut pinned) {
+        looped = looped * 10 + u32::from(item);
+    }
+    writeln!(out, "pinned into_iter {} {}", looped, into_total(Pin::new(&mut pinned)))?;
     Ok(())
 }

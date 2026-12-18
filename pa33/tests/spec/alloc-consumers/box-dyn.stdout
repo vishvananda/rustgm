@@ -13,4 +13,5 @@ unsized [1, 2, 3, 4, 5] boxed str 1000 7000
 raw raw pointer leak 100
 clone [12.0, 13.5, 0.75] nested -3 eq true
 uninit [1, 2, 3, 4] default None
+boxed into_iter [10, 20, 30] 60
 heap: 1 blocks, 8 bytes live

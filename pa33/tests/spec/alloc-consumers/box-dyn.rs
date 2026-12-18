@@ -246,6 +246,27 @@ fn describe(value: &dyn Any) -> String {
     }
 }
 
+/// A local collection, as indexmap's `Slice`. Core's
+/// `impl<I: Iterator> IntoIterator for I` cannot cover `Box<Values<T>>`.
+/// `Box` is fundamental, so alloc's `impl<I: Iterator + ?Sized, A: Allocator>
+/// Iterator for Box<I, A>` is its only way to be an iterator, and that needs
+/// `Values<T>: Iterator`, which only this crate could implement.
+struct Values<T> {
+    items: Vec<T>,
+}
+
+impl<T> IntoIterator for Box<Values<T>> {
+    type Item = T;
+    type IntoIter = alloc::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
+fn total<I: IntoIterator<Item = u32>>(items: I) -> u32 {
+    items.into_iter().sum()
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let boxed = Box::new(41);
     let mut moved = boxed;
@@ -340,5 +361,12 @@ fn run(out: &mut Out) -> fmt::Result {
     let uninit = Box::<[u16; 4]>::new_uninit();
     let filled = Box::write(uninit, [1, 2, 3, 4]);
     writeln!(out, "uninit {:?} default {:?}", filled, Box::<Option<u8>>::default())?;
+    let values = Box::new(Values { items: Vec::from([1u32, 2, 3]) });
+    let mut owned = Vec::new();
+    for item in values {
+        owned.push(item * 10);
+    }
+    let bounded = total(Box::new(Values { items: owned.clone() }));
+    writeln!(out, "boxed into_iter {:?} {}", owned, bounded)?;
     Ok(())
 }

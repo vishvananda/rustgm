@@ -66,10 +66,11 @@
         "recursive enums",
         "boxed closures",
         "Any downcasts",
-        "drop order"
+        "drop order",
+        "IntoIterator for Box<Local> beside core's blanket IntoIterator for I"
       ],
-      "source_sha256": "08e6e4c67698f56636f60131b45c461ea9812ba8675f5fd1ad28bffe728d2d72",
-      "stdout_sha256": "76a7167743944dfc2804134551dd29080aa4aa03d51f4a3f936216679c674c3a"
+      "source_sha256": "e1fe1bd43b86b4dddae0b3bd91fb542caaa243763dc821f6587b2f2fd7af881a",
+      "stdout_sha256": "0d873cf443cd9840903a72d4ca6f8a9b98761c1824a3124066563e449fe0d08e"
     },
     {
       "name": "btree",

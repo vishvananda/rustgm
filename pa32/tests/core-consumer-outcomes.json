@@ -63,10 +63,11 @@
       "features": [
         "iterator adapters and consumers",
         "ranges",
-        "custom and dyn iterators"
+        "custom and dyn iterators",
+        "IntoIterator for Pin<&mut Local> beside core's blanket IntoIterator for I"
       ],
-      "source_sha256": "d4afeda69af55d739c698368aa4cc186eed7a7dbc23ce9d6cfd641bbc3a5927b",
-      "stdout_sha256": "3206bcb61a26c66c88f245105bb5743da6eb7d67ce5da5943577d4f55f3dd4f3"
+      "source_sha256": "d19f2ea0df94711554e95c7493c766f833d45a9e9657aed3a8ef1a9db0095005",
+      "stdout_sha256": "e99b14b168d172aab7bdbd3abdbd69f9d2a10a1918ef4dfe13e07535081d27d2"
     },
     {
       "name": "fmt-integers",

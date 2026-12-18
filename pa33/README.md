@@ -43,6 +43,10 @@ interfaces as PA32. Link complete consumers with the built `core` and
 
 Run consumers of the original `Box`, `Vec`, `String`, and collections.
 Exercise growth, zero-sized elements, iteration, moved values, destruction,
-and allocation failure. Complete the full library build and execute the
-linked consumers. Then run the allocation-dependent graph in
-[PA35](../pa35/README.md).
+and allocation failure. The `Box` consumer implements `IntoIterator` for
+`Box<Values<T>>`, as indexmap does for its boxed slice. Like `Pin`, `Box` is
+fundamental, so alloc's `Iterator for Box<I, A>` can apply only if this
+crate makes `Values<T>` an `Iterator`. The implementation does not overlap
+core's `impl<I: Iterator> IntoIterator for I`. Complete the full library
+build and execute the linked consumers. Then run the allocation-dependent
+graph in [PA35](../pa35/README.md).

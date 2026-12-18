@@ -777,7 +777,6 @@ fn universal_slice_negative(
 }
 
 fn has_local_impl_input(checker: &Checker<'_>, terms: &mut Terms, goal: &Goal) -> bool {
-    let types = &checker.typed.types;
     let arguments = goal
         .arguments
         .iter()
@@ -787,23 +786,47 @@ fn has_local_impl_input(checker: &Checker<'_>, terms: &mut Terms, goal: &Goal) -
         });
     std::iter::once(goal.subject)
         .chain(arguments)
-        .any(|mut input| {
-            loop {
-                input = terms.root(input);
-                match terms.shape(types, input) {
-                    Some(Shape::Reference(_, _, child)) => input = child,
-                    Some(Shape::Aggregate(def, ..)) => {
-                        return checker.graph.def(def).site.is_some();
-                    }
-                    Some(Shape::Object(_, bounds)) => {
-                        return types
-                            .object_principal(bounds)
-                            .is_some_and(|def| checker.graph.def(def).site.is_some());
-                    }
-                    _ => return false,
+        .any(|input| is_local_input(checker, terms, input, 0))
+}
+
+/// Whether `input` is local to this crate for the orphan rules: a local
+/// nominal or object type, possibly behind references and `#[fundamental]`
+/// constructors such as `Box` and `Pin`. A fundamental constructor of a
+/// local type is local, so no other crate can implement a trait for it.
+fn is_local_input(checker: &Checker<'_>, terms: &mut Terms, mut input: Term, depth: usize) -> bool {
+    if depth == 64 {
+        return false;
+    }
+    let types = &checker.typed.types;
+    loop {
+        input = terms.root(input);
+        match terms.shape(types, input) {
+            Some(Shape::Reference(_, _, child)) => input = child,
+            Some(Shape::Aggregate(def, _, _, arguments)) => {
+                if checker.graph.def(def).site.is_some() {
+                    return true;
                 }
+                if !checker
+                    .graph
+                    .policy_flag(def, crate::names::api_policy::FUNDAMENTAL)
+                {
+                    return false;
+                }
+                let len = terms.item_arguments(types, input, arguments).len();
+                return (0..len).any(|index| {
+                    let argument = terms.item_arguments(types, input, arguments)[index];
+                    matches!(argument, Argument::Type(child)
+                        if is_local_input(checker, terms, child, depth + 1))
+                });
             }
-        })
+            Some(Shape::Object(_, bounds)) => {
+                return types
+                    .object_principal(bounds)
+                    .is_some_and(|def| checker.graph.def(def).site.is_some());
+            }
+            _ => return false,
+        }
+    }
 }
 
 fn could_be_downstream_local(

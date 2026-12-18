@@ -57,6 +57,12 @@ whose integer types are not yet inferred. Prove core's `Clone`, `Copy` and
 `Destruct` requirements from the elements, and treat each requirement on a
 numeric literal as holding for every numeric type.
 
+The iterators consumer implements `IntoIterator` for `Pin<&mut Values<T>>`
+beside core's `impl<I: Iterator> IntoIterator for I`. `Pin` and `&mut` are
+fundamental, so the type is local, and only this crate could make it an
+`Iterator`. The coherence check may therefore conclude that the blanket
+implementation does not apply.
+
 When a consumer exposes a layout problem, compare a default PA12 enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more
