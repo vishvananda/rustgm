@@ -8,10 +8,11 @@ scripts and procedural-macro crates. The host links, as in
 Cargo calls your compiler directly, as it would call rustc:
 
 ```sh
-RUSTC=path/to/rustgm-rustc cargo build --offline --locked
+RUSTC=path/to/rustgm cargo build --offline --locked
+rustgm --edition 2024 main.rs && ./main
 ```
 
-Your driver answers Cargo's `-vV` and `--print` queries from answers recorded
+Your compiler answers Cargo's `-vV` and `--print` queries from answers recorded
 once from the pinned toolchain and kept in your sysroot. It then turns each
 unit into sessions over the hosted std graph of [PA38](../pa38/README.md):
 
@@ -35,16 +36,29 @@ so every final unit compiles its whole graph.
 
 ## Required implementation
 
-Add a driver that accepts rustc's command line:
+Make your compiler a replacement for rustc 1.98 on
+`x86_64-unknown-linux-gnu`. Given no course mode (`--emit-MODE` or
+`--count-MODE`), it must accept the command lines that Cargo, build scripts
+and people give rustc. Course modes stay your own extensions. `-vV` and
+`--version` print rustc's format for the language version you implement,
+because Cargo and build scripts parse them.
 
-- **Units.** Accept the options Cargo 1.98 writes: `--crate-name`,
-  `--edition`, `--crate-type`, `--emit`, `--out-dir`, `-o`, `--cfg`,
-  `--check-cfg`, `--extern [MODIFIERS:]ALIAS=PATH`, bare `--extern proc_macro`,
-  `-L [KIND=]PATH`, `-l [KIND=]NAME`, `-C` settings such as `metadata`,
-  `extra-filename`, `opt-level` and `panic`, `--cap-lints`,
-  `--error-format=json` and `--json=...`. Cargo may also pass the whole
-  command line in an `@file`. Reject `--target` for anything but
-  `x86_64-unknown-linux-gnu`, and reject `-Z`.
+- **Command line.** Accept rustc's stable command line, including `@file`
+  arguments. Coverage may start partial: this contract requires what Cargo
+  and build scripts send, plus `rustgm main.rs`, `-o` and `--extern`. [tests/README.md](tests/README.md) has an option census that
+  puts every option, `--print` kind, `--emit` kind and `-C` setting in one of
+  three classes:
+  - the same behaviour as rustc, the default
+  - a documented difference, only for behaviour that comes from LLVM, such
+    as `--emit=llvm-ir`
+  - rejected with an error naming the option
+
+  Never ignore an option silently. Reject `-Z`, as stable rustc does, and any
+  target but `x86_64-unknown-linux-gnu`.
+- **Diagnostics.** Write rustc's human format, `error[E0308]: …` with
+  `--> path:line:column`, and with `--error-format=json` write rustc's
+  message objects. The wording is yours, but the primary span must name the
+  file that rustc's names.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.
@@ -97,7 +111,7 @@ fails. The planned suite has these families:
 - **Workspaces.** Each case is an offline workspace under
   `tests/workspaces/`. The pinned Cargo and rustc build it first, and their
   programs' exit status and output become the oracle. The grader then runs
-  the same `cargo build` with `RUSTC` set to your driver, runs each program,
+  the same `cargo build` with `RUSTC` set to your compiler, runs each program,
   and compares.
 - **Rebuilds.** A second build changes nothing. Touching one file rebuilds
   exactly the units that depend on it.

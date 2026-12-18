@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """RustGM as Cargo's compiler: `RUSTC=scripts/cargo_rustc.py cargo build`.
 
-Interim reference for PA46 (docs/cargo-builds-plan.md): `rustgm-rustc`
-replaces this script once it builds the same workspaces with the same output.
+Interim reference for PA46 (docs/cargo-builds-plan.md): rustgm's own rustc
+interface replaces this script once it builds the same workspaces with the same output.
 
 Cargo plans the build and runs build scripts. RustGM compiles every crate,
 build scripts and procedural macros included, and the host links. Cargo
