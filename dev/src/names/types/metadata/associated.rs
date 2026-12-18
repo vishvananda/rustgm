@@ -184,6 +184,10 @@ impl Checker<'_> {
         }
         self.read_generic_frame(def, input)?;
         let predicates = read_predicates(input, &mut self.typed)?;
+        // A method call infers parameters that only a premise determines,
+        // such as `W` in `impl<W, G: Gen<Output = W>> Block<G>`, from this plan.
+        self.restore_impl_parameter_plan(def, input.source, (ty, None), &predicates)
+            .map_err(|_| "metadata inherent impl predicates cannot determine its parameters")?;
         if !predicates.is_empty() {
             self.typed.associated.predicates.insert(def, predicates);
         }

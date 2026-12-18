@@ -41,6 +41,10 @@ while remaining unpublished until integration:
   `spec/evaluated-discriminant/` checks a const function that sets an enum
   discriminant. A fresh client reads the exact discriminants through the
   provider's const function.
+  `spec/projected-inherent-parameters/` checks imported inherent impls whose
+  parameters only an associated equality of their bound fixes, such as
+  `impl<W: Copy, const N: usize, G: Generator<Output = [W; N]>> Blocks<G>`.
+  A fresh client infers `W` and `N` at each method call.
 
 The [student test plan](../../docs/pa29-student-test-plan.md) covers the
 ordinary provider, const and lifetime binders, trait dispatch, same-name

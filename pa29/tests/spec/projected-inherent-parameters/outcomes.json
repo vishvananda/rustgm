@@ -1,0 +1,26 @@
+{
+  "provider": "provider.rs",
+  "inputs": [
+    "word.rs",
+    "array.rs",
+    "wrong-word.rs",
+    "scalar-blocks.rs"
+  ],
+  "accepted": {
+    "word.rs": "W is the imported Block impl's word, fixed by Generator<Output = W>.",
+    "array.rs": "W and N are fixed by Generator<Output = [W; N]> for [u32; 2] and [u8; 3]."
+  },
+  "rejected": [
+    {
+      "path": "wrong-word.rs",
+      "rustc": "E0308",
+      "reason": "next_word returns the inferred word u32, not the annotated u16."
+    },
+    {
+      "path": "scalar-blocks.rs",
+      "rustc": "E0599",
+      "reason": "A scalar Generator output matches no [W; N], so next_word does not apply."
+    }
+  ],
+  "provider_contract": "Inherent impls of Block and Blocks declare parameters that only an associated equality of their Generator bound determines."
+}

@@ -7,14 +7,21 @@ generic, callable, language-role, constant, method, and macro body transport
 ## Released contract
 
 The canonical manifest is [generic-transport.json](../pa29/tests/units/generic-transport.json):
-190 declared outcomes (129 accept, 61 reject) across 37 crate-graph fixture
+194 declared outcomes (131 accept, 63 reject) across 38 crate-graph fixture
 families, all `--emit-lowir` under Rust 1.98.0, edition 2024, x86-64 Linux with
 checked overflow and aborting panics. Full oracle regeneration consolidates all
 prior partial reference batches under
 `pa29/units/generic-transport/reference-batches/` into the full unit receipt
 [reference.json](../pa29/units/generic-transport/reference.json).
 
-## Qualification
+## Additions after release
+
+- [projected-inherent-parameters](../pa29/tests/spec/projected-inherent-parameters/README.md)
+  adds two executable clients and two rejections. An imported inherent impl
+  declares parameters that only an associated equality of its bound fixes,
+  as `rand_core` 0.10's `BlockRng` does.
+
+## Original qualification
 
 Candidate: release CLI `obj/rust/release/rustgm` built from `fa8f78b43`
 (SHA-256 `b5a342fe9a82711c40d82ee34c0dfe972e3a28b385d8e6b08079708044da4501`),

@@ -7,11 +7,15 @@ use super::{
 };
 
 impl Checker<'_> {
+    /// Rebuild an imported impl's plan for parameters that only its
+    /// premises determine. `application` is the implemented trait, or none
+    /// for an inherent impl of `target`. Only an associated equality or a
+    /// callable bound can determine a parameter, so other impls need no plan.
     pub(in crate::names::types) fn restore_impl_parameter_plan(
         &mut self,
         owner: DefId,
         source: Site,
-        goal: Application,
+        (target, application): (TypeId, Option<Application>),
         predicates: &[(Site, Predicate)],
     ) -> Result<()> {
         if !self.generics.range(owner).is_empty()
@@ -29,7 +33,7 @@ impl Checker<'_> {
                 }
             })
         {
-            self.check_trait_parameter_coverage(owner, source, goal, predicates)?;
+            self.check_impl_parameter_coverage(owner, source, target, application, predicates)?;
         }
         Ok(())
     }

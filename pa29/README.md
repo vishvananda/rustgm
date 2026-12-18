@@ -79,6 +79,15 @@ When an imported function declares legacy const argument positions, a direct
 call without explicit generic arguments evaluates the marked operands as
 const arguments. Runtime operands evaluate in source order.
 
+An imported impl can declare parameters that only an associated equality in
+its bounds determines, as `W` and `N` in
+`impl<W: Copy, const N: usize, G: Generator<Output = [W; N]>> Blocks<G>`.
+A client's method call infers them as it would for a local impl: normalize the
+client's `<G as Generator>::Output` and match it with `[W; N]`. Reading the
+impl must restore what that inference needs, even though the provider already
+proved the impl well formed
+([tests](tests/spec/projected-inherent-parameters/README.md)).
+
 Start with small crate graphs that combine features already implemented in
 earlier assignments. Check a generic call at multiple concrete types, a
 provided trait method and an imported const call. Link and run the runtime

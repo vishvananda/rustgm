@@ -711,8 +711,13 @@ impl<'g> Checker<'g> {
                 .insert(owner, parent);
         }
         let predicates = read_predicates_for(input, &mut self.typed, Some(owner))?;
-        self.restore_impl_parameter_plan(owner, input.source, goal, &predicates)
-            .map_err(|_| "metadata impl predicates cannot determine its parameters")?;
+        self.restore_impl_parameter_plan(
+            owner,
+            input.source,
+            (goal.subject, Some(goal)),
+            &predicates,
+        )
+        .map_err(|_| "metadata impl predicates cannot determine its parameters")?;
         if !predicates.is_empty() {
             self.typed.associated.predicates.insert(owner, predicates);
         }

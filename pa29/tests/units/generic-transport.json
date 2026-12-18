@@ -238,7 +238,12 @@
     "tests/spec/scoped-collection-sizedness/client.rs",
     "tests/spec/written-associated-result/provider.rs",
     "tests/spec/written-associated-result/client.rs",
-    "tests/spec/written-associated-result/reject-bound.rs"
+    "tests/spec/written-associated-result/reject-bound.rs",
+    "tests/spec/projected-inherent-parameters/provider.rs",
+    "tests/spec/projected-inherent-parameters/word.rs",
+    "tests/spec/projected-inherent-parameters/array.rs",
+    "tests/spec/projected-inherent-parameters/wrong-word.rs",
+    "tests/spec/projected-inherent-parameters/scalar-blocks.rs"
   ],
   "cases": [
     {
@@ -7964,6 +7969,138 @@
       },
       "rustc": {
         "kind": "library",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projected-inherent-parameters/word.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/projected-inherent-parameters/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "projected_inherent_parameters",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-inherent-parameters/array.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/projected-inherent-parameters/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "projected_inherent_parameters",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-inherent-parameters/wrong-word.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/projected-inherent-parameters/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "projected_inherent_parameters",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/projected-inherent-parameters/scalar-blocks.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/projected-inherent-parameters/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "projected_inherent_parameters",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
         "status": 1,
         "emit": "obj"
       }
