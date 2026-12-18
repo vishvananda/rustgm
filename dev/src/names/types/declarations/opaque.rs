@@ -2,8 +2,8 @@ use super::generics::{Argument, substitute::Substitute};
 use super::store::OpaqueId;
 use super::{
     Abi, Annotation, Checker, Children, DefId, GenericKind, Graph, HashMap, ItemKind, List,
-    Missing, Namespace, Predicate, Region, Result, Shape, Site, Syntax, Term, Terms, TypeId, UNIT,
-    generics, instances, is_lifetime, regions, table_slot,
+    Missing, Namespace, Predicate, Region, Result, Shape, Site, Syntax, Term, Terms, TypeFlavor,
+    TypeId, UNIT, generics, instances, is_lifetime, path_argument_sites, regions, table_slot,
 };
 use crate::fasthash::HashSet;
 use crate::names::types::FactResult;
@@ -964,6 +964,10 @@ impl Annotation<'_, '_> {
         Ok(capture)
     }
 
+    /// Edition-2021 return `impl Trait` captures the lifetimes that its bounds
+    /// mention, whether written or elided. An elided lifetime is the output
+    /// elision lifetime, except inside a function pointer or parenthesized
+    /// `Fn(..)` arguments, whose own binder owns their elided lifetimes.
     fn legacy_opaque_regions(
         checker: &Checker<'_>,
         frame: &super::Binder,
@@ -971,61 +975,99 @@ impl Annotation<'_, '_> {
         bounds: Children,
     ) -> Vec<bool> {
         let mut used = vec![false; frame.next as usize];
-        let mut pending: Vec<_> = checker.children(site, bounds).collect();
-        while let Some(site) = pending.pop() {
-            match checker.syntax(site) {
+        // Each entry records whether a nested binder owns its elided lifetimes.
+        let mut pending: Vec<_> = checker
+            .children(site, bounds)
+            .map(|site| (site, false))
+            .collect();
+        while let Some((site, nested)) = pending.pop() {
+            let elides = match checker.syntax(site) {
                 Syntax::Name if is_lifetime(checker, site) => {
-                    if let Some(index) = checker
+                    let named = checker
                         .references
                         .get(&site)
                         .and_then(|def| frame.names.get(def))
-                        .and_then(|slot| slot.index)
-                    {
-                        used[index as usize] = true;
-                    } else if checker.name(site) == "_"
-                        && let Some(Region::Bound { depth: 0, index }) = frame.candidate
-                    {
+                        .and_then(|slot| slot.index);
+                    if let Some(index) = named {
                         used[index as usize] = true;
                     }
+                    named.is_none() && checker.name(site) == "_"
                 }
-                Syntax::Path(_, list) | Syntax::Type(_, list) | Syntax::TraitType(_, list) => {
-                    pending.extend(checker.children(site, list));
+                Syntax::Name => elides_path_lifetimes(checker, site),
+                Syntax::Path(_, segments) => {
+                    for segment in checker.children(site, segments) {
+                        push_segment_arguments(checker, segment, nested, &mut pending);
+                    }
+                    elides_path_lifetimes(checker, site)
+                }
+                Syntax::Type(flavor, list) => {
+                    let children = checker.children(site, list);
+                    let elided = matches!(flavor, TypeFlavor::Ref | TypeFlavor::RefMut)
+                        && children.len() == 1;
+                    pending.extend(children.map(|child| (child, nested)));
+                    elided
+                }
+                Syntax::TraitType(_, list) => {
+                    pending.extend(checker.children(site, list).map(|child| (child, nested)));
+                    false
                 }
                 Syntax::Bound(_, binders, path, _) => {
-                    pending.push(site.child(path));
+                    pending.push((site.child(path), nested));
                     pending.extend(
                         binders
                             .into_iter()
-                            .flat_map(|list| checker.children(site, list)),
+                            .flat_map(|list| checker.children(site, list))
+                            .map(|binder| (binder, nested)),
                     );
+                    false
                 }
-                Syntax::Applied(base, arguments, result, _) => {
-                    pending.push(site.child(base));
-                    pending.extend(checker.children(site, arguments));
-                    pending.extend(result.map(|node| site.child(node)));
+                Syntax::Applied(..) => {
+                    push_segment_arguments(checker, site, nested, &mut pending);
+                    false
                 }
                 Syntax::Constraint(member, ty, bounds) => {
-                    pending.push(site.child(member));
-                    pending.extend(ty.map(|node| site.child(node)));
-                    pending.extend(checker.children(site, bounds));
+                    push_segment_arguments(checker, site.child(member), nested, &mut pending);
+                    pending.extend(ty.map(|node| (site.child(node), nested)));
+                    pending.extend(checker.children(site, bounds).map(|bound| (bound, nested)));
+                    false
                 }
                 Syntax::Qualified(subject, qualification, member) => {
-                    pending.extend([site.child(subject), site.child(member)]);
-                    pending.extend(qualification.map(|node| site.child(node)));
+                    pending.push((site.child(subject), nested));
+                    pending.extend(qualification.map(|node| (site.child(node), nested)));
+                    push_segment_arguments(checker, site.child(member), nested, &mut pending);
+                    false
                 }
                 Syntax::FunctionType(id) => {
                     let file = checker.graph.modules.file(site.file);
                     let function = &file.arena.items.function_types[id as usize];
-                    pending.extend(checker.children(site, function.parameters));
-                    pending.extend(function.result.map(|node| site.child(node)));
+                    pending.extend(
+                        checker
+                            .children(site, function.parameters)
+                            .map(|parameter| (parameter, true)),
+                    );
+                    pending.extend(function.result.map(|node| (site.child(node), true)));
+                    false
                 }
                 Syntax::Parameter(_, Some(ty))
                 | Syntax::Group(ty)
                 | Syntax::Attributed(_, _, ty)
                 | Syntax::Expansion(_, Some(ty)) => {
-                    pending.push(site.child(ty));
+                    pending.push((site.child(ty), nested));
+                    false
                 }
-                _ => {}
+                syntax => {
+                    // Function-pointer parameters are field definitions.
+                    if let Some((_, _, ty)) = syntax.field() {
+                        pending.push((site.child(ty), nested));
+                    }
+                    false
+                }
+            };
+            if elides
+                && !nested
+                && let Some(Region::Bound { depth: 0, index }) = frame.candidate
+            {
+                used[index as usize] = true;
             }
         }
         used
@@ -1209,6 +1251,65 @@ impl Annotation<'_, '_> {
                 .error(site, "opaque bound uses an excluded lifetime capture"));
         }
         Ok(())
+    }
+}
+
+/// Queues the generic arguments of a path segment. Parenthesized `Fn(..)`
+/// arguments and results belong to the bound's own elision binder.
+fn push_segment_arguments(
+    checker: &Checker<'_>,
+    site: Site,
+    nested: bool,
+    pending: &mut Vec<(Site, bool)>,
+) {
+    if let Syntax::Applied(_, arguments, result, parenthesized) = checker.syntax(site) {
+        let nested = nested || parenthesized;
+        pending.extend(
+            checker
+                .children(site, arguments)
+                .map(|argument| (argument, nested)),
+        );
+        pending.extend(result.map(|node| (site.child(node), nested)));
+    }
+}
+
+/// Whether a nominal type path leaves its declared lifetime arguments to
+/// elision, as `Wrapper` does for `struct Wrapper<'a>`.
+fn elides_path_lifetimes(checker: &Checker<'_>, site: Site) -> bool {
+    let Some(&def) = checker.references.get(&site) else {
+        return false;
+    };
+    if !matches!(
+        checker.graph.def(def).kind,
+        Kind::Struct | Kind::Enum | Kind::Alias
+    ) || checker
+        .typed
+        .contracts
+        .arities
+        .get(&def)
+        .is_none_or(|&arity| arity == 0)
+        || checker.family(def).is_some()
+    {
+        return false;
+    }
+    // Nominal `Self` resolves to its declaration but names the applied type.
+    let mut head = site;
+    if let Syntax::Path(_, segments) = checker.syntax(head)
+        && let Some(last) = checker.children(head, segments).next_back()
+    {
+        head = last;
+    }
+    if let Syntax::Applied(base, ..) = checker.syntax(head) {
+        head = head.child(base);
+    }
+    if matches!(checker.syntax(head), Syntax::Name) && checker.name(head) == "Self" {
+        return false;
+    }
+    match path_argument_sites(checker, site, false) {
+        Ok(Some(mut arguments)) => !arguments.any(|argument| is_lifetime(checker, argument)),
+        Ok(None) => true,
+        // Lowering reports malformed arguments.
+        Err(_) => false,
     }
 }
 

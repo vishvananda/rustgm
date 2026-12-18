@@ -766,6 +766,274 @@
    }
   },
   {
+   "path": "tests/grading/opaque-editions/elided-receiver-item-2021.rs",
+   "source_sha256": "a132a4e4165a8b35cb412195c0d1e248be543bb05fd9d127fdf36b01a3c676d3",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-receiver-item-2024.rs",
+   "source_sha256": "a132a4e4165a8b35cb412195c0d1e248be543bb05fd9d127fdf36b01a3c676d3",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-input-item-2021.rs",
+   "source_sha256": "fedb99f8a08c6b0e397b78ba1ce4db437f4e51ef2688da03bdb2a8a7338b255a",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-input-item-2024.rs",
+   "source_sha256": "fedb99f8a08c6b0e397b78ba1ce4db437f4e51ef2688da03bdb2a8a7338b255a",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-path-item-2021.rs",
+   "source_sha256": "433986f3f0aa7073b025b6946df7b44f3679bba7e82f11eae4e0420a6d329913",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-path-item-2024.rs",
+   "source_sha256": "433986f3f0aa7073b025b6946df7b44f3679bba7e82f11eae4e0420a6d329913",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/pointer-named-item-2021.rs",
+   "source_sha256": "fba089962ad99b2f319ee2087f4334eb82141e8db24313470c99385ff6609bbd",
+   "edition": "2021",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/pointer-named-item-2024.rs",
+   "source_sha256": "fba089962ad99b2f319ee2087f4334eb82141e8db24313470c99385ff6609bbd",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/receiver-hidden-only-2021.rs",
+   "source_sha256": "1255fe8a419d2aab1821c2b045c623678171c1809ac8e17f5e6b4777de6ddad8",
+   "edition": "2021",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/receiver-hidden-only-2024.rs",
+   "source_sha256": "1255fe8a419d2aab1821c2b045c623678171c1809ac8e17f5e6b4777de6ddad8",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/pointer-elided-item-2021.rs",
+   "source_sha256": "31a5a993e10dc37b995fa048878b75f2ae11f190385b3aaf06565698d89275ed",
+   "edition": "2021",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/pointer-elided-item-2024.rs",
+   "source_sha256": "31a5a993e10dc37b995fa048878b75f2ae11f190385b3aaf06565698d89275ed",
+   "edition": "2024",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-receiver-escape-2021.rs",
+   "source_sha256": "a5868883ea1619e6dfe99df1591032b395e9a2c7779406ecbe73bb50b40081a2",
+   "edition": "2021",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
+   "path": "tests/grading/opaque-editions/elided-receiver-escape-2024.rs",
+   "source_sha256": "a5868883ea1619e6dfe99df1591032b395e9a2c7779406ecbe73bb50b40081a2",
+   "edition": "2024",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa34.build-editions"
+   ],
+   "work_units": [
+    "build-editions"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1
+   }
+  },
+  {
    "path": "tests/grading/pattern-editions/mut-reset-2021.rs",
    "source_sha256": "7a8b82e3b5119461a84c33caedb5dae03cdcec493e011a8b7f88214bef8515a1",
    "edition": "2021",

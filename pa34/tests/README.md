@@ -10,7 +10,7 @@ PA24 bootstrap and full source-library publication stay separate requirements.
 
 Active finite contract (`build-editions` released; `host-graph-closure`
 deferred to PA45). `tests/units/build-editions.json` (composed into
-`tests/manifest.json`) grades 48 Rust 2018/2021/2024 edition cases under
+`tests/manifest.json`) grades 62 Rust 2018/2021/2024 edition cases under
 `tests/grading/`, and `tests/build-driver/` is executed by
 `scripts/grade_pa34_driver.py` (invoked by `make -C pa34 test`) to verify host
 `build.rs` execution, generated `OUT_DIR` source, `cargo::rustc-cfg` /
