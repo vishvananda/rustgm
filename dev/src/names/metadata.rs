@@ -1174,13 +1174,22 @@ fn validate_dependency_graph(artifacts: &[Artifact]) -> std::result::Result<(), 
 #[derive(Default)]
 pub(crate) struct SourceArtifacts {
     artifacts: BTreeMap<CrateIdentity, Arc<ArtifactData>>,
+    // Every published crate under its own name; a later crate of the same
+    // name replaces an earlier one here.
     aliases: BTreeMap<String, CrateIdentity>,
+    // Every published crate under the key that names its source guest.
+    keys: BTreeMap<String, CrateIdentity>,
 }
+
+/// The crates a source guest with its own extern list still reaches by
+/// name, as rustc reaches them through the sysroot.
+const SYSROOT_CRATES: [&str; 5] = ["core", "alloc", "std", "proc_macro", "test"];
 
 impl SourceArtifacts {
     pub(crate) fn publish(
         &mut self,
-        alias: &str,
+        key: &str,
+        name: &str,
         mut metadata: MetadataOutput,
     ) -> std::result::Result<(), String> {
         let privacy = std::mem::take(&mut metadata.privacy);
@@ -1188,19 +1197,43 @@ impl SourceArtifacts {
         Arc::get_mut(&mut artifact.data)
             .ok_or("source metadata was already shared")?
             .privacy = privacy;
-        self.aliases.insert(alias.into(), artifact.identity.clone());
+        self.aliases.insert(name.into(), artifact.identity.clone());
+        self.keys.insert(key.into(), artifact.identity.clone());
         self.artifacts
             .insert(artifact.identity.clone(), artifact.data);
         Ok(())
     }
 
-    pub(crate) fn inputs(&self) -> std::result::Result<MetadataInputs, String> {
+    /// The published crates as inputs to the next crate. Without `externs`
+    /// it reaches every earlier crate by name. With them, it reaches the
+    /// sysroot crates and each `(alias, key)` crate as `alias`.
+    pub(crate) fn inputs(
+        &self,
+        externs: Option<&[(String, String)]>,
+    ) -> std::result::Result<MetadataInputs, String> {
         let artifacts = self
             .artifacts
             .iter()
             .map(|(identity, data)| (identity.clone(), Artifact::from_data(Arc::clone(data))))
             .collect();
-        MetadataInputs::assemble(artifacts, self.aliases.clone(), false)
+        let Some(externs) = externs else {
+            return MetadataInputs::assemble(artifacts, self.aliases.clone(), false);
+        };
+        let mut aliases: BTreeMap<_, _> = SYSROOT_CRATES
+            .into_iter()
+            .filter_map(|name| Some((name.to_owned(), self.aliases.get(name)?.clone())))
+            .collect();
+        let mut explicit = HashSet::default();
+        for (alias, key) in externs {
+            let identity = self.keys.get(key).ok_or_else(|| {
+                format!("extern {alias} names {key}, not an earlier source crate")
+            })?;
+            if !explicit.insert(alias.as_str()) {
+                return Err(format!("duplicate extern alias {alias}"));
+            }
+            aliases.insert(alias.clone(), identity.clone());
+        }
+        MetadataInputs::assemble(artifacts, aliases, false)
     }
 }
 

@@ -12,13 +12,40 @@ pub(super) struct Guests {
     cfgs: HashMap<String, Vec<OsString>>,
     environments: HashMap<String, HashMap<String, String>>,
     macros: HashMap<String, procedural::Selection>,
+    crate_names: HashMap<String, String>,
+    externs: HashMap<String, Vec<(String, String)>>,
+    dep_infos: HashMap<String, std::path::PathBuf>,
+    stable: HashSet<String>,
 }
 
 struct Guest {
+    // The key that names this guest on the command line. It is also the
+    // crate name unless `--source-guest-crate-name` gives another.
     name: String,
+    crate_name: Option<String>,
     edition: Option<Edition>,
     path: OsString,
     cfg: Option<cfg::Options>,
+    externs: Option<Vec<(String, String)>>,
+    dep_info: Option<std::path::PathBuf>,
+    stable: bool,
+}
+
+impl Guest {
+    fn crate_name(&self) -> &str {
+        self.crate_name.as_deref().unwrap_or(&self.name)
+    }
+
+    /// A renamed guest keeps its key as the disambiguator, so two crates of
+    /// one name keep distinct identities.
+    fn identity(&self) -> Option<names::LibraryIdentity> {
+        let disambiguator = if self.crate_name.is_some() {
+            &self.name
+        } else {
+            "source"
+        };
+        names::LibraryIdentity::new(self.crate_name(), disambiguator)
+    }
 }
 
 impl Guests {
@@ -31,6 +58,10 @@ impl Guests {
             || !self.cfgs.is_empty()
             || !self.environments.is_empty()
             || !self.macros.is_empty()
+            || !self.crate_names.is_empty()
+            || !self.externs.is_empty()
+            || !self.dep_infos.is_empty()
+            || !self.stable.is_empty()
     }
 
     pub(super) fn parse(
@@ -55,10 +86,62 @@ impl Guests {
                 };
                 self.units.push(Guest {
                     name: name.into(),
+                    crate_name: None,
                     edition,
                     path: path.into(),
                     cfg: None,
+                    externs: None,
+                    dep_info: None,
+                    stable: false,
                 });
+            }
+            b"--source-guest-stable" => {
+                let guest = args.next().ok_or(Failure::Usage(
+                    "--source-guest-stable requires a source guest",
+                ))?;
+                let guest = guest
+                    .into_string()
+                    .map_err(|_| Failure::Usage("invalid source guest name"))?;
+                if !self.stable.insert(guest) {
+                    return Err(Failure::Usage("repeated --source-guest-stable"));
+                }
+            }
+            b"--source-guest-dep-info" => {
+                const EXPECTED: Failure =
+                    Failure::Usage("--source-guest-dep-info requires GUEST=PATH");
+                let value = args.next().ok_or(EXPECTED)?;
+                let (guest, path) = split_value(&value)?;
+                let path = path.filter(|path| !path.is_empty()).ok_or(EXPECTED)?;
+                if self.dep_infos.insert(guest.into(), path.into()).is_some() {
+                    return Err(Failure::Usage("repeated source guest dep-info"));
+                }
+            }
+            b"--source-guest-crate-name" => {
+                const EXPECTED: Failure =
+                    Failure::Usage("--source-guest-crate-name requires GUEST=NAME");
+                let value = args.next().ok_or(EXPECTED)?;
+                let (guest, name) = split_value(&value)?;
+                let name = name.and_then(OsStr::to_str).ok_or(EXPECTED)?;
+                if self.crate_names.insert(guest.into(), name.into()).is_some() {
+                    return Err(Failure::Usage("repeated source guest crate name"));
+                }
+            }
+            b"--source-guest-extern" => {
+                const EXPECTED: Failure =
+                    Failure::Usage("--source-guest-extern requires GUEST[=ALIAS=TARGET]");
+                let value = args.next().ok_or(EXPECTED)?;
+                let (guest, setting) = split_value(&value)?;
+                // A bare GUEST gives the guest its own extern list, even an
+                // empty one, in place of every earlier crate.
+                let externs = self.externs.entry(guest.into()).or_default();
+                if let Some(setting) = setting {
+                    let (alias, target) = setting
+                        .to_str()
+                        .and_then(|setting| setting.split_once('='))
+                        .filter(|(alias, target)| !alias.is_empty() && !target.is_empty())
+                        .ok_or(EXPECTED)?;
+                    externs.push((alias.into(), target.into()));
+                }
             }
             b"--source-guest-cfg" => {
                 let value = args
@@ -110,10 +193,29 @@ impl Guests {
     ) -> Result<(), Failure> {
         let mut names: HashSet<&str> = HashSet::default();
         for guest in &mut self.units {
-            if names::LibraryIdentity::new(&guest.name, "source").is_none() {
+            guest.crate_name = self.crate_names.remove(&guest.name);
+            guest.dep_info = self.dep_infos.remove(&guest.name);
+            guest.stable = self.stable.remove(&guest.name);
+            if let Some(externs) = self.externs.remove(&guest.name) {
+                for (alias, target) in &externs {
+                    if names::LibraryIdentity::new(alias, "source").is_none() {
+                        return Err(Failure::Usage("invalid source guest extern alias"));
+                    }
+                    if target != core_name && !names.contains(target.as_str()) {
+                        return Err(Failure::Usage(
+                            "--source-guest-extern: the target is not an earlier source guest",
+                        ));
+                    }
+                }
+                guest.externs = Some(externs);
+            }
+            if guest.identity().is_none() {
                 return Err(Failure::Usage("invalid source guest name"));
             }
-            if guest.name == core_name || !names.insert(&guest.name) {
+            if guest.name == core_name
+                || guest.crate_name() == core_name
+                || !names.insert(&guest.name)
+            {
                 return Err(Failure::Usage("duplicate source crate name"));
             }
             if let Some(settings) = self.cfgs.remove(&guest.name) {
@@ -135,6 +237,15 @@ impl Guests {
         if !self.cfgs.is_empty() {
             return Err(Failure::Usage(
                 "--source-guest-cfg: no --source-guest names this crate",
+            ));
+        }
+        if !self.crate_names.is_empty()
+            || !self.externs.is_empty()
+            || !self.dep_infos.is_empty()
+            || !self.stable.is_empty()
+        {
+            return Err(Failure::Usage(
+                "a crate name, extern, dep-info or stable channel names no earlier --source-guest",
             ));
         }
         if self
@@ -178,13 +289,15 @@ impl Guests {
     ) -> Result<(), Failure> {
         let Some(name) = name else { return Ok(()) };
         let valid = if interface {
-            self.units.last().is_some_and(|guest| guest.name == name)
+            self.units
+                .last()
+                .is_some_and(|guest| guest.crate_name() == name)
         } else {
             self.units
                 .iter()
                 .rev()
                 .skip(1)
-                .any(|guest| guest.name == name)
+                .any(|guest| guest.crate_name() == name)
         };
         if !valid {
             return Err(Failure::Usage(
@@ -254,7 +367,7 @@ impl Invocation {
         procedural::write_interface(
             &input,
             guest.cfg.as_ref().unwrap_or(cfg),
-            &guest.name,
+            guest.crate_name(),
             &self.procedural,
         )
     }
@@ -365,7 +478,7 @@ impl Invocation {
             let inputs = if unit.provider {
                 None
             } else {
-                Some(artifacts.inputs().map_err(Failure::Metadata)?)
+                Some(artifacts.inputs(unit.externs).map_err(Failure::Metadata)?)
             };
             let graph = unit.expand(files, inputs, self.procedural.timeout)?;
             if let Some(census) = census.as_deref_mut() {
@@ -389,13 +502,17 @@ impl Invocation {
             }
             if let Some(metadata) = metadata {
                 artifacts
-                    .publish(unit.name, metadata)
+                    .publish(unit.key, unit.name, metadata)
                     .map_err(Failure::Metadata)?;
             }
             Ok(())
         };
         build(SourceUnit {
+            key: core_name,
             name: core_name,
+            externs: None,
+            dep_info: None,
+            stable: false,
             edition: self.edition,
             path: self.source.as_deref(),
             cfg,
@@ -411,7 +528,8 @@ impl Invocation {
         // Hosts selected by earlier guests serve the macros they re-export.
         let mut inherited = procedural::Selection::default();
         while let Some(guest) = guests.next() {
-            let identity = names::LibraryIdentity::new(&guest.name, "source")
+            let identity = guest
+                .identity()
                 .ok_or(Failure::Usage("invalid source guest name"))?;
             options.identity = Some(Box::new(identity.crate_identity().clone()));
             let library = guests.peek().is_some();
@@ -426,12 +544,16 @@ impl Invocation {
                 inherited.inherit(macros);
             }
             build(SourceUnit {
-                name: &guest.name,
+                key: &guest.name,
+                name: guest.crate_name(),
+                externs: guest.externs.as_deref(),
                 edition: guest.edition.unwrap_or(self.edition),
                 path: Some(&guest.path),
                 identity: &identity,
                 cfg: guest.cfg.as_ref().unwrap_or(cfg),
                 environment: self.source_graph.environments.get(&guest.name),
+                dep_info: guest.dep_info.as_deref(),
+                stable: guest.stable,
                 macros: Some(&selection).filter(|selection| !selection.is_empty()),
                 options: &options,
                 provider: false,
@@ -443,7 +565,11 @@ impl Invocation {
 }
 
 struct SourceUnit<'a> {
+    key: &'a str,
+    dep_info: Option<&'a Path>,
+    stable: bool,
     name: &'a str,
+    externs: Option<&'a [(String, String)]>,
     edition: Edition,
     path: Option<&'a OsStr>,
     cfg: &'a cfg::Options,
@@ -463,24 +589,36 @@ impl SourceUnit<'_> {
         timeout: Option<std::time::Duration>,
     ) -> Result<names::Graph, Failure> {
         let input = read_input(files, self.path, self.edition)?;
-        names::expand(
+        let root = input.canonical.clone();
+        let mut provider = FileSystem {
+            files,
+            environment: self.environment,
+            macros: self
+                .macros
+                .map(|selection| procedural::Hosts::load(selection, timeout, self.environment))
+                .transpose()
+                .map_err(Failure::Read)?
+                .flatten(),
+            reads: self.dep_info.map(|_| super::Reads::default()),
+        };
+        let mut options = self.options.clone();
+        if self.stable {
+            options.channel = names::ReleaseChannel::Stable;
+        }
+        let graph = names::expand(
             input,
-            &mut FileSystem {
-                files,
-                environment: self.environment,
-                macros: self
-                    .macros
-                    .map(|selection| procedural::Hosts::load(selection, timeout, self.environment))
-                    .transpose()
-                    .map_err(Failure::Read)?
-                    .flatten(),
-            },
+            &mut provider,
             self.cfg,
             Some(self.name),
             inputs,
-            self.options.clone(),
+            options,
         )
-        .map_err(|error| Failure::SourceUnit(self.name.into(), error))
+        .map_err(|error| Failure::SourceUnit(self.name.into(), error))?;
+        if let (Some(target), Some(root), Some(reads)) = (self.dep_info, root, provider.reads) {
+            super::write_dep_info(target, &root, reads)
+                .map_err(|error| Failure::Write("dep-info", error))?;
+        }
+        Ok(graph)
     }
 
     fn compile(

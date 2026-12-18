@@ -105,6 +105,17 @@ pub(crate) struct SourceOptions {
     pub(crate) bodies: SourceBodies,
     pub(crate) layout: SourceLayout,
     pub(crate) contract_limits: SourceContractLimits,
+    pub(crate) channel: ReleaseChannel,
+}
+
+/// The release channel a crate is compiled on.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ReleaseChannel {
+    /// The sysroot's own crates, which may request features.
+    #[default]
+    Bootstrap,
+    /// A Cargo crate: any `#![feature]` is an error.
+    Stable,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -1312,7 +1323,7 @@ impl Graph {
             .map(|&span| source.spelling(span))
     }
 
-    fn requested_feature_spans(&self) -> &[crate::source::Span] {
+    pub(super) fn requested_feature_spans(&self) -> &[crate::source::Span] {
         let root = &self.modules.files[0];
         self.requested_feature_spans.get_or_init(|| {
             let mut spans: Vec<_> = root

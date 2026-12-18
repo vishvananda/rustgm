@@ -324,6 +324,15 @@ impl Graph {
     }
 
     pub(super) fn validate_feature_requests(&self) -> Result {
+        if self.source_options.channel == super::ReleaseChannel::Stable
+            && let Some(span) = self.requested_feature_spans().first()
+        {
+            return Err(Error::new(
+                FileId::new(0),
+                span.start,
+                "E0554: `#![feature]` may not be used on the stable release channel",
+            ));
+        }
         let unknown: Vec<_> = self
             .requested_features()
             .filter(|feature| {

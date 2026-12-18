@@ -95,13 +95,17 @@ def inputs_digest(inputs):
     return digest_text(rows)
 
 
-def identity(configuration, inputs, compiler, cache=CACHE, *, optimization=1):
+def identity(configuration, inputs, compiler, cache=CACHE, *, optimization=1, native=None):
     _, fingerprint = library(cache)
     identity = {'format': FORMAT, 'compiler': whole.artifact(compiler)['sha256'],
                 'configuration': configuration, 'library': fingerprint,
                 'inputs': inputs_digest(inputs),
                 'backend_lock': whole.digest(ROOT / 'backend.lock.json'),
                 'optimization': optimization}
+    if native:
+        # Build-script link directives: the libraries, their search paths and
+        # the bytes of each static archive they select.
+        identity['native'] = native
     if configuration.get('panic_strategy') == 'unwind':
         identity['objcopy'] = whole.digest(whole.unwind_objcopy())
     return digest_text(identity)[:40]
@@ -142,15 +146,20 @@ def session(guests, arguments=(), *, panic_strategy='abort'):
     return configuration
 
 
-def compile_program(configuration, sources, folder, compiler, timeout, optimization):
-    """Compile and link one session; keep only the executable and receipts."""
+def compile_program(configuration, sources, folder, compiler, timeout, optimization, *,
+                    libraries=(), search=()):
+    """Compile and link one session; keep only the executable and receipts.
+
+    `libraries` ({name, kind}) and `search` directories are native link
+    directives beyond the graph's own, as Cargo passes from build scripts."""
     linker = pa37.default_linker()
     plan = whole.freeze(configuration, sources, compiler, linker, folder / 'graph.json')
     receipt = whole.build(folder / 'graph.json', sources, compiler, plan['stage0_sha256'],
                           folder / 'target', timeout)
     linked = link_stage.link(folder / 'target', None, folder / 'native', linker,
                              plan['tools']['linker'], timeout=timeout,
-                             optimization=optimization)['linked_compiler']
+                             optimization=optimization, extra_libraries=list(libraries),
+                             extra_search=list(search))['linked_compiler']
     # The session's LowIR and objects are rebuildable from the identity.
     for path in (*folder.glob('target/*.lowir'), *folder.glob('native/*.o')):
         path.unlink()
@@ -171,7 +180,7 @@ def cached(folder):
 
 
 def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=3600,
-          optimization=1, prepare=None, panic_strategy='abort'):
+          optimization=1, prepare=None, panic_strategy='abort', libraries=(), search=()):
     """Build the tool once per identity and return its record.
 
     `prepare(sources, folder, key)` runs in the fresh tree before the
@@ -180,7 +189,12 @@ def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=
     """
     compiler = Path(compiler).resolve(strict=True)
     configuration = session(guests, arguments, panic_strategy=panic_strategy)
-    key = f"{name}-{identity(configuration, inputs, compiler, cache, optimization=optimization)}"
+    native = None
+    if libraries or search:
+        pins = link_stage.extra_static_pins(libraries, search)
+        native = {'libraries': list(libraries), 'search': [str(path) for path in search],
+                  'static': {name: pin['sha256'] for name, pin in pins.items()}}
+    key = f"{name}-{identity(configuration, inputs, compiler, cache, optimization=optimization, native=native)}"
     folder = Path(cache).resolve() / key
     with locked(Path(cache).resolve() / f'{key}.lock'):
         record = cached(folder)
@@ -192,7 +206,7 @@ def build(name, guests, inputs, compiler, *, arguments=(), cache=CACHE, timeout=
         sources = tree(inputs, folder / 'sources', cache)
         fields = prepare(sources, folder, key) if prepare is not None else {}
         linked, seconds = compile_program(configuration, sources, folder, compiler, timeout,
-                                          optimization)
+                                          optimization, libraries=libraries, search=search)
         shutil.rmtree(sources)
         record = {'format': FORMAT, 'name': name, 'identity': key, 'executable': linked,
                   'compile_seconds': seconds, **fields}

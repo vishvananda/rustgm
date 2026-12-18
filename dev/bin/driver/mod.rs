@@ -6,7 +6,7 @@ mod procedural;
 mod source_graph;
 mod target_census;
 
-use crate::fasthash::HashMap;
+use crate::fasthash::{HashMap, HashSet};
 use crate::{
     ast_output, cfg, edition, literal_output, macros, names, source, syntax, token_output,
     tree_output,
@@ -941,6 +941,15 @@ struct FileSystem<'a> {
     files: &'a dyn SourceFiles,
     environment: Option<&'a HashMap<String, String>>,
     macros: Option<Box<procedural::Hosts>>,
+    // What one crate's expansion reads, kept only when its dep-info is wanted.
+    reads: Option<Reads>,
+}
+
+/// The files and environment variables a crate's expansion read, in order.
+#[derive(Default)]
+struct Reads {
+    files: Vec<PathBuf>,
+    variables: Vec<(String, Option<String>)>,
 }
 
 impl<'a> FileSystem<'a> {
@@ -949,6 +958,15 @@ impl<'a> FileSystem<'a> {
             files,
             environment: None,
             macros: None,
+            reads: None,
+        }
+    }
+
+    fn record_file(&mut self, path: &Path) {
+        if let Some(reads) = &mut self.reads
+            && !reads.files.iter().any(|known| known == path)
+        {
+            reads.files.push(path.to_owned());
         }
     }
 }
@@ -971,7 +989,9 @@ impl names::SourceProvider for FileSystem<'_> {
     }
 
     fn read(&mut self, canonical: &Path) -> io::Result<Vec<u8>> {
-        self.files.read(canonical)
+        let bytes = self.files.read(canonical)?;
+        self.record_file(canonical);
+        Ok(bytes)
     }
 }
 
@@ -983,19 +1003,75 @@ impl names::ExpansionProvider for FileSystem<'_> {
     }
 
     fn read_resource(&mut self, requested: &Path) -> io::Result<Vec<u8>> {
-        self.files.read(requested)
+        let bytes = self.files.read(requested)?;
+        if self.reads.is_some() {
+            let canonical = self.files.canonicalize(requested)?;
+            self.record_file(&canonical);
+        }
+        Ok(bytes)
     }
 
     fn environment(&mut self, name: &str) -> names::Environment {
-        if let Some(value) = self.environment.and_then(|variables| variables.get(name)) {
-            return names::Environment::Value(value.clone());
+        let value = if let Some(value) = self.environment.and_then(|variables| variables.get(name))
+        {
+            names::Environment::Value(value.clone())
+        } else {
+            match env::var(name) {
+                Ok(value) => names::Environment::Value(value),
+                Err(env::VarError::NotPresent) => names::Environment::Absent,
+                Err(env::VarError::NotUnicode(_)) => names::Environment::NonUnicode,
+            }
+        };
+        if let Some(reads) = &mut self.reads {
+            let recorded = match &value {
+                names::Environment::Value(value) => Some(value.clone()),
+                names::Environment::Absent | names::Environment::NonUnicode => None,
+            };
+            reads.variables.push((name.into(), recorded));
         }
-        match env::var(name) {
-            Ok(value) => names::Environment::Value(value),
-            Err(env::VarError::NotPresent) => names::Environment::Absent,
-            Err(env::VarError::NotUnicode(_)) => names::Environment::NonUnicode,
+        value
+    }
+}
+
+/// Write rustc's Makefile dep-info for one crate: a rule for `target` over
+/// its root and every file its expansion read, an empty rule per file, and
+/// an `env-dep` line per variable it read.
+fn write_dep_info(target: &Path, root: &Path, reads: Reads) -> io::Result<()> {
+    fn file(path: &Path) -> String {
+        path.to_string_lossy().replace(' ', "\\ ")
+    }
+    let mut files = vec![root.to_owned()];
+    files.extend(reads.files.into_iter().filter(|path| path != root));
+    let mut out = file(target);
+    out.push(':');
+    for path in &files {
+        out.push(' ');
+        out.push_str(&file(path));
+    }
+    out.push_str("\n\n");
+    for path in &files {
+        out.push_str(&file(path));
+        out.push_str(":\n");
+    }
+    let mut seen = HashSet::default();
+    for (name, value) in reads.variables {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        out.push_str("\n# env-dep:");
+        out.push_str(&name);
+        if let Some(value) = value {
+            out.push('=');
+            out.push_str(
+                &value
+                    .replace('\\', "\\\\")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r"),
+            );
         }
     }
+    out.push('\n');
+    fs::write(target, out)
 }
 
 /// Compile one request. The arguments omit the executable name. The backend is

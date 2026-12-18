@@ -85,8 +85,12 @@ def build(graph_path, compiler, *, cache=host_tools.CACHE, timeout=3600, optimiz
 
 
 def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600,
-                optimization=1, panic_strategy=None):
-    """Build one macro crate's host from its guests and resolved inputs."""
+                optimization=1, panic_strategy=None, arguments=()):
+    """Build one macro crate's host from its guests and resolved inputs.
+
+    `arguments` are further driver options for both sessions, such as the
+    macro hosts its own dependencies use."""
+    extra = list(arguments)
     if set(inputs) & set(SERVER_INPUTS):
         raise ValueError('a macro crate input overlaps the server crate')
     inputs = {**inputs, **SERVER_INPUTS}
@@ -101,7 +105,7 @@ def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600
 
     def interface(sources, folder, key):
         expansion = host_tools.session(
-            macro_guests, ['--proc-macro-crate', name], panic_strategy=panic_strategy)
+            macro_guests, ['--proc-macro-crate', name, *extra], panic_strategy=panic_strategy)
         arguments, roots = whole.source_arguments(expansion, application=False)
         # The strict profile selects LowIR; this session only expands.
         arguments = [argument for argument in arguments if argument != '--emit-lowir']
@@ -125,7 +129,7 @@ def build_graph(graph, inputs, compiler, *, cache=host_tools.CACHE, timeout=3600
                'path': 'rustgm/proc-macro-server/src/lib.rs', 'cfg': []},
               {'name': 'app', 'edition': '2024', 'path': harness_relative, 'cfg': []}]
     return host_tools.build(name, guests, inputs, compiler,
-                            arguments=['--proc-macro-crate', name], cache=cache,
+                            arguments=['--proc-macro-crate', name, *extra], cache=cache,
                             timeout=timeout, optimization=optimization, prepare=interface,
                             panic_strategy=panic_strategy)
 

@@ -98,6 +98,26 @@ def source_arguments(configuration, application=True):
             raise ValueError('a source guest environment needs the guest\'s own cfg scope')
         for key, value in sorted(variables.items()):
             arguments.extend(['--source-guest-env', f"{guest['name']}={key}={value}"])
+    for guest in guests:
+        # A guest key need not be its crate name, so two crates of one name
+        # can share a graph; `externs` replaces the shared extern prelude
+        # with the guest's own `--extern ALIAS=TARGET` list.
+        if 'crate_name' in guest:
+            if identifier(guest['crate_name']) != guest['crate_name']:
+                raise ValueError('invalid source guest crate name')
+            arguments.extend(['--source-guest-crate-name', f"{guest['name']}={guest['crate_name']}"])
+        if 'externs' in guest:
+            externs = guest['externs']
+            if not isinstance(externs, list) or any(
+                    identifier(alias) != alias or identifier(target) != target
+                    for alias, target in externs):
+                raise ValueError('invalid source guest externs')
+            arguments.extend(['--source-guest-extern', guest['name']])
+            for alias, target in externs:
+                arguments.extend(['--source-guest-extern', f"{guest['name']}={alias}={target}"])
+        if guest.get('stable') is True:
+            # A Cargo crate: the stable release channel, where `#![feature]` is E0554.
+            arguments.extend(['--source-guest-stable', guest['name']])
     extra = configuration.get('arguments', [])
     if not isinstance(extra, list) or any(
             not isinstance(value, str) or not value or '\0' in value for value in extra):
