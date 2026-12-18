@@ -24,6 +24,11 @@ jointness across host token conversions.
 - **Helpers.** A derive's helper attributes are inert inside the item it
   derives from. On any other item, a helper name is an unresolved attribute.
   A derive entry used as an attribute is unresolved as well.
+- **Re-exports.** A library may re-export a macro crate's entries, as serde
+  re-exports serde_derive's `Serialize` and `Deserialize`. Its metadata names
+  the host that serves each re-exported entry. A crate that depends on the
+  library reaches the entry by path, import, renamed import or glob import,
+  without naming the macro crate, and a derive brings its helpers with it.
 - **Tokens.** An item's tokens keep their source locations. A fragment that
   `macro_rules!` substituted reaches the host as an invisible group.
   Punctuation keeps its spacing, and an expansion's own tokens come back
@@ -73,4 +78,5 @@ caches it by identity under `obj/host-tools`.
   expansion view, that equal what the rustc-built program prints. Each failure
   exits 1 and names its cause.
 - **Programs:** native programs print what the rustc-built programs print,
-  including serde's round trips through real derived implementations.
+  including serde's round trips through real derived implementations and
+  entries that a library re-exports.

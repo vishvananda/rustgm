@@ -798,6 +798,13 @@ impl Session<'_> {
             ModulePath::Found(target) => lookup(AliasScope::Module(target))
                 .filter(|binding| accessible(self.graph, binding.access, module))
                 .and_then(|binding| binding.target),
+            ModulePath::Imported(owner) => {
+                let key = self
+                    .imported
+                    .paths
+                    .lookup_in(owner, [], self.graph.names.get(name))?;
+                self.metadata_host(key, kind)
+            }
             ModulePath::Pending(..) => {
                 let entry = self.external_host(module, lexical, prefixes, name, absolute, kind)?;
                 self.procedural_id(name, entry)
@@ -1156,6 +1163,19 @@ impl Session<'_> {
                                 &mut self.ready,
                             );
                         }
+                        if let Some(key) =
+                            self.imported
+                                .paths
+                                .lookup_in(owner, [], self.graph.names.get(name))
+                        {
+                            self.bind_metadata_hosts(
+                                import.scope,
+                                alias,
+                                key,
+                                false,
+                                import.access,
+                            );
+                        }
                     }
                     ImportKind::Glob => {
                         for (name, key) in self.imported.paths.glob(owner, Kind::Module) {
@@ -1173,6 +1193,7 @@ impl Session<'_> {
                                     import.access,
                                 );
                             }
+                            self.bind_metadata_hosts(import.scope, name, key, true, import.access);
                         }
                     }
                     ImportKind::Prelude => {}
@@ -1462,6 +1483,33 @@ impl Session<'_> {
                 }
                 AliasScope::Prelude => self.paths.wake(Key::Prelude(name), &mut self.ready),
                 AliasScope::Extern => unreachable!("extern aliases are declarations"),
+            }
+        }
+    }
+
+    /// Binds the attribute and derive entries of a procedural macro that a
+    /// dependency re-exports.
+    fn bind_metadata_hosts(
+        &mut self,
+        scope: AliasScope,
+        alias: NameId,
+        key: MacroKey,
+        glob: bool,
+        access: Access,
+    ) {
+        for kind in [ProcKind::Attribute, ProcKind::Derive] {
+            if let Some(selected) = self.metadata_host(key, kind) {
+                self.paths.bind_host(
+                    scope,
+                    alias,
+                    kind,
+                    glob,
+                    HostBinding {
+                        target: Some(selected),
+                        access,
+                    },
+                    &mut self.ready,
+                );
             }
         }
     }

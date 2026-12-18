@@ -51,6 +51,11 @@ pub(crate) trait Hosts {
     fn crate_names(&self) -> Vec<&str>;
     fn exports(&self, name: &str) -> Option<Vec<(&str, Kind, EntryKey)>>;
     fn entry(&self, krate: &str, name: &str, kind: Kind) -> Option<EntryKey>;
+    /// The build identity of the host selected as `krate`.
+    fn identity(&self, krate: &str) -> Option<&str>;
+    /// An entry of any loaded host, including one loaded only because a
+    /// dependency re-exports its macros.
+    fn identity_entry(&self, identity: &str, name: &str, kind: Kind) -> Option<EntryKey>;
     fn definition(&self, key: EntryKey) -> (&Path, Span);
     fn helpers(&self, key: EntryKey) -> &[Box<str>];
     fn expand(

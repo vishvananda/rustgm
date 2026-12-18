@@ -105,10 +105,19 @@ impl Expanded {
         exports: &Exports,
         out: &mut Writer,
     ) -> WireResult<()> {
-        let site = graph
-            .def(def)
-            .site
-            .ok_or("metadata macro has no definition site")?;
+        let Some(site) = graph.def(def).site else {
+            // A re-exported procedural macro names its host. Its frame has no
+            // builtin, permissions or rules.
+            let identity = graph
+                .procedural_macros
+                .as_ref()
+                .and_then(|macros| macros.get(&def))
+                .ok_or("metadata macro has no definition site")?;
+            out.byte(0);
+            out.byte(0);
+            out.string("")?;
+            return out.string(identity);
+        };
         let file = graph.modules.file(site.file);
         let builtin = self
             .attributes
@@ -428,6 +437,11 @@ impl Session<'_> {
             return Some(id);
         }
         let (name, frame) = self.imported.inputs?.macro_frame(key).ok()?;
+        if frame.procedural.is_some() {
+            let id = self.metadata_host(key, crate::procedural::Kind::Bang)?;
+            self.imported.registered.insert(key, id);
+            return Some(id);
+        }
         let name = self.graph.names.intern(name);
         let root = self.graph.names.intern(&format!("$crate#{}", key.krate));
         let id = MacroId::try_from(self.expansion.records.len()).ok()?;
@@ -463,6 +477,22 @@ impl Session<'_> {
         self.rules.push(None);
         self.imported.registered.insert(key, id);
         Some(id)
+    }
+
+    /// Selects the `kind` entry of a procedural macro that a dependency
+    /// re-exports, from the host the frame names.
+    pub(super) fn metadata_host(
+        &mut self,
+        key: MacroKey,
+        kind: crate::procedural::Kind,
+    ) -> Option<MacroId> {
+        let (name, frame) = self.imported.inputs?.macro_frame(key).ok()?;
+        let entry = self
+            .provider
+            .proc_macros()?
+            .identity_entry(frame.procedural?, name, kind)?;
+        let name = self.graph.names.intern(name);
+        self.procedural_id(name, entry)
     }
 
     pub(super) fn expand_imported(

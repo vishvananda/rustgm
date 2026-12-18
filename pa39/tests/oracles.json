@@ -7,11 +7,12 @@
     "tests/oracles/expansion/attribute-groups.out": "7c87450f6b1fa5a4fb69440e8edae40597093ede57318156bdbbacfc6ad49489",
     "tests/oracles/expansion/attribute-order.out": "cba723f3bbdeef890306355e00e36be6d75335d354b18fc9141705a2c63180fd",
     "tests/oracles/native/probes.stdout": "44eaac4077f65dfd15b22e64f737d1e9af226e7321dbd99b028b9c91cb1f5c3c",
+    "tests/oracles/native/reexported-macros.stdout": "388aab4253ef208877a64d43a3832905a75a7b51bd85cddd1225f54dc0d31614",
     "tests/oracles/native/serde-roundtrip.stdout": "861870823092e67c71a0b7e5621d6ece85dec29b6be6d3da8aa75dffc8861dd6",
     "tests/oracles/scripts/proc-macro2.json": "e2b252cbbb351cd104b468b85cd11f0d21bf9f6768378a483317c7c37b65e142",
     "tests/oracles/scripts/quote.json": "64960201f27d0caf1e9a8a0253888a222eb82a5fda2fc7ce5f7dfafbb5cdc1ac",
     "tests/oracles/scripts/serde.json": "8ac551d0aa1850428d7e9f7e30ea6ac31c9b7e4ae2afb1097ca66aaefc1bb804",
     "tests/oracles/scripts/serde_core.json": "93831a2486a110ff2b807c158e5bbbe7e695df719d827ec7c657e37866142dbf"
   },
-  "outcomes_sha256": "c73194ae5e45c873a4ef908d5ce6383e55330b4518ba699e26faf336cf9e815d"
+  "outcomes_sha256": "c29a8975a04be58271d1f5c4693110cf844441ecba942a97fb458e02719b69ae"
 }

@@ -26,10 +26,13 @@ pub(super) struct Options {
     pub(super) timeout: Option<Duration>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Selection {
     interfaces: HashMap<String, PathBuf>,
     hosts: HashMap<String, PathBuf>,
+    // Interface and host of each crate reachable only through a dependency
+    // that re-exports its macros. These crates are not extern names.
+    dependencies: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Selection {
@@ -47,7 +50,25 @@ impl Selection {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.interfaces.is_empty() && self.hosts.is_empty()
+        self.interfaces.is_empty() && self.hosts.is_empty() && self.dependencies.is_empty()
+    }
+
+    /// Makes every host that `earlier` selects available to re-exports
+    /// without naming its crate here.
+    pub(super) fn inherit(&mut self, earlier: &Self) {
+        let mut names: Vec<_> = earlier.interfaces.keys().collect();
+        names.sort_unstable();
+        let selected = names.into_iter().map(|name| {
+            (
+                earlier.interfaces[name].clone(),
+                earlier.hosts[name].clone(),
+            )
+        });
+        for pair in selected.chain(earlier.dependencies.iter().cloned()) {
+            if !self.dependencies.contains(&pair) {
+                self.dependencies.push(pair);
+            }
+        }
     }
 
     pub(super) fn validate(&self) -> Result<(), Failure> {

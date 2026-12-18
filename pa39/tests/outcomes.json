@@ -75,6 +75,15 @@
       "dependencies": [
         "serde_core"
       ]
+    },
+    "relay": {
+      "package": "tests/libraries/relay",
+      "edition": "2021",
+      "root": "src/lib.rs",
+      "features": [],
+      "macros": [
+        "probe"
+      ]
     }
   },
   "scripts": [
@@ -265,6 +274,13 @@
       ],
       "rustc_status": 1,
       "compile_stderr": "unresolved attribute macro is not in path scope"
+    },
+    {
+      "name": "reexported-macros",
+      "crates": [
+        "relay"
+      ],
+      "status": 0
     }
   ]
 }

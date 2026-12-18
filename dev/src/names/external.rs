@@ -363,6 +363,10 @@ impl Resolver {
                 kind: Kind::ExternCrate,
             });
             self.graph.extern_aliases.insert(alias, def);
+            let identity: Box<str> = hosts
+                .identity(name)
+                .ok_or(crate::source::Missing("procedural macro host identity"))?
+                .into();
             let mut exported = crate::fasthash::HashSet::default();
             for (name, _, _) in hosts
                 .exports(name)
@@ -371,7 +375,11 @@ impl Resolver {
                 if !exported.insert(name) {
                     continue;
                 }
-                self.synthetic(crate_scope, Namespace::Macro, Kind::Macro, name, None);
+                let def = self.synthetic(crate_scope, Namespace::Macro, Kind::Macro, name, None);
+                self.graph
+                    .procedural_macros
+                    .get_or_insert_with(Box::default)
+                    .insert(def, identity.clone());
             }
         }
         Ok(())

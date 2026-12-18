@@ -360,8 +360,25 @@ class Grader:
             visit(name)
         return ordered, inputs
 
+    def library_macros(self, guests):
+        """Each library guest's own macro crates, selected for that guest only."""
+        arguments = []
+        for guest in guests:
+            for macro in self.outcomes['libraries'][guest['name']].get('macros', []):
+                record = self.hosts.get(macro)
+                if record is None:
+                    raise ValueError(f'macro crate {macro} has no host')
+                selection = f"{guest['name']}={macro}="
+                arguments += ['--source-guest-proc-macro-extern',
+                              selection + record['interface']['path'],
+                              '--source-guest-proc-macro-host',
+                              selection + record['executable']['path']]
+        return arguments
+
     def host(self, macro):
         guests, inputs = self.libraries(macro.get('dependencies', []))
+        if self.library_macros(guests):
+            raise ValueError(f"macro crate {macro['name']} depends on a library that uses macros")
         name = macro['name']
         package = package_dir(macro)
         graph = {'crate': name, 'guests': [*guests, {
@@ -448,8 +465,10 @@ class Grader:
         guests, inputs = self.libraries(program.get('crates', []))
         relative = f"programs/{program['name']}.rs"
         inputs[relative] = TESTS / 'native' / f"{program['name']}.rs"
+        arguments = [*self.library_macros(guests),
+                     *self.procedural_arguments(program.get('macros', []))]
         guests.append({'name': 'app', 'edition': '2021', 'path': relative, 'cfg': []})
-        configuration = host_tools.session(guests, self.procedural_arguments(program.get('macros', [])))
+        configuration = host_tools.session(guests, arguments)
         folder = self.work / 'programs' / program['name']
         if folder.exists():
             shutil.rmtree(folder)

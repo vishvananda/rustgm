@@ -77,6 +77,22 @@ impl Hosts {
             };
             hosts.paths.insert(name.clone(), index);
         }
+        for (interface, executable) in &selection.dependencies {
+            let files = (
+                std::path::absolute(interface)?,
+                std::path::absolute(executable)?,
+            );
+            if let std::collections::hash_map::Entry::Vacant(build) = builds.entry(files) {
+                let (interface, executable) = build.key();
+                let data = std::fs::read(interface)?;
+                let index = u32::try_from(hosts.providers.len())
+                    .map_err(|_| invalid("too many procedural macro hosts"))?;
+                hosts
+                    .providers
+                    .push(Host::decode(&data, executable.clone())?);
+                build.insert(index);
+            }
+        }
         Ok(Some(Box::new(hosts)))
     }
 }
@@ -121,6 +137,22 @@ impl crate::procedural::Hosts for Hosts {
         let &index = self.paths.get(krate)?;
         let entry = self.providers[index as usize].exports.get(name)?[kind as usize]?;
         Some(EntryKey(index, entry))
+    }
+
+    fn identity(&self, krate: &str) -> Option<&str> {
+        let &index = self.paths.get(krate)?;
+        Some(&self.providers[index as usize].identity)
+    }
+
+    fn identity_entry(&self, identity: &str, name: &str, kind: Kind) -> Option<EntryKey> {
+        self.providers
+            .iter()
+            .zip(0..)
+            .filter(|(host, _)| host.identity == identity)
+            .find_map(|(host, index)| {
+                let entry = host.exports.get(name)?[kind as usize]?;
+                Some(EntryKey(index, entry))
+            })
     }
 
     fn definition(&self, key: EntryKey) -> (&Path, Span) {

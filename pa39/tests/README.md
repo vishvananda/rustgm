@@ -10,8 +10,9 @@ declared outcome. Never edit an oracle by hand.
 | Folder | Family | Contents |
 | --- | --- | --- |
 | `macros/` | derive and attribute hosts | `probe`: `Describe`, a derive with a `describe` helper, and the attribute macros `stamp` (keeps the item), `replace` (replaces it), `nest` (emits an item with a derive of its own) and `again` (emits another attribute). Each reports the tokens it receives: a group's delimiters, `$(`…`)$` for an invisible one, and `~` after a joint punctuation |
+| `libraries/` | re-exported entries | `relay`: re-exports `probe`'s `Describe`, its `stamp` renamed `label`, and every entry through the module `all`, using `probe` as its own macro crate |
 | `expansion/` | attribute order, arguments, configuration, delimiter-none groups, failures | One crate per case. A success defines constants the rustc-built program prints |
-| `native/` | derive output, nested expansion, helper scope, serde_derive integration | Programs built through the LowIR pipeline and run |
+| `native/` | derive output, nested expansion, helper scope, re-exported entries, serde_derive integration | Programs built through the LowIR pipeline and run |
 
 proc-macro2 1.0.107, quote 1.0.47 and unicode-ident 1.0.26 are PA38's crates.
 Original syn 3.0.7, serde_derive 1.0.229, serde 1.0.229 and serde_core 1.0.229
@@ -36,6 +37,9 @@ checked against their locked SHA-256s.
   and jointness, run natively.
 - `helper-scope`: a helper is inert only inside the item whose derive
   registers it.
+- `reexported-macros`: a derive and attributes that only `relay` makes
+  visible, reached by import, qualified path, renamed re-export and glob
+  import. The program never names `probe`.
 - `serde-roundtrip`: real `Serialize` and `Deserialize` derives, with
   `rename`, `rename_all`, `default`, `skip` and `borrow`, through a token-stream
   data format written in the program. Every value round-trips, a borrowed

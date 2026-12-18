@@ -408,6 +408,8 @@ impl Invocation {
         })?;
         options.sysroot = names::Sysroot::Client(core.crate_identity().clone());
         let mut guests = self.source_graph.units.iter().peekable();
+        // Hosts selected by earlier guests serve the macros they re-export.
+        let mut inherited = procedural::Selection::default();
         while let Some(guest) = guests.next() {
             let identity = names::LibraryIdentity::new(&guest.name, "source")
                 .ok_or(Failure::Usage("invalid source guest name"))?;
@@ -418,6 +420,11 @@ impl Invocation {
                 .macros
                 .get(&guest.name)
                 .or_else(|| (!library).then_some(&self.procedural.selected));
+            let mut selection = macros.cloned().unwrap_or_default();
+            selection.inherit(&inherited);
+            if let Some(macros) = macros {
+                inherited.inherit(macros);
+            }
             build(SourceUnit {
                 name: &guest.name,
                 edition: guest.edition.unwrap_or(self.edition),
@@ -425,7 +432,7 @@ impl Invocation {
                 identity: &identity,
                 cfg: guest.cfg.as_ref().unwrap_or(cfg),
                 environment: self.source_graph.environments.get(&guest.name),
-                macros,
+                macros: Some(&selection).filter(|selection| !selection.is_empty()),
                 options: &options,
                 provider: false,
                 library,

@@ -1,0 +1,6 @@
+# [ describe ( imported ) ] struct Imported ; 
+struct Qualified ( # [ describe ( field ) ] u8 ) ; 
+fn renamed ( ) -~ > u8 { 3 } 
+const GLOBBED : u8 = 4 ; 
+enum Nested { Only , } 
+3 4 5

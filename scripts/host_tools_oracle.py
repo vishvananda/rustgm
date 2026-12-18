@@ -76,6 +76,7 @@ class Oracle:
             return self.libraries[name]
         library = self.outcomes['libraries'][name]
         dependencies = [self.library(dependency) for dependency in library.get('dependencies', [])]
+        dependencies += [self.macros[macro] for macro in library.get('macros', [])]
         package = grader.package_dir(library)
         cfg = grader.feature_cfgs(library['features'])
         environment = grader.crate_environment(library, package, name)
@@ -91,6 +92,7 @@ class Oracle:
             f"--edition={library['edition']}", '--crate-name', name, '--crate-type', 'rlib',
             *[argument for setting in cfg for argument in ('--cfg', setting)],
             *self.extern_arguments(dependencies), '-L', f"dependency={output.parent}",
+            '-L', f"dependency={self.work / 'macros'}",
             str(package / library['root']), '-o', str(output), env=environment)
         if built.returncode:
             raise ValueError(f'rustc rejects library {name}: {built.stderr.decode()[:600]}')
@@ -155,8 +157,10 @@ class Oracle:
         externs = [*self.macros_for(program), *(self.library(name) for name in program.get('crates', []))]
         binary = self.work / 'programs' / program['name']
         binary.parent.mkdir(parents=True, exist_ok=True)
+        # A library's re-exported macros load their crate from `macros/`.
         built = self.rustc_command('--edition=2021', *self.extern_arguments(externs),
                                    '-L', f"dependency={self.work / 'libraries'}",
+                                   '-L', f"dependency={self.work / 'macros'}",
                                    str(grader.TESTS / 'native' / f"{program['name']}.rs"), '-o', str(binary))
         if built.returncode != program.get('rustc_status', 0):
             raise ValueError(f"rustc exits {built.returncode} on program {program['name']}: "

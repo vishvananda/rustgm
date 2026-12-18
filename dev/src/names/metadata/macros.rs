@@ -20,6 +20,8 @@ pub(in crate::names) struct MacroFrame<'a> {
     pub(in crate::names) token_editions: Vec<(crate::source::Span, crate::edition::Edition)>,
     item_scopes: &'a [[u8; 4]],
     pub(in crate::names) features: Vec<&'a str>,
+    /// The host identity of a re-exported procedural macro.
+    pub(in crate::names) procedural: Option<&'a str>,
 }
 
 impl<'a> MacroFrame<'a> {
@@ -27,6 +29,23 @@ impl<'a> MacroFrame<'a> {
         let builtin = row.byte()?;
         let permissions = row.byte()?;
         let rules = row.string()?;
+        if builtin == 0 && rules.is_empty() {
+            let identity = row.string()?;
+            if permissions != 0 || identity.is_empty() || identity.contains('\0') || !row.finished()
+            {
+                return Err("invalid metadata procedural macro");
+            }
+            return Ok(Self {
+                builtin,
+                permissions,
+                rules,
+                edition: artifact.edition,
+                token_editions: Vec::new(),
+                item_scopes: &[],
+                features: Vec::new(),
+                procedural: Some(identity),
+            });
+        }
         let invalid = if builtin == 0 {
             rules.is_empty()
         } else {
@@ -97,6 +116,7 @@ impl<'a> MacroFrame<'a> {
             token_editions,
             item_scopes,
             features,
+            procedural: None,
         })
     }
 

@@ -456,6 +456,8 @@ pub(crate) struct Graph {
     legacy_metadata: Option<Box<metadata::LegacyArguments>>,
     extern_aliases: HashMap<NameId, DefId>,
     extern_targets: HashMap<DefId, DefId>,
+    // Host identities of procedural macros, written when a library re-exports one.
+    procedural_macros: Option<Box<HashMap<DefId, Box<str>>>>,
     imported_mutable_statics: crate::fasthash::HashSet<DefId>,
     extern_blocks: Vec<(ScopeId, Site)>,
     global_assembly: Box<[(DefId, Site)]>,
@@ -574,6 +576,7 @@ impl Graph {
             legacy_metadata: None,
             extern_aliases: HashMap::default(),
             extern_targets: HashMap::default(),
+            procedural_macros: None,
             imported_mutable_statics: crate::fasthash::HashSet::default(),
             extern_blocks: Vec::new(),
             global_assembly: Box::default(),
