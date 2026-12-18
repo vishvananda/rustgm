@@ -69,6 +69,15 @@ struct SharedBorrow {
     previous: u32,
 }
 
+// A search of a pointer slot's address, pushed at `depth` on the work stack.
+// Its descendants finish before anything below it, so when the stack returns
+// to `depth` every candidate it found follows the first `found` candidates.
+struct SlotSearch {
+    depth: usize,
+    found: usize,
+    candidate: Candidate,
+}
+
 #[derive(Default)]
 pub(super) struct Provenance {
     definitions: Vec<(LocalId, Location, Definition)>,
@@ -89,6 +98,7 @@ pub(super) struct Provenance {
     aliases: Vec<PathId>,
     visited_values: HashSet<Query>,
     shared_borrows: Vec<SharedBorrow>,
+    slot_searches: Vec<SlotSearch>,
 }
 
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -412,6 +422,7 @@ impl Provenance {
         self.work.clear();
         self.visited_values.clear();
         self.shared_borrows.clear();
+        self.slot_searches.clear();
         self.work.push(Query {
             cursor: reference.map_or(Cursor::Address(path, location), Cursor::Value),
             suffix: Vec::new(),
@@ -423,7 +434,20 @@ impl Provenance {
             read_line: Some(points.straight_line_head(location.block)),
             shared_borrow: 0,
         });
-        while let Some(mut query) = self.work.pop() {
+        loop {
+            while let Some(search) = self
+                .slot_searches
+                .pop_if(|search| self.work.len() <= search.depth)
+            {
+                // No path through the slot's address produced a candidate,
+                // as when each repeats a loan already on its chain.
+                if output.len() == search.found {
+                    output.push(search.candidate);
+                }
+            }
+            let Some(mut query) = self.work.pop() else {
+                break;
+            };
             budget.charge(1)?;
             match query.cursor {
                 Cursor::Address(path, location) => {
@@ -483,11 +507,55 @@ impl Provenance {
                         self.value(cx, points, places, (value, location), query, output, budget)?;
                     }
                 }
-                Cursor::Load(..) | Cursor::External => output.push(fallback(places, &query)),
+                Cursor::Load(path, location) => {
+                    let found = output.len();
+                    self.load_slot(places, &query, (path, location), found, budget)?;
+                }
+                Cursor::External => output.push(fallback(places, &query)),
             }
         }
         output.sort_unstable();
         output.dedup();
+        Ok(())
+    }
+
+    // A pointer loaded from behind another reference has no tracked value,
+    // so the access keeps that pointer's referent as its identity. Reaching
+    // the slot still goes through the loans that produced its address, so
+    // search that address for the access's reborrow chain.
+    fn load_slot(
+        &mut self,
+        places: &mut Places,
+        query: &Query,
+        (path, location): (PathId, Location),
+        found: usize,
+        budget: &mut Budget,
+    ) -> Check<()> {
+        budget.charge(query.suffix.len() + query.fields.len())?;
+        let candidate = fallback(places, query);
+        let slot = suffix_path(places, path, &query.fields);
+        let search = Query {
+            cursor: Cursor::Address(slot, location),
+            suffix: Vec::new(),
+            fields: Vec::new(),
+            fallback: slot,
+            opaque: Some((candidate.path, candidate.visit)),
+            parents: query.parents,
+            definition: query.definition,
+            read_line: query.read_line,
+            shared_borrow: 0,
+        };
+        if self.visited_values.insert(search.clone()) {
+            self.slot_searches.push(SlotSearch {
+                depth: self.work.len(),
+                found,
+                candidate,
+            });
+            self.work.push(Query {
+                shared_borrow: query.shared_borrow,
+                ..search
+            });
+        }
         Ok(())
     }
 

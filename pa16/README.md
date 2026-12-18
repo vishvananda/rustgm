@@ -16,8 +16,10 @@ Infer reference-use regions over CFG points. Last use can end a loan before its
 lexical scope ends; a reference that survives a branch or loop must remain
 valid on every relevant path. Reborrow relationships retain their directed
 ancestry. Accessing a mutable borrow's referent differs from overwriting the
-pointer variable that contains it. Check temporary, local and promoted storage
-ends, including edge-specific ends and diverging control flow.
+pointer variable that contains it. The overwrite releases loans taken through
+the old pointer, but not a loan taken through another named reference, even
+when the new pointer was reborrowed from it. Check temporary, local and
+promoted storage ends, including edge-specific ends and diverging control flow.
 
 A repeated call defines a fresh result value on each loop visit. Retire loans
 through the replaced temporary while preserving loans on real input places;

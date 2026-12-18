@@ -646,14 +646,15 @@ impl Transfer<'_, '_> {
             }
         }
         // The new slot owns its RHS reborrow and the inlined reborrows used
-        // to produce it. A named reference along that path can still be live.
+        // to produce it. A named reference along that path can be reborrowed
+        // again, so loans through named storage stay in the state.
         loop {
             self.budget.charge(1)?;
-            self.forwarded.push(loan);
             let path = self.places[self.places.loans[loan as usize].path];
             let Root::Value(mut input) = path.root else {
                 break;
             };
+            self.forwarded.push(loan);
             if !path.dereference || path.raw {
                 break;
             }
