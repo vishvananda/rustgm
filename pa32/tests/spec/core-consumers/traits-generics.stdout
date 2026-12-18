@@ -18,3 +18,5 @@ impl iter 5 Some(8)
 dog says woof / dog woof
 sizes 16 8 48
 masks 537 [Mask { lo: 1, hi: 2 }, Mask { lo: 3, hi: 4 }] (Mask { lo: 'a', hi: 'z' }, [Mask { lo: 'b', hi: 'y' }])
+clone_from (1, 2) (6, 'y') [(5, 6), (7, 8)]
+literal receivers Some(7) Some((8, 9)) (12, 13) 2.5

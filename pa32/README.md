@@ -52,6 +52,11 @@ consumer uses a qualified path and the traits consumer imports an alias.
 In an ordinary build, both remove the annotated function before its body
 is checked. Resolve the identity through the provider's exported macros.
 
+The traits consumer looks up methods on tuples, `Option` values and literals
+whose integer types are not yet inferred. Prove core's `Clone`, `Copy` and
+`Destruct` requirements from the elements, and treat each requirement on a
+numeric literal as holding for every numeric type.
+
 When a consumer exposes a layout problem, compare a default PA12 enum with
 a representation-qualified control. Check the tag and payload offsets in
 the layout view, emitted loads and imported metadata before applying a more

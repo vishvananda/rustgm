@@ -368,6 +368,21 @@ fn copy_pair<V: Copy>(pair: &(Mask<V>, [Mask<V>; 1])) -> (Mask<V>, [Mask<V>; 1])
     *pair
 }
 
+/// A user implementation whose condition asks for Copy of the receiver's item.
+trait Refill {
+    fn refill(&mut self, source: &Self);
+}
+
+struct Bag<T> {
+    item: T,
+}
+
+impl<T: Copy> Refill for Bag<T> {
+    fn refill(&mut self, source: &Self) {
+        self.item = source.item;
+    }
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let square = Square(4);
     let rect = Rect { w: 3, h: 7 };
@@ -443,5 +458,24 @@ fn run(out: &mut Out) -> fmt::Result {
     let teddy = Teddy { masks: [Mask { lo: 1u8, hi: 2 }, Mask { lo: 3, hi: 4 }] };
     let pair = (Mask { lo: 'a', hi: 'z' }, [Mask { lo: 'b', hi: 'y' }]);
     writeln!(out, "masks {} {:?} {:?}", teddy.find(5), copy_masks(&teddy.masks), copy_pair(&pair))?;
+    // Each receiver's type still holds integer or float literals when its
+    // method is looked up. Clone, Copy and Destruct of a tuple, an Option or
+    // a literal follow from its elements, so lookup selects the method.
+    let mut pair = (3, 4);
+    pair.clone_from(&(1u8, 2u8));
+    let mut mixed = (5, 'x');
+    mixed.clone_from(&(6i64, 'y'));
+    let mut rows = [(1, 2), (3, 4)];
+    rows.clone_from(&[(5i8, 6i8), (7, 8)]);
+    writeln!(out, "clone_from {:?} {:?} {:?}", pair, mixed, rows)?;
+    let single = Some(7);
+    let wide: Option<u16> = single.clone();
+    let nested = Some((8, 9));
+    let typed: Option<(i32, u64)> = nested.clone();
+    let mut bag = Bag { item: (10, 11) };
+    bag.refill(&Bag { item: (12u32, 13u32) });
+    let mut real = Bag { item: 0.5 };
+    real.refill(&Bag { item: 2.5f64 });
+    writeln!(out, "literal receivers {:?} {:?} {:?} {}", wide, typed, bag.item, real.item)?;
     Ok(())
 }

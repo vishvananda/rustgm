@@ -28,8 +28,10 @@ impl TraitProof {
         let types = &mut checker.typed.types;
         let arguments = match types.get(goal.subject) {
             Shape::Tuple(fields) if types.lists.get(fields).len() <= 12 => {
+                let premise = Goal::from_application(types, goal);
+                let elements = (&premise, goal.subject.into(), fields);
                 return self
-                    .prove_tuple_elements(checker, source, terms, assumptions, (goal, fields))
+                    .prove_tuple_elements(checker, source, terms, assumptions, elements)
                     .map(Some);
             }
             Shape::Aggregate(definition, _, _, arguments)
@@ -54,7 +56,9 @@ impl TraitProof {
             })
             .collect();
         let inputs = checker.typed.types.lists.intern(&inputs);
-        self.prove_tuple_elements(checker, source, terms, assumptions, (goal, inputs))
+        let premise = Goal::from_application(&checker.typed.types, goal);
+        let elements = (&premise, goal.subject.into(), inputs);
+        self.prove_tuple_elements(checker, source, terms, assumptions, elements)
             .map(Some)
     }
 

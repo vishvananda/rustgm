@@ -1,0 +1,1 @@
+trait Refill{fn refill(&mut self,source:&Self);}struct Bag<T>{item:T}impl<T:Clone> Refill for Bag<T>{fn refill(&mut self,source:&Self){self.item=source.item.clone();}}struct V(u8);fn main(){let mut bag=Bag{item:(3,V(4))};bag.refill(&Bag{item:(1u8,V(2))});}

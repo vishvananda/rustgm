@@ -985,11 +985,18 @@ impl TraitProof {
             if builtin && key.arguments == List::EMPTY && key.lifetimes == List::EMPTY {
                 return Ok(Outcome::Proven(Evidence::Builtin));
             }
+        } else if key.is_none() && callable::proves_closure_destruct(checker, terms, goal) {
+            return Ok(Outcome::Proven(Evidence::Builtin));
         } else if key.is_none()
             && !goal.assumption_only
             && let Some(language) = checker.constant_language.as_deref()
-            && [language.pointee_sized, language.meta_sized, language.sized]
-                .contains(&Some(goal.definition))
+            && [
+                language.pointee_sized,
+                language.meta_sized,
+                language.sized,
+                language.destruct,
+            ]
+            .contains(&Some(goal.definition))
             && goal.arguments.is_empty()
             && goal.lifetimes == List::EMPTY
         {
@@ -998,7 +1005,8 @@ impl TraitProof {
                 terms.variable_class(root),
                 Some(Class::Integer | Class::Float)
             ) {
-                // Each possible numeric type satisfies these sizing bounds.
+                // Each possible numeric type satisfies these sizing bounds
+                // and, as every well-formed type, ordinary Destruct.
                 return Ok(Outcome::Proven(Evidence::Builtin));
             }
             if matches!(
@@ -1018,8 +1026,6 @@ impl TraitProof {
                 // storage and formation. Lookup can use the known outer shape.
                 return Ok(Outcome::Deferred);
             }
-        } else if key.is_none() && callable::proves_closure_destruct(checker, terms, goal) {
-            return Ok(Outcome::Proven(Evidence::Builtin));
         }
         let auto = checker.is_auto_trait(goal.definition);
         if let Some(key) = key {
@@ -1391,10 +1397,10 @@ impl TraitProof {
             return Ok(Outcome::Missing);
         }
         if matches!(outcome, Outcome::Missing)
-            && let Some(key) = key
-            && let Some(elements) = checker.source_product_trait_fields(key)
+            && let Some(outcome) =
+                self.prove_product_fields(checker, source, terms, assumptions, (goal, key, root))?
         {
-            return self.prove_tuple_elements(checker, source, terms, assumptions, (key, elements));
+            return Ok(outcome);
         }
         if matches!(outcome, Outcome::Missing)
             && let Some(outcome) =
@@ -1432,14 +1438,15 @@ impl TraitProof {
                 {
                     return Ok(Outcome::Proven(Evidence::Builtin));
                 }
-            } else if let Some(Shape::Aggregate(def, ..)) = terms.shape(types, root)
-                && checker
-                    .graph
-                    .slice_cursors
-                    .as_deref()
-                    .is_some_and(|(headers, _)| headers[0].nominal.definition == def)
-            {
-                return Ok(Outcome::Deferred);
+            } else {
+                let cursor = matches!(terms.shape(types, root), Some(Shape::Aggregate(def, ..))
+                    if checker.graph.slice_cursors.as_deref()
+                        .is_some_and(|(headers, _)| headers[0].nominal.definition == def));
+                // Every numeric type is Copy. A literal's type, like a slice
+                // cursor's element, decides the call once it is inferred.
+                if cursor || numeric.is_some() {
+                    return Ok(Outcome::Deferred);
+                }
             }
         }
         if matches!(outcome, Outcome::Missing) && checker.is_auto_trait(goal.definition) {

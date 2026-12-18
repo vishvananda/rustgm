@@ -299,6 +299,8 @@
   "tests/spec/iteration/clone/inherent-winner-with-iter.rs",
   "tests/spec/iteration/clone/item-survives-clone-owner.rs",
   "tests/spec/iteration/clone/iter-still-not-copy.rs",
+  "tests/spec/iteration/clone/literal-receiver-nonclone-reject.rs",
+  "tests/spec/iteration/clone/literal-receivers.rs",
   "tests/spec/iteration/clone/live-borrowed-item.rs",
   "tests/spec/iteration/clone/macro-canonical-origin.rs",
   "tests/spec/iteration/clone/no-prelude-generic.rs",
@@ -17375,6 +17377,44 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/iteration/clone/literal-receivers.rs",
+   "source_sha256": "3c3c38f17b3ded271e0f6b566099aa41b3d522f5577f6b55a592c0b141baa29a",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.iteration"
+   ],
+   "work_units": [
+    "iteration-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/iteration/clone/literal-receiver-nonclone-reject.rs",
+   "source_sha256": "1f547977a17f534b9d1132d3de0e00cb0cbf084216e00006b6abe1be9a9dc04f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.iteration"
+   ],
+   "work_units": [
+    "iteration-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
    }
   },
   {

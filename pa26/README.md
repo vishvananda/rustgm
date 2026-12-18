@@ -68,10 +68,15 @@ normal exhaustion.
 
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
-copies cursor state independently of the elements. Mutable iteration
-returns disjoint items and preserves the remaining slice. The item's source
-lifetime and the short borrow of the iterator receiver remain distinct.
-Empty slices and zero-sized elements retain their logical length. See the
+copies cursor state independently of the elements. Every numeric type is
+`Copy`, so a `Clone` requirement on a literal whose type is not yet inferred
+holds, and a tuple's follows from its elements. Method lookup on such a
+receiver selects the implementation and leaves the literal's type to later
+inference. A tuple with a non-`Clone` element is still rejected. Mutable
+iteration returns disjoint items and preserves the remaining slice. The
+item's source lifetime and the short borrow of the iterator receiver remain
+distinct. Empty slices and zero-sized elements retain their logical length.
+See the
 [half-open range example](tests/spec/iteration/integer-ranges/range-exclusive.rs).
 
 For mutable iteration, check the receiver update, element read and drop
