@@ -211,10 +211,11 @@
         "Hash and Hasher",
         "closures, fn pointers and impl Trait",
         "drop order",
-        "test attribute removal through a core prelude import alias"
+        "test attribute removal through a core prelude import alias",
+        "generic arrays and tuples of a derived Copy struct copied by value"
       ],
-      "source_sha256": "3a5e0d8b60936cca2d398945380974a9a2b5bc56d6726d9d86602792b5bda77d",
-      "stdout_sha256": "de73b16626f521fb0347be7b5f1b63cbbad12abe07cb7643229de78600cb69a9"
+      "source_sha256": "5a7394587114e9cb3eb66542199518ed8d67548bd3780990888a6fe1d04d0e9b",
+      "stdout_sha256": "8b08d950dfb1811e7881884a507decba5446cdd8c9c2670cdaccfd89a91016bb"
     },
     {
       "name": "cells-mem",

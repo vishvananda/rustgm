@@ -338,6 +338,36 @@ impl<T: Shape> Describe for T {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Mask<V> {
+    lo: V,
+    hi: V,
+}
+
+impl<V: Copy + Into<u32>> Mask<V> {
+    fn members(chunk: u32, masks: [Mask<V>; 2]) -> u32 {
+        masks.iter().fold(chunk, |sum, mask| sum * 10 + mask.lo.into() + mask.hi.into())
+    }
+}
+
+struct Teddy<V> {
+    masks: [Mask<V>; 2],
+}
+
+impl<V: Copy + Into<u32>> Teddy<V> {
+    fn find(&self, chunk: u32) -> u32 {
+        Mask::members(chunk, self.masks)
+    }
+}
+
+fn copy_masks<V: Copy>(masks: &[Mask<V>; 2]) -> [Mask<V>; 2] {
+    *masks
+}
+
+fn copy_pair<V: Copy>(pair: &(Mask<V>, [Mask<V>; 1])) -> (Mask<V>, [Mask<V>; 1]) {
+    *pair
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let square = Square(4);
     let rect = Rect { w: 3, h: 7 };
@@ -409,5 +439,9 @@ fn run(out: &mut Out) -> fmt::Result {
     let named: &dyn Named = &Dog;
     writeln!(out, " / {} {}", named.title(), named.sound())?;
     writeln!(out, "sizes {} {} {}", size_of::<&dyn Shape>(), size_of::<&Square>(), size_of_val(&shapes))?;
+
+    let teddy = Teddy { masks: [Mask { lo: 1u8, hi: 2 }, Mask { lo: 3, hi: 4 }] };
+    let pair = (Mask { lo: 'a', hi: 'z' }, [Mask { lo: 'b', hi: 'y' }]);
+    writeln!(out, "masks {} {:?} {:?}", teddy.find(5), copy_masks(&teddy.masks), copy_pair(&pair))?;
     Ok(())
 }

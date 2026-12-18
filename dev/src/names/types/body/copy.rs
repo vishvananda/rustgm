@@ -125,9 +125,11 @@ impl Body<'_, '_> {
         let mut conditional = Vec::new();
         let mut terms = None;
         let mut inherited_copies = None;
+        let mut components = Vec::new();
         let expressions = self.scratch.nodes.len();
         let locals = expressions + self.scratch.local_types.len();
-        for index in 0..locals + self.scratch.method_calls.len() {
+        let calls = locals + self.scratch.method_calls.len();
+        for index in 0.. {
             let (site, ty) = if index < expressions {
                 let site = self.scratch.nodes[index].0;
                 (
@@ -147,7 +149,7 @@ impl Body<'_, '_> {
                         .unwrap_or(self.regions.root),
                     self.checker.typed.definition_type(def)?,
                 )
-            } else {
+            } else if index < calls {
                 // A by-value receiver reached by autoderef has the inner
                 // type, while its source expression still has the outer type.
                 let Some((site, receiver)) =
@@ -156,8 +158,30 @@ impl Body<'_, '_> {
                     continue;
                 };
                 (site, self.finish_term(receiver)?)
+            } else if let Some(&component) = components.get(index - calls) {
+                component
+            } else {
+                break;
             };
             let types = &self.checker.typed.types;
+            // Copying an array or a tuple copies each element. The region
+            // check proves the compound from its elements' Copy proofs here.
+            match types.get(ty) {
+                Shape::Tuple(fields) => {
+                    if open_compound(types, ty) && seen.insert(ty) {
+                        let fields = types.lists.get(fields).iter();
+                        components.extend(fields.map(|&field| (site, field)));
+                    }
+                    continue;
+                }
+                Shape::Array(element, _) | Shape::DependentArray(element, _) => {
+                    if open_compound(types, ty) && seen.insert(ty) {
+                        components.push((site, element));
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             // A method can constrain an impl parameter only for that call.
             // Its closures inherit the bound without changing the nominal type.
             if (matches!(types.get(ty), Shape::Projection(..))
@@ -266,4 +290,9 @@ impl Body<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Whether a compound's Copy property can depend on the body's bounds.
+fn open_compound(types: &store::Types, ty: store::TypeId) -> bool {
+    !types.is_copy(ty) && (types.has_parameters(ty) || types.has_regions(ty))
 }

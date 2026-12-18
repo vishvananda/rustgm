@@ -147,6 +147,12 @@ call's record holds that lifetime in the caller, one binder above the callee's
 item signature, so compare the record with the opened item signature
 (`tests/spec/core-consumers/consts-statics.rs`).
 
+A generic body can copy an array or tuple whose element is a derived `Copy`
+struct of its own parameter, such as `*masks` for `masks: &[Mask<V>; 2]`
+under `V: Copy`. The element's `Copy` holds only under the body's bounds, so
+prove each element of the compound there as well
+(`tests/spec/core-consumers/traits-generics.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).
