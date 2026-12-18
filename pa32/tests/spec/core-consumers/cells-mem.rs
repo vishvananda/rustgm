@@ -58,6 +58,7 @@ pub extern "C" fn main(_argc: i32, _argv: *const *const u8) -> i32 {
     status
 }
 
+use core::alloc::Layout;
 use core::cell::{Cell, LazyCell, OnceCell, RefCell, UnsafeCell};
 use core::mem::{self, ManuallyDrop, MaybeUninit};
 use core::ptr::{self, NonNull};
@@ -151,6 +152,53 @@ fn erase_ref(polygon: &Polygon) -> Erased<dyn Shape> {
 
 fn erase_bytes(bytes: &[u8; 3]) -> Erased<[u8]> {
     Erased::from_raw(NonNull::from(bytes))
+}
+
+/// Core's inherent `Layout::padding_needed_for` is unstable
+/// (`ptr_alignment_type`). Method lookup passes over it and selects this
+/// stable extension method instead.
+trait Padding {
+    fn padding_needed_for(&self, align: usize) -> usize;
+}
+
+impl Padding for Layout {
+    fn padding_needed_for(&self, align: usize) -> usize {
+        self.size().next_multiple_of(align) - self.size()
+    }
+}
+
+#[allow(unstable_name_collisions)]
+fn paddings(layout: Layout) -> [usize; 3] {
+    let borrowed = &layout;
+    [
+        // A `&Layout` receiver matches both methods without adjustment.
+        borrowed.padding_needed_for(8),
+        // A `Layout` receiver matches both after an autoref.
+        layout.padding_needed_for(16),
+        // A type-relative path chooses between them the same way.
+        Layout::padding_needed_for(borrowed, 32),
+    ]
+}
+
+/// Only this trait is in scope here. Its method takes `&&Layout`, so it
+/// applies at the autoref step after the inherent method is passed over.
+mod borrowed_padding {
+    use core::alloc::Layout;
+
+    pub trait PaddingFor {
+        fn padding_needed_for(&self, align: usize) -> usize;
+    }
+
+    impl PaddingFor for &Layout {
+        fn padding_needed_for(&self, align: usize) -> usize {
+            self.size().next_multiple_of(align) - self.size()
+        }
+    }
+
+    #[allow(unstable_name_collisions)]
+    pub fn padding(layout: &Layout) -> usize {
+        layout.padding_needed_for(8)
+    }
 }
 
 fn run(out: &mut Out) -> fmt::Result {
@@ -294,5 +342,12 @@ fn run(out: &mut Out) -> fmt::Result {
     let tail = erase_bytes(&bytes);
     let sides = unsafe { (shapes[0].ptr.as_ref().sides(), shapes[1].ptr.as_ref().sides()) };
     writeln!(out, "unsized {:?} {:?}", sides, unsafe { tail.ptr.as_ref() })?;
+    writeln!(
+        out,
+        "padding {:?} {:?} {}",
+        paddings(Layout::new::<Header>()),
+        paddings(Layout::new::<[u8; 3]>()),
+        borrowed_padding::padding(&Layout::new::<[u16; 3]>())
+    )?;
     Ok(())
 }

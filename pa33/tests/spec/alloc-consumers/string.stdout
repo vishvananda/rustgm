@@ -37,4 +37,5 @@ capacity true true a
 big 2000 "opqrstuvwx" 76
 chunks [700, 700, 600] true
 escape tab\t\"quote\" é\n \u{e9}
+replace first bANana banana!
 heap: 0 blocks, 0 bytes live

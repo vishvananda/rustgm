@@ -10,7 +10,10 @@ oracles declared in `alloc-consumer-outcomes.json`, and checks byte-identical
 recompilation of `vec`. A separate compile rejection in
 `spec/allocator-required/cases.json` checks that the allocator requirement
 survives from the library to the program. Its oracle is the pinned compiler's
-object emission diagnostic. See
+object emission diagnostic. `spec/unstable-methods/cases.json` rejects a
+method call whose only applicable candidate, through the dereference to `str`,
+is an unstable inherent `String` method; the `string` consumer runs the
+accepted form, where a stable trait method on `str` applies instead. See
 [pa33-alloc-bootstrap-release.md](../../docs/pa33-alloc-bootstrap-release.md).
 
 Regenerate or compare the independent `rustc` stdout oracles with

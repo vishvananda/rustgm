@@ -1,4 +1,4 @@
-use super::{Body, MethodSelection, Result, SelectedReceiver, Site, Term, Value};
+use super::{Body, MethodSelection, ProbeMisses, Result, SelectedReceiver, Site, Term, Value};
 use crate::names::source_bindings::Role;
 
 impl Body<'_, '_> {
@@ -8,7 +8,7 @@ impl Body<'_, '_> {
         receiver: Site,
         name: crate::names::NameId,
         (actual, constructor, reachable): (Value, Option<Term>, bool),
-        inherent_mismatch: &mut bool,
+        misses: &mut ProbeMisses,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
         let allow_deref = self.checker.for_lowir && self.checker.graph.role(Role::Deref).is_some();
         let selected = self.select_dot_receiver(
@@ -16,7 +16,7 @@ impl Body<'_, '_> {
             actual.term,
             name,
             constructor,
-            allow_deref.then_some(&mut *inherent_mismatch),
+            allow_deref.then_some(&mut *misses),
         )?;
         if selected.is_some() || !allow_deref {
             return Ok(selected);
@@ -41,7 +41,7 @@ impl Body<'_, '_> {
                 return Ok(None);
             };
             let selected =
-                self.select_dot_receiver(site, target, name, None, Some(&mut *inherent_mismatch))?;
+                self.select_dot_receiver(site, target, name, None, Some(&mut *misses))?;
             if selected.is_some() {
                 return Ok(selected);
             }

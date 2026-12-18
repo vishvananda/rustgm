@@ -165,6 +165,7 @@ impl Body<'_, '_> {
         layers: &[ReceiverLayer],
         referents: &[Term],
         prefix: usize,
+        unavailable: &mut Option<DefId>,
     ) -> Result<Option<(DefId, Term)>> {
         for index in prefix..layers.len() {
             if layers[index] == ReceiverLayer::Pin {
@@ -177,8 +178,13 @@ impl Body<'_, '_> {
             self.checker.demand_inherent_member(site, head, name)?;
             let key = (head, name);
             if self.checker.inherent.names.contains_key(&key)
-                && let (Some(method), _) =
-                    self.pick_inherent(site, Some(subject), key, Some(&layers[..=index]), false)?
+                && let (Some(method), _) = self.pick_inherent(
+                    site,
+                    Some(subject),
+                    key,
+                    (Some(&layers[..=index]), false),
+                    unavailable,
+                )?
             {
                 return Ok(Some((method, subject)));
             }
@@ -197,7 +203,11 @@ impl Body<'_, '_> {
         target: Term,
         lexical: Option<List>,
         dereferences: u8,
-        (retain_lookup_types, slice_method): (bool, Option<(DefId, bool)>),
+        (retain_lookup_types, slice_method, unavailable): (
+            bool,
+            Option<(DefId, bool)>,
+            &mut Option<DefId>,
+        ),
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
         let Some(Shape::Array(element, _) | Shape::DependentArray(element, _)) =
             self.shape(target).1
@@ -234,8 +244,8 @@ impl Body<'_, '_> {
                     site,
                     Some(slice),
                     key,
-                    Some(&[ReceiverLayer::reference(mutable)]),
-                    false,
+                    (Some(&[ReceiverLayer::reference(mutable)]), false),
+                    unavailable,
                 )?
             {
                 Some(MethodSelection::Inherent {

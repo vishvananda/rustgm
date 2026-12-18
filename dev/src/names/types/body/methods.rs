@@ -44,6 +44,17 @@ struct ReceiverLookups {
     rest: Vec<Term>,
 }
 
+/// What a receiver probe passed over. Overloaded dereference continues the
+/// probe, so a miss is reported only after its last step.
+#[derive(Default)]
+struct ProbeMisses {
+    /// Some step had inherent candidates and none of them applied.
+    inherent_mismatch: bool,
+    /// The first applicable inherent method whose library feature is
+    /// unavailable. Its use is an error only when nothing else applies.
+    unavailable: Option<DefId>,
+}
+
 impl ReceiverLookups {
     fn push(&mut self, base: Term) {
         if self.first.is_none() {
@@ -489,8 +500,14 @@ impl Body<'_, '_> {
         if !self.checker.inherent.names.contains_key(&(nominal, name)) {
             return Ok(None);
         }
-        let (selected, failure) =
-            self.pick_inherent(site, actual, (nominal, name), None, path_captures.is_some())?;
+        let mut unavailable = None;
+        let (selected, failure) = self.pick_inherent(
+            site,
+            actual,
+            (nominal, name),
+            (None, path_captures.is_some()),
+            &mut unavailable,
+        )?;
         let Some(method) = selected else {
             let lexical_fallback = self.checker.trait_visibility.declares(name);
             if lexical_fallback {
@@ -503,6 +520,11 @@ impl Body<'_, '_> {
                 if let Some(item) = self.implicit_trait_value(site, prefix, method, subject)? {
                     return Ok(Some(item));
                 }
+            }
+            if let Some(method) = unavailable {
+                // A path resolves like a probe: an applicable trait method
+                // in scope replaces an unavailable inherent one.
+                self.check_method_availability(site, method)?;
             }
             let candidates = &self.checker.inherent.names[&(nominal, name)];
             let diagnostic = failure.projection_diagnostic().or_else(|| {
@@ -1184,13 +1206,17 @@ impl Body<'_, '_> {
         }))
     }
 
+    /// Selects the applicable inherent candidate of `key`. An applicable
+    /// library method whose feature is unavailable at `site` is passed over
+    /// and kept in `unavailable`: a stable trait method or a later receiver
+    /// step can still apply, and the error is reported only when none does.
     fn pick_inherent(
         &mut self,
         site: Site,
         actual: Option<Term>,
         key: (DefId, crate::names::NameId),
-        layers: Option<&[ReceiverLayer]>,
-        deferred_subject: bool,
+        (layers, deferred_subject): (Option<&[ReceiverLayer]>, bool),
+        unavailable: &mut Option<DefId>,
     ) -> Result<(Option<DefId>, InherentMatch)> {
         let concrete = if let Some(actual) = actual.filter(|_| !deferred_subject) {
             self.known_method_subject(site, actual)?
@@ -1237,8 +1263,19 @@ impl Body<'_, '_> {
             if layers.is_none() {
                 failure.record_unsatisfied(outcome);
             }
-            if matches!(outcome, InherentMatch::Applicable) && selected.replace(candidate).is_some()
+            if !matches!(outcome, InherentMatch::Applicable) {
+                continue;
+            }
+            if self
+                .checker
+                .graph
+                .unavailable_library_feature(candidate, site, None)
+                .is_some()
             {
+                unavailable.get_or_insert(candidate);
+                continue;
+            }
+            if selected.replace(candidate).is_some() {
                 let message = if layers.is_some() {
                     "multiple applicable methods for this receiver"
                 } else {
@@ -1646,7 +1683,7 @@ impl Body<'_, '_> {
             self.finish_place_demand(place_scope, false)?;
             return Ok(actual);
         }
-        let mut inherent_mismatch = false;
+        let mut misses = ProbeMisses::default();
         let first = u32::try_from(self.scratch.deref_steps.len())?;
         let selected = if let Some(name) = name {
             self.select_method_receiver(
@@ -1654,7 +1691,7 @@ impl Body<'_, '_> {
                 receiver_site,
                 name,
                 (actual, receiver_constructor, context.1),
-                &mut inherent_mismatch,
+                &mut misses,
             )?
         } else {
             None
@@ -1662,6 +1699,9 @@ impl Body<'_, '_> {
         let deref_steps = first..u32::try_from(self.scratch.deref_steps.len())?;
         let overloaded = !deref_steps.is_empty();
         let Some((selection, mut receiver)) = selected else {
+            if let Some(method) = misses.unavailable {
+                self.check_method_availability(site, method)?;
+            }
             let message = if let Some(name) = name
                 && self.shape(actual.term).1.is_none()
                 && self.visible_trait_receiver(site, name)?
@@ -1673,7 +1713,7 @@ impl Body<'_, '_> {
                 "receiver has no inherent nominal method"
             // Unrelated method signatures can import traits. Whether those
             // signatures were opened must not change a missing-name error.
-            } else if !inherent_mismatch
+            } else if !misses.inherent_mismatch
                 && self.checker.graph.metadata.is_some()
                 && let (_, Some(Shape::Aggregate(owner, ..)), _) =
                     self.project_references(actual.term)?
@@ -1684,7 +1724,7 @@ impl Body<'_, '_> {
                 }
             {
                 "no inherent method with this name"
-            } else if inherent_mismatch
+            } else if misses.inherent_mismatch
                 || self.checker.typed.traits.identities.is_empty()
                     && !self.checker.graph.has_comparison_methods()
             {
@@ -2090,7 +2130,7 @@ impl Body<'_, '_> {
         actual: Term,
         name: crate::names::NameId,
         constructor: Option<Term>,
-        inherent_mismatch: Option<&mut bool>,
+        misses: Option<&mut ProbeMisses>,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
         if self.shape(actual).1.is_none() && self.checker.has_trait_predicates() {
             self.advance_callable_traits()?;
@@ -2105,7 +2145,7 @@ impl Body<'_, '_> {
                     actual,
                     name,
                     (self.checker.listing.semantics, constructor),
-                    inherent_mismatch,
+                    misses,
                 );
             }
         };
@@ -2238,7 +2278,7 @@ impl Body<'_, '_> {
         actual: Term,
         name: crate::names::NameId,
         (retain_lookup_types, constructor): (bool, Option<Term>),
-        inherent_mismatch: Option<&mut bool>,
+        misses: Option<&mut ProbeMisses>,
     ) -> Result<Option<(MethodSelection, SelectedReceiver)>> {
         let mut layers = [ReceiverLayer::Shared; 129];
         let mut referents = [actual; 129];
@@ -2288,9 +2328,13 @@ impl Body<'_, '_> {
                 {
                     MethodSelection::BuiltinInherent(target, method)
                 } else if let Some(key) = key
-                    && let (Some(method), _) =
-                        self.pick_inherent(site, Some(target), key, Some(candidate_layers), false)?
-                    && self.available_primitive_method(site, target_shape, method, &mut unavailable)
+                    && let (Some(method), _) = self.pick_inherent(
+                        site,
+                        Some(target),
+                        key,
+                        (Some(candidate_layers), false),
+                        &mut unavailable,
+                    )?
                 {
                     MethodSelection::Inherent {
                         method,
@@ -2308,6 +2352,7 @@ impl Body<'_, '_> {
                         &layers[start..=end],
                         &referents[start..=end],
                         count + 1 - start,
+                        &mut unavailable,
                     )?
                 {
                     MethodSelection::Inherent {
@@ -2445,23 +2490,27 @@ impl Body<'_, '_> {
             target,
             lexical,
             u8::try_from(count)?,
-            (retain_lookup_types, slice_method),
+            (retain_lookup_types, slice_method, &mut unavailable),
         )?;
-        if slice.is_none()
-            && let Some(method) = unavailable
-        {
+        if slice.is_some() {
+            return Ok(slice);
+        }
+        if let Some(misses) = misses {
+            if let Some(method) = unavailable {
+                misses.unavailable.get_or_insert(method);
+            }
+            misses.inherent_mismatch |= key.is_some();
+            return Ok(None);
+        }
+        if let Some(method) = unavailable {
             self.check_method_availability(site, method)?;
         }
-        if key.is_some() && slice.is_none() {
-            if let Some(missing) = inherent_mismatch {
-                *missing = true;
-            } else {
-                return Err(self
-                    .checker
-                    .error(site, "no applicable inherent method for this receiver"));
-            }
+        if key.is_some() {
+            return Err(self
+                .checker
+                .error(site, "no applicable inherent method for this receiver"));
         }
-        Ok(slice)
+        Ok(None)
     }
 
     fn lookup_reference_layers(
@@ -2497,28 +2546,6 @@ impl Body<'_, '_> {
             }
         }
         Ok((target, count))
-    }
-
-    fn available_primitive_method(
-        &self,
-        site: Site,
-        shape: Option<Shape<Term>>,
-        method: DefId,
-        unavailable: &mut Option<DefId>,
-    ) -> bool {
-        if matches!(shape, Some(Shape::Primitive(_)))
-            && self
-                .checker
-                .graph
-                .unavailable_library_feature(method, site, None)
-                .is_some()
-        {
-            // An unstable primitive addition must leave available trait
-            // methods in scope, including at later receiver adjustments.
-            unavailable.get_or_insert(method);
-            return false;
-        }
-        true
     }
 
     fn prepare_receiver_lookup(

@@ -28,3 +28,4 @@ wide 5 10
 manual [1, 2] true
 erased 18
 unsized (4, 6) [7, 8, 9]
+padding [4, 4, 20] [5, 13, 29] 2

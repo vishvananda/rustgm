@@ -171,6 +171,14 @@ after the call. Apply the expected result first, so the argument unsizes
 from `NonNull<Polygon>` to `NonNull<dyn Shape>`. A `Box::new` result can
 widen and keeps its argument sized (`tests/spec/core-consumers/cells-mem.rs`).
 
+Method lookup passes over an applicable library method whose feature the
+client has not enabled. Core's inherent `Layout::padding_needed_for` is
+unstable, so `layout.padding_needed_for(16)` continues with the remaining
+candidates and receiver steps and selects the stable trait method in scope. A
+type-relative path such as `Layout::padding_needed_for(&layout, 32)` chooses
+the same way. Report the unstable method only when no other method applies
+(`tests/spec/core-consumers/cells-mem.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

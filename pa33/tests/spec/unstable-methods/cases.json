@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "oracle": "rustc 1.98.0 --edition=2024 -Cpanic=abort --emit=obj",
+  "cases": [
+    {
+      "name": "unstable-inherent",
+      "path": "tests/spec/unstable-methods/unstable-inherent.rs",
+      "source_sha256": "846aad2af8e751574a7ad1f34328a849d23bfaeb71f2ce851d8e1a9ee4b68c79",
+      "compile_rejection": "use of unstable library API requires feature `string_replace_in_place`"
+    }
+  ]
+}

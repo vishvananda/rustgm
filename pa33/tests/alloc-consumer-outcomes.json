@@ -47,10 +47,11 @@
         "String editing",
         "case mapping and replace",
         "UTF-8 and UTF-16 conversion",
-        "Cow and ToString"
+        "Cow and ToString",
+        "an unstable inherent String method passed over for a stable trait method on its dereferenced str"
       ],
-      "source_sha256": "6919b6c87d1f07b1065fbc3cf5643156ee1c82b609d753c4b078c2f96a18c8f5",
-      "stdout_sha256": "8b623bd83b004d9d99d9ee3b2a7265cd86d538e5513d4dd163c66b747294b871"
+      "source_sha256": "fd7dcb1c8b8f49cbf2c2eed32b568f3ec1e026dd2ceec7e9b62a8c01d79a8b12",
+      "stdout_sha256": "85913b64a942adc718cc1d404513153957ebecd0bebeec533f0d2e1b4f5ccb4c"
     },
     {
       "name": "box-dyn",

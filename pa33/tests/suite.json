@@ -17,6 +17,12 @@
       "strategy": "whole-graph-alloc",
       "outcomes": "tests/spec/allocator-required/cases.json",
       "programs_dir": "tests/spec/allocator-required"
+    },
+    {
+      "unit": "method-stability",
+      "strategy": "whole-graph-alloc",
+      "outcomes": "tests/spec/unstable-methods/cases.json",
+      "programs_dir": "tests/spec/unstable-methods"
     }
   ]
 }

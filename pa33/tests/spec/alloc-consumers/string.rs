@@ -147,6 +147,24 @@ fn run_length(text: &str) -> String {
     encoded
 }
 
+/// Alloc's inherent `String::replace_first` is unstable
+/// (`string_replace_in_place`). Method lookup passes over it, dereferences
+/// the `String` to `str` and selects this stable extension method there.
+trait ReplaceFirst {
+    fn replace_first(&self, from: &str, to: &str) -> String;
+}
+
+impl ReplaceFirst for str {
+    fn replace_first(&self, from: &str, to: &str) -> String {
+        self.replacen(from, to, 1)
+    }
+}
+
+#[allow(unstable_name_collisions)]
+fn replace_first_an(text: &mut String) -> String {
+    text.replace_first("an", "AN")
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let mut text = String::new();
     writeln!(out, "empty {:?} {} {}", text, text.len(), text.is_empty())?;
@@ -235,5 +253,9 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "chunks {:?} {}", split.iter().map(String::len).collect::<Vec<_>>(), split.concat() == big)?;
     let escaped: String = "tab\t\"quote\" é\n".escape_debug().collect();
     writeln!(out, "escape {} {}", escaped, "é".escape_unicode().to_string())?;
+    let mut fruit = String::from("banana");
+    let replaced = replace_first_an(&mut fruit);
+    fruit.push('!');
+    writeln!(out, "replace first {} {}", replaced, fruit)?;
     Ok(())
 }

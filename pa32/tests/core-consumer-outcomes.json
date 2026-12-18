@@ -233,10 +233,11 @@
         "mem and ptr functions",
         "MaybeUninit, unions and transmute",
         "type sizes, alignments and field offsets",
-        "NonNull unsizing to an object or slice through a call result type"
+        "NonNull unsizing to an object or slice through a call result type",
+        "an unstable inherent Layout method passed over for stable trait methods at the by-value and autoref steps and in a type-relative path"
       ],
-      "source_sha256": "f4d8ff2019541bb73bff001ced4dd45b09aefacd4173bfcd76d1576009c04595",
-      "stdout_sha256": "a734fbd459b5528803c265c6e75bd1ea921e9f14a9875654c5bda3518d2e4d97"
+      "source_sha256": "2be794ee9df0284b1a2566d4c72d81cf1e8969267edd5dee6d5dab48fcfd8345",
+      "stdout_sha256": "b0f7e3a7f1aab90e20a7b6cb00576c910fb5fa900e20271aa4da271ce0f0ad88"
     },
     {
       "name": "integers",
