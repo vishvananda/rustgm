@@ -1,0 +1,115 @@
+# RustGM Programming Assignment 46 — Cargo builds
+
+Build real Cargo workspaces with your compiler. Cargo plans the build and
+runs build scripts. Your compiler compiles every crate, including build
+scripts and procedural-macro crates. The host links, as in
+[PA37](../pa37/README.md). No rustc compiles anything in a graded build.
+
+Cargo calls your compiler directly, as it would call rustc:
+
+```sh
+RUSTC=path/to/rustgm-rustc cargo build --offline --locked
+```
+
+Your driver answers Cargo's `-vV` and `--print` queries from answers recorded
+once from the pinned toolchain and kept in your sysroot. It then turns each
+unit into sessions over the hosted std graph of [PA38](../pa38/README.md):
+
+- **Library.** Write something at each output Cargo expects: `.rlib`,
+  `.rmeta` and dep-info. A recipe that your later units read is enough. Also
+  check a local library: compile it over std and the libraries it depends on,
+  and fail its unit on an error.
+- **Procedural macro.** Build a host, as in [PA38](../pa38/README.md) and
+  [PA39](../pa39/README.md), and leave what your users need at the `.so`
+  path.
+- **Program or build script.** Compile the program's whole crate graph in one
+  session and link it with its build scripts' link directives.
+- **Probe.** A compile that a build script runs to test the compiler, from a
+  file or standard input. It succeeds exactly when the crate compiles.
+
+Cargo caches for you: it rebuilds a unit only when its inputs, as your
+dep-info reports them, or its dependencies change.
+
+Separate compilation against std metadata is not part of this assignment,
+so every final unit compiles its whole graph.
+
+## Required implementation
+
+Add a driver that accepts rustc's command line:
+
+- **Units.** Accept the options Cargo 1.98 writes: `--crate-name`,
+  `--edition`, `--crate-type`, `--emit`, `--out-dir`, `-o`, `--cfg`,
+  `--check-cfg`, `--extern [MODIFIERS:]ALIAS=PATH`, bare `--extern proc_macro`,
+  `-L [KIND=]PATH`, `-l [KIND=]NAME`, `-C` settings such as `metadata`,
+  `extra-filename`, `opt-level` and `panic`, `--cap-lints`,
+  `--error-format=json` and `--json=...`. Cargo may also pass the whole
+  command line in an `@file`. Reject `--target` for anything but
+  `x86_64-unknown-linux-gnu`, and reject `-Z`.
+- **Outputs.** Leave every file the requested emit kinds name, using Cargo's
+  names. A library built with `--emit=dep-info,metadata,link` leaves
+  `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.
+  A program leaves `<crate><extra>`, and a procedural macro leaves
+  `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
+  artifact message on standard error when Cargo asks for `--json=artifacts`.
+- **Sysroot.** Keep the std sources, the hosted configuration and the recorded
+  query answers in a sysroot that `--sysroot` or the driver's own location
+  selects. `--print sysroot` names it.
+- **Build-script environment.** A unit's environment, `OUT_DIR` and its build
+  script's `rustc-env` variables included, belongs to that crate. When a
+  later session compiles the crate again, it must see the same values.
+
+Extend the source-graph options of [PA34](../pa34/README.md):
+
+- **Crate keys.** `--source-guest NAME@EDITION=PATH` names a guest by its
+  key. `--source-guest-crate-name KEY=NAME` gives it a different crate name.
+  One graph can then hold:
+  - two versions of one crate
+  - a library and the program of one package
+  - a crate named like one of std's own dependencies (`cfg_if`, `libc`,
+    `hashbrown`)
+
+  A renamed guest's identity uses its key as the disambiguator, so symbols
+  stay distinct.
+- **Extern lists.** `--source-guest-extern KEY` gives the guest its own list
+  in place of every earlier crate. `--source-guest-extern KEY=ALIAS=TARGET`
+  adds the earlier guest `TARGET` under `ALIAS`, as Cargo's
+  `--extern ALIAS=...` does for a renamed dependency. Such a guest still
+  reaches `core`, `alloc`, `std`, `proc_macro` and `test` by name. A target
+  that is not an earlier guest is a usage error.
+- **Dependency files.** `--source-guest-dep-info KEY=PATH` writes rustc's
+  Makefile dep-info for that guest. It lists every file the guest's
+  expansion read: module files, `#[path]` targets, `include!`,
+  `include_str!` and `include_bytes!`. It adds one `# env-dep:NAME=VALUE`
+  line per variable read by `env!` or `option_env!`, or `# env-dep:NAME`
+  when the variable was absent. Cargo uses this file to decide what to
+  rebuild.
+- **Stable channel.** `--source-guest-stable KEY` compiles the guest as
+  stable rustc would. Any `#![feature]` is error E0554, even for a feature
+  your compiler implements. Build scripts such as anyhow's and proc-macro2's
+  depend on this: they probe for nightly features and must see the probe
+  fail. The sysroot's own guests keep their features.
+
+## Grading
+
+This assignment is planned. Its suite is not built yet, and invoking it
+fails. The planned suite has these families:
+
+- **Workspaces.** Each case is an offline workspace under
+  `tests/workspaces/`. The pinned Cargo and rustc build it first, and their
+  programs' exit status and output become the oracle. The grader then runs
+  the same `cargo build` with `RUSTC` set to your driver, runs each program,
+  and compares.
+- **Rebuilds.** A second build changes nothing. Touching one file rebuilds
+  exactly the units that depend on it.
+- **Failures.** A type error in a dependency fails the build in that crate's
+  unit, with Cargo's exit status 101.
+- **Real graphs.** At least one workspace builds a vendored crates.io graph
+  with build scripts and derive macros.
+
+## Check your implementation
+
+Start with a two-crate workspace and a renamed dependency. Then add a build
+script that writes code to `OUT_DIR` and sets a `rustc-cfg` and a
+`rustc-env`. Then add a local crate named `hashbrown`, and a derive macro.
+Run `cargo build` twice and check that the second build does nothing.
+Compare your dep-info with rustc's, file by file.

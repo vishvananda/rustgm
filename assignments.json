@@ -937,6 +937,20 @@
         "docs/pa45-complete-self-hosting-release.md",
         "docs/pa45-frontend-acceptance-release.md"
       ]
+    },
+    {
+      "number": 46,
+      "path": "pa46",
+      "title": "Cargo builds",
+      "mode": "--emit-lowir",
+      "status": "planned",
+      "scope": "Real Cargo workspaces built with RustGM as Cargo's compiler: per-crate keys, crate names and extern lists in source graphs, rustc dep-info, the stable release channel, library recipes, procedural-macro hosts, build scripts and linked programs; Cargo only plans",
+      "test_families": [
+        "offline workspaces against the pinned toolchain's build",
+        "rebuilds",
+        "failures in a dependency's unit",
+        "vendored crates.io graph with build scripts and derive macros"
+      ]
     }
   ]
 }

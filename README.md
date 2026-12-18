@@ -109,6 +109,8 @@ and [compiler regressions](tests/reductions/README.md) for scope.
   (PA43–PA44), and final frontend acceptance plus complete F1–F4 self-hosting
   over all 45 assignments and `dev/backend-bridge` (PA45). All 45 assignments
   (42/42 work units) are implemented and released.
+- PA46 (planned) builds real Cargo workspaces with RustGM as Cargo's compiler;
+  see the [Cargo builds plan](docs/cargo-builds-plan.md).
 
 Read [ROADMAP.md](ROADMAP.md), [spec.md](spec.md),
 [TESTING_AND_REFERENCES.md](TESTING_AND_REFERENCES.md) and

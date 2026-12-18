@@ -533,6 +533,7 @@ Assignments closed at a finite contract grade the union of their released units.
 | [43](pa43/README.md) | Async lowering | implemented |
 | [44](pa44/README.md) | Async ownership | implemented |
 | [45](pa45/README.md) | Frontend acceptance | planned |
+| [46](pa46/README.md) | Cargo builds | planned |
 
 The goal remains all assignment requirements needed to build original pinned
 core, alloc and std and execute independent real-crate consumers. Actual active

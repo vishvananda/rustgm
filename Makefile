@@ -54,7 +54,7 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented'
+	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented; PA46: planned'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 .PHONY: test-reductions
