@@ -1,5 +1,5 @@
 use super::{
-    Adjustment, Body, Class, Missing, Predicate, Reference, Result, Shape, Site, Term,
+    Adjustment, Body, Class, DefId, Missing, Predicate, Reference, Result, Shape, Site, Term,
     declarations, store,
 };
 use crate::names::source_bindings::Role;
@@ -79,7 +79,7 @@ impl Body<'_, '_> {
         let (result, from) = self.shape(result);
         let (target, to) = self.shape(hint);
         let (
-            Some(Shape::Aggregate(_, from, _, from_arguments)),
+            Some(Shape::Aggregate(owner, from, _, from_arguments)),
             Some(Shape::Aggregate(_, to, _, to_arguments)),
         ) = (from, to)
         else {
@@ -116,7 +116,21 @@ impl Body<'_, '_> {
                         (Some(Shape::Slice(_)), Shape::Slice(_))
                     )
                 {
-                    return Ok(true);
+                    // A result that cannot widen takes an unsized hint now.
+                    // A parameter's bounds can still make it sized here.
+                    let unsized_tail = matches!(
+                        self.checker.typed.aggregates.storage_tail(types, to),
+                        Some(
+                            Shape::Object(..)
+                                | Shape::Slice(_)
+                                | Shape::Primitive(store::Primitive::Str)
+                        )
+                    );
+                    return if unsized_tail {
+                        self.result_can_widen(site, owner)
+                    } else {
+                        Ok(true)
+                    };
                 }
             } else if terms.has_deferred_objects() && self.deferred_object_tail(site, to)? {
                 // Keep the producer's operands sized while the enclosing
@@ -125,6 +139,18 @@ impl Body<'_, '_> {
             }
         }
         Ok(false)
+    }
+
+    /// Only a result that implements `CoerceUnsized` can widen after the call.
+    /// Any other result takes the hint first, as rustc's expected inputs do,
+    /// and each argument then coerces to its input under that hint.
+    fn result_can_widen(&mut self, site: Site, owner: DefId) -> Result<bool> {
+        let coerce = self
+            .checker
+            .graph
+            .role(Role::CoerceUnsized)
+            .ok_or(Missing("language item"))?;
+        self.checker.has_nominal_candidate(site, coerce, owner)
     }
 
     fn deferred_object_tail(&mut self, site: Site, mut ty: Term) -> Result<bool> {

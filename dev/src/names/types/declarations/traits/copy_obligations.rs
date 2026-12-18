@@ -168,21 +168,7 @@ impl Checker<'_> {
     ) -> Result<bool> {
         self.demand_impls_for_subject(site, copy, ty)?;
         let head = selection::Head::of(&self.typed.types, ty);
-        Ok(self.indexed_copy_candidate(copy, head))
-    }
-
-    pub(in crate::names::types::declarations) fn indexed_copy_candidate(
-        &self,
-        copy: DefId,
-        head: selection::Head,
-    ) -> bool {
-        [head, selection::Head::Parameter].into_iter().any(|head| {
-            !self
-                .typed
-                .traits
-                .candidates_for((copy, head), false)
-                .is_empty()
-        })
+        Ok(self.indexed_candidate(copy, head))
     }
 
     pub(in crate::names::types) fn copy_requirements_are_formed(

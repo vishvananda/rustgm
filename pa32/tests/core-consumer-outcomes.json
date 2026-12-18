@@ -230,10 +230,11 @@
         "Cell, RefCell, OnceCell and LazyCell",
         "mem and ptr functions",
         "MaybeUninit, unions and transmute",
-        "type sizes, alignments and field offsets"
+        "type sizes, alignments and field offsets",
+        "NonNull unsizing to an object or slice through a call result type"
       ],
-      "source_sha256": "a2832410bd3289110de757b1cfc16d1b8afbccab136a261b2931a79f0cd82d05",
-      "stdout_sha256": "40d8f0142471da4cee33381c743ce3049d0f440987f981f5957676904bc4d16a"
+      "source_sha256": "f4d8ff2019541bb73bff001ced4dd45b09aefacd4173bfcd76d1576009c04595",
+      "stdout_sha256": "a734fbd459b5528803c265c6e75bd1ea921e9f14a9875654c5bda3518d2e4d97"
     },
     {
       "name": "integers",

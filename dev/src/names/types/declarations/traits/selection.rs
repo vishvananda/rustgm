@@ -686,6 +686,35 @@ impl TraitTable {
 }
 
 impl Checker<'_> {
+    /// Whether an indexed impl of `definition` can have a type of `head`, or
+    /// any type, as its subject.
+    pub(in crate::names::types::declarations) fn indexed_candidate(
+        &self,
+        definition: DefId,
+        head: Head,
+    ) -> bool {
+        [head, Head::Parameter].into_iter().any(|head| {
+            !self
+                .typed
+                .traits
+                .candidates_for((definition, head), false)
+                .is_empty()
+        })
+    }
+
+    /// Whether an impl of `definition` in the crate graph can have an
+    /// application of the nominal `owner` as its subject.
+    pub(in crate::names::types) fn has_nominal_candidate(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        owner: DefId,
+    ) -> Result<bool> {
+        use crate::names::metadata::ImplHead;
+        self.demand_imported_impls(site, definition, Some(ImplHead::Nominal(owner)))?;
+        Ok(self.indexed_candidate(definition, Head::Nominal(owner)))
+    }
+
     pub(super) fn callable_heads(&mut self, root: TypeId) -> Option<[Head; 2]> {
         const LIMIT: usize = 64;
 

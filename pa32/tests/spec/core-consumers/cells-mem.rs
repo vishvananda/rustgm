@@ -112,6 +112,47 @@ impl Counter {
     }
 }
 
+trait Shape {
+    fn sides(&self) -> u32;
+}
+
+struct Square;
+struct Polygon(u32);
+
+impl Shape for Square {
+    fn sides(&self) -> u32 {
+        4
+    }
+}
+
+impl Shape for Polygon {
+    fn sides(&self) -> u32 {
+        self.0
+    }
+}
+
+struct Erased<T: ?Sized> {
+    ptr: NonNull<T>,
+}
+
+impl<T: ?Sized> Erased<T> {
+    fn from_raw(ptr: NonNull<T>) -> Self {
+        Erased { ptr }
+    }
+}
+
+fn erase(square: &Square) -> Erased<dyn Shape> {
+    Erased::from_raw(unsafe { NonNull::new_unchecked(ptr::addr_of!(*square).cast_mut()) })
+}
+
+fn erase_ref(polygon: &Polygon) -> Erased<dyn Shape> {
+    Erased::from_raw(NonNull::from(polygon))
+}
+
+fn erase_bytes(bytes: &[u8; 3]) -> Erased<[u8]> {
+    Erased::from_raw(NonNull::from(bytes))
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let cell = Cell::new(5);
     cell.set(cell.get() * 2);
@@ -248,5 +289,10 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "manual {:?} {}", *manual, mem::align_of::<u128>() >= 8)?;
     let erased: *const () = (&raw const target).cast();
     writeln!(out, "erased {}", unsafe { *erased.cast::<i64>() })?;
+    let (square, polygon, bytes) = (Square, Polygon(6), [7u8, 8, 9]);
+    let shapes = [erase(&square), erase_ref(&polygon)];
+    let tail = erase_bytes(&bytes);
+    let sides = unsafe { (shapes[0].ptr.as_ref().sides(), shapes[1].ptr.as_ref().sides()) };
+    writeln!(out, "unsized {:?} {:?}", sides, unsafe { tail.ptr.as_ref() })?;
     Ok(())
 }

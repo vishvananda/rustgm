@@ -153,6 +153,13 @@ under `V: Copy`. The element's `Copy` holds only under the body's bounds, so
 prove each element of the compound there as well
 (`tests/spec/core-consumers/traits-generics.rs`).
 
+A call's expected result type can decide its arguments' types. In
+`Erased::from_raw(NonNull::from(polygon))` with an expected
+`Erased<dyn Shape>`, `Erased` has no `CoerceUnsized` impl and cannot widen
+after the call. Apply the expected result first, so the argument unsizes
+from `NonNull<Polygon>` to `NonNull<dyn Shape>`. A `Box::new` result can
+widen and keeps its argument sized (`tests/spec/core-consumers/cells-mem.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

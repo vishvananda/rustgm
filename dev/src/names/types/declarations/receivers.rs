@@ -1561,8 +1561,7 @@ impl Coherence {
                 && let Some(copy) = checker
                     .graph
                     .role(crate::names::source_bindings::Role::Copy)
-                && !checker
-                    .indexed_copy_candidate(copy, super::traits::selection::Head::Nominal(owner))
+                && !checker.indexed_candidate(copy, super::traits::selection::Head::Nominal(owner))
             {
                 return Ok(false);
             }
