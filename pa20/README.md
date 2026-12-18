@@ -73,6 +73,10 @@ Resolve qualified and unambiguous shorthand uses through typed declaration and
 selection facts. Default values and overrides retain distinct selected identities.
 Do not implement constant lookup by rendering an associated path and reparsing it.
 
+As in a free constant, an elided reference lifetime in an associated constant's
+type is `'static` when its trait or impl has no lifetime in scope
+(`tests/spec/constants/constant/lowir/elided-static.rs`).
+
 Try using an associated constant as an array length before calling any
 function in its crate. Compare a type that inherits the default with an
 implementation that overrides it. The selected value must already be

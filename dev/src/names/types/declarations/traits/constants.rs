@@ -874,10 +874,9 @@ impl Checker<'_> {
             .binders
             .get(&owner.self_def)
             .cloned()
-            .unwrap_or_default();
+            .unwrap_or_else(Binder::static_elision);
         let mut lower = Annotation::new(self, terms, facts, None, None);
         lower.frames.push(binder);
-        lower.elision.static_lifetime = true;
         lower.projection_owner = Some(def);
         lower.projection_parent = Some(match owner.kind {
             OwnerKind::Trait(definition) => definition,

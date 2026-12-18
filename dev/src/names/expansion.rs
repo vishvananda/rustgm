@@ -38,10 +38,10 @@ use crate::syntax::items::ItemKind;
 use self::builtins::Builtin;
 use self::textual::{Snapshot, Textual};
 use super::{
-    Access, Binding, DefId, Diagnostic, Environment, Error, ExpansionProvider, FileId, Graph,
-    HashMap, Input, Kind, MetadataInputs, ModuleId, Modules, NameId, Names, Namespace, NodeId,
-    NonZeroU32, Offset, Options, ROOT, Result, ScopeFlags, ScopeId, Site, SourceOptions, Syntax,
-    collect, load, metadata, source_bindings,
+    Access, Binding, DefId, Diagnostic, Environment, Error, ErrorSubject, ExpansionProvider,
+    FileId, Graph, HashMap, Input, Kind, MetadataInputs, ModuleId, Modules, NameId, Names,
+    Namespace, NodeId, NonZeroU32, Offset, Options, ROOT, Result, ScopeFlags, ScopeId, Site,
+    SourceOptions, Syntax, collect, load, metadata, source_bindings,
 };
 
 pub(super) const BUILTINS: [&str; 12] = [
@@ -475,7 +475,7 @@ impl Expanded {
         error: Error,
         context: Option<Context>,
     ) -> ExpansionError {
-        if error.expanded_location || error.is_internal() {
+        if error.expanded_location || matches!(error.subject, ErrorSubject::Invariant) {
             return error.into();
         }
         let at = Location {
@@ -486,7 +486,11 @@ impl Expanded {
         let mut context = context
             .or_else(|| self.origin(at)?.include.map(NonZeroU32::get))
             .unwrap_or(origin_context);
-        let error = Error::new(location.file, location.offset, error.message);
+        let error = if error.is_internal() {
+            Error::internal_at(location.file, location.offset, error.message)
+        } else {
+            Error::new(location.file, location.offset, error.message)
+        };
         let mut trace = Vec::new();
         while context != 0 {
             let call = &self.calls[context as usize - 1];

@@ -1318,13 +1318,28 @@ impl Graph {
         self.project_type_diagnostic(site.file, offset, message)
     }
 
+    /// A fact that checking `site` requires is absent. Name the site, so an
+    /// implementation failure in a large crate identifies its trigger.
+    #[cold]
+    pub(super) fn missing_fact(&self, site: Site, fact: &'static str) -> ExpansionError {
+        let offset = self.modules.file(site.file).span(site.node).start;
+        self.project_error(Error::internal_at(
+            site.file,
+            offset,
+            format!("missing {fact}"),
+        ))
+    }
+
     fn project_type_diagnostic(
         &self,
         file: FileId,
         offset: Offset,
         message: impl Into<String>,
     ) -> ExpansionError {
-        let error = Error::new(file, offset, message);
+        self.project_error(Error::new(file, offset, message))
+    }
+
+    fn project_error(&self, error: Error) -> ExpansionError {
         if let Some(expansion) = &self.expansion {
             expansion.diagnostic(self, error, None)
         } else {
@@ -2131,6 +2146,10 @@ impl Checker<'_> {
 
     fn error(&self, site: Site, message: impl Into<String>) -> ExpansionError {
         self.error_at(site, self.span(site).start, message)
+    }
+
+    fn missing(&self, site: Site, fact: &'static str) -> ExpansionError {
+        self.graph.missing_fact(site, fact)
     }
 
     fn error_at(&self, site: Site, offset: Offset, message: impl Into<String>) -> ExpansionError {

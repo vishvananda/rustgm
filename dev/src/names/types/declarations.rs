@@ -78,9 +78,19 @@ enum LifetimeMode {
     Output,
     Alias,
     Predicate,
+    /// An associated constant's type when its owner has no lifetime in scope:
+    /// an elided lifetime is `'static`, as in a free constant.
+    Static,
 }
 
 impl Binder {
+    pub(super) fn static_elision() -> Self {
+        Self {
+            mode: LifetimeMode::Static,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn closure_inputs(
         names: Option<ClosureNames>,
         imported: u32,
@@ -2963,6 +2973,7 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 frame.observe(region);
                 Ok(region)
             }
+            LifetimeMode::Static => Ok(Region::Static),
             LifetimeMode::Alias => Err(self.checker.error(site, "missing lifetime specifier")),
             LifetimeMode::Predicate => Err(self
                 .checker
@@ -2974,23 +2985,28 @@ impl<'a, 'g> Annotation<'a, 'g> {
                 )
             }),
             LifetimeMode::ClosureContextInput => {
-                let region = self.regions.as_mut().ok_or(Missing("region facts"))?.fresh(
-                    &mut self.checker.typed.regions,
-                    site,
-                    origin,
-                );
+                let region = self
+                    .regions
+                    .as_mut()
+                    .ok_or_else(|| self.checker.missing(site, "region facts"))?
+                    .fresh(&mut self.checker.typed.regions, site, origin);
                 frame.observe(region);
                 Ok(region)
             }
-            LifetimeMode::ClosureOutput => {
-                Ok(self.regions.as_mut().ok_or(Missing("region facts"))?.fresh(
+            LifetimeMode::ClosureOutput => Ok(self
+                .regions
+                .as_mut()
+                .ok_or_else(|| self.checker.missing(site, "region facts"))?
+                .fresh(
                     &mut self.checker.typed.regions,
                     site,
                     RegionOrigin::ClosureResult,
-                ))
-            }
+                )),
             LifetimeMode::Local => {
-                let unit = self.regions.as_mut().ok_or(Missing("region facts"))?;
+                let unit = self
+                    .regions
+                    .as_mut()
+                    .ok_or_else(|| self.checker.missing(site, "region facts"))?;
                 if let Some(region) = self.checker.planned_annotation(site, unit.root) {
                     return Ok(region);
                 }

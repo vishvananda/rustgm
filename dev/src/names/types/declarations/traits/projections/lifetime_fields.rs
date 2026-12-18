@@ -28,7 +28,10 @@ impl Annotation<'_, '_> {
         }
         let types = &self.checker.typed.types;
         let regions = types.region_lists.get(regions);
-        let unit = self.regions.as_deref_mut().ok_or(Missing("region facts"))?;
+        let unit = self
+            .regions
+            .as_deref_mut()
+            .ok_or_else(|| self.checker.missing(source, "region facts"))?;
         let mut inline = [(Region::Erased, Region::Erased); 4];
         let mut count = 0;
         let mut wide = (regions.len() >= inline.len()).then(HashMap::default);

@@ -198,3 +198,19 @@ fn semantic_record_sizes() {
     assert_eq!(size_of::<SlotId>(), 4);
     assert_eq!(size_of::<Option<NameId>>(), 4);
 }
+
+#[test]
+fn located_internal_errors_name_their_trigger() {
+    let located = Error::internal_at(FileId::new(9), 77_414, "missing region facts");
+    assert!(located.is_internal());
+    assert_eq!(
+        located.to_string(),
+        "internal compiler error: file 9: 77414: missing region facts"
+    );
+    let unlocated = Error::internal("missing region facts");
+    assert!(unlocated.is_internal());
+    assert_eq!(
+        unlocated.to_string(),
+        "internal compiler error: missing region facts"
+    );
+}

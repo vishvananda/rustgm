@@ -96,6 +96,8 @@ enum ErrorSubject {
     Source,
     Layout(u32),
     Invariant,
+    /// An invariant failure observed while checking a known source position.
+    LocatedInvariant,
 }
 
 impl From<Missing> for Error {
@@ -111,6 +113,16 @@ impl Error {
         Self {
             subject: ErrorSubject::Invariant,
             ..Self::new(FileId(NonZeroU32::MIN), 0, message)
+        }
+    }
+
+    /// Report a missing fact together with the source position whose
+    /// checking required it, so the failure names its trigger.
+    #[cold]
+    fn internal_at(file: FileId, offset: Offset, message: impl Into<String>) -> Self {
+        Self {
+            subject: ErrorSubject::LocatedInvariant,
+            ..Self::new(file, offset, message)
         }
     }
 
@@ -137,7 +149,10 @@ impl Error {
     }
 
     pub(crate) fn is_internal(&self) -> bool {
-        matches!(self.subject, ErrorSubject::Invariant)
+        matches!(
+            self.subject,
+            ErrorSubject::Invariant | ErrorSubject::LocatedInvariant
+        )
     }
 
     fn source(file: FileId, error: SourceError) -> Self {
@@ -161,6 +176,11 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.subject {
             ErrorSubject::Invariant => write!(f, "internal compiler error: {}", self.message),
+            ErrorSubject::LocatedInvariant => write!(
+                f,
+                "internal compiler error: file {}: {}: {}",
+                self.file, self.offset, self.message
+            ),
             ErrorSubject::Layout(ty) => write!(f, "type {ty}: {}", self.message),
             ErrorSubject::Source => {
                 write!(f, "file {}: {}: {}", self.file, self.offset, self.message)
