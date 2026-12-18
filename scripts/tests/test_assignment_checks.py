@@ -13,7 +13,7 @@ import verify_assignment as verify
 
 class AssignmentChecks(unittest.TestCase):
     def test_host_rows_and_derived_cases(self):
-        for stage, count in (("pa38", 49), ("pa39", 18)):
+        for stage, count in (("pa38", 49), ("pa39", 19)):
             ids = checks.expected(verify.ROOT, stage, "host-tools")
             self.assertEqual(len(ids), count)
             self.assertEqual(len(set(ids)), count)
