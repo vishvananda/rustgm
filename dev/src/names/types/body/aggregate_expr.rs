@@ -218,7 +218,14 @@ impl Body<'_, '_> {
                         widened = true;
                     }
                     self.scratch.join_operands.push((source, value.term));
-                } else if self.checker.for_lowir && self.storage_join_candidate(value.term) {
+                } else if self.checker.for_lowir && self.storage_join_candidate(value.term)
+                    || matches!(
+                        self.shape(value.term).1,
+                        Some(Shape::Item(..) | Shape::Closure(..))
+                    )
+                {
+                    // A later element can widen a reference, a function item
+                    // or a closure to a common type.
                     common = Some(value.term);
                     self.scratch.join_operands.push((source, value.term));
                 } else {
@@ -396,6 +403,8 @@ impl Body<'_, '_> {
                 }
             }
             Ok(None)
+        } else if let Some(joined) = self.function_join(left, lshape, right, rshape) {
+            Ok(Some(joined))
         } else {
             self.raw_pointer_join((left, lshape), (right, rshape), site)
         }

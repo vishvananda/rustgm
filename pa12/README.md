@@ -17,7 +17,9 @@ array bounds, casts and layouts rather than repeating lookup or inference.
 
 Support tuples, fixed arrays, record/tuple/unit structs, enums, nested aggregates,
 construction, field access, indexing, assignment, returns, direct calls and function
-pointers with aggregate arguments/results. Struct update evaluates explicit fields
+pointers with aggregate arguments/results. With no expected element type, an array
+of different function items with one signature has function-pointer elements, as
+PA9's `if` join does. Struct update evaluates explicit fields
 before its base and reads only inherited fields. Preserve source visibility and
 field type checks. An assignment evaluates its RHS before forming its destination;
 an index expression executes once. Wildcard field discards need no value read,

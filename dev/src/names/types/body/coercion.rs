@@ -961,6 +961,58 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    /// The least upper bound of two callables: distinct function items,
+    /// function pointers and closures that capture nothing join at a function
+    /// pointer.
+    pub(super) fn function_join(
+        &mut self,
+        left: Term,
+        lshape: Option<Shape<Term>>,
+        right: Term,
+        rshape: Option<Shape<Term>>,
+    ) -> Option<Term> {
+        match (lshape, rshape) {
+            (Some(Shape::Item(ldef, l, la, ..)), Some(Shape::Item(rdef, r, ra, ..)))
+                if ldef != rdef || la != ra =>
+            {
+                let signature =
+                    if matches!(self.shape(r).1, Some(Shape::Function { unsafe_: true, .. })) {
+                        r
+                    } else {
+                        l
+                    };
+                Some(signature)
+            }
+            (Some(Shape::Item(..)), Some(Shape::Function { .. }))
+            | (
+                Some(Shape::Function { unsafe_: false, .. }),
+                Some(Shape::Function { unsafe_: true, .. }),
+            ) => Some(right),
+            (Some(Shape::Function { .. }), Some(Shape::Item(..))) => Some(left),
+            // Distinct closures that capture nothing join at the function
+            // pointer of their signature, as a closure and a function item
+            // or pointer do. A capturing closure has no such pointer.
+            (Some(Shape::Closure(l, signature, _, lenv)), Some(Shape::Closure(r, _, _, renv)))
+                if l != r && lenv == UNIT.into() && renv == UNIT.into() =>
+            {
+                Some(signature)
+            }
+            (Some(Shape::Closure(.., env)), Some(Shape::Item(_, signature, ..)))
+            | (Some(Shape::Item(_, signature, ..)), Some(Shape::Closure(.., env)))
+                if env == UNIT.into() =>
+            {
+                Some(signature)
+            }
+            (Some(Shape::Closure(.., env)), Some(Shape::Function { .. })) if env == UNIT.into() => {
+                Some(right)
+            }
+            (Some(Shape::Function { .. }), Some(Shape::Closure(.., env))) if env == UNIT.into() => {
+                Some(left)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn reference_join(
         &mut self,
         left: Reference,

@@ -2181,6 +2181,40 @@
       }
     },
     {
+      "path": "tests/spec/closure-pointers/joins.rs",
+      "source_sha256": "3bd91641aa40828b0837c9c8e03749266a7d9500f178b50ccea2401e0248c14b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.function-pointer-coercions"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/closure-pointers/capturing-join.rs",
+      "source_sha256": "7b947bc81713db2d7e4efabf0809a45bec1c3dc75cc666363033c28edb511bbb",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.function-pointer-coercions"
+      ]
+    },
+    {
       "path": "tests/spec/erased-callables/binder.rs",
       "source_sha256": "aa4d5b1c8113063acdf34546d7355e3ca24ff55e1e4c0053b6f8be12bdba5140",
       "exit_status": 0,

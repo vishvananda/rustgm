@@ -1233,6 +1233,18 @@
       }
     },
     {
+      "path": "tests/spec/reject/array-mismatched-function-items.rs",
+      "exit_status": 1,
+      "features": [
+        "pa12.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/layout/c-record.rs",
       "exit_status": 0,
       "features": [
@@ -1685,6 +1697,21 @@
       },
       "native": {
         "outcome": "panic"
+      }
+    },
+    {
+      "path": "tests/spec/arrays/array-function-items.rs",
+      "exit_status": 0,
+      "features": [
+        "pa12.arrays"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
       }
     },
     {

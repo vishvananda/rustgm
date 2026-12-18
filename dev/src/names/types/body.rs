@@ -2405,35 +2405,6 @@ impl<'a, 'g> Body<'a, 'g> {
         Ok(())
     }
 
-    fn function_join(
-        &mut self,
-        left: Term,
-        lshape: Option<Shape<Term>>,
-        right: Term,
-        rshape: Option<Shape<Term>>,
-    ) -> Option<Term> {
-        match (lshape, rshape) {
-            (Some(Shape::Item(ldef, l, la, ..)), Some(Shape::Item(rdef, r, ra, ..)))
-                if ldef != rdef || la != ra =>
-            {
-                let signature =
-                    if matches!(self.shape(r).1, Some(Shape::Function { unsafe_: true, .. })) {
-                        r
-                    } else {
-                        l
-                    };
-                Some(signature)
-            }
-            (Some(Shape::Item(..)), Some(Shape::Function { .. }))
-            | (
-                Some(Shape::Function { unsafe_: false, .. }),
-                Some(Shape::Function { unsafe_: true, .. }),
-            ) => Some(right),
-            (Some(Shape::Function { .. }), Some(Shape::Item(..))) => Some(left),
-            _ => None,
-        }
-    }
-
     fn condition(&mut self, owner: Site, condition: Site, reachable: bool) -> Result<Value> {
         let writes = self.local_writes;
         if self.has_pattern_condition(condition) {

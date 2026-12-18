@@ -165,15 +165,19 @@ impl Body<'_, '_> {
                 && {
                     let (term, shape) = self.shape(value.term);
                     match shape {
-                        Some(Shape::Item(..) | Shape::Function { .. } | Shape::Reference(..)) => {
-                            true
-                        }
+                        Some(
+                            Shape::Item(..)
+                            | Shape::Function { .. }
+                            | Shape::Closure(..)
+                            | Shape::Reference(..),
+                        ) => true,
                         Some(Shape::Pointer(..)) => self.checker.for_lowir,
                         _ => self.joins_tuple_storage(term, shape),
                     }
                 }
             {
-                // A later arm can widen a function item or reference join.
+                // A later arm can widen a function item, closure or
+                // reference join.
                 // Coerce each arm once after the target type is known.
                 result = Some(value.term);
                 reference_join = Reference::from_shape(self.shape(value.term).1);

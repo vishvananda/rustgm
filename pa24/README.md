@@ -41,6 +41,9 @@ LowIR instances.
 - Coerce noncapturing closures to compatible function pointers through the
   existing calling convention. Check inputs, result and callable safety. A
   captured closure must not silently discard its environment during coercion.
+  Without an expected type, `if` branches, `match` arms and array elements that
+  are distinct noncapturing closures, or such closures with function items or
+  pointers, join at a function pointer. A capturing closure does not join.
 - Support borrowed callable objects, nested reference receivers, associated
   and projected callable inputs, quantified lifetimes and returned closures.
   Keep public late-bound slots, enclosing capture lifetimes and local proof

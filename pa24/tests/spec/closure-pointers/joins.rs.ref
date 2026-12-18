@@ -1,0 +1,449 @@
+function @rg.18() -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  block ^b0:
+    %t0 = call i1 @rg.16(2, 49)
+    call void @rg.13(%t0)
+    %t1 = call i1 @rg.16(2, 50)
+    %t2 = unary not i1 %t1
+    call void @rg.13(%t2)
+    %t3 = call i1 @rg.16(8, 55)
+    call void @rg.13(%t3)
+    %t4 = call i1 @rg.16(10, 97)
+    %t5 = unary not i1 %t4
+    call void @rg.13(%t5)
+    %t6 = call u8 @rg.17(1)
+    %t7 = cmp eq u8 %t6, 8
+    %t8 = convert trunc i1 i64 %t7
+    call void @rg.13(%t8)
+    %t9 = call u8 @rg.17(0)
+    %t10 = cmp eq u8 %t9, 17
+    %t11 = convert trunc i1 i64 %t10
+    call void @rg.13(%t11)
+    %t12 = addr @rg.closure.7
+    %t13 = addr @rg.closure.8
+    store ptr %t12, $s2
+    %t14 = addr $s2
+    %t15 = index u8 %t14, 8
+    store ptr %t13, %t15
+    %t16 = addr $s2
+    %t17 = addr $s0
+    copyobj 16x8 %t16, %t17
+    %t18 = addr @rg.15
+    %t19 = addr @rg.closure.9
+    store ptr %t18, $s3
+    %t20 = addr $s3
+    %t21 = index u8 %t20, 8
+    store ptr %t19, %t21
+    %t22 = addr $s3
+    %t23 = addr $s1
+    copyobj 16x8 %t22, %t23
+    %t24 = cmp uge i64 0, 2
+    branch %t24, ^b1, ^b2
+  block ^b2:
+    %t25 = binary mul i64 0, 8
+    %t26 = addr $s0
+    %t27 = index u8 %t26, %t25
+    %t28 = load ptr %t27
+    %t29 = call u8 %t28(1) as (%p0 : u8) -> u8
+    %t30 = cmp uge i64 1, 2
+    branch %t30, ^b1, ^b3
+  block ^b3:
+    %t31 = binary mul i64 1, 8
+    %t32 = addr $s0
+    %t33 = index u8 %t32, %t31
+    %t34 = load ptr %t33
+    %t35 = call u8 %t34(1) as (%p0 : u8) -> u8
+    %t36 = binary add u8 %t29, %t35
+    %t37 = cmp ult u8 %t36, %t29
+    branch %t37, ^b1, ^b4
+  block ^b4:
+    %t38 = cmp eq u8 %t36, 5
+    %t39 = convert trunc i1 i64 %t38
+    call void @rg.13(%t39)
+    %t40 = cmp uge i64 0, 2
+    branch %t40, ^b1, ^b5
+  block ^b5:
+    %t41 = binary mul i64 0, 8
+    %t42 = addr $s1
+    %t43 = index u8 %t42, %t41
+    %t44 = load ptr %t43
+    %t45 = call u8 %t44(1) as (%p0 : u8) -> u8
+    %t46 = cmp uge i64 1, 2
+    branch %t46, ^b1, ^b6
+  block ^b6:
+    %t47 = binary mul i64 1, 8
+    %t48 = addr $s1
+    %t49 = index u8 %t48, %t47
+    %t50 = load ptr %t49
+    %t51 = call u8 %t50(1) as (%p0 : u8) -> u8
+    %t52 = binary add u8 %t45, %t51
+    %t53 = cmp ult u8 %t52, %t45
+    branch %t53, ^b1, ^b7
+  block ^b7:
+    %t54 = cmp eq u8 %t52, 6
+    %t55 = convert trunc i1 i64 %t54
+    call void @rg.13(%t55)
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.16(%p0 : u8, %p1 : u8) -> i1 {
+  slot $s0 : u8
+  slot $s1 : u8
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store u8 %p0, $s0
+    store u8 %p1, $s1
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 2
+    %t2 = convert trunc i1 i64 %t1
+    branch %t2, ^b2, ^b3
+  block ^b3:
+    %t3 = load u8 $s0
+    %t4 = cmp eq u8 %t3, 8
+    %t5 = convert trunc i1 i64 %t4
+    branch %t5, ^b4, ^b5
+  block ^b5:
+    jump ^b6
+  block ^b6:
+    %t6 = addr @rg.closure.2
+    store ptr %t6, $s2
+    jump ^b1
+  block ^b4:
+    %t7 = addr @rg.closure.1
+    store ptr %t7, $s2
+    jump ^b1
+  block ^b2:
+    %t8 = addr @rg.closure.0
+    store ptr %t8, $s2
+    jump ^b1
+  block ^b1:
+    %t9 = load ptr $s2
+    store ptr %t9, $s3
+    %t10 = load ptr $s3
+    %t11 = load u8 $s1
+    %t12 = call i1 %t10(%t11) as (%p0 : u8) -> i1
+    return i1 %t12
+  block ^b7:
+    unreachable
+}
+function @rg.13(%p0 : i1) -> void {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t2 = call u8 @rg.14(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.17(%p0 : i1) -> u8 {
+  slot $s0 : i1
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  slot $s4 : ptr
+  slot $s5 : ptr
+  slot $s6 : ptr
+  slot $s7 : ptr
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    branch %t0, ^b1, ^b2
+  block ^b2:
+    %t1 = addr @rg.closure.4
+    store ptr %t1, $s1
+    jump ^b3
+  block ^b1:
+    %t2 = addr @rg.closure.3
+    store ptr %t2, $s1
+    jump ^b3
+  block ^b3:
+    %t3 = load ptr $s1
+    store ptr %t3, $s2
+    %t4 = load i1 $s0
+    branch %t4, ^b4, ^b5
+  block ^b5:
+    %t5 = addr @rg.15
+    store ptr %t5, $s3
+    jump ^b6
+  block ^b4:
+    %t6 = addr @rg.closure.5
+    store ptr %t6, $s3
+    jump ^b6
+  block ^b6:
+    %t7 = load ptr $s3
+    store ptr %t7, $s4
+    %t8 = addr @rg.15
+    store ptr %t8, $s5
+    %t9 = load i1 $s0
+    %t10 = cmp eq i1 %t9, 1
+    %t11 = convert trunc i1 i64 %t10
+    branch %t11, ^b8, ^b9
+  block ^b9:
+    %t12 = load i1 $s0
+    %t13 = cmp eq i1 %t12, 0
+    %t14 = convert trunc i1 i64 %t13
+    branch %t14, ^b10, ^b11
+  block ^b11:
+    unreachable
+  block ^b10:
+    %t15 = addr @rg.closure.6
+    store ptr %t15, $s6
+    jump ^b7
+  block ^b8:
+    %t16 = load ptr $s5
+    store ptr %t16, $s6
+    jump ^b7
+  block ^b7:
+    %t17 = load ptr $s6
+    store ptr %t17, $s7
+    %t18 = load ptr $s2
+    %t19 = call u8 %t18(1) as (%p0 : u8) -> u8
+    %t20 = load ptr $s4
+    %t21 = call u8 %t20(1) as (%p0 : u8) -> u8
+    %t22 = binary add u8 %t19, %t21
+    %t23 = cmp ult u8 %t22, %t19
+    branch %t23, ^b12, ^b13
+  block ^b13:
+    %t24 = load ptr $s7
+    %t25 = call u8 %t24(1) as (%p0 : u8) -> u8
+    %t26 = binary add u8 %t22, %t25
+    %t27 = cmp ult u8 %t26, %t22
+    branch %t27, ^b12, ^b14
+  block ^b14:
+    return u8 %t26
+  block ^b12:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.7(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 1
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.8(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 2
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.15(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 3
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.9(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = convert zext i16 u8 %t0
+    %t2 = convert zext i16 u8 2
+    %t3 = binary mul i16 %t1, %t2
+    %t4 = convert trunc u8 i16 %t3
+    %t5 = convert zext i16 u8 %t4
+    %t6 = cmp ne i16 %t3, %t5
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    return u8 %t4
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.closure.2(%p0 : u8) -> i1 {
+  slot $s0 : u8
+  slot $s1 : i1
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp uge u8 %t0, 48
+    %t2 = convert trunc i1 i64 %t1
+    %t3 = cmp ule u8 %t0, 57
+    %t4 = convert trunc i1 i64 %t3
+    %t5 = binary and i1 %t2, %t4
+    branch %t5, ^b2, ^b3
+  block ^b3:
+    jump ^b4
+  block ^b4:
+    store i1 0, $s1
+    jump ^b1
+  block ^b2:
+    store i1 1, $s1
+    jump ^b1
+  block ^b1:
+    %t6 = load i1 $s1
+    return i1 %t6
+  block ^b5:
+    unreachable
+}
+function @rg.closure.1(%p0 : u8) -> i1 {
+  slot $s0 : u8
+  slot $s1 : i1
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp uge u8 %t0, 48
+    %t2 = convert trunc i1 i64 %t1
+    %t3 = cmp ule u8 %t0, 55
+    %t4 = convert trunc i1 i64 %t3
+    %t5 = binary and i1 %t2, %t4
+    branch %t5, ^b2, ^b3
+  block ^b3:
+    jump ^b4
+  block ^b4:
+    store i1 0, $s1
+    jump ^b1
+  block ^b2:
+    store i1 1, $s1
+    jump ^b1
+  block ^b1:
+    %t6 = load i1 $s1
+    return i1 %t6
+  block ^b5:
+    unreachable
+}
+function @rg.closure.0(%p0 : u8) -> i1 {
+  slot $s0 : u8
+  slot $s1 : i1
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 48
+    %t2 = convert trunc i1 i64 %t1
+    branch %t2, ^b2, ^b4
+  block ^b4:
+    %t3 = load u8 $s0
+    %t4 = cmp eq u8 %t3, 49
+    %t5 = convert trunc i1 i64 %t4
+    branch %t5, ^b2, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    store i1 0, $s1
+    jump ^b1
+  block ^b2:
+    store i1 1, $s1
+    jump ^b1
+  block ^b1:
+    %t6 = load i1 $s1
+    return i1 %t6
+  block ^b6:
+    unreachable
+}
+function @rg.14(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.4(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 2
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.3(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 1
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.5(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = convert zext i16 u8 %t0
+    %t2 = convert zext i16 u8 2
+    %t3 = binary mul i16 %t1, %t2
+    %t4 = convert trunc u8 i16 %t3
+    %t5 = convert zext i16 u8 %t4
+    %t6 = cmp ne i16 %t3, %t5
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    return u8 %t4
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.6(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = binary add u8 %t0, 9
+    %t2 = cmp ult u8 %t1, %t0
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    return u8 %t1
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.18()
+    return i64 0
+}
