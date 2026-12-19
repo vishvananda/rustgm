@@ -2544,6 +2544,81 @@
    "mode": "--emit-lowir"
   },
   {
+   "path": "tests/spec/const-machine/selected/type-level-copy-receiver.rs",
+   "source_sha256": "e5d39089fd4f56ad4f6905bdf028b11c689dbbe7232020c94ea8ca30900b114a",
+   "exit_status": 0,
+   "input": "file",
+   "source_provider": true,
+   "library": {
+    "crate_name": "type_level_copy",
+    "disambiguator": "source_values"
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 0,
+    "emit": "obj"
+   },
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   }
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-copy-value.rs",
+   "source_sha256": "2b162f643eaf1555215fdf7047c5a6c379863f935ba47df6d060bb80ffdf6ce4",
+   "exit_status": 1,
+   "input": "file",
+   "source_provider": true,
+   "library": {
+    "crate_name": "type_level_copy",
+    "disambiguator": "source_values"
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   }
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-moved-receiver.rs",
+   "source_sha256": "a50f154d8854193f5667882e98baca5b244fce3b3d6d4b1ca9b40cc590f72c73",
+   "exit_status": 1,
+   "input": "file",
+   "source_provider": true,
+   "library": {
+    "crate_name": "type_level_copy",
+    "disambiguator": "source_values"
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "library",
+    "status": 1,
+    "emit": "obj"
+   },
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   }
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,

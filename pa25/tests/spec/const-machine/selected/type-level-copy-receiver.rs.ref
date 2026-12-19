@@ -1,0 +1,12 @@
+constants 1
+declaration def=15 kind=function type=31 const=false status=deferred-template
+declaration def=19 kind=function type=38 const=false status=checked-body
+declaration def=25 kind=function type=44 const=false status=checked-body
+declaration def=28 kind=const type=21 const=true status=deferred-initializer
+declaration def=29 kind=function type=49 const=true status=checked-body
+declaration def=30 kind=function type=52 const=true status=checked-body
+declaration def=32 kind=const type=54 const=true status=checked-value
+root initializer def=32 type=54 value=v0 storage=none
+associated-value instance=28:0 status=source-complete result=deferred
+value v0 type=54 product variant=1 fields=[] metadata=none
+eof declarations=7 roots=2 values=1 allocations=0

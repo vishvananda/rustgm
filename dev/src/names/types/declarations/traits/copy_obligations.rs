@@ -11,7 +11,6 @@ impl Checker<'_> {
         let copy = types.is_copy(ty);
         if copy
             || !self.graph.has_source_sysroot()
-            || self.source_copy_next.is_none_or(|next| ty.index() < next)
             || !matches!(
                 types.get(ty),
                 Shape::Aggregate(..)
@@ -22,11 +21,35 @@ impl Checker<'_> {
         {
             return Ok(copy);
         }
+        let Some(next) = self.source_copy_next else {
+            return self.declared_copy(ty);
+        };
+        if ty.index() < next {
+            return Ok(copy);
+        }
         // Opening a capture's type can create a new application. Publish
         // the ordinary source proofs before using its Copy bit to decide
         // whether an access consumes the environment.
         self.prepare_applications()?;
         Ok(self.typed.types.is_copy(ty))
+    }
+
+    /// Declarations evaluate type-level constants, as in
+    /// `Range<{ Date::MIN.to_julian_day() }>`, before the crate's Copy
+    /// proofs are published. A struct with a declared Copy impl is already
+    /// copied, not moved, by a read in those bodies.
+    fn declared_copy(&mut self, ty: TypeId) -> Result<bool> {
+        let Shape::Aggregate(_, nominal, ..) = self.typed.types.get(ty) else {
+            return Ok(false);
+        };
+        let Some(copy) = self.graph.role(Role::Copy) else {
+            return Ok(false);
+        };
+        if self.typed.aggregates.destructors.contains_key(&nominal) {
+            return Ok(false);
+        }
+        let source = self.typed.aggregates.nominals[nominal as usize].source;
+        self.has_copy_candidate(source, copy, ty)
     }
 
     pub(super) fn validate_source_copy_fields(
