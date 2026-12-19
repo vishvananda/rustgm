@@ -438,18 +438,34 @@ fn written_head(checker: &Checker<'_>, mut source: Site) -> FactResult<Head> {
     }
 }
 
+/// The nominal type that an impl's written target names directly.
+pub(super) fn written_nominal(checker: &Checker<'_>, self_def: DefId) -> FactResult<Option<DefId>> {
+    let source = checker.graph.def(self_def).source_site()?;
+    let ItemKind::Impl { target, .. } = checker.item(source).kind else {
+        return Ok(None);
+    };
+    Ok(match written_head(checker, source.child(target))? {
+        Head::Nominal(def) => Some(def),
+        _ => None,
+    })
+}
+
 impl Associated {
     pub(super) fn prepare_demanded_headers(
         &mut self,
         checker: &mut Checker<'_>,
         terms: &mut Terms,
         facts: &mut Vec<(Site, Term)>,
+        early_methods: bool,
     ) -> Result<()> {
         checker.header_readiness = Some(Box::new(Readiness::new(
             checker,
             &self.inventory.owners,
             &self.constant_members,
         )));
+        if early_methods {
+            self.reserve_header_methods(checker)?;
+        }
         // Publish headers in order after reserving the signatures used by
         // source language hooks. Projections can demand a later header.
         let mut result_inputs = HeaderResultInputs::default();
@@ -500,6 +516,7 @@ impl Associated {
             .ok_or(Missing("header readiness entry"))?
             .headers;
         checker.typed.traits.release_candidate_arguments();
+        self.reserve_early_methods(checker);
         Ok(())
     }
     fn publish_header(
@@ -769,6 +786,57 @@ impl Checker<'_> {
         readiness.owners[index].state = state;
         readiness.headers[index] = lowered;
         Ok(())
+    }
+
+    /// Forms the target of an impl that may define a method a header's
+    /// constant calls. An impl whose target is being formed has none yet.
+    pub(super) fn require_method_target(
+        &mut self,
+        source: Site,
+        index: usize,
+    ) -> Result<Option<TypeId>> {
+        self.demand_method_header(source, |checker| {
+            checker.require_impl_target(index, &mut Terms::default(), &mut Vec::new())
+        })?;
+        Ok(self
+            .header_readiness
+            .as_ref()
+            .and_then(|readiness| readiness.headers[index].as_ref())
+            .map(|header| header.target))
+    }
+
+    /// Completes the header of an impl that defines a method a header's
+    /// constant calls.
+    pub(super) fn require_method_header(
+        &mut self,
+        source: Site,
+        index: usize,
+    ) -> Result<Option<(Owner, Header)>> {
+        self.demand_method_header(source, |checker| checker.require_impl_predicates(index))?;
+        Ok(self.header_readiness.as_ref().and_then(|readiness| {
+            let header = readiness.headers[index].clone()?;
+            Some((readiness.owners[index].owner, header))
+        }))
+    }
+
+    fn demand_method_header(
+        &mut self,
+        source: Site,
+        form: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let Some(readiness) = &mut self.header_readiness else {
+            return Ok(());
+        };
+        if readiness.depth == 64 {
+            return Err(self.error(source, "trait implementation header work budget exhausted"));
+        }
+        readiness.depth += 1;
+        let result = self.spend_trait_work(source).and_then(|()| form(self));
+        self.header_readiness
+            .as_mut()
+            .ok_or(Missing("header readiness state"))?
+            .depth -= 1;
+        result
     }
 
     fn require_impl_application(&mut self, index: usize) -> Result<()> {

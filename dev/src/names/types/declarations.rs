@@ -308,8 +308,8 @@ impl Checker<'_> {
         } else {
             Some(aggregates)
         };
-        let mut drop_signatures = associated.prepare(self, &drop_impls, &mut terms, &mut facts)?;
-        associated.reserve_early_methods(self, const_formation);
+        let mut drop_signatures =
+            associated.prepare(self, &drop_impls, (&mut terms, &mut facts), const_formation)?;
         for (index, &def) in self.graph.definitions.locals() {
             use super::super::Kind;
             if !matches!(

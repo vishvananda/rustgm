@@ -2550,6 +2550,99 @@
       }
     },
     {
+      "path": "tests/spec/const-machine/selected/impl-header-method.rs",
+      "source_sha256": "8159f0f7955bfdc419f92578951ec08bace8460ca87a19c60db5f33ea7f376cf",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/selected/impl-header-method-plain.rs",
+      "source_sha256": "eece440884afa5d85923730325c430b8344528b06768d603590b88d4c2a50bbd",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/selected/impl-header-method-missing.rs",
+      "source_sha256": "d1169e0d6376362528c9e41eb277f6b6c1fbfe2b85dd491bb4ef208a179b9410",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/selected/impl-header-method-value.rs",
+      "source_sha256": "3d2b6478f432b65203f807b076c87c5915047e04cfafcb9854f5c80fd13d3c95",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/const-machine/selected/impl-header-method-cycle.rs",
+      "source_sha256": "65188820ffb2399edf89ea71d5f566f37969be56dd092411614d54e55581e2db",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/const-machine/selected/type-level-alias-path-call.rs",
       "source_sha256": "7ec0c16b9033c29e209f10eaebd7b4b566174742075f07bb60ee789ffdfad633",
       "exit_status": 0,

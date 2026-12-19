@@ -720,8 +720,8 @@ impl Associated {
         &mut self,
         checker: &mut Checker<'_>,
         drops: &super::destruction::DropImpls,
-        terms: &mut Terms,
-        facts: &mut Vec<(Site, Term)>,
+        (terms, facts): (&mut Terms, &mut Vec<(Site, Term)>),
+        const_formation: bool,
     ) -> Result<HashMap<DefId, Method>> {
         if checker.graph.auto_markers.is_some() {
             checker.reserve_auto_trait_cache();
@@ -802,7 +802,9 @@ impl Associated {
         } else {
             HashMap::default()
         };
-        let needs_readiness = checker.inspect_source_types() && checker.inspect_traits
+        let early_methods = self.needs_early_methods(checker, const_formation);
+        let needs_readiness = early_methods
+            || checker.inspect_source_types() && checker.inspect_traits
             || checker.typed.source_constant_ids.is_some()
             || (checker.for_lowir || checker.inspect_traits)
                 && (!self.type_members.is_empty() || !self.constant_members.is_empty());
@@ -817,7 +819,7 @@ impl Associated {
             )?;
         }
         if needs_readiness {
-            self.prepare_demanded_headers(checker, terms, facts)?;
+            self.prepare_demanded_headers(checker, terms, facts, early_methods)?;
             checker.prepare_specializations()?;
             if !self.type_members.is_empty() {
                 super::traits::results::AssociatedResults::complete(checker, &self.type_members)?;
