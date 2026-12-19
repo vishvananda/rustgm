@@ -600,7 +600,7 @@ impl<'g> Body<'_, 'g> {
             InputFormation::Immediate
         };
         let mut opaque = false;
-        let input = self.form_local_input(site, term, depth, formation, &mut opaque)?;
+        let input = self.form_local_input(site, term, depth, formation, false, &mut opaque)?;
         if let Some(source) = scoped {
             self.retain_scoped_opaque_destination(source, input)?;
         } else if opaque {
@@ -626,7 +626,7 @@ impl<'g> Body<'_, 'g> {
             }
         };
         let mut opaque = false;
-        let input = self.form_local_input(site, term, 0, formation, &mut opaque)?;
+        let input = self.form_local_input(site, term, 0, formation, false, &mut opaque)?;
         if let Some(callee) = captured {
             // The local owns its result lifetimes. Complete the captured
             // parent's obligation before interning the initialized tuple.
@@ -656,6 +656,7 @@ impl<'g> Body<'_, 'g> {
             term,
             0,
             InputFormation::EmptyClosureRepeat,
+            false,
             &mut false,
         )
     }
@@ -666,6 +667,7 @@ impl<'g> Body<'_, 'g> {
         term: Term,
         depth: usize,
         formation: InputFormation,
+        tuple_field: bool,
         deferred_opaque: &mut bool,
     ) -> Result<Term> {
         if depth >= 256 {
@@ -691,6 +693,23 @@ impl<'g> Body<'_, 'g> {
             return Ok(term);
         }
         let fresh = match shape {
+            // A record moved out of a tuple can shorten covariant
+            // lifetimes just like a record bound directly. Preserve the
+            // original constraints when no lifetime can be shortened.
+            Some(Shape::Aggregate(def, _, regions, _))
+                if tuple_field
+                    && self.checker.flow.regions
+                    && regions != List::EMPTY
+                    && self
+                        .checker
+                        .typed
+                        .contracts
+                        .nominals
+                        .get(&def)
+                        .is_some_and(|nominal| nominal.has_covariant_lifetime()) =>
+            {
+                return Ok(self.fresh_nominal_local(site, owner)?.unwrap_or(term));
+            }
             Some(Shape::Opaque(id, flags, regions, arguments)) if self.checker.flow.regions => {
                 let defer = formation == InputFormation::ScopedOpaque
                     || self.defers_opaque_local_view(regions, arguments);
@@ -713,6 +732,7 @@ impl<'g> Body<'_, 'g> {
                     referent,
                     depth + 1,
                     formation.child(),
+                    false,
                     deferred_opaque,
                 )?;
                 Shape::Reference(mutable, region, referent)
@@ -730,23 +750,14 @@ impl<'g> Body<'_, 'g> {
                         list,
                         index,
                     );
-                    // A record moved out of a tuple can take shorter
-                    // lifetimes just like a record bound directly. The
-                    // initializer coercion still checks its variance.
-                    let fresh = if self.checker.flow.regions
-                        && matches!(self.shape(child).1,
-                            Some(Shape::Aggregate(_, _, regions, _)) if regions != List::EMPTY)
-                    {
-                        self.fresh_nominal_local(site, child)?.unwrap_or(child)
-                    } else {
-                        self.form_local_input(
-                            site,
-                            child,
-                            depth + 1,
-                            formation.child(),
-                            deferred_opaque,
-                        )?
-                    };
+                    let fresh = self.form_local_input(
+                        site,
+                        child,
+                        depth + 1,
+                        formation.child(),
+                        true,
+                        deferred_opaque,
+                    )?;
                     if self.scratch.local_input_children.len() == start && fresh != child {
                         for previous in 0..index {
                             self.scratch
@@ -789,6 +800,7 @@ impl<'g> Body<'_, 'g> {
                     child,
                     depth + 1,
                     formation.child(),
+                    false,
                     deferred_opaque,
                 )?;
                 if fresh == child {

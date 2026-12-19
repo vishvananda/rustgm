@@ -34,6 +34,10 @@ impl Nominal {
         }
     }
 
+    pub(in crate::names::types) fn has_covariant_lifetime(&self) -> bool {
+        self.variance.contains(&COVARIANT)
+    }
+
     pub(in crate::names::types) fn covariant_lifetime(&self, index: usize) -> bool {
         self.variance[index] == COVARIANT
     }
