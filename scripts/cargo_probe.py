@@ -331,12 +331,36 @@ def prepare_tree(graph):
     return tree.resolve()
 
 
-def macro_host(graph, unit, compiler):
-    """Build (or reuse) the RustGM host for one recorded proc-macro unit."""
+def host_arguments(macros, keys, hosts):
+    """Driver options that hand each macro crate's host to the guests that use
+    it, and a problem for each host that is unavailable."""
+    arguments, problems = [], []
+    for user, used in sorted(macros.items()):
+        for alias, macro in used:
+            host = hosts.get(macro.key)
+            if host is None or 'error' in host:
+                problems.append(f'macro host {macro.label} is unavailable')
+                continue
+            arguments += ['--source-guest-proc-macro-extern',
+                          f"{keys[user]}={alias}={host['interface']['path']}",
+                          '--source-guest-proc-macro-host',
+                          f"{keys[user]}={alias}={host['executable']['path']}"]
+    return arguments, problems
+
+
+def macro_host(graph, unit, compiler, hosts, build_graph=proc_macro_host.build_graph):
+    """Build (or reuse) the RustGM host for one recorded proc-macro unit.
+
+    The hosts its own closure uses are built first and handed to both of its
+    sessions, as a target session receives them."""
     ordered, macros = graph.closure(unit)
-    if macros:
-        raise ValueError(f'{unit.label}: a macro crate that uses macros is not probed yet')
+    for used in macros.values():
+        for _, inner in used:
+            ensure_host(graph, inner, compiler, hosts, build_graph)
     keys = graph.keys(ordered, reserved=hosted_names())
+    arguments, problems = host_arguments(macros, keys, hosts)
+    if problems:
+        raise ValueError(f"{unit.label}: {'; '.join(problems)}")
     inputs = {}
     for member in ordered:
         for path in dependencies(member)[0]:
@@ -346,8 +370,22 @@ def macro_host(graph, unit, compiler):
         entry = guest(member, keys[member.key], None)
         entry['externs'] = graph.externs(member, keys)
         guests.append(entry)
-    return proc_macro_host.build_graph({'crate': keys[unit.key], 'guests': guests},
-                                       inputs, compiler, timeout=1800)
+    return build_graph({'crate': keys[unit.key], 'guests': guests}, inputs, compiler,
+                       timeout=1800, arguments=arguments)
+
+
+def ensure_host(graph, unit, compiler, hosts, build_graph=proc_macro_host.build_graph):
+    """The host of one macro unit, built once per probe; a failure is kept as
+    the host's `error`."""
+    if unit.key not in hosts:
+        try:
+            hosts[unit.key] = macro_host(graph, unit, compiler, hosts, build_graph)
+            print(f"host {unit.label}: {'cached' if hosts[unit.key]['cached'] else 'built'}",
+                  flush=True)
+        except (OSError, ValueError, KeyError) as error:
+            hosts[unit.key] = {'error': str(error)}
+            print(f'host {unit.label}: FAILED {error}', flush=True)
+    return hosts[unit.key]
 
 
 def hosted_names():
@@ -360,7 +398,6 @@ def session_configuration(graph, unit, tree, hosts):
     ordered, macros = graph.closure(unit)
     application = 'bin' in unit.crate_types
     keys = graph.keys(ordered, unit if application else None, hosted_names())
-    problems = []
     guests = []
     for member in ordered:
         entry = guest(member, keys[member.key], tree)
@@ -368,18 +405,7 @@ def session_configuration(graph, unit, tree, hosts):
         guests.append(entry)
     if not application:
         guests.append({'name': 'app', 'edition': '2024', 'path': MAIN, 'cfg': []})
-
-    arguments = []
-    for user, used in sorted(macros.items()):
-        for alias, macro in used:
-            host = hosts.get(macro.key)
-            if host is None or 'error' in host:
-                problems.append(f'macro host {macro.label} is unavailable')
-                continue
-            arguments += ['--source-guest-proc-macro-extern',
-                          f"{keys[user]}={alias}={host['interface']['path']}",
-                          '--source-guest-proc-macro-host',
-                          f"{keys[user]}={alias}={host['executable']['path']}"]
+    arguments, problems = host_arguments(macros, keys, hosts)
     configuration = host_tools.session(guests, arguments, panic_strategy=PANIC)
     configuration['substituted'] = []
     return configuration, application, problems
@@ -429,21 +455,18 @@ def build(args):
     graph = Graph(folder)
     compiler = Path(args.compiler).resolve(strict=True)
     tree = prepare_tree(graph)
+    chosen = [unit for unit in graph.workspace
+              if not args.only or any(name in unit.label for name in args.only)]
+    # Only the chosen targets' hosts are built; each builds the hosts it uses.
     hosts, used = {}, {}
-    for unit in graph.workspace:
+    for unit in chosen:
         if unit.proc_macro:
             used[unit.key] = unit
         for users in graph.closure(unit)[1].values():
             used.update((macro.key, macro) for _, macro in users)
-    for key, macro in sorted(used.items()):
-        try:
-            hosts[key] = macro_host(graph, macro, compiler)
-            print(f"host {macro.label}: {'cached' if hosts[key]['cached'] else 'built'}", flush=True)
-        except (OSError, ValueError, KeyError) as error:
-            hosts[key] = {'error': str(error)}
-            print(f'host {macro.label}: FAILED {error}', flush=True)
-    selected = [unit for unit in graph.workspace if not unit.proc_macro
-                and (not args.only or any(name in unit.label for name in args.only))]
+    for _, macro in sorted(used.items()):
+        ensure_host(graph, macro, compiler, hosts)
+    selected = [unit for unit in chosen if not unit.proc_macro]
     jobs = int(os.environ.get('RUSTGM_TEST_JOBS', '2'))
     with ThreadPoolExecutor(max_workers=max(1, min(jobs, args.jobs))) as pool:
         results = list(pool.map(lambda unit: run_session(graph, unit, tree, hosts, compiler,
