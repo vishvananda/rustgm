@@ -2603,7 +2603,8 @@ impl TraitProof {
                             })
                         }));
                     }
-                    return self.normalize_bound_result(checker, source, projection);
+                    let signature = rebase.as_ref().map(|_| (assumptions, nesting));
+                    return self.normalize_bound_result(checker, source, projection, signature);
                 }
                 self.select_constraint_result(
                     checker,

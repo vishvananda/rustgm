@@ -61,14 +61,18 @@ impl TraitProof {
         checker: &mut Checker<'_>,
         source: Site,
         projection: TypeId,
+        signature: Option<(&Assumptions, u32)>,
     ) -> Result<Option<TypeId>> {
         let (member, application) = checker.projection_goal(projection);
-        if !application.has_concrete_inputs(&checker.typed.types) {
+        let assumptions = if application.has_concrete_inputs(&checker.typed.types) {
+            Assumptions::default()
+        } else if let Some((header, nesting)) = signature {
+            header.under_signature_binders(&mut checker.typed.types, nesting)
+        } else {
             return Ok(None);
-        }
+        };
         let family = checker.family(member).is_some();
         let goal = Goal::from_application(&checker.typed.types, application);
-        let assumptions = Assumptions::default();
         let mut terms = Terms::default();
         let requirements = self.requirements.len();
         let equalities = self.equalities.len();
@@ -89,7 +93,13 @@ impl TraitProof {
                             (&mut terms, &assumptions),
                             projection,
                         )?)
-                    && self.bound_requirements_hold(checker, source, requirements, equalities)?
+                    && self.bound_requirements_hold(
+                        checker,
+                        source,
+                        requirements,
+                        equalities,
+                        signature.map(|_| application.subject),
+                    )?
                 {
                     Ok(Some(outcome))
                 } else {
@@ -187,7 +197,7 @@ impl TraitProof {
                 )
                 .and_then(|condition| {
                     if matches!(condition, Conditions::Complete) {
-                        proof.bound_requirements_hold(checker, source, 0, 0)
+                        proof.bound_requirements_hold(checker, source, 0, 0, None)
                     } else {
                         Ok(false)
                     }
@@ -255,6 +265,7 @@ impl TraitProof {
         source: Site,
         requirements: usize,
         equalities: usize,
+        subject: Option<TypeId>,
     ) -> Result<bool> {
         if self.trivial_region_requirements(requirements, equalities) {
             return Ok(true);
@@ -266,8 +277,12 @@ impl TraitProof {
             return Ok(false);
         }
         let checkpoint = checker.typed.types.checkpoint();
-        let proven =
-            Self::prove_bound_requirements(checker, source, &self.requirements[requirements..]);
+        let proven = Self::prove_bound_requirements(
+            checker,
+            source,
+            &self.requirements[requirements..],
+            subject,
+        );
         checker.typed.types.rewind(checkpoint);
         proven
     }
@@ -276,6 +291,7 @@ impl TraitProof {
         checker: &mut Checker<'_>,
         source: Site,
         requirements: &[Predicate],
+        subject: Option<TypeId>,
     ) -> Result<bool> {
         let mut proof = regions::Proof::default();
         proof.start(0, 0, &[]);
@@ -297,6 +313,15 @@ impl TraitProof {
                 .entry(key)
                 .or_insert_with(|| proof.open_projection_binder())
         };
+        if let Some(ty) = subject {
+            // The written projection also requires its subject to be well
+            // formed. Open it in the same scope as the impl prerequisites.
+            let ty = substitute.rewrite(&mut checker.typed.types, ty, 0, &open);
+            identities
+                .borrow_mut()
+                .1
+                .well_formed(&checker.typed, ty, true, source);
+        }
         for &predicate in requirements {
             match predicate {
                 Predicate::Capability(ty, cap, _) => {

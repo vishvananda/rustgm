@@ -261,6 +261,15 @@ query, including opened lifetimes and input proofs, rather than restarting the
 normalizer. Interleaved body allocations remain outside its proof. Generic and
 lifetime-bearing results must retain unused declaration debts after normalization.
 
+When checking an impl method, normalize projections that use a lifetime
+bound by the method itself. For example, an impl of
+`Offset<<Cursor<'a, T> as Stream>::Checkpoint>` can accept
+`&<Cursor<'_, T> as Stream>::Checkpoint` in its method. The local lifetime
+may be more general than `'a`. Use the impl's trait premises in the new
+scope while keeping its lifetime slots distinct from the method's. Reject a
+fixed `'static` input or a projection that needs a stronger premise
+(`tests/spec/projections/signature-binders/`).
+
 ### Coherence and recursive obligations
 
 Validate all impls, including unused ones, for orphan legality and overlap within

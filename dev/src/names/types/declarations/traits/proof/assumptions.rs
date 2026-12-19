@@ -1324,6 +1324,25 @@ impl Assumptions {
         Ok(())
     }
 
+    /// Ordinary trait premises remain available inside a method signature.
+    /// Keep callable-local slots distinct from equally numbered header slots.
+    pub(super) fn under_signature_binders(&self, types: &mut Types, depth: u32) -> Self {
+        let mut scoped = Self::default();
+        let mut shift = regions::substitute::Substituter::default();
+        for &premise in self.applications.values().flatten() {
+            let premise = shift.application(types, premise, &|region, inner| match region {
+                Region::Bound { depth: slot, .. } if slot >= inner => {
+                    regions::substitute::shift(region, depth)
+                }
+                _ => region,
+            });
+            if scoped.seen.insert(premise) {
+                scoped.index_application(types, premise);
+            }
+        }
+        scoped
+    }
+
     fn index_application(&mut self, types: &Types, goal: Application) {
         if goal.contains_projection(types) {
             self.normalized.pending.push(goal);
