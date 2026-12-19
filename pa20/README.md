@@ -116,6 +116,11 @@ inherent associated constants using the existing constant-expression language.
 Resolve qualified and unambiguous shorthand uses through typed declaration and
 selection facts. Default values and overrides retain distinct selected identities.
 Do not implement constant lookup by rendering an associated path and reparsing it.
+Associated constants share the member inventory with methods and never hide a
+method from receiver lookup. Beside two impls of a trait with a constant,
+`(map.0).conv().0` still selects the one impl of `Conv<T>` for the receiver and
+settles `T` before the field read; with two such impls the type stays unknown
+(`tests/spec/constants/member-lookup/`).
 
 As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope

@@ -949,7 +949,7 @@ impl Associated {
     }
 
     pub(super) fn finish(mut self, checker: &mut Checker<'_>) -> Result<()> {
-        let early = self.finish_early_methods(checker);
+        self.finish_early_methods(checker);
         let imports = &mut checker.typed.associated;
         let imported_members = !imports.owners.is_empty();
         if imported_members {
@@ -962,11 +962,12 @@ impl Associated {
                     member
                 }));
         }
-        if checker.inspect_traits || imported_members || early {
-            self.inventory
-                .members
-                .sort_unstable_by_key(|member| member.def);
-        }
+        // `member` binary-searches this table. Methods are declared in
+        // target order and associated constants follow them, so it is
+        // sorted here whatever the mode.
+        self.inventory
+            .members
+            .sort_unstable_by_key(|member| member.def);
         for member in &self.inventory.members {
             if checker.graph.def(member.def).kind != Kind::Function {
                 continue;

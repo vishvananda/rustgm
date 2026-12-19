@@ -71,18 +71,16 @@ impl Associated {
         }
     }
 
-    pub(super) fn finish_early_methods(&mut self, checker: &mut Checker<'_>) -> bool {
+    pub(super) fn finish_early_methods(&mut self, checker: &mut Checker<'_>) {
         let Some(work) = checker.early_inherent.take() else {
-            return false;
+            return;
         };
         for key in work.published {
             checker.inherent.names.remove(&key);
         }
-        let early = !work.declared.is_empty();
         self.inventory
             .members
             .extend(work.declared.into_iter().map(|def| work.members[&def]));
-        early
     }
 }
 
