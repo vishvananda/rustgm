@@ -1182,15 +1182,16 @@ impl Transfer<'_, '_> {
                             .provenance
                             .generation(other_loan)
                             .ok_or("missing loan generation")?;
-                        // The access reads a local after a definition that
-                        // every path from the loan's generation passes. An
-                        // origin through a reference the local held before
-                        // is that older value's referent, and rustc kills
-                        // such loans when the local is overwritten.
+                        // The access reads a local, or a place through it,
+                        // after a definition that every path from the loan's
+                        // generation passes. An origin through a reference
+                        // the local held before is that older value's
+                        // referent, and rustc kills such loans when the
+                        // local is overwritten, so reading the local itself
+                        // does not conflict with them either.
                         if origin.is_some()
                             && read == Some(candidate.path)
                             && self.places.through_root(other, root)
-                            && self.places.through_root(candidate.path, root)
                             && let Root::Local(local) = root
                             && self.coexistence.redefined_since(
                                 self.points,

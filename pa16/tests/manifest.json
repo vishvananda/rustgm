@@ -5380,6 +5380,44 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/loans/reassigned-reference-read-whole.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/reassigned-reference-read-live-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/reassigned-reference-read-branch-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
     }
   ],
   "additional_modes": [
