@@ -1326,7 +1326,11 @@ impl Body<'_, '_> {
                         &crate_data.types,
                         (callable_output, specialized),
                         left,
-                    ) =>
+                    ) || matches!(crate_data.types.get(right), Shape::Reference(..))
+                        && matches!(
+                            crate_data.types.get(left),
+                            Shape::Projection(_, _, store::List::EMPTY, store::List::EMPTY)
+                        ) =>
                 {
                     (left, right, None)
                 }
@@ -1342,7 +1346,14 @@ impl Body<'_, '_> {
                 }
             };
             let types = &self.checker.typed.types;
-            let Shape::Parameter(formal, _) = types.get(right) else {
+            // A bound like I: Values<Item = &'a T> fixes T before a
+            // following callback reads a field of it. Infer the referent
+            // alone. The full predicate checks the lifetime at the call.
+            let (target, borrow) = match types.get(right) {
+                Shape::Reference(mutable, _, ty) if binder.is_none() => (ty, Some(mutable)),
+                _ => (right, None),
+            };
+            let Shape::Parameter(formal, _) = types.get(target) else {
                 continue;
             };
             if binder.is_some_and(|regions| {
@@ -1399,6 +1410,11 @@ impl Body<'_, '_> {
             };
             let normal = self.normalize_scoped_requirement(source, projection, (None, depth))?;
             let types = &mut self.checker.typed.types;
+            let normal = match (borrow, types.get(normal)) {
+                (None, _) => normal,
+                (Some(expected), Shape::Reference(actual, _, inner)) if actual == expected => inner,
+                _ => continue,
+            };
             if !types.contains_projection(normal)
                 && let Some([normal]) =
                     rebase_callable_types(types, &mut self.scratch.substitutions, [normal], depth)

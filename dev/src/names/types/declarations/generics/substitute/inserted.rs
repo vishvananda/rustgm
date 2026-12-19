@@ -83,6 +83,20 @@ impl Walk<'_> {
         let mut children = Vec::new();
         let mut changed = false;
         let shape = match original {
+            Shape::Closure(id, signature, arguments, environment) => {
+                // An open result can keep the closure deferred even though
+                // its captures already borrow the caller's parameters.
+                let storage = self.shift_open_insert(environment, next, insert)?;
+                let callable = self.shift_open_insert(signature, next, insert)?;
+                let (arguments, changed) = self.shift_insert_arguments(arguments, next, insert)?;
+                let mapped = if changed || storage != environment || callable != signature {
+                    self.terms.closure(id, callable, &arguments, storage)
+                } else {
+                    root
+                };
+                insert.mapped.insert((root, nesting), mapped);
+                return Ok(mapped);
+            }
             Shape::Aggregate(def, index, lifetimes, arguments) => {
                 let (lifetimes, l) = self.shift_insert_regions(lifetimes, region);
                 let (arguments, a) = self.shift_insert_arguments(arguments, next, insert)?;

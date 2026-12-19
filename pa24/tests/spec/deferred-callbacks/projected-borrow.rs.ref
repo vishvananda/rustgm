@@ -1,0 +1,102 @@
+function @rg.24() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<8x8>
+  slot $s2 : u32
+  slot $s3 : obj<4x4>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<8x8>
+  block ^b0:
+    store u32 7, $s3
+    %t0 = addr $s3
+    %t1 = addr $s0
+    copyobj 4x4 %t0, %t1
+    %t2 = addr $s0
+    %t3 = addr $s4
+    call void @rg.18.i2(%t3, %t2)
+    %t4 = addr $s4
+    %t5 = addr $s1
+    copyobj 8x8 %t4, %t5
+    store u32 0, $s2
+    %t6 = addr $s1
+    %t7 = addr $s2
+    store ptr %t7, $s5
+    %t8 = addr $s5
+    call void @rg.23.i3(%t6, %t8)
+    %t9 = load u32 $s2
+    %t10 = cmp eq u32 %t9, 7
+    %t11 = convert trunc i1 i64 %t10
+    %t12 = convert zext u32 i1 %t11
+    %t13 = cmp eq u32 %t12, 0
+    branch %t13, ^b1, ^b2
+  block ^b2:
+    %t14 = binary udiv u32 1, %t12
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.18.i2(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = addr $s1
+    copyobj 8x8 %t1, %p0
+    return void
+}
+function @rg.23.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<8x8>
+  slot $s2 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 8x8 %p1, %t0
+    %t1 = addr $s1
+    %t2 = load ptr $s0
+    %t3 = call ptr @rg.21.i4(%t2)
+    store ptr %t3, $s2
+    %t4 = load ptr $s2
+    call void @rg.closure.0(%t1, %t4)
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.21.i4(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    store ptr %t0, $s1
+    %t1 = load ptr $s1
+    return ptr %t1
+}
+function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr %t0
+    %t2 = load ptr $s1
+    %t3 = load ptr %t2
+    %t4 = load u32 %t3
+    %t5 = load u32 %t1
+    %t6 = binary add u32 %t5, %t4
+    %t7 = cmp ult u32 %t6, %t5
+    branch %t7, ^b1, ^b2
+  block ^b2:
+    store u32 %t6, %t1
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.24()
+    return i64 0
+}

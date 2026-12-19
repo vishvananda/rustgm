@@ -17183,6 +17183,74 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/deferred-callbacks/projected-borrow.rs",
+      "source_sha256": "87482e1cf195f31f01b8c5ec0376a8cfaf742a5d14a19921486592a5eef8fdda",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/deferred-callbacks/borrowed-fold.rs",
+      "source_sha256": "2b1c8ac16aed1ce8536eae17314bbf1aec9312060887e67d6f8fb3972285b349",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/deferred-callbacks/wrong-field.rs",
+      "source_sha256": "d476f14cfe1374d3a3454a05b54d9e5cc17ef2c25dfe96858eb52ad8f36ac20b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/deferred-callbacks/escaping-parser.rs",
+      "source_sha256": "7fcc32b1d7151a3d050fd6113e147cc2a6a42b5af80dbca5de8ab98eda8e41e3",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

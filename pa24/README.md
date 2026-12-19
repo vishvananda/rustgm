@@ -135,6 +135,12 @@ LowIR instances.
   that takes the result by value. Keep that constraint through capture
   selection and reject a conflicting error type
   ([fold inputs](tests/spec/fold-inputs/)).
+  If the mapper borrows its caller, keep that lifetime distinct from the
+  fold callback's bound lifetimes even while the error type is open.
+  A bound such as `I: Values<Item = &'a T>` can also supply the referent
+  of a later closure input `&T` before a field access. Check its field
+  type and reject any borrow that escapes the owner
+  ([deferred callbacks](tests/spec/deferred-callbacks/)).
   In nested callbacks, check a requirement on a captured input in the body
   that chose its lifetime. A callback passed a row of string literals can
   give its elements to a function requiring `&'static str`. A row holding
