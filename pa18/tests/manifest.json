@@ -8296,6 +8296,45 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/aliases/accept-variant-pattern.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.aliases"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aliases/reject-variant-pattern-arguments.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.aliases"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/aliases/reject-variant-pattern-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.aliases"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
     }
   ]
 }

@@ -29,13 +29,15 @@ enum, fixed-array and reference patterns for exhaustiveness and whole-arm
 usefulness. Dynamic slices support exact lengths, prefixes, suffixes and borrowed
 rest bindings for typed selection and coverage. Owned matches, including
 boolean and conditional guards, and irrefutable constructor bindings can execute.
-Owned let-else, if-let, while-let and condition chains also execute. Named
-boolean, integer, character and floating-point constants work as patterns and
-range endpoints. Floating literals and ranges compose with owned products,
-arrays, constructors, guards and conditional bindings. Unit, tuple and array
-constants translate into ordinary product/scalar patterns and execute on owned
-inputs. Struct and enum constants with derived `PartialEq` also translate and
-execute, including nested values, struct updates and field projections.
+Owned let-else, if-let, while-let and condition chains also execute. A
+constructor path may name its enum through a type alias, as `F::V(x)` after
+`type F = E;` does. Named boolean, integer, character and floating-point
+constants work as patterns and range endpoints. Floating literals and ranges
+compose with owned products, arrays, constructors, guards and conditional
+bindings. Unit, tuple and array constants translate into ordinary
+product/scalar patterns and execute on owned inputs. Struct and enum constants
+with derived `PartialEq` also translate and execute, including nested values,
+struct updates and field projections.
 String and byte-string literals and named constants support typed pattern
 selection and coverage. Shared reference constants support promoted values,
 immutable statics, nested references and typed field/index projections. Reference

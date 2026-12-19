@@ -1863,9 +1863,7 @@ impl Body<'_, '_> {
         };
         match owner.map(|owner| (owner, self.checker.graph.def(owner).kind)) {
             Some((owner, Kind::SelfType)) => self.self_variant(path, owner, namespace),
-            Some((owner, Kind::Alias)) if self.checker.graph.has_source_sysroot() => {
-                self.alias_variant(path, owner, namespace)
-            }
+            Some((owner, Kind::Alias)) => self.alias_variant(path, owner, namespace),
             _ => Ok(None),
         }
     }
