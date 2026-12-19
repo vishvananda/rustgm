@@ -137,7 +137,7 @@ impl LocalProjections {
                     checker,
                     terms,
                     assumptions,
-                    source,
+                    (source, 0),
                     (owner, &applied),
                     (result, false),
                 )?;

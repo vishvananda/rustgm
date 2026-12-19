@@ -123,6 +123,12 @@ LowIR instances.
   `x.map(|s| s.conv())` is the tail of a function returning `Opt<&'a u8>`: the
   creator proves that the input outlives `'a`
   (`tests/spec/impl-proved-results/`).
+  A projected callback input can already have a known shape while one
+  argument is still open. In a fold over mapped results, the accumulator
+  may supply the error type only after an inner closure calls a method
+  that takes the result by value. Keep that constraint through capture
+  selection and reject a conflicting error type
+  ([fold inputs](tests/spec/fold-inputs/)).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

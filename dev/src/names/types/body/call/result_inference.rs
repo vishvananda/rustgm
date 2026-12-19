@@ -343,13 +343,11 @@ impl Body<'_, '_> {
                 signature,
                 &actuals,
             )?;
-            if self.checker.for_lowir
-                && !self.checker.inspect_traits
-                && self.checker.graph.has_source_sysroot()
-            {
+            if self.checker.for_lowir && !self.checker.inspect_traits {
                 // A selected parent can determine a callback input through
-                // its own premises. Use the shape before checking the body.
-                self.settle_callable_results(callee)?;
+                // its own premises. Use the shape before checking the body,
+                // also when that shape is still partly open.
+                self.settle_call_equation(callee)?;
             }
             instantiated
         } else {

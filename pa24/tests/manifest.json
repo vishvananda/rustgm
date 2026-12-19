@@ -16669,6 +16669,40 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/fold-inputs/inferred-error.rs",
+      "source_sha256": "9390a9bcb8880088025c0b8d9f68da796ec60a2e6fc0d1794d80b1d7d1f8348b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/fold-inputs/wrong-error.rs",
+      "source_sha256": "dd1142874a82d82d5933add50dbd2d71ba9979aedc8984f2777409a68b404b0b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

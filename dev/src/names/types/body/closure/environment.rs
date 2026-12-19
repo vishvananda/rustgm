@@ -834,6 +834,11 @@ impl Body<'_, '_> {
                 Some(AdjustmentPath::Receiver),
             )?
         {
+            // A by-value receiver can still have open type arguments.
+            // Its method's other arguments or result may decide Copy.
+            if access == Access::Consume && dereferences == 0 {
+                return self.require_value_capture(self.transparent(base), view, ty, false);
+            }
             self.require_capture(base, view, ty, access)?;
         }
         Ok(())
@@ -1553,7 +1558,7 @@ impl Body<'_, '_> {
         ty: Term,
         pattern: bool,
     ) -> Result<()> {
-        if !self.checker.graph.has_source_sysroot() {
+        if pattern && !self.checker.graph.has_source_sysroot() {
             return self.require_capture(site, view, ty, Access::Consume);
         }
         let path = self

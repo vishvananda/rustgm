@@ -2476,7 +2476,7 @@ impl LocalProjections {
         // arguments before the equation relates the two results.
         let preview = preview_selected
             && executable
-            && request.nesting == 0
+            && request.nesting <= 1
             && Self::needs_result_proof(
                 &checker.typed.types,
                 terms,
@@ -2492,7 +2492,7 @@ impl LocalProjections {
             self.select_pending_request(checker, terms, assumptions, request, regions)?;
             if !known_inputs
                 && executable
-                && request.nesting == 0
+                && request.nesting <= 1
                 && Self::needs_result_proof(
                     &checker.typed.types,
                     terms,
@@ -2505,7 +2505,7 @@ impl LocalProjections {
                     checker,
                     terms,
                     assumptions,
-                    request.site,
+                    (request.site, request.nesting),
                     (selected.owner, &selected.applied),
                     (request.result, false),
                 )?;

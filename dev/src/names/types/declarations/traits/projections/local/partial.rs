@@ -12,7 +12,7 @@ impl LocalProjections {
         checker: &mut Checker<'_>,
         terms: &mut Terms,
         assumptions: &Assumptions,
-        source: Site,
+        (source, nesting): (Site, u32),
         (owner, applied): (DefId, &HeaderMatch),
         (result, conditional_shape): (Term, bool),
     ) -> Result<()> {
@@ -44,10 +44,19 @@ impl LocalProjections {
         let linked = conditional_shape && after != before && checkpoint.predates(after);
         let retain = matches!(preview, Ok(Some(complete)) if complete || conditional_shape)
             && (linked || has_previewable_result(&checker.typed.types, terms, result));
+        // A callback input can sit under its signature's binder. Only keep
+        // a preview there if its result can cross that binder unchanged.
+        let bound = if retain && nesting != 0 {
+            terms.has_free_bound_regions(&checker.typed.types, result)
+        } else {
+            Ok(false)
+        };
+        let retain = retain && matches!(bound, Ok(false));
         terms.resolve_checkpoint(checkpoint, retain);
         if !retain && revision == checker.type_publication_revision() {
             checker.typed.types.rewind(types);
         }
+        bound.map_err(|failure| checker.error(source, failure.message()))?;
         preview.map(|_| ())
     }
 
@@ -341,7 +350,7 @@ impl LocalProjections {
                     checker,
                     terms,
                     assumptions,
-                    source,
+                    (source, 0),
                     (owner, &matched),
                     (part, true),
                 )?;
