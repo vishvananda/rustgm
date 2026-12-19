@@ -967,8 +967,10 @@ impl Graph {
         libc: bool,
     ) -> Result<(ir::lowir::Program, Option<super::metadata::MetadataOutput>)> {
         // In a standalone build all library policies are visible here.
-        // Source sysroots also use features from the graph being built.
-        if self.bootstrap_library() {
+        // Source sysroots also use features from the graph being built. A
+        // crate on the stable channel may request none.
+        if self.bootstrap_library() || self.source_options.channel == super::ReleaseChannel::Stable
+        {
             self.validate_feature_requests()?;
         }
         if identity.is_none()
