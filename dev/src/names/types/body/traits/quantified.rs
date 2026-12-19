@@ -720,6 +720,19 @@ impl Body<'_, '_> {
             // Prove it once the call has applied its operand types.
             return Ok(None);
         }
+        if let Predicate::Trait(goal) = clause.predicate
+            && goal.contains_projection(&self.checker.typed.types)
+            && actuals.iter().any(|arg| match *arg {
+                Argument::Type(term) => term.concrete().is_none(),
+                Argument::Const(super::ConstArgument::Infer(_)) => true,
+                Argument::Const(_) => false,
+            })
+        {
+            // This optional function-pointer probe uses a symbolic predicate.
+            // It cannot construct a projection over an open operand. The
+            // actual higher-ranked obligation is checked after the arguments.
+            return Ok(None);
+        }
         let terms = self.scratch.terms.checkpoint();
         let types = self.checker.typed.types.checkpoint();
         let revision = self.checker.type_publication_revision();

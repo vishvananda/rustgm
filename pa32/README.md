@@ -221,6 +221,13 @@ is checked, as rustc selects pending obligations before closure arguments, so
 `kx: &K` finds `Ord::cmp` through the caller's `K: Ord`
 (`tests/spec/core-consumers/traits-generics.rs`).
 
+A callback can also be a method item. In `decide_with(rules, R::choose)`,
+the first operand fixes `R`. Check the method's projected parameter and
+return types against the higher-ranked bound with that substitution.
+When forwarding a callback that returns `Result<Batch<A, Q>, E>`, use
+its output to infer `A` before checking a later callback that consumes it
+(`tests/spec/core-consumers/traits-generics.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

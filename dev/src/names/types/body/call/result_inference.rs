@@ -671,7 +671,13 @@ impl Body<'_, '_> {
         else {
             return Ok(());
         };
-        let infer_type = borrowed || matches!(self.shape(result).1, Some(Shape::Reference(..)));
+        // An aggregate output can carry a type parameter that no input
+        // names directly, as in a forwarded Result<Batch<A, Q>, E>.
+        let infer_type = borrowed
+            || matches!(
+                self.shape(result).1,
+                Some(Shape::Reference(..) | Shape::Aggregate(..))
+            );
         if !infer_const && !infer_type {
             return Ok(());
         }

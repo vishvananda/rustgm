@@ -673,7 +673,109 @@ fn least_key<I: Iterator, K: Ord, F: FnMut(&I::Item) -> K>(items: I, key: F) -> 
     extremum_by(items, key, |_, _, kx, ky| kx.cmp(ky))
 }
 
+// The first operand supplies R. The second is a method item whose callback
+// inputs and result name associated types of that same R.
+trait Choose {
+    type Player: Copy;
+    type Entry;
+    type Key;
+    type Error;
+    fn round(&self) -> Round<Self::Player, Self::Entry>;
+    fn choose(
+        &mut self,
+        player: Self::Player,
+        entries: &[&Self::Entry],
+    ) -> Result<Option<Self::Key>, Self::Error>;
+}
+
+struct Round<P, T> {
+    player: P,
+    entry: T,
+}
+
+type Decision<R> = Option<Round<<R as Choose>::Player, <R as Choose>::Entry>>;
+
+fn decide<R: Choose>(rules: &mut R) -> Result<Decision<R>, R::Error> {
+    decide_with(rules, R::choose)
+}
+
+fn decide_with<R: Choose>(
+    rules: &mut R,
+    mut choose: impl FnMut(&mut R, R::Player, &[&R::Entry]) -> Result<Option<R::Key>, R::Error>,
+) -> Result<Decision<R>, R::Error> {
+    let round = rules.round();
+    match choose(rules, round.player, &[&round.entry])? {
+        Some(_) => Ok(Some(round)),
+        None => Ok(None),
+    }
+}
+
+struct First(u32);
+impl Choose for First {
+    type Player = u8;
+    type Entry = u16;
+    type Key = u32;
+    type Error = ();
+    fn round(&self) -> Round<u8, u16> {
+        Round { player: 3, entry: 42 }
+    }
+    fn choose(&mut self, player: u8, entries: &[&u16]) -> Result<Option<u32>, ()> {
+        self.0 = u32::from(*entries[0]) + u32::from(player);
+        Ok(Some(self.0))
+    }
+}
+
+// Only the forwarded callback exposes A. It is nested inside the success
+// type and does not occur in the return type of either wrapper.
+enum Batch<A, Q> {
+    Apply(A),
+    Ask(Q),
+}
+
+fn advance<S, A, Q, E>(
+    state: &mut S,
+    mut derive: impl FnMut(&S) -> Result<Batch<A, Q>, E>,
+    mut apply: impl FnMut(&mut S, A) -> Result<(), E>,
+    mut after: impl FnMut(&S) -> Result<Option<Q>, E>,
+) -> Result<Option<Q>, E> {
+    match derive(state)? {
+        Batch::Apply(action) => {
+            apply(state, action)?;
+            after(state)
+        }
+        Batch::Ask(question) => Ok(Some(question)),
+    }
+}
+
+fn forward<S, A, Q, E>(
+    state: &mut S,
+    derive: impl FnMut(&S) -> Result<Batch<A, Q>, E>,
+    apply: impl FnMut(&mut S, A) -> Result<(), E>,
+) -> Result<Option<Q>, E> {
+    advance(state, derive, apply, |_| Ok(None))
+}
+
+fn batch(n: &u32) -> Result<Batch<u8, u16>, ()> {
+    if *n == 10 {
+        Ok(Batch::Apply(7))
+    } else {
+        Ok(Batch::Ask(42))
+    }
+}
+
+fn add(state: &mut u32, n: u8) -> Result<(), ()> {
+    *state += u32::from(n);
+    Ok(())
+}
+
 fn run(out: &mut Out) -> fmt::Result {
+    let mut state = 10;
+    let applied = forward(&mut state, batch, add).unwrap();
+    let asked = forward(&mut state, batch, add).unwrap();
+    writeln!(out, "batch {} {} {}", state, applied.is_none(), asked.unwrap())?;
+    let mut rules = First(0);
+    let round = decide(&mut rules).unwrap().unwrap();
+    writeln!(out, "method item {} {} {}", round.player, round.entry, rules.0)?;
     let square = Square(4);
     let rect = Rect { w: 3, h: 7 };
     let shapes: [&dyn Shape; 3] = [&square, &rect, &Square(1)];

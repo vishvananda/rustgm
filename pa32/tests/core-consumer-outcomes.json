@@ -226,10 +226,12 @@
         "premises on a projection used at its normal form under the same environment's associated equality",
         "a borrowed argument that dereferences to an open referent only after its one candidate settles it",
         "callee parameters fixed by a chain of associated equalities",
-        "a closure operand whose inputs name a type argument that an earlier operand's callable output fixes"
+        "a closure operand whose inputs name a type argument that an earlier operand's callable output fixes",
+        "a method item whose higher-ranked callback signature projects from an earlier argument",
+        "a forwarded callback whose nested output determines a type argument of the next callback"
       ],
-      "source_sha256": "67815ad227495b75b51b5e06916af3e103a670c3f5da0bbcd276361851443848",
-      "stdout_sha256": "8d1288f170f80ccef18e3bccc0815f565713ee015965ac1e60dee5221208d867"
+      "source_sha256": "2c393f161d67d2fc1831847faa684ebe1cb4cfddb26b435fe436f9bc584627b7",
+      "stdout_sha256": "c6d95bec6916f3d536ee58ecc7af3fd409afb35fdf8677572d27be195362e90e"
     },
     {
       "name": "cells-mem",
