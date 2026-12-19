@@ -19,6 +19,7 @@ use crate::source::output_index;
 
 mod aliases;
 mod annotation;
+mod caller_premises;
 mod captured_alias;
 mod families;
 mod header_capture;
@@ -106,6 +107,9 @@ pub(in crate::names::types) struct LocalProjections {
     quantified_aliases: Option<Box<aliases::QuantifiedAliases>>,
     annotation_comparisons: Option<Box<annotation::Comparisons>>,
     families: Option<Box<families::Requests>>,
+    /// Requests deferred while a caller premise could still fix their open
+    /// trait arguments, by site and trait. rustc commits to that premise.
+    awaited_premises: Option<Box<HashSet<(Site, DefId)>>>,
     resolve_unbound_impls: bool,
 }
 
@@ -999,6 +1003,7 @@ impl LocalProjections {
             captured = Some(substitute);
             Some(application)
         });
+        let consulted_premise = assumptions.is_some() && caller_application.is_some();
         if let std::ops::ControlFlow::Break(result) = self.select_caller_request(
             (checker, terms),
             (site, nesting, declaration),
@@ -1070,18 +1075,21 @@ impl LocalProjections {
         {
             // A structured receiver can expose a result shape with its current inputs.
             return Ok(None);
-        } else if checker.graph.has_source_sysroot()
-            && inferred_premises
-                .iter()
-                .any(|premise| premise.definition == goal.definition)
-            || terms
-                .shape(&checker.typed.types, terms.find_root(goal.subject))
-                .is_none()
-                && assumptions.is_some_and(|assumptions| assumptions.has_trait(goal.definition))
+        } else if self.await_caller_premise(checker, terms, assumptions, (site, goal)) {
+            return Ok(None);
+        } else if terms
+            .shape(&checker.typed.types, terms.find_root(goal.subject))
+            .is_none()
+            && assumptions.is_some_and(|assumptions| assumptions.has_trait(goal.definition))
         {
             // An operand can still select a caller premise for this trait.
             // Defer the result before a blanket header commits its own type.
             return Ok(None);
+        }
+        if consulted_premise && self.awaited_caller_premise(site, goal.definition) {
+            // The operands settled the arguments, and the caller premise
+            // that had to fix them does not match.
+            return Err(checker.error(site, Failure::Mismatch.message()));
         }
         let selected = self.select(
             (checker, terms),

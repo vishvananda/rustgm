@@ -97,6 +97,38 @@ fn bytes_of<T: AsRef<[u8]>>(value: T) -> usize {
     value.as_ref().iter().map(|b| *b as usize).sum()
 }
 
+struct Marker(u32);
+
+struct Tagged<T>(T);
+
+impl TryFrom<&Marker> for Tagged<u32> {
+    type Error = &'static str;
+
+    fn try_from(marker: &Marker) -> Result<Self, Self::Error> {
+        if marker.0 > 0 { Ok(Tagged(marker.0)) } else { Err("empty marker") }
+    }
+}
+
+/// Converts through a caller premise as ts-rs's `parse_serde_attrs` does.
+/// The premise fixes `TryFrom`'s argument and error before the operand is
+/// checked, although core's `impl<T, U: Into<T>> TryFrom<U> for T` also
+/// matches while that argument is open.
+fn tagged_sum<'a, A>(markers: &'a [Marker]) -> (u32, usize)
+where
+    A: Into<u32>,
+    Tagged<A>: TryFrom<&'a Marker, Error = &'static str>,
+{
+    let mut total = 0;
+    let mut errors = 0;
+    for marker in markers {
+        match Tagged::<A>::try_from(marker) {
+            Ok(tagged) => total += tagged.0.into(),
+            Err(message) => errors += message.len(),
+        }
+    }
+    (total, errors)
+}
+
 fn decode(bytes: &[u8]) -> Result<&str, core::str::Utf8Error> {
     core::str::from_utf8(bytes)
 }
@@ -174,5 +206,6 @@ fn run(out: &mut Out) -> fmt::Result {
     let from_tuple: [i32; 2] = (5, 6).into();
     writeln!(out, "aggregate {:?} {:?} {:?}", tuple, array, from_tuple)?;
     writeln!(out, "str {} {:?} {}", <&str>::from("x"), "bytes".as_bytes(), unsafe { core::str::from_utf8_unchecked(b"raw") })?;
+    writeln!(out, "premise conversion {:?}", tagged_sum::<u32>(&[Marker(3), Marker(0), Marker(4)]))?;
     Ok(())
 }

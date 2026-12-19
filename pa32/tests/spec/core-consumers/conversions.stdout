@@ -45,3 +45,4 @@ saturating 255 -128 2147483647
 option Some(3) Some(4) None
 aggregate (1, 'x') [1, 2, 3] [5, 6]
 str x [98, 121, 116, 101, 115] raw
+premise conversion (7, 12)

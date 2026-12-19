@@ -122,10 +122,11 @@
         "From, Into, TryFrom and FromStr",
         "integer parsing errors",
         "UTF-8 and UTF-16 conversion",
-        "NonZero, Wrapping and Saturating"
+        "NonZero, Wrapping and Saturating",
+        "TryFrom through a caller premise beside core's blanket implementation"
       ],
-      "source_sha256": "0ed0c78ec655b8c03ffe3661b03378810dc167b4d4933cbc3c6dd747cd2ba9e1",
-      "stdout_sha256": "5f712a89771014033448252a8931aca658ef980f69fe8d3b19d11630ed00d1f4"
+      "source_sha256": "9562d32af717a7755103cc4209029a49bad36d8227f8fa7aca832a652bf38746",
+      "stdout_sha256": "641c82f5e3efa9c4386fb1dec461fcdbc88b328a81fef3ca212c28748a5fc6d8"
     },
     {
       "name": "consts-statics",

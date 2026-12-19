@@ -177,9 +177,15 @@ method's lifetimes, is a new application and needs its own normal form even
 when no other projection is pending (`tests/spec/pending-projections/`).
 A caller premise can supply the
 projection that fixes an inferred trait argument. Preserve that projection
-when checking the argument's type and coercion. Do not publish an unfinished
-declaration environment to break a dependency cycle. Structural type caches must
-not become caches of permission learned from a particular caller.
+when checking the argument's type and coercion. The premise outranks a
+blanket implementation that also matches while the argument is open:
+under `Serde<A>: TryConvert<&'a Attribute, Error = Problem>`,
+`Serde::<A>::try_convert(attribute)` normalizes its error to `Problem` beside
+`impl<T, U: IntoValue<T>> TryConvert<U> for T`, and the operand must meet the
+premise's argument (`tests/spec/selection/premise-precedence/`). Do not
+publish an unfinished declaration environment to break a dependency cycle.
+Structural type caches must not become caches of permission learned from a
+particular caller.
 
 Projection selection during header elaboration must wait for the exact compatible
 impl header and then the selected associated definition. Resume the retained
