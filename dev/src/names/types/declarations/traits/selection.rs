@@ -715,6 +715,23 @@ impl Checker<'_> {
         Ok(self.indexed_candidate(definition, Head::Nominal(owner)))
     }
 
+    /// Whether an impl of `definition` in the crate graph has a bare type
+    /// parameter as its subject, the only header that a rigid parameter or
+    /// projection can match.
+    pub(in crate::names::types) fn has_blanket_candidate(
+        &mut self,
+        site: Site,
+        definition: DefId,
+    ) -> Result<bool> {
+        use crate::names::metadata::ImplHead;
+        self.demand_imported_impls(site, definition, Some(ImplHead::Blanket))?;
+        Ok(!self
+            .typed
+            .traits
+            .candidates_for((definition, Head::Parameter), false)
+            .is_empty())
+    }
+
     pub(super) fn callable_heads(&mut self, root: TypeId) -> Option<[Head; 2]> {
         const LIMIT: usize = 64;
 

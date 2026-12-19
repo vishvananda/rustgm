@@ -78,6 +78,18 @@ for Wrap<P>` is the caller's open `T` of `P = (T,)`, which an
 `IntoSource<Item = Big>` bound then fixes, and a bound the premise's own
 type cannot meet rejects (`tests/spec/projections/member-inference/`).
 
+A projection on a caller parameter whose parent no premise names, as
+`<T as KeySizeUser>::KeySize` under `T: Wrap` with `trait Wrap: InnerUser` and
+only `impl<T: InnerUser> KeySizeUser for T`, takes the one applicable impl's
+member once that impl's conditions follow from the premises. A function body
+normalizes its parameter and result types this way in its own environment, also
+below a reference, field or aggregate. The member may itself be a projection,
+even of the same trait, as crypto-common's
+`type KeySize = <T::Inner as KeySizeUser>::KeySize`. A premise naming the
+parent, written or inherited from a supertrait, precedes the impl and keeps
+the projection rigid. A condition the premises cannot prove rejects
+(`tests/spec/projections/blanket-normalization/`).
+
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same
 name in one impl conflict. Distinct owners can use the names independently.

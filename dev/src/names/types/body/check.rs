@@ -317,12 +317,13 @@ impl Checker<'_> {
         for index in f.parameters.0..f.parameters.1 {
             let parameter = body.checker.typed.parameters[index as usize];
             let pattern = f.body.child(parameter.source);
+            let ty = body.normalize_parameter_type(pattern, parameter.ty)?;
             if !body.direct_pattern(pattern) {
-                body.select_binding(pattern, parameter.ty.into(), false, None)?;
-            } else if body.checker.flow.loans
+                body.select_binding(pattern, ty.into(), false, None)?;
+            } else if (body.checker.flow.loans || ty != parameter.ty)
                 && let Some(def) = parameter.def
             {
-                body.scratch.locals.insert(def, parameter.ty.into());
+                body.scratch.locals.insert(def, ty.into());
             }
         }
         let generated = body.async_function_output(f.def, result);

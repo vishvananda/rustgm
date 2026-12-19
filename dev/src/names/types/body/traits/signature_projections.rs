@@ -1,7 +1,7 @@
 use super::{
-    Application, Body, DefId, Error, Function, Goal, HashMap, NonZeroU32, Position, Predicate,
-    Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeId,
-    WitnessRebase,
+    Application, Argument, Body, DefId, Error, Function, Goal, HashMap, NonZeroU32, Position,
+    Predicate, Region, RegionFact, RegionOrigin, Result, Shape, Site, Syntax, Term, Terms,
+    TraitProof, TypeId, WitnessRebase,
 };
 use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::{
@@ -111,7 +111,102 @@ impl Body<'_, '_> {
             .then_some(normalized);
             return Ok((expected, native));
         }
+        if let Some(ty) = expected.concrete()
+            && self.may_take_blanket_member(f.body, ty)?
+        {
+            // As for a parameter, the body checks its result against the
+            // normal form in its own environment.
+            let normalized = self.normalize_required_type(f.body, ty)?;
+            if normalized != ty {
+                self.return_type = Some(normalized.into());
+                return Ok((normalized.into(), None));
+            }
+        }
         Ok((expected, None))
+    }
+
+    /// A parameter's declared type is normalized in the body's environment,
+    /// as rustc normalizes the liberated signature. With no premise naming
+    /// `T: KeySizeUser`, `<T as KeySizeUser>::KeySize` under `T: InnerUser`
+    /// takes the member of `impl<T: InnerUser> KeySizeUser for T`, even below
+    /// a reference or field. Normalization prefers a premise naming the
+    /// parent, which keeps the projection rigid.
+    pub(in crate::names::types::body) fn normalize_parameter_type(
+        &mut self,
+        site: Site,
+        ty: TypeId,
+    ) -> Result<TypeId> {
+        if !self.may_take_blanket_member(site, ty)? {
+            return Ok(ty);
+        }
+        self.normalize_required_type(site, ty)
+    }
+
+    /// Whether `ty` holds a projection on a rigid parameter or projection
+    /// whose trait has an impl for a bare type parameter. No other header
+    /// can match a rigid subject; without one, only premises give such a
+    /// projection a normal form, and comparisons apply those where needed.
+    fn may_take_blanket_member(&mut self, site: Site, ty: TypeId) -> Result<bool> {
+        let types = &self.checker.typed.types;
+        if !types.contains_projection(ty) {
+            return Ok(false);
+        }
+        let argument_types = |arguments| {
+            types
+                .arguments
+                .get(arguments)
+                .iter()
+                .filter_map(|argument| match *argument {
+                    Argument::Type(ty) => ty.concrete(),
+                    Argument::Const(_) => None,
+                })
+        };
+        let mut traits = Vec::new();
+        let mut pending = vec![ty];
+        while let Some(ty) = pending.pop() {
+            if !types.contains_projection(ty) {
+                continue;
+            }
+            match types.get(ty) {
+                Shape::Projection(member, subject, _, arguments) => {
+                    if matches!(
+                        types.get(subject),
+                        Shape::Parameter(..) | Shape::Projection(..)
+                    ) {
+                        traits.push(types.declaring_trait(member));
+                    }
+                    pending.push(subject);
+                    pending.extend(argument_types(arguments));
+                }
+                Shape::Aggregate(_, _, _, arguments) => {
+                    pending.extend(argument_types(arguments));
+                }
+                Shape::Tuple(list) => pending.extend(types.lists.get(list).iter().copied()),
+                Shape::Function {
+                    parameters, result, ..
+                } => {
+                    pending.push(result);
+                    pending.extend(types.lists.get(parameters).iter().copied());
+                }
+                Shape::Pointer(_, child)
+                | Shape::Reference(_, _, child)
+                | Shape::Array(child, _)
+                | Shape::DependentArray(child, _)
+                | Shape::Pattern(child, _)
+                | Shape::Slice(child) => pending.push(child),
+                // Objects, opaque results and callable items keep their
+                // projections to their own normalization.
+                _ => {}
+            }
+        }
+        traits.sort_unstable();
+        traits.dedup();
+        for definition in traits {
+            if self.checker.has_blanket_candidate(site, definition)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     pub(in crate::names::types::body) fn retain_signature_projection_assumptions(

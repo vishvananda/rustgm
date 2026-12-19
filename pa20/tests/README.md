@@ -19,6 +19,13 @@ Fixture families:
   shorthand and a nested default, with missing-implementation and object
   opponents and two header-phase (`Source: Fill`) controls. `written-self`
   keeps a written `Self` in an associated type's bound as the trait's own.
+  `blanket-normalization` normalizes `<T as KeySizeUser>::KeySize` on a
+  parameter through the only applicable blanket impl, in parameter and result
+  types below references and fields, with a projected member, crypto-common's
+  recursive member and a non-overlapping specific impl. A written or inherited
+  `T: KeySizeUser` premise keeps it rigid (E0308); an unprovable condition or
+  missing premise (E0277), a different member and another subject's key
+  (E0308) reject.
 - `contracts`: result bounds, equalities, inherited promises, valid/invalid impl
   conformance, unused declarations and obligations retained after normalization.
   `proved-results` fixes an impl parameter named only by an equality's result
