@@ -14,7 +14,9 @@
     "tests/spec/inspection/unused-division.rs",
     "tests/spec/inspection/unused-uninitialized.rs",
     "tests/spec/inspection/closures.rs",
-    "tests/spec/aggregate-parameters"
+    "tests/spec/aggregate-parameters",
+    "tests/spec/initializer-call-borrows",
+    "tests/spec/constant-array-writes"
   ],
   "cases": [
     {
@@ -2699,6 +2701,90 @@
         "kind": "program",
         "status": 1,
         "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/initializer-call-borrows/bad-call.rs",
+      "source_sha256": "25be6679671a9063214f836aa221c9e7e950258f952bafbb20699b514fa420ea",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/initializer-call-borrows/runtime.rs",
+      "source_sha256": "4d296870c77443910578274f7e60d5830138dace0e0c6301b821a699fd1da462",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/initializer-call-borrows/table.rs",
+      "source_sha256": "8670b8ede4fe1f65e9da60acdf7148835771feef3e2da4bdc98c027ffeb5c863",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constant-array-writes/independent.rs",
+      "source_sha256": "5bf3073e24db4eb095806b27cac890d2dd108162fd4189e8d1f91a51dc07d0ea",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa25.const-machine"
+      ],
+      "work_units": [
+        "const-machine"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
       }
     }
   ]

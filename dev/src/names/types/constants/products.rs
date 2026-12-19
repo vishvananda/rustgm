@@ -201,10 +201,8 @@ impl Storage {
     ) -> Value {
         let first = self.fields.len();
         self.fields.extend(fields);
-        if let Some(variant) = variant
-            && first == self.fields.len()
-        {
-            return Value::Variant(variant);
+        if first == self.fields.len() {
+            return variant.map_or_else(|| self.unit(), Value::Variant);
         }
         self.push(Product::Fields {
             variant,
@@ -455,6 +453,16 @@ impl Products {
         }
     }
 
+    // The field vector also contains unrelated completed initializers.
+    // Bound an individual expansion and the bytes it would retain, without
+    // charging earlier products against the per-expansion field limit.
+    fn can_expand(&self, first: usize, count: usize) -> bool {
+        const FIELDS: usize = 1_048_576;
+        count <= FIELDS
+            && (first <= FIELDS - count
+                || self.storage_bytes() + count * size_of::<Value>() <= 64 * 1024 * 1024)
+    }
+
     pub(super) fn copy_array_range(
         &mut self,
         value: Value,
@@ -470,7 +478,7 @@ impl Products {
                 return None;
             }
             let start = self.storage(temporary).fields.len();
-            if start.checked_add(last - first)? > 1_048_576 {
+            if !self.can_expand(start, last - first) {
                 return None;
             }
             for index in first..last {
@@ -502,7 +510,7 @@ impl Products {
                 let first = usize::try_from(first).ok()?;
                 let last = usize::try_from(last).ok()?;
                 let start = self.storage(temporary).fields.len();
-                if start.checked_add(last - first)? > 1_048_576 {
+                if !self.can_expand(start, last - first) {
                     return None;
                 }
                 for index in base + first..base + last {
@@ -732,20 +740,24 @@ impl Products {
         if !self.writable.contains(&id) {
             // Values exposed to the evaluator are immutable. Copy a product on
             // the first write through a local, then reuse its field storage.
+            let first = storage.fields.len();
+            let product = storage.nodes[slot];
+            let count = match product {
+                Product::Fields { fields, .. } => fields.indices().len(),
+                Product::Repeat { length, .. } => usize::try_from(length).ok()?,
+                Product::Union { .. } => unreachable!(),
+            };
+            if index >= count || !self.can_expand(first, count) {
+                return None;
+            }
             let temporary = id & TEMPORARY != 0;
             let storage = if temporary {
                 &mut self.promotion
             } else {
                 &mut self.constant
             };
-            let first = storage.fields.len();
-            match storage.nodes[(id & !TEMPORARY) as usize] {
+            match product {
                 Product::Fields { variant, fields } => {
-                    if first.checked_add(fields.indices().len())? > 1_048_576
-                        || index >= fields.indices().len()
-                    {
-                        return None;
-                    }
                     for at in fields.indices() {
                         if let Value::Product(child) = storage.fields[at] {
                             self.writable.remove(&child);
@@ -760,18 +772,14 @@ impl Products {
                     };
                     id = copy;
                 }
-                Product::Repeat { element, length } => {
-                    let length = usize::try_from(length).ok()?;
-                    if first.checked_add(length)? > 1_048_576 || index >= length {
-                        return None;
-                    }
+                Product::Repeat { element, .. } => {
                     if let Value::Product(child) = element {
                         self.writable.remove(&child);
                     }
-                    storage.fields.resize(first + length, element);
+                    storage.fields.resize(first + count, element);
                     let Value::Product(copy) = storage.push(Product::Fields {
                         variant: None,
-                        fields: Edges::new(first, first + length),
+                        fields: Edges::new(first, first + count),
                     }) else {
                         unreachable!()
                     };

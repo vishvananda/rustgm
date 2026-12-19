@@ -16,6 +16,12 @@ evaluating checked constant bodies, and inspecting the resulting values.
   direct const calls, selected inherent calls, eligible constructors and
   recursion with determined arguments. Support ordinary runtime calls to
   const functions through the existing lowering pipeline.
+  In a const or static initializer, a call can borrow an array constructed
+  by const functions for `'static`. Validate and evaluate the promoted
+  array, preserving the entries and backing storage. An ordinary const
+  function call in a runtime expression has no such permission
+  ([table](tests/spec/initializer-call-borrows/table.rs),
+  [runtime control](tests/spec/initializer-call-borrows/runtime.rs)).
 - Execute typed statements, loops, scalar operations, assignments, array
   construction, and the supported local borrows. Evaluate only the selected
   branches and short-circuit operands. A reached overflow, divide-by-zero
@@ -42,7 +48,10 @@ evaluating checked constant bodies, and inspecting the resulting values.
   identity and access provenance.
 - Bound evaluation frames, executed steps, and retained storage. Run
   recursion and loops with iterative frame/step bookkeeping. Reject an
-  evaluation that exceeds a limit with a diagnostic.
+  evaluation that exceeds a limit with a diagnostic. Apply the limit on
+  expanding repeated elements to each individual array. Count the bytes
+  of all retained values toward the storage limit
+  ([independent writes](tests/spec/constant-array-writes/independent.rs)).
 
 The [PA25 manifest](tests/manifest.json) also covers constant memory, symbolic
 allocation graphs, slice and unsized constant values, and const callables

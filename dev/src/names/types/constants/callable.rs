@@ -44,6 +44,10 @@ impl Evaluation<'_, '_> {
         }
         let receiver_use = if let Some(call) = self.const_call(site, receiver)
             && (!promotion
+                || matches!(
+                    context,
+                    Some(BodyEvaluation::ConstPromotion | BodyEvaluation::StaticPromotion)
+                )
                 || self
                     .checker
                     .graph
