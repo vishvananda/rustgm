@@ -83,7 +83,10 @@ LowIR instances.
   When only the creator's later inference settles a closure's result, check
   the closure body with that result in the body's own lifetime frame. The
   creator proves what the body requires between the creator's lifetimes
-  (`tests/spec/settled-closure-results/`). A result that fills an open type
+  (`tests/spec/settled-closure-results/`). A closure body may leave its
+  result's type open, as a `collect` naming no collection does, until the
+  creator's own collection fixes its element type; if nothing fixes it,
+  the type is ambiguous. A result that fills an open type
   of the expected callable, such as `U` in `F: FnMut(T) -> U` or in an
   expected `Slot<U>`, reaches the creator only with the lifetimes the closure
   exports, such as a static's, a capture's or one free through a raw

@@ -15722,6 +15722,42 @@
       ]
     },
     {
+      "path": "tests/spec/settled-closure-results/nested-element-type.rs",
+      "source_sha256": "3ca3af3a1ffc9b9f2313854bef0896ac8bb8e8181a955a3ae260747d3a4ce635",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/settled-closure-results/unfixed-element-type.rs",
+      "source_sha256": "c192e8b73f978f1556a841bc29d526de76cb0729f0cec2fed9a1f7f715eab0cb",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
       "path": "tests/spec/consuming-capture-loans/reborrow.rs",
       "source_sha256": "a0e72ddbbc72af8965eb98d6456f1c281eccc3e97d0a121c9fddd973498d7b26",
       "exit_status": 0,
