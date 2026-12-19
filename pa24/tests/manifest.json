@@ -16513,6 +16513,74 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/impl-proved-results/result-names-input.rs",
+      "source_sha256": "f93324e9682d9883bb9e2991abdd0640f449e223baab0374ed228a46068691eb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/impl-proved-results/tail-names-lifetime.rs",
+      "source_sha256": "935e5a8c647da281385662fde05f11b787a40cf53eaa60aed01543d9cc8c6f05",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/impl-proved-results/tail-unrelated-conversion.rs",
+      "source_sha256": "a0c356ee13406e15b8d249e7d06ec239f421846cabbd4450670825d0f0d4ca4a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/impl-proved-results/tail-borrows-cursor.rs",
+      "source_sha256": "6fe5d4dc293844edfc9e3220c5a02af5feaca5b7e075bc9774588ad8c0579ef1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

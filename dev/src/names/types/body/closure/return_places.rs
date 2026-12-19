@@ -438,7 +438,14 @@ impl Body<'_, '_> {
         {
             return Ok(output);
         }
-        let mut flow = self.borrow_result_flow(start, captures.end(), &borrows, &targets)?;
+        let names_enclosing = contextual_bounds
+            && !self
+                .output_signature_regions(output, |region| {
+                    scope.is_captured_storage(region, captures)
+                })?
+                .is_empty();
+        let mut flow =
+            self.borrow_result_flow(start, captures.end(), &borrows, (&targets, names_enclosing))?;
         if let Some(flow) = &mut flow {
             if contextual_bounds || consuming_borrows {
                 self.anchor_contextual_requirements(
@@ -1292,16 +1299,19 @@ impl Body<'_, '_> {
         start: &FactStart,
         binders: u32,
         borrows: &HashMap<Region, ResultBorrow>,
-        targets: &[Region],
+        (targets, names_enclosing): (&[Region], bool),
     ) -> Result<Option<OutputSources>> {
         let pending_target = targets
             .iter()
             .any(|region| matches!(region, Region::Pending(_)));
-        if pending_target && self.has_open_callable_traits() {
+        if (pending_target || names_enclosing) && self.has_open_callable_traits() {
             // An implementation header can equate a lifetime of the result
             // with one of its sources, as `impl<'a> Conv<&'a u8> for &'a [u8]`
             // does. Select the goals the body already determines, as rustc
-            // does before it reads a closure's region constraints.
+            // does before it reads a closure's region constraints. When the
+            // creator's declared type names the result's lifetime, the
+            // creator proves the same equality. The receiver and borrow edges
+            // that lead to it are gone once the body is finished.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
         }

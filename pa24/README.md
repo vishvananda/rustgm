@@ -112,7 +112,10 @@ LowIR instances.
   input's, as `impl<'a> Conv<&'a u8> for &'a [u8]` ties a converted element
   to its slice. Before naming the result's lifetimes, select every goal the
   body already determines, as rustc does. The result then carries the input's
-  lifetime, while a conversion of a body local stays rejected
+  lifetime, while a conversion of a body local stays rejected. The same holds
+  when the creator's declared type names the result's lifetime first, as when
+  `x.map(|s| s.conv())` is the tail of a function returning `Opt<&'a u8>`: the
+  creator proves that the input outlives `'a`
   (`tests/spec/impl-proved-results/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
