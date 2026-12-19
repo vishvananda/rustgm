@@ -367,6 +367,128 @@ where
     stable_key(item, key)
 }
 
+/// itertools 0.14's tuple-combination contract. The pair impl's premise
+/// names `I::Item`; the adapter's item and its `Clone` bound name `A`, the
+/// premise's normal form under `I: Iterator<Item = A>`.
+trait HasPairs<I>: Sized {
+    type Pairs: From<I> + Iterator<Item = Self>;
+}
+
+struct Single<I> {
+    iter: I,
+}
+
+impl<I> From<I> for Single<I> {
+    fn from(iter: I) -> Self {
+        Single { iter }
+    }
+}
+
+impl<I: Iterator> Iterator for Single<I> {
+    type Item = (I::Item,);
+    fn next(&mut self) -> Option<Self::Item> {
+        self.iter.next().map(|x| (x,))
+    }
+}
+
+impl<I: Iterator> HasPairs<I> for (I::Item,) {
+    type Pairs = Single<I>;
+}
+
+struct Pairs<I: Iterator> {
+    first: Option<I::Item>,
+    iter: I,
+}
+
+impl<I: Iterator + Clone> From<I> for Pairs<I> {
+    fn from(mut iter: I) -> Self {
+        Pairs { first: iter.next(), iter }
+    }
+}
+
+impl<I: Iterator + Clone> From<I> for Pairs<core::iter::Fuse<I>> {
+    fn from(iter: I) -> Self {
+        Self::from(iter.fuse())
+    }
+}
+
+impl<I, A> Iterator for Pairs<I>
+where
+    I: Iterator<Item = A> + Clone,
+    A: Clone,
+{
+    type Item = (A, A);
+    fn next(&mut self) -> Option<(A, A)> {
+        let first = self.first.clone()?;
+        let second = self.iter.next()?;
+        Some((first, second))
+    }
+}
+
+impl<I, A> HasPairs<I> for (A, A)
+where
+    I: Iterator<Item = A> + Clone,
+    I::Item: Clone,
+{
+    type Pairs = Pairs<core::iter::Fuse<I>>;
+}
+
+fn pairs_of<T, I>(iter: I) -> T::Pairs
+where
+    I: Iterator + Clone,
+    I::Item: Clone,
+    T: HasPairs<I>,
+{
+    T::Pairs::from(iter)
+}
+
+/// rand_core 0.6's block generator. The member's declared bound names
+/// `Self::Item`; the impl repeats it at the item's known result, so both
+/// views of `results` are one premise.
+trait BlockCore {
+    type Item;
+    type Results: AsRef<[Self::Item]> + AsMut<[Self::Item]> + Default;
+    fn generate(&mut self, results: &mut Self::Results);
+}
+
+struct BlockRng<R: BlockCore> {
+    results: R::Results,
+    index: usize,
+    core: R,
+}
+
+trait NextWord {
+    fn next_word(&mut self) -> u32;
+}
+
+impl<R: BlockCore<Item = u32>> NextWord for BlockRng<R>
+where
+    <R as BlockCore>::Results: AsRef<[u32]> + AsMut<[u32]>,
+{
+    fn next_word(&mut self) -> u32 {
+        if self.index >= self.results.as_ref().len() {
+            self.core.generate(&mut self.results);
+            self.index = 0;
+        }
+        let value = self.results.as_ref()[self.index];
+        self.index += 1;
+        value
+    }
+}
+
+struct Steps(u32);
+
+impl BlockCore for Steps {
+    type Item = u32;
+    type Results = [u32; 4];
+    fn generate(&mut self, results: &mut [u32; 4]) {
+        for slot in results.as_mut() {
+            self.0 += 3;
+            *slot = self.0;
+        }
+    }
+}
+
 trait Animal {
     fn sound(&self) -> &'static str;
 }
@@ -552,5 +674,13 @@ fn run(out: &mut Out) -> fmt::Result {
         v.x * 2
     });
     writeln!(out, "forwarded keys {} {} {} {}", ledger.is_sorted_by_key(|v| v.x), ledger.is_sorted_by_key(|v| v.y), counted, calls)?;
+    let mut pairs = pairs_of::<(u8, u8), _>([1u8, 2, 3].into_iter());
+    let mut single = pairs_of::<(u8,), _>([4u8].into_iter());
+    write!(out, "normalized premises {:?} {:?} {:?} {:?}", pairs.next(), pairs.next(), pairs.next(), single.next())?;
+    let mut block = BlockRng { results: <[u32; 4]>::default(), index: 4, core: Steps(0) };
+    for _ in 0..6 {
+        write!(out, " {}", block.next_word())?;
+    }
+    writeln!(out)?;
     Ok(())
 }

@@ -328,7 +328,9 @@ impl Annotation<'_, '_> {
         if let Some(assumptions) = self.projection_assumptions {
             let mut found = None;
             for &goal in assumptions.for_subject(subject) {
-                self.consider_shorthand(site, name, goal, &mut found)?;
+                if assumptions.written_bound(goal) {
+                    self.consider_shorthand(site, name, goal, &mut found)?;
+                }
             }
             let mut higher_ranked = None;
             let mut unused_binder = None;
@@ -557,8 +559,13 @@ impl Annotation<'_, '_> {
         } else {
             let mut assumptions = Assumptions::default();
             assumptions.extend_predicates(self.checker, site, &[(site, Predicate::Trait(goal))])?;
-            let bounds = assumptions.for_subject(goal.subject);
-            for &candidate in bounds {
+            let bounds: Vec<_> = assumptions
+                .for_subject(goal.subject)
+                .iter()
+                .copied()
+                .filter(|&candidate| assumptions.written_bound(candidate))
+                .collect();
+            for &candidate in &bounds {
                 self.consider_shorthand(site, name, candidate, &mut found)?;
             }
             if published {
@@ -683,7 +690,9 @@ impl Annotation<'_, '_> {
         assumptions.extend_predicates(self.checker, site, &seeds)?;
         let mut found = direct;
         for &goal in assumptions.for_subject(subject) {
-            self.consider_shorthand(site, name, goal, &mut found)?;
+            if assumptions.written_bound(goal) {
+                self.consider_shorthand(site, name, goal, &mut found)?;
+            }
         }
         if let Some(selected) = found
             && cacheable

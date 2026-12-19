@@ -887,6 +887,10 @@ impl Premises {
         !self.equations.is_empty()
     }
 
+    pub(super) fn clause_count(&self) -> usize {
+        self.clauses.len()
+    }
+
     pub(in crate::names::types::declarations::traits) fn has_trait(
         &self,
         definition: DefId,

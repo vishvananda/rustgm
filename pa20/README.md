@@ -139,6 +139,14 @@ a lookup error: later call arguments or expected return types cannot choose betw
 different applicable methods. Selected lifetime equations remain obligations of
 the caller's ordinary region proof.
 
+An environment's premises hold at their normal form under its own associated
+equalities. With `I: Iter<Item = A>`, the premise `I::Item: Dup` proves `A: Dup`
+for calls, methods, nominal bounds and an associated type's declared bounds.
+Under `R: Source<Item = u32>`, a member bound `View<Cell<Self::Item>>` on
+`R::Results` and a premise `R::Results: View<Cell<u32>>` are one view, not two.
+Associated type shorthand such as `A::Out` still names only bounds written on
+the parameter (`tests/spec/projections/normalized-premises/`).
+
 Qualified local projections may contain inference holes in Self and the trait's
 type or const arguments. A unique header can refine those inputs while its own
 premises remain pending, and its associated result shape can supply later type

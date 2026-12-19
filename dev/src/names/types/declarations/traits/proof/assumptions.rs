@@ -25,6 +25,20 @@ pub(in crate::names::types) struct Assumptions {
     pub(super) quantified_outlives: std::cell::OnceCell<Box<HashSet<regions::quantified::Id>>>,
     pub(in crate::names::types) implied: Vec<(Site, Predicate)>,
     pub(in crate::names::types) derived: Vec<Predicate>,
+    normalized: NormalizedPremises,
+}
+
+// Like rustc's normalized parameter environment, an indexed premise with a
+// projected input is replaced by its spelling under the environment's own
+// equalities. Premises the equations have not rewritten wait for later ones.
+#[derive(Default)]
+struct NormalizedPremises {
+    pending: Vec<Application>,
+    rigid: Vec<Application>,
+    rigid_equations: usize,
+    // A rewritten subject is not a written bound on that type: associated
+    // type shorthand still sees only the declared spelling.
+    subjects: Option<Box<HashSet<Application>>>,
 }
 
 #[derive(Default)]
@@ -214,6 +228,12 @@ impl Assumptions {
         self.implied.clear();
         self.quantified_outlives.take();
         self.derived.clear();
+        self.normalized.pending.clear();
+        self.normalized.rigid.clear();
+        self.normalized.rigid_equations = 0;
+        if let Some(subjects) = &mut self.normalized.subjects {
+            subjects.clear();
+        }
         if let Some(contracts) = &mut self.result_contracts {
             contracts.applied.clear();
             if let Some(premises) = &mut contracts.projected_premises {
@@ -319,7 +339,7 @@ impl Assumptions {
             } else {
                 match predicate {
                     Predicate::Trait(goal) if self.seen.insert(goal) => {
-                        self.index_application(goal);
+                        self.index_application(types, goal);
                     }
                     Predicate::ProjectionEq(left, right) => self.record_equation(left, right),
                     _ => {}
@@ -988,7 +1008,7 @@ impl Assumptions {
                         .get_or_insert_with(Box::default)
                         .insert(goal);
                 }
-                self.index_application(goal);
+                self.index_application(&checker.typed.types, goal);
             } else {
                 // Continue elaboration so independent, simpler supertraits
                 // can still be certified from this application.
@@ -1103,7 +1123,7 @@ impl Assumptions {
         if let Some(quantified) = &mut self.quantified {
             quantified.index_receivers(&mut checker.typed.types);
         }
-        Ok(())
+        self.normalize_premises(checker, context)
     }
 
     fn expand_parent_predicates(
@@ -1273,7 +1293,7 @@ impl Assumptions {
             {
                 // Keep the certified written key for exact application
                 // queries. Equation matching still serves other spellings.
-                self.index_application(goal);
+                self.index_application(&checker.typed.types, goal);
             }
         }
         for clause in quantified {
@@ -1297,11 +1317,102 @@ impl Assumptions {
         Ok(())
     }
 
-    fn index_application(&mut self, goal: Application) {
+    fn index_application(&mut self, types: &Types, goal: Application) {
+        if goal.contains_projection(types) {
+            self.normalized.pending.push(goal);
+        }
         self.applications
             .entry(goal.definition)
             .or_default()
             .push(goal);
         self.subjects.entry(goal.subject).or_default().push(goal);
+    }
+
+    fn unindex_application(&mut self, goal: Application) {
+        fn remove<K: std::hash::Hash + Eq>(
+            index: &mut HashMap<K, Vec<Application>>,
+            key: &K,
+            goal: Application,
+        ) {
+            if let Some(indexed) = index.get_mut(key) {
+                indexed.retain(|&known| known != goal);
+                if indexed.is_empty() {
+                    index.remove(key);
+                }
+            }
+        }
+        remove(&mut self.applications, &goal.definition, goal);
+        remove(&mut self.subjects, &goal.subject, goal);
+    }
+
+    fn equation_count(&self) -> usize {
+        self.equations.as_deref().map_or(0, HashMap::len)
+            + self
+                .result_contracts
+                .as_deref()
+                .and_then(|contracts| contracts.argument_equations.as_deref())
+                .map_or(0, HashMap::len)
+            + self
+                .quantified
+                .as_deref()
+                .map_or(0, quantified::Premises::clause_count)
+    }
+
+    // Rewrites each indexed premise once per new equality. The written key
+    // stays seen, so exact queries and later elaboration still recognize it.
+    fn normalize_premises(&mut self, checker: &mut Checker<'_>, source: Site) -> Result<()> {
+        if !self.has_equations() {
+            return Ok(());
+        }
+        let equations = self.equation_count();
+        let mut premises = std::mem::take(&mut self.normalized.pending);
+        if equations != self.normalized.rigid_equations {
+            premises.append(&mut self.normalized.rigid);
+            self.normalized.rigid_equations = equations;
+        }
+        for goal in premises {
+            let normalized = self.normalize_application_equations(checker, source, goal)?;
+            if normalized == goal {
+                self.normalized.rigid.push(goal);
+                continue;
+            }
+            self.unindex_application(goal);
+            let normalized = Application {
+                subject: self.subject_key(normalized.subject),
+                ..normalized
+            };
+            if let Some(premises) = self
+                .result_contracts
+                .as_mut()
+                .and_then(|contracts| contracts.projected_premises.as_mut())
+                && premises.contains(&goal)
+            {
+                premises.insert(normalized);
+            }
+            if self.seen.insert(normalized) {
+                if normalized.subject != goal.subject {
+                    self.normalized
+                        .subjects
+                        .get_or_insert_with(Box::default)
+                        .insert(normalized);
+                }
+                self.index_application(&checker.typed.types, normalized);
+            }
+        }
+        // A rewritten premise is already in normal form for these equations.
+        let rewritten = std::mem::take(&mut self.normalized.pending);
+        self.normalized.rigid.extend(rewritten);
+        Ok(())
+    }
+
+    // Associated type shorthand names bounds written on a parameter.
+    pub(in crate::names::types::declarations::traits) fn written_bound(
+        &self,
+        goal: Application,
+    ) -> bool {
+        self.normalized
+            .subjects
+            .as_ref()
+            .is_none_or(|subjects| !subjects.contains(&goal))
     }
 }

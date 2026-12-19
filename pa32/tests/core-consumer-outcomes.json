@@ -219,10 +219,11 @@
         "generic arrays and tuples of a derived Copy struct copied by value",
         "method lookup on tuple, Option and literal receivers whose types still hold integer literals",
         "borrowed function items and stored closures that give a callable bound's result",
-        "forwarded callable bounds whose inputs name the callee's own lifetime"
+        "forwarded callable bounds whose inputs name the callee's own lifetime",
+        "premises on a projection used at its normal form under the same environment's associated equality"
       ],
-      "source_sha256": "3c85fb91fd77083b188945ab7aa5aa42e634556523e84a8bd214f2e39b0fadb1",
-      "stdout_sha256": "660fd900bca944b958666cc776739a4247bbd4f8b0032b06dd1b4eda552db275"
+      "source_sha256": "d48d01c4aa10b52219ee5d80bc2889e2a0355565ae7402f749a665e1806a41e8",
+      "stdout_sha256": "9c429aca80b8410a02ebb9e893c978c384d56c8d53e7a26ffbdc4b852f7de111"
     },
     {
       "name": "cells-mem",
