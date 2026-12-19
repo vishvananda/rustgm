@@ -221,9 +221,15 @@ local trait from `Sub` to `Add` should leave its role unchanged. Use a slice
 pattern to inspect a returned slice here. A slice pattern reads its input's
 shape, so first make the trait progress that can still determine a call's
 result: a selected bound or a unique implementation fixes `value.pick()`'s
-open trait argument, while two candidate bounds leave it ambiguous. Associated
-results arrive in PA20, callable bounds in PA24 and the library slice length
-method in PA26.
+open trait argument, while two candidate bounds leave it ambiguous. A literal
+pattern also constrains such a result, as in rustc. A string literal relates
+`&'static str` to its input without resolving it first, so `"true"` fixes the
+open referent of `flag.view()` to `str` before the pending goal selects
+`View<str>`. A byte-string literal first reads its input's shape like a slice
+pattern, and an input with no shape needs an annotation. Its referent is `[u8]`
+only when the input already names a slice; otherwise it is `[u8; N]`
+(`tests/spec/trait-inference/text-pattern-*.rs`). Associated results arrive in
+PA20, callable bounds in PA24 and the library slice length method in PA26.
 
 ## Static dispatch and execution
 

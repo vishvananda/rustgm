@@ -19684,6 +19684,80 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/trait-inference/text-pattern-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/text-pattern-result-conflict.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/text-pattern-result-array.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/text-pattern-result-length.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/text-pattern-open-input.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

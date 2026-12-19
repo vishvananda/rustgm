@@ -16182,6 +16182,40 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/pattern-policies/byte-string-open-input.rs",
+      "source_sha256": "61ce86ee26dfa93c5288a49e18e237b3dcb8dba1560e0c8ac392d4fd94286655",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/pattern-policies/string-open-input.rs",
+      "source_sha256": "371b217859511deefbda28bb6a171e5034f3b22960b46c207a50bdaad89d4d99",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

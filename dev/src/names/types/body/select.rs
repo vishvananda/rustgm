@@ -1693,15 +1693,40 @@ impl<'g> Body<'_, 'g> {
             Region::Static,
             literal_referent,
         ));
+        let bytes = matches!(kind, StringKind::Bytes);
         if self.shape(input).1.is_none() {
-            self.unify(input, expected.into(), source)?;
+            if bytes {
+                // As in rustc, a byte-string pattern resolves its input's
+                // structure first, so a pending goal such as a method's
+                // trait bound can still supply it.
+                self.advance_callable_traits()?;
+                if self.shape(input).1.is_none() {
+                    return Err(self.checker.error(source, "type annotations needed"));
+                }
+            } else {
+                self.unify(input, expected.into(), source)?;
+            }
         }
         let Some(Shape::Reference(false, _, referent)) = self.shape(input).1 else {
             return Err(self.checker.error(source, "incompatible types"));
         };
+        if self.open_text_referent(referent)? {
+            // The literal's type settles an open referent: a string is
+            // `str`, and a byte string is `[u8]` only when the referent
+            // already is a slice and `[u8; N]` otherwise.
+            if bytes && self.shape(referent).1.is_none() {
+                self.advance_callable_traits()?;
+            }
+            let settled = if bytes && matches!(self.shape(referent).1, Some(Shape::Slice(_))) {
+                self.checker.typed.types.intern(Shape::Slice(u8_ty))
+            } else {
+                literal_referent
+            };
+            self.unify(referent, settled.into(), source)?;
+        }
         let referent = self.finish_term(referent)?;
         let valid = referent == literal_referent
-            || matches!(kind, StringKind::Bytes)
+            || bytes
                 && matches!(self.checker.typed.types.get(referent), Shape::Slice(element) if element == u8_ty);
         if !valid {
             return Err(self.checker.error(source, "incompatible types"));
@@ -1721,9 +1746,28 @@ impl<'g> Body<'_, 'g> {
                 source,
                 literal,
                 referent,
-                bytes: matches!(kind, StringKind::Bytes),
+                bytes,
             });
         Ok(Kind::Wildcard)
+    }
+
+    /// Whether a text pattern's referent still has an inference hole. A
+    /// structural term can remain after all its fields have resolved, and
+    /// finishing it interns exactly what the pattern's own finish would.
+    fn open_text_referent(&mut self, referent: Term) -> Result<bool> {
+        let (root, shape) = self.shape(referent);
+        if shape.is_none() {
+            return Ok(true);
+        }
+        if root.concrete().is_some() {
+            return Ok(false);
+        }
+        let known = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, root)
+            .map_err(|failure| self.checker.error(self.regions.root, failure.message()))?;
+        Ok(known.is_none())
     }
 
     fn scalar_pattern(&mut self, source: Site, input: Term) -> Result<Kind<Term>> {
