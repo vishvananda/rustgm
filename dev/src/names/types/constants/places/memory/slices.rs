@@ -94,7 +94,38 @@ impl Evaluation<'_, '_> {
         place
     }
 
-    pub(in crate::names::types::constants) fn raw_slice_element(
+    /// A slice view whose backing place is a single element, such as a
+    /// slice built from a pointer offset into an array, has no sequence
+    /// storage to index. Its elements are found through its extent.
+    pub(in crate::names::types::constants) fn element_backed_slice(&self, place: Place) -> bool {
+        place.slice.is_some()
+            && self
+                .slice_view(Place {
+                    slice: None,
+                    ..place
+                })
+                .is_none()
+    }
+
+    /// Selects an element of a raw slice place, or of a safe view that is
+    /// backed by a single element. The safe view keeps its permission.
+    pub(in crate::names::types::constants) fn slice_element(
+        &mut self,
+        place: Place,
+        index: u64,
+        element: TypeId,
+        source: Site,
+    ) -> Result<Place> {
+        let raw = place.raw;
+        let selected = self.raw_slice_element(place, index, element, source)?;
+        Ok(if raw == RawPlace::Slice {
+            selected
+        } else {
+            Place { raw, ..selected }
+        })
+    }
+
+    fn raw_slice_element(
         &mut self,
         mut place: Place,
         index: u64,
@@ -169,6 +200,37 @@ impl Evaluation<'_, '_> {
             slice: None,
             ..projected
         })
+    }
+
+    /// A published reference to a shortened or offset slice view, such as
+    /// one built from raw parts, must stay inside its allocation.
+    pub(in crate::names::types::constants) fn check_published_view(
+        &mut self,
+        root: Site,
+        ty: TypeId,
+        pointer: u32,
+    ) -> Result<()> {
+        let ConstantPointer {
+            address: PointerAddress::Subslice { .. },
+            metadata,
+        } = self.products.pointer(pointer)
+        else {
+            return Ok(());
+        };
+        let typed = &self.checker.typed;
+        let Shape::Reference(mutable, _, target) = typed.types.get(ty) else {
+            return Ok(());
+        };
+        let element = match typed.types.get(target) {
+            Shape::Slice(element) => element,
+            Shape::Primitive(Primitive::Str) => Primitive::Integer(IntType::U8).ty(),
+            _ => return Ok(()),
+        };
+        let place = self.dereference_place(root, Value::Pointer(pointer))?;
+        let extent = self.pointer_extent(place, element)?;
+        let layout = self.transfer_layout(element)?;
+        let bytes = metadata.checked_mul(layout.size);
+        self.check_reference_extent(extent, bytes, layout.align(), mutable, root)
     }
 
     pub(in crate::names::types::constants::places) fn check_slice_reference(

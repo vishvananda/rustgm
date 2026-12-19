@@ -1,6 +1,6 @@
 use super::{
-    AggregateOp, Evaluation, LocationRoot, Operation, Place, RawPlace, Result, Shape, Site, Syntax,
-    Task, TypeId, UnaryOp, Value,
+    AggregateOp, Evaluation, IntType, LocationRoot, Operation, Place, Primitive, RawPlace, Result,
+    Shape, Site, Syntax, Task, TypeId, UnaryOp, Value,
 };
 
 impl Evaluation<'_, '_> {
@@ -131,8 +131,10 @@ impl Evaluation<'_, '_> {
             && let Some(view) = self.slice_view(place)
         {
             let ty = self.specialized_constant_type(operand)?;
-            let Shape::Slice(element) = self.checker.typed.types.get(ty) else {
-                unreachable!("raw slice places have a slice type");
+            let element = match self.checker.typed.types.get(ty) {
+                Shape::Slice(element) => element,
+                Shape::Primitive(Primitive::Str) => Primitive::Integer(IntType::U8).ty(),
+                _ => unreachable!("raw slice places have a slice or str type"),
             };
             self.check_slice_reference(place, element, view.length, mutable, diagnostic)?;
             return self.borrow_const_place(operand, place, mutable);

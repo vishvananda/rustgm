@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-raw-slice-length/main.rs",
+  "source_sha256": "325fa44cca51342a70b1c0927bbadebccfbead5717c39ac593ef317d239941e9",
+  "cfg": [
+    "reject_long"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0080]",
+    "rustgm": "constant range is out of bounds"
+  }
+}

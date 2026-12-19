@@ -1525,7 +1525,7 @@ impl Evaluation<'_, '_> {
                 continue;
             }
             if let PatternStorage::Place(place) = input.storage
-                && place.raw == RawPlace::Slice
+                && (place.raw == RawPlace::Slice || self.element_backed_slice(place))
                 && let Some(index) = match field.member {
                     Member::Index(index) => Some(store::array_length(index)),
                     Member::FromEnd(offset) => {
@@ -1537,7 +1537,7 @@ impl Evaluation<'_, '_> {
                 let element = self.specialize_call_type(source, child_node.input)?;
                 let element = self.specialize_associated_type(source, element)?;
                 let diagnostic = self.memory_diagnostic_site(source);
-                let place = self.raw_slice_element(place, index, element, diagnostic)?;
+                let place = self.slice_element(place, index, element, diagnostic)?;
                 let value = self.pattern_place_value(place, diagnostic)?;
                 let child = PatternInput {
                     value,

@@ -647,12 +647,25 @@ impl Output<'_> {
                 ..
             } = self.data.reference(id)?
         {
-            let length = self.data.bytes(text).len();
+            // A shortened view of the text keeps its own length and start.
+            let whole = self.data.bytes(text).len() as u64;
+            let (length, first) = if matches!(
+                self.typed.pointee_metadata_word(self.pointee(ty)),
+                Some(MetadataWord::Length)
+            ) {
+                (metadata.unwrap_or(whole), first.unwrap_or(0))
+            } else {
+                (whole, 0)
+            };
             let allocation = self.allocation(Primitive::Integer(IntType::U8).ty(), key);
-            return writeln!(
+            write!(
                 writer,
                 "text allocation=a{allocation} length={length} metadata=none"
-            );
+            )?;
+            if first != 0 {
+                write!(writer, " first={first}")?;
+            }
+            return writeln!(writer);
         }
         let allocation = self.allocation(backing, key);
         let permission = if writable {

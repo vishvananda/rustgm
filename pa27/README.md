@@ -40,6 +40,12 @@ A plain raw address creates no reference loan or reference alignment promise.
 The direct `&raw const *p` and `&raw mut *p` forms can preserve the pointer
 without reading its referent.
 
+A slice or `str` built from a data pointer and a length has that length, even
+when the pointer starts a longer allocation. Indexing, patterns and later
+reborrows use it, as in the
+[raw-parts constants](tests/spec/hosted-raw-slice-length/main.rs). A
+published constant reference must lie inside its allocation.
+
 Access to mutable statics requires unsafe permission. Under edition 2024's
 default lint settings, forming an explicit or implicit reference to one is
 denied. A raw address is a distinct operation. When an assignment overwrites

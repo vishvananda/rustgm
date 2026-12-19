@@ -64,9 +64,10 @@ impl Evaluation<'_, '_> {
                 Value::Reference(id) => {
                     self.validate_retained_referent(root, ty, id, capture, &mut pending)?;
                 }
-                Value::Pointer(id) => {
-                    if let Some(id) = self.products.pointer(id).address.referent() {
+                Value::Pointer(pointer) => {
+                    if let Some(id) = self.products.pointer(pointer).address.referent() {
                         self.validate_retained_referent(root, ty, id, capture, &mut pending)?;
+                        self.check_published_view(root, ty, pointer)?;
                     }
                 }
                 Value::Image(id) => {

@@ -167,7 +167,11 @@ impl Evaluation<'_, '_> {
         source: Site,
         place: ConstantPlace,
         index: u64,
+        element: TypeId,
     ) -> Result<ConstantPlace> {
+        if self.element_backed_slice(place) {
+            return self.slice_element(place, index, element, source);
+        }
         self.index_const_place(place, index, source)
     }
 

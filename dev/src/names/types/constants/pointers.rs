@@ -138,7 +138,14 @@ impl Evaluation<'_, '_> {
         };
         let address = match value {
             Value::Reference(id) => PointerAddress::Referent(id),
-            Value::Pointer(id) => self.products.pointer(id).address,
+            // A thin pointer to the start of a shortened view addresses
+            // its referent's first element.
+            Value::Pointer(id) => match self.products.pointer(id).address {
+                PointerAddress::Subslice { referent, first: 0 } if !target_wide => {
+                    PointerAddress::Referent(referent)
+                }
+                address => address,
+            },
             _ => unreachable!("expected a constant pointer"),
         };
         Ok(self.constant_pointer(ConstantPointer { address, metadata }))

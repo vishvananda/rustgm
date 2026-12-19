@@ -1134,6 +1134,19 @@ impl Evaluation<'_, '_> {
         let mut place = self.dereference_place(source, value)?;
         if let Some((ty, aligned)) = raw {
             self.view_raw_place(&mut place, ty);
+            if let Value::Pointer(pointer) = value
+                && place.slice.is_none()
+                && matches!(
+                    self.checker.typed.types.get(ty),
+                    Shape::Slice(_) | Shape::Primitive(Primitive::Str)
+                )
+            {
+                // A slice built from raw parts keeps its own length.
+                let view = self.whole_or_subslice(place, pointer);
+                if view != pointer {
+                    place.slice = NonZeroU32::new(view + 1);
+                }
+            }
             if aligned
                 && let Some(ty) = place.ty
                 && self.checker.typed.types.sized(ty)
@@ -1241,6 +1254,33 @@ impl Evaluation<'_, '_> {
         self.reference_const_place(site, place, writable)
     }
 
+    /// A length pointer at its referent's start views the whole referent
+    /// only when the lengths agree. Any other view, such as a shortened
+    /// slice built from raw parts, is a subslice, so a later dereference
+    /// keeps the pointer's own length.
+    fn whole_or_subslice(&mut self, place: Place, pointer: u32) -> u32 {
+        let value = self.products.pointer(pointer);
+        let PointerAddress::Referent(referent) = value.address else {
+            return pointer;
+        };
+        let whole = self.slice_view(Place {
+            slice: None,
+            ..place
+        });
+        if whole.is_some_and(|view| view.length == value.metadata) {
+            return pointer;
+        }
+        // Publication checks that the view stays inside its allocation.
+        self.lifetimes.has_transient_borrows = true;
+        let Value::Pointer(id) = self.constant_pointer(ConstantPointer {
+            address: PointerAddress::Subslice { referent, first: 0 },
+            ..value
+        }) else {
+            unreachable!()
+        };
+        id
+    }
+
     fn reference_const_place(
         &mut self,
         site: Site,
@@ -1255,7 +1295,7 @@ impl Evaluation<'_, '_> {
             let reference = reference.get() - 1;
             let previous = self.products.referent(reference);
             if let Some(id) = place.slice {
-                let pointer = id.get() - 1;
+                let pointer = self.whole_or_subslice(place, id.get() - 1);
                 if writable == previous.writable && place.raw == previous.raw {
                     return Ok(Value::Pointer(pointer));
                 }
@@ -1534,7 +1574,10 @@ impl Evaluation<'_, '_> {
                         } else {
                             RawPlace::Derived
                         };
-                        if matches!(self.checker.typed.types.get(ty), Shape::Slice(_)) {
+                        if matches!(
+                            self.checker.typed.types.get(ty),
+                            Shape::Slice(_) | Shape::Primitive(Primitive::Str)
+                        ) {
                             place = Self::raw_slice_place(place, value);
                         }
                     }
@@ -1616,9 +1659,9 @@ impl Evaluation<'_, '_> {
                 let mut place = self.pop_place()?;
                 let diagnostic = |evaluation: &Self| evaluation.index_diagnostic_site(root, site);
                 self.project_raw_alignment(&mut place)?;
-                let place = if place.raw == RawPlace::Slice {
+                let place = if place.raw == RawPlace::Slice || self.element_backed_slice(place) {
                     let element = self.specialized_constant_type(site)?;
-                    self.raw_slice_element(place, index, element, diagnostic(self))?
+                    self.slice_element(place, index, element, diagnostic(self))?
                 } else if let Some(owner) = place.ty
                     && let Shape::Array(stored, _) = self.checker.typed.types.get(owner)
                     && let Some(referent) = place.through

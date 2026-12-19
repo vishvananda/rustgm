@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-raw-slice-length/main.rs",
+  "source_sha256": "325fa44cca51342a70b1c0927bbadebccfbead5717c39ac593ef317d239941e9",
+  "stdout": "5 5 111 5 111 [104, 101, 108, 108, 111]\n4 4 [1, 2, 3, 4, 5]\n[2, 3, 4] 3 24\nhello 5 5 true\nhell 4\n[104, 101, 108, 108, 111] 5 Ok(\"hello\")\n2 12\n"
+}

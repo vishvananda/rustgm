@@ -132,24 +132,28 @@ impl Execution<'_> {
             }
             ProjectionKind::Index { index, .. } => {
                 let index = u64::try_from(scalar(eval, site, self.operand(eval, index)?)?)?;
-                eval.metadata_index_place(site, base, index)
+                let ty = eval.metadata_type(site, projection.ty)?;
+                eval.metadata_index_place(site, base, index, ty)
             }
             ProjectionKind::Elements { first, .. } => {
-                eval.metadata_index_place(site, base, array_length(first))
+                let ty = eval.metadata_type(site, projection.ty)?;
+                eval.metadata_index_place(site, base, array_length(first), ty)
             }
             ProjectionKind::Subarray { first, .. } => {
                 let ty = eval.metadata_type(site, projection.ty)?;
                 eval.metadata_subarray_place(site, base, array_length(first), ty)
             }
             ProjectionKind::Slice(SliceProjection::Index(index)) => {
-                eval.metadata_index_place(site, base, u64::from(index))
+                let ty = eval.metadata_type(site, projection.ty)?;
+                eval.metadata_index_place(site, base, u64::from(index), ty)
             }
             ProjectionKind::Slice(SliceProjection::FromEnd(offset, _)) => {
                 let length = eval.metadata_length(site, base)?;
                 let index = length
                     .checked_sub(u64::from(offset))
                     .ok_or_else(|| eval.metadata_error(site, "constant index is out of bounds"))?;
-                eval.metadata_index_place(site, base, index)
+                let ty = eval.metadata_type(site, projection.ty)?;
+                eval.metadata_index_place(site, base, index, ty)
             }
             ProjectionKind::Slice(SliceProjection::Subslice(first, trailing)) => {
                 eval.metadata_subslice_place(site, base, u64::from(first), u64::from(trailing))
