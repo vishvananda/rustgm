@@ -1,4 +1,4 @@
-//! A program's native image, as `scripts/link_self_hosting.py` links a host
+//! A program or shared library, as `scripts/link_self_hosting.py` links a host
 //! tool. The session's whole graph becomes one object: from the in-process
 //! backend bridge when it loads, otherwise as serialized `LowIR` through the
 //! pinned CPPGM driver the sysroot records. An unwinding program's tables
@@ -98,9 +98,10 @@ impl Natives {
     }
 }
 
-/// One program to link.
+/// One native image to link.
 pub(super) struct Image<'a> {
     pub(super) output: &'a Path,
+    pub(super) shared: bool,
     // CPPGM's optimization level, from `-C opt-level`.
     pub(super) level: u32,
     pub(super) natives: Natives,
@@ -138,13 +139,24 @@ fn object(
     sysroot: &Sysroot,
     level: u32,
     object: &Path,
+    exports: Option<&mut Vec<String>>,
 ) -> Result<Built, Error> {
+    let shared = exports.is_some();
+    let mut target = exports.and_then(|names| invocation.final_identity().map(|id| (id, names)));
+    let mut record = move |unit: &names::Program, identity: &names::LibraryIdentity| {
+        if let Some((id, names)) = &mut target
+            && id.prefix() == identity.prefix()
+        {
+            names.extend(unit.native_exports().map(str::to_owned));
+        }
+    };
     let write_error = |error| Error::Compile(Failure::Write("object", error));
     match files.open_backend() {
         Ok(backend) => {
             let mut writer = names::ObjectWriter::new(Ok(backend)).map_err(write_error)?;
             let built = invocation
                 .compile_source_graph(files, |program, identity| {
+                    record(&program, identity);
                     writer
                         .write_unit(program, identity)
                         .map_err(|error| Failure::Write("object", error))
@@ -168,6 +180,7 @@ fn object(
             let mut writer = names::UnitWriter::new(out);
             let built = invocation
                 .compile_source_graph(files, |program, identity| {
+                    record(&program, identity);
                     writer
                         .write(program, identity)
                         .map_err(|error| Failure::Write("LowIR", error))
@@ -177,6 +190,10 @@ fn object(
                 .finish()
                 .map_err(|error| Error::Compile(Failure::Write("LowIR", error)))?;
             let mut command = Process::new(cppgm);
+            // The in-process bridge already requests position-independent code.
+            if shared {
+                command.arg("-fPIC");
+            }
             command
                 .arg(format!("-O{level}"))
                 .arg("-c")
@@ -216,7 +233,27 @@ fn link_arguments(settings: &[String]) -> Vec<OsString> {
     arguments
 }
 
-/// Compile and link the session's program at `image.output`.
+/// A GNU linker version script hides the graph's internal Rust and
+/// runtime definitions. Quote names so punctuation cannot act as a glob.
+fn shared_exports(path: &Path, names: &[String]) -> Result<(), Error> {
+    let mut script = String::from("{\n");
+    if !names.is_empty() {
+        script.push_str("  global:\n");
+        for name in names {
+            if name.contains(['"', '\\', '\n', '\r']) {
+                return Err(Error::usage("unsupported character in cdylib export name"));
+            }
+            script.push_str("    \"");
+            script.push_str(name);
+            script.push_str("\";\n");
+        }
+    }
+    script.push_str("  local: *;\n};\n");
+    std::fs::write(path, script)
+        .map_err(|error| Error::io(format_args!("writing {}", path.display()), &error))
+}
+
+/// Compile and link the session's native image at `image.output`.
 pub(super) fn program(
     invocation: &Invocation,
     files: &dyn SourceFiles,
@@ -224,7 +261,15 @@ pub(super) fn program(
     mut image: Image<'_>,
 ) -> Result<Built, Error> {
     let object_path = with_suffix(image.output, ".rustgm.o");
-    let built = object(invocation, files, sysroot, image.level, &object_path)?;
+    let mut names = image.shared.then(Vec::new);
+    let built = object(
+        invocation,
+        files,
+        sysroot,
+        image.level,
+        &object_path,
+        names.as_mut(),
+    )?;
     if built.links.rust_personality() {
         // The pinned CPPGM writes GCC-compatible tables that name its C++
         // personality; bind them, and their COMDAT cell, to Rust's.
@@ -248,6 +293,16 @@ pub(super) fn program(
     image.natives.session(&built.links);
     let partial = with_suffix(image.output, ".rustgm-partial");
     let mut command = Process::new(linker(image.settings));
+    let script = if let Some(names) = names {
+        let path = with_suffix(image.output, ".rustgm.map");
+        shared_exports(&path, &names)?;
+        command
+            .args(["-shared", "-Xlinker", "--version-script", "-Xlinker"])
+            .arg(&path);
+        Some(path)
+    } else {
+        None
+    };
     command
         .arg(&object_path)
         .args(image.natives.arguments())
@@ -255,7 +310,11 @@ pub(super) fn program(
         .args(link_arguments(image.settings))
         .arg(OsStr::new("-o"))
         .arg(&partial);
-    run(command, "linking")?;
+    let linked = run(command, "linking");
+    if let Some(path) = script {
+        let _ = std::fs::remove_file(path);
+    }
+    linked?;
     std::fs::rename(&partial, image.output)
         .map_err(|error| Error::io(format_args!("writing {}", image.output.display()), &error))?;
     let _ = std::fs::remove_file(&object_path);

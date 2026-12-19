@@ -80,7 +80,7 @@ cannot mix the two compilers.
 running the alloc and std export census, which the adopted direction requires
 before any metadata-transport work. It then makes `.rlib` hold RustGM
 metadata and a native object, and makes final units link objects instead of
-compiling the whole graph again. It adds `staticlib` and `cdylib`, which
+compiling the whole graph again. It adds `staticlib` and `dylib`, which
 stage A rejects. Relink, don't rebuild, builds on stage B.
 
 ## Why a new assignment
@@ -185,7 +185,8 @@ driver, and urustc can ship it as its standalone driver.
 | bin, build-script bin, `rustgm main.rs` | One source-graph session over the recipe closure, ordered by dependency. Each crate is keyed apart from std's graph and gets exactly its own externs, environment and macro hosts. The host links the result with the `-l`/`-L` options and the recipes' native libraries |
 | A build script's probe (`--emit=metadata`, `llvm-ir`, source `-`) | A check session; it succeeds exactly when rustc's would. Stable-channel rules apply: `#![feature]` is E0554 |
 | `--test` | Harness generation over the crate (`#[test]` expansion and a generated `main`), then a program unit |
-| staticlib, cdylib, dylib | Rejected until stage B |
+| cdylib | Link a native shared object from the whole graph. A simultaneous rlib gets the recipe from the same session |
+| staticlib, dylib | Rejected until stage B |
 
 ## Student contract and fixtures
 

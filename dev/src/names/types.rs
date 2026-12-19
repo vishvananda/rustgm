@@ -1197,6 +1197,7 @@ impl Graph {
             )
             .into());
         }
+        program.linkage.native_exports = library.native_exports;
         library.names.extend(specialization_names);
         program.set_linkage_symbols(prefix, library.names);
         program.reconcile_exact_symbols(&mut symbol_collision_sites)?;

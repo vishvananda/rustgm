@@ -119,6 +119,7 @@ const _: () = assert!(std::mem::size_of::<(u32, ObjectClasses)>() == 8);
 #[derive(Default)]
 pub(in crate::names::types) struct Linkage {
     pub(super) joined: bool,
+    pub(in crate::names::types) native_exports: Vec<DefId>,
     pub(in crate::names::types) alloc_runtime: bool,
     pub(in crate::names::types) has_dependency_metadata: bool,
 }
@@ -214,6 +215,18 @@ impl Program {
             return base + (ordinal - first_local);
         }
         ordinal
+    }
+
+    /// Exact exported definitions in object spelling, including names for
+    /// which the `LowIR` text format needs a private alias.
+    pub(crate) fn native_exports(&self) -> impl Iterator<Item = &str> {
+        self.linkage.native_exports.iter().filter_map(|def| {
+            self.object_symbols
+                .as_ref()
+                .and_then(|names| names.get(def))
+                .or_else(|| self.linkage_symbols.get(def))
+                .map(Box::as_ref)
+        })
     }
 
     pub(in crate::names::types) fn needs_entry_fixups(&self) -> bool {

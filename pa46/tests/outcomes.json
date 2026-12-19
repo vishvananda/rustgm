@@ -879,6 +879,23 @@
       }
     },
     {
+      "name": "crate-type-cdylib",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type=cdylib",
+        "-o",
+        "out/renamed.so",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
       "name": "crate-type-staticlib",
       "files": [
         "emit_names.rs"
@@ -1324,6 +1341,56 @@
         "program": "greet_user",
         "status": 0
       }
+    },
+    {
+      "name": "cdylib-and-rlib",
+      "files": [
+        "dual.rs",
+        "dual_native.rs",
+        "dual_rust.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "--crate-type",
+            "cdylib",
+            "--crate-type",
+            "rlib",
+            "--emit=dep-info,metadata,link",
+            "dual.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "-Lnative=.",
+            "-ldylib=dual",
+            "-Clink-arg=-Wl,-rpath,$ORIGIN",
+            "dual_native.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "--extern=dual=libdual.rlib",
+            "dual_rust.rs"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "dual_native",
+          "status": 0
+        },
+        {
+          "program": "dual_rust",
+          "status": 0
+        }
+      ]
     },
     {
       "name": "extern-library-wrapping",

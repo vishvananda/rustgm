@@ -42,6 +42,8 @@ failing case keeps its folders for diagnosis.
 - `direct/` (**direct**): command lines a person types, covering:
   - `rustgm main.rs`, `-o` and `--out-dir`
   - a library used through `--extern`
+  - a `cdylib` and `rlib` built together, with one client using the shared
+    library's C functions and static and another using its Rust API
   - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
   - `@file`
   - `--test`: a harness with top-level and nested tests, `#[ignore]`,
@@ -177,7 +179,8 @@ rustc's errors for unstable and removed options stay errors.
 | Type | Class | PA46 | Notes |
 | --- | --- | --- | --- |
 | `bin`, `lib`, `rlib`, `proc-macro` | same | required | A library's `.rlib` and `.rmeta` hold your recipe |
-| `dylib`, `cdylib`, `staticlib` | same | stage B | `--print=file-names` already answers for them |
+| `cdylib` | same | required | A native shared object, alone or together with `rlib` |
+| `dylib`, `staticlib` | same | stage B | `--print=file-names` already answers for them |
 
 ### Emit kinds
 

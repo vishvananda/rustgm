@@ -20,6 +20,10 @@ turns each unit into sessions over the hosted std graph of
   `.rmeta` and dep-info. A recipe that your later units read is enough. Also
   check a local library: compile it over std and the libraries it depends on,
   and fail its unit on an error.
+- **C-compatible shared library.** Link a `cdylib` as a native shared
+  object and expose its `no_mangle` and `export_name` symbols. When Cargo
+  asks for both `cdylib` and `rlib`, emit the Rust recipe alongside the
+  shared object in the same session.
 - **Procedural macro.** Build a host, as in [PA38](../pa38/README.md) and
   [PA39](../pa39/README.md), and leave what your users need at the `.so`
   path.
@@ -64,7 +68,7 @@ because Cargo and build scripts parse them.
 - **Outputs.** Leave every file the requested emit kinds name, using Cargo's
   names. A library built with `--emit=dep-info,metadata,link` leaves
   `lib<crate><extra>.rlib`, `lib<crate><extra>.rmeta` and `<crate><extra>.d`.
-  A program leaves `<crate><extra>`, and a procedural macro leaves
+  A program leaves `<crate><extra>`. A procedural macro or `cdylib` leaves
   `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
 - **Sysroot.** Keep the std sources and the hosted configuration in a

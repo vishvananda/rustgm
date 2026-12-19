@@ -180,6 +180,8 @@ fn same_c_operand(types: &Types, a: TypeId, b: TypeId) -> bool {
 pub(super) struct Library {
     pub(super) publish_metadata: bool,
     pub(super) exports: Vec<DefId>,
+    // Definitions marked no_mangle or export_name, including statics.
+    pub(super) native_exports: Vec<DefId>,
     pub(super) names: HashMap<DefId, Box<str>>,
     pub(super) imports: HashMap<DefId, NativeImport>,
     pub(super) static_imports: HashMap<DefId, StaticImport>,
@@ -317,6 +319,9 @@ impl Library {
                     _ => unreachable!(),
                 }
             } else if names.exported() || names.std_internal_symbol || weak_symbol.is_some() {
+                if names.no_mangle || names.export_name.is_some() {
+                    result.native_exports.push(def);
+                }
                 if function {
                     result.exports.push(def);
                 } else {

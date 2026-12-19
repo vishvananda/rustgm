@@ -3,8 +3,8 @@
 //!
 //! Each is one in-process source-graph session (`session.rs`) over the
 //! hosted std graph, the crate's recipe closure and the crate. A library is
-//! checked and leaves its recipe at each library output name; a program is
-//! linked (`link.rs`); a macro crate leaves its recipe at the `.so`, naming
+//! checked and leaves a recipe for Rust users. A program or `cdylib` is
+//! linked (`link.rs`). A macro crate leaves its recipe at the `.so`, naming
 //! the interface and host it built (`macro_host.rs`). The session writes the
 //! crate's dep-info as its expansion read it.
 use std::fmt::Write as _;
@@ -31,6 +31,7 @@ use crate::syntax::configuration::Level;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Library,
+    Cdylib,
     Program,
     ProcMacro,
 }
@@ -40,13 +41,15 @@ fn unit_kind(command: &Command) -> Result<Kind, Error> {
     for kind in &types {
         match kind {
             CrateType::Dylib => return Err(Error::stage_b("--crate-type dylib")),
-            CrateType::Cdylib => return Err(Error::stage_b("--crate-type cdylib")),
             CrateType::Staticlib => return Err(Error::stage_b("--crate-type staticlib")),
-            CrateType::Bin | CrateType::Rlib | CrateType::ProcMacro => {}
+            CrateType::Bin | CrateType::Rlib | CrateType::Cdylib | CrateType::ProcMacro => {}
         }
     }
     match types.as_slice() {
         [CrateType::Rlib] => Ok(Kind::Library),
+        [CrateType::Cdylib]
+        | [CrateType::Cdylib, CrateType::Rlib]
+        | [CrateType::Rlib, CrateType::Cdylib] => Ok(Kind::Cdylib),
         [CrateType::Bin] => Ok(Kind::Program),
         [CrateType::ProcMacro] => Ok(Kind::ProcMacro),
         _ => Err(Error::later("more than one --crate-type in one invocation")),
@@ -56,7 +59,17 @@ fn unit_kind(command: &Command) -> Result<Kind, Error> {
 /// Where one emitted file goes: a path, or standard output.
 enum Destination {
     File(PathBuf),
+    Image(PathBuf),
     Stdout,
+}
+
+impl Destination {
+    fn path(&self) -> Option<&Path> {
+        match self {
+            Self::File(path) | Self::Image(path) => Some(path),
+            Self::Stdout => None,
+        }
+    }
 }
 
 /// rustc's output names (`--emit KIND=PATH`, `-o`, `--out-dir`, the crate
@@ -67,6 +80,11 @@ fn outputs(
     emitter: &Emitter,
 ) -> Result<Vec<(EmitKind, Destination)>, Error> {
     let emits = command.emits();
+    let links: &[CrateType] = if kind == Kind::Program {
+        &[CrateType::Bin]
+    } else {
+        &command.crate_types
+    };
     let single = emits.len() == 1;
     if command.output.is_some() && !single {
         emitter.warning(
@@ -88,11 +106,6 @@ fn outputs(
             format!("{}{extra}", command.output_stem()?),
         ),
     };
-    let link_type = match kind {
-        Kind::Library => CrateType::Rlib,
-        Kind::Program => CrateType::Bin,
-        Kind::ProcMacro => CrateType::ProcMacro,
-    };
     let mut files = Vec::new();
     for order in [
         EmitKind::DepInfo,
@@ -103,25 +116,44 @@ fn outputs(
         let Some((emit, explicit)) = emits.iter().find(|(emit, _)| *emit == order) else {
             continue;
         };
-        let destination = match (explicit, &command.output) {
-            (Some(path), _) if path.as_os_str() == "-" => {
-                if *emit != EmitKind::LlvmIr {
-                    return Err(Error::usage(
-                        "only --emit=llvm-ir can be written to standard output",
-                    ));
-                }
-                Destination::Stdout
+        if explicit
+            .as_ref()
+            .is_some_and(|path| path.as_os_str() == "-")
+        {
+            if *emit != EmitKind::LlvmIr {
+                return Err(Error::usage(
+                    "only --emit=llvm-ir can be written to standard output",
+                ));
             }
-            (Some(path), _) => Destination::File(path.clone()),
-            (None, Some(output)) if single => Destination::File(output.clone()),
-            (None, _) => Destination::File(folder.join(match emit {
+            files.push((*emit, Destination::Stdout));
+            continue;
+        }
+        let named = explicit
+            .as_ref()
+            .or(command.output.as_ref().filter(|_| single));
+        if *emit == EmitKind::Link {
+            for &link in links {
+                let path = match named {
+                    Some(path) => path.clone(),
+                    None => folder.join(query::file_name(link, command)?),
+                };
+                let destination = match link {
+                    CrateType::Bin | CrateType::Cdylib => Destination::Image(path),
+                    _ => Destination::File(path),
+                };
+                files.push((*emit, destination));
+            }
+            continue;
+        }
+        let path = named.cloned().unwrap_or_else(|| {
+            folder.join(match emit {
                 EmitKind::DepInfo => format!("{stem}.d"),
                 EmitKind::Metadata => format!("lib{stem}.rmeta"),
                 EmitKind::LlvmIr => format!("{stem}.ll"),
-                EmitKind::Link => query::file_name(link_type, command)?,
-            })),
-        };
-        files.push((*emit, destination));
+                EmitKind::Link => unreachable!(),
+            })
+        });
+        files.push((*emit, Destination::File(path)));
     }
     Ok(files)
 }
@@ -260,6 +292,12 @@ fn describe(command: &Command, kind: Kind, root: PathBuf) -> Result<Recipe, Erro
 /// The crate's dep-info, with a rule for each file the unit writes in
 /// rustc's order of output types: dep-info, link, LLVM IR, metadata.
 fn dep_info(command: &Command, outputs: &[(EmitKind, Destination)]) -> Option<DepInfo> {
+    let path = outputs
+        .iter()
+        .find_map(|(emit, destination)| match (emit, destination) {
+            (EmitKind::DepInfo, Destination::File(path)) => Some(path.clone()),
+            _ => None,
+        })?;
     let targets: Vec<PathBuf> = [
         EmitKind::DepInfo,
         EmitKind::Link,
@@ -267,13 +305,11 @@ fn dep_info(command: &Command, outputs: &[(EmitKind, Destination)]) -> Option<De
         EmitKind::Metadata,
     ]
     .iter()
-    .filter_map(|kind| {
+    .flat_map(|kind| {
         outputs
             .iter()
-            .find_map(|(emit, destination)| match destination {
-                Destination::File(path) if emit == kind => Some(path.clone()),
-                _ => None,
-            })
+            .filter(move |(emit, _)| emit == kind)
+            .filter_map(|(_, destination)| destination.path().map(Path::to_owned))
     })
     .collect();
     // rustc names the files of a crate given by a relative path relative
@@ -284,12 +320,6 @@ fn dep_info(command: &Command, outputs: &[(EmitKind, Destination)]) -> Option<De
         }
         _ => None,
     };
-    let path = outputs
-        .iter()
-        .find_map(|(emit, destination)| match (emit, destination) {
-            (EmitKind::DepInfo, Destination::File(path)) => Some(path.clone()),
-            _ => None,
-        })?;
     Some(DepInfo {
         path,
         targets,
@@ -337,10 +367,12 @@ pub(super) fn compile(
     }
     let outputs = outputs(command, kind, emitter)?;
     let linked = outputs.iter().any(|(emit, _)| *emit == EmitKind::Link);
-    if linked && kind == Kind::Program && outputs.iter().any(|(emit, _)| *emit == EmitKind::LlvmIr)
+    if linked
+        && matches!(kind, Kind::Program | Kind::Cdylib)
+        && outputs.iter().any(|(emit, _)| *emit == EmitKind::LlvmIr)
     {
         return Err(Error::later(
-            "--emit=llvm-ir together with a linked program",
+            "--emit=llvm-ir together with a linked native image",
         ));
     }
     let (root, stdin) = root(command)?;
@@ -365,11 +397,15 @@ pub(super) fn compile(
     let link_output = outputs
         .iter()
         .find_map(|(emit, destination)| match destination {
-            Destination::File(path) if *emit == EmitKind::Link => Some(path.clone()),
+            Destination::Image(path) => Some(path),
+            Destination::File(path) if *emit == EmitKind::Link && kind == Kind::ProcMacro => {
+                Some(path)
+            }
             _ => None,
         });
     let image = |output| Image {
         output,
+        shared: kind == Kind::Cdylib,
         level: command.codegen.object_level(),
         natives: natives(command, &closure),
         settings: &command.codegen.link,
@@ -382,19 +418,19 @@ pub(super) fn compile(
         }
         None => files,
     };
-    let (built, program, host) = match (kind, &link_output) {
+    let (built, program, host) = match (kind, link_output) {
         (Kind::ProcMacro, Some(output)) => {
             let (host, built) =
                 macro_host::build(command, files, &sysroot, &closure, unit, image(output))?;
             (built, None, Some(host))
         }
-        (Kind::Program, Some(output)) => {
+        (Kind::Program | Kind::Cdylib, Some(output)) => {
             let (invocation, _) = Plan {
                 hosted: sysroot.hosted(command.codegen.panic, command.test)?,
                 closure: &closure,
                 unit,
                 added: Vec::new(),
-                library: false,
+                library: kind == Kind::Cdylib,
                 arguments: Vec::new(),
             }
             .invocation()?;
@@ -411,13 +447,7 @@ pub(super) fn compile(
     };
     recipe.environment = read_environment(built.reads.as_ref());
     recipe.host = host;
-    write_outputs(
-        command,
-        &outputs,
-        &recipe,
-        kind == Kind::Program && linked,
-        program,
-    )
+    write_outputs(command, &outputs, &recipe, program)
 }
 
 /// A check session: every crate expands, checks and lowers, and the unit's
@@ -453,19 +483,23 @@ fn write_outputs(
     command: &Command,
     outputs: &[(EmitKind, Destination)],
     recipe: &Recipe,
-    // The link destination already holds the program.
-    linked_program: bool,
     program: Option<(names::Program, names::LibraryIdentity)>,
 ) -> Result<(), Error> {
     let text = recipe.render()?;
     let mut program = program;
-    for (emit, destination) in outputs {
+    for (index, (emit, destination)) in outputs.iter().enumerate() {
         match (emit, destination) {
-            // The session wrote the dep-info as the crate's expansion read it.
-            (EmitKind::DepInfo, _) => {}
-            (EmitKind::Link, _) if linked_program => {}
+            // Expansion wrote the dep-info and the linker wrote the image.
+            (EmitKind::DepInfo, _) | (_, Destination::Image(_)) => {}
             (EmitKind::Metadata | EmitKind::Link, Destination::File(path)) => {
-                write_atomically(path, text.as_bytes())?;
+                // With a single `-o` or `--emit=link=PATH` and two crate
+                // types, rustc names both artifacts alike. The last wins.
+                let shadowed = outputs[index + 1..]
+                    .iter()
+                    .any(|(_, next)| matches!(next, Destination::Image(image) if image == path));
+                if !shadowed {
+                    write_atomically(path, text.as_bytes())?;
+                }
             }
             (EmitKind::LlvmIr, destination) => {
                 let (unit, identity) = program
@@ -479,6 +513,7 @@ fn write_outputs(
                     .map_err(|error| Error::io("writing LowIR", &error))?;
                 match destination {
                     Destination::File(path) => write_atomically(path, &bytes)?,
+                    Destination::Image(_) => unreachable!(),
                     Destination::Stdout => io::stdout()
                         .lock()
                         .write_all(&bytes)
@@ -495,7 +530,7 @@ fn write_outputs(
     if command.json.as_ref().is_some_and(|json| json.artifacts) {
         let mut notices = String::new();
         for (emit, destination) in outputs {
-            if let Destination::File(path) = destination {
+            if let Some(path) = destination.path() {
                 let _ = writeln!(
                     notices,
                     "{{\"$message_type\":\"artifact\",\"artifact\":{},\"emit\":\"{}\"}}",
