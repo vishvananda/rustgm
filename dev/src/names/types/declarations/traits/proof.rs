@@ -475,33 +475,6 @@ impl Checker<'_> {
         }
     }
 
-    pub(in crate::names::types) fn spend_trait_work(&mut self, source: Site) -> Result<()> {
-        self.charge_trait_work(source, 1)
-    }
-
-    pub(in crate::names::types) fn with_instance_trait_budget<T>(
-        &mut self,
-        select: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<T> {
-        // Source proof and executable discovery are separate whole-crate
-        // passes. Give discovery one budget, shared by all its instances.
-        let source_work = std::mem::take(&mut self.typed.traits.work);
-        let result = select(self);
-        self.typed.traits.work = source_work;
-        result
-    }
-
-    pub(super) fn charge_trait_work(&mut self, source: Site, count: usize) -> Result<()> {
-        self.typed.traits.work += count;
-        if self.typed.traits.work > 1_000_000 {
-            return Err(self.error(
-                source,
-                "trait implementation candidate work budget exhausted",
-            ));
-        }
-        Ok(())
-    }
-
     pub(in crate::names::types) fn validate_closed_traits(&mut self) -> Result<()> {
         if !self.has_trait_predicates() {
             return Ok(());

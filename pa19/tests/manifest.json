@@ -19293,6 +19293,50 @@
       }
     },
     {
+      "path": "tests/spec/trait-bounds/accept-many-elaborated-items.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-bounds/reject-recursive-impl-chain.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-bounds",
+        "pa19.dot-methods"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-bounds/reject-recursive-blanket-premise.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-bounds",
+        "pa19.dot-methods"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/call-argument-context/ordinary-input-no-impl.rs",
       "exit_status": 1,
       "features": [

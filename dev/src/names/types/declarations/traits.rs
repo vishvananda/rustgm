@@ -1,5 +1,6 @@
 use crate::names::types::FactResult;
 mod aliases;
+mod budget;
 mod call_traits;
 mod coherence;
 pub(in crate::names::types) mod comparison;
@@ -354,7 +355,10 @@ pub(in crate::names::types) struct TraitTable {
     argument_candidates: Option<Box<selection::ArgumentCandidates>>,
     callable_headers: HashMap<TypeId, selection::Head>,
     indirect_self_bounds: Option<Box<HashSet<Site>>>,
+    // Trait work charged to the open item, or to the crate between items.
     work: usize,
+    // Whether an item's budget is open. Checks it demands share that budget.
+    item_work: bool,
     projection_preview_depth: u8,
     // A present key without an index is an exact header collision.
     by_application: HashMap<Application, Option<NonZeroU32>>,
@@ -1385,7 +1389,10 @@ impl Checker<'_> {
             .results
             .as_ref()
             .map(|_| Box::<results::ResultFormation>::default());
+        // Each implementation's header and members are one item for trait work.
+        let budgets = self.start_item_trait_budgets();
         for index in 0..self.typed.traits.implementations.len() {
+            self.next_item_trait_budget(budgets);
             let implementation = self.typed.traits.implementations[index];
             let Some(source) = self.graph.def(implementation.owner).site else {
                 continue;
@@ -1578,6 +1585,7 @@ impl Checker<'_> {
             }
             header_outlives?;
         }
+        self.finish_item_trait_budgets(budgets);
         self.typed.traits.coherent = true;
         Ok(callable_methods)
     }

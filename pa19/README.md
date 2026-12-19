@@ -310,8 +310,12 @@ graphs; every surviving candidate still needs complete proof.
 
 Retain bounded iterative worklists and memoized substitutions. Use the
 1,000,000-work limits for trait visibility and method candidates. The
-existing inference, predicate, instance, layout, and cleanup limits still
-apply. Diagnose exhausted resources.
+candidate limit guards one item, not the crate: each function body with its
+closures, enum discriminant, implementation header with its members, owner's
+declared requirements and nominal's field requirements starts a fresh budget,
+and a result an earlier item cached costs nothing. The existing inference,
+predicate, instance, layout, and cleanup limits still apply. Diagnose
+exhausted resources.
 
 Associated types/constants, projections, normalization and extended coherence
 belong to PA20. Higher-ranked trait bounds, GATs, opaque captures and advanced

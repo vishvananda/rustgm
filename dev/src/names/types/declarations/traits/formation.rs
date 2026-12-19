@@ -524,7 +524,10 @@ impl Checker<'_> {
             .results
             .as_mut()
             .and_then(|results| results.projections.predicate_annotations.take());
+        // Each owner's declared requirements are one item for trait work.
+        let budgets = self.start_item_trait_budgets();
         for owner in owners {
+            self.next_item_trait_budget(budgets);
             if self
                 .graph
                 .metadata
@@ -731,6 +734,7 @@ impl Checker<'_> {
                 self.typed.types.rewind(checkpoint);
             }
         }
+        self.finish_item_trait_budgets(budgets);
         Ok(())
     }
 

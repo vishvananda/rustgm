@@ -638,7 +638,10 @@ impl Checker<'_> {
         let mut substitutions = regions::substitute::Substituter::default();
         let mut previous = None;
         let mut requirements = Vec::new();
+        // Each nominal's field requirements are one item for trait work.
+        let budgets = self.start_item_trait_budgets();
         for index in 0..self.typed.aggregates.nominals.len() {
+            self.next_item_trait_budget(budgets);
             let nominal = &self.typed.aggregates.nominals[index];
             let (ty, source) = (nominal.ty, nominal.source);
             let Shape::Aggregate(owner, _, lifetimes, _) = self.typed.types.get(ty) else {
@@ -750,6 +753,7 @@ impl Checker<'_> {
                 }
             }
         }
+        self.finish_item_trait_budgets(budgets);
         Ok(())
     }
 }

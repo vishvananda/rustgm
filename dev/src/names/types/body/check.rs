@@ -42,7 +42,10 @@ impl Checker<'_> {
                 && self.graph.has_source_memory()
                 && !self.status.reserved_initializers;
         let (mut function, mut initializer) = (0, 0);
+        // Each body, with its closures, is one item for trait work.
+        let budgets = self.start_item_trait_budgets();
         loop {
+            self.next_item_trait_budget(budgets);
             let next_fn = self.typed.functions.get(function).copied();
             let next_init = self.typed.initializers.get(initializer).copied();
             let offsets = self.typed.fact_offsets()?;
@@ -133,6 +136,7 @@ impl Checker<'_> {
             }
             self.finish_closures(&mut scratch)?;
         }
+        self.finish_item_trait_budgets(budgets);
         if self.requests.bodies {
             self.typed.body_facts.push(self.typed.fact_offsets()?);
         }
@@ -387,6 +391,7 @@ impl Checker<'_> {
     }
 
     fn check_discriminant_bodies(&mut self, scratch: &mut BodyScratch) -> Result<()> {
+        let budgets = self.start_item_trait_budgets();
         for index in 0..self.typed.aggregates.nominals.len() {
             let nominal = &self.typed.aggregates.nominals[index];
             let Shape::Aggregate(def, _, _, _) = self.typed.types.get(nominal.ty) else {
@@ -401,6 +406,7 @@ impl Checker<'_> {
                 };
                 let expression = variant.source.child(expression);
                 let offsets = self.typed.fact_offsets()?;
+                self.next_item_trait_budget(budgets);
                 if !self.replay_discriminant(index) {
                     let mut body = Body::new(self, scratch, expression, module, None, None);
                     body.const_argument.in_discriminant = true;
@@ -412,6 +418,7 @@ impl Checker<'_> {
                     .record_discriminant(index, offsets, &self.typed)?;
             }
         }
+        self.finish_item_trait_budgets(budgets);
         Ok(())
     }
 
