@@ -1847,6 +1847,19 @@ impl Body<'_, '_> {
                 .map_or(region, |&index| Region::Bound { depth, index }),
             _ => region,
         };
+        self.anchor_holes(holes, &anchor);
+        self.scratch.substitutions.reset();
+        self.scratch.substitutions.map_signature(
+            &mut self.checker.typed.types,
+            shape,
+            binders,
+            &anchor,
+            SignatureOrder::Inputs,
+        )
+    }
+
+    /// Rewrite the settled holes of a contextual signature with `anchor`.
+    fn anchor_holes(&mut self, holes: &[Term], anchor: &impl Fn(Region, u32) -> Region) {
         for &hole in holes {
             let Some(ty) = self.scratch.terms.root(hole).concrete() else {
                 continue;
@@ -1858,19 +1871,104 @@ impl Body<'_, '_> {
             let anchored =
                 self.scratch
                     .substitutions
-                    .rewrite(&mut self.checker.typed.types, ty, 0, &anchor);
+                    .rewrite(&mut self.checker.typed.types, ty, 0, anchor);
             if anchored != ty {
                 let _ = self.scratch.terms.translate_hole(hole, anchored);
             }
         }
+    }
+
+    /// Bind the lifetimes that the body settled into open input holes of its
+    /// contextual signature. `Option<&mut [u8]>::map` names its callback's
+    /// input, but in `buf.try_into().map(|buf| put(buf))` the input is the
+    /// caller's inference variable until the body settles it. As in rustc,
+    /// such an input's lifetime belongs to the caller: each lifetime this
+    /// body introduced in an input becomes a slot that the caller reads as
+    /// a fresh lifetime of its own, in the public signature and the hole.
+    /// A borrow the body makes, or a lifetime from elsewhere, has no caller
+    /// name and stays unresolved.
+    pub(super) fn bind_settled_hole_inputs(
+        &mut self,
+        signature: TypeId,
+        source: Site,
+        holes: &[Term],
+        first_fact: usize,
+    ) -> (TypeId, Vec<u32>) {
+        let typed = &self.checker.typed;
+        if holes.is_empty() || !typed.types.has_regions(signature) {
+            return (signature, Vec::new());
+        }
+        let shape = typed.types.get(signature);
+        let Shape::Function {
+            binders,
+            parameters,
+            ..
+        } = shape
+        else {
+            return (signature, Vec::new());
+        };
+        let walk = &mut self.scratch.region_types;
+        let mut pending = Vec::new();
+        for &input in typed.types.lists.get(parameters) {
+            let free = &walk.summary(typed, input).free;
+            pending.extend(
+                free.iter()
+                    .copied()
+                    .filter(|region| matches!(region, Region::Pending(_))),
+            );
+        }
+        if pending.is_empty() {
+            return (signature, Vec::new());
+        }
+        let root = self.regions.root;
+        let mut slots: Vec<(Region, u32)> = Vec::new();
+        let mut next = binders;
+        for fact in &typed.regions[first_fact..] {
+            if let RegionFact::Variable {
+                body,
+                region,
+                origin,
+                ..
+            } = *fact
+                && body == root
+                && !matches!(
+                    origin,
+                    RegionOrigin::ExpressionBorrow | RegionOrigin::PatternBorrow
+                )
+                && pending.contains(&region)
+                && slots.iter().all(|&(bound, _)| bound != region)
+            {
+                slots.push((region, next));
+                next += 1;
+            }
+        }
+        if slots.is_empty() {
+            return (signature, Vec::new());
+        }
+        for &(region, index) in &slots {
+            self.checker.typed.regions.push(RegionFact::equality(
+                root,
+                source,
+                region,
+                Region::Bound { depth: 0, index },
+            ));
+        }
+        let anchor = |region: Region, depth| {
+            slots
+                .iter()
+                .find(|&&(bound, _)| bound == region)
+                .map_or(region, |&(_, index)| Region::Bound { depth, index })
+        };
+        self.anchor_holes(holes, &anchor);
         self.scratch.substitutions.reset();
-        self.scratch.substitutions.map_signature(
+        let signature = self.scratch.substitutions.map_signature(
             &mut self.checker.typed.types,
             shape,
-            binders,
+            next,
             &anchor,
             SignatureOrder::Inputs,
-        )
+        );
+        (signature, (binders..next).collect())
     }
 
     /// Show the caller the holes of its contextual signature that the body

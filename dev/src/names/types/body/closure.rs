@@ -1201,10 +1201,16 @@ impl Body<'_, '_> {
             start.regions,
             signature.infer_input_lifetimes,
         )?;
-        let ty = if signature.infer_input_lifetimes {
-            ty
+        let (ty, caller_slots) = if signature.infer_input_lifetimes {
+            (ty, caller_slots)
         } else {
-            self.anchor_context_regions(ty, &signature.context_holes, start.regions)
+            let ty = self.anchor_context_regions(ty, &signature.context_holes, start.regions);
+            let (ty, settled) =
+                self.bind_settled_hole_inputs(ty, source, &signature.context_holes, start.regions);
+            let mut caller_slots = caller_slots;
+            caller_slots.extend(settled);
+            caller_slots.sort_unstable();
+            (ty, caller_slots)
         };
         if foreign_signature_regions(
             &self.checker.typed,

@@ -98,7 +98,13 @@ LowIR instances.
   becomes the lifetime it stands for. A reborrow of a captured slice that
   the accumulator receives is named by the capture it equals, in the
   signature and in the hole. A borrow of a body local or of a moved capture
-  has no caller name and stays rejected
+  has no caller name and stays rejected. An input hole that only the body
+  settles, as digest's `buf.try_into().map(|buf| finalize_into(self, buf))`
+  makes `try_into`'s open target `&mut Output<D>`, takes a lifetime the caller
+  owns, just as for a written or elided annotation of the input. The caller
+  reads the hole and the closure's input with a fresh lifetime of its own, so
+  a result that returns the input keeps the caller's loan live (E0506), and a
+  `'static` the body requires falls to the caller (E0521)
   (`tests/spec/context-hole-lifetimes/`).
   A closure whose input lifetime comes from the creator's inference, as
   `|p| &p.1` passed where `FnOnce(&'a Pair) -> U` is expected, can return a

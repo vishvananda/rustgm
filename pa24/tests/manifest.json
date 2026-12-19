@@ -16275,6 +16275,94 @@
       ]
     },
     {
+      "path": "tests/spec/context-hole-lifetimes/forwarded-output.rs",
+      "source_sha256": "bd18aeca09aafe292c4baa2a2b89a4a3fa192f89830740cc995d56c408c4dbd0",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/annotated-input.rs",
+      "source_sha256": "3949e9a84c62981401d08b3198767c1baffccd1a18ed767f2bddfa0555163a6c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/returned-input.rs",
+      "source_sha256": "73c101cfe1e66f4e833ad3b388e8d4150739ddb43a3c7655e1f213a187b6dcdc",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/borrowed-input-conflict.rs",
+      "source_sha256": "a6b719b214b745407c61467f11323944684f1101d96053b8b34e3941b2d45362",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/escaping-input.rs",
+      "source_sha256": "972f303228d02ddf11e97349058008209c47869ff7511c846f96cd82dd79a4cc",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
       "path": "tests/spec/pattern-policies/byte-string-open-input.rs",
       "source_sha256": "61ce86ee26dfa93c5288a49e18e237b3dcb8dba1560e0c8ac392d4fd94286655",
       "exit_status": 1,
