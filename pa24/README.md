@@ -189,6 +189,10 @@ LowIR instances.
   of a later closure input `&T` before a field access. Check its field
   type and reject any borrow that escapes the owner
   ([deferred callbacks](tests/spec/deferred-callbacks/)).
+  With `I: Values<Item = (K, T)>`, a callback on `T` can read its fields
+  as soon as the source determines that component. The type of a numeric
+  key can remain open until later in the call
+  ([tuple items](tests/spec/pending-callback-inputs/tuple-item/)).
   In nested callbacks, check a requirement on a captured input in the body
   that chose its lifetime. A callback passed a row of string literals can
   give its elements to a function requiring `&'static str`. A row holding

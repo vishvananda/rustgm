@@ -1,7 +1,7 @@
 use super::super::closure::CallableHint;
 use super::super::generics::function_argument;
 use super::{
-    Argument, Body, CallTemplate, DefId, Missing, Predicate, Region, RegionOrigin, Relation,
+    Argument, Body, CallTemplate, Class, DefId, Missing, Predicate, Region, RegionOrigin, Relation,
     Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
 };
 use crate::names::source_bindings::Role;
@@ -206,6 +206,52 @@ impl Body<'_, '_> {
         // Check the written operand first. A weaker reference view is
         // useful only when that application has no matching implementation.
         self.infer_comparison_referent(site, definition, subject, from, to)
+    }
+
+    pub(super) fn infer_projected_operand_regions(
+        &mut self,
+        source: Site,
+        (template, position): (CallTemplate, usize),
+        actual: Term,
+        expected: Term,
+    ) -> Result<()> {
+        if !self.checker.graph.has_source_sysroot() {
+            return Ok(());
+        }
+        let Some(actual) = self.scratch.terms.root(actual).concrete() else {
+            return Ok(());
+        };
+        let expected = self.scratch.terms.root(expected);
+        let types = &self.checker.typed.types;
+        if !types.has_regions(actual)
+            || !matches!(types.get(actual), Shape::Aggregate(..))
+            || self.scratch.terms.variable_class(expected) != Some(Class::Any)
+        {
+            return Ok(());
+        }
+        let Some(parameter) = self.call_type_parameter(template, position) else {
+            return Ok(());
+        };
+        if !self
+            .checker
+            .owner_predicates(template.owner)
+            .iter()
+            .any(|&(_, predicate)| {
+                let Predicate::ProjectionEq(left, right) = predicate else {
+                    return false;
+                };
+                [left, right].iter().any(|&ty| {
+                    matches!(types.get(ty), Shape::Projection(_, subject, ..)
+                if matches!(types.get(subject), Shape::Parameter(def, _) if def == parameter))
+                })
+            })
+        {
+            return Ok(());
+        }
+        // An associated equality can constrain the regions of the inferred
+        // argument. The ordinary operand coercion proves its selected view.
+        let view = self.fresh_operand_regions(source, actual)?;
+        self.unify(expected, view.into(), source)
     }
 
     /// rustc selects a call's pending obligations before it checks a closure
@@ -1354,11 +1400,13 @@ impl Body<'_, '_> {
                         &crate_data.types,
                         (callable_output, specialized),
                         left,
-                    ) || matches!(crate_data.types.get(right), Shape::Reference(..))
-                        && matches!(
-                            crate_data.types.get(left),
-                            Shape::Projection(_, _, store::List::EMPTY, store::List::EMPTY)
-                        ) =>
+                    ) || matches!(
+                        crate_data.types.get(right),
+                        Shape::Reference(..) | Shape::Tuple(..)
+                    ) && matches!(
+                        crate_data.types.get(left),
+                        Shape::Projection(_, _, store::List::EMPTY, store::List::EMPTY)
+                    ) =>
                 {
                     (left, right, None)
                 }
@@ -1383,14 +1431,16 @@ impl Body<'_, '_> {
             };
             let formal = match types.get(target) {
                 Shape::Parameter(formal, _) => Some(formal),
-                // An instantiated callback clause can place an open type
-                // inside a lifetime-bearing result, e.g. `(&'a T, E)`.
-                // Its ordinary lifetime arguments belong to this call.
+                // A callback can read just one element of an associated
+                // tuple, as in I: IntoIterator<Item = (K, T)>. An instantiated
+                // clause can also place a hole inside a lifetime-bearing
+                // result. Its ordinary lifetimes belong to this call.
                 Shape::Aggregate(..) | Shape::Tuple(..)
                     if binder.is_none()
                         && borrow.is_none()
                         && types.has_parameters(right)
-                        && types.has_regions(right)
+                        && (types.has_regions(right)
+                            || matches!(types.get(right), Shape::Tuple(..)))
                         && !types.contains_projection(right) =>
                 {
                     None
@@ -1433,7 +1483,33 @@ impl Body<'_, '_> {
                 None => false,
             };
             let types = &mut self.checker.typed.types;
-            if formal.is_some_and(known) || !types.generic_inputs(left).into_iter().all(known) {
+            if formal.is_some_and(known) {
+                continue;
+            }
+            if !types.generic_inputs(left).into_iter().all(known) {
+                // The key of an iterator's (K, T) item can still be a
+                // numeric inference variable while T is already known.
+                // Match a structured receiver without defaulting that key.
+                if formal.is_none()
+                    && matches!(types.get(right), Shape::Tuple(_))
+                    && let Shape::Projection(_, parent, store::List::EMPTY, store::List::EMPTY) =
+                        types.get(left)
+                    && let Shape::Parameter(parameter, _) = types.get(parent)
+                    && let Some(Argument::Type(subject)) = argument(parameter)
+                    && matches!(
+                        self.scratch
+                            .terms
+                            .shape(types, self.scratch.terms.find_root(subject)),
+                        Some(Shape::Aggregate(..))
+                    )
+                {
+                    self.constrain_call_projection(
+                        source,
+                        def,
+                        (left, right, true, false),
+                        actuals,
+                    )?;
+                }
                 continue;
             }
             let terms = &mut self.scratch.terms;

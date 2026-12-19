@@ -17731,6 +17731,78 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/tuple-item/named.rs",
+      "source_sha256": "c3c301e62673ff6b413ce172698f95b4399e9a03581d7a2ae8f90994925609c0",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/tuple-item/impl-trait.rs",
+      "source_sha256": "31900ea34c4d230db9fa78caab56b15b6734a76c455280494e685178c7b79656",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/tuple-item/unknown-field.rs",
+      "source_sha256": "a5d8f138c804b261ea6fa78c49e9e0de8227a62c72cf2ce6af235380ecb3fe7b",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/tuple-item/inferred-key.rs",
+      "source_sha256": "9a1ffc3e7a38168666246a0faec6c301af203b59bb4dd261cb32715eb7652953",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

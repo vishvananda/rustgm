@@ -1,0 +1,97 @@
+function @rg.24() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : u32
+  slot $s2 : obj<4x4>
+  slot $s3 : obj<16x8>
+  block ^b0:
+    store u32 42, $s2
+    %t0 = addr $s2
+    %t1 = addr $s0
+    copyobj 4x4 %t0, %t1
+    %t2 = addr $s0
+    %t3 = addr $s3
+    call void @rg.18.i2(%t3, 7, %t2)
+    %t4 = addr $s3
+    %t5 = call u32 @rg.23.i3(%t4)
+    store u32 %t5, $s1
+    %t6 = load u32 $s1
+    %t7 = cmp eq u32 %t6, 42
+    %t8 = convert trunc i1 i64 %t7
+    %t9 = convert zext u32 i1 %t8
+    %t10 = cmp eq u32 %t9, 0
+    branch %t10, ^b1, ^b2
+  block ^b2:
+    %t11 = binary udiv u32 1, %t9
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.18.i2(%p0 : ptr, %p1 : i32, %p2 : ptr) -> void {
+  slot $s0 : i32
+  slot $s1 : ptr
+  slot $s2 : obj<16x8>
+  block ^b0:
+    store i32 %p1, $s0
+    store ptr %p2, $s1
+    %t0 = load i32 $s0
+    %t1 = load ptr $s1
+    store i32 %t0, $s2
+    %t2 = addr $s2
+    %t3 = index u8 %t2, 8
+    store ptr %t1, %t3
+    %t4 = addr $s2
+    copyobj 16x8 %t4, %p0
+    return void
+}
+function @rg.23.i3(%p0 : ptr) -> u32 {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s2
+    %t4 = addr $s1
+    call void @rg.22.i4(%t3, %t4)
+    %t5 = addr $s2
+    %t6 = index u8 %t5, 8
+    %t7 = load ptr %t6
+    %t8 = call u32 @rg.closure.0(%t7)
+    return u32 %t8
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.22.i4(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = load i32 $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load ptr %t3
+    store i32 %t1, $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    store ptr %t4, %t6
+    %t7 = addr $s1
+    copyobj 16x8 %t7, %p0
+    return void
+}
+function @rg.closure.0(%p0 : ptr) -> u32 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    return u32 %t1
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.24()
+    return i64 0
+}
