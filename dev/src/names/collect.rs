@@ -1,6 +1,7 @@
 use crate::fasthash::HashMap;
 use crate::source::Missing;
 
+use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::{GenericKind, ItemKind, Shape, Visibility};
 use crate::syntax::{Children, NodeId, Syntax};
 
@@ -440,6 +441,48 @@ impl Resolver {
         self.item_declaration(site, owner, inherited)
     }
 
+    /// Whether an item needs a definition depends on the owner it finally
+    /// lands in, which for an `item` fragment is known only after expansion.
+    /// rustc checks this after configuration, so a disabled item is exempt.
+    fn definition_fits(&self, site: Site, owner: ScopeId, kind: &ItemKind) -> Result {
+        let defined = match kind {
+            ItemKind::Function { body, .. } => body.is_some(),
+            ItemKind::Const(_, value) | ItemKind::Static { value, .. } => value.is_some(),
+            ItemKind::TypeAlias(_, ty) => ty.is_some(),
+            _ => return Ok(()),
+        };
+        let flags = self.graph.scope(owner).flags;
+        if flags.has(ScopeFlags::EXTERN) {
+            if defined {
+                return Err(self
+                    .graph
+                    .error(site, "external item cannot have a definition"));
+            }
+        } else if !defined {
+            // A trait item may omit its definition, and so may a free
+            // intrinsic that the compiler supplies.
+            let optional = flags.has(ScopeFlags::TRAIT_BODY)
+                || matches!(kind, ItemKind::Function { .. })
+                    && !flags.has(ScopeFlags::ASSOCIATED)
+                    && self.source_intrinsic(site);
+            if !optional {
+                return Err(self.graph.error(site, "item requires a definition"));
+            }
+        }
+        Ok(())
+    }
+
+    fn source_intrinsic(&self, site: Site) -> bool {
+        let file = self.graph.modules.file(site.file);
+        file.configuration
+            .name_attributes
+            .iter()
+            .any(|&(owner, attribute)| {
+                matches!(attribute, NameAttribute::SourceIntrinsic)
+                    && file.unwrap(owner) == Some(site.node)
+            })
+    }
+
     fn item_declaration(
         &mut self,
         site: Site,
@@ -460,10 +503,13 @@ impl Resolver {
         {
             return Err(self.graph.error(site, SOURCE_CONST_FEATURE_ERROR));
         }
+        let collecting = self.phase == Phase::Collect;
+        if collecting {
+            self.definition_fits(site, owner, &item.kind)?;
+        }
         let (visibility, generics, where_clause, name) =
             (item.visibility, item.generics, item.where_clause, item.name);
         let module = self.graph.scope(owner).module;
-        let collecting = self.phase == Phase::Collect;
         let modifier = modifier.map(|id| file.arena.items.modifiers[id.0.get() as usize - 1]);
         let modern_macro = matches!(item.kind, ItemKind::MacroDeclaration(..));
         let expanded_export = self.graph.expansion.as_ref().is_some_and(|expansion| {

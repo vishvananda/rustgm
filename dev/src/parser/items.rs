@@ -35,6 +35,26 @@ impl From<ItemOwner> for Owner {
     }
 }
 
+fn owner_permits(owner: Owner, kind: &ItemKind) -> bool {
+    match owner {
+        Owner::Free | Owner::Fragment => true,
+        Owner::Trait | Owner::Impl => matches!(
+            kind,
+            ItemKind::Function { .. }
+                | ItemKind::Const(..)
+                | ItemKind::TypeAlias(..)
+                | ItemKind::MacroInvocation(_)
+        ),
+        Owner::External => matches!(
+            kind,
+            ItemKind::Function { .. }
+                | ItemKind::Static { .. }
+                | ItemKind::ForeignType(_)
+                | ItemKind::MacroInvocation(_)
+        ),
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReceiverKind {
     None,
@@ -259,6 +279,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             && self.opaque_kind()? == Some(super::FragmentKind::Item)
             && let Some(node) = self.install_opaque(super::FragmentKind::Item)?
         {
+            self.place_fragment_item(owner, node)?;
             return Ok(node);
         }
         let attachment = self.owner_start();
@@ -609,6 +630,31 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         })
     }
 
+    /// An `item` fragment is parsed without an owner, as rustc parses one.
+    /// The owner it lands in decides which kinds of item it may be, as when
+    /// parsing in place. Whether it needs a definition is checked after
+    /// configuration, since a disabled item is never validated.
+    fn place_fragment_item(&mut self, owner: Owner, node: NodeId) -> Result<()> {
+        if owner == Owner::Fragment {
+            return Ok(());
+        }
+        let mut subject = node;
+        while let Syntax::Attributed(_, _, inner) = self.arena.node(subject).kind {
+            subject = inner;
+        }
+        let Syntax::Item(id, _) = self.arena.node(subject).kind else {
+            return Ok(());
+        };
+        let item = &mut self.arena.items.records[id.0 as usize];
+        if let ItemKind::Function { qualifiers, .. } = &mut item.kind {
+            qualifiers.associated = matches!(owner, Owner::Trait | Owner::Impl);
+        }
+        if !owner_permits(owner, &item.kind) {
+            return Err(self.error("item is not permitted in this owner")?);
+        }
+        Ok(())
+    }
+
     fn validate_item_owner(
         &mut self,
         owner: Owner,
@@ -616,24 +662,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         visibility: Visibility,
         start: Offset,
     ) -> Result<()> {
-        let allowed = match owner {
-            Owner::Free | Owner::Fragment => true,
-            Owner::Trait | Owner::Impl => matches!(
-                kind,
-                ItemKind::Function { .. }
-                    | ItemKind::Const(..)
-                    | ItemKind::TypeAlias(..)
-                    | ItemKind::MacroInvocation(_)
-            ),
-            Owner::External => matches!(
-                kind,
-                ItemKind::Function { .. }
-                    | ItemKind::Static { .. }
-                    | ItemKind::ForeignType(_)
-                    | ItemKind::MacroInvocation(_)
-            ),
-        };
-        if !allowed {
+        if !owner_permits(owner, kind) {
             return Err(self.error("item is not permitted in this owner")?);
         }
 

@@ -1,0 +1,3 @@
+ERROR: file 0: 150: expected path segment
+  in macro choose at file 0: 104; defined at file 0: 0
+  in macro forward at file 0: 141; defined at file 0: 66

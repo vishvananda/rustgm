@@ -1,0 +1,283 @@
+expanded-crate 1
+macro 0 name=1 module=0 context=0 introduction=0 source=0:0 rules=1 local-inner=false
+macro 1 name=4 module=0 context=0 introduction=0 source=0:1 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=0 source=0:3 original=120:149 generated=503:526 rule=0 parser-calls=1
+invocation 1 context=2 parent=0 macro=0 source=0:6 original=155:180 generated=527:546 rule=0 parser-calls=1
+invocation 2 context=3 parent=0 macro=0 source=0:9 original=186:203 generated=547:558 rule=0 parser-calls=1
+invocation 3 context=4 parent=0 macro=0 source=0:16 original=250:284 generated=559:587 rule=0 parser-calls=1
+invocation 4 context=5 parent=0 macro=0 source=0:19 original=290:319 generated=588:611 rule=0 parser-calls=1
+invocation 5 context=6 parent=0 macro=0 source=0:22 original=325:347 generated=612:628 rule=0 parser-calls=1
+invocation 6 context=7 parent=0 macro=1 source=0:26 original=351:373 generated=629:665 rule=0 parser-calls=1
+invocation 7 context=8 parent=0 macro=0 source=0:29 original=375:415 generated=666:700 rule=0 parser-calls=1
+file 0
+configured 73 false
+attribute-effect 73 0 0 root cfg=false
+configured 77 false
+attribute-effect 77 1 1 root cfg=false
+active [0,1,3,4,6,7,9,10,11,12,13,14,16,17,19,20,22,23,24,26,27,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,52,53,55,57,58,59,60,61,62,63,65,66,67,69,70]
+node 0 0 42 item 0
+item 0 "item" private [] [] macro-rules 0
+node 1 43 101 item 1
+item 1 "hidden" private [] [] macro-rules 1
+node 2 120 124 name "item"
+node 3 503 525 expansion [50] tail=-
+node 4 120 150 item 2
+item 2 - private [] [] macro-invocation 3
+node 5 155 159 name "item"
+node 6 527 545 expansion [53] tail=-
+node 7 155 181 item 3
+item 3 - private [] [] macro-invocation 6
+node 8 186 190 name "item"
+node 9 547 557 expansion [55] tail=-
+node 10 186 204 item 4
+item 4 - private [] [] macro-invocation 9
+node 11 102 206 item 5
+item 5 "Shape" private [] [] trait false [] [4,7,10]
+node 12 207 221 item 6
+item 6 "Square" private [] [] struct Unit []
+node 13 227 232 name "Shape"
+node 14 237 243 name "Square"
+node 15 250 254 name "item"
+node 16 559 586 expansion [63] tail=-
+node 17 250 285 item 7
+item 7 - private [] [] macro-invocation 16
+node 18 290 294 name "item"
+node 19 588 610 expansion [67] tail=-
+node 20 290 320 item 8
+item 8 - private [] [] macro-invocation 19
+node 21 325 329 name "item"
+node 22 612 627 expansion [70] tail=-
+node 23 325 348 item 9
+item 9 - private [] [] macro-invocation 22
+node 24 222 350 item 10
+item 10 - private [] [] impl false false 13 14 [17,20,23]
+node 25 351 357 name "hidden"
+node 26 629 664 expansion [73] tail=-
+node 27 351 374 item 11
+item 11 - private [] [] macro-invocation 26
+node 28 375 379 name "item"
+node 29 666 699 expansion [77] tail=-
+node 30 375 416 item 12
+item 12 - private [] [] macro-invocation 29
+node 31 437 438 wildcard
+node 32 441 447 name "Square"
+node 33 451 456 name "Shape"
+node 34 459 463 name "Unit"
+node 35 440 463 qualified 32 33 34
+node 36 466 472 name "Square"
+node 37 466 480 method-call 36 "sides" []
+node 38 483 489 name "Square"
+node 39 491 498 name "CORNERS"
+node 40 483 498 path false [38,39]
+node 41 466 498 binary + 37 40
+node 42 433 499 let 31 35 41 -
+node 43 427 501 block Plain [42] -
+node 44 417 501 item 13
+item 13 "main" private [] [] function false false false false - [] - 43
+node 45 0 501 crate [0,1,11,12,24,27,30,44]
+node 46 513 517 binding false false "self" -
+node 47 512 517 reference-pattern false 46
+node 48 512 517 parameter 47 -
+node 49 522 524 name "u8"
+node 50 503 525 item 14
+item 14 "sides" private [] [] function false false false false - [48] 49 -
+node 51 503 525 expansion [50] tail=-
+node 52 542 544 name "u8"
+node 53 527 545 item 15
+item 15 "CORNERS" private [] [] const 52 -
+node 54 527 545 expansion [53] tail=-
+node 55 547 557 item 16
+item 16 "Unit" private [] [] type-alias [] -
+node 56 547 557 expansion [55] tail=-
+node 57 569 573 binding false false "self" -
+node 58 568 573 reference-pattern false 57
+node 59 568 573 parameter 58 -
+node 60 578 580 name "u8"
+node 61 583 584 literal 0
+value 0 integer 583 584 infer 4
+node 62 581 586 block Plain [] 61
+node 63 559 586 item 17
+item 17 "sides" private [] [] function false false false false - [59] 60 62
+node 64 559 586 expansion [63] tail=-
+node 65 603 605 name "u8"
+node 66 608 609 literal 1
+value 1 integer 608 609 infer 4
+node 67 588 610 item 18
+item 18 "CORNERS" private [] [] const 65 66
+node 68 588 610 expansion [67] tail=-
+node 69 624 626 name "u8"
+node 70 612 627 item 19
+item 19 "Unit" private [] [] type-alias [] 69
+node 71 612 627 expansion [70] tail=-
+node 72 651 664 item 20
+item 20 "missing" private [] [] function false false false false - [] - -
+node 73 629 664 attributed 0 1 72
+node 74 629 664 expansion [73] tail=-
+node 75 696 698 name "u8"
+node 76 680 699 item 21
+item 21 "MISSING" private [] [] static false 75 -
+node 77 666 699 attributed 1 2 76
+node 78 666 699 expansion [77] tail=-
+attribute-capture 0 outer 629 650 "# [ cfg ( any ( ) ) ]"
+attribute-capture 1 outer 666 679 "#[cfg(any())]"
+capture 0 18 42 11 "{ ($i:item) => { $i }; }"
+capture 1 63 101 17 "{ ($i:item) => { #[cfg(any())] $i }; }"
+capture 2 125 149 9 "(fn sides(&self) -> u8;)"
+capture 3 160 180 6 "(const CORNERS: u8;)"
+capture 4 191 203 4 "(type Unit;)"
+capture 5 255 284 10 "(fn sides(&self) -> u8 { 4 })"
+capture 6 295 319 8 "(const CORNERS: u8 = 4;)"
+capture 7 330 347 6 "(type Unit = u8;)"
+capture 8 358 373 5 "(fn missing();)"
+capture 9 380 415 12 "(#[cfg(any())] static MISSING: u8;)"
+root 45
+eof 700
+origin 503:525 source=0:126:148 context=inherit
+origin 527:545 source=0:161:179 context=inherit
+origin 547:557 source=0:192:202 context=inherit
+origin 559:586 source=0:256:283 context=inherit
+origin 588:610 source=0:296:318 context=inherit
+origin 612:627 source=0:331:346 context=inherit
+origin 629:630 source=0:80:81 context=7
+origin 631:632 source=0:81:82 context=7
+origin 633:636 source=0:82:85 context=7
+origin 637:638 source=0:85:86 context=7
+origin 639:642 source=0:86:89 context=7
+origin 643:644 source=0:89:90 context=7
+origin 645:646 source=0:90:91 context=7
+origin 647:648 source=0:91:92 context=7
+origin 649:650 source=0:92:93 context=7
+origin 651:664 source=0:359:372 context=inherit
+origin 666:699 source=0:381:414 context=inherit
+end-file 0
+name 0 "crate"
+name 1 "item"
+name 2 "Shape"
+name 3 "Square"
+name 4 "hidden"
+name 5 "Unit"
+name 6 "CORNERS"
+name 7 "cfg"
+name 8 "line"
+name 9 "column"
+name 10 "file"
+name 11 "module_path"
+name 12 "stringify"
+name 13 "concat"
+name 14 "compile_error"
+name 15 "env"
+name 16 "include_str"
+name 17 "include_bytes"
+name 18 "include"
+name 19 "i"
+name 20 "sides"
+name 21 "Self"
+name 22 "any"
+name 23 "main"
+name 24 "bool"
+name 25 "char"
+name 26 "str"
+name 27 "i8"
+name 28 "i16"
+name 29 "i32"
+name 30 "i64"
+name 31 "i128"
+name 32 "isize"
+name 33 "u8"
+name 34 "u16"
+name 35 "u32"
+name 36 "u64"
+name 37 "u128"
+name 38 "usize"
+name 39 "f32"
+name 40 "f64"
+name 41 "f16"
+name 42 "f128"
+name 43 "self"
+module 0 name=0 file=0 scope=0 parent=root
+scope 0 module=0 barrier=true parent=root
+scope 1 module=0 barrier=true parent=0
+scope 2 module=0 barrier=true parent=0
+scope 3 module=0 barrier=true parent=0
+scope 4 module=0 barrier=true parent=0
+scope 5 module=0 barrier=false parent=4
+scope 6 module=0 barrier=true parent=1
+scope 7 module=0 barrier=true parent=1
+scope 8 module=0 barrier=true parent=1
+scope 9 module=0 barrier=true parent=3
+scope 10 module=0 barrier=false parent=9
+scope 11 module=0 barrier=true parent=3
+scope 12 module=0 barrier=true parent=3
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=7 scope=0 access=public
+def 2 macro builtin-macro name=8 scope=0 access=public
+def 3 macro builtin-macro name=9 scope=0 access=public
+def 4 macro builtin-macro name=10 scope=0 access=public
+def 5 macro builtin-macro name=11 scope=0 access=public
+def 6 macro builtin-macro name=12 scope=0 access=public
+def 7 macro builtin-macro name=13 scope=0 access=public
+def 8 macro builtin-macro name=14 scope=0 access=public
+def 9 macro builtin-macro name=15 scope=0 access=public
+def 10 macro builtin-macro name=16 scope=0 access=public
+def 11 macro builtin-macro name=17 scope=0 access=public
+def 12 macro builtin-macro name=18 scope=0 access=public
+def 13 macro macro name=1 scope=0 access=module:0 source=0:0
+def 14 macro macro name=4 scope=0 access=module:0 source=0:1
+def 15 type trait name=2 scope=0 access=module:0 source=0:11 members=1
+def 16 type self-type name=21 scope=1 access=module:0 source=0:11 members=1
+def 17 type struct name=3 scope=0 access=module:0 source=0:12 members=2
+def 18 value constructor name=3 scope=0 access=module:0 source=0:12
+def 19 type self-type name=21 scope=3 access=module:0 source=0:24 members=3
+def 20 value function name=23 scope=0 access=module:0 source=0:44
+def 21 value function name=20 scope=1 access=module:0 source=0:50
+def 22 value const name=6 scope=1 access=module:0 source=0:53
+def 23 type alias name=5 scope=1 access=module:0 source=0:55
+def 24 value function name=20 scope=3 access=module:0 source=0:63
+def 25 value const name=6 scope=3 access=module:0 source=0:67
+def 26 type alias name=5 scope=3 access=module:0 source=0:70
+def 27 type primitive name=24 scope=0 access=public
+def 28 type primitive name=25 scope=0 access=public
+def 29 type primitive name=26 scope=0 access=public
+def 30 type primitive name=27 scope=0 access=public
+def 31 type primitive name=28 scope=0 access=public
+def 32 type primitive name=29 scope=0 access=public
+def 33 type primitive name=30 scope=0 access=public
+def 34 type primitive name=31 scope=0 access=public
+def 35 type primitive name=32 scope=0 access=public
+def 36 type primitive name=33 scope=0 access=public
+def 37 type primitive name=34 scope=0 access=public
+def 38 type primitive name=35 scope=0 access=public
+def 39 type primitive name=36 scope=0 access=public
+def 40 type primitive name=37 scope=0 access=public
+def 41 type primitive name=38 scope=0 access=public
+def 42 type primitive name=39 scope=0 access=public
+def 43 type primitive name=40 scope=0 access=public
+def 44 type primitive name=41 scope=0 access=public
+def 45 type primitive name=42 scope=0 access=public
+def 46 value parameter name=43 scope=6 access=module:0 source=0:46
+def 47 value parameter name=43 scope=9 access=module:0 source=0:57
+binding scope=0 type name=2 def=15 Direct ambiguous=false access=module:0
+binding scope=0 type name=3 def=17 Direct ambiguous=false access=module:0
+binding scope=0 value name=3 def=18 Direct ambiguous=false access=module:0
+binding scope=0 value name=23 def=20 Direct ambiguous=false access=module:0
+binding scope=1 type name=21 def=16 Direct ambiguous=false access=module:0
+binding scope=1 value name=20 def=21 Direct ambiguous=false access=module:0
+binding scope=1 value name=6 def=22 Direct ambiguous=false access=module:0
+binding scope=1 type name=5 def=23 Direct ambiguous=false access=module:0
+binding scope=3 type name=21 def=19 Direct ambiguous=false access=module:0
+binding scope=3 value name=20 def=24 Direct ambiguous=false access=module:0
+binding scope=3 value name=6 def=25 Direct ambiguous=false access=module:0
+binding scope=3 type name=5 def=26 Direct ambiguous=false access=module:0
+ref 0:49 scope=6 type def=36
+ref 0:52 scope=7 type def=36
+ref 0:13 scope=3 type def=15
+ref 0:14 scope=3 type def=17
+ref 0:60 scope=9 type def=36
+ref 0:65 scope=11 type def=36
+ref 0:69 scope=12 type def=36
+ref 0:32 scope=5 type def=17
+ref 0:33 scope=5 type def=15
+ref 0:36 scope=5 value def=18
+ref 0:40 scope=5 value associated=17
+eof files=1 modules=1 definitions=48 references=11
+end-expanded-crate files 1 modules 1 macros 2 invocations 8 captures 8 definitions 48 references 11

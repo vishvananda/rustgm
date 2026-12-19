@@ -1,0 +1,366 @@
+expanded-crate 1
+macro 0 name=22 module=0 context=0 introduction=0 source=0:0 rules=1 local-inner=false
+macro 1 name=1 module=0 context=0 introduction=0 source=0:1 rules=1 local-inner=false
+macro 2 name=2 module=0 context=0 introduction=0 source=0:2 rules=1 local-inner=false
+macro 3 name=28 module=0 context=0 introduction=0 source=0:3 rules=1 local-inner=false
+macro 4 name=6 module=0 context=0 introduction=0 source=0:4 rules=1 local-inner=false
+macro 5 name=31 module=0 context=0 introduction=0 source=0:5 rules=1 local-inner=false
+macro 6 name=7 module=0 context=0 introduction=0 source=0:6 rules=1 local-inner=false
+macro 7 name=34 module=0 context=0 introduction=0 source=0:7 rules=1 local-inner=false
+macro 8 name=3 module=0 context=0 introduction=0 source=0:8 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=1 source=0:10 original=627:668 generated=910:949 rule=0 parser-calls=2
+invocation 1 context=2 parent=1 macro=0 source=0:39 original=910:948 generated=950:978 rule=0 parser-calls=1
+invocation 2 context=3 parent=0 macro=1 source=0:13 original=669:720 generated=979:1027 rule=0 parser-calls=2
+invocation 3 context=4 parent=3 macro=0 source=0:48 original=979:1026 generated=1028:1065 rule=0 parser-calls=1
+invocation 4 context=5 parent=0 macro=2 source=0:16 original=721:754 generated=1066:1093 rule=0 parser-calls=1
+invocation 5 context=6 parent=5 macro=0 source=0:58 original=1066:1092 generated=1094:1110 rule=0 parser-calls=1
+invocation 6 context=7 parent=0 macro=8 source=0:19 original=755:772 generated=1111:1156 rule=0 parser-calls=1
+invocation 7 context=8 parent=7 macro=0 source=0:64 original=1111:1153 generated=1157:1189 rule=0 parser-calls=1
+invocation 8 context=9 parent=0 macro=7 source=0:68 original=1157:1188 generated=1190:1207 rule=0 parser-calls=0
+invocation 9 context=10 parent=0 macro=4 source=0:24 original=810:820 generated=1208:1225 rule=0 parser-calls=1
+invocation 10 context=11 parent=10 macro=3 source=0:24 original=1208:1224 generated=1226:1228 rule=0 parser-calls=1
+invocation 11 context=12 parent=0 macro=6 source=0:27 original=826:868 generated=1229:1275 rule=0 parser-calls=1
+invocation 12 context=13 parent=12 macro=5 source=0:77 original=1229:1274 generated=1276:1306 rule=0 parser-calls=1
+file 0
+active [0,1,2,3,4,5,6,7,8,10,11,13,14,16,17,19,20,21,22,24,25,27,28,29,30,31,32,33,34,35,36,37,39,40,42,43,44,45,48,49,51,52,53,54,55,58,59,61,64,65,68,69,71,77,79,80,81,82,83,84,85,86]
+node 0 0 50 item 0
+item 0 "item" private [] [] macro-rules 0
+node 1 51 186 item 1
+item 1 "forward_function" private [] [] macro-rules 1
+node 2 187 288 item 2
+item 2 "forward_struct" private [] [] macro-rules 2
+node 3 289 338 item 3
+item 3 "visible" private [] [] macro-rules 3
+node 4 339 390 item 4
+item 4 "typed" private [] [] macro-rules 4
+node 5 391 438 item 5
+item 5 "statement" private [] [] macro-rules 5
+node 6 439 499 item 6
+item 6 "expression" private [] [] macro-rules 6
+node 7 500 552 item 7
+item 7 "identity" private [] [] macro-rules 7
+node 8 553 626 item 8
+item 8 "invoke" private [] [] macro-rules 8
+node 9 627 643 name "forward_function"
+node 10 910 948 expansion [40] tail=-
+node 11 627 668 item 9
+item 9 - private [] [] macro-invocation 10
+node 12 669 685 name "forward_function"
+node 13 979 1026 expansion [49] tail=-
+node 14 669 720 item 10
+item 10 - private [] [] macro-invocation 13
+node 15 721 735 name "forward_struct"
+node 16 1066 1092 expansion [59] tail=-
+node 17 721 754 item 11
+item 11 - private [] [] macro-invocation 16
+node 18 755 761 name "invoke"
+node 19 1111 1155 expansion [65] tail=-
+node 20 755 773 item 12
+item 12 - private [] [] macro-invocation 19
+node 21 794 803 binding true false "count" -
+node 22 805 807 name "u8"
+node 23 810 815 name "typed"
+node 24 1226 1227 literal 2
+value 2 integer 1226 1227 infer 1
+node 25 790 821 let 21 22 24 -
+node 26 826 836 name "expression"
+node 27 1229 1274 expansion [] tail=77
+node 28 826 869 statement 27
+node 29 878 879 wildcard
+node 30 883 888 name "count"
+node 31 890 895 name "Plain"
+node 32 897 904 name "Invoked"
+node 33 882 905 tuple [30,31,32]
+node 34 874 906 let 29 - 33 -
+node 35 784 908 block Plain [25,28,34] -
+node 36 774 908 item 13
+item 13 "main" private [] [] function false false false false - [] - 35
+node 37 0 908 crate [0,1,2,3,4,5,6,7,8,11,14,17,20,36]
+node 38 910 914 name "item"
+node 39 950 977 expansion [45] tail=-
+node 40 910 948 item 14
+item 14 - private [] [] macro-invocation 39
+node 41 910 948 expansion [40] tail=-
+node 42 969 971 name "u8"
+node 43 974 975 literal 0
+value 0 integer 974 975 infer 0
+node 44 972 977 block Plain [] 43
+node 45 950 977 item 15
+item 15 "private" private [] [] function false false false false - [] 42 44
+node 46 950 977 expansion [45] tail=-
+node 47 979 983 name "item"
+node 48 1028 1064 expansion [55] tail=-
+node 49 979 1026 item 16
+item 16 - private [] [] macro-invocation 48
+node 50 979 1026 expansion [49] tail=-
+node 51 1032 1037 name "crate"
+node 52 1056 1058 name "u8"
+node 53 1061 1062 literal 1
+value 1 integer 1061 1062 infer 0
+node 54 1059 1064 block Plain [] 53
+node 55 1028 1064 item 17
+item 17 "shared" restricted:51 [] [] function false false false false - [] 52 54
+node 56 1028 1064 expansion [55] tail=-
+node 57 1066 1070 name "item"
+node 58 1094 1109 expansion [61] tail=-
+node 59 1066 1092 item 18
+item 18 - private [] [] macro-invocation 58
+node 60 1066 1092 expansion [59] tail=-
+node 61 1094 1109 item 19
+item 19 "Plain" private [] [] struct Unit []
+node 62 1094 1109 expansion [61] tail=-
+node 63 1111 1115 name "item"
+node 64 1157 1188 expansion [69] tail=-
+node 65 1111 1155 item 20
+item 20 - private [] [] macro-invocation 64
+node 66 1111 1155 expansion [65] tail=-
+node 67 1157 1165 name "identity"
+node 68 1190 1206 expansion [71] tail=-
+node 69 1157 1188 item 21
+item 21 - private [] [] macro-invocation 68
+node 70 1157 1188 expansion [69] tail=-
+node 71 1190 1206 item 22
+item 22 "Invoked" private [] [] struct Unit []
+node 72 1190 1206 expansion [71] tail=-
+node 73 1208 1215 name "visible"
+node 74 1208 1224 macro 73 20
+node 75 1226 1227 literal 2
+value 2 integer 1226 1227 infer 1
+node 76 1229 1238 name "statement"
+node 77 1276 1305 expansion [86] tail=-
+node 78 1229 1274 expansion [] tail=77
+node 79 1276 1281 name "count"
+node 80 1285 1292 name "private"
+node 81 1285 1294 call 80 []
+node 82 1297 1303 name "shared"
+node 83 1297 1305 call 82 []
+node 84 1285 1305 binary + 81 83
+node 85 1276 1305 binary += 79 84
+node 86 1276 1305 statement 85
+node 87 1276 1305 expansion [86] tail=-
+capture 0 18 50 11 "{ { $item:item } => { $item }; }"
+capture 1 81 186 35 "{\n    { $vis:vis fn $name:ident () -> $result:ty; } => { item! { $vis fn $name () -> $result { 0 } } };\n}"
+capture 2 215 288 24 "{ { $vis:vis struct $name:ident; } => { item! { $vis struct $name; } }; }"
+capture 3 310 338 14 "{ ($v:vis $t:ty) => { 1 }; }"
+capture 4 358 390 14 "{ ($t:ty) => { visible!($t) }; }"
+capture 5 414 438 11 "{ ($s:stmt) => { $s }; }"
+capture 6 463 499 14 "{ ($e:expr) => { statement!($e) }; }"
+capture 7 522 552 17 "{ ($($t:tt)*) => { $($t)* }; }"
+capture 8 573 626 20 "{ ($p:path) => { item!($p! { struct Invoked; }); }; }"
+capture 9 645 668 7 "{ fn private() -> u8; }"
+capture 10 687 720 10 "{ pub(crate) fn shared() -> u8; }"
+capture 11 737 754 4 "{ struct Plain; }"
+capture 12 762 772 2 "(identity)"
+capture 13 816 820 2 "(u8)"
+capture 14 837 868 8 "(count += private() + shared())"
+capture 15 917 948 9 "{  fn private ( ) -> u8 { 0 } }"
+capture 16 986 1026 9 "{ pub(crate) fn shared ( ) -> u8 { 0 } }"
+capture 17 1073 1092 5 "{  struct Plain ; }"
+capture 18 1118 1153 7 "( identity ! { struct Invoked ; } )"
+capture 19 1168 1188 4 "{ struct Invoked ; }"
+capture 20 1218 1224 2 "( u8 )"
+capture 21 1241 1274 2 "( count += private() + shared() )"
+root 37
+eof 1306
+origin 910:914 source=0:138:142 context=1
+origin 915:916 source=0:142:143 context=1
+origin 917:918 source=0:144:145 context=1
+origin 919:919 source=0:647:647 context=inherit
+origin 920:922 source=0:151:153 context=1
+origin 923:930 source=0:650:657 context=inherit
+origin 931:932 source=0:160:161 context=1
+origin 933:934 source=0:161:162 context=1
+origin 935:937 source=0:163:165 context=1
+origin 938:940 source=0:663:665 context=inherit
+origin 941:942 source=0:174:175 context=1
+origin 943:944 source=0:176:177 context=1
+origin 945:946 source=0:178:179 context=1
+origin 947:948 source=0:180:181 context=1
+origin 950:977 source=0:919:946 context=inherit
+origin 979:983 source=0:138:142 context=3
+origin 984:985 source=0:142:143 context=3
+origin 986:987 source=0:144:145 context=3
+origin 988:998 source=0:689:699 context=inherit
+origin 999:1001 source=0:151:153 context=3
+origin 1002:1008 source=0:703:709 context=inherit
+origin 1009:1010 source=0:160:161 context=3
+origin 1011:1012 source=0:161:162 context=3
+origin 1013:1015 source=0:163:165 context=3
+origin 1016:1018 source=0:715:717 context=inherit
+origin 1019:1020 source=0:174:175 context=3
+origin 1021:1022 source=0:176:177 context=3
+origin 1023:1024 source=0:178:179 context=3
+origin 1025:1026 source=0:180:181 context=3
+origin 1028:1064 source=0:988:1024 context=inherit
+origin 1066:1070 source=0:255:259 context=5
+origin 1071:1072 source=0:259:260 context=5
+origin 1073:1074 source=0:261:262 context=5
+origin 1075:1075 source=0:739:739 context=inherit
+origin 1076:1082 source=0:268:274 context=5
+origin 1083:1088 source=0:746:751 context=inherit
+origin 1089:1090 source=0:280:281 context=5
+origin 1091:1092 source=0:282:283 context=5
+origin 1094:1109 source=0:1075:1090 context=inherit
+origin 1111:1115 source=0:590:594 context=7
+origin 1116:1117 source=0:594:595 context=7
+origin 1118:1119 source=0:595:596 context=7
+origin 1120:1128 source=0:763:771 context=inherit
+origin 1129:1130 source=0:598:599 context=7
+origin 1131:1132 source=0:600:601 context=7
+origin 1133:1139 source=0:602:608 context=7
+origin 1140:1147 source=0:609:616 context=7
+origin 1148:1149 source=0:616:617 context=7
+origin 1150:1151 source=0:618:619 context=7
+origin 1152:1153 source=0:619:620 context=7
+origin 1154:1155 source=0:620:621 context=7
+origin 1157:1188 source=0:1120:1151 context=inherit
+origin 1190:1196 source=0:1170:1176 context=inherit
+origin 1197:1204 source=0:1177:1184 context=inherit
+origin 1205:1206 source=0:1185:1186 context=inherit
+origin 1208:1215 source=0:373:380 context=10
+origin 1216:1217 source=0:380:381 context=10
+origin 1218:1219 source=0:381:382 context=10
+origin 1220:1222 source=0:817:819 context=inherit
+origin 1223:1224 source=0:384:385 context=10
+origin 1226:1227 source=0:332:333 context=11
+origin 1229:1238 source=0:480:489 context=12
+origin 1239:1240 source=0:489:490 context=12
+origin 1241:1242 source=0:490:491 context=12
+origin 1243:1272 source=0:838:867 context=inherit
+origin 1273:1274 source=0:493:494 context=12
+origin 1276:1305 source=0:1243:1272 context=inherit
+end-file 0
+name 0 "crate"
+name 1 "forward_function"
+name 2 "forward_struct"
+name 3 "invoke"
+name 4 "count"
+name 5 "u8"
+name 6 "typed"
+name 7 "expression"
+name 8 "Plain"
+name 9 "Invoked"
+name 10 "cfg"
+name 11 "line"
+name 12 "column"
+name 13 "file"
+name 14 "module_path"
+name 15 "stringify"
+name 16 "concat"
+name 17 "compile_error"
+name 18 "env"
+name 19 "include_str"
+name 20 "include_bytes"
+name 21 "include"
+name 22 "item"
+name 23 "vis"
+name 24 "fn"
+name 25 "name"
+name 26 "result"
+name 27 "struct"
+name 28 "visible"
+name 29 "v"
+name 30 "t"
+name 31 "statement"
+name 32 "s"
+name 33 "e"
+name 34 "identity"
+name 35 "p"
+name 36 "private"
+name 37 "shared"
+name 38 "main"
+name 39 "bool"
+name 40 "char"
+name 41 "str"
+name 42 "i8"
+name 43 "i16"
+name 44 "i32"
+name 45 "i64"
+name 46 "i128"
+name 47 "isize"
+name 48 "u16"
+name 49 "u32"
+name 50 "u64"
+name 51 "u128"
+name 52 "usize"
+name 53 "f32"
+name 54 "f64"
+name 55 "f16"
+name 56 "f128"
+module 0 name=0 file=0 scope=0 parent=root
+scope 0 module=0 barrier=true parent=root
+scope 1 module=0 barrier=true parent=0
+scope 2 module=0 barrier=false parent=1
+scope 3 module=0 barrier=true parent=0
+scope 4 module=0 barrier=false parent=3
+scope 5 module=0 barrier=true parent=0
+scope 6 module=0 barrier=false parent=5
+scope 7 module=0 barrier=true parent=0
+scope 8 module=0 barrier=true parent=0
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=10 scope=0 access=public
+def 2 macro builtin-macro name=11 scope=0 access=public
+def 3 macro builtin-macro name=12 scope=0 access=public
+def 4 macro builtin-macro name=13 scope=0 access=public
+def 5 macro builtin-macro name=14 scope=0 access=public
+def 6 macro builtin-macro name=15 scope=0 access=public
+def 7 macro builtin-macro name=16 scope=0 access=public
+def 8 macro builtin-macro name=17 scope=0 access=public
+def 9 macro builtin-macro name=18 scope=0 access=public
+def 10 macro builtin-macro name=19 scope=0 access=public
+def 11 macro builtin-macro name=20 scope=0 access=public
+def 12 macro builtin-macro name=21 scope=0 access=public
+def 13 macro macro name=22 scope=0 access=module:0 source=0:0
+def 14 macro macro name=1 scope=0 access=module:0 source=0:1
+def 15 macro macro name=2 scope=0 access=module:0 source=0:2
+def 16 macro macro name=28 scope=0 access=module:0 source=0:3
+def 17 macro macro name=6 scope=0 access=module:0 source=0:4
+def 18 macro macro name=31 scope=0 access=module:0 source=0:5
+def 19 macro macro name=7 scope=0 access=module:0 source=0:6
+def 20 macro macro name=34 scope=0 access=module:0 source=0:7
+def 21 macro macro name=3 scope=0 access=module:0 source=0:8
+def 22 value function name=38 scope=0 access=module:0 source=0:36
+def 23 value function name=36 scope=0 access=module:0 source=0:45
+def 24 value function name=37 scope=0 access=module:0 source=0:55
+def 25 type struct name=8 scope=0 access=module:0 source=0:61 members=7
+def 26 value constructor name=8 scope=0 access=module:0 source=0:61
+def 27 type struct name=9 scope=0 access=module:0 source=0:71 members=8
+def 28 value constructor name=9 scope=0 access=module:0 source=0:71
+def 29 type primitive name=39 scope=0 access=public
+def 30 type primitive name=40 scope=0 access=public
+def 31 type primitive name=41 scope=0 access=public
+def 32 type primitive name=42 scope=0 access=public
+def 33 type primitive name=43 scope=0 access=public
+def 34 type primitive name=44 scope=0 access=public
+def 35 type primitive name=45 scope=0 access=public
+def 36 type primitive name=46 scope=0 access=public
+def 37 type primitive name=47 scope=0 access=public
+def 38 type primitive name=5 scope=0 access=public
+def 39 type primitive name=48 scope=0 access=public
+def 40 type primitive name=49 scope=0 access=public
+def 41 type primitive name=50 scope=0 access=public
+def 42 type primitive name=51 scope=0 access=public
+def 43 type primitive name=52 scope=0 access=public
+def 44 type primitive name=53 scope=0 access=public
+def 45 type primitive name=54 scope=0 access=public
+def 46 type primitive name=55 scope=0 access=public
+def 47 type primitive name=56 scope=0 access=public
+def 48 value local name=4 scope=2 access=module:0 source=0:21
+binding scope=0 value name=38 def=22 Direct ambiguous=false access=module:0
+binding scope=0 value name=36 def=23 Direct ambiguous=false access=module:0
+binding scope=0 value name=37 def=24 Direct ambiguous=false access=module:0
+binding scope=0 type name=8 def=25 Direct ambiguous=false access=module:0
+binding scope=0 value name=8 def=26 Direct ambiguous=false access=module:0
+binding scope=0 type name=9 def=27 Direct ambiguous=false access=module:0
+binding scope=0 value name=9 def=28 Direct ambiguous=false access=module:0
+ref 0:42 scope=3 type def=38
+ref 0:52 scope=5 type def=38
+ref 0:22 scope=2 type def=38
+ref 0:79 scope=2 value def=48
+ref 0:80 scope=2 value def=23
+ref 0:82 scope=2 value def=24
+ref 0:30 scope=2 value def=48
+ref 0:31 scope=2 value def=26
+ref 0:32 scope=2 value def=28
+eof files=1 modules=1 definitions=49 references=9
+end-expanded-crate files 1 modules 1 macros 9 invocations 13 captures 13 definitions 49 references 9

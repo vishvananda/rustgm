@@ -280,7 +280,7 @@ impl Matcher<'_> {
                                             ),
                                         )
                                     },
-                                    |id| kind.accepts_opaque(FragmentKind::opaque_kind(id)),
+                                    |id| kind.may_begin_with_opaque(FragmentKind::opaque_kind(id)),
                                 )
                         }) && fragment.replace((state, id, kind)).is_some()
                         {
@@ -402,11 +402,13 @@ impl Matcher<'_> {
         if memoize && let Some(&id) = self.scratch.memo.get(&key) {
             return Ok((self.captures[id as usize].end, id));
         }
+        // A forwarded fragment is the whole capture only when it is one of
+        // this kind; otherwise the parser reads it inside a larger fragment.
         let forwarded = self
             .input
             .token(start)
             .and_then(InputToken::opaque)
-            .is_some();
+            .is_some_and(|id| kind.accepts_opaque(FragmentKind::opaque_kind(id)));
         let composite = forwarded && !kind.transparent() && self.composite_opaque(start, kind);
         let (end, parsed) = if forwarded && !kind.transparent() && !composite {
             (

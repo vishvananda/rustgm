@@ -93,6 +93,21 @@ impl FragmentKind {
         Self::ALL[(token >> 28) as usize]
     }
 
+    /// Whether a capture of this kind may begin at a forwarded fragment, as
+    /// rustc's `nonterminal_may_begin_with` decides for a metavariable. The
+    /// fragment parser then reads the forwarded fragment inside a larger one,
+    /// such as a forwarded visibility before `fn` in an item, or fails.
+    pub(crate) fn may_begin_with_opaque(self, actual: Self) -> bool {
+        match self {
+            Self::Item | Self::Stmt | Self::Tt | Self::Vis => true,
+            Self::Block => matches!(
+                actual,
+                Self::Block | Self::Stmt | Self::Expr | Self::Expr2021 | Self::Literal
+            ),
+            _ => self.accepts_opaque(actual),
+        }
+    }
+
     pub(crate) fn accepts_opaque(self, actual: Self) -> bool {
         self == actual
             || match self {

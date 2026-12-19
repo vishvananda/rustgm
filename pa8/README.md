@@ -27,7 +27,17 @@ shadowing and scope restoration. Diagnose unresolved calls, ambiguity, invalid
 output syntax and recursion limits without repeatedly scanning the whole crate.
 
 Use PA7's typed captures and the ordinary parser for newly generated syntax.
-Forwarded opaque fragments are installed from their typed facts. A `path`
+Forwarded opaque fragments are installed from their typed facts. A capture can
+begin at a forwarded fragment wherever Rust's grammar lets that fragment begin
+it: an `item`, `stmt` or `vis` capture at any forwarded fragment, a `block` at
+a forwarded block, statement, expression or literal. The fragment parser then
+reads the forwarded fragment inside the capture, as a forwarded visibility
+before `fn`, or fails without trying later rules. An `item` fragment is parsed
+without an owner, so a function without a body and a `static`, `const` or
+`type` without a value all match. The owner it lands in decides which kinds of
+item it may be. After configuration, an item in a module, block or impl needs
+its definition, an item in an `extern` block cannot have one, and a trait item
+may omit it. A `path`
 fragment, or a `ty` fragment that is a plain path, is a whole module-style path:
 a use path (whose separator can only introduce a group or glob), a `pub(in ...)`
 restriction or an item macro path. Such a path cannot carry generic arguments.
