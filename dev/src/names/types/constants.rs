@@ -63,6 +63,8 @@ use super::{
 type EnumImageTags = HashMap<u32, Box<[(u128, u32)]>>;
 
 const POINTER_COMPARISON: &str = "pointers cannot be compared during const eval";
+// Comparing `str` needs a const `PartialEq`, which is unstable.
+const TEXT_COMPARISON: &str = "constant text pattern execution is not implemented";
 
 type ConstantPatterns = (
     Vec<(u32, ranks::Ranks)>,

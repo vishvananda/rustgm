@@ -21,6 +21,11 @@ evaluating checked constant bodies, and inspecting the resulting values.
   branches and short-circuit operands. A reached overflow, divide-by-zero
   operation, invalid access, or forbidden escape is an error. Check the
   declaration and referent permissions before using a borrow.
+- A named constant in a pattern that constant evaluation tests compares
+  with the constant's value field by field through structs, enums, tuples,
+  arrays and references, as the runtime match does. Evaluate the constant
+  before testing it. Comparing `str` text needs a const `PartialEq`, so such
+  a pattern cannot contain a `str` value.
 - Evaluate closed required initializers and repeat counts. Preserve typed
   identity across selected calls and initializer dependencies. Diagnose
   dependency cycles. Defer undemanded generic and associated initializers

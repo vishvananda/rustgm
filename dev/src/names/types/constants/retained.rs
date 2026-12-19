@@ -211,8 +211,14 @@ impl Evaluation<'_, '_> {
                         return Err(self.checker.error(borrow, regions::OUTLIVES));
                     }
                     let value = if matches!(place.value, Value::Unfilled) {
+                        // Const evaluation can expand a pattern while it runs.
+                        let floor = self.tasks.len();
                         self.tasks.push(Task::Place(places::Task::Load(place)));
-                        let value = self.evaluate_tasks(site, false)?;
+                        let value = if floor == 0 {
+                            self.evaluate_tasks(site, false)?
+                        } else {
+                            self.evaluate_tasks_above(site, false, floor)?
+                        };
                         self.products.save_referent_value(id, value);
                         value
                     } else {

@@ -921,6 +921,10 @@ impl Products {
         let mut source_equality = super::super::equality::SourcePatternEquality::new(graph);
         for (root, value) in expansions {
             let pattern = checker.typed.patterns.nodes[root.index()];
+            // Const evaluation already expanded a placeholder it tested.
+            if !matches!(pattern.kind, Kind::Wildcard) {
+                continue;
+            }
             let source = pattern.source;
             if let Some(equality) = &mut source_equality {
                 equality.check_root(checker, source, pattern.input)?;
@@ -1010,6 +1014,9 @@ impl Products {
                                 .ok_or(Missing("constant text window"))?;
                         }
                         if input == Primitive::Str.ty() {
+                            if constant_context && !graph.requests_feature("const_cmp") {
+                                return Err(graph.type_diagnostic(source, super::TEXT_COMPARISON));
+                            }
                             Kind::Text(patterns.text.intern(bytes))
                         } else {
                             work.charge(graph, source, 2 * bytes.len() as u64)?;

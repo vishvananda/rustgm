@@ -8,7 +8,7 @@ constant-pattern readiness, closure pointers, and const-callable contexts
 ## Released contract
 
 The canonical manifest is [const-callables.json](../pa25/tests/units/const-callables.json):
-288 declared outcomes (186 accept, 102 reject), 228 `--emit-lowir` and 60
+293 declared outcomes (188 accept, 105 reject), 233 `--emit-lowir` and 60
 `--emit-constants` cases across 23 fixture families under Rust 1.98.0, edition
 2024, x86-64 Linux with checked overflow and aborting panics.
 
@@ -21,7 +21,7 @@ The canonical manifest is [const-callables.json](../pa25/tests/units/const-calla
 | `canonical-initializer-results` | 6 |
 | `closure-pointers` | 7 |
 | `const-casts` | 2 |
-| `constant-pattern-readiness` | 25 |
+| `constant-pattern-readiness` | 30 |
 | `enum-dependency-readiness` | 27 |
 | `initializer-owners` | 1 |
 | `inline` | 45 |

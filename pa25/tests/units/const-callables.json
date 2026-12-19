@@ -3979,6 +3979,104 @@
    }
   },
   {
+   "path": "tests/spec/constant-pattern-readiness/product-constants.rs",
+   "source_sha256": "18567ee3f3e0ea02925819162c05011cfb523b59963e6697417ee27963373df6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/product-constant-contexts.rs",
+   "source_sha256": "e8cd39f8182f4ede1e71af59258f3ac0db484e2deabe80f86a15e4657f1e22a1",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/product-constant-selected-panic.rs",
+   "source_sha256": "d1b0f897a6675bd4593258f63430000f04529390a5d0713e0faeaca2eaa676a5",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/product-constant-text.rs",
+   "source_sha256": "b67916dec0b70cc1791fe044a9dc6a8eb478b04e395df55e8fa142b7a7b67ba2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/constant-pattern-readiness/named-text-constant.rs",
+   "source_sha256": "e102b6a8fd88bec554bc5b1a033b500551125d408123d972181a3cdf699dc206",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.constant-evaluation"
+   ],
+   "work_units": [
+    "const-callables"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
    "path": "tests/spec/projected-initializer-patterns/reference.rs",
    "source_sha256": "da962b41142e268cc1f76d36b08e23ee5ad366efad6b276f583f63e897b8c3ea",
    "exit_status": 0,

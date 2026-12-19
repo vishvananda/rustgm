@@ -92,15 +92,17 @@ pub(super) struct PatternIndex {
     // Wildcards in patterns that const evaluation tests. A constant pattern
     // is one until it is expanded, which checks it for raw pointers.
     constant_wildcards: Vec<Site>,
+    // The constants that placeholder patterns stand for until expansion.
+    pending_constants: PatternSites<DefId, PatternId>,
 }
 
-struct PatternSites<T> {
+struct PatternSites<T, K = Site> {
     indexed: usize,
-    last: Option<Site>,
-    sites: HashMap<Site, T>,
+    last: Option<K>,
+    sites: HashMap<K, T>,
 }
 
-impl<T> Default for PatternSites<T> {
+impl<T, K> Default for PatternSites<T, K> {
     fn default() -> Self {
         Self {
             indexed: 0,
@@ -110,8 +112,8 @@ impl<T> Default for PatternSites<T> {
     }
 }
 
-impl<T: Copy> PatternSites<T> {
-    fn get<R>(&mut self, rows: &[R], site: Site, entry: impl Fn(&R) -> (Site, T)) -> Option<T> {
+impl<T: Copy, K: Copy + Eq + std::hash::Hash> PatternSites<T, K> {
+    fn get<R>(&mut self, rows: &[R], site: K, entry: impl Fn(&R) -> (K, T)) -> Option<T> {
         // Queries can append more checked bodies while the evaluator runs.
         // Opaque body checking can temporarily replace the current table.
         if self.indexed != 0 && rows.get(self.indexed - 1).map(|row| entry(row).0) != self.last {
@@ -998,9 +1000,7 @@ impl Evaluation<'_, '_> {
                 }
                 Kind::Wildcard => index.constant_wildcards.push(node.source),
                 Kind::Text(_) if !checker.graph.requests_feature("const_cmp") => {
-                    return Err(
-                        checker.error(root, "constant text pattern execution is not implemented")
-                    );
+                    return Err(checker.error(root, super::TEXT_COMPARISON));
                 }
                 Kind::Bind { subpattern, .. } => work.extend(subpattern),
                 Kind::Deref { pattern, .. } => work.push(pattern),
@@ -1020,6 +1020,47 @@ impl Evaluation<'_, '_> {
             .as_deref_mut()
             .map(|index| std::mem::take(&mut index.constant_wildcards))
             .unwrap_or_default()
+    }
+
+    /// The constant that a placeholder pattern stands for while the checker
+    /// has not yet expanded it.
+    fn pending_constant(&mut self, pattern: PatternId) -> Option<DefId> {
+        let pending = &self.checker.typed.patterns.pending_products;
+        if pending.is_empty() {
+            return None;
+        }
+        self.pattern_index
+            .get_or_insert_with(Box::default)
+            .pending_constants
+            .get(pending, pattern, |&(root, def)| (root, def))
+    }
+
+    /// Const evaluation can test a constant pattern before the checker
+    /// expands it, as when a constant item calls a const function that
+    /// matches on another constant. Evaluate the constant and expand its
+    /// placeholder now, so the test compares its value. Final expansion
+    /// skips a root expanded here.
+    fn expand_pending_constant(&mut self, root: PatternId, def: DefId) -> Result<()> {
+        let site = self.checker.typed.patterns.nodes[root.index()].source;
+        let outermost = self.pattern_borrows.is_none();
+        if outermost {
+            self.pattern_borrows = Some(Box::default());
+        }
+        let value = self
+            .pattern_constant(site, def)
+            .and_then(|(value, source)| self.pattern_referents(source, value).map(|()| value));
+        if outermost {
+            self.pattern_borrows = None;
+        }
+        let value = value?;
+        let (super::query::Access::Complete(checker) | super::query::Access::Query(checker)) =
+            &mut self.checker
+        else {
+            return Err(self.unsupported_pattern(site));
+        };
+        // The pattern is tested by const evaluation, so expansion rejects a
+        // raw pointer in it as for any constant-context pattern.
+        self.products.expand(checker, vec![(root, value)], &[site])
     }
 
     pub(super) fn match_const(&mut self, site: Site) -> Result<()> {
@@ -1285,7 +1326,13 @@ impl Evaluation<'_, '_> {
             _ => None,
         };
         let (fields, sequence_length) = match node.kind {
-            Kind::Wildcard => return Ok(true),
+            Kind::Wildcard => {
+                let Some(def) = self.pending_constant(id) else {
+                    return Ok(true);
+                };
+                self.expand_pending_constant(id, def)?;
+                return self.const_pattern(id, input, depth, choices);
+            }
             Kind::Range(range) => {
                 let (Some((_, primitive)), Value::Scalar(bits)) = (
                     self.checker.typed.types.scalar_pattern_storage(node.input),
@@ -1472,7 +1519,9 @@ impl Evaluation<'_, '_> {
         for index in fields.indices() {
             let field = self.checker.typed.patterns.fields[index];
             let child_node = self.checker.typed.patterns.nodes[field.pattern.index()];
-            if matches!(child_node.kind, Kind::Wildcard) {
+            if matches!(child_node.kind, Kind::Wildcard)
+                && self.pending_constant(field.pattern).is_none()
+            {
                 continue;
             }
             if let PatternStorage::Place(place) = input.storage
