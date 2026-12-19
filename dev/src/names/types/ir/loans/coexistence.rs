@@ -2,7 +2,7 @@ use crate::fasthash::HashMap;
 
 use super::drop_origins::DropFacts;
 use super::points::Points;
-use super::provenance::{Location, Provenance, ReachingDefinition};
+use super::provenance::{Candidate, Location, Provenance, ReachingDefinition};
 use super::regions::Regions;
 use super::{Budget, Check};
 
@@ -13,6 +13,7 @@ pub(super) struct Coexistence {
     pairs: HashMap<(u32, u32), bool>,
     seen: Vec<u32>,
     pending: Vec<Location>,
+    conditions: Vec<ReachingDefinition>,
     epoch: u32,
 }
 
@@ -61,34 +62,75 @@ impl Coexistence {
         Ok(exclusive)
     }
 
+    // A candidate's selected definitions describe one execution path: each
+    // read follows its definition with no other definition of that local
+    // between them, and the value read reaches the next definition outward,
+    // or the access, on one straight line. A loan is not live at the access
+    // on that path if it was not live at one of those definitions and was
+    // not issued anywhere on the path after it.
     #[expect(
         clippy::too_many_arguments,
-        reason = "the reaching definition and loan generation must be checked at the same point using separate region and drop proofs"
+        reason = "the selected definitions and loan generation are checked at the same points using separate region and drop proofs"
     )]
-    pub(super) fn exclusive_definition(
+    pub(super) fn excluded_on_path(
         &mut self,
         points: &Points,
         regions: &Regions,
         drops: &DropFacts,
         provenance: &Provenance,
-        condition: ReachingDefinition,
+        (candidate, access): (Candidate, Location),
         generation: Location,
         loan: (u32, u32),
         budget: &mut Budget,
     ) -> Check<bool> {
-        // A loan can coexist if it was live when the chosen definition
-        // happened, or was issued afterwards with that definition in scope.
-        if self.reaches(
-            points,
-            regions,
-            drops,
-            generation,
-            condition.definition,
-            loan,
-            budget,
-        )? {
-            return Ok(false);
+        self.conditions.clear();
+        for condition in provenance.candidate_definitions(candidate) {
+            budget.charge(1)?;
+            self.conditions.push(condition);
         }
+        let order = |left, right| points.straight_line_order(left, right);
+        // From the outermost selection inward: the access follows the
+        // outermost read on its straight line, and each definition follows
+        // the next inner read on that read's.
+        let mut end = access;
+        for index in (0..self.conditions.len()).rev() {
+            let condition = self.conditions[index];
+            let issued_on_line = order(condition.read, generation)
+                .is_some_and(std::cmp::Ordering::is_le)
+                && order(generation, end).is_some_and(std::cmp::Ordering::is_lt);
+            if !order(condition.read, end).is_some_and(std::cmp::Ordering::is_le)
+                || issued_on_line
+                || self
+                    .issued_after_definition(points, provenance, condition, generation, budget)?
+            {
+                return Ok(false);
+            }
+            if !self.reaches(
+                points,
+                regions,
+                drops,
+                generation,
+                condition.definition,
+                loan,
+                budget,
+            )? {
+                return Ok(true);
+            }
+            end = condition.definition;
+        }
+        Ok(false)
+    }
+
+    // Whether the loan can be issued after a definition of the local that
+    // reaches the read, on a path with no other definition before the read.
+    fn issued_after_definition(
+        &mut self,
+        points: &Points,
+        provenance: &Provenance,
+        condition: ReachingDefinition,
+        generation: Location,
+        budget: &mut Budget,
+    ) -> Check<bool> {
         self.seen.resize(points.reached.len(), 0);
         self.epoch += 1;
         self.pending.clear();
@@ -101,7 +143,7 @@ impl Coexistence {
                 && generation.point < at.point
                 && definition.is_none_or(|def| def.point < generation.point)
             {
-                return Ok(false);
+                return Ok(true);
             }
             if definition.is_none() {
                 for (point, block) in points.before(start, at.block) {
@@ -114,7 +156,7 @@ impl Coexistence {
                 }
             }
         }
-        Ok(true)
+        Ok(false)
     }
 
     #[expect(

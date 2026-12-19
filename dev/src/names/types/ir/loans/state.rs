@@ -1165,30 +1165,16 @@ impl Transfer<'_, '_> {
                             .provenance
                             .generation(other_loan)
                             .ok_or("missing loan generation")?;
-                        if let Some(condition) = self.provenance.candidate_definition(candidate)
-                            && self
-                                .points
-                                .straight_line_order(condition.read, location)
-                                .is_some_and(std::cmp::Ordering::is_le)
-                            && !(self
-                                .points
-                                .straight_line_order(condition.read, other_at)
-                                .is_some_and(std::cmp::Ordering::is_le)
-                                && self
-                                    .points
-                                    .straight_line_order(other_at, location)
-                                    .is_some_and(std::cmp::Ordering::is_lt))
-                            && self.coexistence.exclusive_definition(
-                                self.points,
-                                self.regions,
-                                self.drop_facts,
-                                self.provenance,
-                                condition,
-                                other_at,
-                                (loan, other_loan.region),
-                                self.budget,
-                            )?
-                        {
+                        if self.coexistence.excluded_on_path(
+                            self.points,
+                            self.regions,
+                            self.drop_facts,
+                            self.provenance,
+                            (candidate, location),
+                            other_at,
+                            (loan, other_loan.region),
+                            self.budget,
+                        )? {
                             break;
                         }
                         // Pairs in the may-live row can come from different

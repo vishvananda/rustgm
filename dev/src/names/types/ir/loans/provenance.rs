@@ -23,6 +23,16 @@ pub(super) struct ReachingDefinition {
     pub(super) definition: Location,
 }
 
+// The reaching definitions selected along one search path. Each selection
+// after the first was read on the straight line before the definition that
+// `outer` selected, so together they describe one execution path from the
+// innermost definition to the access.
+#[derive(Clone, Copy)]
+struct Selection {
+    condition: ReachingDefinition,
+    outer: Option<NonZeroU32>,
+}
+
 #[derive(Clone, Copy)]
 enum Definition {
     Live,
@@ -88,8 +98,8 @@ pub(super) struct Provenance {
     candidates: Vec<Candidate>,
     parents: Vec<Parent>,
     parent_ids: HashMap<(u32, u32), u32>,
-    reaching: Vec<ReachingDefinition>,
-    reaching_ids: HashMap<ReachingDefinition, NonZeroU32>,
+    reaching: Vec<Selection>,
+    reaching_ids: HashMap<(ReachingDefinition, Option<NonZeroU32>), NonZeroU32>,
     work: Vec<Query>,
     predecessors: Vec<Location>,
     seen: Vec<u32>,
@@ -111,6 +121,9 @@ struct Query {
     parents: u32,
     definition: Option<NonZeroU32>,
     read_line: Option<BlockId>,
+    // The straight line of the innermost selected definition, while the
+    // search has followed its value without crossing a join.
+    segment: Option<BlockId>,
     shared_borrow: u32,
 }
 
@@ -308,10 +321,48 @@ impl Provenance {
         self.values[loan.value.index()]
     }
 
-    pub(super) fn candidate_definition(&self, candidate: Candidate) -> Option<ReachingDefinition> {
-        candidate
-            .definition
-            .map(|id| self.reaching[id.get() as usize - 1])
+    // The candidate's selected definitions, from the innermost outward to
+    // the one read on the access's straight line.
+    pub(super) fn candidate_definitions(
+        &self,
+        candidate: Candidate,
+    ) -> impl Iterator<Item = ReachingDefinition> + '_ {
+        let mut next = candidate.definition;
+        std::iter::from_fn(move || {
+            let selection = self.reaching[next?.get() as usize - 1];
+            next = selection.outer;
+            Some(selection.condition)
+        })
+    }
+
+    // Select a definition nested inside the query's existing selections.
+    // A repeated selection adds nothing to the path it already describes.
+    fn select(
+        &mut self,
+        condition: ReachingDefinition,
+        outer: Option<NonZeroU32>,
+        budget: &mut Budget,
+    ) -> Check<Option<NonZeroU32>> {
+        let mut previous = outer;
+        while let Some(id) = previous {
+            budget.charge(1)?;
+            let selection = self.reaching[id.get() as usize - 1];
+            if selection.condition == condition {
+                return Ok(None);
+            }
+            previous = selection.outer;
+        }
+        let index = NonZeroU32::new(table_index(self.reaching.len() + 1)?)
+            .ok_or("invalid reaching definition index")?;
+        Ok(Some(
+            *self
+                .reaching_ids
+                .entry((condition, outer))
+                .or_insert_with(|| {
+                    self.reaching.push(Selection { condition, outer });
+                    index
+                }),
+        ))
     }
 
     pub(super) fn last_definition(&self, local: LocalId, at: Location) -> Option<Location> {
@@ -432,6 +483,7 @@ impl Provenance {
             parents: 0,
             definition: None,
             read_line: Some(points.straight_line_head(location.block)),
+            segment: None,
             shared_borrow: 0,
         });
         loop {
@@ -543,6 +595,7 @@ impl Provenance {
             parents: query.parents,
             definition: query.definition,
             read_line: query.read_line,
+            segment: query.segment,
             shared_borrow: 0,
         };
         if self.visited_values.insert(search.clone()) {
@@ -573,10 +626,23 @@ impl Provenance {
         track: bool,
         budget: &mut Budget,
     ) -> Check<()> {
+        let head = points.straight_line_head(location.block);
+        let segment = query.segment.filter(|&segment| segment == head);
+        // The first selection is read on the access's straight line. A nested
+        // one is read on the straight line before the previous selection's
+        // definition, so its value reaches that definition without a join.
         let track = track
-            && query.definition.is_none()
-            && query.read_line == Some(points.straight_line_head(location.block))
-            && self.offsets[local.index() + 1] - self.offsets[local.index()] > 1;
+            && self.offsets[local.index() + 1] - self.offsets[local.index()] > 1
+            && match query.definition {
+                None => query.read_line == Some(head),
+                Some(outer) => {
+                    segment.is_some()
+                        && points.straight_line_order(
+                            location,
+                            self.reaching[outer.get() as usize - 1].condition.definition,
+                        ) == Some(std::cmp::Ordering::Less)
+                }
+            };
         let read = location;
         self.epoch += 1;
         let epoch = self.epoch;
@@ -594,9 +660,12 @@ impl Provenance {
                 }
                 budget.charge(1)?;
                 let mut next = query.clone();
-                if points.straight_line_order(at, read) != Some(std::cmp::Ordering::Less) {
+                let straight =
+                    points.straight_line_order(at, read) == Some(std::cmp::Ordering::Less);
+                if !straight {
                     next.read_line = None;
                 }
+                next.segment = segment.filter(|_| straight);
                 budget.charge(next.fields.len() + next.suffix.len())?;
                 match definition {
                     Definition::Store(place, value) => {
@@ -624,22 +693,23 @@ impl Provenance {
                 }
                 // A definition earlier on the same straight-line path is
                 // unique. Keep the selected definition at a control-flow join.
-                if track && points.straight_line_order(at, read) != Some(std::cmp::Ordering::Less) {
+                found = true;
+                if track && !straight {
                     let condition = ReachingDefinition {
                         local,
                         read,
                         definition: at,
                     };
-                    let index = NonZeroU32::new(table_index(self.reaching.len() + 1)?)
-                        .ok_or("invalid reaching definition index")?;
-                    let id = *self.reaching_ids.entry(condition).or_insert_with(|| {
-                        self.reaching.push(condition);
-                        index
-                    });
+                    // A repeated selection closes a cycle. The search from
+                    // its first selection also reaches every way out of the
+                    // cycle, with the cycle's selections checked once.
+                    let Some(id) = self.select(condition, query.definition, budget)? else {
+                        break;
+                    };
                     next.definition = Some(id);
+                    next.segment = Some(points.straight_line_head(at.block));
                 }
                 self.work.push(next);
-                found = true;
                 break;
             }
             if !found {
@@ -677,8 +747,12 @@ impl Provenance {
             output.push(fallback(places, &query));
             return Ok(());
         };
-        if query.read_line != Some(points.straight_line_head(location.block)) {
+        let head = points.straight_line_head(location.block);
+        if query.read_line != Some(head) {
             query.read_line = None;
+        }
+        if query.segment != Some(head) {
+            query.segment = None;
         }
         match cx.value(value).kind {
             Rvalue::Borrow(place, borrow) if query.fields.is_empty() => {
@@ -828,9 +902,16 @@ impl Provenance {
                 loan,
                 budget,
             )? {
-                return Ok(());
+                // A repeated loan is a later visit to a reborrow already on
+                // the chain. While the path still selects the definitions it
+                // reads, follow it until a selection repeats, so that the
+                // earlier visit's chain is checked as well.
+                if query.definition.is_none() || query.segment.is_none() {
+                    return Ok(());
+                }
+            } else {
+                query.parents = self.parent(loan, query.parents)?;
             }
-            query.parents = self.parent(loan, query.parents)?;
         } else if places[path].shared && !places[path].raw && !borrow.mutable() {
             self.follow_shared_borrow(&mut query, path, value, budget)?;
         }
