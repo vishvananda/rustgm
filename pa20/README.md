@@ -203,6 +203,12 @@ a lookup error: later call arguments or expected return types cannot choose betw
 different applicable methods. Selected lifetime equations remain obligations of
 the caller's ordinary region proof.
 
+A trait method comparing two tuples can use a common, shorter lifetime
+for independent reference fields. Preserve any unsolved integer types in
+the other fields. If the method returns a tuple, a reference in its result
+must still satisfy the caller's lifetime requirements
+([tuple receivers](tests/spec/selection/tuple-receiver/)).
+
 An environment's premises hold at their normal form under its own associated
 equalities. With `I: Iter<Item = A>`, the premise `I::Item: Dup` proves `A: Dup`
 for calls, methods, nominal bounds and an associated type's declared bounds.

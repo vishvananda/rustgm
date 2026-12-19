@@ -2063,22 +2063,25 @@ impl Body<'_, '_> {
         subject: Term,
         unborrowed: bool,
     ) -> Result<Term> {
-        let typed = &self.checker.typed;
-        let Some(subject_ty) = self.scratch.terms.root(subject).concrete() else {
-            return Ok(subject);
-        };
+        let crate_data = &self.checker.typed;
+        let terms = &self.scratch.terms;
+        let root = terms.find_root(subject);
         // A tuple receiver can contain independent borrows. In
         // (key(a), a).cmp(&(key(b), b)), both operands can shorten to a
         // common Self without either input outliving the other.
-        if !matches!(
-            typed.types.get(subject_ty),
-            Shape::Aggregate(..) | Shape::Tuple(_)
-        ) || !typed.types.has_regions(subject_ty)
-        {
-            return Ok(subject);
-        }
+        let open_tuple = match terms.shape(&crate_data.types, root) {
+            Some(Shape::Tuple(fields)) if root.concrete().is_none() => Some(fields),
+            Some(Shape::Aggregate(..) | Shape::Tuple(_))
+                if root
+                    .concrete()
+                    .is_some_and(|ty| crate_data.types.has_regions(ty)) =>
+            {
+                None
+            }
+            _ => return Ok(subject),
+        };
         let result_input = unborrowed
-            && typed
+            && crate_data
                 .traits
                 .results
                 .as_ref()
@@ -2088,6 +2091,38 @@ impl Body<'_, '_> {
             .is_some_and(|(ty, depth)| self.covariant_receiver(ty, depth));
         if !(result_input || covariant && self.trait_receiver_has_context(declaration)) {
             return Ok(subject);
+        }
+        if let Some(fields) = open_tuple {
+            // An unsuffixed key can still be open. Preserve its inference
+            // variable while shortening the known fields of the tuple.
+            let count = self
+                .scratch
+                .terms
+                .list_len(&self.checker.typed.types, root, fields);
+            let mut inputs = Vec::new();
+            for index in 0..count {
+                let terms = &self.scratch.terms;
+                let types = &self.checker.typed.types;
+                let field = terms.list_child(types, root, fields, index);
+                if let Some(ty) = terms.find_root(field).concrete()
+                    && types.has_regions(ty)
+                {
+                    if inputs.is_empty() {
+                        inputs.reserve(count);
+                        inputs.extend((0..index).map(|i| terms.list_child(types, root, fields, i)));
+                    }
+                    inputs.push(self.fresh_operand_regions(source, ty)?.into());
+                } else if !inputs.is_empty() {
+                    inputs.push(field);
+                }
+            }
+            return Ok(if inputs.is_empty() {
+                subject
+            } else {
+                self.scratch
+                    .terms
+                    .defer_structure(Shape::Tuple(List::EMPTY), &inputs)
+            });
         }
         // The selected trait's other inputs, conditions and result can constrain Self.
         // Compare the actual receiver to the inferred application afterward.

@@ -29314,6 +29314,102 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/semantics/independent.rs",
+      "source_sha256": "464f85b4efbb444406363ea348a0088bd6431fa537dfc1f8f157c5176080db0f",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/semantics/inferred-key.rs",
+      "source_sha256": "520ad9b4ec2abc2a0b769ff193e9dd214c5f70f0ef53b1e1ad1981f32ca1bf36",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/semantics/escaping.rs",
+      "source_sha256": "5d44a0b060f5a220a1d2ab8de0811417e14d1b88e41f37ec71614b51cf796790",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj",
+        "reason": "Trait inspection retains the pending result lifetime. LowIR and rustc reject the borrow from the second input escaping as the first."
+      }
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/lowir/independent.rs",
+      "source_sha256": "464f85b4efbb444406363ea348a0088bd6431fa537dfc1f8f157c5176080db0f",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/lowir/inferred-key.rs",
+      "source_sha256": "520ad9b4ec2abc2a0b769ff193e9dd214c5f70f0ef53b1e1ad1981f32ca1bf36",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/selection/tuple-receiver/lowir/escaping.rs",
+      "source_sha256": "5d44a0b060f5a220a1d2ab8de0811417e14d1b88e41f37ec71614b51cf796790",
+      "exit_status": 1,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

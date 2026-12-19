@@ -1,9 +1,10 @@
 # PA20 fixture ownership
 
-The manifest registers 1,777 exact text-oracle cases. The semantic lane has
-534 accepted and 97 rejected cases. The LowIR lane has 706 accepted and
-440 rejected programs. One semantic-positive fixture deliberately retains a
-lifetime error rejected by LowIR and rustc.
+The manifest registers 1,783 exact text-oracle cases. The semantic lane has
+537 accepted and 97 rejected cases. The LowIR lane has 708 accepted and
+441 rejected programs. Two semantic-positive fixtures retain a lifetime
+obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
+the escaping result would require the second input to outlive the first.
 
 Fixture families:
 
@@ -130,7 +131,7 @@ controls have distinct paths and preserve both source programs.
 | integration | 41 | 57 | 39 |
 | projections | 77 | 108 | 69 |
 | recursion | 27 | 44 | 25 |
-| selection | 100 | 172 | 111 |
+| selection | 107 | 236 | 155 |
 
 The maintainer invariants additionally exercise solver budgets, completed proof
 reuse, failure-cache isolation, suspended-query ownership and linear work/storage
