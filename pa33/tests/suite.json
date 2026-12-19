@@ -29,6 +29,12 @@
       "strategy": "whole-graph-alloc",
       "outcomes": "tests/spec/trait-argument-regions/cases.json",
       "programs_dir": "tests/spec/trait-argument-regions"
+    },
+    {
+      "unit": "caller-lifetime-collect",
+      "strategy": "whole-graph-alloc",
+      "outcomes": "tests/spec/caller-lifetime-collect/cases.json",
+      "programs_dir": "tests/spec/caller-lifetime-collect"
     }
   ]
 }

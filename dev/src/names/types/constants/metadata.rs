@@ -621,13 +621,16 @@ pub(super) fn constant_application(
 }
 
 impl Checker<'_> {
+    /// Evaluates the imported inline constants of the instances from
+    /// `first` and returns each new value with its source.
     pub(in crate::names::types) fn complete_imported_inline_constants(
         &mut self,
         instances: &instances::Instances,
         first: usize,
-    ) -> Result<()> {
+    ) -> Result<Vec<(Site, Value)>> {
+        let mut values = Vec::new();
         if self.typed.imported_bodies.is_empty() {
-            return Ok(());
+            return Ok(values);
         }
         let demanded = |typed: &TypedCrate, def| {
             typed
@@ -640,7 +643,7 @@ impl Checker<'_> {
             .iter()
             .position(|instance| demanded(&self.typed, instance.def).is_some())
         else {
-            return Ok(());
+            return Ok(values);
         };
         let mut data = self.typed.data.take().unwrap_or_default();
         let mut evaluation = Evaluation::with_access(query::Access::Complete(self));
@@ -653,10 +656,11 @@ impl Checker<'_> {
             let query::Access::Complete(checker) = &mut evaluation.checker else {
                 unreachable!()
             };
+            let arguments = instance.erased_arguments(&mut checker.typed.types)?;
             let item = checker.typed.types.intern(Shape::Item(
                 instance.def,
                 instance.signature,
-                instance.arguments,
+                arguments,
                 store::List::EMPTY,
             ));
             evaluation
@@ -692,6 +696,7 @@ impl Checker<'_> {
                 } else {
                     instance.symbol
                 };
+                values.push((source, value.value));
                 data.imported_inline
                     .get_or_insert_with(Box::default)
                     .insert((owner, id), value);
@@ -705,7 +710,8 @@ impl Checker<'_> {
         }
         data.products = evaluation.products;
         self.typed.data = Some(data);
-        self.prepare_applications()
+        self.prepare_applications()?;
+        Ok(values)
     }
 }
 

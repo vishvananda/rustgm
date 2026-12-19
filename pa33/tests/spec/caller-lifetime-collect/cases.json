@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "oracle": "rustc 1.98.0 --edition=2024 -Cpanic=abort --emit=obj",
+  "cases": [
+    {
+      "name": "static-collect",
+      "path": "tests/spec/caller-lifetime-collect/static-collect.rs",
+      "source_sha256": "100a7d537c7ab86432cf461846c9e4a742ce1a6562a49f47c0f5097c3c855b5e",
+      "compile_rejection": "required lifetime does not outlive its target"
+    },
+    {
+      "name": "dropped-source",
+      "path": "tests/spec/caller-lifetime-collect/dropped-source.rs",
+      "source_sha256": "b64ef2471e35d11581fd6508ee51c730b349fdf0b6f3950aa2e172f886220d74",
+      "compile_rejection": "access conflicts with a live reference loan"
+    }
+  ]
+}

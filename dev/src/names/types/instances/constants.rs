@@ -1,4 +1,4 @@
-use super::super::constants::ConstantCallable;
+use super::super::constants::{ConstantCallable, Value};
 use super::super::declarations::traits::{
     Assumptions, Evidence, UNSATISFIED,
     constants::{ConstantDispatch, ConstantImpl, ConstantOperand, ConstantUse},
@@ -57,9 +57,12 @@ impl Selection {
                 .complete(checker, &mut self.terms, &mut self.trait_proof)?;
             checker.prepare_applications()?;
             checker.complete_instance_promotions(&self.instances, first_instance)?;
-            checker.complete_imported_inline_constants(&self.instances, first_instance)?;
+            let inline =
+                checker.complete_imported_inline_constants(&self.instances, first_instance)?;
             first_instance = self.instances.bodies.len();
-            if !self.object_tables_pending()
+            let selected = self.select_inline_value_callables(checker, &inline)?;
+            if !selected
+                && !self.object_tables_pending()
                 && checker
                     .typed
                     .reflected_tables
@@ -73,6 +76,36 @@ impl Selection {
         self.instances.constant_demands = Vec::new();
         checker.finish_runtime_associated_constants(first_constant != 0);
         Ok(())
+    }
+
+    /// Selects the callables named by imported inline values, as
+    /// `visit_inline_value` does for local ones. A value is computed with
+    /// the instance's erased arguments, so a caller-scoped instance's own
+    /// selections do not name its callables. Returns whether any were found.
+    fn select_inline_value_callables(
+        &mut self,
+        checker: &mut Checker<'_>,
+        values: &[(Site, Value)],
+    ) -> Result<bool> {
+        if values.is_empty() {
+            return Ok(false);
+        }
+        let data = checker
+            .typed
+            .data
+            .as_ref()
+            .ok_or(Missing("constant data"))?;
+        let storage = self.constant_storage.get_or_insert_with(Box::default);
+        for &(site, value) in values {
+            storage.collect_value(data, site, value);
+        }
+        let callables = std::mem::take(&mut storage.callables);
+        let selected = !callables.is_empty();
+        for (site, callable) in callables {
+            self.select_value_callable(checker, site, callable)?;
+            self.visit(checker)?;
+        }
+        Ok(selected)
     }
 
     pub(super) fn visit_inline_value(

@@ -248,6 +248,22 @@
       ],
       "source_sha256": "5e1c47600897577b78ea662b2cb135a4b681de03292ed84192d11b0ea77a9d74",
       "stdout_sha256": "35b76650d63305fdc598445b08679ad07e4d2769f684cce574a583ea4e22ee62"
+    },
+    {
+      "name": "caller-lifetime-collect",
+      "path": "tests/spec/alloc-consumers/caller-lifetime-collect.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/alloc-consumers/caller-lifetime-collect.stdout",
+      "features": [
+        "Into::into at a caller lifetime collected in place",
+        "the in-place collect's inline constant choosing reuse or a fresh buffer"
+      ],
+      "source_sha256": "a45e5392997545809f801c3934746f4de96e9f93fb8bba56f97408e94bcc5c2e",
+      "stdout_sha256": "cf8033d3b1f5b0069a3c9c88139d95bdc9036d91ef7e5d565c4bd7c3b7923d38"
     }
   ],
   "bringup_observations": {

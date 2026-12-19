@@ -3,7 +3,7 @@
 Active consumer grading suite (`suite_kind: "consumers"`, `alloc-artifact`
 released). [suite.json](suite.json) is run by
 `scripts/grade_consumers.py pa33` (or `make -C pa33 test`): it compiles and
-executes all 13 `no_std` + `alloc` consumers in `spec/alloc-consumers/` against
+executes all 14 `no_std` + `alloc` consumers in `spec/alloc-consumers/` against
 unmodified pinned Rust 1.98.0 `core` and `alloc` in strict zero-bringup mode,
 comparing each binary (3 repeats) against the pinned `rustc 1.98.0` `.stdout`
 oracles declared in `alloc-consumer-outcomes.json`, and checks byte-identical
@@ -33,6 +33,20 @@ compiler's object emission rejects each with E0515, E0521 and E0597. The
 reductions had exploratory runs in scratch; the outcomes and standard output
 were declared when these bytes were written and confirmed by the pinned
 compiler before any RustGM run of them.
+
+The `caller-lifetime-collect` consumer collects through
+`map(Into::into)` from functions with a named lifetime, as time-macros 0.2.27
+converts its borrowed format items. Each mapped function is a trait method at
+the caller's lifetime. alloc's in-place `from_iter` chooses between reusing
+the source buffer and making a fresh allocation in an inline constant. The
+consumer covers both choices and prints whether each kept the source buffer.
+`spec/caller-lifetime-collect/cases.json` keeps the lifetime checks of the
+same collect: a result that needs `'static` items still rejects the caller's
+lifetime (`static-collect`), and collected borrows still cannot outlive their
+source (`dropped-source`). The pinned compiler's object emission rejects the
+first with "lifetime may not live long enough" and the second with E0597.
+The outcomes and standard output were declared before any run and
+confirmed by the pinned compiler.
 
 Regenerate or compare the independent `rustc` stdout oracles with
 `scripts/consumer_oracle.py m2` (see the

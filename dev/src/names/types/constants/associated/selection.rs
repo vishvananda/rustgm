@@ -202,6 +202,7 @@ impl Evaluation<'_, '_> {
             .as_ref()
             .and_then(|control| control.calls.last())
             .map(|&(_, frame)| frame);
+        let instance = if frame.is_none() { self.instance } else { None };
         let context = frame
             .map(|frame| {
                 frame
@@ -210,8 +211,7 @@ impl Evaluation<'_, '_> {
             })
             .transpose()?
             .or_else(|| {
-                self.instance
-                    .map(|instance| (instance.def, instance.arguments, store::List::EMPTY))
+                instance.map(|instance| (instance.def, instance.arguments, store::List::EMPTY))
             });
         let Some((def, applied, lifetimes)) = context else {
             return Ok((regions, list));
@@ -219,6 +219,10 @@ impl Evaluation<'_, '_> {
         let (query::Access::Query(checker) | query::Access::Complete(checker)) = &mut self.checker
         else {
             return Ok((regions, list));
+        };
+        let applied = match instance {
+            Some(instance) => instance.erased_arguments(&mut checker.typed.types)?,
+            None => applied,
         };
         let types = &mut checker.typed.types;
         let lifetimes = types.region_lists.get(lifetimes).to_vec();

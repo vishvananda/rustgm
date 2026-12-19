@@ -1,0 +1,5 @@
+owned 3 1 4
+words 40 30 reused true
+bytes 1 4 reused false
+direct 90 of 1
+heap: 0 blocks, 0 bytes live

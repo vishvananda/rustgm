@@ -231,6 +231,32 @@ impl Instance {
             .map(|(&value, &(signature, adapter))| (value, signature, adapter))
     }
 
+    /// The instance's arguments with their free lifetimes erased. A
+    /// caller-scoped instance keeps its caller's lifetimes for executable
+    /// selection. Constant evaluation follows the template's region proof,
+    /// as rustc evaluates constants with erased regions, so it reads the
+    /// application of an unscoped instance.
+    pub(super) fn erased_arguments(&self, types: &mut Types) -> FactResult<List> {
+        let arguments = types.arguments.get(self.arguments).to_vec();
+        let mut regions = Substituter::default();
+        let mut erased = Vec::with_capacity(arguments.len());
+        for &argument in &arguments {
+            erased.push(match argument {
+                Argument::Type(ty) => Argument::Type(
+                    regions
+                        .rewrite(types, ty.resolved_type()?, 0, &erase_free_region)
+                        .into(),
+                ),
+                Argument::Const(_) => argument,
+            });
+        }
+        Ok(if erased == arguments {
+            self.arguments
+        } else {
+            types.arguments.intern(&erased)
+        })
+    }
+
     pub(super) fn constant(&self, def: DefId) -> FactResult<InstanceConstant> {
         let constants = &self.substitution.get().constants;
         let index = constants
@@ -2075,16 +2101,7 @@ impl Selection {
             self.normalized.push(match argument {
                 Argument::Type(ty) => Argument::Type(
                     self.regions
-                        .rewrite(
-                            types,
-                            ty.resolved_type()?,
-                            0,
-                            &|region, depth| match region {
-                                Region::Bound { depth: binder, .. } if binder < depth => region,
-                                Region::Static => region,
-                                _ => Region::Erased,
-                            },
-                        )
+                        .rewrite(types, ty.resolved_type()?, 0, &erase_free_region)
                         .into(),
                 ),
                 Argument::Const(_) => argument,
@@ -2284,6 +2301,15 @@ impl Instance {
         terms
             .finish(&mut checker.typed.types, term)
             .map_err(|failure| checker.error(site, failure.message()))
+    }
+}
+
+/// Keeps `'static` and the lifetimes bound inside a type; erases the rest.
+fn erase_free_region(region: Region, depth: u32) -> Region {
+    match region {
+        Region::Bound { depth: binder, .. } if binder < depth => region,
+        Region::Static => region,
+        _ => Region::Erased,
     }
 }
 
