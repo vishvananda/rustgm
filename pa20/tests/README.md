@@ -26,6 +26,12 @@ Fixture families:
   `T: KeySizeUser` premise keeps it rigid (E0308); an unprovable condition or
   missing premise (E0277), a different member and another subject's key
   (E0308) reject.
+  `nominal-normalization` normalizes `<Wrapper<T> as BlockSizeUser>::BlockSize`
+  below slices and references in parameter and result types, through the
+  wrapper's impl, a concrete member and a blanket impl, including digest's
+  forwarding `update_blocks(&mut self, blocks: &[Block<Self>])`. A different
+  member or a `Wrapper<T>: BlockSizeUser` premise (E0308) and an unprovable
+  impl condition (E0277) reject.
 - `contracts`: result bounds, equalities, inherited promises, valid/invalid impl
   conformance, unused declarations and obligations retained after normalization.
   `proved-results` fixes an impl parameter named only by an equality's result

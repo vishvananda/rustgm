@@ -112,7 +112,7 @@ impl Body<'_, '_> {
             return Ok((expected, native));
         }
         if let Some(ty) = expected.concrete()
-            && self.may_take_blanket_member(f.body, ty)?
+            && self.may_take_impl_member(f.body, ty)?
         {
             // As for a parameter, the body checks its result against the
             // normal form in its own environment.
@@ -136,17 +136,20 @@ impl Body<'_, '_> {
         site: Site,
         ty: TypeId,
     ) -> Result<TypeId> {
-        if !self.may_take_blanket_member(site, ty)? {
+        if !self.may_take_impl_member(site, ty)? {
             return Ok(ty);
         }
         self.normalize_required_type(site, ty)
     }
 
-    /// Whether `ty` holds a projection on a rigid parameter or projection
-    /// whose trait has an impl for a bare type parameter. No other header
-    /// can match a rigid subject; without one, only premises give such a
-    /// projection a normal form, and comparisons apply those where needed.
-    fn may_take_blanket_member(&mut self, site: Site, ty: TypeId) -> Result<bool> {
+    /// Whether `ty` holds a projection that an impl may normalize. On a rigid
+    /// parameter or projection, only an impl for a bare type parameter can
+    /// match; without one, only premises give the projection a normal form,
+    /// and comparisons apply those where needed. On a nominal type that
+    /// still names parameters, such as `<W<T> as BlockSizeUser>::BlockSize`
+    /// below a slice, an impl for that type or a bare parameter can supply
+    /// the member. A closed subject is normalized where the type is written.
+    fn may_take_impl_member(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         let types = &self.checker.typed.types;
         if !types.contains_projection(ty) {
             return Ok(false);
@@ -162,6 +165,7 @@ impl Body<'_, '_> {
                 })
         };
         let mut traits = Vec::new();
+        let mut nominal = Vec::new();
         let mut pending = vec![ty];
         while let Some(ty) = pending.pop() {
             if !types.contains_projection(ty) {
@@ -169,11 +173,14 @@ impl Body<'_, '_> {
             }
             match types.get(ty) {
                 Shape::Projection(member, subject, _, arguments) => {
-                    if matches!(
-                        types.get(subject),
-                        Shape::Parameter(..) | Shape::Projection(..)
-                    ) {
-                        traits.push(types.declaring_trait(member));
+                    match types.get(subject) {
+                        Shape::Parameter(..) | Shape::Projection(..) => {
+                            traits.push(types.declaring_trait(member));
+                        }
+                        Shape::Aggregate(owner, ..) if types.has_parameters(subject) => {
+                            nominal.push((types.declaring_trait(member), owner));
+                        }
+                        _ => {}
                     }
                     pending.push(subject);
                     pending.extend(argument_types(arguments));
@@ -199,6 +206,17 @@ impl Body<'_, '_> {
                 _ => {}
             }
         }
+        nominal.sort_unstable();
+        nominal.dedup();
+        for &(definition, owner) in &nominal {
+            if self
+                .checker
+                .has_nominal_candidate(site, definition, owner)?
+            {
+                return Ok(true);
+            }
+        }
+        traits.extend(nominal.into_iter().map(|(definition, _)| definition));
         traits.sort_unstable();
         traits.dedup();
         for definition in traits {

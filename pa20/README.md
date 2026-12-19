@@ -90,6 +90,16 @@ parent, written or inherited from a supertrait, precedes the impl and keeps
 the projection rigid. A condition the premises cannot prove rejects
 (`tests/spec/projections/blanket-normalization/`).
 
+The same body normalization applies to a projection on a nominal type that
+still names parameters, such as `<Wrapper<T> as BlockSizeUser>::BlockSize`
+below a slice. A closed subject normalizes where the type is written, but this
+one waits for the body, whose premises prove the impl's conditions. digest's
+`CtOutWrapper` forwards `&[Block<Self>]` to its inner core's
+`&[Block<T>]` this way. The impl may name the wrapper or apply to it as a
+blanket impl. A different member, an unprovable condition, or a premise
+naming the wrapper's parent, which keeps the projection rigid, rejects
+(`tests/spec/projections/nominal-normalization/`).
+
 Inside a trait implementation, `Self::Member` names the implementation's own
 member, its selected type. A trait method's clause instantiated at the
 implementation names the same member as `<Self as Trait>::Member`. Without a
