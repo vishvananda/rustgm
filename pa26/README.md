@@ -119,6 +119,12 @@ distinct. Empty slices and zero-sized elements retain their logical length.
 See the
 [half-open range example](tests/spec/iteration/integer-ranges/range-exclusive.rs).
 
+An iterator method can share a name with a method from a blanket impl
+for `F: FnMut(&mut I) -> Result<O, E>`. Unknown trait inputs alone cannot
+make an ordinary collection iterator callable. Keep an impl in the set of
+candidates when a callable bound or a matching impl can supply that ability
+([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
+
 For mutable iteration, check the receiver update, element read and drop
 order on a small array and on a non-`Copy` element. For a remaining symbol
 difference, `rg.intrinsic.NAME.tN` uses the zero-based order of first demand

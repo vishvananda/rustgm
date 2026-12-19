@@ -17,7 +17,32 @@ fn chosen<'a>(items: &'a [u8], keep: impl Fn(u8) -> bool + 'a) -> impl Iterator<
     items.iter().copied().filter(move |&x| keep(x))
 }
 
+mod mapped {
+    trait Stream {}
+    impl Stream for u8 {}
+    impl Stream for u32 {}
+
+    trait Parser<I, O, E> {
+        fn map(self, input: I) -> Result<O, E>;
+    }
+
+    impl<F, I: Stream, O, E> Parser<I, O, E> for F
+    where
+        F: FnMut(&mut I) -> Result<O, E>,
+    {
+        fn map(mut self, mut input: I) -> Result<O, E> {
+            self(&mut input)
+        }
+    }
+
+    pub fn transform<T, U, F: Fn(T) -> U>(values: Vec<T>, f: F) -> Vec<U> {
+        values.into_iter().map(|item| f(item)).collect()
+    }
+}
+
 fn main() {
+    assert_eq!(mapped::transform(vec![20u8, 34], |n| n + 8), [28, 42]);
+
     let mut values = (-8i16..=9).step_by(3).rev().map(i16::abs);
     let first = stop_before(&mut values, 13);
     let next = values.next();
