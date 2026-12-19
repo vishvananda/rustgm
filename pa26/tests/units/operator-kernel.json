@@ -242,7 +242,8 @@
   "tests/spec/sequence-equality/zero-sized-elements.rs",
   "tests/spec/sequence-ordering",
   "tests/spec/slice-length",
-  "tests/spec/borrowed-shifts"
+  "tests/spec/borrowed-shifts",
+  "tests/spec/borrowed-keys"
  ],
  "cases": [
   {
@@ -15395,6 +15396,90 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/borrowed-keys/slice-direct.rs",
+   "source_sha256": "88214e00ecf512c4834484854bf9bcf4c0847f9ef83d90b91261f439853f8af7",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/borrowed-keys/slice-key.rs",
+   "source_sha256": "8bb02cbf411e496c1be8017346b0f31b3235b2dc73a6acbb19515c226d333b0c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/borrowed-keys/slice-exact.rs",
+   "source_sha256": "add4b827c48df77a92f2cf65634d21de31f729284f7a02fcdb6b702dee14c21c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/borrowed-keys/slice-incompatible.rs",
+   "source_sha256": "e5765281010d97b9d893aa01f3ce9a3ff38cfae04d006e10cb9d1e1795870ded",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
    }
   }
  ]

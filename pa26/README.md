@@ -45,6 +45,10 @@ arguments, associated output, and ordinary method requirements.
   `Index<Range<usize>>` implementation, whose `c[1..2]` then takes the
   range. When two integer inputs can accept the literal, the indexing is
   rejected (`tests/spec/index-mut/literal-index.rs`).
+- Prefer an exact borrowed key. Otherwise a unique shared input can supply
+  the target for a normal coercion, such as `&[u8; 2]` to `&[u8]` or
+  `&String` to `&str`. Reject a key that cannot coerce to that target
+  ([borrowed keys](tests/spec/borrowed-keys/)).
 - Preserve PA10's right-hand-side-first order for primitive compound
   assignments. An overloaded assignment evaluates its destination before
   the right-hand side and uses the selected mutable receiver call. Preserve
@@ -72,6 +76,12 @@ once both operands are the same primitive, even when inference settles the
 right operand only from the comparison, so a const fn may use it without the
 library's unstable const trait. An explicit `v.lt(&max)` call keeps the
 library's policy (`tests/hosted-const-inferred-comparison*.json`).
+
+In a sort callback, `(key(a), a).cmp(&(key(b), b))` can shorten both
+borrows to the comparison. In a nested closure, a later call can supply
+an unsuffixed integer that rules out an otherwise possible comparison
+with a user type. Resolve that obligation before numeric fallback
+([hosted operator examples](tests/spec/hosted-operator-hooks/main.rs)).
 
 Provide the canonical `Option`, `Result`, and `ManuallyDrop` identities for the
 graded declarations and expressions. Their constructors and fields obey

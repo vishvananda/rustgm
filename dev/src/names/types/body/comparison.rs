@@ -252,12 +252,18 @@ impl Body<'_, '_> {
             )
             && right_shape.is_none()
             && self.scratch.terms.variable_class(right.0) == Some(Class::Any)
-            && let Some(expected) = self.infer_operator_input(site, definition, subject)?
         {
             // A unique comparison header may constrain a closure input
             // before an enclosing call defaults its literal argument. Keep
             // the ordinary comparison obligation and do not guess the RHS.
-            self.unify(other, expected, site)?;
+            if let Some(expected) = self.infer_operator_input(site, definition, subject)? {
+                self.unify(other, expected, site)?;
+            } else {
+                self.scratch
+                    .deferred_comparisons
+                    .ensure()
+                    .push((site, definition, subject, other));
+            }
         }
         self.finish_comparison_call(
             site,
@@ -266,6 +272,35 @@ impl Body<'_, '_> {
             (definition, declaration),
             (subject, other),
         )
+    }
+
+    pub(super) fn infer_numeric_comparisons(&mut self) -> Result<()> {
+        let Some(pending) = self.scratch.deferred_comparisons.take() else {
+            return Ok(());
+        };
+        for (site, definition, subject, other) in *pending {
+            let terms = &self.scratch.terms;
+            let other = terms.find_root(other);
+            if !matches!(
+                terms.variable_class(other),
+                Some(Class::Integer | Class::Float)
+            ) {
+                continue;
+            }
+            // A primitive may also implement PartialEq for a local type.
+            // An unsuffixed literal rules that candidate out. Use normal
+            // selection before fallback, leaving dispatch in the child.
+            let goal = Goal {
+                definition,
+                subject,
+                lifetimes: store::List::EMPTY,
+                arguments: vec![Argument::Type(other)],
+                assumption_only: false,
+                origin: None,
+            };
+            self.prove_body_trait(site, &goal)?;
+        }
+        Ok(())
     }
 
     fn finish_comparison_call(

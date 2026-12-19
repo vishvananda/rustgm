@@ -96,7 +96,10 @@ impl NativeTypes {
                             (if layout.size == 0 { Ty::Void } else { Ty::Ptr }, false)
                         }),
                     }),
-                Shape::Never => Some((Ty::Void, false)),
+                // A function item is zero-sized even if a parameter of its
+                // declared signature has no demanded layout. Calls and
+                // reifications check their own instantiated signatures.
+                Shape::Never | Shape::Item(..) => Some((Ty::Void, false)),
                 Shape::Tuple(_) if TypeId::new(index) == UNIT => Some((Ty::Void, false)),
                 Shape::Primitive(Primitive::Str) | Shape::Object(..) => Some((Ty::Ptr, false)),
                 Shape::Primitive(kind) => primitive(kind),
@@ -158,9 +161,6 @@ impl NativeTypes {
                                     arguments.iter().all(|&ty| types.sized(ty))
                                 }));
                     supported.then_some((Ty::Ptr, false))
-                }
-                Shape::Item(_, signature, ..) if native[signature.index()].is_some() => {
-                    Some((Ty::Void, false))
                 }
                 Shape::Closure(_, signature, _, env) if native[signature.index()].is_some() => {
                     native[env.index()]

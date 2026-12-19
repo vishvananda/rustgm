@@ -917,6 +917,15 @@ impl Body<'_, '_> {
         child.scratch.terms.leave_observer_scope();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
         let (mut signature, known) = checked?;
+        if let Some(comparisons) = child.scratch.deferred_comparisons.take() {
+            // These variables belong to the shared inference table. A call
+            // outside the closure can give the right operand a numeric class.
+            if let Some(pending) = self.scratch.deferred_comparisons.get_mut() {
+                pending.extend(*comparisons);
+            } else {
+                self.scratch.deferred_comparisons.restore(comparisons);
+            }
+        }
         let mut facts = starts.take(&mut child.checker.typed, root)?;
         let capture_uses = child.scratch.capture_uses.take();
         let mut state = if let Some((signature, _)) = known.as_ref() {

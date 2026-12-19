@@ -938,7 +938,7 @@ impl Body<'_, '_> {
         subject: Term,
         index: Term,
     ) -> Result<Option<Term>> {
-        if !matches!(self.shape(index).1, Some(Shape::Reference(true, ..))) {
+        if !matches!(self.shape(index).1, Some(Shape::Reference(..))) {
             return Ok(None);
         }
         self.prepare_trait_assumptions()?;
@@ -955,20 +955,33 @@ impl Body<'_, '_> {
         subject: Term,
         index: Term,
     ) -> Result<Option<Term>> {
-        let Some(Shape::Reference(true, region, referent)) = self.shape(index).1 else {
+        let Some(Shape::Reference(mutable, region, referent)) = self.shape(index).1 else {
             return Ok(None);
         };
         // A shared reborrow is a coercion of the operand. An exact Index
         // implementation for the mutable reference takes precedence.
-        let shared = self.scratch.terms.structure(
-            &mut self.checker.typed.types,
-            Shape::Reference(false, region, referent),
-            &[],
-        );
-        Ok(
-            (self.probe_operator_input(site, definition, subject, shared)? == Some(true))
-                .then_some(shared),
-        )
+        if mutable {
+            let shared = self.scratch.terms.structure(
+                &mut self.checker.typed.types,
+                Shape::Reference(false, region, referent),
+                &[],
+            );
+            if self.probe_operator_input(site, definition, subject, shared)? == Some(true) {
+                return Ok(Some(shared));
+            }
+        }
+        // Indexing is a call. A unique shared input can supply a coercion
+        // target for a key such as &String used with Index<&str>. The
+        // operand's normal coercion still proves the adjustment and loan.
+        if matches!(
+            self.shape(referent).1,
+            Some(Shape::Aggregate(..) | Shape::Array(..) | Shape::Reference(..))
+        ) && let Some(expected) = self.infer_operator_input(site, definition, subject)?
+            && matches!(self.shape(expected).1, Some(Shape::Reference(false, ..)))
+        {
+            return Ok(Some(expected));
+        }
+        Ok(None)
     }
 
     pub(in crate::names::types::body) fn probe_operator_input(

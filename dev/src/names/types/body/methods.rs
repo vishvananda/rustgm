@@ -2067,8 +2067,13 @@ impl Body<'_, '_> {
         let Some(subject_ty) = self.scratch.terms.root(subject).concrete() else {
             return Ok(subject);
         };
-        if !matches!(typed.types.get(subject_ty), Shape::Aggregate(..))
-            || !typed.types.has_regions(subject_ty)
+        // A tuple receiver can contain independent borrows. In
+        // (key(a), a).cmp(&(key(b), b)), both operands can shorten to a
+        // common Self without either input outliving the other.
+        if !matches!(
+            typed.types.get(subject_ty),
+            Shape::Aggregate(..) | Shape::Tuple(_)
+        ) || !typed.types.has_regions(subject_ty)
         {
             return Ok(subject);
         }

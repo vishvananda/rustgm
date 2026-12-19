@@ -14,6 +14,11 @@ the released unit manifests, written by
 `python3 scripts/finite_contracts.py compose pa26` and never by hand. It has no
 reference receipt of its own; the released units own every sidecar.
 
+`spec/borrowed-keys/` checks direct slice keys, array-to-slice coercion,
+priority of an exact implementation and incompatible element types.
+`hosted-operator-hooks.json` also checks a `String` key borrowed from
+an iterator, a tuple sort and an inferred integer inside `find_map`.
+
 `operator-outcomes.json` declares the draft operator and
 shared-index outcomes before reference generation; it is not an executed course
 manifest. Its inputs belong to the `spec/operators` family. The maintainer

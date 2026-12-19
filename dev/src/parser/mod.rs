@@ -37,7 +37,9 @@ impl ItemError {
             Self::MissingDefinition => "item requires a definition",
             Self::ExternalDefinition => "external item cannot have a definition",
             Self::ExternalBounds => "bounds on `type`s in `extern` blocks have no effect",
-            Self::ExternalGenerics => "`type`s inside `extern` blocks cannot have generic parameters",
+            Self::ExternalGenerics => {
+                "`type`s inside `extern` blocks cannot have generic parameters"
+            }
             Self::ExternalWhere => "`type`s inside `extern` blocks cannot have `where` clauses",
         }
     }

@@ -27,7 +27,45 @@ impl Buffer {
     }
 }
 
+struct Table(Vec<(String, u32)>);
+
+impl std::ops::Index<&str> for Table {
+    type Output = u32;
+    fn index(&self, key: &str) -> &u32 {
+        &self.0.iter().find(|(k, _)| k == key).unwrap().1
+    }
+}
+
+fn mismatch(a: &Table, b: &Table) -> Option<u32> {
+    a.0.iter().find_map(|(key, n)| (*n != b[key]).then_some(b[key]))
+}
+
+fn order<T: Ord, K: Ord>(values: &mut [T], key: impl Fn(&T) -> K) {
+    values.sort_unstable_by(|a, b| (key(a), a).cmp(&(key(b), b)));
+}
+
+// The later call supplies an integer to the outer closure. Only one
+// comparison with u16 can take that argument.
+struct Number(u16);
+impl PartialEq<Number> for u16 {
+    fn eq(&self, n: &Number) -> bool { *self == n.0 }
+}
+
+fn lookup(entries: &[(u16, i32)]) -> Option<i32> {
+    let value = |index| {
+        entries.iter().find_map(|&(key, n)| (key == index).then_some(n))
+    };
+    value(6)
+}
+
 fn main() {
+    let a = Table(vec![("key".to_string(), 42)]);
+    let b = Table(vec![("key".to_string(), 17)]);
+    assert_eq!(mismatch(&a, &b), Some(17));
+    let mut values = [3, 1, 2];
+    order(&mut values, |v| v % 2);
+    assert_eq!(values, [2, 1, 3]);
+    assert_eq!(lookup(&[(4, 19), (6, 42)]), Some(42));
     let left = (2u16, "ash", 11i32);
     let right = (2u16, "oak", 3i32);
     let later = (2u16, "oak", 4i32);

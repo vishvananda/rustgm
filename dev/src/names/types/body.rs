@@ -240,6 +240,7 @@ pub(super) struct BodyScratch {
     nominal_break_values: Option<Box<HashMap<Site, Vec<Site>>>>,
     callable_uses: Vec<(usize, Term)>,
     deferred_callable_inference: OnDemand<Vec<(Site, Term, Term)>>,
+    deferred_comparisons: OnDemand<Vec<(Site, DefId, Term, Term)>>,
     nonproducing: crate::fasthash::HashSet<Site>,
     // One expression can open an implicit deref and a different written callable.
     generic_predicates: HashMap<(Site, DefId), Vec<Predicate>>,
@@ -667,6 +668,7 @@ impl<'a, 'g> Body<'a, 'g> {
         self.infer_opaque_output_equalities()?;
         self.finish_outer_signature_premises()?;
         self.finish_deferred_callable_inference()?;
+        self.infer_numeric_comparisons()?;
         self.finish_capture_formations()?;
         self.finish_projection_and_callable_types()?;
         self.finish_deferred_object_arguments()?;
