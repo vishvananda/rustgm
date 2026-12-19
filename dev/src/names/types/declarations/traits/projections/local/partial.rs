@@ -4,6 +4,7 @@ use super::{
     LocalProjections, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site, Term, Terms,
     TraitProof, TypeId, Types,
 };
+use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
 impl LocalProjections {
@@ -179,6 +180,9 @@ impl LocalProjections {
         // Substitution emits a projection's prerequisites before the use.
         // Process newly discovered prerequisites before the remaining uses.
         projections.reverse();
+        // Projections with an unknown Self waiting behind the others since
+        // the last one made progress.
+        let mut waiting = 0;
         for _ in 0..128 {
             let Some(projection) = projections.pop() else {
                 return Ok(true);
@@ -245,6 +249,24 @@ impl LocalProjections {
                 output
             } else if caller_candidate {
                 return Ok(false);
+            } else if subject.is_none()
+                && terms.variable_class(terms.find_root(goal.subject)) == Some(Class::Any)
+            {
+                // As in rustc, an unknown Self selects no implementation: every
+                // header would match it. Let the other projections, which may
+                // fix it, go first, and stop once only such projections remain.
+                if waiting == projections.len() {
+                    return Ok(false);
+                }
+                waiting += 1;
+                projections.insert(
+                    0,
+                    DeferredProjection {
+                        arguments: goal.arguments,
+                        ..projection
+                    },
+                );
+                continue;
             } else {
                 let Some(implementation) = Self::compatible_implementation(
                     (proof, resolve_unbound_impls, assumptions),
@@ -297,6 +319,7 @@ impl LocalProjections {
                 selected = Some((implementation.owner, matched));
                 part
             };
+            waiting = 0;
             projections[previous..].reverse();
             match terms.relate(
                 &checker.typed.types,
