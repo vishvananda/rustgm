@@ -221,10 +221,11 @@
         "borrowed function items and stored closures that give a callable bound's result",
         "forwarded callable bounds whose inputs name the callee's own lifetime",
         "premises on a projection used at its normal form under the same environment's associated equality",
-        "a borrowed argument that dereferences to an open referent only after its one candidate settles it"
+        "a borrowed argument that dereferences to an open referent only after its one candidate settles it",
+        "callee parameters fixed by a chain of associated equalities"
       ],
-      "source_sha256": "6b58bc5ff4a8ac120cf79f338ddeb666229e1b117182050d71b1fddaf7e65acf",
-      "stdout_sha256": "7b44a0b660dec57260a9f01b2ee675d8c31f9821ad53a899bf94db1103e0d706"
+      "source_sha256": "6b591053e4ba732414c7548f0f6736b0e3ef7e90cfcb7d3db322e069fd4a900e",
+      "stdout_sha256": "3bbca6cb38748fbcb43a8f118ef5fa07e20927203c078cd26f8a4aab2d833374"
     },
     {
       "name": "cells-mem",

@@ -533,6 +533,28 @@ fn find_keyed<A: Eq>(slots: &Slots<Keyed<A>>, value: &Keyed<A>) -> Option<usize>
     slots.position(value)
 }
 
+/// Counts capture groups and name bytes as regex-automata's
+/// `GroupInfo::new` does. The pattern list's item fixes `G`, and only then
+/// does `G`'s item fix `N` for `N: AsRef<str>`.
+fn group_names<P, G, N>(pattern_groups: P) -> (usize, usize)
+where
+    P: IntoIterator<Item = G>,
+    G: IntoIterator<Item = Option<N>>,
+    N: AsRef<str>,
+{
+    let mut groups = 0;
+    let mut bytes = 0;
+    for pattern in pattern_groups {
+        for group in pattern {
+            groups += 1;
+            if let Some(name) = group {
+                bytes += name.as_ref().len();
+            }
+        }
+    }
+    (groups, bytes)
+}
+
 trait Animal {
     fn sound(&self) -> &'static str;
 }
@@ -728,5 +750,6 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out)?;
     let slots = Slots { items: [Keyed(5u8), Keyed(7), Keyed(9)] };
     writeln!(out, "settled keys {:?} {:?} {:?}", find_keyed(&slots, &Keyed(9)), slots.position(&Keyed(7)), find_keyed(&slots, &Keyed(1)))?;
+    writeln!(out, "chained equalities {:?} {:?}", group_names([[None::<&str>]]), group_names([[None, Some("word")], [Some("x"), None]]))?;
     Ok(())
 }

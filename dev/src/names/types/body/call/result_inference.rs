@@ -977,7 +977,45 @@ impl Body<'_, '_> {
             .map(Some)
     }
 
+    /// The callee's associated equalities infer its open type arguments.
+    /// An equality whose subject another equality determines, as `G` in
+    /// `P: Elem<Item = G>, G: Elem<Item = Opt<N>>`, applies once that
+    /// argument settles, so repeat while a pass settles another argument, as
+    /// rustc's fulfillment does until no obligation makes progress. Each
+    /// repetition settles at least one more argument.
     pub(super) fn infer_call_output_equations(
+        &mut self,
+        source: Site,
+        item: Term,
+        result: Term,
+    ) -> Result<()> {
+        let mut open = self.open_call_arguments(item);
+        loop {
+            self.infer_call_output_equations_once(source, item, result)?;
+            let remaining = self.open_call_arguments(item);
+            if remaining == 0 || remaining >= open {
+                return Ok(());
+            }
+            open = remaining;
+        }
+    }
+
+    /// The number of the call's type arguments that inference has not settled.
+    fn open_call_arguments(&mut self, item: Term) -> usize {
+        let (item, Some(Shape::Item(_, _, arguments, _))) = self.shape(item) else {
+            return 0;
+        };
+        let terms = &self.scratch.terms;
+        terms
+            .item_arguments(&self.checker.typed.types, item, arguments)
+            .iter()
+            .filter(|&&argument| {
+                matches!(argument, Argument::Type(ty) if terms.find_root(ty).concrete().is_none())
+            })
+            .count()
+    }
+
+    fn infer_call_output_equations_once(
         &mut self,
         source: Site,
         item: Term,

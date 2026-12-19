@@ -31,7 +31,9 @@ A callee type parameter that only an associated equality determines, as `U` in
 from the normal form of `<M as Measure>::Unit`, through the caller's premise or
 the selected implementation, even when the call's result is already known. A
 parameter inside a structured result, as `E` in `Item = &'a Pair<E>`, `[E; 2]`
-or `(E, u8)`, is fixed by unifying that structure with the normal form. The
+or `(E, u8)`, is fixed by unifying that structure with the normal form.
+Equalities chain: the subject of one may be a parameter that another fixes, as
+`G` in `P: Elem<Item = G>, G: Elem<Item = Opt<N>>`, in either clause order. The
 projection's inputs may name the call's own lifetime arguments, as `'b` in
 `F: Call<&'b u8, Out = X>`, or another projection, as in
 `F: Call<Self::Output, Out = X>`. A caller premise normalizes every application
