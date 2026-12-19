@@ -1,2 +1,1 @@
-ERROR: file 0: 120: expected path segment
-  in macro pick at file 0: 114; defined at file 0: 36
+ERROR: file 0: 120: unresolved type name

@@ -315,8 +315,13 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         {
             let diagnostic = self.error("expected path segment")?;
             let node = self.install_opaque_kind(kind, kind)?;
+            // As for an unbraced constant argument, a forwarded expression is
+            // a literal, a negated literal, a block or a one-segment path.
             let allowed = match self.arena.node(node).kind {
-                Syntax::Literal(_) | Syntax::DeferredLiteral(..) | Syntax::Block(..) => true,
+                Syntax::Literal(_)
+                | Syntax::DeferredLiteral(..)
+                | Syntax::Block(..)
+                | Syntax::Name => true,
                 Syntax::Unary(UnaryOp::Negate, child) => matches!(
                     self.arena.node(child).kind,
                     Syntax::Literal(_) | Syntax::DeferredLiteral(..)

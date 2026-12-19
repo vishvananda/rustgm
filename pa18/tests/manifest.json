@@ -7777,6 +7777,34 @@
       }
     },
     {
+      "path": "tests/spec/forwarded-consts/opaque-expression-path.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/forwarded-consts/opaque-expression-qualified-path.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/forwarded-consts/signed-literal.rs",
       "exit_status": 0,
       "features": [

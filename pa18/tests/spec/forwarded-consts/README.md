@@ -19,7 +19,8 @@ Two independent hypotheses disagreed with observations and remain retained:
 These observations determine the manifest outcomes, not replacement fixtures.
 The original predictions/raw receipts are retained in the maintainer evidence.
 
-`opaque-runtime-expression.rs` remains a rejection. Opaque expression paths are
-not promoted into ambiguous type argument paths by this checkpoint; their
-complete const-argument classification remains required separately. Explicit
-ordinary/raw paths retain their existing namespace resolution behavior.
+A forwarded one-segment path is an argument exactly as a written one is:
+`opaque-expression-path.rs` names a constant and a const parameter, while
+`opaque-runtime-expression.rs` still rejects its runtime local, now during
+resolution. A path with more segments needs braces, as
+`opaque-expression-qualified-path.rs` shows.

@@ -54,6 +54,8 @@ expression subset or a standalone const parameter, optionally in one block;
 general arithmetic on a parameter in a type-level length remains invalid under
 the pinned stable profile. Macro-forwarded literals and permitted expression/block
 roots enter this same const-argument grammar from their retained typed captures.
+As for an unbraced argument, a forwarded expression is a literal, a negated
+literal, a block or a one-segment path, which resolves as a written one does.
 Keep scalar kinds, unary negation, block safety, edition and source provenance;
 neither opaque arithmetic nor a type context becomes valid by forwarding. Runtime arithmetic on a scalar const parameter is
 ordinary checked arithmetic, including overflow and bounds panics.
