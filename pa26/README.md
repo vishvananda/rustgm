@@ -47,7 +47,11 @@ NaN behavior and the canonical comparison `Ordering` distinct from atomic
 ordering. Reference and sequence implementations use the selected element
 or referent comparison with the ordinary borrow and lifetime rules.
 `Ord::min` returns the first equal input and `Ord::max` returns the second.
-`clamp` with invalid bounds aborts.
+`clamp` with invalid bounds aborts. A comparison is the primitive operator
+once both operands are the same primitive, even when inference settles the
+right operand only from the comparison, so a const fn may use it without the
+library's unstable const trait. An explicit `v.lt(&max)` call keeps the
+library's policy (`tests/hosted-const-inferred-comparison*.json`).
 
 Provide the canonical `Option`, `Result`, and `ManuallyDrop` identities for the
 graded declarations and expressions. Their constructors and fields obey

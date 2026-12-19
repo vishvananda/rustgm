@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-inferred-comparison/main.rs",
+  "source_sha256": "6d8877a5b80e36295a3dc8879fcd026f1ab74e57ee1db03e6a7cb6efbdc64ce4",
+  "cfg": [
+    "explicit_call"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0658]: cannot call conditionally-const method `<i16 as PartialOrd>::lt` in constant functions",
+    "rustgm": "use of unstable library API requires feature `const_cmp`"
+  }
+}

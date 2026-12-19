@@ -530,7 +530,10 @@ impl Evaluation<'_, '_> {
         body: Option<DefId>,
     ) -> Result<()> {
         let graph = self.checker.graph;
-        if let Some(feature) = graph.unavailable_const_feature(def, source, body) {
+        // A primitive comparison is a builtin operator, without the
+        // library's feature gate or const-stability policy.
+        let primitive = self.primitive_comparison(source);
+        if !primitive && let Some(feature) = graph.unavailable_const_feature(def, source, body) {
             return Err(self.checker.error(
                 source,
                 format!("use of unstable library API requires feature `{feature}`"),
@@ -540,7 +543,7 @@ impl Evaluation<'_, '_> {
         // their definition. Their calls are resolved before the enclosing
         // function is exposed to stable const callers.
         if self.inline_validation_base.is_none()
-            && !self.primitive_comparison(source)
+            && !primitive
             && let Some(body) = body
             && let Some(owner) = self.checker.typed.const_call_scope(body)
             && !graph.const_stable_body_can_call(owner, body, def, source)

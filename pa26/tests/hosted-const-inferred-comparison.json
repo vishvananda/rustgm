@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-const-inferred-comparison/main.rs",
+  "source_sha256": "6d8877a5b80e36295a3dc8879fcd026f1ab74e57ee1db03e6a7cb6efbdc64ce4",
+  "stdout": "10 5 true\ntrue false true\n(10, 2) (10, 1) (5, 0) (59, 3)\n"
+}
