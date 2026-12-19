@@ -208,10 +208,12 @@ impl Body<'_, '_> {
                     }
                     ty = terms.list_child(types, root, fields, length - 1);
                 }
+                // A method can narrow a trait's `?Sized` parameter with a
+                // local `Sized` requirement. Other methods keep unknown metadata.
                 Some(Shape::Parameter(..) | Shape::Projection(..))
-                    if root
-                        .concrete()
-                        .is_some_and(|ty| self.checker.typed.types.sized(ty)) =>
+                    if root.concrete().is_some_and(|ty| {
+                        self.checker.typed.types.sized(ty) || self.assumes_sized(ty)
+                    }) =>
                 {
                     return Ok(Metadata::Thin);
                 }

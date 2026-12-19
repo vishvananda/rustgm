@@ -47,7 +47,10 @@ Support the following storage tails and conversions.
 - Cover shared/mutable references and const/mutable raw pointers. Creating or
   coercing a raw pointer is safe; dereferencing it still needs the unsafe
   semantics owned by PA27. Do not infer nested coercions through arbitrary
-  reference or pointer layers.
+  reference or pointer layers. A method that adds `T: Sized` to its
+  trait's `T: ?Sized` can cast to a thin `*const T` or a pointer to a
+  struct ending in `T`. The bound applies only within that method
+  (`tests/spec/casts/scoped-sizedness/`).
 - Validate representation constraints and prefix/tail alignment, including
   `repr(C)`, transparent wrappers and packed storage. Packed tails require
   separate drop-related validation; `T: ?Sized` alone does not establish that

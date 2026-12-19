@@ -6489,6 +6489,59 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/casts/scoped-sizedness/thin-pointer.rs",
+      "source_sha256": "72f154bfdb572013008cc6d3a7a6d09cb09804414ebe97ae5d63da9b9cbc57c4",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/scoped-sizedness/nested-thin.rs",
+      "source_sha256": "25fbb60c0a1e268a9d4c90e9791d1a5f05bd21dfe61e201389c7ec6dbe240fd4",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/casts/scoped-sizedness/unknown-sibling.rs",
+      "source_sha256": "d6486fde29c50b4a47bb4dae92c879c4edafeb2e146d1d72060fb384fa1db428",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.casts"
+      ]
     }
   ]
 }

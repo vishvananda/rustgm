@@ -1026,17 +1026,21 @@ impl<'a, 'g> Body<'a, 'g> {
     }
 
     fn scoped_storage_formation(&self, roots: impl IntoIterator<Item = (TypeId, bool)>) -> bool {
-        self.checker.typed.storage_formation(roots, |needed| {
-            self.scratch
-                .trait_work
-                .assumptions
-                .implied
-                .iter()
-                .any(|(_, premise)| {
-                    matches!(premise, Predicate::Capability(ty, capability, _)
-                    if *ty == needed && capability.implies(Capability::Sized))
-                })
-        })
+        self.checker
+            .typed
+            .storage_formation(roots, |ty| self.assumes_sized(ty))
+    }
+
+    fn assumes_sized(&self, needed: TypeId) -> bool {
+        self.scratch
+            .trait_work
+            .assumptions
+            .implied
+            .iter()
+            .any(|(_, premise)| {
+                matches!(premise, Predicate::Capability(ty, capability, _)
+                if *ty == needed && capability.implies(Capability::Sized))
+            })
     }
 
     fn finish_adjustments(&mut self) -> Result<()> {
