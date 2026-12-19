@@ -15,8 +15,8 @@ use crate::token_output::write_spelling;
 use super::aggregates::{Aggregates, ArenaRange, Nominal, Repr};
 use super::store::{Primitive, Shape, array_length};
 use super::{
-    Checker, DefId, Error, ExpansionError, Function, Graph, HashMap, Missing, NonZeroU32, Result,
-    Site, Syntax, TypeId, TypedCrate, Types, aggregates, store,
+    Checker, DefId, Error, ExpansionError, Function, Graph, HashMap, HashSet, Missing, NonZeroU32,
+    Result, Site, Syntax, TypeId, TypedCrate, Types, aggregates, store,
 };
 
 const POINTER_BYTES: u32 = 8;
@@ -105,6 +105,10 @@ pub(super) struct Layouts {
     compact_alignments: Vec<u8>,
     carriers: HashMap<TypeId, nullable::Niche>,
     pub(super) transparent_pointers: HashMap<TypeId, TypeId>,
+    /// Transparent wrappers of a wide pointer, such as `Pin<&mut dyn T>`.
+    /// The same wrapper of a thin pointer is a transparent pointer, which
+    /// an object method's thin receiver needs.
+    pub(super) wide_transparent_pointers: HashSet<TypeId>,
     pub(super) nullable: HashMap<TypeId, nullable::Nullable>,
     pub(super) required_nonzero: HashMap<u32, TypeId>,
 }
@@ -1746,6 +1750,7 @@ impl Layouts {
             return Ok(layout);
         }
         let mut transparent_pointer = None;
+        let mut wide_pointer = false;
         let compact_variants = graph.compact_layout()
             && nominal.is_enum
             && !repr.c
@@ -1824,6 +1829,12 @@ impl Layouts {
                                     if types.thin_pointee(pointee))
                             {
                                 transparent_pointer = Some(carrier);
+                            } else {
+                                wide_pointer = self.wide_transparent_pointers.contains(&carrier)
+                                    || matches!(
+                                        types.get(carrier),
+                                        Shape::Reference(..) | Shape::Pointer(..)
+                                    );
                             }
                         }
                     }
@@ -1876,6 +1887,9 @@ impl Layouts {
                 .is_some_and(|layout| layout.size == result.size)
         {
             self.transparent_pointers.insert(ty, carrier);
+        }
+        if wide_pointer {
+            self.wide_transparent_pointers.insert(ty);
         }
         Ok(result)
     }

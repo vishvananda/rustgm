@@ -194,7 +194,10 @@ pub(in crate::names::types) fn receiver_step<T: Copy>(
             let pointer = arguments(receiver, list)?;
             let legacy_pointer = match shape(pointer) {
                 Some(Shape::Reference(..)) => true,
-                Some(Shape::Aggregate(inner, ..)) => def == inner,
+                Some(Shape::Aggregate(inner, ..)) => {
+                    def == inner
+                        || Some(inner) == graph.role(crate::names::source_bindings::Role::OwnedBox)
+                }
                 _ => false,
             };
             legacy_pointer.then_some((ReceiverLayer::Pin, pointer))

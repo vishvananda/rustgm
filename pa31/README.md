@@ -82,6 +82,16 @@ actual source signatures and selected bodies.
 - Use real source definitions for operators, iteration, conversions,
   primitive and aggregate helpers, and builtin-backed derives and
   formatting. Reuse selected trait and associated item proofs.
+- Dispatch object methods whose receiver is a library pointer to `Self`:
+  `Box<Self>`, `Rc<Self>`, `Arc<Self>`, or `Pin<P>` of such a pointer or a
+  reference. Such a receiver is dispatchable when its pointer has a
+  `DispatchFromDyn` implementation. A valid receiver without one, such as
+  `&Box<Self>`, makes the trait dyn incompatible, as does a function without
+  a receiver unless it requires `Self: Sized`. The vtable slot receives the
+  thin pointer with the object's data address. The concrete method owns a
+  moved box and drops it. A borrowed object holds no `Rc`, so it cannot call
+  an `Rc<Self>` method. Method lookup steps through `Pin<Box<T>>` as it
+  does through `Pin<&mut T>`.
 - Establish the panic-abort entry and handler path using real library
   declarations and executed bodies. PA40 adds unwinding.
 - Preserve the relevant declaration, feature, and body facts when importing

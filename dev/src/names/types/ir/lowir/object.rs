@@ -446,6 +446,15 @@ impl Lower<'_> {
         let receiver = u32::from(self.indirect(result));
         let receiver_type = self.source.types.lists.get(parameters)[0];
         let by_value = matches!(self.source.types.get(receiver_type), Shape::Object(..));
+        // A pointer struct such as `Box<Self>` keeps only its data pointer
+        // for the concrete method. Unless the struct is a transparent
+        // pointer, the method takes that thin struct by address.
+        let thin_struct = method.callable_layers.is_none()
+            && matches!(self.source.types.get(receiver_type), Shape::Aggregate(..))
+            && !self
+                .layouts
+                .wide_transparent_pointers
+                .contains(&receiver_type);
         let abi = &self.program.signatures[signature.index()];
         let arity = output_index(abi.params.len())?;
         let (result, never) = (abi.result, abi.never);
@@ -475,10 +484,15 @@ impl Lower<'_> {
             for _ in 0..method.callable_layers.unwrap_or(0) {
                 object = build.load_memory(Ty::Ptr, Memory::Pointer(object));
             }
-            let data = build.load_memory(Ty::Ptr, Memory::Pointer(object));
+            let mut data = build.load_memory(Ty::Ptr, Memory::Pointer(object));
             let offset = build.int(8);
             let metadata = build.byte_index(object, offset);
             let table = build.load_memory(Ty::Ptr, Memory::Pointer(metadata));
+            if thin_struct {
+                let thin = build.object(8, 8);
+                build.store(Ty::Ptr, data, thin);
+                data = build.memory_address(Memory::Slot(thin));
+            }
             (data, table, signature)
         };
         let offset = build.int((24 + u64::from(method.slot) * 8).into());

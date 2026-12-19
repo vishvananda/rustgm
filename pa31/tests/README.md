@@ -1,6 +1,6 @@
 # PA31 fixture ownership
 
-The active finite contract composes 50 `source-declarations` cases and 15
+The active finite contract composes 50 `source-declarations` cases and 23
 `source-runtime` cases. The declaration cases cover 13 local declarations,
 one capped lint case and 36 separate-compilation cases. The two negative
 clients in `grading/transport/client-identity/` use the same source provider
@@ -13,6 +13,16 @@ expansion. The independent C observer calls the exported function from
 
 The [initial release](../../docs/pa31-source-declarations-release.md)
 describes the original scope.
+
+`spec/box-receivers/` calls object methods whose receivers are library
+pointers to `Self`, with a no_core prelude and the owned-box observer. Three
+programs move `Box<Self>`, `mut self: Box<Self>` and `Pin<Box<Self>>` boxes
+into the concrete method, which drops them, and one calls a `Pin<&mut Self>`
+method. Method syntax also reaches inherent and trait `Pin<Box<Self>>`
+methods on a concrete pinned box. A `where Self: Sized` function stays
+outside the object. The controls
+call an `Rc<Self>` method through `&dyn T` and form objects of traits with a
+receiverless function or a `&Box<Self>` receiver.
 
 `spec/source-export-census/outcomes.json` declares a source-provider control
 for observing declaration and nominal shape admission failures in a standalone

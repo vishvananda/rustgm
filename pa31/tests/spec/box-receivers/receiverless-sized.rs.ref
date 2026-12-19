@@ -1,0 +1,191 @@
+global @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.vtable.0 : obj<32x8> [storage=readonly] = {
+  ptr addr @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.0
+  i64 1
+  i64 1
+  ptr addr @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.107
+}
+function @run() -> u8 {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<1x1>
+  slot $s2 : obj<8x8>
+  slot $s3 : obj<8x8>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<16x8>
+  slot $s6 : obj<16x8>
+  slot $s7 : obj<16x8>
+  slot $s8 : obj<16x8>
+  slot $s9 : obj<16x8>
+  block ^b0:
+    %t0 = call u8 @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.106()
+    %t1 = addr $s1
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.98(%t1, %t0)
+    %t2 = addr $s2
+    %t3 = addr $s1
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.63.i7(%t2, %t3)
+    %t4 = addr $s2
+    %t5 = addr $s3
+    copyobj 8x8 %t4, %t5
+    %t6 = addr $s3
+    %t7 = addr $s4
+    copyobj 8x8 %t6, %t7
+    %t8 = load ptr $s4
+    %t9 = addr @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.vtable.0
+    store ptr %t8, $s5
+    %t10 = addr $s5
+    %t11 = index u8 %t10, 8
+    store ptr %t9, %t11
+    %t12 = addr $s5
+    %t13 = addr $s6
+    copyobj 16x8 %t12, %t13
+    %t14 = addr $s6
+    %t15 = addr $s7
+    copyobj 16x8 %t14, %t15
+    %t16 = addr $s7
+    %t17 = index u8 %t16, 16
+    %t18 = addr $s7
+    %t19 = addr $s8
+    copyobj 16x8 %t18, %t19
+    %t20 = addr $s8
+    %t21 = index u8 %t20, 16
+    %t22 = addr $s8
+    %t23 = addr $s0
+    copyobj 16x8 %t22, %t23
+    %t24 = addr $s0
+    %t25 = addr $s9
+    copyobj 16x8 %t24, %t25
+    %t26 = addr $s9
+    %t27 = call u8 @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.virtual.0.0(%t26)
+    return u8 %t27
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.106() -> u8 {
+  block ^b0:
+    return u8 6
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.98(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<1x1>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store u8 %t0, $s1
+    %t1 = addr $s1
+    copyobj 1x1 %t1, %p0
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.63.i7(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
+  slot $s0 : obj<1x1>
+  slot $s1 : ptr
+  slot $s2 : obj<1x1>
+  slot $s3 : obj<1x1>
+  slot $s4 : obj<8x8>
+  slot $s5 : obj<8x8>
+  slot $s6 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 1x1 %p1, %t0
+    %t1 = call ptr @host_alloc(1)
+    store ptr %t1, $s1
+    %t2 = addr $s0
+    %t3 = addr $s2
+    copyobj 1x1 %t2, %t3
+    %t4 = addr $s2
+    %t5 = addr $s3
+    copyobj 1x1 %t4, %t5
+    %t6 = load ptr $s1
+    %t7 = addr $s3
+    copyobj 1x1 %t7, %t6
+    %t8 = load ptr $s1
+    store ptr %t8, $s4
+    %t9 = addr $s4
+    %t10 = addr $s5
+    copyobj 8x8 %t9, %t10
+    %t11 = addr $s5
+    %t12 = index u8 %t11, 8
+    %t13 = addr $s6
+    %t14 = addr $s5
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.59.i8(%t13, %t14)
+    %t15 = addr $s6
+    copyobj 8x8 %t15, %p0
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.virtual.0.0(%p0 : ptr) -> u8 {
+  slot $s0 : obj<8x8>
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    store ptr %t0, $s0
+    %t3 = addr $s0
+    %t4 = index u8 %t2, 24
+    %t5 = load ptr %t4
+    %t6 = call u8 %t5(%t3) as (%p0 : ptr) -> u8
+    return u8 %t6
+}
+declare function @host_alloc(%p0 : i64) -> ptr
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.59.i8(%p0 : ptr, %p1 : ptr) -> void [binding=internal] {
+  slot $s0 : obj<8x8>
+  slot $s1 : obj<8x8>
+  slot $s2 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 8x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 8x8 %t3, %t4
+    %t5 = addr $s2
+    %t6 = index u8 %t5, 8
+    %t7 = addr $s2
+    copyobj 8x8 %t7, %p0
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.0(%p0 : ptr) -> void {
+  block ^b0:
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.100(%p0)
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.107(%p0 : ptr) -> u8 {
+  slot $s0 : obj<8x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 8x8 %p0, %t0
+    %t1 = load ptr $s0
+    %t2 = load u8 %t1
+    %t3 = addr $s0
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.2(%t3)
+    return u8 %t2
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.2(%p0 : ptr) -> void {
+  block ^b0:
+    %t0 = load ptr %p0
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.0(%t0)
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.1(%p0)
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.100(%p0 : ptr) -> void {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    call void @host_drop(%t1)
+    return void
+}
+declare function @host_drop(%p0 : u8) -> void
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.drop.1(%p0 : ptr) -> void {
+  block ^b0:
+    call void @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.65.i9(%p0)
+    return void
+}
+function @rgc$5_70726f6265$32_626f785f7265636569766572735f72656365697665726c6573735f73697a6564$internal$rg.65.i9(%p0 : ptr) -> void [binding=internal] {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load ptr %t0
+    call void @host_free(%t1)
+    return void
+}
+declare function @host_free(%p0 : ptr) -> void

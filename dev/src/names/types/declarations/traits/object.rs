@@ -73,7 +73,23 @@ pub(in crate::names::types) const INTERFACE_ERRORS: &[&str] = &[
     "has a dispatchable generic method",
     "has a dispatchable opaque result",
     "uses Self outside its receiver",
+    UNDISPATCHABLE,
 ];
+
+const UNDISPATCHABLE: &str = "has a receiver that cannot be dispatched";
+
+/// How a trait method's receiver lets an object call it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ObjectReceiver {
+    /// The method has no `self` parameter.
+    Absent,
+    /// `self` of type `Self`, which a borrowed object cannot move.
+    Value,
+    /// A pointer to `Self` that a vtable slot can receive.
+    Dispatchable,
+    /// A receiver that cannot be rebuilt from an object's pointer.
+    Undispatchable,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct Parent {
@@ -1029,7 +1045,12 @@ impl Checker<'_> {
             let Some(member) = graph.unwrapped(source.child(node)) else {
                 continue;
             };
-            let item = self.item(member);
+            let Syntax::Item(record, _) = self.syntax(member) else {
+                continue;
+            };
+            // The record lives in the graph, so the receiver check below can
+            // load impls while it is borrowed.
+            let item = &graph.modules.file(member.file).arena.items.records[record.0 as usize];
             if let ItemKind::MacroInvocation(node) = item.kind
                 && let Syntax::Expansion(expanded, _) = self.syntax(member.child(node))
             {
@@ -1086,21 +1107,21 @@ impl Checker<'_> {
                         interface.methods.push(def);
                         continue;
                     }
+                    let receiver = self.object_receiver(member, *parameters, schema.self_def)?;
                     if let Some(reason) = self.object_method_incompatibility(
                         member,
                         item,
-                        *parameters,
-                        *result,
+                        (*parameters, *result),
+                        receiver,
                         qualifiers.asynchronous,
                         schema.self_def,
                     ) {
                         interface.incompatible = Some((def, reason));
                         break;
                     }
-                    let receiver = self.object_borrowed_receiver(member, *parameters);
-                    let consuming_callable = receiver == Some(true)
+                    let consuming_callable = receiver == ObjectReceiver::Value
                         && self.graph.source_call_kind(definition) == Some(CallTrait::Once);
-                    if receiver == Some(false) || consuming_callable {
+                    if receiver == ObjectReceiver::Dispatchable || consuming_callable {
                         if self.object_method_requires_erased_self(
                             member,
                             item.where_clause,
@@ -1194,15 +1215,16 @@ impl Checker<'_> {
         &self,
         source: Site,
         item: &Item,
-        parameters: Children,
-        result: Option<NodeId>,
+        (parameters, result): (Children, Option<NodeId>),
+        receiver: ObjectReceiver,
         asynchronous: bool,
         self_def: DefId,
     ) -> Option<&'static str> {
-        match self.object_borrowed_receiver(source, parameters) {
-            Some(true) => return None,
-            None => return Some("has an associated function without a receiver"),
-            Some(false) => {}
+        match receiver {
+            ObjectReceiver::Value => return None,
+            ObjectReceiver::Absent => return Some("has an associated function without a receiver"),
+            ObjectReceiver::Undispatchable => return Some(UNDISPATCHABLE),
+            ObjectReceiver::Dispatchable => {}
         }
         let parameters = self
             .children(source, parameters)
@@ -1245,27 +1267,103 @@ impl Checker<'_> {
         None
     }
 
-    fn object_borrowed_receiver(&self, source: Site, parameters: Children) -> Option<bool> {
-        let parameter = self
+    /// Classifies a trait method's receiver as rustc's dyn-compatibility
+    /// check does. `self` and `self: Self` move the value and need no slot.
+    /// A dispatchable receiver is a reference or raw pointer to `Self`, or a
+    /// pointer to `Self` whose type has a `DispatchFromDyn` impl, such as
+    /// `Box<Self>`, `Rc<Self>` or `Arc<Self>`, possibly inside `Pin`. Any
+    /// other receiver, such as `&Box<Self>`, cannot be rebuilt from an
+    /// object's pointer.
+    fn object_receiver(
+        &mut self,
+        source: Site,
+        parameters: Children,
+        self_def: DefId,
+    ) -> Result<ObjectReceiver> {
+        let Some(parameter) = self
             .children(source, parameters)
-            .find_map(|site| self.graph.unwrapped(site))?;
+            .find_map(|site| self.graph.unwrapped(site))
+        else {
+            return Ok(ObjectReceiver::Absent);
+        };
         let Syntax::Parameter(pattern, annotation) = self.syntax(parameter) else {
-            return None;
+            return Ok(ObjectReceiver::Absent);
         };
         let pattern = parameter.child(pattern);
         match self.syntax(pattern) {
-            Syntax::Receiver(..) => Some(false),
+            Syntax::Receiver(..) => Ok(ObjectReceiver::Dispatchable),
             Syntax::ReferencePattern(_, binding) if self.name(pattern.child(binding)) == "self" => {
-                Some(false)
+                Ok(ObjectReceiver::Dispatchable)
             }
-            Syntax::Binding { .. } if self.name(pattern) == "self" => {
-                match annotation.map(|ty| self.syntax(parameter.child(ty))) {
-                    None | Some(Syntax::Name) => Some(true),
-                    Some(Syntax::Type(TypeFlavor::Ref | TypeFlavor::RefMut, _)) => Some(false),
-                    _ => None,
-                }
+            Syntax::Binding { .. } if self.name(pattern) == "self" => match annotation {
+                None => Ok(ObjectReceiver::Value),
+                Some(ty) => self.object_receiver_type(parameter.child(ty), self_def),
+            },
+            _ => Ok(ObjectReceiver::Absent),
+        }
+    }
+
+    fn object_receiver_type(&mut self, mut site: Site, self_def: DefId) -> Result<ObjectReceiver> {
+        use crate::names::source_bindings::Role;
+        let mut pinned = false;
+        loop {
+            while let Syntax::Group(inner)
+            | Syntax::Expansion(_, Some(inner))
+            | Syntax::Attributed(_, _, inner) = self.syntax(site)
+            {
+                site = site.child(inner);
             }
-            _ => None,
+            if let Syntax::Type(
+                TypeFlavor::Ref
+                | TypeFlavor::RefMut
+                | TypeFlavor::PointerConst
+                | TypeFlavor::PointerMut,
+                children,
+            ) = self.syntax(site)
+            {
+                let referent = self
+                    .children(site, children)
+                    .next_back()
+                    .ok_or(Missing("syntax child"))?;
+                return Ok(if self.resolved_type(referent) == Some(self_def) {
+                    ObjectReceiver::Dispatchable
+                } else {
+                    ObjectReceiver::Undispatchable
+                });
+            }
+            let Some(head) = self.resolved_type(site) else {
+                return Ok(ObjectReceiver::Undispatchable);
+            };
+            if head == self_def {
+                return Ok(if pinned {
+                    ObjectReceiver::Undispatchable
+                } else {
+                    ObjectReceiver::Value
+                });
+            }
+            let Some(pointee) = super::super::path_argument_sites(self, site, false)?
+                .and_then(|mut arguments| arguments.find(|&argument| !is_lifetime(self, argument)))
+            else {
+                return Ok(ObjectReceiver::Undispatchable);
+            };
+            // The receiver's pointer must rebuild itself from an object's
+            // pointer. `Pin` does that through the pointer it wraps.
+            let Some(dispatch) = self.graph.role(Role::DispatchFromDyn) else {
+                return Ok(ObjectReceiver::Undispatchable);
+            };
+            if !self.has_nominal_candidate(site, dispatch, head)? {
+                return Ok(ObjectReceiver::Undispatchable);
+            }
+            if Some(head) == self.graph.role(Role::Pin) {
+                pinned = true;
+                site = pointee;
+                continue;
+            }
+            return Ok(if self.resolved_type(pointee) == Some(self_def) {
+                ObjectReceiver::Dispatchable
+            } else {
+                ObjectReceiver::Undispatchable
+            });
         }
     }
 
