@@ -2027,6 +2027,22 @@
       }
     },
     {
+      "path": "tests/spec/callables/promoted-instance-pointers.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.callables"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/callables/deferred-overflow.rs",
       "exit_status": 0,
       "features": [

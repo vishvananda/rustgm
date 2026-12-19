@@ -37,6 +37,7 @@ mod text;
 
 use crate::fasthash::{HashMap, HashSet};
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
 use crate::numeric::{FloatType, IntType};
@@ -51,7 +52,7 @@ use super::{
 };
 use crate::names::types::store::{Abi, NEVER, Primitive, Shape, Types, UNIT, array_length};
 use crate::names::types::{
-    Graph, Result,
+    ExpansionError, Graph, Result,
     layout::{Layout, Layouts},
 };
 
@@ -434,7 +435,7 @@ impl BodyCrate {
         (main, startup): (Option<DefId>, Option<super::super::startup::Startup>),
         imports: &HashMap<DefId, TypeId>,
         (statics, exact_aliases): (&StaticLinkage, &HashMap<DefId, DefId>),
-        (caller_graph, unwind): (Option<&Graph>, bool),
+        (graph, unwind): (&Graph, bool),
     ) -> Result<Program> {
         use crate::names::types::instances::object::{CallableReceiver, CallableTarget};
 
@@ -497,6 +498,7 @@ impl BodyCrate {
             }
         }
         let imported_closures = std::mem::take(&mut self.imported_closures);
+        let caller_graph = (unwind || self.has_caller_locations()).then_some(graph);
         let mut lower = Lower {
             source: self,
             imports,
@@ -574,89 +576,145 @@ impl BodyCrate {
                 closure_count: self.closure_count,
                 ..Program::default()
             },
+            lowering: None,
+            missing_demand: None,
         };
-        for &def in &statics.exports {
-            lower.static_address(def)?;
+        match lower.run(&prepared.order, entries, (main, startup)) {
+            Ok(()) => Ok(lower.program),
+            Err(error) => Err(lower.missing_demand.map_or(error, |(def, demander)| {
+                self.missing_demand(graph, def, demander)
+            })),
+        }
+    }
+
+    /// A demanded procedure that instance selection never collected. Name it
+    /// and the procedure whose lowering demanded it.
+    #[cold]
+    fn missing_demand(&self, graph: &Graph, def: DefId, demander: Option<DefId>) -> ExpansionError {
+        let describe = |text: &mut String, def: DefId| {
+            let (definition, instance) = self
+                .instance_names
+                .get(&def)
+                .map_or((def, false), |&(definition, _)| (definition, true));
+            if instance {
+                text.push_str("an instance of ");
+            }
+            if definition.index() < graph.definitions.len() {
+                text.push('`');
+                graph.write_defining_path(text, definition);
+                text.push('`');
+            } else {
+                let _ = write!(text, "synthesized procedure {}", definition.index());
+            }
+            definition
+        };
+        let mut text = String::from("missing Rust procedure demand for ");
+        let definition = describe(&mut text, def);
+        if let Some(demander) = demander {
+            text.push_str(", demanded while lowering ");
+            describe(&mut text, demander);
+        }
+        let site = (definition.index() < graph.definitions.len())
+            .then(|| graph.def(definition).site)
+            .flatten();
+        graph.internal_error(site, text)
+    }
+}
+
+impl Lower<'_> {
+    fn run(
+        &mut self,
+        order: &Orders,
+        entries: &[DefId],
+        (main, startup): (Option<DefId>, Option<super::super::startup::Startup>),
+    ) -> Result<()> {
+        let source = self.source;
+        for &def in &self.statics.exports {
+            self.static_address(def)?;
         }
         for &entry in entries {
-            lower.demand_rust(entry)?;
+            self.demand_rust(entry)?;
         }
-        for def in &self.global_assembly {
-            let index = lower
+        for def in &source.global_assembly {
+            let index = self
                 .index
                 .get(def)
                 .and_then(|demand| demand.body)
                 .ok_or(Missing("global assembly body"))?
                 .get() as usize
                 - 1;
-            lower.standalone_assembly(&self.model.bodies[index])?;
+            self.standalone_assembly(&source.model.bodies[index])?;
         }
-        lower.program.global_assembly_count = lower.program.inline_assembly.len();
+        self.program.global_assembly_count = self.program.inline_assembly.len();
         let mut traversal = Traversal::default();
         let mut order_scratch = Vec::new();
-        while let Some(symbol) = lower.next_demand()? {
+        while let Some(symbol) = self.next_demand()? {
+            self.lowering = match symbol {
+                Symbol::Rust(def) => Some(def),
+                _ => None,
+            };
             let procedure = match symbol {
-                Symbol::Rust(def) if let Some(target) = lower.caller_shim_target(def) => {
-                    lower.caller_shim(def, target)?
+                Symbol::Rust(def) if let Some(target) = self.caller_shim_target(def) => {
+                    self.caller_shim(def, target)?
                 }
-                Symbol::Rust(def) if let Some(body) = lower.index[&def].body => {
+                Symbol::Rust(def) if let Some(body) = self.index[&def].body => {
                     let index = body.get() as usize - 1;
-                    let mut order = prepared.order.get(index);
-                    if order.is_empty() {
+                    let mut blocks_order = order.get(index);
+                    if blocks_order.is_empty() {
                         order_scratch.clear();
-                        let blocks = self.model.blocks(&self.model.bodies[index]);
+                        let blocks = source.model.blocks(&source.model.bodies[index]);
                         traversal.order(blocks, &mut order_scratch, false);
-                        order = &order_scratch;
+                        blocks_order = &order_scratch;
                     }
-                    lower.procedure_for(def, index, order)?
+                    self.procedure_for(def, index, blocks_order)?
                 }
-                Symbol::Rust(def) if let Some(method) = self.virtual_method(def) => {
-                    lower.virtual_procedure(def, method)?
+                Symbol::Rust(def) if let Some(method) = source.virtual_method(def) => {
+                    self.virtual_procedure(def, method)?
                 }
-                Symbol::Rust(def) if let Some(target) = self.callable_target(def) => {
-                    lower.callable_target_procedure(def, target)?
+                Symbol::Rust(def) if let Some(target) = source.callable_target(def) => {
+                    self.callable_target_procedure(def, target)?
                 }
                 Symbol::Rust(def)
-                    if let Some(intrinsic) = Intrinsic::get(&self.intrinsics, def) =>
+                    if let Some(intrinsic) = Intrinsic::get(&source.intrinsics, def) =>
                 {
                     match intrinsic.operation {
                         IntrinsicOp::Pointer(
                             crate::names::source_bindings::SourceIntrinsic::Offset,
                             pointee,
-                        ) => lower.pointer_add_procedure(symbol, intrinsic.signature, pointee)?,
+                        ) => self.pointer_add_procedure(symbol, intrinsic.signature, pointee)?,
                         IntrinsicOp::Memory(op) => {
-                            lower.memory_procedure(symbol, intrinsic.signature, op)?
+                            self.memory_procedure(symbol, intrinsic.signature, op)?
                         }
                         IntrinsicOp::Volatile(op, element) => {
-                            lower.volatile_procedure(symbol, intrinsic.signature, op, element)?
+                            self.volatile_procedure(symbol, intrinsic.signature, op, element)?
                         }
                         IntrinsicOp::Atomic(op) => {
-                            lower.atomic_procedure(symbol, intrinsic.signature, op)?
+                            self.atomic_procedure(symbol, intrinsic.signature, op)?
                         }
                         IntrinsicOp::DropGlue(recipe) => {
-                            lower.drop_glue_procedure(symbol, intrinsic.signature, recipe)?
+                            self.drop_glue_procedure(symbol, intrinsic.signature, recipe)?
                         }
                         IntrinsicOp::AsyncDropStart(frame) => {
-                            lower.async_drop_start(symbol, intrinsic.signature, frame)?
+                            self.async_drop_start(symbol, intrinsic.signature, frame)?
                         }
                         IntrinsicOp::AsyncDropPoll(recipe) => {
-                            lower.async_drop_poll(symbol, intrinsic.signature, recipe)?
+                            self.async_drop_poll(symbol, intrinsic.signature, recipe)?
                         }
                         IntrinsicOp::Transmute => {
-                            lower.transmute_procedure(symbol, intrinsic.signature)?
+                            self.transmute_procedure(symbol, intrinsic.signature)?
                         }
                         IntrinsicOp::IntegerBits(bits, _) => {
-                            lower.integer_bits_procedure(symbol, intrinsic.signature, bits)?
+                            self.integer_bits_procedure(symbol, intrinsic.signature, bits)?
                         }
-                        IntrinsicOp::Pause => lower.pause_procedure(symbol, intrinsic.signature)?,
+                        IntrinsicOp::Pause => self.pause_procedure(symbol, intrinsic.signature)?,
                         IntrinsicOp::Xgetbv => {
-                            lower.xgetbv_procedure(symbol, intrinsic.signature)?
+                            self.xgetbv_procedure(symbol, intrinsic.signature)?
                         }
                         IntrinsicOp::X86(operation) => {
-                            lower.x86_procedure(symbol, intrinsic.signature, operation, [0; 4])?
+                            self.x86_procedure(symbol, intrinsic.signature, operation, [0; 4])?
                         }
                         IntrinsicOp::FloatExtremum(op) => {
-                            lower.float_extremum_procedure(symbol, intrinsic.signature, op)?
+                            self.float_extremum_procedure(symbol, intrinsic.signature, op)?
                         }
                         IntrinsicOp::Source(_)
                         | IntrinsicOp::SimdLane(..)
@@ -680,16 +738,17 @@ impl BodyCrate {
                 }
                 Symbol::Rust(def) => Procedure {
                     symbol,
-                    signature: lower.call_signature(
-                        *imports
+                    signature: self.call_signature(
+                        *self
+                            .imports
                             .get(&def)
                             .ok_or(Missing("imported function signature"))?,
-                        self.tracks_caller(def),
+                        source.tracks_caller(def),
                     )?,
                     body: None,
                 },
-                Symbol::ReadSliceCursor => lower.slice_read_procedure()?,
-                Symbol::X86Immediate(index) => lower.x86_immediate_procedure(index)?,
+                Symbol::ReadSliceCursor => self.slice_read_procedure()?,
+                Symbol::X86Immediate(index) => self.x86_immediate_procedure(index)?,
                 Symbol::RemF32 | Symbol::RemF64 => {
                     let ty = if matches!(symbol, Symbol::RemF32) {
                         Ty::F32
@@ -698,53 +757,53 @@ impl BodyCrate {
                     };
                     Procedure {
                         symbol,
-                        signature: lower.remainder(ty)?.1,
+                        signature: self.remainder(ty)?.1,
                         body: Some(remainder::build(ty)),
                     }
                 }
                 Symbol::Abort => Procedure {
                     symbol,
-                    signature: lower.abort.ok_or(Missing("abort signature"))?,
+                    signature: self.abort.ok_or(Missing("abort signature"))?,
                     body: None,
                 },
                 Symbol::UnwindResume => Procedure {
                     symbol,
-                    signature: lower.unwind_resume.ok_or(Missing("unwind signature"))?,
+                    signature: self.unwind_resume.ok_or(Missing("unwind signature"))?,
                     body: None,
                 },
                 Symbol::Memory(op) => Procedure {
                     symbol,
-                    signature: lower.memory_runtime[op as usize]
+                    signature: self.memory_runtime[op as usize]
                         .ok_or(Missing("memory runtime signature"))?,
                     body: None,
                 },
                 Symbol::FloatRuntime(operation) => Procedure {
                     symbol,
-                    signature: lower.float_runtime_signature(operation)?,
+                    signature: self.float_runtime_signature(operation)?,
                     body: None,
                 },
                 Symbol::Drop(recipe) => {
-                    lower.building_glue = true;
-                    let procedure = lower.drop_procedure(recipe)?;
-                    lower.building_glue = false;
+                    self.building_glue = true;
+                    let procedure = self.drop_procedure(recipe)?;
+                    self.building_glue = false;
                     procedure
                 }
                 Symbol::Entry => return Err(Missing("non-entry procedure demand").into()),
             };
-            lower.program.procedures.push(procedure);
+            self.program.procedures.push(procedure);
         }
         if let Some(main) = main {
-            lower.entry(main, startup)?;
+            self.entry(main, startup)?;
         }
-        lower.finish_vtables()?;
-        for (owner, borrowed) in lower.program.owned_closure_names.values_mut() {
-            *borrowed = lower.index[owner].queued;
+        self.finish_vtables()?;
+        for (owner, borrowed) in self.program.owned_closure_names.values_mut() {
+            *borrowed = self.index[owner].queued;
         }
-        lower.program.caller_shim_count = lower
+        self.program.caller_shim_count = self
             .caller_shims
             .as_ref()
             .map_or(0, |shims| shims.targets.len());
-        Ok(lower.program)
+        Ok(())
     }
 }
 
@@ -883,6 +942,10 @@ struct Lower<'a> {
     visited: Vec<bool>,
     real_locals: Vec<bool>,
     program: Program,
+    /// The Rust procedure being lowered, for a missing-demand report.
+    lowering: Option<DefId>,
+    /// A demanded procedure absent from the lowering index, and its demander.
+    missing_demand: Option<(DefId, Option<DefId>)>,
 }
 
 impl Lower<'_> {
@@ -890,6 +953,8 @@ impl Lower<'_> {
         if let Some(symbol) = self.demands.pop_front() {
             return Ok(Some(symbol));
         }
+        // Data and table dependencies are demanded outside any procedure.
+        self.lowering = None;
         self.finish_data()?;
         if let Some(symbol) = self
             .demands
@@ -970,10 +1035,10 @@ impl Lower<'_> {
 
     fn demand_rust(&mut self, def: DefId) -> LowerResult<DefId> {
         let def = self.exact_aliases.get(&def).copied().unwrap_or(def);
-        let demand = self
-            .index
-            .get_mut(&def)
-            .ok_or(Missing("Rust procedure demand"))?;
+        let Some(demand) = self.index.get_mut(&def) else {
+            self.missing_demand = Some((def, self.lowering));
+            return Err(Missing("Rust procedure demand"));
+        };
         if !demand.queued {
             demand.queued = true;
             if let Some(intrinsic) = Intrinsic::get(&self.source.intrinsics, def) {

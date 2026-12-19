@@ -1400,7 +1400,20 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                 self.outcome.symbolic = true;
             }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
-                if self.function_item(site) || self.imported_constant(site).is_some() => {}
+                if self.function_item(site) || self.imported_constant(site).is_some() =>
+            {
+                // A function named with a template's parameters is a
+                // different function in each instance. A value that holds
+                // it, even as a pointer whose type has no parameters, belongs
+                // to the instance's evaluation.
+                self.outcome.symbolic |= self.outcome.deferred
+                    && self.function_item(site)
+                    && self
+                        .checker
+                        .typed
+                        .types
+                        .has_parameters(self.constant_type(site));
+            }
             Syntax::Name | Syntax::Path(..) | Syntax::Qualified(..)
                 if !promotion && let Some(def) = self.const_local_definition(site) =>
             {

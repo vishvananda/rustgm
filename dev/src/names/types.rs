@@ -1149,16 +1149,14 @@ impl Graph {
             .role(super::source_bindings::Role::GlobalAllocatorType)
             .is_some();
         let unwind = self.source_options.unwind;
-        let caller_graph = (unwind || bodies.has_caller_locations()).then_some(self);
         let mut program = bodies.lower_lowir(
             prepared,
             &entries,
             (main, startup),
             &imports,
             (&statics, &library.aliases),
-            (caller_graph.as_ref(), unwind),
+            (&self, unwind),
         )?;
-        drop(caller_graph);
         program.linkage.alloc_runtime = alloc_runtime;
         program.weak_definitions = library.weak_definitions.take();
         program.linkage.has_dependency_metadata = has_dependency_metadata;
@@ -1322,12 +1320,20 @@ impl Graph {
     /// implementation failure in a large crate identifies its trigger.
     #[cold]
     pub(super) fn missing_fact(&self, site: Site, fact: &'static str) -> ExpansionError {
-        let offset = self.modules.file(site.file).span(site.node).start;
-        self.project_error(Error::internal_at(
-            site.file,
-            offset,
-            format!("missing {fact}"),
-        ))
+        self.internal_error(Some(site), format!("missing {fact}"))
+    }
+
+    /// An implementation failure whose message names its subject, located at
+    /// `site` when the subject has local syntax.
+    #[cold]
+    pub(super) fn internal_error(&self, site: Option<Site>, message: String) -> ExpansionError {
+        self.project_error(match site {
+            Some(site) => {
+                let offset = self.modules.file(site.file).span(site.node).start;
+                Error::internal_at(site.file, offset, message)
+            }
+            None => Error::internal(message),
+        })
     }
 
     fn project_type_diagnostic(
