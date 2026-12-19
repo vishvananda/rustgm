@@ -85,6 +85,14 @@ LowIR instances.
   exports, such as a static's, a capture's or one free through a raw
   pointer, never with a lifetime of the body's own frame
   (`tests/spec/open-closure-results/`).
+  When the body settles a hole of the creator's contextual signature, as a
+  fold's accumulator `List<?E>` becomes `List<&[u8]>`, the creator reads the
+  hole with its own lifetimes: a captured, imported or enclosing slot
+  becomes the lifetime it stands for. A reborrow of a captured slice that
+  the accumulator receives is named by the capture it equals, in the
+  signature and in the hole. A borrow of a body local or of a moved capture
+  has no caller name and stays rejected
+  (`tests/spec/context-hole-lifetimes/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

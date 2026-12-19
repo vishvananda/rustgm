@@ -16080,6 +16080,56 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/captured-borrows.rs",
+      "source_sha256": "5e3b4468b66fe0c39ed3cc032388b8762918b47f4202b110f59e0e40fc9e5bce",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/local-borrow.rs",
+      "source_sha256": "35f42ae3b3a2e2fcd07f0e1b53044ec89e51d9969660ff46530cdc8d3f107f8a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/moved-capture-borrow.rs",
+      "source_sha256": "b88f9912557b3580b444263e8e39400fad9143e434eb240fce3c0c609ea51d24",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

@@ -249,7 +249,13 @@ struct Signature {
     infer_output_lifetimes: bool,
     late_capture: Option<Site>,
     inline_output: Option<InlineOutput>,
+    // Caller terms of the contextual signature that were still open. The
+    // body may settle them in its own frame; the caller reads its own.
+    context_holes: Vec<Term>,
 }
+
+// A contextual signature: its term, binders, inputs and result.
+type ClosureContext = (Term, u32, List, Term);
 
 // A child's type equations share the enclosing inference arena. Its
 // obligations and typed uses stay together until its own body is published.
@@ -1025,7 +1031,7 @@ impl Body<'_, '_> {
         } else {
             self.export_closure_signature(
                 (source, signature.term, known, signature.output_hint),
-                captures,
+                (captures, &signature.context_holes),
                 state,
                 (
                     &facts.regions,
@@ -1194,6 +1200,11 @@ impl Body<'_, '_> {
             start.regions,
             signature.infer_input_lifetimes,
         )?;
+        let ty = if signature.infer_input_lifetimes {
+            ty
+        } else {
+            self.anchor_context_regions(ty, &signature.context_holes, start.regions)
+        };
         if foreign_signature_regions(
             &self.checker.typed,
             &mut self.scratch.region_types,
@@ -1210,7 +1221,7 @@ impl Body<'_, '_> {
     fn export_closure_signature(
         &mut self,
         (source, signature, known, hint): (Site, Term, Option<KnownClosureSignature>, Option<Term>),
-        (scope, captures): (&Scope, &CapturedRegions),
+        ((scope, captures), holes): ((&Scope, &CapturedRegions), &[Term]),
         state: &mut State,
         (facts, parameter_end): (&[RegionFact], usize),
     ) -> Result<(Term, bool)> {
@@ -1220,10 +1231,9 @@ impl Body<'_, '_> {
                 .into_iter()
                 .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
                 .collect();
-            return Ok((
-                scope.export(self, ty, captures, &slots)?.into(),
-                shared || !slots.is_empty(),
-            ));
+            let public = scope.export(self, ty, captures, &slots)?;
+            self.translate_context_holes(holes, (scope, captures, &slots));
+            return Ok((public.into(), shared || !slots.is_empty()));
         }
         if let Some(ty) = signature.concrete() {
             return Ok((scope.export(self, ty, captures, &[])?.into(), shared));
@@ -1240,6 +1250,7 @@ impl Body<'_, '_> {
         if shared || !inputs.is_empty() {
             let (signature, open) =
                 scope.export_deferred(self, source, signature, (captures, &inputs))?;
+            self.translate_context_holes(holes, (scope, captures, &[]));
             if self.closure_result_uses_caller_scope(signature, &open, hint, scope, captures) {
                 self.scratch.terms.retain_caller_result(signature);
             } else {
@@ -1398,6 +1409,31 @@ impl Body<'_, '_> {
         None
     }
 
+    /// The contextual signature a closure expression receives, as its
+    /// signature term, binders, inputs and result, with the caller's terms
+    /// in it that are still open.
+    fn closure_context(&mut self, hint: Option<Term>) -> (Option<ClosureContext>, Vec<Term>) {
+        let context = hint.and_then(|hint| {
+            let (signature, shape) = self.shape(hint);
+            let Shape::Function {
+                binders,
+                parameters,
+                result,
+                ..
+            } = shape?
+            else {
+                return None;
+            };
+            Some((signature, binders, parameters, result))
+        });
+        let holes = context.map_or_else(Vec::new, |(signature, ..)| {
+            self.scratch
+                .terms
+                .open_terms(&self.checker.typed.types, signature)
+        });
+        (context, holes)
+    }
+
     fn closure_signature_and_body(
         &mut self,
         source: Site,
@@ -1416,19 +1452,7 @@ impl Body<'_, '_> {
         self.scratch.selection.track_borrow_origins = scope.has_contextual_regions()
             && self.checker.for_lowir
             && self.checker.graph.has_source_sysroot();
-        let context = hint.and_then(|hint| {
-            let (signature, shape) = self.shape(hint);
-            let Shape::Function {
-                binders,
-                parameters,
-                result,
-                ..
-            } = shape?
-            else {
-                return None;
-            };
-            Some((signature, binders, parameters, result))
-        });
+        let (context, context_holes) = self.closure_context(hint);
         let typed = &self.checker.typed;
         let count = context.map(|(signature, _, list, _)| {
             self.scratch.terms.list_len(&typed.types, signature, list)
@@ -1565,6 +1589,7 @@ impl Body<'_, '_> {
                 infer_output_lifetimes: true,
                 late_capture: None,
                 inline_output: Some(inline_output),
+                context_holes,
             });
         }
         if let Some(inputs) = self.deferred_closure_inputs.take() {
@@ -1591,6 +1616,9 @@ impl Body<'_, '_> {
             facts,
             (context.is_some(), expected_result, &requested),
         )?;
+        if !context_holes.is_empty() {
+            self.equate_anchored_output(source, (output, inferred_result), &inputs)?;
+        }
         if let Some(site) = late_capture {
             let lexical = self
                 .closure_lexical
@@ -1637,6 +1665,7 @@ impl Body<'_, '_> {
             infer_output_lifetimes: result.is_none() && context.is_none(),
             late_capture,
             inline_output: None,
+            context_holes,
         })
     }
 

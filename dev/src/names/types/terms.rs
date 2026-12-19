@@ -789,6 +789,40 @@ impl Terms {
         self.set_entry(hole, previous);
     }
 
+    /// The inference terms reachable from `term` that are not yet
+    /// canonical types: open holes and the structures that hold them.
+    pub(super) fn open_terms(&mut self, types: &Types, term: Term) -> Vec<Term> {
+        let mut holes = Vec::new();
+        self.walk.clear();
+        if self.seen.len() < self.entries.len() {
+            self.seen.resize(self.entries.len(), 0);
+        }
+        self.generation = self.generation.wrapping_add(1);
+        if self.generation == 0 {
+            self.seen.fill(0);
+            self.generation = 1;
+        }
+        self.walk.push(term);
+        while let Some(term) = self.walk.pop() {
+            let term = self.root(term);
+            if term.concrete().is_some() {
+                continue;
+            }
+            let stamp = &mut self.seen[term.0 as usize];
+            if *stamp == self.generation {
+                continue;
+            }
+            *stamp = self.generation;
+            if let Some(shape) = self.shape(types, term) {
+                holes.push(term);
+                self.push_children(types, term, shape);
+            } else if self.variable_class(term) == Some(Class::Any) {
+                holes.push(term);
+            }
+        }
+        holes
+    }
+
     fn push_children(&mut self, types: &Types, term: Term, shape: Shape<Term>) {
         match shape {
             Shape::Tuple(list)

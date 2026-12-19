@@ -1672,6 +1672,191 @@ impl Body<'_, '_> {
         Some(terms.defer_nominal(def, nominal, List::EMPTY, &args))
     }
 
+    /// A contextual input and the result can be the same caller hole, as a
+    /// fold's accumulator is. When the result named a body lifetime by the
+    /// slot it borrows from, the input's occurrence is that slot too.
+    pub(super) fn equate_anchored_output(
+        &mut self,
+        source: Site,
+        (output, anchored): (Term, Term),
+        inputs: &[Term],
+    ) -> Result<()> {
+        let (Some(before), Some(after)) = (
+            self.known_type(source, output)?,
+            self.known_type(source, anchored)?,
+        ) else {
+            return Ok(());
+        };
+        if before == after || !self.checker.typed.types.has_regions(before) {
+            return Ok(());
+        }
+        let mut input_regions = HashSet::default();
+        for &input in inputs {
+            if let Some(ty) = self.known_type(source, input)? {
+                input_regions.extend(
+                    self.scratch
+                        .region_types
+                        .summary(&self.checker.typed, ty)
+                        .free
+                        .iter()
+                        .copied()
+                        .filter(|region| matches!(region, Region::Pending(_))),
+                );
+            }
+        }
+        if input_regions.is_empty()
+            || self
+                .scratch
+                .terms
+                .relate(
+                    &self.checker.typed.types,
+                    before.into(),
+                    after.into(),
+                    Relation::Equal,
+                    false,
+                )
+                .is_err()
+        {
+            return Ok(());
+        }
+        let pairs = std::mem::take(&mut self.scratch.terms.region_pairs);
+        for (left, right) in pairs {
+            let (local, slot) = match (left, right) {
+                (Region::Pending(_), Region::Bound { depth: 0, .. }) => (left, right),
+                (Region::Bound { depth: 0, .. }, Region::Pending(_)) => (right, left),
+                _ => continue,
+            };
+            if input_regions.contains(&local) {
+                self.checker.typed.regions.push(RegionFact::equality(
+                    self.regions.root,
+                    source,
+                    local,
+                    slot,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn known_type(&mut self, source: Site, term: Term) -> Result<Option<TypeId>> {
+        self.scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, term)
+            .map_err(|failure| self.checker.error(source, failure.message()))
+    }
+
+    /// Name a body lifetime that a contextual hole received by the capture
+    /// or enclosing slot it equals, in the signature and in the hole. A
+    /// fold's accumulator, for one, holds a reborrow of a captured slice.
+    pub(super) fn anchor_context_regions(
+        &mut self,
+        signature: TypeId,
+        holes: &[Term],
+        first_fact: usize,
+    ) -> TypeId {
+        let typed = &self.checker.typed;
+        if holes.is_empty() || !typed.types.has_regions(signature) {
+            return signature;
+        }
+        let shape = typed.types.get(signature);
+        let Shape::Function { binders, .. } = shape else {
+            return signature;
+        };
+        let walk = &mut self.scratch.region_types;
+        if !walk
+            .summary(typed, signature)
+            .free
+            .iter()
+            .any(|region| matches!(region, Region::Pending(_)))
+        {
+            return signature;
+        }
+        let anchors = storage_anchors(
+            typed,
+            self.regions.root,
+            binders,
+            &typed.regions[first_fact..],
+        );
+        if anchors.is_empty() {
+            return signature;
+        }
+        let anchor = |region: Region, depth| match region {
+            Region::Pending(_) => anchors
+                .get(&region)
+                .map_or(region, |&index| Region::Bound { depth, index }),
+            _ => region,
+        };
+        for &hole in holes {
+            let Some(ty) = self.scratch.terms.root(hole).concrete() else {
+                continue;
+            };
+            if !self.checker.typed.types.has_regions(ty) {
+                continue;
+            }
+            self.scratch.substitutions.reset();
+            let anchored =
+                self.scratch
+                    .substitutions
+                    .rewrite(&mut self.checker.typed.types, ty, 0, &anchor);
+            if anchored != ty {
+                let _ = self.scratch.terms.translate_hole(hole, anchored);
+            }
+        }
+        self.scratch.substitutions.reset();
+        self.scratch.substitutions.map_signature(
+            &mut self.checker.typed.types,
+            shape,
+            binders,
+            &anchor,
+            SignatureOrder::Inputs,
+        )
+    }
+
+    /// Show the caller the holes of its contextual signature that the body
+    /// settled. The body reads enclosing, imported and captured lifetimes
+    /// as its own slots; the caller reads the lifetimes they stand for, as
+    /// the exported signature does. A hole that names one of the closure's
+    /// own binders or a lifetime of the body stays as the body left it.
+    pub(super) fn translate_context_holes(
+        &mut self,
+        holes: &[Term],
+        (scope, captures, slots): (&Scope, &CapturedRegions, &[(u32, Region)]),
+    ) {
+        let caller = |region, nesting| scope.caller_region(region, nesting, captures, slots);
+        for &hole in holes {
+            // A settled term links to its canonical type. An open one is
+            // reached again through its settled parts.
+            let Some(ty) = self.scratch.terms.root(hole).concrete() else {
+                continue;
+            };
+            let typed = &self.checker.typed;
+            if !typed.types.has_regions(ty) {
+                continue;
+            }
+            let walk = &mut self.scratch.region_types;
+            let unnamed = walk
+                .summary(typed, ty)
+                .free
+                .iter()
+                .any(|&region| caller(region, 0).is_none());
+            if unnamed || walk.exhausted {
+                continue;
+            }
+            self.scratch.substitutions.reset();
+            let translated = self.scratch.substitutions.rewrite(
+                &mut self.checker.typed.types,
+                ty,
+                0,
+                &|region, nesting| caller(region, nesting).unwrap_or(region),
+            );
+            if translated != ty {
+                // The closure's own uses are complete; only the caller
+                // reads the hole from here on.
+                let _ = self.scratch.terms.translate_hole(hole, translated);
+            }
+        }
+    }
+
     pub(super) fn relate_exported_closure_output(
         &mut self,
         source: Site,
@@ -1917,6 +2102,39 @@ impl Scope {
             }
         }
         region
+    }
+
+    /// The caller's name for a region of the body's frame at `nesting`, or
+    /// `None` for a lifetime the caller cannot name.
+    fn caller_region(
+        &self,
+        region: Region,
+        nesting: u32,
+        captures: &CapturedRegions,
+        slots: &[(u32, Region)],
+    ) -> Option<Region> {
+        match region {
+            Region::Bound { depth, index } if depth == nesting => {
+                if index < self.lexical {
+                    Some(region)
+                } else if index < self.imported() {
+                    Some(shift(
+                        self.origins[(index - self.lexical) as usize],
+                        nesting,
+                    ))
+                } else if index < captures.end() {
+                    captures.source(index).map(|origin| shift(origin, nesting))
+                } else {
+                    slots
+                        .binary_search_by_key(&index, |&(slot, _)| slot)
+                        .ok()
+                        .map(|found| shift(slots[found].1, nesting))
+                }
+            }
+            Region::Bound { depth, .. } if depth > nesting => None,
+            Region::Pending(_) => None,
+            other => Some(other),
+        }
     }
 
     fn export_region(&self, region: Region, nesting: u32, captures: &CapturedRegions) -> Region {
