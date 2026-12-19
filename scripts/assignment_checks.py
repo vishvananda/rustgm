@@ -99,6 +99,7 @@ def contract(root, entry, declared):
             std = json.loads((tests / "spec/native-unwind/stdlib-unwind.json").read_bytes())
             ids = [f"{c['path']}#{i}" for c in foreign for i, _ in enumerate(c.get("unwind_execution", []))]
             ids += [c["case"] for c in std["cases"]] + ["macro-unwind"]
+            ids += [f"dependency/{c['case']}" for c in std["dependency"]["cases"]]
             details.update(count=len(ids), unit="cases", case_ids=ids)
         if gate == "hosted":
             manifests = sorted((root / stage / "tests").glob("hosted-*.json"))

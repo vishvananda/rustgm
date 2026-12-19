@@ -416,6 +416,13 @@ impl Checker<'_> {
         }
     }
 
+    /// A body's checked arithmetic, bounds check or division calls the
+    /// unwind runtime's panic functions, so a crate with bodies selects them
+    /// even when nothing else in it needs instances.
+    pub(super) fn needs_unwind_runtime(&self) -> bool {
+        !self.typed.functions.is_empty() && self.graph.unwind_runtime_roots().next().is_some()
+    }
+
     fn discover_instances(
         &mut self,
         entries: &[DefId],
@@ -428,6 +435,7 @@ impl Checker<'_> {
             && self.graph.memory.is_none()
             && !self.typed.body_features.direct_source_call
             && self.executable_start().is_none()
+            && !self.needs_unwind_runtime()
         {
             return Ok(Instances::default());
         }

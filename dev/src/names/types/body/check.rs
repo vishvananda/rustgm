@@ -208,6 +208,7 @@ impl Checker<'_> {
                 || self.typed.body_features.direct_source_call
                 || self.typed.body_features.object_conversions
                 || self.executable_start().is_some()
+                || self.needs_unwind_runtime()
                 || self.typed.types.has_object_types()
                     && (self.typed.types.portable_objects
                         || self.graph.call_traits.is_some()

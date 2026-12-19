@@ -14,6 +14,12 @@ foreign unwinding.
   double panic.
 - The macro fixture catches its own typed panic and then returns a token
   stream through the original `proc_macro` bridge.
+- The dependency workload builds a library guest whose bodies panic only
+  through checked operations: an overflowing multiplication, an
+  out-of-bounds slice index and a division by zero, with no generic items,
+  macro calls or standard library calls. The program catches each panic and
+  prints its message. The `local` case runs the same operations defined in
+  the program's own crate as the control.
 
 `scripts/check_pa40_unwind.py --app PATH` runs the native checks under the
 storage wrapper. The candidate compiles all Rust sources. The pinned rustc

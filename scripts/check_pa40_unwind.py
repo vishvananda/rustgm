@@ -100,7 +100,21 @@ def stdlib_cases():
     labels = {case["case"] for case in cases}
     if not labels or len(labels) != len(cases):
         raise ValueError("PA40 original runtime needs distinct execution cases")
-    return source, cases, fixtures, macro["output"]
+    return source, cases, fixtures, macro["output"], dependency_cases(tests, manifest)
+
+
+def dependency_cases(tests, manifest):
+    """A library guest whose only panics come from checked operations."""
+    dependency = manifest["dependency"]
+    library = dependency["library"]
+    program = dependency["program"]
+    labels = {case["case"] for case in dependency["cases"]}
+    if labels != {"dependency", "local"}:
+        raise ValueError("PA40 dependency workload needs its dependency and local cases")
+    return {"name": library["name"],
+            "library": checked_fixture(tests, library["path"], library["sha256"]),
+            "program": checked_fixture(tests, program["path"], program["sha256"]),
+            "cases": dependency["cases"]}
 
 
 def original_runtime(app, source, cases):
@@ -113,8 +127,36 @@ def original_runtime(app, source, cases):
         "pa40-unwinding",
         [{"name": "app", "edition": "2024", "path": "unwinding.rs", "cfg": []}],
         {"unwinding.rs": source}, app, timeout=300, panic_strategy="unwind")
+    compare_runs(folder, oracle, candidate, cases, "")
+    print(f"PASS: PA40: {len(cases)} executions agree with rustc using the original Rust panic runtime")
+
+
+def dependency_runtime(app, dependency):
+    """The dependency's checked operations panic and unwind as this crate's do."""
+    folder = ROOT / "obj/pa40-unwind/dependency"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = dependency["name"]
+    library = folder / f"lib{name}.rlib"
+    oracle = folder / "oracle"
+    flags = ["--edition=2024", "-Cpanic=unwind", "-Coverflow-checks=yes"]
+    command(["rustc", *flags, "--crate-type=rlib", "--crate-name", name,
+             str(dependency["library"]), "-o", str(library)], folder, "rustc-library")
+    command(["rustc", *flags, "--extern", f"{name}={library}", str(dependency["program"]),
+             "-o", str(oracle)], folder, "rustc-program")
+    candidate = host_tools.build(
+        "pa40-dependency",
+        [{"name": name, "edition": "2024", "path": "library.rs", "cfg": []},
+         {"name": "app", "edition": "2024", "path": "program.rs", "cfg": []}],
+        {"library.rs": dependency["library"], "program.rs": dependency["program"]}, app,
+        timeout=300, panic_strategy="unwind")
+    compare_runs(folder, oracle, candidate, dependency["cases"], "dependency/")
+    print(f"PASS: PA40: {len(dependency['cases'])} executions agree with rustc on a dependency's "
+          "checked operations")
+
+
+def compare_runs(folder, oracle, candidate, cases, prefix):
     for case in cases:
-        with execution(case["case"]):
+        with execution(prefix + case["case"]):
             status = -signal.Signals[case["signal"]] if "signal" in case else case["status"]
             expected = (status, case["stdout"].encode(), case["stderr"].encode())
             for name, executable in [("oracle", oracle), ("candidate", candidate["executable"]["path"])]:
@@ -123,7 +165,6 @@ def original_runtime(app, source, cases):
                 actual = (result.returncode, result.stdout, result.stderr)
                 if actual != expected:
                     raise ValueError(f'PA40 {name}/{case["case"]}: expected {expected!r}, got {actual!r}')
-    print(f"PASS: PA40: {len(cases)} executions agree with rustc using the original Rust panic runtime")
 
 
 def macro_unwind(app, fixtures, expected):
@@ -167,8 +208,9 @@ def main():
     if args.part != "stdlib":
         foreign_unwind(app)
     if args.part != "foreign":
-        source, cases, fixtures, expected = stdlib_cases()
+        source, cases, fixtures, expected, dependency = stdlib_cases()
         original_runtime(app, source, cases)
+        dependency_runtime(app, dependency)
         with execution("macro-unwind"):
             macro_unwind(app, fixtures, expected)
 

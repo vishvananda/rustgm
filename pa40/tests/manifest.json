@@ -172,7 +172,9 @@
         "tests/spec/native-unwind/stdlib-unwind.json",
         "tests/spec/native-unwind/workloads/unwinding.rs",
         "tests/spec/native-unwind/workloads/caught_panic.rs",
-        "tests/spec/native-unwind/workloads/macro-consumer.rs"
+        "tests/spec/native-unwind/workloads/macro-consumer.rs",
+        "tests/spec/native-unwind/workloads/dependency_guards.rs",
+        "tests/spec/native-unwind/workloads/dependency_panics.rs"
       ],
       "rustc": {
         "kind": "library",

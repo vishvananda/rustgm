@@ -39,8 +39,10 @@ through the original bridge.
 
 Test a panic with ownership cleanup, a destructor that panics during
 unwinding, propagation across a permitted C-unwind boundary, and
-abort-mode execution. Observe the destructor sequence in the running
-program as well as its termination.
+abort-mode execution. Test a dependency whose only panics come from
+checked arithmetic, indexing or division: they must report through the
+runtime's panic functions and unwind into the caller. Observe the
+destructor sequence in the running program as well as its termination.
 
 Run `make test-pa40` from the repository root. With a prebuilt compiler,
 `scripts/check_pa40_unwind.py --app PATH` runs the native comparisons through

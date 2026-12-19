@@ -63,5 +63,30 @@
       "consumer": "f2b9ac14b2e3a711964e7d350cfc3ecb6ac4c9970b4c85bcb077447baacf9a52"
     },
     "output": "caught 17"
+  },
+  "dependency": {
+    "library": {
+      "name": "pa40_guards",
+      "path": "workloads/dependency_guards.rs",
+      "sha256": "aef6e15557d6139ac44e6396a8e261668f172e4696e131f68eca5bbcec0616c3"
+    },
+    "program": {
+      "path": "workloads/dependency_panics.rs",
+      "sha256": "e48ed8d2246d778f811e59741aead79092e7703845f16a42635611b664aaf8fa"
+    },
+    "cases": [
+      {
+        "case": "dependency",
+        "status": 0,
+        "stdout": "double: 42\ndouble panicked: attempt to multiply with overflow\npick panicked: index out of bounds: the len is 2 but the index is 5\nshare panicked: attempt to divide by zero\n",
+        "stderr": ""
+      },
+      {
+        "case": "local",
+        "status": 0,
+        "stdout": "double: 42\ndouble panicked: attempt to multiply with overflow\npick panicked: index out of bounds: the len is 2 but the index is 5\nshare panicked: attempt to divide by zero\n",
+        "stderr": ""
+      }
+    ]
   }
 }
