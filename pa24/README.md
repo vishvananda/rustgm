@@ -61,6 +61,10 @@ LowIR instances.
   normalizes its members for a closure whose result is still being inferred,
   keeping that condition's binders below the projection's own scope
   (`tests/spec/blanket-callable-projections/`).
+  When only the creator's later inference settles a closure's result, check
+  the closure body with that result in the body's own lifetime frame. The
+  creator proves what the body requires between the creator's lifetimes
+  (`tests/spec/settled-closure-results/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

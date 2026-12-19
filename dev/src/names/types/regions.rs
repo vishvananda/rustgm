@@ -402,6 +402,7 @@ impl RegionFact {
             | Self::ClosureArgument { body, .. }
             | Self::ClosureReceiver { body, .. }
             | Self::ClosureCapture { body, .. }
+            | Self::ClosureRequirement { body, .. }
             | Self::Coercion { body, .. }
             | Self::DiscardedRepeat { body, .. } => body,
         }
@@ -1464,7 +1465,8 @@ impl Proof {
                 RegionFact::Variable { .. }
                 | RegionFact::ClosureInput { .. }
                 | RegionFact::ClosureArgument { .. }
-                | RegionFact::ClosureCapture { .. } => {}
+                | RegionFact::ClosureCapture { .. }
+                | RegionFact::ClosureRequirement { .. } => {}
             }
         }
     }

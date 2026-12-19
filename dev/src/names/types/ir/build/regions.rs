@@ -100,6 +100,8 @@ impl CaptureWork {
 pub(super) struct ContractInputs {
     facts: HashMap<Site, (u32, Range<usize>)>,
     capture_equalities: HashMap<Site, Vec<RegionFact>>,
+    // Requirements a resumed closure placed on its creator, by creator.
+    closure_requirements: HashMap<Site, Vec<(Site, Predicate)>>,
     annotations: HashMap<Site, Range<usize>>,
     uses: HashMap<Site, Range<usize>>,
 }
@@ -108,6 +110,7 @@ impl ContractInputs {
     pub(super) fn new(typed: &TypedCrate) -> Self {
         let mut facts = HashMap::default();
         let mut captures = capture::Origins::default();
+        let mut closure_requirements = HashMap::<Site, Vec<_>>::default();
         let mut next_variable = 1;
         let mut first = 0;
         for group in typed.regions.chunk_by(|a, b| a.body() == b.body()) {
@@ -115,15 +118,26 @@ impl ContractInputs {
             facts.insert(group[0].body(), (next_variable, first..end));
             first = end;
             for &fact in group {
-                if matches!(fact, RegionFact::Variable { .. }) {
-                    next_variable += 1;
-                } else {
-                    captures.collect(fact);
+                match fact {
+                    RegionFact::Variable { .. } => next_variable += 1,
+                    RegionFact::ClosureRequirement {
+                        body,
+                        enclosing,
+                        regions,
+                    } => {
+                        let [longer, shorter] = RegionFact::equality_regions(regions);
+                        closure_requirements
+                            .entry(enclosing)
+                            .or_default()
+                            .push((body, Predicate::Region(longer, shorter)));
+                    }
+                    _ => captures.collect(fact),
                 }
             }
         }
         Self {
             capture_equalities: captures.inherited_equalities(typed, &facts),
+            closure_requirements,
             facts,
             annotations: grouped(&typed.contracts.annotations),
             uses: grouped(&typed.contracts.uses),
@@ -163,6 +177,7 @@ impl ContractInputs {
                 .get(&function.def)
                 .is_some_and(|signature| !signature.predicates.is_empty())
             || self.facts.contains_key(&function.body)
+            || self.closure_requirements.contains_key(&function.body)
             || self.annotations.contains_key(&function.body)
             || self.uses.contains_key(&function.body)
             || typed
@@ -244,6 +259,9 @@ impl ContractInputs {
             for &(_, site, predicate) in &typed.contracts.uses[uses.clone()] {
                 proof.predicate(typed, predicate, false, site);
             }
+        }
+        for &(site, predicate) in self.closure_requirements.get(&body).into_iter().flatten() {
+            proof.predicate(typed, predicate, false, site);
         }
         proof.facts(typed, facts, body);
         if let Some(equalities) = self.capture_equalities.get(&body) {

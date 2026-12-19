@@ -522,6 +522,13 @@ enum RegionFact {
         slot: u32,
         origin: [u32; 2],
     },
+    // A resumed closure's requirement between two regions of its creator,
+    // `longer: shorter` in the creator's frame. The creator proves it.
+    ClosureRequirement {
+        body: Site,
+        enclosing: Site,
+        regions: [[u32; 2]; 2],
+    },
     Coercion {
         body: Site,
         source: Site,

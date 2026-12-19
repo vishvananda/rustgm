@@ -180,6 +180,10 @@ enum Entry {
 #[cfg(test)]
 const _: () = assert!(std::mem::size_of::<Entry>() == 8);
 
+/// A shared closure hole and the caller's binding it had before a resumed
+/// body saw it in its own frame.
+pub(super) struct SettledHole(Term, Entry);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Failure {
     Mismatch,
@@ -764,6 +768,25 @@ impl Terms {
             unreachable!();
         };
         self.set_entry(signature, Entry::ClosureWithCallerResult(index));
+    }
+
+    /// Show a resumed closure body the shared hole its caller settled, in
+    /// the body's own frame. The caller's binding returns with
+    /// `restore_hole` once the body is finished.
+    pub(super) fn translate_hole(&mut self, hole: Term, translated: TypeId) -> Option<SettledHole> {
+        if hole.concrete().is_some() {
+            return None;
+        }
+        let previous = self.entries[hole.0 as usize];
+        if matches!(previous, Entry::Variable { .. }) {
+            return None;
+        }
+        self.set_entry(hole, Entry::Link(translated.into()));
+        Some(SettledHole(hole, previous))
+    }
+
+    pub(super) fn restore_hole(&mut self, SettledHole(hole, previous): SettledHole) {
+        self.set_entry(hole, previous);
     }
 
     fn push_children(&mut self, types: &Types, term: Term, shape: Shape<Term>) {

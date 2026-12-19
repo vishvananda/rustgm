@@ -921,7 +921,7 @@ impl RegionFact {
                 out,
                 "closure-receiver-region body={body} lexical={lexical} input={input}"
             )?,
-            RegionFact::ClosureCapture { .. } => {}
+            RegionFact::ClosureCapture { .. } | RegionFact::ClosureRequirement { .. } => {}
             RegionFact::Variable {
                 body,
                 source,

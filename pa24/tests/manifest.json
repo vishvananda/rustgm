@@ -15542,6 +15542,42 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/settled-closure-results/collected-groups.rs",
+      "source_sha256": "6515de9d3045e976af427667a33e8ef19042c6e288bec529a89ef85c7f5c10a1",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/settled-closure-results/unrelated-lifetime.rs",
+      "source_sha256": "09aaafeea855bfac6f129d20fa87d8f4382aca0a5e3f871f4a2e4a4956464129",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
     }
   ]
 }

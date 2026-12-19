@@ -17,6 +17,7 @@ use store::{Abi, List};
 mod environment;
 mod inline;
 mod return_places;
+mod settled;
 mod wildcard;
 pub(in crate::names::types) use environment::Environment;
 pub(super) use environment::{Access as CaptureAccess, PendingEnvironments, Uses as CaptureUses};
@@ -220,6 +221,7 @@ struct Deferred {
     owned_inputs: Vec<NonZeroU32>,
     trait_owner: Option<DefId>,
     scoped_self: Option<(DefId, TypeId)>,
+    creator: Option<Box<settled::Creator>>,
     scratch: DeferredScratch,
 }
 
@@ -946,6 +948,7 @@ impl Body<'_, '_> {
                 owned_inputs: Vec::new(),
                 trait_owner: child.trait_owner,
                 scoped_self: child.scoped_self,
+                creator: None,
                 scratch: if compact {
                     let facts = inline::BorrowFacts::take(&mut scratch);
                     self.scratch.closure_spare = Some(scratch);
@@ -977,6 +980,7 @@ impl Body<'_, '_> {
             &mut state,
             &facts,
         )?;
+        settled::record_creator(&mut state, self.regions.root, (&scope, &capture_regions));
         self.scratch.pending_closures.push(Pending {
             id,
             source,
@@ -1725,6 +1729,7 @@ impl Checker<'_> {
         } = pending;
         let offsets = self.typed.fact_offsets()?;
         let body_facts = u32::try_from(self.typed.body_facts.len())?;
+        let published = (self.typed.regions.len(), self.typed.contracts.uses.len());
         let deferred = match &mut state {
             State::Deferred(deferred) => Some(deferred),
             State::Checked(_) => None,
@@ -1738,9 +1743,13 @@ impl Checker<'_> {
             transfer,
         } = match state {
             State::Checked(checked) => checked,
-            State::Deferred(deferred) => {
-                self.resume_closure(id, source, deferred, terms, late_inputs, spare)?
-            }
+            State::Deferred(deferred) => self.resume_closure(
+                (id, source),
+                deferred,
+                (terms, published),
+                late_inputs,
+                spare,
+            )?,
         };
         let types = &self.typed.types;
         if foreign_signature_regions(&self.typed, signature_regions, signature, (0, false)) {
@@ -1911,10 +1920,9 @@ impl Checker<'_> {
 
     fn resume_closure(
         &mut self,
-        id: ClosureId,
-        source: Site,
+        (id, source): (ClosureId, Site),
         deferred: Deferred,
-        terms: &mut Terms,
+        (terms, published): (&mut Terms, (usize, usize)),
         late_inputs: Option<&HashSet<Region>>,
         spare: &mut Option<Box<BodyScratch>>,
     ) -> Result<Checked> {
@@ -1930,6 +1938,7 @@ impl Checker<'_> {
             owned_inputs,
             trait_owner,
             scoped_self,
+            creator,
             scratch,
         } = deferred;
         let (mut scratch, compact) = match scratch {
@@ -1940,6 +1949,8 @@ impl Checker<'_> {
                 (scratch, true)
             }
         };
+        let creator =
+            creator.filter(|creator| settled::can_forward(&self.typed, creator, &scratch));
         let mut body =
             Body::with_regions(self, &mut scratch, regions, module, Some(output), binder);
         body.execution.const_function = body.checker.typed.is_const_closure(id.symbol());
@@ -1947,8 +1958,19 @@ impl Checker<'_> {
         body.universal_slots = universal_slots;
         body.scoped_self = scoped_self;
         std::mem::swap(terms, &mut body.scratch.terms);
+        let settled = match &creator {
+            Some(creator) => body.translate_settled_holes(
+                &open_components,
+                creator,
+                (lexical_slots, universal_slots),
+            )?,
+            None => None,
+        };
         body.finish()?;
-        let signature = body.finish_term(signature)?;
+        let mut signature = body.finish_term(signature)?;
+        if let Some(settled) = &settled {
+            signature = body.extend_settled_binders(signature, settled);
+        }
         let shared_inputs = body
             .checker
             .body_regions
@@ -1971,16 +1993,27 @@ impl Checker<'_> {
             &owned_inputs,
         );
         for component in open_components {
-            let ty = body.finish_term(component)?;
+            let translated = settled
+                .as_ref()
+                .and_then(|settled| settled.translated(component));
+            let ty = match translated {
+                Some(ty) => ty,
+                None => body.finish_term(component)?,
+            };
             // A late referent may carry caller endpoints. Reusing a local
             // pattern's numeric slot here would conflate different regions.
             if body.scratch.region_types.any_free_region(&body.checker.typed, ty, |region| {
                 !matches!(region, Region::Static | Region::Erased)
+                    && !settled.as_ref().is_some_and(|settled| settled.names(region))
                     && (!input_regions.contains_key(&region)
                         || matches!(region, Region::Pending(id) if owned_inputs.binary_search(&id).is_ok()))
             }) || body.scratch.region_types.exhausted {
                 return Err(body.checker.error(source, "closure signature has an unresolved lifetime"));
             }
+        }
+        if let (Some(settled), Some(creator)) = (settled, &creator) {
+            body.forward_settled_requirements((id, source), &settled, creator, published)?;
+            settled.restore(&mut body);
         }
         std::mem::swap(terms, &mut body.scratch.terms);
         let checked = Checked::take(signature, &mut scratch);
