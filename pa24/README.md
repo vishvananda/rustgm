@@ -112,6 +112,12 @@ LowIR instances.
   exports, such as a static's, a capture's or one free through a raw
   pointer, never with a lifetime of the body's own frame
   (`tests/spec/open-closure-results/`).
+  When a closure moves an argument into a method, its result may keep a
+  borrow from that argument even if a different type argument still awaits
+  inference. For example, `|pair| pair.map(|data| Read(data))` preserves
+  the input lifetime of `Data<'a>` in `Pair<Data<'a>, Extra<U>>` while
+  a later use determines `U`. An unrelated output lifetime still rejects
+  (`tests/spec/open-closure-results/map-pending.rs` and `map-escape.rs`).
   A returned function pointer field can name a lifetime of the creator.
   For example, the field `visit: fn(&mut dyn Seed<'de>)` in a closure's
   inferred result takes `'de` from the assigned function. Keep that

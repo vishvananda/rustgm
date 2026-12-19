@@ -17455,6 +17455,40 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/open-closure-results/map-pending.rs",
+      "source_sha256": "ac500b758dd804c8c9459bfd76c81e8d9be6c4fdb37d4012a3e61b5fe91b8a8e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/open-closure-results/map-escape.rs",
+      "source_sha256": "7f2523b6fa177a2ca8c89ba91756940eaf79f093f9b12a042f65afcaf6cd75a7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

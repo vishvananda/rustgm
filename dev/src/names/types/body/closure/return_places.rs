@@ -1396,7 +1396,7 @@ impl Body<'_, '_> {
             );
             if let (Some(actual), Some(expected)) = (known_actual, known_expected) {
                 flow.coercion(typed, self.regions.root, site, actual, expected, kind);
-            } else if graph.has_source_sysroot() {
+            } else {
                 // Borrowed outputs can have known region-bearing structure
                 // while an unrelated portion of their type is inferred later.
                 flow.open_coercion(typed, terms, site, actual, expected, kind);

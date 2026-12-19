@@ -68,11 +68,12 @@ impl OutputSources {
     ) {
         use super::types::Variance;
         let types = &crate_data.types;
-        // An open referent or type argument can still have a known
-        // reference wrapper. Preserve its region edge before inference ends.
-        if !matches!(kind, RegionCoercion::SameShape)
+        // An open referent or sibling type argument can still leave known
+        // region edges. By-value call inputs start covariant, like ordinary
+        // conversions. Compose each field's declared variance below.
+        if !matches!(kind, RegionCoercion::SameShape | RegionCoercion::CallInput)
             || !matches!(
-                terms.shape(types, to),
+                terms.shape(types, terms.find_root(to)),
                 Some(Shape::Reference(..) | Shape::Aggregate(..) | Shape::Tuple(_))
             )
         {
