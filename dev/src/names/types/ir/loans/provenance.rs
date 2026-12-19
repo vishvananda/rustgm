@@ -333,6 +333,31 @@ impl Provenance {
         self.values[loan.value.index()]
     }
 
+    // A call can return an aggregate holding a mutable reference. Its
+    // address is opaque, but the field is a new value on each visit.
+    pub(super) fn opaque_call(
+        &self,
+        cx: &Context<'_>,
+        places: &Places,
+        access: PathId,
+        origin: PathId,
+    ) -> Option<Location> {
+        let path = places[access];
+        let Root::Value(value) = path.root else {
+            return None;
+        };
+        if path.shared
+            || path.raw
+            || !path.dereference
+            || places[origin].raw
+            || !places.through_root(origin, path.root)
+            || !matches!(cx.value(value).kind, Rvalue::Call { .. })
+        {
+            return None;
+        }
+        self.values[value.index()]
+    }
+
     // The candidate's selected definitions, from the innermost outward to
     // the one read on the access's straight line.
     pub(super) fn candidate_definitions(

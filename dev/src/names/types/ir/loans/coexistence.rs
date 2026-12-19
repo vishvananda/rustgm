@@ -79,7 +79,7 @@ impl Coexistence {
         drops: &DropFacts,
         provenance: &Provenance,
         (candidate, access): (Candidate, Location),
-        generation: Location,
+        (generation, renewal): (Location, Option<Location>),
         loan: (u32, u32),
         budget: &mut Budget,
     ) -> Check<bool> {
@@ -117,6 +117,32 @@ impl Coexistence {
                 return Ok(true);
             }
             end = condition.definition;
+        }
+        // The innermost binding can take its value directly from a
+        // returned field. Trace the unique path back to its call. When
+        // the loan cannot have been issued since then, the conflicting
+        // origin belonged to an earlier evaluation of the call.
+        if let Some(renewal) = renewal {
+            for _ in 0..points.reached.len() {
+                budget.charge(1)?;
+                let issued = end.block == generation.block && generation.point < end.point;
+                if end.block == renewal.block {
+                    return Ok(
+                        renewal.point < end.point && (!issued || generation.point < renewal.point)
+                    );
+                }
+                if issued {
+                    return Ok(false);
+                }
+                let mut predecessors = points.before(points.block(end.block).start, end.block);
+                let Some((point, block)) = predecessors.next() else {
+                    break;
+                };
+                if predecessors.next().is_some() {
+                    break;
+                }
+                end = Location { block, point };
+            }
         }
         Ok(false)
     }

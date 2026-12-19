@@ -1224,16 +1224,29 @@ impl Transfer<'_, '_> {
                         {
                             continue;
                         }
+                        let renewal = origin.and_then(|source| {
+                            self.provenance.opaque_call(
+                                self.cx,
+                                self.places,
+                                candidate.path,
+                                source.path,
+                            )
+                        });
                         if self.coexistence.excluded_on_path(
                             self.points,
                             self.regions,
                             self.drop_facts,
                             self.provenance,
                             (candidate, location),
-                            other_at,
+                            (other_at, renewal),
                             (loan, other_loan.region),
                             self.budget,
                         )? {
+                            // A fresh result excludes only this origin. Other
+                            // origins of the same loan may still overlap.
+                            if renewal.is_some() {
+                                continue;
+                            }
                             break;
                         }
                         // Pairs in the may-live row can come from different

@@ -37,6 +37,13 @@ reached through a reference it held. In the loop
 `cur = match &mut cur.next { Link::More(next) => &mut **next, .. }`, each visit
 binds `next` again, so its `**next` does not conflict with the previous visit's
 reborrow of the old `**next`.
+
+A cursor can also advance through a mutable reference returned inside
+an enum by a method. Follow the reaching writes from each match arm to
+the call that supplied its reference. A new result can replace the old
+one while a borrow of the current child still prevents a write through
+its parent ([cursor methods](tests/spec/loans/cursor-method/)).
+
 In a loop that advances a shared slice by several different offsets,
 retain the origins of the slice across branches and calls. Share searches
 for the same reaching writes across these paths. A field write replaces
