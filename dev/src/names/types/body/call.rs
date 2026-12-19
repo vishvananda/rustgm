@@ -2980,6 +2980,7 @@ impl Body<'_, '_> {
             && let Some(template) = template
             && let Some(closure) = self.closure_expression(self.reborrow_source(site))
         {
+            self.settle_closure_operand_equations(callee, template)?;
             self.callable_argument_signature(callee, template, index)?
                 .map(|hint| (closure, hint))
         } else {

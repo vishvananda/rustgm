@@ -208,6 +208,33 @@ impl Body<'_, '_> {
         self.infer_comparison_referent(site, definition, subject, from, to)
     }
 
+    /// rustc selects a call's pending obligations before it checks a closure
+    /// operand (`check_argument_types`). A callable output such as `F:
+    /// FnMut(&T) -> K` then fixes `K` through an earlier operand's premise
+    /// before the closure reads its `&K` input, as in `|kx, ky| kx.cmp(ky)`.
+    pub(super) fn settle_closure_operand_equations(
+        &mut self,
+        callee: Site,
+        template: CallTemplate,
+    ) -> Result<()> {
+        if !self.checker.for_lowir || self.checker.typed.traits.results.is_none() {
+            return Ok(());
+        }
+        let (item, Some(Shape::Item(def, _, arguments, _))) = self.shape(template.item) else {
+            return Ok(());
+        };
+        let predicates: Vec<_> = match self.scratch.generic_predicates.get(&(callee, def)) {
+            Some(predicates) => predicates.clone(),
+            None => self
+                .checker
+                .owner_predicates(def)
+                .iter()
+                .map(|&(_, predicate)| predicate)
+                .collect(),
+        };
+        self.infer_normalized_call_equations(callee, def, (item, arguments), &predicates)
+    }
+
     pub(super) fn callable_argument_signature(
         &mut self,
         callee: Site,

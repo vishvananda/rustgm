@@ -213,6 +213,14 @@ does a generic item such as `&first`, whose own type argument comes from the
 bound. The call still proves the complete bound
 (`tests/spec/core-consumers/traits-generics.rs`).
 
+An earlier operand can fix a closure operand's input types. In itertools'
+`min_set_impl(self, key, |_, _, kx, ky| kx.cmp(ky))`, the caller passes its
+own `key: F` for the callee's `F: FnMut(&I::Item) -> K`. Normalizing that
+output through the caller's premise gives the callee's `K` before the closure
+is checked, as rustc selects pending obligations before closure arguments, so
+`kx: &K` finds `Ord::cmp` through the caller's `K: Ord`
+(`tests/spec/core-consumers/traits-generics.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

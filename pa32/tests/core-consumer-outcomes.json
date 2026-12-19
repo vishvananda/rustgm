@@ -224,10 +224,11 @@
         "forwarded callable bounds whose inputs name the callee's own lifetime",
         "premises on a projection used at its normal form under the same environment's associated equality",
         "a borrowed argument that dereferences to an open referent only after its one candidate settles it",
-        "callee parameters fixed by a chain of associated equalities"
+        "callee parameters fixed by a chain of associated equalities",
+        "a closure operand whose inputs name a type argument that an earlier operand's callable output fixes"
       ],
-      "source_sha256": "6b591053e4ba732414c7548f0f6736b0e3ef7e90cfcb7d3db322e069fd4a900e",
-      "stdout_sha256": "3bbca6cb38748fbcb43a8f118ef5fa07e20927203c078cd26f8a4aab2d833374"
+      "source_sha256": "67815ad227495b75b51b5e06916af3e103a670c3f5da0bbcd276361851443848",
+      "stdout_sha256": "8d1288f170f80ccef18e3bccc0815f565713ee015965ac1e60dee5221208d867"
     },
     {
       "name": "cells-mem",

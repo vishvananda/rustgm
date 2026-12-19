@@ -630,6 +630,49 @@ impl<T: Copy> Refill for Bag<T> {
     }
 }
 
+/// The callable output `F: FnMut(&I::Item) -> K` fixes the call's `K`
+/// through the caller's premise before the comparison closure looks up its
+/// method on `&K`, as in itertools' `min_set_by_key`.
+fn extremum_by<I, K, F, C>(mut items: I, mut key: F, mut compare: C) -> Option<I::Item>
+where
+    I: Iterator,
+    F: FnMut(&I::Item) -> K,
+    C: FnMut(&I::Item, &I::Item, &K, &K) -> core::cmp::Ordering,
+{
+    let mut best = items.next()?;
+    let mut best_key = key(&best);
+    for item in items {
+        let item_key = key(&item);
+        if compare(&item, &best, &item_key, &best_key).is_lt() {
+            best = item;
+            best_key = item_key;
+        }
+    }
+    Some(best)
+}
+
+trait Extremum: Iterator {
+    fn least_by_key<K: Ord, F: FnMut(&Self::Item) -> K>(self, key: F) -> Option<Self::Item>
+    where
+        Self: Sized,
+    {
+        extremum_by(self, key, |_, _, kx, ky| kx.cmp(ky))
+    }
+
+    fn greatest_by_key<K: PartialOrd, F: FnMut(&Self::Item) -> K>(self, key: F) -> Option<Self::Item>
+    where
+        Self: Sized,
+    {
+        extremum_by(self, key, |_, _, kx, ky| ky.partial_cmp(kx).unwrap_or(core::cmp::Ordering::Equal))
+    }
+}
+
+impl<T: Iterator> Extremum for T {}
+
+fn least_key<I: Iterator, K: Ord, F: FnMut(&I::Item) -> K>(items: I, key: F) -> Option<I::Item> {
+    extremum_by(items, key, |_, _, kx, ky| kx.cmp(ky))
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let square = Square(4);
     let rect = Rect { w: 3, h: 7 };
@@ -751,5 +794,8 @@ fn run(out: &mut Out) -> fmt::Result {
     let slots = Slots { items: [Keyed(5u8), Keyed(7), Keyed(9)] };
     writeln!(out, "settled keys {:?} {:?} {:?}", find_keyed(&slots, &Keyed(9)), slots.position(&Keyed(7)), find_keyed(&slots, &Keyed(1)))?;
     writeln!(out, "chained equalities {:?} {:?}", group_names([[None::<&str>]]), group_names([[None, Some("word")], [Some("x"), None]]))?;
+    let least = [3u8, 1, 2].into_iter().least_by_key(|x| *x);
+    let greatest = [1.5f32, 0.5, 2.5].into_iter().greatest_by_key(|x| *x);
+    writeln!(out, "closure keys {:?} {:?} {:?}", least, greatest, least_key([(2u8, 'b'), (1, 'z'), (1, 'a')].into_iter(), |p| p.1))?;
     Ok(())
 }
