@@ -1688,7 +1688,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                                 self.compile_range(
                                     child.input,
                                     path,
-                                    patterns.ranges[id as usize],
+                                    self.range_bounds(patterns, id, child.input),
                                     child_domain,
                                 )?
                             }
@@ -1905,7 +1905,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             }
             Kind::Text(id) => self.graph.text(id, path, &mut self.budget)?,
             Kind::Range(id) => {
-                let bounds = patterns.ranges[id as usize];
+                let bounds = self.range_bounds(patterns, id, node.input);
                 self.compile_range(node.input, path, bounds, domain)?
             }
             Kind::Product {
@@ -2277,7 +2277,27 @@ impl<'a, 'g> Coverage<'a, 'g> {
             .maximum)
     }
 
+    /// The ranks that range pattern `id` covers at a place of type `ty`.
+    /// rustc checks a raw-pointer constant as an opaque value: only a
+    /// wildcard covers it, not even an equal constant, and constants never
+    /// cover the pointer domain. Each such pattern takes its own rank.
+    fn range_bounds(&self, patterns: &Patterns, id: u32, ty: TypeId) -> ranks::Ranks {
+        if self.checker.typed.types.address_pattern(ty) {
+            let rank = u128::from(id);
+            return ranks::Ranks {
+                low: rank,
+                high: rank,
+            };
+        }
+        patterns.ranges[id as usize]
+    }
+
     fn scalar_maximum(&self, ty: TypeId) -> Query<u128> {
+        if self.checker.typed.types.address_pattern(ty) {
+            // One opaque rank for each range pattern, and others no
+            // pattern names.
+            return Ok(u128::from(u32::MAX));
+        }
         // A refinement constrains value validity, but does not narrow
         // the scalar domain used to check exhaustive source patterns.
         let (_, ty) = self
@@ -2636,6 +2656,10 @@ impl<'a, 'g> Coverage<'a, 'g> {
         let mut constraints = Vec::with_capacity(assignments.len());
         for (path, rank) in assignments {
             let (path_text, ty, invalid) = self.describe_path(path, root, root_invalid)?;
+            if typed.types.address_pattern(ty) {
+                // An opaque rank names no address; any unmatched one will do.
+                continue;
+            }
             let value = match typed.types.get(ty) {
                 Shape::Aggregate(def, nominal, _, _) => {
                     let info = &typed.aggregates.nominals[nominal as usize];
@@ -2696,6 +2720,9 @@ impl<'a, 'g> Coverage<'a, 'g> {
                 _ => return Err(Missing("pattern decision domain").into()),
             };
             constraints.push(format!("{path_text} = {value}"));
+        }
+        if constraints.is_empty() {
+            return Ok("_".into());
         }
         Ok(format!("{{ {} }}", constraints.join(", ")))
     }

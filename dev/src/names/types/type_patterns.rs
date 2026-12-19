@@ -120,6 +120,12 @@ impl Types {
         ty
     }
 
+    /// Whether a range pattern at `ty` holds a raw-pointer constant's address
+    /// rather than a scalar's rank.
+    pub(super) fn address_pattern(&self, ty: TypeId) -> bool {
+        matches!(self.get(self.storage_base(ty)), Shape::Pointer(..))
+    }
+
     pub(super) fn scalar_pattern_storage(&self, mut ty: TypeId) -> Option<(TypeId, Primitive)> {
         loop {
             match self.get(ty) {

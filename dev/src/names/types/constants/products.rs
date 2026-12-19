@@ -4,7 +4,7 @@ use super::super::store::array_length;
 use super::{
     AggregateOp, Checker, Children, ConstantPointer, DefId, Evaluation, HashMap, HashSet, Key,
     LocationRoot, Missing, NonZeroU32, Operation, PointerAddress, Primitive, Result, Shape, Site,
-    StorageProjection, Syntax, TypeId, TypedCrate, Value, places, pop_value, ranks,
+    StorageProjection, Syntax, TypeId, TypedCrate, Types, Value, places, pop_value, ranks,
 };
 use crate::names::types::FactResult;
 use crate::source::output_index;
@@ -845,6 +845,19 @@ impl Products {
         storage.pointers[id]
     }
 
+    /// The address of a raw-pointer constant that can be a pattern. rustc
+    /// admits a thin pointer whose value is an integer address, and rejects
+    /// wide pointers and pointers into an allocation.
+    fn pattern_address(&self, types: &Types, pointee: TypeId, value: Value) -> Option<u64> {
+        let Value::Pointer(id) = value else {
+            return None;
+        };
+        match self.pointer(id).address {
+            PointerAddress::Absolute(address) if types.thin_pointee(pointee) => Some(address),
+            _ => None,
+        }
+    }
+
     pub(super) fn save_referent_value(&mut self, id: u32, value: Value) {
         self.storage(id & TEMPORARY != 0).referents[(id & !TEMPORARY) as usize].value = value;
     }
@@ -890,14 +903,19 @@ impl Products {
         storage.text.get(id & !TEMPORARY)
     }
 
+    /// Expand each constant pattern into the pattern of its value.
+    /// `constant_wildcards` holds the sites of patterns that const
+    /// evaluation tests, where a raw-pointer constant cannot appear.
     pub(super) fn expand(
         &self,
         checker: &mut Checker<'_>,
         expansions: Vec<(PatternId, Value)>,
+        constant_wildcards: &[Site],
     ) -> Result<()> {
         if expansions.is_empty() {
             return Ok(());
         }
+        let constant_wildcards: HashSet<Site> = constant_wildcards.iter().copied().collect();
         let graph = checker.graph;
         let mut work = PatternExpansion::default();
         let mut source_equality = super::super::equality::SourcePatternEquality::new(graph);
@@ -916,6 +934,7 @@ impl Products {
                     graph.type_diagnostic(source, "constant pattern type must implement PartialEq")
                 );
             }
+            let constant_context = constant_wildcards.contains(&source);
             work.remaining = 1_000_000;
             work.pending.push((root, value, None));
             while let Some((node, value, window)) = work.pending.pop() {
@@ -927,6 +946,23 @@ impl Products {
                 let types = &checker.typed.types;
                 let patterns = &mut checker.typed.patterns;
                 let kind = match value {
+                    _ if let Shape::Pointer(_, pointee) = types.get(types.storage_base(input)) => {
+                        if constant_context {
+                            return Err(graph.type_diagnostic(source, super::POINTER_COMPARISON));
+                        }
+                        let address = self
+                            .pattern_address(types, pointee, value)
+                            .ok_or_else(|| graph.type_diagnostic(source, POINTER_PATTERN))?;
+                        // The address is the pattern's value; exhaustiveness
+                        // treats each such pattern as opaque.
+                        let range = u32::try_from(patterns.ranges.len())?;
+                        let address = u128::from(address);
+                        patterns.ranges.push(ranks::Ranks {
+                            low: address,
+                            high: address,
+                        });
+                        Kind::Range(range)
+                    }
                     Value::Reference(id) => {
                         let Shape::Reference(false, _, referent) = types.get(input) else {
                             return Err(graph.type_diagnostic(
@@ -1009,6 +1045,9 @@ impl Products {
                         let (variant, sequence) = self.product(id);
                         work.product(checker, source, input, variant, sequence, window)?
                     }
+                    _ if matches!(types.get(types.storage_base(input)), Shape::Function { .. }) => {
+                        return Err(graph.type_diagnostic(source, POINTER_PATTERN));
+                    }
                     _ => {
                         return Err(graph.type_diagnostic(
                             source,
@@ -1024,6 +1063,9 @@ impl Products {
 }
 
 type PatternWindow = Option<(u64, u64)>;
+
+const POINTER_PATTERN: &str =
+    "function pointers and raw pointers not derived from integers cannot be used in patterns";
 
 #[derive(Default)]
 struct PatternExpansion {

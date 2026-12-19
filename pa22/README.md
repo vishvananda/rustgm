@@ -94,7 +94,16 @@ pointer does not keep its outer reference loan alive.
 Constant pointer values preserve allocation identity or absolute address bits
 and the selected length. Constant pointer comparisons and pointer-to-integer
 casts reject, including in dead branches. Immutable static addresses are covered.
-Mutable statics and raw-pointer constant patterns are outside the PA22 profile. PA13 defines the structural constant-pattern subset.
+Mutable statics are outside the PA22 profile. PA13 defines the structural
+constant-pattern subset, and PA22 adds raw-pointer constants to it. A thin
+raw-pointer constant whose value is an integer address, such as
+`const UNINIT: *mut u8 = 1 as *mut u8`, is a pattern that matches by address.
+Exhaustiveness treats each such pattern as opaque: only a wildcard covers it, so
+a later equal constant is still reachable and address constants never make a
+match exhaustive. A pointer into an allocation, a wide pointer and a function
+pointer cannot be patterns. Const evaluation cannot test an address pattern,
+even inside an aggregate constant, because it cannot compare pointers
+(`tests/spec/constants/pointer-patterns/`).
 
 Packed declaration containment is distinct from physical alignment. The pinned
 compiler permits aligned elements behind array/slice fields while rejecting a

@@ -33,6 +33,13 @@ arguments, single evaluation, empty/ZST/non-Copy tails, covariance, reborrows an
 packed-field alignment. Width8/32/128 and unrelated-type controls retain actual
 semantic work bounds. Object-tail counterparts belong to PA23.
 
+The pointer-pattern cluster adds three execution positives and six rejections.
+Integer-address and null constants match by address, also through `Self::` and
+inside enum and struct constants. A repeated equal constant stays reachable under
+`deny(unreachable_patterns)`, while a constant after a wildcard does not, and
+address constants alone leave a match non-exhaustive. An allocation address and
+a slice pointer cannot be patterns, and const evaluation cannot test one.
+
 `maintainer_origin` identifies original RustGM test tables where applicable;
 these are course-authored cases, not upstream copies. The integration programs
 are independently declared controls. No fabricated pointer is dereferenced.

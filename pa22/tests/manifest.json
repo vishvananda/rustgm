@@ -6243,6 +6243,137 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/address-constants.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/nested-constants.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/repeated-constant.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/allocation-address.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/wide-address.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/uncovered-address.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/covered-address.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/constant-context.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/constants/pointer-patterns/constant-context-field.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.constants",
+        "pa22.pointers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
     }
   ]
 }

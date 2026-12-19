@@ -792,12 +792,32 @@ impl Lower<'_> {
         use crate::names::types::patterns::ranks;
 
         let input = self.place_type(body, place)?;
+        let bounds = self.source.pattern_ranges[range as usize];
+        if self.source.types.address_pattern(input) {
+            // A raw-pointer constant matches by address.
+            let address = if let Place::Temporary(value) = place {
+                let value = self.operand(value)?;
+                build.copy(Ty::I64, value)
+            } else {
+                let address = self
+                    .address(body, place, build)?
+                    .ok_or(Missing("pattern input address"))?;
+                build.load_memory(Ty::I64, address.memory)
+            };
+            let expected = build.scalar_literal(Ty::I64, bounds.low);
+            return Ok(build.scalar_binary(
+                BinaryOp::Eq,
+                (Ty::I64, false),
+                Ty::I64,
+                address,
+                expected,
+            ));
+        }
         let (storage, primitive) = self
             .source
             .types
             .scalar_pattern_storage(input)
             .ok_or(Missing("scalar pattern storage"))?;
-        let bounds = self.source.pattern_ranges[range as usize];
         let ty = self.ty(storage);
         let value = if let Place::Temporary(value) = place {
             self.operand(value)?

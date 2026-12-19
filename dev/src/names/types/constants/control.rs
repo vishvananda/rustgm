@@ -89,6 +89,9 @@ pub(super) struct PatternIndex {
     matches: PatternSites<Match>,
     conditions: PatternSites<PatternId>,
     qualification: Vec<PatternId>,
+    // Wildcards in patterns that const evaluation tests. A constant pattern
+    // is one until it is expanded, which checks it for raw pointers.
+    constant_wildcards: Vec<Site>,
 }
 
 struct PatternSites<T> {
@@ -946,14 +949,13 @@ impl Evaluation<'_, '_> {
             Syntax::Match(input, _) => {
                 let selected = self.const_match(site)?;
                 let patterns = &self.checker.typed.patterns;
-                let children = &mut self
+                let index = self
                     .pattern_index
-                    .as_mut()
-                    .ok_or(Missing("pattern index"))?
-                    .qualification;
-                for index in selected.arms.indices().rev() {
-                    let arm = patterns.arms[index];
-                    Self::validate_const_text_pattern(&self.checker, children, root, arm.pattern)?;
+                    .as_deref_mut()
+                    .ok_or(Missing("pattern index"))?;
+                for arm in selected.arms.indices().rev() {
+                    let arm = patterns.arms[arm];
+                    Self::validate_const_pattern_tests(&self.checker, index, root, arm.pattern)?;
                     self.syntax.push((arm.value, Use::Value));
                     self.syntax
                         .extend(arm.guard.map(|guard| (guard, Use::Guard)));
@@ -964,12 +966,11 @@ impl Evaluation<'_, '_> {
                 let Some(pattern) = self.const_condition(site) else {
                     return Ok(false);
                 };
-                let children = &mut self
+                let index = self
                     .pattern_index
-                    .as_mut()
-                    .ok_or(Missing("pattern index"))?
-                    .qualification;
-                Self::validate_const_text_pattern(&self.checker, children, root, pattern)?;
+                    .as_deref_mut()
+                    .ok_or(Missing("pattern index"))?;
+                Self::validate_const_pattern_tests(&self.checker, index, root, pattern)?;
                 input
             }
             _ => return Ok(false),
@@ -978,16 +979,24 @@ impl Evaluation<'_, '_> {
         Ok(true)
     }
 
-    fn validate_const_text_pattern(
+    fn validate_const_pattern_tests(
         checker: &Checker<'_>,
-        work: &mut Vec<PatternId>,
+        index: &mut PatternIndex,
         root: Site,
         pattern: PatternId,
     ) -> Result<()> {
         let patterns = &checker.typed.patterns;
+        let work = &mut index.qualification;
         work.push(pattern);
         while let Some(pattern) = work.pop() {
-            match patterns.nodes[pattern.index()].kind {
+            let node = patterns.nodes[pattern.index()];
+            match node.kind {
+                // Like `==` on raw pointers, a raw-pointer constant pattern
+                // compares addresses, which const evaluation cannot do.
+                Kind::Range(_) if checker.typed.types.address_pattern(node.input) => {
+                    return Err(checker.error(root, super::POINTER_COMPARISON));
+                }
+                Kind::Wildcard => index.constant_wildcards.push(node.source),
                 Kind::Text(_) if !checker.graph.requests_feature("const_cmp") => {
                     return Err(
                         checker.error(root, "constant text pattern execution is not implemented")
@@ -999,10 +1008,18 @@ impl Evaluation<'_, '_> {
                     work.extend(fields.indices().map(|index| patterns.fields[index].pattern));
                 }
                 Kind::Or(edges) => work.extend_from_slice(&patterns.alternatives[edges.indices()]),
-                Kind::Range(_) | Kind::Wildcard | Kind::Text(_) => {}
+                Kind::Range(_) | Kind::Text(_) => {}
             }
         }
         Ok(())
+    }
+
+    /// The sites of wildcards in patterns that const evaluation tests.
+    pub(super) fn take_constant_wildcards(&mut self) -> Vec<Site> {
+        self.pattern_index
+            .as_deref_mut()
+            .map(|index| std::mem::take(&mut index.constant_wildcards))
+            .unwrap_or_default()
     }
 
     pub(super) fn match_const(&mut self, site: Site) -> Result<()> {

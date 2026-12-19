@@ -62,6 +62,8 @@ use super::{
 
 type EnumImageTags = HashMap<u32, Box<[(u128, u32)]>>;
 
+const POINTER_COMPARISON: &str = "pointers cannot be compared during const eval";
+
 type ConstantPatterns = (
     Vec<(u32, ranks::Ranks)>,
     Vec<(super::patterns::PatternId, Value)>,
@@ -401,8 +403,9 @@ impl Checker<'_> {
         let folded_definitions = evaluation.folded_definitions(&named);
         let products = std::mem::take(&mut evaluation.products);
         let associated = evaluation.associated_values.take();
+        let constant_wildcards = evaluation.take_constant_wildcards();
         drop(evaluation);
-        products.expand(self, expansions)?;
+        products.expand(self, expansions, &constant_wildcards)?;
         self.typed.patterns.pending_products = Vec::new();
         for (id, range) in ranges {
             self.typed.patterns.ranges[id as usize] = range;
@@ -477,7 +480,8 @@ impl Checker<'_> {
         let products = std::mem::take(&mut evaluation.products);
         evaluation.save_query_cache();
         drop(evaluation);
-        products.expand(self, expansions)?;
+        // Const bodies are validated later, against the expanded patterns.
+        products.expand(self, expansions, &[])?;
         self.restore_capture_products(products);
         self.typed.patterns.pending_products.clear();
         self.typed.patterns.deferred_ranges.clear();
@@ -1244,7 +1248,7 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                                 } else {
                                     site
                                 },
-                                "pointers cannot be compared during const eval",
+                                POINTER_COMPARISON,
                             ));
                         }
                         if loan_runtime

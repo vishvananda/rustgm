@@ -810,6 +810,8 @@ impl Patterns {
         };
         self.nodes[index].unconditional = match node.kind {
             Kind::Text(_) => false,
+            // A raw-pointer constant is never irrefutable.
+            Kind::Range(_) if types.address_pattern(node.input) => false,
             Kind::Range(id) => {
                 let (_, ty) = types
                     .scalar_pattern_storage(node.input)

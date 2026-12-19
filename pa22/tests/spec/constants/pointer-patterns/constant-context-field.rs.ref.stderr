@@ -1,0 +1,1 @@
+ERROR: file 0: 274: pointers cannot be compared during const eval
