@@ -46,6 +46,11 @@ impl Evaluation<'_, '_> {
             };
             return self.execute_portable_tuple_clone(source, tuple, *receiver, steps);
         }
+        if let Shape::Item(def, ..) = self.checker.typed.types.get(item)
+            && let Some(target) = self.const_panic_redirect(source, def)?
+        {
+            item = target;
+        }
         let typed = &self.checker.typed;
         let def = match typed.types.get(item) {
             Shape::Item(def, ..) if self.const_panic_hook(def) => {

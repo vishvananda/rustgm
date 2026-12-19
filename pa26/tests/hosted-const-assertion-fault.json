@@ -11,6 +11,6 @@
   "compile_error": {
     "rustc_status": 1,
     "rustc": "evaluation panicked: source const assertion",
-    "rustgm": "constant execution reached source panic_display"
+    "rustgm": "constant evaluation panicked"
   }
 }

@@ -624,6 +624,34 @@ impl Evaluation<'_, '_> {
             .is_some_and(|length| length.method == def)
     }
 
+    /// rustc evaluates a constant `panic_fmt` call as the source
+    /// `const_panic_fmt` body, which reads the payload and stops at the
+    /// `panic_display` hook. Returns that body's item.
+    pub(super) fn const_panic_redirect(
+        &mut self,
+        source: Site,
+        def: DefId,
+    ) -> Result<Option<TypeId>> {
+        if self.checker.graph.role(Role::PanicFmt) != Some(def) {
+            return Ok(None);
+        }
+        let Some(target) = self.checker.graph.role(Role::ConstPanicFmt) else {
+            return Ok(None);
+        };
+        if self.checker.typed.definitions[target.index()].is_none()
+            && let super::query::Access::Query(checker) | super::query::Access::Complete(checker) =
+                &mut self.checker
+        {
+            checker.demand_imported_declaration(target, source)?;
+        }
+        Ok(self.checker.typed.definitions[target.index()].filter(|_| {
+            self.checker
+                .typed
+                .imported_const_functions
+                .contains(&target)
+        }))
+    }
+
     pub(super) fn const_panic_hook(&self, def: DefId) -> bool {
         self.checker.graph.role(Role::PanicFmt) == Some(def)
             || self.checker.graph.role(Role::PanicDisplay) == Some(def)
@@ -683,7 +711,14 @@ impl Evaluation<'_, '_> {
             self.queue_tuple_clone(call.source, tuple, receiver);
             return Ok(());
         }
-        let def = item_def(&self.checker.typed.types, item);
+        let mut def = item_def(&self.checker.typed.types, item);
+        let item = match self.const_panic_redirect(call.source, def)? {
+            Some(target) => {
+                def = item_def(&self.checker.typed.types, target);
+                target
+            }
+            None => item,
+        };
         if self.const_panic_hook(def) {
             self.validate_const_panic_payload(call.source, def, item)?;
             return Err(self.const_panic(call.source));
