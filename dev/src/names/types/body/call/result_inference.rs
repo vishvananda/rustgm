@@ -1428,6 +1428,7 @@ impl Body<'_, '_> {
             };
             Ok((left, right))
         })?;
+        let mut generic_subject = false;
         for request in &pending {
             if let Some(subject) = self
                 .scratch
@@ -1435,6 +1436,7 @@ impl Body<'_, '_> {
                 .finish_known(&mut self.checker.typed.types, request.subject)
                 .map_err(|failure| self.checker.error(source, failure.message()))?
             {
+                generic_subject |= self.checker.typed.types.has_parameters(subject);
                 self.prepare_opaque_contract(source, subject)?;
             }
         }
@@ -1446,6 +1448,12 @@ impl Body<'_, '_> {
             // signature's results were settled. Complete ready requests so
             // a known operand can constrain the other operand's open types.
             self.settle_call_equation(source)?;
+        } else if generic_subject && self.checker.for_lowir {
+            // A known subject naming the enclosing generics, such as a
+            // closure written in a generic function, is not closed, so its
+            // request waits for the body. Its implementation can already
+            // settle the result the next expression reads.
+            self.settle_callable_results(source)?;
         }
         if source_callable {
             // A callback can settle a generic argument to an associated

@@ -9005,6 +9005,42 @@
       ]
     },
     {
+      "path": "tests/spec/constrained-call-outputs/generic-closure-subject.rs",
+      "source_sha256": "69e5925475c4aa086be329b5f36953f66160def5b1088e27e67d6052856ff914",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constrained-call-outputs/generic-closure-subject-mismatch.rs",
+      "source_sha256": "491656c9f6f52f63fb01dad3d2a85731464a7e6895f4bfb384729da87e49d22a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
       "path": "tests/spec/callable-proof-width/context-width.rs",
       "exit_status": 0,
       "features": [

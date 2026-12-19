@@ -90,7 +90,11 @@ LowIR instances.
   its result as a tuple, nominal, array or callable. Retain complete argument,
   receiver, ownership, lifetime and quantified proof; a field use supplies no
   result shape. Normalize projections introduced by the selected output in the
-  existing body environment.
+  existing body environment. A closure written in a generic function names
+  that function's parameters, so a goal such as `Guard<{closure}>: Call` is
+  not closed; its implementation still settles the call's result before the
+  next expression reads a field of it
+  (`tests/spec/constrained-call-outputs/generic-closure-subject.rs`).
 - Prove original bodies, including unused closures and unused nested children,
   before accepting the program. Prove demanded substitutions and adapters as
   well. Returned references require actual source lifetime evidence; selection
