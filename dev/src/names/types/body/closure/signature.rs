@@ -4,7 +4,7 @@ use super::{
     Term, Terms, TypeId, TypedCrate, Walk, declarations, foreign_signature_regions_with,
 };
 use crate::names::types::FactResult;
-use crate::names::types::regions::capture::storage_anchors;
+use crate::names::types::regions::capture::{OutputSources, storage_anchors};
 use crate::names::types::regions::substitute::{Substitution, shift};
 use crate::source::output_index;
 use std::cell::{Cell, RefCell};
@@ -170,6 +170,67 @@ impl CapturedRegions {
 
     pub(super) fn storage_write(&self, origin: Region, target: Region, site: Site) {
         self.writes.borrow_mut().push((origin, target, site));
+    }
+
+    fn storage_write_once(&self, origin: Region, target: Region, site: Site) {
+        let mut writes = self.writes.borrow_mut();
+        if !writes
+            .iter()
+            .any(|&(written, stored, _)| (written, stored) == (origin, target))
+        {
+            writes.push((origin, target, site));
+        }
+    }
+
+    /// The finished body can relate enclosing regions that its result
+    /// anchoring did not see: a call's selected obligations can equate the
+    /// lifetime of a collected element with the result's, and an invariant
+    /// result argument equates a result slot with its source. Send each edge
+    /// between enclosing regions to the forming body, as rustc propagates a
+    /// closure's region requirements, so the closure can assume it. A result
+    /// slot chosen by the caller likewise gains each enclosing source.
+    pub(super) fn forward_finished_requirements(
+        &self,
+        flow: &mut OutputSources,
+        scope: &Scope,
+        source: Site,
+    ) -> bool {
+        let mut complete = true;
+        for (slot, _, incoming) in self.joined.borrow_mut().iter_mut() {
+            let slot = *slot;
+            complete &= flow.visit_while(slot, |region| {
+                if region == slot || !scope.is_captured_storage(region, self) {
+                    return true;
+                }
+                if !incoming.contains(&region) {
+                    incoming.push(region);
+                }
+                false
+            });
+        }
+        let visited = flow.visit_enclosing_targets(|flow, target| {
+            if target != Region::Static && !scope.is_captured_storage(target, self) {
+                return Ok(());
+            }
+            let inferred_target =
+                self.inferred_origin(target) || scope.is_contextual_region(target);
+            complete &= flow.visit_while(target, |region| {
+                if region == target || !scope.is_captured_storage(region, self) {
+                    return true;
+                }
+                // Stop at the first enclosing region on each path. Its own
+                // sources are visited from that region.
+                if inferred_target
+                    || self.inferred_origin(region)
+                    || scope.is_contextual_region(region)
+                {
+                    self.storage_write_once(region, target, source);
+                }
+                false
+            });
+            Ok(())
+        });
+        complete && visited.is_ok()
     }
 
     pub(super) fn form_joins(

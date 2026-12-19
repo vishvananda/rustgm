@@ -29,10 +29,11 @@
         "Option and Result combinators",
         "the ? operator",
         "derived Debug",
-        "qualified core prelude test attribute removal"
+        "qualified core prelude test attribute removal",
+        "closures whose input lifetime the caller infers, collecting a borrowed result or returning an invariant guard"
       ],
-      "source_sha256": "aaa69565313c8760a0f41b8e8abe843881b9d3c4bce375a5d853f463e5e2515a",
-      "stdout_sha256": "157ad6a64ae95be6fadc3c555ecd95e83df0af3f4eeb84422866b0c9969bd234"
+      "source_sha256": "5762c3af8ef7f7ca1596a6afeac9fbfe4894862206de2f34b1cb490566b59d3f",
+      "stdout_sha256": "662fac7812545962db503e596245bca8e6d3451a7e8df1f74302b4ad5d293365"
     },
     {
       "name": "slices",

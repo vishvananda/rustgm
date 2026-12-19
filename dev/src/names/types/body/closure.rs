@@ -1194,6 +1194,7 @@ impl Body<'_, '_> {
         let ty = self
             .anchor_quantified_inputs(ty.into(), scope, captures, start, false)?
             .resolved_type()?;
+        self.forward_finished_contextual_requirements(scope, captures, start)?;
         let (ty, caller_slots) = self.bind_inferred_closure_inputs(
             ty,
             source,

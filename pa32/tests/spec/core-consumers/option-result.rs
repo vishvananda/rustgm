@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 
+use core::cell::Cell;
 use core::fmt::{self, Write};
 
 // The qualified attribute removes this function before body checking.
@@ -99,6 +100,87 @@ fn first_even(values: &[i32]) -> Option<&i32> {
     values.iter().find(|v| **v % 2 == 0)
 }
 
+// Each closure's input lifetime comes from the caller's inference. The caller
+// proves what the body requires of it, including what the body's selected
+// obligations or its invariant result require only once they are known.
+struct Label([u8; 2]);
+
+impl Label {
+    fn text(&self) -> &str {
+        match core::str::from_utf8(&self.0) {
+            Ok(text) => text,
+            Err(_) => "?",
+        }
+    }
+}
+
+struct Spaced<'a> {
+    names: [&'a str; 3],
+    len: usize,
+}
+
+impl<'a> FromIterator<&'a str> for Spaced<'a> {
+    fn from_iter<I: IntoIterator<Item = &'a str>>(iter: I) -> Self {
+        let mut spaced = Spaced { names: [""; 3], len: 0 };
+        for name in iter {
+            if spaced.len < spaced.names.len() {
+                spaced.names[spaced.len] = name;
+                spaced.len += 1;
+            }
+        }
+        spaced
+    }
+}
+
+struct Export<'a> {
+    namespace: Option<Spaced<'a>>,
+}
+
+fn export<'a>(labels: &'a Option<[Label; 2]>) -> Export<'a> {
+    Export {
+        namespace: labels.as_ref().map(|ns| ns.iter().map(|s| s.text()).collect()),
+    }
+}
+
+fn export_texts<'a>(labels: &'a Option<[Label; 2]>) -> Option<Spaced<'a>> {
+    labels.as_ref().map(|ns| ns.iter().map(Label::text).collect())
+}
+
+struct Guard<'a, T>(&'a Cell<T>);
+
+struct Poisoned<T>(T);
+
+impl<T> Poisoned<T> {
+    fn into_inner(self) -> T {
+        self.0
+    }
+}
+
+fn lock<'a, T>(cell: &'a Cell<T>, poisoned: bool) -> Result<Guard<'a, T>, Poisoned<Guard<'a, T>>> {
+    if poisoned { Err(Poisoned(Guard(cell))) } else { Ok(Guard(cell)) }
+}
+
+static SEED: u32 = 4;
+
+fn closure_lifetimes(out: &mut Out) -> fmt::Result {
+    let labels = Some([Label(*b"ab"), Label(*b"cd")]);
+    let exported = export(&labels);
+    let texts = export_texts(&labels);
+    let first = match exported.namespace.as_ref() {
+        Some(spaced) => spaced.names[0],
+        None => "",
+    };
+    let second = match texts.as_ref() {
+        Some(spaced) => spaced.names[1],
+        None => "",
+    };
+    let count = texts.as_ref().map_or(0, |spaced| spaced.len);
+    let cell = Cell::new(None::<&'static u32>);
+    let guard = lock(&cell, true).unwrap_or_else(|e| e.into_inner());
+    guard.0.set(Some(&SEED));
+    writeln!(out, "closure lifetimes {first} {second} {count} {:?}", cell.get())
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let some: Option<i32> = Some(20);
     let none: Option<i32> = None;
@@ -183,5 +265,6 @@ fn run(out: &mut Out) -> fmt::Result {
     let maybe: Option<u32> = [Some(1u32), Some(2), None].into_iter().sum();
     let product: Option<u32> = [Some(2u32), Some(5)].into_iter().product();
     writeln!(out, "sum options {:?} {:?}", maybe, product)?;
+    closure_lifetimes(out)?;
     Ok(())
 }

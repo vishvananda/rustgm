@@ -854,6 +854,37 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    pub(super) fn forward_finished_contextual_requirements(
+        &mut self,
+        scope: &Scope,
+        captures: &CapturedRegions,
+        start: &FactStart,
+    ) -> Result<()> {
+        if !self.checker.for_lowir
+            || !self.checker.graph.has_source_sysroot()
+            || !scope.has_contextual_regions() && !captures.has_inferred_origins()
+        {
+            return Ok(());
+        }
+        let source = self.regions.root;
+        let typed = &self.checker.typed;
+        let mut flow = OutputSources::new(
+            typed,
+            (source, captures.end()),
+            &typed.regions[start.regions..],
+            &typed.contracts.uses[start.uses..],
+            false,
+        );
+        flow.index();
+        if captures.forward_finished_requirements(&mut flow, scope, source) {
+            Ok(())
+        } else {
+            Err(self
+                .checker
+                .error(source, "closure result region work budget exhausted"))
+        }
+    }
+
     pub(super) fn anchor_quantified_inputs(
         &mut self,
         signature: Term,

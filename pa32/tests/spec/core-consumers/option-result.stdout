@@ -29,3 +29,4 @@ ok Some(3) err Some(Empty) None
 is true false true
 sum results Ok(6) Err(BadDigit(120))
 sum options None Some(10)
+closure lifetimes ab cd 2 Some(4)
