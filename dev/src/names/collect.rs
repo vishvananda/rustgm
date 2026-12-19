@@ -1105,15 +1105,27 @@ impl Graph {
             .into_iter()
             .flat_map(|parts| file.arena.children(parts))
             .chain(parts.is_none().then_some(site.node))
-            .map(|id| self.names.get(file.name(id)));
+            .map(|id| self.names.get(file.name(id)))
+            .peekable();
         let wrong = || self.error(site, "visibility must name an ancestor module");
-        let mut base = match names.next() {
-            Some("crate") if !absolute => ROOT,
-            Some("self") if !absolute => module,
-            Some("super") if !absolute => self.modules.get(module).parent.ok_or_else(wrong)?,
-            _ => return Err(wrong()),
+        let keyword = names
+            .peek()
+            .is_some_and(|name| matches!(*name, "crate" | "self" | "super" | "$crate"));
+        let mut base = if keyword && !absolute {
+            match names.next() {
+                Some("crate") => ROOT,
+                Some("self") => module,
+                Some("super") => self.modules.get(module).parent.ok_or_else(wrong)?,
+                _ => return Err(wrong()),
+            }
+        } else if !keyword && self.edition() == crate::edition::Edition::E2015 {
+            // Before 2018 a restriction path is crate-relative, with or
+            // without its leading `::`. Later editions only accept paths
+            // starting with `crate`, `self` or `super`.
+            ROOT
+        } else {
+            return Err(wrong());
         };
-        let mut names = names.peekable();
         while names.next_if_eq(&"super").is_some() {
             base = self.modules.get(base).parent.ok_or_else(wrong)?;
         }

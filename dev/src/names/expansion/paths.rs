@@ -494,14 +494,21 @@ impl Paths {
         (prelude, absolute): (bool, bool),
         imported: impl FnOnce(MacroKey, &[NameId]) -> Option<MacroKey>,
     ) -> ModulePath {
+        let legacy = absolute && graph.edition() == crate::edition::Edition::E2015;
         let Some((&head, rest)) = names.split_first() else {
-            return ModulePath::Found(caller);
+            return ModulePath::Found(if legacy { ROOT } else { caller });
         };
         let mut module = caller;
         let mut rest = rest;
         let mut lexical = false;
         let mut scopes = scopes;
         match graph.names.get(head) {
+            // Before 2018 `::path` starts at the crate root, like
+            // `crate::path`. Later it starts with a crate name.
+            _ if legacy => {
+                module = ROOT;
+                rest = names;
+            }
             _ if absolute => {
                 if self.module_binding(AliasScope::Extern, head).is_none() {
                     return ModulePath::Pending(AliasScope::Extern, head, false);
@@ -882,10 +889,22 @@ impl Session<'_> {
                 .or_else(|| libraries.get(&(AliasScope::Module(module), library)))
         };
         let explicit = local.or_else(|| libraries.get(&(AliasScope::Module(ROOT), library)));
+        // Before 2018 `::library` reaches only items of the crate root: its
+        // `extern crate` items and the injected standard library.
+        let implicit = if absolute && self.graph.edition() == crate::edition::Edition::E2015 {
+            let injected = if self.graph.modules.no_std {
+                "core"
+            } else {
+                "std"
+            };
+            self.graph.names.get(library) == injected
+        } else {
+            absolute || !self.graph.modules.get(module).no_prelude
+        };
         (
             explicit.copied().unwrap_or(library),
             explicit.is_some(),
-            absolute || !self.graph.modules.get(module).no_prelude,
+            implicit,
         )
     }
 
@@ -977,8 +996,9 @@ impl Session<'_> {
             (self.uses_source_prelude(module), absolute),
             |owner, names| self.imported_module_path(owner, names),
         );
+        let legacy = absolute && self.graph.edition() == crate::edition::Edition::E2015;
         if let ModulePath::Pending(scope, head, first) = path
-            && (first || scope == AliasScope::Extern)
+            && (first || scope == AliasScope::Extern || legacy && scope == AliasScope::Module(ROOT))
             && let Some((&library, rest)) = names.split_first()
             && library == head
         {

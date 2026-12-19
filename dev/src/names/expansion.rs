@@ -1948,7 +1948,10 @@ impl Session<'_> {
             .context_record(item_context)
             .filter(|record| matches!(record.kind, MacroKind::Declarative { .. }));
         let lookup_module = definition.map_or(task.module, |record| record.module);
-        let &[name] = names.as_slice() else {
+        // Before 2018 `::name!` selects a macro of the crate root's path
+        // scope. Later the head of an absolute path is a crate.
+        let legacy = absolute && self.graph.edition() == crate::edition::Edition::E2015;
+        let (&[name], false) = (names.as_slice(), legacy) else {
             return self.qualified_macro_in(task, lookup_module, &names, absolute);
         };
         if absolute {

@@ -510,6 +510,117 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/edition-paths/crate-root-paths-2015.rs",
+      "source_sha256": "5b8733a72ba006f2dd9b17ab9dd4c30439aafc9cecd76484f22402992ff43cd1",
+      "edition": "2015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-paths/crate-root-paths-2018.rs",
+      "source_sha256": "5b8733a72ba006f2dd9b17ab9dd4c30439aafc9cecd76484f22402992ff43cd1",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-paths/nested-item-2015.rs",
+      "source_sha256": "1d49ffb3b260788294dfb226b566dde56a8902fe3d4adfd569b52017e5e2e0b2",
+      "edition": "2015",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-paths/uninjected-core-2015.rs",
+      "source_sha256": "53ef0f8eebcf2a159c2026a87f507796575d69a8e6f1d47dd292272f0f50d596",
+      "edition": "2015",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-paths/textual-macro-2015.rs",
+      "source_sha256": "49a36125036644612e6e182f739e0ed9d99701765ec60d7a414747ef348361ef",
+      "edition": "2015",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-paths/relative-restriction-2018.rs",
+      "source_sha256": "ea7c08f3a4b3873292113364d417becccf34ccef74d86183d011b238087f144a",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/advisory-requests/both-default.rs",
       "source_sha256": "d8da3e4dfdbe42533a23951773b85083576090b972902d1a78c43bf57ecf1c4c",
       "exit_status": 0,

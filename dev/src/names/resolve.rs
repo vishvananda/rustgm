@@ -1260,16 +1260,18 @@ impl Resolver {
                 (Found::Scope(target), &rest[additional..], None)
             }
             _ => {
-                let head_ns = if rest.is_empty() && !absolute {
-                    namespace
-                } else {
-                    Namespace::Type
-                };
                 // Before 2018 a bare use path starts at the crate root, as
                 // does an absolute path. Explicit self/super qualifiers have
                 // already been handled above. No extern prelude is searched.
                 let legacy_root = self.graph.edition() == crate::edition::Edition::E2015
                     && (absolute || importing);
+                // From 2018 the head of `::name` is a crate. Before, it is an
+                // item of the crate root in the namespace the path requests.
+                let head_ns = if rest.is_empty() && (!absolute || legacy_root) {
+                    namespace
+                } else {
+                    Namespace::Type
+                };
                 let (found, prelude_module) = if legacy_root {
                     let root = self
                         .lexical_in(ROOT_SCOPE, first, head_ns, importing, context, &mut watch)?;

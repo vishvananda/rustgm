@@ -6,7 +6,9 @@ controls exercise trait dispatch, pattern matching, and the effect of
 documentation and diagnostic attributes on executable code. Its
 `spec/edition-captures/` pairs compare whole-binding captures before 2021
 with disjoint captures, and its controls reject a closure result that
-outlives a captured local or referent. The
+outlives a captured local or referent. Its `spec/edition-paths/` cases
+resolve `::` paths, imports, macro paths and visibility restrictions at the
+2015 crate root, and reject the same program in 2018. The
 [hosted graph](hosted-editions.json) checks mixed-edition execution against
 original std, with pinned source hashes and an exact output prediction.
 
