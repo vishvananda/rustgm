@@ -503,30 +503,33 @@ impl OverlapProof {
     fn object_may_witness(
         &mut self,
         checker: &mut Checker<'_>,
-        bounds: List,
+        terms: &Terms,
+        subject: Term,
         required: DefId,
     ) -> Result<bool> {
-        let types = &checker.typed.types;
-        let Some(principal) = types.object_principal(bounds) else {
+        // The demanded header path records all upcasts on the object itself,
+        // even while one of its type arguments is an inference variable.
+        let mut principal = None;
+        let mut parents = false;
+        if let Some(bounds) = terms.object_bound_terms(&checker.typed.types, subject) {
+            for (bound, _) in bounds {
+                match bound {
+                    ObjectBound::Principal(def, _) | ObjectBound::Supertrait(def, _)
+                        if def == required =>
+                    {
+                        return Ok(true);
+                    }
+                    ObjectBound::Principal(def, _) => principal = Some(def),
+                    ObjectBound::Supertrait(..) => parents = true,
+                    _ => {}
+                }
+            }
+        }
+        let Some(principal) = principal.filter(|_| !parents) else {
             return Ok(false);
         };
-        if principal == required {
-            return Ok(true);
-        }
-        // The demanded header path records all upcasts on the object itself.
         // Linear headers can form the target before the principal's bounds
-        // are available. In that case read the completed parent declarations
-        // once per principal, including quantified and where-clause bounds.
-        let mut parents = types.object_bound_list(bounds).iter().filter_map(|bound| {
-            if let ObjectBound::Supertrait(def, _) = *bound {
-                Some(def)
-            } else {
-                None
-            }
-        });
-        if let Some(first) = parents.next() {
-            return Ok(first == required || parents.any(|def| def == required));
-        }
+        // are available. Read the completed declarations once per principal.
         if let Some(known) = self.object_parents.get(&principal) {
             return Ok(known.contains(&required));
         }
@@ -604,8 +607,8 @@ impl OverlapProof {
         if !ordinary || self.depth >= 64 || self.work >= 1_000_000 {
             return Ok(false);
         }
-        if let Some(Shape::Object(_, bounds)) = terms.shape(types, root)
-            && self.object_may_witness(checker, bounds, goal.definition)?
+        if matches!(terms.shape(types, root), Some(Shape::Object(..)) | None)
+            && self.object_may_witness(checker, terms, root, goal.definition)?
         {
             return Ok(false);
         }
@@ -776,8 +779,13 @@ impl OverlapProof {
         key: Option<Application>,
     ) -> Result<bool> {
         let types = &mut checker.typed.types;
-        let shape = terms.shape(types, root).ok_or(Missing("type shape"))?;
-        let head = Head::of_shape(types, root, shape);
+        let head = match terms.shape(types, root) {
+            Some(shape) => Head::of_shape(types, root, shape),
+            None if terms.is_deferred_object(root) => {
+                Head::Object(object_principal(types, terms, root))
+            }
+            None => return Err(Missing("type shape").into()),
+        };
         let exact = key.and_then(|key| {
             selection::exact_arguments(types, key.arguments).then_some(key.arguments)
         });
@@ -953,6 +961,13 @@ fn lacks_builtin_call(
     }
 }
 
+fn object_principal(types: &Types, terms: &Terms, root: Term) -> Option<DefId> {
+    let (ObjectBound::Principal(def, _), _) = terms.object_bound_terms(types, root)?.next()? else {
+        return None;
+    };
+    Some(def)
+}
+
 fn has_local_impl_input(checker: &Checker<'_>, terms: &mut Terms, goal: &Goal) -> bool {
     let arguments = goal
         .arguments
@@ -996,9 +1011,8 @@ fn is_local_input(checker: &Checker<'_>, terms: &mut Terms, mut input: Term, dep
                         if is_local_input(checker, terms, child, depth + 1))
                 });
             }
-            Some(Shape::Object(_, bounds)) => {
-                return types
-                    .object_principal(bounds)
+            Some(Shape::Object(..)) | None => {
+                return object_principal(types, terms, input)
                     .is_some_and(|def| checker.graph.def(def).site.is_some());
             }
             _ => return false,
@@ -1020,7 +1034,10 @@ fn could_be_downstream_local(
         input = terms.root(input);
         match terms.shape(types, input) {
             Some(Shape::Reference(_, _, referent)) => input = referent,
-            Some(Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..)) | None => {
+            // Substitution can change a trait object's arguments, never
+            // the crate owning its principal.
+            None => return !terms.is_deferred_object(input),
+            Some(Shape::Parameter(..) | Shape::Projection(..) | Shape::Opaque(..)) => {
                 return true;
             }
             Some(Shape::Aggregate(def, _, _, arguments))

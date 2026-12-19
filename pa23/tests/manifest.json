@@ -6893,6 +6893,74 @@
       "features": [
         "pa23.lifetimes"
       ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/open-explicit-overlap.rs",
+      "source_sha256": "9529cde96a53f7b58e6f64b8bffc4884262eddecddbdf0f12333e374c2b603e5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/open-forwarding.rs",
+      "source_sha256": "b90e1acd419d86419320cfa7f9e713b351f95c7f5c0dc495e6683b20fa15d6f8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/open-supertrait-overlap.rs",
+      "source_sha256": "c8863553adc34318df35eb3b3ac33e568c6b1a0d16aa2f333a62b4b79136d058",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/open-wrapper.rs",
+      "source_sha256": "7e1d4c3239633e1dd9cc1b634029585bdc1a1a95c51c1cf9628dbd271f07e2ec",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ],
+      "native": {
+        "kind": "codegen",
+        "reason": "The two generic impls must be disjoint even if the main function uses neither."
+      }
     }
   ]
 }

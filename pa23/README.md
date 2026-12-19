@@ -41,7 +41,10 @@ existing LowIR backend contract.
   implementation could apply to the object before ruling out overlap.
   Even when `A` is open, `dyn Read<A>` is unsized. An impl for `&T` with
   the implicit `T: Sized` cannot match `&dyn Read<A>`. With `T: ?Sized`
-  instead, the two impls can overlap
+  instead, the two impls can overlap. An open argument also leaves the
+  object's principal unchanged. A forwarding impl whose bound the object
+  cannot meet does not cause a conflict, even through a generic wrapper.
+  Check for a matching supertrait or written implementation first
   (`tests/spec/members/object-coherence/`).
 - Permit nominal struct-tail reference `as` casts through the existing object
   coercion proof and selected terminal conversion. Preserve single evaluation,
