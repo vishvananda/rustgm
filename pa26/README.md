@@ -65,6 +65,8 @@ Both comparison operands are borrowed in source order. Each borrow views its
 operand through a supertype, so `Option<&'static str>` compares with
 `Option<&'a str>` without requiring `'a: 'static`. An invariant operand type
 or an implementation for a named lifetime still constrains the operands.
+This also applies to a tuple of options. A comparison with string literals
+lets both local borrows end before the next mutation.
 Honor selected overrides and prove default bodies under their own
 assumptions. Keep floating NaN behavior and the canonical comparison
 `Ordering` distinct from atomic ordering. Reference and sequence

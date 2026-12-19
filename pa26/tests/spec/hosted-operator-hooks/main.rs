@@ -44,6 +44,16 @@ fn order<T: Ord, K: Ord>(values: &mut [T], key: impl Fn(&T) -> K) {
     values.sort_unstable_by(|a, b| (key(a), a).cmp(&(key(b), b)));
 }
 
+fn check_pair(items: &mut [String]) -> bool {
+    let [a, b] = items else { return false };
+    // Comparing with literals must let both local borrows end here.
+    let pair = (Some(a.as_str()), Some(b.as_str()));
+    let same = pair == (Some("red"), Some("blue"));
+    a.clear();
+    b.clear();
+    same
+}
+
 // The later call supplies an integer to the outer closure. Only one
 // comparison with u16 can take that argument.
 struct Number(u16);
@@ -66,6 +76,9 @@ fn main() {
     order(&mut values, |v| v % 2);
     assert_eq!(values, [2, 1, 3]);
     assert_eq!(lookup(&[(4, 19), (6, 42)]), Some(42));
+    let mut pair = ["red".to_string(), "blue".to_string()];
+    assert!(check_pair(&mut pair));
+    assert!(pair.iter().all(String::is_empty));
     let left = (2u16, "ash", 11i32);
     let right = (2u16, "oak", 3i32);
     let later = (2u16, "oak", 4i32);

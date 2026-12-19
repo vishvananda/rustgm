@@ -1,7 +1,7 @@
 use super::{
     BinaryOp, Body, COMPARISON, Class, DefId, Missing, Operation, PendingOp, Primitive,
-    RegionCoercion, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, Value,
-    closure, declarations, store, terms,
+    RegionCoercion, RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, Value, closure,
+    declarations, store, terms,
 };
 use crate::names::external::{ComparisonMethod, ComparisonTrait};
 use crate::names::source_bindings::Role;
@@ -437,14 +437,21 @@ impl Body<'_, '_> {
     ) -> Result<(Term, Term)> {
         let originals = (operands[0].1.term, operands[1].1.term);
         let terms = &mut self.scratch.terms;
-        let crate_data = &mut self.checker.typed;
-        let (Some(left), Some(right)) = (
-            terms.root(originals.0).concrete(),
-            terms.root(originals.1).concrete(),
-        ) else {
+        let mut known = [None; 2];
+        for (slot, input) in known.iter_mut().zip([originals.0, originals.1]) {
+            *slot = terms.root(input).concrete();
+            if !sequence && slot.is_none() {
+                // Constructors inside a tuple can still be represented
+                // by deferred nodes after all their inputs are known.
+                *slot = terms
+                    .finish_known(&mut self.checker.typed.types, input)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?;
+            }
+        }
+        let [Some(left), Some(right)] = known else {
             return Ok(originals);
         };
-        let types = &crate_data.types;
+        let types = &self.checker.typed.types;
         if left == right
             || !types.has_regions(left)
             || !types.has_regions(right)
@@ -469,14 +476,9 @@ impl Body<'_, '_> {
         // Compare both places through one short-lived view. The usual
         // variance check constrains invariant element positions in both
         // directions while leaving the operands' own types intact.
-        let common = if sequence {
-            self.fresh_operand_regions(site, left)?
-        } else {
-            let Some(common) = self.borrowed_tuple_view(site, left, right) else {
-                return Ok(originals);
-            };
-            common
-        };
+        // Tuple fields can themselves carry borrows, as in
+        // (Option<&str>, Option<&str>). Freshen their nested regions.
+        let common = self.fresh_operand_regions(site, left)?;
         for (operand, value) in operands {
             self.scratch.region_coercions.push((
                 operand,
@@ -596,46 +598,5 @@ impl Body<'_, '_> {
             ));
         }
         Ok(Some((views[0].into(), views[1].into())))
-    }
-
-    fn borrowed_tuple_view(&mut self, site: Site, left: TypeId, right: TypeId) -> Option<TypeId> {
-        let types = &mut self.checker.typed.types;
-        let (Shape::Tuple(left), Shape::Tuple(right)) = (types.get(left), types.get(right)) else {
-            return None;
-        };
-        let (left, right) = (types.lists.get(left), types.lists.get(right));
-        if left.len() != right.len() {
-            return None;
-        }
-        let mut fields: Vec<_> = left
-            .iter()
-            .zip(right)
-            .map(|(&left, &right)| {
-                if left == right {
-                    return Some((left, None));
-                }
-                match (types.get(left), types.get(right)) {
-                    (Shape::Reference(lm, _, lp), Shape::Reference(rm, _, rp))
-                        if lm == rm && lp == rp =>
-                    {
-                        Some((left, Some((lm, lp))))
-                    }
-                    _ => None,
-                }
-            })
-            .collect::<Option<_>>()?;
-        for (ty, borrow) in &mut fields {
-            if let Some((mutable, pointee)) = *borrow {
-                let region = self.regions.fresh(
-                    &mut self.checker.typed.regions,
-                    site,
-                    RegionOrigin::Inference,
-                );
-                *ty = types.intern(Shape::Reference(mutable, region, pointee));
-            }
-        }
-        let fields: Vec<_> = fields.into_iter().map(|(ty, _)| ty).collect();
-        let fields = types.lists.intern(&fields);
-        Some(types.intern(Shape::Tuple(fields)))
     }
 }
