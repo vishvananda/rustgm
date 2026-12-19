@@ -1,6 +1,6 @@
 use super::{
     Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions, ConstArgument, DefId,
-    Predicate, Region, Result, Site, Terms, TraitProof, Types, cap_holds,
+    GoalOrigin, Predicate, Region, Result, Site, Terms, TraitProof, Types, cap_holds,
     complete_projection_arguments, parameter_capabilities, regions, replace_region,
     resolve_condition_type, retain_condition_shape, retain_outlives_shape,
 };
@@ -150,6 +150,18 @@ impl TraitProof {
                 Predicate::Trait(_) => {}
                 Predicate::ForAll(id) => {
                     if !complete {
+                        if let ConditionSite::Implementation { goal, .. } = condition_site
+                            && matches!(goal.origin, Some(GoalOrigin::MethodProbe))
+                            && self.impossible_lookup_premise(
+                                (checker, source, terms),
+                                assumptions,
+                                id,
+                                environment,
+                                &mut condition_types,
+                            )?
+                        {
+                            return Ok(Conditions::Rejected(None));
+                        }
                         return Ok(Conditions::Pending);
                     }
                     let result = self.check_condition_clause(
@@ -243,6 +255,42 @@ impl TraitProof {
         } else {
             Conditions::Pending
         })
+    }
+
+    // A missing trait on a fixed receiver rules out a method even if the
+    // impl has open arguments. Lookup discards its substitutions and region
+    // requirements. A successful probe still owes the whole binder at use.
+    fn impossible_lookup_premise(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        id: regions::quantified::Id,
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+        substitute: &mut regions::substitute::Substituter,
+    ) -> Result<bool> {
+        let clause = checker.typed.quantified(id);
+        let Predicate::Trait(application) = clause.predicate else {
+            return Ok(false);
+        };
+        if application.contains_projection(&checker.typed.types) {
+            return Ok(false);
+        }
+        let Predicate::Trait(instance) =
+            clause.static_instance(&mut checker.typed.types, substitute, lifetimes)
+        else {
+            return Ok(false);
+        };
+        let required = self.instantiate(
+            (checker, source, terms),
+            instance,
+            Some(owner),
+            &[],
+            arguments,
+        )?;
+        Ok(terms.find_root(required.subject).concrete().is_some()
+            && self
+                .check_premise(checker, source, terms, assumptions, &required)?
+                .is_none())
     }
 
     fn infer_condition_inputs(

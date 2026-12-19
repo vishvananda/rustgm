@@ -14960,6 +14960,42 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/method-lookup/higher-trait.rs",
+      "source_sha256": "81ab755bbc7cb668396fb7d95065f085c19b8a001f31a43413d4b059a07cba7e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/method-lookup/higher-trait-wins.rs",
+      "source_sha256": "cefb43ee7b1d852b6400817565eb31519c0027de67b5ab29b31dab96f70ca297",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.binders"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

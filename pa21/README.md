@@ -36,6 +36,13 @@ open input, as `F: for<'a> Apply<&'a Pair>` does for `f.apply(&value)`, gives
 the input a fresh lifetime for each bound one, never `'static`, and the
 borrowed argument then coerces to it.
 
+During method lookup, a blanket implementation can have open arguments
+and still require a trait that its receiver cannot satisfy. For example,
+a shared method requiring `F: for<'a> Accept<&'a A>` cannot hide a mutable
+method on a generic `F` with no such implementation or caller bound. When
+the bound holds, keep the shared method in the usual lookup order
+(`tests/spec/binders/method-lookup/`).
+
 Coherence reads a quantified premise the same way. A type satisfies
 `F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
 lifetimes never separate impl headers, so a type with no possible
