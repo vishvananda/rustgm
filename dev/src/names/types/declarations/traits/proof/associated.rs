@@ -609,12 +609,19 @@ impl TraitProof {
             let known = terms
                 .finish_known(&mut checker.typed.types, left)
                 .map_err(|failure| checker.error(source, failure.message()))?;
+            // A preview still links the parameter to an open normal form, so
+            // `B` in `impl<B, P: Out<Value = B>>` names the caller's `?T` for
+            // `P = (?T,)`. The deduction stays pending.
+            let open =
+                known.is_none() && !has_previewable_result(&checker.typed.types, terms, left);
+            if open && proved.is_some() {
+                return Ok(Conditions::Pending);
+            }
             let left = match known {
                 Some(ty) => self
                     .normalize_constraint_type(checker, source, assumptions, ty)?
                     .into(),
-                None if has_previewable_result(&checker.typed.types, terms, left) => left,
-                None => return Ok(Conditions::Pending),
+                None => left,
             };
             let written_result = right;
             let right = substitute_condition_type(
@@ -652,6 +659,9 @@ impl TraitProof {
                 }
                 Err(Failure::Unresolved) => return Ok(Conditions::Pending),
                 Err(_) => return Ok(Conditions::Rejected(None)),
+            }
+            if open {
+                return Ok(Conditions::Pending);
             }
         }
         Ok(Conditions::Complete)

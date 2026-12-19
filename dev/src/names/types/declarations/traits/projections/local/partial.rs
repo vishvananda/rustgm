@@ -24,6 +24,7 @@ impl LocalProjections {
         {
             return Ok(());
         }
+        let before = terms.find_root(result);
         let checkpoint = terms.checkpoint();
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
@@ -35,9 +36,13 @@ impl LocalProjections {
             &applied.arguments,
         );
         // Retain a usable shape or numeric constraint. Completion still checks the selected
-        // parent's premises and publishes their region requirements.
+        // parent's premises and publishes their region requirements. A conditional shape may
+        // also be another, older inference variable: `B` in `impl<B, P: Out<Value = B>>`
+        // becomes the caller's `?T` through `<(?T,) as Out>::Value`.
+        let after = terms.find_root(result);
+        let linked = conditional_shape && after != before && checkpoint.predates(after);
         let retain = matches!(preview, Ok(Some(complete)) if complete || conditional_shape)
-            && has_previewable_result(&checker.typed.types, terms, result);
+            && (linked || has_previewable_result(&checker.typed.types, terms, result));
         terms.resolve_checkpoint(checkpoint, retain);
         if !retain && revision == checker.type_publication_revision() {
             checker.typed.types.rewind(types);

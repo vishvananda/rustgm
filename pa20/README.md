@@ -70,7 +70,11 @@ that names a header variable only a projection premise determines, as `T` in
 `impl<'a, T: 'a + Copy, I: Iter<Item = &'a T>> Iter for Copied<I>`, takes that
 premise's own normal form, so `next` on a `Copied` chain over open integers
 yields the slice's own integer before `+=` or an `Iter<Item = u8>` bound fixes
-it (`tests/spec/projections/member-inference/`).
+it. That normal form may itself still be open: through a blanket
+`impl<I: Source> IntoSource for I`, `B` in `impl<B, P: Out<Value = B>> Source
+for Wrap<P>` is the caller's open `T` of `P = (T,)`, which an
+`IntoSource<Item = Big>` bound then fixes, and a bound the premise's own
+type cannot meet rejects (`tests/spec/projections/member-inference/`).
 
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same

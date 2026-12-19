@@ -15120,6 +15120,26 @@
       ]
     },
     {
+      "path": "tests/spec/blanket-callable-projections/open-closure-result.rs",
+      "source_sha256": "ea82d73e15859b101d7e41f474f91790fcf12def1d0e3ed3809d9f74f5aead7a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/borrowed-item-premises/map-filter-count.rs",
       "exit_status": 0,
       "source_sha256": "a03a15757c0b7c15a8087e03843ad92165e6d815ea1b1aede5988d15ab4d3119",

@@ -23,6 +23,13 @@ pub(in crate::names::types) struct Checkpoint {
     changes: usize,
 }
 
+impl Checkpoint {
+    /// Whether `term` names an inference variable older than this checkpoint.
+    pub(in crate::names::types) fn predates(&self, term: Term) -> bool {
+        term.concrete().is_none() && (term.0 as usize) < self.entries
+    }
+}
+
 impl Terms {
     pub(in crate::names::types) fn checkpoint(&mut self) -> Checkpoint {
         let journal = self.journal.ensure();

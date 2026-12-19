@@ -71,7 +71,10 @@ LowIR instances.
   signature matches that input. Required callable goals may wait for inference.
   A blanket implementation whose condition is a quantified callable bound
   normalizes its members for a closure whose result is still being inferred,
-  keeping that condition's binders below the projection's own scope
+  keeping that condition's binders below the projection's own scope. A member
+  that another blanket implementation forwards, as `IntoSource::Item` names
+  `Source::Item` for `Mapped<F>` with `F: FnMut(u8) -> B`, takes the
+  closure's still-open result, which the caller's bound then fixes
   (`tests/spec/blanket-callable-projections/`).
   When only the creator's later inference settles a closure's result, check
   the closure body with that result in the body's own lifetime frame. The
