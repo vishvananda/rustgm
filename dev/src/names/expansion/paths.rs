@@ -666,6 +666,7 @@ impl Session<'_> {
         module: ModuleId,
         name: NameId,
         original: NameId,
+        access: Access,
     ) {
         let scope = self.alias_scope(module);
         if self
@@ -675,6 +676,18 @@ impl Session<'_> {
             .is_none()
         {
             self.paths.wake(Key::Module(scope, name), &mut self.ready);
+        }
+        // The item binds the library's root like a module, so paths such as
+        // `crate::alias::m`, `super::alias::m` and globs of this module reach
+        // the library's exported macros.
+        if let Some(krate) = self.metadata_library(self.graph.names.get(original), true) {
+            self.paths.bind_imported_module(
+                scope,
+                name,
+                MacroKey { krate, ordinal: 0 },
+                access,
+                &mut self.ready,
+            );
         }
     }
 
@@ -1006,7 +1019,7 @@ impl Session<'_> {
             .map_or(AliasScope::Module(module), AliasScope::Block)
     }
 
-    fn expansion_access(
+    pub(super) fn expansion_access(
         &self,
         module: ModuleId,
         file: &load::File,

@@ -1434,9 +1434,10 @@ impl Session<'_> {
             {
                 let local = file.source.spelling(alias.unwrap_or(original));
                 if local != "_" {
+                    let access = self.expansion_access(module, file, item.visibility);
                     let name = self.graph.names.intern(local);
                     let original = self.graph.names.intern(crate_name);
-                    self.declare_macro_library(module, name, original);
+                    self.declare_macro_library(module, name, original, access);
                 }
             }
             self.intern_item_name(site);

@@ -150,8 +150,12 @@ controls consume it; the owning checkpoint records candidate results.
 second provider. Its clients use `use` imports, paths and
 `#[macro_use] extern crate` in 2015, 2018 and 2024. Their cases cover `$crate`
 binding against a local name, `pat` fragments in the provider's edition,
-root-only publication, unexported macros and colliding names. All twelve rustc
-predictions were declared before the run. The
+root-only publication, unexported macros and colliding names. The
+`extern-crate` clients reach the exported macros through an `extern crate`
+item by `crate::`, `super::` and `self::` paths and by globs, including a
+`pub extern crate` in a submodule. Neither a `use` nor a macro path reaches
+them through a private one in another module. All sixteen rustc predictions
+were declared before their runs. The
 `crate_linking::declarative_exports` controls check the provider envelope.
 `scripts/check_macro_metadata.py` runs both macro files, with consumer import
 and native execution (`docs/parallel/macro-metadata.md`).
