@@ -21,6 +21,12 @@ before either compiler runs; both must meet it.
   output and standard error must be identical. Standard error is compared
   without thread ids, and without the `RUST_BACKTRACE` note, which the
   hosted std omits: it is built without std's `backtrace` feature.
+- Test harnesses: `--test` over top-level and nested tests, ignored tests,
+  `should_panic` and `Result` tests. The compile must leave the same files;
+  each run with libtest's options (thread count, filters, `--ignored`,
+  `--exact`, `--skip`, `--nocapture`, `--list` and its JSON form) must give
+  the same status and output, without timings. `--test` with
+  `-C panic=abort` is refused as rustc refuses it.
 - Workspaces (`--cargo`):
   - The pinned Cargo checks a two-crate library workspace with a renamed
     dependency and features: it passes, a second check does no work, the
@@ -33,6 +39,9 @@ before either compiler runs; both must meet it.
     nothing the second time.
   - A build script that compiles C into a static library and links it with
     `cargo::rustc-link-lib` and `cargo::rustc-link-search`.
+  - `cargo test --lib --bins --tests` runs a library's unit tests, a
+    binary's and an integration test with rustc's output, and a failing
+    integration test fails the run with status 101.
 
 Usage: scripts/check_rustc_interface.py --rustgm obj/toolchain/bin/rustgm [--cargo]
 `make toolchain` lays out the sysroot the compiler finds beside itself.
@@ -215,7 +224,102 @@ PROBES = [
                                                       '--cap-lints=warn'], 0),
     ('crate-name-attribute', 'named_library', False, {}, ['--crate-type=lib',
                                                         '--emit=dep-info,metadata'], 0),
+    ('test-panic-abort', 'library_only', False, {}, ['--test', '-C', 'panic=abort'], 1),
 ]
+
+# A test harness: top-level and nested tests, ignored tests with and without
+# a reason, `should_panic` with a matching, absent and wrong message, and
+# tests returning `Result`.
+HARNESS = (
+    'pub fn add(left: u64, right: u64) -> u64 {\n'
+    '    left + right\n'
+    '}\n'
+    '\n'
+    '#[test]\n'
+    'fn top_level() {\n'
+    '    assert_eq!(add(1, 1), 2);\n'
+    '}\n'
+    '\n'
+    '#[cfg(test)]\n'
+    'mod tests {\n'
+    '    use super::*;\n'
+    '\n'
+    '    #[test]\n'
+    '    fn it_works() {\n'
+    '        let result = add(2, 2);\n'
+    '        assert_eq!(result, 4);\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    fn it_fails() {\n'
+    '        assert_eq!(add(2, 2), 5, "math is broken");\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    #[ignore = "slow"]\n'
+    '    fn ignored_with_reason() {}\n'
+    '\n'
+    '    #[test]\n'
+    '    #[ignore]\n'
+    '    fn ignored_plain() {\n'
+    '        panic!("never runs");\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    #[should_panic(expected = "boom")]\n'
+    '    fn panics_as_expected() {\n'
+    '        panic!("boom here");\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    #[should_panic]\n'
+    '    fn panics_plain() {\n'
+    '        let v: Vec<u8> = Vec::new();\n'
+    '        let _ = v[3];\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    #[should_panic = "other"]\n'
+    '    fn panics_wrong_message() {\n'
+    '        panic!("boom");\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    fn returns_ok() -> Result<(), String> {\n'
+    '        Ok(())\n'
+    '    }\n'
+    '\n'
+    '    #[test]\n'
+    '    fn returns_err() -> Result<(), String> {\n'
+    '        Err("bad".to_string())\n'
+    '    }\n'
+    '\n'
+    '    mod nested {\n'
+    '        #[test]\n'
+    '        fn deep() {\n'
+    '            println!("captured output");\n'
+    '        }\n'
+    '\n'
+    '        mod deeper {\n'
+    '            #[test]\n'
+    '            fn deepest() {}\n'
+    '        }\n'
+    '    }\n'
+    '}\n'
+)
+# (arguments to the test executable, environment, expected exit status)
+HARNESS_RUNS = [
+    (['--test-threads=1'], {}, 101),
+    (['--test-threads=1', '--ignored'], {}, 101),
+    (['--test-threads=1', 'nested'], {}, 0),
+    (['--test-threads=1', '--include-ignored', '--exact', 'tests::ignored_plain'], {}, 101),
+    (['--list'], {}, 0),
+    (['--list', '--ignored'], {}, 0),
+    (['--test-threads=1', '--nocapture', 'tests::nested'], {}, 0),
+    (['--test-threads=1', '--skip', 'fails', '--skip', 'wrong', '--skip', 'err'], {}, 0),
+    (['-Zunstable-options', '--format=json', '--list'], {'RUSTC_BOOTSTRAP': '1'}, 0),
+]
+ELAPSED = re.compile(rb'finished in \d+\.\d+s')
 
 WORKSPACE = {
     'Cargo.toml': '[workspace]\nmembers = ["alpha", "beta"]\nresolver = "3"\n',
@@ -328,6 +432,23 @@ NATIVE = {
     'runner/src/main.rs': 'fn main() {\n    println!("triple {}", native::triple(14));\n}\n',
 }
 TYPE_ERROR = ('alpha/src/util.rs', 'pub fn base() -> u32 {\n    "forty-one"\n}\n')
+TESTED = {
+    'Cargo.toml': '[workspace]\nmembers = ["calc"]\nresolver = "3"\n',
+    'calc/Cargo.toml': ('[package]\nname = "calc"\nversion = "0.1.0"\nedition = "2024"\n\n'
+                        '[lib]\ndoctest = false\n'),
+    'calc/src/lib.rs': ('pub fn double(x: u32) -> u32 {\n    x * 2\n}\n\n#[cfg(test)]\n'
+                        'mod tests {\n    use super::*;\n\n    #[test]\n'
+                        '    fn doubles() {\n        assert_eq!(double(4), 8);\n    }\n\n'
+                        '    #[test]\n    #[ignore]\n    fn slow() {}\n}\n'),
+    'calc/src/main.rs': ('fn main() {\n    println!("{}", calc::double(21));\n}\n\n'
+                         '#[test]\nfn doubles_one() {\n    assert_eq!(calc::double(1), 2);\n}\n'),
+    'calc/tests/outside.rs': ('#[test]\nfn from_outside() {\n'
+                              '    assert_eq!(calc::double(5), 10);\n}\n\n'
+                              '#[test]\n#[should_panic(expected = "overflow")]\n'
+                              'fn overflows() {\n    let _ = calc::double(u32::MAX);\n}\n'),
+}
+FAILING_TEST = ('calc/tests/failing.rs', '#[test]\nfn wrong() {\n'
+                '    assert_eq!(calc::double(2), 5);\n}\n')
 
 
 def fresh(folder):
@@ -391,6 +512,37 @@ def check_probes(rustgm, folder, failures):
         if set(statuses.values()) != {expected} or outcomes['rustc'][1] != outcomes['rustgm'][1]:
             failures.append(f'probe {name}: expected {expected}, got {outcomes}')
     return len(PROBES)
+
+
+def test_output(output):
+    """A test run's output without its timing, thread ids and backtrace note."""
+    output = ELAPSED.sub(b'finished in T', output)
+    return THREAD_ID.sub(rb"thread '\1'", output).replace(BACKTRACE_NOTE, b'')
+
+
+def check_harness(rustgm, folder, failures):
+    """`--test`: compile the harness with both compilers, then run it with libtest's options."""
+    built = {}
+    for name, compiler in (('rustc', PINNED / 'rustc'), ('rustgm', rustgm)):
+        case = fresh(folder / f'harness-{name}')
+        (case / 'harness.rs').write_text(HARNESS)
+        compiled = run([str(compiler), '--edition', '2024', '--test', 'harness.rs'], case)
+        built[name] = (case, compiled.returncode, sorted(path.name for path in case.iterdir()),
+                       compiled.stderr.decode(errors='replace')[-2000:])
+    if built['rustc'][1:3] != built['rustgm'][1:3] or built['rustc'][1] != 0:
+        failures.append(f'test harness: rustc {built["rustc"][1:3]}, rustgm '
+                        f'{built["rustgm"][1:]}')
+        return 1 + len(HARNESS_RUNS)
+    for arguments, environment, expected in HARNESS_RUNS:
+        outcomes = {}
+        for name, (case, *_) in built.items():
+            ran = run([str(case / 'harness'), *arguments], case, environment=environment)
+            outcomes[name] = (ran.returncode, test_output(ran.stdout), test_output(ran.stderr))
+        if outcomes['rustc'][0] != expected or outcomes['rustc'] != outcomes['rustgm']:
+            failures.append(f'test harness {arguments}: expected {expected}, got rustc '
+                            f'{outcomes["rustc"][0]}, rustgm {outcomes["rustgm"][0]}; outputs '
+                            f'differ: {outcomes["rustc"][1:] != outcomes["rustgm"][1:]}')
+    return 1 + len(HARNESS_RUNS)
 
 
 def program_outcome(compiler, case, arguments, program):
@@ -513,6 +665,25 @@ def check_builds(rustgm, folder, failures):
     return count + 1
 
 
+def check_tests(rustgm, folder, failures):
+    """`cargo test --lib --bins --tests` over library, binary and integration tests."""
+    count = 0
+    for name, overrides, expected in (('tests', (), 0), ('tests-failing', [FAILING_TEST], 101)):
+        outcomes = {}
+        for compiler_name, compiler in (('rustc', PINNED / 'rustc'), ('rustgm', rustgm)):
+            workspace = fresh(folder / f'{name}-{compiler_name}')
+            write_workspace(workspace, overrides, files=TESTED)
+            tested = cargo(workspace, folder / f'target-{name}-{compiler_name}', compiler, 'test',
+                           '--lib', '--bins', '--tests', '--no-fail-fast')
+            outcomes[compiler_name] = (tested.returncode, test_output(tested.stdout))
+        if outcomes['rustc'][0] != expected or outcomes['rustc'] != outcomes['rustgm']:
+            failures.append(f'cargo test {name}: expected {expected}, got rustc '
+                            f'{outcomes["rustc"][0]}, rustgm {outcomes["rustgm"][0]}: '
+                            f'{outcomes["rustgm"][1].decode(errors="replace")[-2000:]}')
+        count += 1
+    return count
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -527,9 +698,11 @@ def main(argv=None):
     count = check_queries(rustgm, folder, failures)
     count += check_probes(rustgm, folder, failures)
     count += check_programs(rustgm, folder, failures)
+    count += check_harness(rustgm, folder, failures)
     if args.cargo:
         count += check_workspace(rustgm, folder, failures)
         count += check_builds(rustgm, folder, failures)
+        count += check_tests(rustgm, folder, failures)
     for failure in failures:
         print(f'FAIL {failure}')
     print(f'rustc interface: {count - len(failures)}/{count} cases agree with rustc 1.98.0')

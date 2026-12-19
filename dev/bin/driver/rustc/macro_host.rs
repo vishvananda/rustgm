@@ -54,7 +54,7 @@ pub(super) fn build(
     // A macro host always unwinds, whatever the unit's panic strategy, as
     // the original `proc_macro` bridge catches a macro's panic.
     let (invocation, _) = Plan {
-        hosted: sysroot.hosted(Panic::Unwind)?,
+        hosted: sysroot.hosted(Panic::Unwind, false)?,
         closure,
         unit,
         added: vec![

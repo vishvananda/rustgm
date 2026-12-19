@@ -85,11 +85,21 @@ pub(crate) struct ParseOptions {
 #[derive(Clone, Default)]
 pub(crate) struct Options {
     custom: HashMap<Box<str>, CustomOption>,
-    test: bool,
+    test: Test,
     pub(crate) parsing: ParseOptions,
     pub(crate) overflow_checks: bool,
     pub(crate) unwind: bool,
     pub(crate) build: BuildCfgs,
+}
+
+/// `cfg(test)`, and whether rustc's `--test` also gives the crate a
+/// generated harness `main`.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Test {
+    #[default]
+    Off,
+    Cfg,
+    Harness,
 }
 
 /// The cfgs that rustc's `-C debug-assertions` and the `proc-macro` crate
@@ -126,7 +136,16 @@ impl Options {
     }
 
     pub(crate) fn test_enabled(&self) -> bool {
-        self.test
+        self.test != Test::Off
+    }
+
+    /// rustc's `--test`: `cfg(test)` and a generated harness.
+    pub(crate) fn enable_test_harness(&mut self) {
+        self.test = Test::Harness;
+    }
+
+    pub(crate) fn test_harness(&self) -> bool {
+        self.test == Test::Harness
     }
 
     pub(crate) fn define(
@@ -167,7 +186,9 @@ impl Options {
             && name == "test"
             && lexer.next_significant().map_err(|e| e.message)?.is_none()
         {
-            self.test = true;
+            if self.test == Test::Off {
+                self.test = Test::Cfg;
+            }
             return Ok(());
         }
         if controlled(name) {
@@ -198,7 +219,7 @@ impl Options {
 
     fn has(&self, name: &str, value: Option<&[u8]>) -> bool {
         if name == "test" {
-            return value.is_none() && self.test;
+            return value.is_none() && self.test_enabled();
         }
         if name == "overflow_checks" {
             return value.is_none() && self.overflow_checks;
@@ -644,7 +665,7 @@ impl Options {
         for (name, on) in [
             ("debug_assertions", self.build.debug_assertions),
             ("proc_macro", self.build.proc_macro),
-            ("test", self.test),
+            ("test", self.test_enabled()),
             ("overflow_checks", self.overflow_checks && nightly),
         ] {
             if on {

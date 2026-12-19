@@ -1,0 +1,13 @@
+{
+  "format": "rustgm-hosted-test-configuration/1",
+  "source": "scripts/hosted_configuration.py record-test: the pinned Cargo 1.98.0 plans the graph; the pinned rustc 1.98.0 compiles and runs the original library/test/build.rs",
+  "graph_sha256": "5011fac0332012172c249e7e0f837dbd61d339cc2712661b4165d9001967ddd6",
+  "base_graph_sha256": "b62ab4281a3b704a908cc326e69677a940f16b84a281c9f5d90e66ffcda09395",
+  "script": {
+    "stdout": [
+      "cargo:rerun-if-changed=build.rs",
+      "cargo:rustc-check-cfg=cfg(enable_unstable_features)"
+    ],
+    "stdout_sha256": "0d1b6310e0bdcd3b65d532deb65710030d437f48970901d6b2da0081b5d6522b"
+  }
+}

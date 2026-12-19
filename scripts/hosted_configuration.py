@@ -15,11 +15,19 @@ a whole-graph session names each crate once.
 
 `record` writes the configuration from a `stdlib_targets.py --archives` run,
 which executes the original scripts under the pinned toolchain.
+
+A test harness (`rustc --test`) adds the original `test` crate and getopts to
+the unwind graph. `record-test` plans `std,panic_unwind,proc_macro,test` with
+the pinned Cargo (`pa46/hosted/test.json`, paths normalized as in PA40's
+graph), checks that every unit it shares with PA40's graph is unchanged, and
+records the output of `test`'s own build script, run by the pinned toolchain
+(`pa46/hosted/test-configuration.json`).
 """
 import argparse
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +35,16 @@ GRAPH = ROOT / 'pa34/tests/spec/stdlib-unit-graphs/course-profile/std.json'
 RECORDED = ROOT / 'pa38/hosted/configuration.json'
 UNWIND_GRAPH = ROOT / 'pa40/hosted/std.json'
 UNWIND_RECORDED = ROOT / 'pa40/hosted/configuration.json'
+TEST_GRAPH = ROOT / 'pa46/hosted/test.json'
+TEST_RECORDED = ROOT / 'pa46/hosted/test-configuration.json'
+TEST_FORMAT = 'rustgm-hosted-test-configuration/1'
+TEST_PLAN = ROOT / 'obj/hosted-test-plan'
+PINNED_TOOLCHAIN = '1.98.0'
+TARGET = 'x86_64-unknown-linux-gnu'
+# The pinned Cargo's dev profile set to the unwind graph's: PA40's profile.
+TEST_PROFILE = {'OPT_LEVEL': '0', 'DEBUG': '0', 'DEBUG_ASSERTIONS': 'false',
+                'OVERFLOW_CHECKS': 'true', 'PANIC': 'unwind', 'INCREMENTAL': 'false'}
+TEST_PLANNER = 'pa46-test-observer'
 BUILTINS = ROOT / 'pa38/hosted/compiler_builtins.rs'
 BUILTINS_PATH = 'hosted/compiler_builtins.rs'
 CORE_DISAMBIGUATOR = 'core_1_98_88d9'
@@ -121,6 +139,92 @@ def order(units):
     for index in sorted(libraries):
         visit(index, frozenset())
     return result
+
+
+def unit_key(units, index):
+    unit = units[index]
+    return unit['pkg_id'], unit['target']['name'], unit['mode']
+
+
+def unit_shape(units, index):
+    """A unit with its dependencies named by unit key rather than index."""
+    unit = dict(units[index])
+    unit['dependencies'] = sorted(
+        (unit_key(units, edge['index']), edge['extern_crate_name'], edge.get('public'),
+         edge.get('noprelude')) for edge in unit['dependencies'])
+    return unit
+
+
+def test_additions(plan, base):
+    """The test graph's units beyond the unwind graph, after checking that
+    every unit the two share, all but each graph's planner root, is equal."""
+    def shapes(graph):
+        units = graph['units']
+        roots = set(graph['roots'])
+        return {unit_key(units, index): unit_shape(units, index)
+                for index in range(len(units)) if index not in roots}
+    old, new = shapes(base), shapes(plan)
+    if any(new.get(key) != shape for key, shape in old.items()):
+        raise ValueError('the test graph changes a unit of the unwind graph')
+    added = {key: shape for key, shape in new.items() if key not in old}
+    names = {key[1] for key, shape in added.items() if shape['mode'] == 'build'
+             and shape['target']['kind'] != ['custom-build']}
+    if names != {'test', 'getopts', 'rustc_std_workspace_std'}:
+        raise ValueError(f'unexpected test graph additions: {sorted(names)}')
+    return added
+
+
+def load_test():
+    """The test graph, its additions in dependency order, and the cfgs of
+    `test`'s recorded build script."""
+    graph_bytes = TEST_GRAPH.read_bytes()
+    configuration = json.loads(TEST_RECORDED.read_text())
+    base_bytes = UNWIND_GRAPH.read_bytes()
+    if (configuration.get('format') != TEST_FORMAT
+            or configuration.get('graph_sha256') != sha256(graph_bytes)
+            or configuration.get('base_graph_sha256') != sha256(base_bytes)):
+        raise ValueError('test configuration does not belong to the frozen graphs')
+    script = configuration['script']
+    stdout = '\n'.join(script['stdout']) + '\n'
+    if sha256(stdout.encode()) != script['stdout_sha256']:
+        raise ValueError('recorded test script output changed')
+    plan = json.loads(graph_bytes)
+    test_additions(plan, json.loads(base_bytes))
+    return plan, directives(stdout)
+
+
+def test_guests():
+    """The guests a test harness adds after the unwind graph: getopts, the
+    `std` workspace shim and `test`, in Cargo's dependency order."""
+    plan, (cfgs, variables) = load_test()
+    if variables:
+        raise ValueError('the test crate has no build-script environment')
+    units = plan['units']
+    base = json.loads(UNWIND_GRAPH.read_bytes())
+    known = {unit_key(base['units'], index) for index in range(len(base['units']))}
+    result = []
+    for index in order(units):
+        unit = units[index]
+        if unit_key(units, index) in known or index in plan['roots']:
+            continue
+        cfg = [f'feature="{feature}"' for feature in unit['features']]
+        if unit['target']['name'] == 'test':
+            cfg += cfgs
+        result.append({'name': unit['target']['name'], 'edition': unit['target']['edition'],
+                       'path': library_path(unit), 'cfg': cfg})
+    return result
+
+
+def test_sources():
+    """The library subtrees and vendored crates the test guests read."""
+    subtrees, vendor = [], []
+    for guest in test_guests():
+        parts = PurePosixPath(guest['path']).parts
+        if parts[1] == 'vendor':
+            vendor.append(parts[2])
+        else:
+            subtrees.append(parts[1])
+    return tuple(subtrees), tuple(vendor)
 
 
 def guests(graph=GRAPH, recorded=RECORDED, *, panic_strategy="abort"):
@@ -220,17 +324,93 @@ def record(receipt, graph=GRAPH, out=RECORDED):
     return value
 
 
+def pinned_tool(name):
+    path = subprocess.check_output(['rustup', 'which', '--toolchain', PINNED_TOOLCHAIN, name],
+                                   text=True, timeout=30).strip()
+    return Path(path).resolve(strict=True)
+
+
+def plan_test_graph(library, folder):
+    """The pinned Cargo's unit graph of `std,panic_unwind,proc_macro,test`,
+    with the library, its vendored crates and the planner normalized as in
+    PA40's graph. Cargo only plans; nothing is compiled."""
+    planner = folder / 'planner'
+    (planner / 'src').mkdir(parents=True, exist_ok=True)
+    (planner / 'Cargo.toml').write_text(
+        f'[package]\nname = "{TEST_PLANNER}"\nversion = "0.0.0"\nedition = "2024"\n\n[workspace]\n')
+    (planner / 'src/main.rs').write_text('fn main() {}\n')
+    environment = {'PATH': '/usr/bin:/bin', 'HOME': str(folder), 'CARGO_HOME': str(folder / 'cargo'),
+                   'RUSTC': str(pinned_tool('rustc')), 'RUSTC_BOOTSTRAP': '1',
+                   # Cargo's own switch for build-std's library sources.
+                   '__CARGO_TESTS_ONLY_SRC_ROOT': str(library)}
+    environment.update({f'CARGO_PROFILE_DEV_{key}': value for key, value in TEST_PROFILE.items()})
+    command = [str(pinned_tool('cargo')), 'build', '--manifest-path', str(planner / 'Cargo.toml'),
+               '--target', TARGET, '-Zbuild-std=std,panic_unwind,proc_macro,test',
+               '-Zbuild-std-features=panic-unwind',
+               '--config', "source.crates-io.replace-with='vendored'",
+               '--config', f"source.vendored.directory='{library / 'vendor'}'",
+               '--offline', '--unit-graph', '-Zunstable-options']
+    result = subprocess.run(command, env=environment, capture_output=True, timeout=300, check=False)
+    if result.returncode:
+        raise ValueError('Cargo planning failed: ' + result.stderr.decode(errors='replace'))
+    text = (result.stdout.decode().replace(f'{library}/vendor', '/cargo-registry')
+            .replace(str(library), '/rust-src/library').replace(str(planner), '/planner-root'))
+    return json.loads(text)
+
+
+def run_test_script(library, folder):
+    """Compile and run `test`'s original build script with the pinned rustc."""
+    rustc = pinned_tool('rustc')
+    out = folder / 'test-script'
+    (out / 'out').mkdir(parents=True, exist_ok=True)
+    script = out / 'build-script-build'
+    subprocess.run([str(rustc), '--edition=2024', '--crate-name', 'build_script_build',
+                    '--crate-type', 'bin', str(library / 'test/build.rs'), '-o', str(script)],
+                   check=True, timeout=300)
+    environment = {'PATH': '/usr/bin:/bin', 'RUSTC': str(rustc), 'OUT_DIR': str(out / 'out'),
+                   'TARGET': TARGET, 'HOST': TARGET, 'CARGO_PKG_NAME': 'test'}
+    result = subprocess.run([str(script)], cwd=library / 'test', env=environment,
+                            capture_output=True, timeout=60, check=True)
+    return result.stdout
+
+
+def record_test(graph_out=TEST_GRAPH, recorded_out=TEST_RECORDED):
+    import setup_rust_src
+    library = Path(setup_rust_src.ensure_rust_library(ROOT, verify=False)).resolve()
+    TEST_PLAN.mkdir(parents=True, exist_ok=True)
+    plan = plan_test_graph(library, TEST_PLAN)
+    test_additions(plan, json.loads(UNWIND_GRAPH.read_bytes()))
+    graph_bytes = (json.dumps(plan, separators=(',', ':')) + '\n').encode()
+    stdout = run_test_script(library, TEST_PLAN)
+    value = {'format': TEST_FORMAT,
+             'source': 'scripts/hosted_configuration.py record-test: the pinned Cargo 1.98.0 '
+                       'plans the graph; the pinned rustc 1.98.0 compiles and runs the original '
+                       'library/test/build.rs',
+             'graph_sha256': sha256(graph_bytes),
+             'base_graph_sha256': sha256(UNWIND_GRAPH.read_bytes()),
+             'script': {'stdout': stdout.decode().splitlines(), 'stdout_sha256': sha256(stdout)}}
+    Path(graph_out).parent.mkdir(parents=True, exist_ok=True)
+    Path(graph_out).write_bytes(graph_bytes)
+    Path(recorded_out).write_text(json.dumps(value, indent=2) + '\n')
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     recording = commands.add_parser('record', help='record the sysroot script outputs')
     recording.add_argument('receipt', type=Path, help='the host folder of a stdlib_targets --archives run')
+    commands.add_parser('record-test', help='record the test graph and its build script output')
     commands.add_parser('show', help='print the derived configuration')
     args = parser.parse_args()
     if args.command == 'record':
         record(args.receipt)
+    if args.command == 'record-test':
+        record_test()
     core, result, environment = guests()
     print(json.dumps({'core': core, 'guests': result, 'environment': environment}, indent=2))
+    if TEST_GRAPH.is_file():
+        print(json.dumps({'test_guests': test_guests()}, indent=2))
     return 0
 
 

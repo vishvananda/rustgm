@@ -20,6 +20,7 @@ mod procedural;
 pub(super) mod source_builtins;
 mod stringify;
 mod test_attributes;
+mod test_harness;
 mod textual;
 
 use crate::fasthash::HashSet;
@@ -36,6 +37,7 @@ use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::ItemKind;
 
 use self::builtins::Builtin;
+pub(in crate::names) use self::test_harness::HARNESS_MAIN;
 use self::textual::{Snapshot, Textual};
 use super::{
     Access, Binding, DefId, Diagnostic, Environment, Error, ErrorSubject, ExpansionProvider,
@@ -709,6 +711,7 @@ pub(crate) fn expand(
     let imported = imported::Imports::new(metadata.as_ref(), &graph)
         .map_err(|message| Error::new(FileId::new(0), 0, message))?;
     let proc_items = options.parsing.procedural_items.then(Box::default);
+    let harness = (options.test_harness() && graph.has_source_sysroot()).then(Box::default);
     let mut opaque = forwarded_fragments::OpaqueStore::default();
     opaque.procedural_items = options.parsing.procedural_items;
     let mut session = Session {
@@ -742,6 +745,7 @@ pub(crate) fn expand(
         source_builtins: source_builtins::Bindings::default(),
         derives: derives::Derives::default(),
         allocator_attributes: None,
+        harness,
         proc_items,
         internal_features,
         imported,
@@ -893,6 +897,7 @@ struct Session<'a> {
     source_builtins: source_builtins::Bindings,
     derives: derives::Derives,
     allocator_attributes: Option<Box<allocator::Attributes>>,
+    harness: Option<Box<test_harness::Harness>>,
     proc_items: Option<Box<procedural::items::Items>>,
     internal_features: bool,
     imported: imported::Imports<'a>,
@@ -964,6 +969,7 @@ impl Session<'_> {
             self.index_attributes(FileId::new(index), 0)?;
         }
         self.register_source_macros()?;
+        self.start_test_harness();
         self.file_events(FileId::new(0), 0, 0);
         self.walk()?;
         if let Some((site, None)) = self.expansion.source_prelude {
@@ -986,6 +992,7 @@ impl Session<'_> {
             ));
         }
         self.expand_allocator_attributes()?;
+        self.generate_test_harness()?;
         if let Some(task) = self
             .paths
             .unmet()
@@ -1416,6 +1423,7 @@ impl Session<'_> {
         site: Site,
         origin: (Context, u32),
     ) -> ExpandResult<()> {
+        self.record_harness_item(site, module);
         let file = self.graph.modules.file(site.file);
         let Syntax::Item(id, _) = file.arena.node(site.node).kind else {
             return Ok(());
@@ -1579,6 +1587,7 @@ impl Session<'_> {
             let file = self.graph.modules.get(child).file;
             self.expansion.origins.push(Vec::new());
             self.index_test_attributes(file, 0);
+            self.index_harness_tests(file, 0);
             self.index_attributes(file, 0)?;
         }
         let name = self.graph.modules.get(child).name;
@@ -2197,6 +2206,7 @@ impl Session<'_> {
             |span| expansion.imported_root(task.site.file, span),
         );
         self.index_expanded_test_attributes(task, root, marks.body_attributes);
+        self.index_harness_tests(task.site.file, marks.body_attributes);
         self.index_attributes(task.site.file, marks.name_attributes)?;
         if task.grammar == MacroSite::Statements && self.graph.has_source_sysroot() {
             self.statement_outputs.push(task.site);

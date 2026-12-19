@@ -278,13 +278,27 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    five-crate workspace (a build script writing `OUT_DIR` code, a renamed
    dependency, a local `hashbrown` and a derive macro) builds and runs with
    rustc's output, and rebuilds nothing the second time.
-8. `--test`. No harness generation exists yet. It needs:
-   - the `test` crate and getopts in the hosted configuration
-   - getopts to compile: it calls `Vec<String>::join(&String)`, which
-     rustc resolves by discarding the `Join` impls whose nested obligations
-     fail, and RustGM does not
-   - `#[test]` expansion under `cfg(test)` and a generated `main` that calls
-     `test::test_main_static`
+8. `--test`, done. `--test` turns on `cfg(test)` and makes the crate a
+   program whose generated `main` calls `test::test_main_static` with one
+   descriptor per `#[test]` function, sorted by name as rustc's are. A
+   descriptor carries the test's path, `#[ignore]` with or without a
+   reason, `#[should_panic]` with or without `expected`, the source span and
+   the test type; a test returning `Result` goes through
+   `assert_test_result`. Tests in nested modules are re-exported towards the
+   root, where the generated items name them. The hosted test configuration
+   (`pa46/hosted/test.json`, recorded by `scripts/hosted_configuration.py
+   record-test`) adds `test`, `getopts` and `rustc-std-workspace-std` to the
+   unwind graph from their original sources, and `make toolchain` writes it
+   as `hosted-unwind-test.args`. Getopts needed three compiler fixes: the
+   `Join` selection (`Vec<String>::join(&String)`), a closure in a generic
+   function whose projected result a field read needs (libtest's
+   `catch_unwind` wrapper), and a fold accumulator that receives a reborrow
+   of a captured slice (getopts' `each_split_within`). `-C panic=abort
+   --test` is refused, as rustc refuses it without `-Zpanic_abort_tests`. A
+   2015-edition crate's harness is rejected as not supported yet.
+   `scripts/check_rustc_interface.py` runs the harness with libtest's options
+   beside rustc's, and with `--cargo` compares `cargo test --lib --bins
+   --tests`. Doc tests need rustdoc, which is outside this interface.
 9. The PA46 suite, done as a draft: `make test-pa46` runs
    `scripts/grade_cargo.py`. Its families are:
    - options, direct and diagnostics cases

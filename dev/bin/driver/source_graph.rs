@@ -37,6 +37,10 @@ pub(super) trait WarningSink {
 /// of its crate type, its own lint levels in place of the session's, and
 /// whether its environment holds every variable it may read.
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one of rustc's independent per-crate settings"
+)]
 pub(super) struct Profile {
     pub(super) debug_assertions: bool,
     pub(super) overflow_checks: Option<bool>,
@@ -45,6 +49,8 @@ pub(super) struct Profile {
     // A crate compiled again from its recipe reads only the variables it
     // read in its own unit; any other is absent, as it was there.
     pub(super) closed_environment: bool,
+    // rustc's `--test`: `cfg(test)` and a generated harness `main`.
+    pub(super) test_harness: bool,
 }
 
 /// A guest's lint levels: the `--cap-lints` level, and the command line's
@@ -312,6 +318,9 @@ impl Guests {
                 cfg.unwind = unwind;
                 cfg.build.debug_assertions = guest.profile.debug_assertions;
                 cfg.build.proc_macro = guest.profile.proc_macro;
+                if guest.profile.test_harness {
+                    cfg.enable_test_harness();
+                }
                 for setting in settings {
                     cfg.define_expansion(setting, guest.edition.unwrap_or(edition))
                         .map_err(Failure::Usage)?;

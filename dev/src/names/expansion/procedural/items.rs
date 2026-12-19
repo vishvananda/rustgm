@@ -787,6 +787,7 @@ impl Session<'_> {
             |span| expansion.imported_root(task.site.file, span),
         );
         self.index_expanded_test_attributes(task, root, marks.body_attributes);
+        self.index_harness_tests(task.site.file, marks.body_attributes);
         self.index_attributes(task.site.file, marks.name_attributes)
     }
 

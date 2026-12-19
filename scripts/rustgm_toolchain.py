@@ -6,14 +6,18 @@ call it directly (`RUSTC=obj/toolchain/bin/rustgm cargo check`):
 
     bin/rustgm                          a hard link to the compiler
     lib/rustlib/src/rust/               the assembled library sources: the std
-                                        graph, proc_macro, panic_unwind, their
-                                        vendored crates and the
+                                        graph, proc_macro, panic_unwind, test,
+                                        their vendored crates and the
                                         compiler_builtins stand-in
     lib/rustlib/rustgm/hosted-abort.args
     lib/rustlib/rustgm/hosted-unwind.args
                                         the hosted configuration as the
                                         driver's own source-graph options,
                                         one argument per line, absolute paths
+    lib/rustlib/rustgm/hosted-unwind-test.args
+                                        the unwind configuration followed by
+                                        the original `test` crate and its
+                                        dependencies, for `rustc --test`
     lib/rustlib/rustgm/proc-macro-server/
                                         the server half of the bridge, laid
                                         out as a host tool's tree expects
@@ -69,12 +73,15 @@ def link_compiler(compiler, destination):
     partial.replace(destination)
 
 
-def hosted_arguments(sources, panic_strategy):
+def hosted_arguments(sources, panic_strategy, test=False):
     """The driver's source-graph options for the hosted configuration.
 
     The core root comes last, as the positional source of the course
-    command line; every path is absolute under `sources`."""
+    command line; every path is absolute under `sources`. A test harness's
+    configuration adds the test graph's guests after the unwind graph's."""
     core, guests, _ = hosted_configuration.guests(panic_strategy=panic_strategy)
+    if test:
+        guests = [*guests, *hosted_configuration.test_guests()]
     configuration = {'core': core, 'guests': guests}
     if panic_strategy == 'unwind':
         configuration['panic_strategy'] = 'unwind'
@@ -130,12 +137,16 @@ def lay_out(root, compiler):
     rustlib = root / 'lib/rustlib'
     sources = rustlib / 'src/rust'
     sources.mkdir(parents=True, exist_ok=True)
-    hosted_configuration.assemble(sources, host_tools.LIBRARY_SUBTREES, host_tools.LIBRARY_VENDOR)
+    test_subtrees, test_vendor = hosted_configuration.test_sources()
+    hosted_configuration.assemble(sources, (*host_tools.LIBRARY_SUBTREES, *test_subtrees),
+                                  (*host_tools.LIBRARY_VENDOR, *test_vendor))
     configuration = rustlib / 'rustgm'
     configuration.mkdir(parents=True, exist_ok=True)
     for strategy in STRATEGIES:
         lines = hosted_arguments(sources, strategy)
         write_text(configuration / f'hosted-{strategy}.args', ''.join(f'{line}\n' for line in lines))
+    lines = hosted_arguments(sources, 'unwind', test=True)
+    write_text(configuration / 'hosted-unwind-test.args', ''.join(f'{line}\n' for line in lines))
     copy_server(configuration / 'proc-macro-server')
     write_text_backend(configuration / 'text-backend')
     (rustlib / TARGET / 'lib').mkdir(parents=True, exist_ok=True)

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::Error;
+use super::codegen::Panic;
 use super::command::{Command, CrateType, EmitKind, Input, LintLevel};
 use super::diagnostic::{Emitter, json_string};
 use super::link::{self, Image, Natives};
@@ -320,9 +321,16 @@ pub(super) fn compile(
     files: &dyn SourceFiles,
     emitter: &Arc<Emitter>,
 ) -> Result<(), Error> {
-    let kind = unit_kind(command)?;
-    if command.test {
-        return Err(Error::later("--test"));
+    // `--test` builds the crate's harness program, whatever its crate type.
+    let kind = if command.test {
+        Kind::Program
+    } else {
+        unit_kind(command)?
+    };
+    if command.test && command.codegen.panic == Panic::Abort {
+        return Err(Error::usage(
+            "building tests with panic=abort is not supported without `-Zpanic_abort_tests`",
+        ));
     }
     if command.codegen.prefer_dynamic && kind != Kind::ProcMacro {
         return Err(Error::stage_b("-C prefer-dynamic"));
@@ -349,6 +357,7 @@ pub(super) fn compile(
             proc_macro: kind == Kind::ProcMacro,
             lints: Some(lint_settings(command)),
             closed_environment: false,
+            test_harness: command.test,
         },
         dep_info: dep_info(command, &outputs),
         warnings: emitter.clone(),
@@ -381,7 +390,7 @@ pub(super) fn compile(
         }
         (Kind::Program, Some(output)) => {
             let (invocation, _) = Plan {
-                hosted: sysroot.hosted(command.codegen.panic)?,
+                hosted: sysroot.hosted(command.codegen.panic, command.test)?,
                 closure: &closure,
                 unit,
                 added: Vec::new(),
@@ -422,7 +431,7 @@ fn check(
     kind: Kind,
 ) -> Result<(Built, Option<(names::Program, names::LibraryIdentity)>), Error> {
     let (invocation, _) = Plan {
-        hosted: sysroot.hosted(command.codegen.panic)?,
+        hosted: sysroot.hosted(command.codegen.panic, command.test)?,
         closure,
         unit,
         added: Vec::new(),

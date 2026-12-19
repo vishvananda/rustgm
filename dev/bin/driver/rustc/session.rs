@@ -236,6 +236,7 @@ impl Plan<'_> {
                     proc_macro: false,
                     lints: None,
                     closed_environment: true,
+                    test_harness: false,
                 },
             );
         }

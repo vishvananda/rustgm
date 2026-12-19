@@ -58,14 +58,16 @@ impl Sysroot {
     }
 
     /// The hosted configuration for `panic`: the course's source-core and
-    /// source-guest options, one argument per line.
-    pub(super) fn hosted(&self, panic: Panic) -> Result<Vec<OsString>, Error> {
-        let name = match panic {
-            Panic::Abort => "hosted-abort.args",
-            Panic::Unwind => "hosted-unwind.args",
+    /// source-guest options, one argument per line. A test harness, which
+    /// unwinds, adds the original `test` crate and its dependencies.
+    pub(super) fn hosted(&self, panic: Panic, test: bool) -> Result<Vec<OsString>, Error> {
+        let name = match (panic, test) {
+            (Panic::Abort, _) => "hosted-abort.args",
+            (Panic::Unwind, false) => "hosted-unwind.args",
+            (Panic::Unwind, true) => "hosted-unwind-test.args",
         };
         let path = self.configuration().join(name);
-        let text = std::fs::read_to_string(&path).map_err(|error| {
+        let arguments = std::fs::read_to_string(&path).map_err(|error| {
             Error::usage(format!(
                 "no RustGM sysroot at {}: cannot read {}: {error}; run `make toolchain` or pass \
                  --sysroot",
@@ -73,6 +75,6 @@ impl Sysroot {
                 path.display()
             ))
         })?;
-        Ok(text.lines().map(OsString::from).collect())
+        Ok(arguments.lines().map(OsString::from).collect())
     }
 }

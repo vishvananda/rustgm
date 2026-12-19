@@ -1316,7 +1316,20 @@ impl Graph {
     }
 
     fn main_binding(&self) -> Option<DefId> {
-        let name = self.names.find("main")?;
+        // A test harness's generated entry replaces the crate's own `main`.
+        let harness = self
+            .names
+            .find(super::expansion::HARNESS_MAIN)
+            .filter(|&name| {
+                self.binding(Key {
+                    context: 0,
+                    scope: ROOT_SCOPE,
+                    name,
+                    namespace: Namespace::Value,
+                })
+                .is_some()
+            });
+        let name = harness.or_else(|| self.names.find("main"))?;
         let binding = self.binding(Key {
             context: 0,
             scope: ROOT_SCOPE,

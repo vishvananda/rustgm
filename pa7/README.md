@@ -12,7 +12,7 @@ rustgm --emit-expanded [--cfg OPTION]... [--edition=2024] [-o OUTPUT] [SOURCE|-]
 
 The input is a configured crate source file. Use PA1's input and output
 options and PA3's configuration options. Pass `--cfg test` to enable
-`cfg(test)` filtering. PA31 covers test harness generation.
+`cfg(test)` filtering. PA46 covers test harness generation.
 
 ## Responsibility and boundary
 

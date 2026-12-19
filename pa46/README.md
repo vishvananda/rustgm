@@ -73,6 +73,13 @@ because Cargo and build scripts parse them.
 - **Queries.** Compute every answer. `--print cfg` must list exactly the
   cfgs your compiler evaluates as true, because Cargo picks
   target-specific dependencies from it.
+- **Tests.** `--test` builds the crate as a test program, as rustc's
+  harness does: `cfg(test)` is on, and a generated `main` passes every
+  `#[test]` function to the sysroot's `test` crate, sorted by name, with
+  its `#[ignore]` and `#[should_panic]` settings and its source span. Each
+  test executable must accept libtest's options and print libtest's
+  output. `cargo test --lib --bins --tests` must report rustc's results.
+  `-C panic=abort` with `--test` is an error, as on stable rustc.
 - **Build-script environment.** A unit's environment, `OUT_DIR` and its build
   script's `rustc-env` variables included, belongs to that crate. When a
   later session compiles the crate again, it must see the same values.

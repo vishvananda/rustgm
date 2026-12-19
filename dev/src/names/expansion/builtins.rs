@@ -330,7 +330,7 @@ impl Session<'_> {
         }
     }
 
-    fn module_path(&self, mut module: ModuleId) -> ExpandResult<String> {
+    pub(super) fn module_path(&self, mut module: ModuleId) -> ExpandResult<String> {
         let mut components = Vec::new();
         while module != ROOT {
             let record = self.graph.modules.get(module);
