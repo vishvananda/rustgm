@@ -90,6 +90,17 @@ parent, written or inherited from a supertrait, precedes the impl and keeps
 the projection rigid. A condition the premises cannot prove rejects
 (`tests/spec/projections/blanket-normalization/`).
 
+Inside a trait implementation, `Self::Member` names the implementation's own
+member, its selected type. A trait method's clause instantiated at the
+implementation names the same member as `<Self as Trait>::Member`, and a Self
+bound on the method can repeat the implementation's header and keep that
+projection rigid, as generic-array 0.14's `inverted_zip` does with
+`Self: MappedGenericSequence<T, U>`. The member has one value in its
+implementation: compare the implementation method's clauses with the trait
+method's, and prove a clause's trait-argument requirements, under either
+spelling. A clause the trait method's clauses do not imply rejects (E0276)
+(`tests/spec/contracts/member-requirements/`).
+
 Support inherent associated type aliases on concrete closed owners when the
 source enables `inherent_associated_types`. A type and function of the same
 name in one impl conflict. Distinct owners can use the names independently.

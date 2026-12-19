@@ -887,6 +887,38 @@ impl Checker<'_> {
         Ok(())
     }
 
+    /// A trait argument's requirement in a trait implementation's method can
+    /// name `<Self as Trait>::Member` where the method's own clauses spell
+    /// the member's selected type.
+    fn prove_own_member_requirement(
+        checker: &mut Checker<'_>,
+        (owner, assumptions): (Site, &Assumptions),
+        requirement: Predicate,
+        (proof, solver, terms): (&mut regions::Proof, &mut TraitProof, &mut Terms),
+    ) -> Result<bool> {
+        let Some(implementation) = assumptions
+            .feature_owner
+            .and_then(|method| checker.typed.associated.trait_impl_method_owner(method))
+            .and_then(|def| {
+                checker
+                    .typed
+                    .traits
+                    .implementations
+                    .iter()
+                    .find(|implementation| implementation.owner == def)
+                    .copied()
+            })
+        else {
+            return Ok(false);
+        };
+        let Some(spelled) =
+            checker.own_member_spelling(implementation, (owner, assumptions), requirement)?
+        else {
+            return Ok(false);
+        };
+        solver.prove_type_requirement(checker, owner, terms, assumptions, spelled, proof)
+    }
+
     fn validate_trait_arguments(
         &mut self,
         (owner, site): (Site, Site),
@@ -1003,6 +1035,11 @@ impl Checker<'_> {
                     assumptions,
                     requirement,
                     proof,
+                )? && !Self::prove_own_member_requirement(
+                    env.checker,
+                    (owner, assumptions),
+                    requirement,
+                    (proof, solver, terms),
                 )? {
                     return Err(env.checker.error(site, failure));
                 }

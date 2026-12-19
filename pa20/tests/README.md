@@ -47,6 +47,12 @@ Fixture families:
   its nested `<<I as IntoIter>::IntoIter as Iter>::Item` normal form reach the
   inherent call that fixes the element. `lowir/zipped-receiver-mismatch`
   promises a different element and rejects as rustc does (E0308).
+  `member-requirements` repeats a trait method's clause on `Self::Len` in an
+  implementation, whose `Self::Len` is its selected type, with and without a
+  `Self: Mapped<T, U>` bound that repeats the implementation's header, in
+  generic-array 0.14's `inverted_zip` shape (`Len = Self::Len` and `Mapped`'s
+  own clause on `Self::Len`). An added clause the trait does not promise
+  rejects as rustc does (E0276).
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,
