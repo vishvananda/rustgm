@@ -29,6 +29,10 @@ jointness across host token conversions.
   the host that serves each re-exported entry. A crate that depends on the
   library reaches the entry by path, import, renamed import or glob import,
   without naming the macro crate, and a derive brings its helpers with it.
+- **Macro crates that use macros.** A macro crate may itself use macros
+  through its libraries, as educe derives with enum-ordinalize's re-exported
+  `Ordinalize`. Build those hosts first; they expand the macro crate's own
+  graph session before its host is built.
 - **Tokens.** An item's tokens keep their source locations. A fragment that
   `macro_rules!` substituted reaches the host as an invisible group.
   Punctuation keeps its spacing, and an expansion's own tokens come back
@@ -71,8 +75,8 @@ caches it by identity under `obj/host-tools`.
 - **Scripts:** the build scripts of proc-macro2, quote, serde_core and serde
   report the same status, directives and compiler probes as their rustc-built
   scripts.
-- **Macros:** the `probe` fixture crate and original serde_derive build into
-  hosts. serde_derive's graph of syn, quote, proc-macro2 and unicode-ident is
+- **Macros:** the `probe` and `herald` fixture crates and original
+  serde_derive build into hosts. serde_derive's graph of syn, quote, proc-macro2 and unicode-ident is
   compiled by your compiler.
 - **Expansions:** each success defines constants, read from the crate
   expansion view, that equal what the rustc-built program prints. Each failure

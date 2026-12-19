@@ -114,6 +114,8 @@ class Oracle:
             '--crate-type', 'proc-macro', *self.extern_arguments(dependencies),
             *[argument for setting in cfg for argument in ('--cfg', setting)],
             '-L', f"dependency={self.work / 'libraries'}",
+            # A library it uses may itself use an earlier macro crate.
+            '-L', f"dependency={self.work / 'macros'}",
             str(package / 'src/lib.rs'), '-o', str(output),
             env=grader.crate_environment(entry, package, entry['name']))
         if built.returncode:

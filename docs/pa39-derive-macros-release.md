@@ -15,12 +15,15 @@ cached by identity.
 - **Scripts (4):** the build scripts of original proc-macro2 1.0.107, quote
   1.0.47, serde_core 1.0.229 and serde 1.0.229. Each one's status, directives
   and compiler probes equal the rustc-built script's.
-- **Macros (2):** the `probe` fixture host, with a derive, its helper and four
+- **Macros (3):** the `probe` fixture host, with a derive, its helper and four
   attribute macros, and original serde_derive 1.0.229. serde_derive is built
   over original syn 3.0.7, quote, proc-macro2 and unicode-ident 1.0.26, all
-  compiled by the candidate.
-- **Expansions (9):** attribute order, arguments, configuration and
-  delimiter-none groups in the crate expansion view. Each of the 4 successes
+  compiled by the candidate. The `herald` fixture host (added 2026-12-19)
+  uses `probe`'s entries through `relay` in its own crate, so its graph
+  session expands with `probe`'s host.
+- **Expansions (10):** attribute order, arguments, configuration,
+  delimiter-none groups and `herald`'s output in the crate expansion view.
+  Each of the 5 successes
   defines constants equal to what the rustc-built program prints. Each of the
   5 failures exits 1 and names its cause, and the oracle checks its rustc
   status.

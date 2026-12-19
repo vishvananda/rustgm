@@ -375,10 +375,27 @@ class Grader:
                               selection + record['executable']['path']]
         return arguments
 
+    def inner_macros(self, macro):
+        """The macro crates used by the libraries a macro crate depends on."""
+        seen, found = set(), set()
+
+        def visit(name):
+            if name not in seen:
+                seen.add(name)
+                library = self.outcomes['libraries'][name]
+                for dependency in library.get('dependencies', []):
+                    visit(dependency)
+                found.update(library.get('macros', []))
+
+        for name in macro.get('dependencies', []):
+            visit(name)
+        return found
+
     def host(self, macro):
         guests, inputs = self.libraries(macro.get('dependencies', []))
-        if self.library_macros(guests):
-            raise ValueError(f"macro crate {macro['name']} depends on a library that uses macros")
+        # A library this crate uses may itself use macros. Their hosts, built
+        # first, expand it inside this host's own graph session.
+        arguments = self.library_macros(guests)
         name = macro['name']
         package = package_dir(macro)
         graph = {'crate': name, 'guests': [*guests, {
@@ -386,7 +403,8 @@ class Grader:
             'cfg': feature_cfgs(macro.get('features', [])),
             'env': crate_environment(macro, package, name)}]}
         inputs[f'macros/{name}/src'] = package / 'src'
-        return proc_macro_host.build_graph(graph, inputs, self.app, timeout=COMPILE_TIMEOUT)
+        return proc_macro_host.build_graph(graph, inputs, self.app, timeout=COMPILE_TIMEOUT,
+                                           arguments=arguments)
 
     def run_hosts(self):
         def task(macro):
@@ -398,8 +416,18 @@ class Grader:
                             executable=record['executable']['sha256'])
             except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
                 self.record('macros', macro['name'], error)
+        # Each round builds the hosts whose own macro crates have been tried.
+        pending = list(self.outcomes['macros'])
         with ThreadPoolExecutor(max_workers=self.jobs) as pool:
-            list(pool.map(task, self.outcomes['macros']))
+            while pending:
+                tried = {row['name'] for row in self.rows if row['family'] == 'macros'}
+                ready = [macro for macro in pending if self.inner_macros(macro) <= tried]
+                if not ready:
+                    for macro in pending:
+                        self.record('macros', macro['name'], 'its macro crates are undeclared or cyclic')
+                    return
+                list(pool.map(task, ready))
+                pending = [macro for macro in pending if macro not in ready]
 
     def procedural_arguments(self, macros, hosts=None):
         arguments = []

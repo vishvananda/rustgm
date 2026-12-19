@@ -133,6 +133,14 @@
       "edition": "2021"
     },
     {
+      "name": "herald",
+      "package": "tests/macros/herald",
+      "edition": "2021",
+      "dependencies": [
+        "relay"
+      ]
+    },
+    {
       "name": "serde_derive",
       "crate": "serde_derive-1.0.229",
       "edition": "2021",
@@ -190,6 +198,18 @@
       "constants": [
         "STAMP_GROUP",
         "REPLACED_ARGUMENT"
+      ]
+    },
+    {
+      "name": "nested-host",
+      "macros": [
+        "herald"
+      ],
+      "status": 0,
+      "constants": [
+        "HERALD_DERIVED",
+        "HERALD_STAMPED",
+        "HERALD_CALLED"
       ]
     },
     {

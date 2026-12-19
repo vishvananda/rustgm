@@ -149,6 +149,35 @@ class Suite(unittest.TestCase):
         self.assertEqual(grade_host_tools.first_difference("a\n", "a\nb\n"),
                          "1 lines != 2 lines")
 
+    def test_a_macro_crate_that_uses_macros_gets_their_hosts_first(self):
+        """PA39's herald uses probe through relay: probe's host is built first
+        and handed to herald's graph session for relay."""
+        self.addCleanup(grade_host_tools.select, grade_host_tools.NAME)
+        grade_host_tools.select("pa39")
+        outcomes = grade_host_tools.load()
+        fixtures = [macro for macro in outcomes["macros"] if "package" in macro]
+        self.assertEqual([macro["name"] for macro in fixtures], ["probe", "herald"])
+        calls = []
+
+        def build_graph(graph, inputs, compiler, timeout, arguments=()):
+            name = graph["crate"]
+            calls.append((name, [guest["name"] for guest in graph["guests"]], list(arguments)))
+            return {"identity": name, "cached": False,
+                    "interface": {"path": f"/hosts/{name}.interface", "sha256": name},
+                    "executable": {"path": f"/hosts/{name}", "sha256": name}}
+
+        with tempfile.TemporaryDirectory() as scratch:
+            grader = grade_host_tools.Grader(sys.executable, {**outcomes, "macros": fixtures},
+                                             {}, Path(scratch), jobs=2)
+            with mock.patch.object(grade_host_tools.proc_macro_host, "build_graph", build_graph):
+                grader.run_hosts()
+        self.assertEqual(calls, [
+            ("probe", ["probe"], []),
+            ("herald", ["relay", "herald"], [
+                "--source-guest-proc-macro-extern", "relay=probe=/hosts/probe.interface",
+                "--source-guest-proc-macro-host", "relay=probe=/hosts/probe"])])
+        self.assertTrue(all(row["passed"] for row in grader.rows))
+
     def test_suite_manifest_names_its_files(self):
         for stage in self.stages():
             suite = json.loads((grade_host_tools.STAGE / "tests/suite.json").read_text())
