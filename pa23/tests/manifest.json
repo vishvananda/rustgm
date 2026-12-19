@@ -6761,6 +6761,70 @@
         "emit": "obj"
       },
       "maintainer_origin": "dev/tests/pointer_casts/unsize_views.rs"
+    },
+    {
+      "path": "tests/spec/members/object-coherence/forwarding.rs",
+      "source_sha256": "a637c752101b23fcce570d39e61f360ecdb48ca2f669a18cddd365207908cc92",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/principal-overlap.rs",
+      "source_sha256": "f5a2a96fd89826624fd28be4ed2a633690dcb9c4e78e1591b6b4083bdd3b7474",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/inherited-overlap.rs",
+      "source_sha256": "c077284f55a72d463795809ae1b95f433eeb6559e0fd14b926d8e47621447ba9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/explicit-overlap.rs",
+      "source_sha256": "4bd15af03c8ebe7bdce2b83069038c0f2a2c4715c9f0c1062e47dbd180ef34a6",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
     }
   ]
 }

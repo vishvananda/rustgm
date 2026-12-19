@@ -1,12 +1,13 @@
 use super::super::generics::substitute::DeferredProjection;
 use super::selection::Head;
 use super::{
-    Application, Argument, Checker, ConstArgument, DefId, Goal, HashMap, HeaderChecks,
+    Application, Argument, Checker, ConstArgument, DefId, Goal, HashMap, HashSet, HeaderChecks,
     Implementation, List, Missing, Outcome, Predicate, Primitive, Region, Result, Shape, Site,
     Term, Terms, Types, proof, regions, selection,
 };
 use crate::names::Kind;
 use crate::names::external::CallTrait;
+use crate::names::types::store::ObjectBound;
 use crate::names::types::terms::{Failure, Relation};
 
 fn has_definite_unsized_tail(
@@ -140,6 +141,7 @@ pub(super) fn relate_inputs(
 pub(super) struct OverlapProof {
     memo: HashMap<Application, bool>,
     ordinary_traits: HashMap<DefId, bool>,
+    object_parents: HashMap<DefId, HashSet<DefId>>,
     arguments: selection::ArgumentCandidates,
     candidates: Vec<u32>,
     negative: Option<Box<proof::TraitProof>>,
@@ -465,6 +467,60 @@ impl OverlapProof {
         self.impossible_trait(checker, source, terms, &goal)
     }
 
+    /// An object can witness its principal and supertraits without an impl
+    /// row. Other ordinary traits still need a possible implementation.
+    fn object_may_witness(
+        &mut self,
+        checker: &mut Checker<'_>,
+        bounds: List,
+        required: DefId,
+    ) -> Result<bool> {
+        let types = &checker.typed.types;
+        let Some(principal) = types.object_principal(bounds) else {
+            return Ok(false);
+        };
+        if principal == required {
+            return Ok(true);
+        }
+        // The demanded header path records all upcasts on the object itself.
+        // Linear headers can form the target before the principal's bounds
+        // are available. In that case read the completed parent declarations
+        // once per principal, including quantified and where-clause bounds.
+        let mut parents = types.object_bound_list(bounds).iter().filter_map(|bound| {
+            if let ObjectBound::Supertrait(def, _) = *bound {
+                Some(def)
+            } else {
+                None
+            }
+        });
+        if let Some(first) = parents.next() {
+            return Ok(first == required || parents.any(|def| def == required));
+        }
+        if let Some(known) = self.object_parents.get(&principal) {
+            return Ok(known.contains(&required));
+        }
+        let mut seen = HashSet::default();
+        let mut pending = vec![principal];
+        while let Some(def) = pending.pop() {
+            if !seen.insert(def) {
+                continue;
+            }
+            self.work += 1;
+            if self.work >= 1_000_000 {
+                return Ok(true);
+            }
+            pending.extend(
+                checker
+                    .direct_upcast_supertraits(def)?
+                    .into_iter()
+                    .map(|(_, goal)| goal.definition),
+            );
+        }
+        let possible = seen.contains(&required);
+        self.object_parents.insert(principal, seen);
+        Ok(possible)
+    }
+
     fn impossible_trait(
         &mut self,
         checker: &mut Checker<'_>,
@@ -474,11 +530,6 @@ impl OverlapProof {
     ) -> Result<bool> {
         let root = terms.root(goal.subject);
         let types = &checker.typed.types;
-        if matches!(terms.shape(types, root), Some(Shape::Object(..))) {
-            // The object itself can witness its principal and supertraits
-            // without a row in the implementation index.
-            return Ok(false);
-        }
         if let Some(marker) = checker.source_shape_marker(goal.definition) {
             let imported_sealed = checker.graph.def(goal.definition).site.is_none()
                 && checker
@@ -520,6 +571,11 @@ impl OverlapProof {
                         .source_trait_has_builtin_impls(goal.definition)
             });
         if !ordinary || self.depth >= 64 || self.work >= 1_000_000 {
+            return Ok(false);
+        }
+        if let Some(Shape::Object(_, bounds)) = terms.shape(types, root)
+            && self.object_may_witness(checker, bounds, goal.definition)?
+        {
             return Ok(false);
         }
         let key = goal

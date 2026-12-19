@@ -29,6 +29,12 @@ existing LowIR backend contract.
   supertrait evidence; an unrelated implementation for an object is insufficient.
   Dropping markers is permitted, while adding one requires retained principal
   evidence. Preserve full quantified and associated-type obligations.
+- For coherence, an object supplies its principal and its supertraits even
+  without a written impl. For example, `impl<T: ?Sized + Read> Read for &mut T`
+  conflicts with an impl for `&mut dyn Child` if `Child: Read`. A distinct
+  trait with the same name supplies no such evidence. Check whether any
+  implementation could apply to the object before ruling out overlap
+  (`tests/spec/members/object-coherence/`).
 - Permit nominal struct-tail reference `as` casts through the existing object
   coercion proof and selected terminal conversion. Preserve single evaluation,
   prefix storage, virtual dispatch, mutability and borrowed object lifetimes.

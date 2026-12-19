@@ -925,7 +925,10 @@ impl Checker<'_> {
         Ok(true)
     }
 
-    fn direct_upcast_supertraits(&mut self, definition: DefId) -> Result<Vec<(u32, Application)>> {
+    pub(super) fn direct_upcast_supertraits(
+        &mut self,
+        definition: DefId,
+    ) -> Result<Vec<(u32, Application)>> {
         use crate::names::source_bindings::Role;
 
         self.require_trait_environment(definition)?;

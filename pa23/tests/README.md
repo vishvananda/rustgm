@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 429 course-authored LowIR fixtures: 280 accept and 149 reject.
+The manifest owns 437 course-authored LowIR fixtures. Of these, 282 accept and 155 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 95 native execution controls and 185 explicit
+oracles. Accepted inputs include 98 native execution controls and 184 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -10,14 +10,20 @@ claiming to execute those bodies.
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
 | conversions | 34 | Concrete implementations, equalities and object coercion proof |
-| members | 49 | Intrinsic object evidence, method selection and scoped requirements |
-| markers | 147 | Structural and explicit builtin markers, object marker sets and proof cycles |
+| members | 53 | Intrinsic object evidence, method selection and scoped requirements |
+| markers | 151 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
 | lifetimes | 26 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+`members/object-coherence/` exercises a forwarding impl on `&mut T` and an
+impl on `&mut dyn Access`, with two traits named `Access` in separate modules.
+The executable case calls through both impls. The rejection cases supply the
+forwarded trait through the principal itself, an indirect supertrait or a
+written impl for the object.
 
 The totals include the earlier 15 local-dyn-principal inherent cases (eight
 accept, seven reject) and five new nominal reference casts (three executions,
