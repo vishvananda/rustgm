@@ -190,8 +190,10 @@ impl BodyAttribute {
                         "link_name" => LinkageAttribute::LinkName,
                         _ => LinkageAttribute::SymbolLinkage,
                     };
+                    // The first value token. A longer or forwarded value is
+                    // also expanded and found again through this token.
                     let token = match input {
-                        Input::Value(range) if range.end - range.start == 1 => Some(range.start),
+                        Input::Value(range) => Some(range.start),
                         _ => None,
                     };
                     Linkage(kind, token)

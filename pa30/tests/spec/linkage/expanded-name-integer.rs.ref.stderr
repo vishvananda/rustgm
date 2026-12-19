@@ -1,0 +1,2 @@
+ERROR: file 0: 38: attribute value requires a string literal
+  in macro line at file 0: 38; builtin

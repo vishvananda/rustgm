@@ -6,16 +6,16 @@ invocation 0 context=1 parent=0 macro=1 source=0:4 original=878:996 generated=12
 invocation 1 context=2 parent=1 macro=0 source=0:43 original=1289:1363 generated=1458:1520 rule=0 parser-calls=1
 invocation 2 context=3 parent=1 macro=0 source=0:46 original=1364:1454 generated=1521:1599 rule=0 parser-calls=1
 invocation 3 context=4 parent=0 macro=1 source=0:7 original=997:1059 generated=1600:1704 rule=1 parser-calls=3
-invocation 4 context=5 parent=4 macro=0 source=0:67 original=1620:1701 generated=1705:1774 rule=0 parser-calls=1
+invocation 4 context=5 parent=4 macro=0 source=0:69 original=1620:1701 generated=1705:1774 rule=0 parser-calls=1
 invocation 5 context=6 parent=0 macro=2 source=0:10 original=1060:1102 generated=1775:1830 rule=0 parser-calls=1
 file 0
 configured 55 true
 attribute-effect 55 0 0 root keep
-configured 63 true
-attribute-effect 63 1 1 root keep
-configured 75 true
-attribute-effect 75 2 2 root keep
-active [0,1,2,4,5,7,8,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,43,44,46,47,48,50,51,52,53,54,55,57,58,59,60,61,62,63,65,67,68,69,71,72,73,74,75,77,78,79,80,81,82,83]
+configured 64 true
+attribute-effect 64 1 1 root keep
+configured 77 true
+attribute-effect 77 2 2 root keep
+active [0,1,2,4,5,7,8,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,43,44,46,47,48,50,51,52,53,54,55,57,58,59,60,61,62,63,64,66,67,69,70,71,73,74,75,76,77,79,80,81,82,83,84,85,86]
 node 0 0 131 item 0
 item 0 "named_item" private [] [] macro-rules 0
 node 1 132 809 item 1
@@ -27,11 +27,11 @@ node 4 1269 1456 expansion [48] tail=-
 node 5 878 996 item 3
 item 3 - private [] [] macro-invocation 4
 node 6 997 1004 name "imports"
-node 7 1600 1703 expansion [69] tail=-
+node 7 1600 1703 expansion [71] tail=-
 node 8 997 1059 item 4
 item 4 - private [] [] macro-invocation 7
 node 9 1060 1067 name "declare"
-node 10 1775 1829 expansion [83] tail=-
+node 10 1775 1829 expansion [86] tail=-
 node 11 1060 1103 item 5
 item 5 - private [] [] macro-invocation 10
 node 12 1124 1129 binding false false "small" -
@@ -74,7 +74,7 @@ node 43 1458 1519 expansion [55] tail=-
 node 44 1289 1363 item 7
 item 7 - private [] [] macro-invocation 43
 node 45 1364 1374 name "named_item"
-node 46 1521 1598 expansion [63] tail=-
+node 46 1521 1598 expansion [64] tail=-
 node 47 1364 1454 item 8
 item 8 - private [] [] macro-invocation 46
 node 48 1269 1456 item 9
@@ -88,42 +88,48 @@ node 54 1482 1519 item 10
 item 10 "absolute" private [] [] function false false false false - [52] 53 -
 node 55 1458 1519 attributed 0 1 54
 node 56 1458 1519 expansion [55] tail=-
-node 57 1550 1555 name "crate"
-node 58 1576 1581 binding false false "value" -
-node 59 1584 1587 name "i64"
-node 60 1576 1587 parameter 58 59
-node 61 1593 1596 name "i64"
-node 62 1546 1598 item 11
-item 11 "long_absolute" restricted:57 [] [] function false false false false - [60] 61 -
-node 63 1521 1598 attributed 1 2 62
-node 64 1521 1598 expansion [63] tail=-
-node 65 1614 1617 literal 4
-value 4 string 1614 1617 1 "C"
-node 66 1620 1630 name "named_item"
-node 67 1705 1773 expansion [75] tail=-
-node 68 1620 1701 item 12
-item 12 - private [] [] macro-invocation 67
-node 69 1600 1703 item 13
-item 13 - private [] [] extern-block true 65 [68]
-node 70 1600 1703 expansion [69] tail=-
-node 71 1769 1771 name "u8"
-node 72 1762 1771 type PointerConst [71]
-node 73 1755 1771 type PointerConst [72]
-node 74 1733 1773 item 14
-item 14 "environment" private [] [] static false 73 -
-node 75 1705 1773 attributed 2 3 74
-node 76 1705 1773 expansion [75] tail=-
-node 77 1789 1792 literal 5
-value 5 string 1789 1792 1 "C"
-node 78 1808 1813 binding false false "value" -
-node 79 1815 1818 name "i64"
-node 80 1808 1818 parameter 78 79
-node 81 1823 1826 name "i64"
-node 82 1795 1827 item 15
-item 15 "labs" private [] [] function false false false true - [80] 81 -
-node 83 1775 1829 item 16
-item 16 - private [] [] extern-block true 77 [82]
-node 84 1775 1829 expansion [83] tail=-
+node 57 1474 1479 literal 4
+value 4 string 1474 1479 3 "abs"
+node 58 1550 1555 name "crate"
+node 59 1576 1581 binding false false "value" -
+node 60 1584 1587 name "i64"
+node 61 1576 1587 parameter 59 60
+node 62 1593 1596 name "i64"
+node 63 1546 1598 item 11
+item 11 "long_absolute" restricted:58 [] [] function false false false false - [61] 62 -
+node 64 1521 1598 attributed 1 2 63
+node 65 1521 1598 expansion [64] tail=-
+node 66 1537 1543 literal 5
+value 5 string 1537 1543 4 "labs"
+node 67 1614 1617 literal 6
+value 6 string 1614 1617 1 "C"
+node 68 1620 1630 name "named_item"
+node 69 1705 1773 expansion [77] tail=-
+node 70 1620 1701 item 12
+item 12 - private [] [] macro-invocation 69
+node 71 1600 1703 item 13
+item 13 - private [] [] extern-block true 67 [70]
+node 72 1600 1703 expansion [71] tail=-
+node 73 1769 1771 name "u8"
+node 74 1762 1771 type PointerConst [73]
+node 75 1755 1771 type PointerConst [74]
+node 76 1733 1773 item 14
+item 14 "environment" private [] [] static false 75 -
+node 77 1705 1773 attributed 2 3 76
+node 78 1705 1773 expansion [77] tail=-
+node 79 1721 1730 literal 7
+value 7 string 1721 1730 7 "environ"
+node 80 1789 1792 literal 8
+value 8 string 1789 1792 1 "C"
+node 81 1808 1813 binding false false "value" -
+node 82 1815 1818 name "i64"
+node 83 1808 1818 parameter 81 82
+node 84 1823 1826 name "i64"
+node 85 1795 1827 item 15
+item 15 "labs" private [] [] function false false false true - [83] 84 -
+node 86 1775 1829 item 16
+item 16 - private [] [] extern-block true 80 [85]
+node 87 1775 1829 expansion [86] tail=-
 attribute-capture 0 outer 1458 1481 "# [ link_name = \"abs\" ]"
 attribute-capture 1 outer 1521 1545 "# [ link_name = \"labs\" ]"
 attribute-capture 2 outer 1705 1732 "# [ link_name = \"environ\" ]"
@@ -317,10 +323,10 @@ def 13 macro macro name=21 scope=0 access=module:0 source=0:0
 def 14 macro macro name=1 scope=0 access=module:0 source=0:1
 def 15 macro macro name=2 scope=0 access=module:0 source=0:2
 def 16 value function name=38 scope=0 access=module:0 source=0:39
-def 17 value function name=7 scope=8 access=module:0 source=0:82
+def 17 value function name=7 scope=8 access=module:0 source=0:85
 def 18 value function name=4 scope=6 access=module:0 source=0:54
-def 19 value function name=6 scope=6 access=module:0 source=0:62
-def 20 value static name=8 scope=7 access=module:0 source=0:74
+def 19 value function name=6 scope=6 access=module:0 source=0:63
+def 20 value static name=8 scope=7 access=module:0 source=0:76
 def 21 type primitive name=39 scope=0 access=public
 def 22 type primitive name=40 scope=0 access=public
 def 23 type primitive name=41 scope=0 access=public
@@ -341,8 +347,8 @@ def 37 type primitive name=55 scope=0 access=public
 def 38 type primitive name=56 scope=0 access=public
 def 39 type primitive name=57 scope=0 access=public
 def 40 value parameter name=37 scope=10 access=module:0 source=0:50
-def 41 value parameter name=37 scope=11 access=module:0 source=0:58
-def 42 value parameter name=37 scope=9 access=module:0 source=0:78
+def 41 value parameter name=37 scope=11 access=module:0 source=0:59
+def 42 value parameter name=37 scope=9 access=module:0 source=0:81
 def 43 value local name=3 scope=2 access=module:0 source=0:12
 def 44 value local name=5 scope=2 access=module:0 source=0:19
 binding scope=0 value name=38 def=16 Direct ambiguous=false access=module:0
@@ -352,11 +358,11 @@ binding scope=0 value name=6 def=19 Direct ambiguous=false access=module:0
 binding scope=0 value name=8 def=20 Direct ambiguous=false access=module:0
 ref 0:51 scope=10 type def=26
 ref 0:53 scope=10 type def=26
-ref 0:59 scope=11 type def=27
-ref 0:61 scope=11 type def=27
-ref 0:71 scope=12 type def=30
-ref 0:79 scope=9 type def=27
-ref 0:81 scope=9 type def=27
+ref 0:60 scope=11 type def=27
+ref 0:62 scope=11 type def=27
+ref 0:73 scope=12 type def=30
+ref 0:82 scope=9 type def=27
+ref 0:84 scope=9 type def=27
 ref 0:13 scope=3 value def=18
 ref 0:20 scope=4 value def=19
 ref 0:25 scope=2 value def=17

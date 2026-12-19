@@ -31,7 +31,12 @@
     "tests/spec/named-sysv/round-trip.rs",
     "tests/spec/named-sysv/not-c.rs",
     "tests/spec/named-sysv/not-c-unwind.rs",
-    "tests/spec/statics/interior-storage.rs"
+    "tests/spec/statics/interior-storage.rs",
+    "tests/spec/linkage/expanded-names.rs",
+    "tests/spec/linkage/expanded-name-expression.rs",
+    "tests/spec/linkage/expanded-name-integer.rs",
+    "tests/spec/linkage/expanded-name-bytes.rs",
+    "tests/spec/linkage/expanded-name-empty.rs"
   ],
   "cases": [
     {
@@ -633,6 +638,98 @@
       "native": {
         "kind": "codegen",
         "reason": "The draft outcome table declares acceptance and typed lowering only; no runtime outcome was declared for this source."
+      }
+    },
+    {
+      "path": "tests/spec/linkage/expanded-names.rs",
+      "source_sha256": "1b992f6916a30b3d55e7fe727ffba05d804f97427be6229093218df70f24f498",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass",
+        "stdout": "",
+        "providers": [
+          "tests/spec/linkage/expanded-names.c"
+        ]
+      }
+    },
+    {
+      "path": "tests/spec/linkage/expanded-name-expression.rs",
+      "source_sha256": "ca6ce35ce276b976294d9adced29c22d3c160ce99f2542a62e5238e33bb00911",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/linkage/expanded-name-integer.rs",
+      "source_sha256": "9182704fa772e945470de76a9c9c4916cba8284cd1076880ebbc9c47a122265c",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/linkage/expanded-name-bytes.rs",
+      "source_sha256": "16a7e3c5eab7be040bdab98d5acebb33ff5df92dc5f7c010477111f7445ab319",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/linkage/expanded-name-empty.rs",
+      "source_sha256": "851e1075d9f9d75846d595e1df22686abf14f971b448533542299befc9781080",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa30.function-linkage"
+      ],
+      "work_units": [
+        "ffi-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
       }
     }
   ]

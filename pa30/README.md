@@ -29,7 +29,10 @@ and the argument classification for direct and indirect calls.
 
 Use typed symbol identities for foreign imports and Rust definitions. Apply
 `link_name`, `unsafe(no_mangle)`, and `unsafe(export_name)` to select exact
-linker names. Compatible declarations can refer to the same symbol. Reject
+linker names. A name can come from a macro: a forwarded literal or expression,
+or a macro call such as `concat!`, is expanded before linkage reads it, and it
+must produce one string literal. Compatible declarations can refer to the same
+symbol. Reject
 incompatible signatures, conflicting bodies, and function/global kind
 collisions. An exported definition remains a lowering root even when
 ordinary Rust calls do not reach it.

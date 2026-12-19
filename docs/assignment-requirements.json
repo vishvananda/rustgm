@@ -1161,7 +1161,7 @@
       "id": "30.2",
       "contract": "Exact linkage and foreign/global storage",
       "implementation": "implemented_component",
-      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots. Exact UTF-8 and quoted object spellings remain separate from internal LowIR tokens, including aliased references, data and calls",
+      "implemented": "Real link_name/no_mangle/export_name, unified collision registry, globals and initializer roots. Exact UTF-8 and quoted object spellings remain separate from internal LowIR tokens, including aliased references, data and calls. Symbol names from forwarded fragments and macro calls are expanded before linkage reads them",
       "remaining": "Broader value/layout/export forms not silently admitted",
       "source": [
         "dev/src/names/types/linkage.rs",

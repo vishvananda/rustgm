@@ -8,7 +8,15 @@ use super::{
 pub(super) struct Demand {
     start: u32,
     end: u32,
-    language: bool,
+    value: Value,
+}
+
+/// Where an expanded attribute value is kept for its consumer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Value {
+    Diagnostic,
+    Language,
+    Linkage,
 }
 
 impl Demand {
@@ -21,7 +29,12 @@ impl Demand {
             NameAttribute::DiagnosticValue { start, end } => Some(Self {
                 start,
                 end,
-                language: false,
+                value: Value::Diagnostic,
+            }),
+            NameAttribute::LinkageValue { start, end } => Some(Self {
+                start,
+                end,
+                value: Value::Linkage,
             }),
             NameAttribute::SourceLanguage { start, end, .. }
                 if source_provider
@@ -34,7 +47,7 @@ impl Demand {
                 Some(Self {
                     start,
                     end,
-                    language: true,
+                    value: Value::Language,
                 })
             }
             _ => None,
@@ -74,16 +87,11 @@ impl Session<'_> {
             return Ok(());
         };
         let file_id = site.file;
-        for Demand {
-            start,
-            end,
-            language,
-        } in ranges
-        {
+        for Demand { start, end, value } in ranges {
             let offset = self.graph.modules.file(file_id).arena.forest.nodes[start as usize]
                 .span
                 .start;
-            if !language
+            if value == Value::Diagnostic
                 && !self.graph.requests_feature("rustc_attrs")
                 && !self
                     .expansion
@@ -126,10 +134,14 @@ impl Session<'_> {
             );
             let (root, _) = result.map_err(|error| self.diagnostic(file_id, error, None))?;
             let pending = self.require_metadata(file_id, root, None)?;
-            if language {
-                self.expansion.language_values.insert((site, start), root);
-            } else {
-                self.diagnostic_values.push((site, root));
+            match value {
+                Value::Language => {
+                    self.expansion.language_values.insert((site, start), root);
+                }
+                Value::Linkage => {
+                    self.expansion.linkage_values.insert((site, start), root);
+                }
+                Value::Diagnostic => self.diagnostic_values.push((site, root)),
             }
             if pending {
                 let Syntax::Macro(path, _) = self.graph.modules.file(file_id).arena.node(root).kind
@@ -177,7 +189,7 @@ impl Session<'_> {
         Err(self.error(
             file,
             node.span.start,
-            "diagnostic item requires a string literal",
+            "attribute value requires a string literal",
             context,
         ))
     }

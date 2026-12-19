@@ -1027,14 +1027,11 @@ fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
                 }
                 continue;
             }
-            let token = token.and_then(|id| file.arena.forest.nodes[id as usize].lexed());
-            let Some(Literal::String(StringKind::Utf8, bytes)) =
-                token.and_then(|token| crate::literal::decode(&file.source, token).ok().flatten())
-            else {
+            let Some(bytes) = token.and_then(|token| linkage_value(graph, site, token)) else {
                 return Err(fail("linkage attribute requires a string literal"));
             };
             if kind == SymbolLinkage {
-                match bytes.as_ref() {
+                match bytes.as_slice() {
                     b"extern_weak" if graph.requests_feature("linkage") => {
                         entry.weak.external = true;
                     }
@@ -1052,7 +1049,7 @@ fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
                     "external symbol spelling must be nonempty and NUL-free",
                 ));
             }
-            let name = String::from_utf8(bytes.into_owned())
+            let name = String::from_utf8(bytes)
                 .map_err(|_| Missing("valid UTF-8 in a decoded string literal"))?;
             let selected = if kind == LinkName {
                 &mut entry.link_name
@@ -1065,6 +1062,33 @@ fn exact_attributes(graph: &Graph) -> Result<HashMap<Site, ExactAttributes>> {
         }
     }
     Ok(names)
+}
+
+/// A symbol attribute's string: its written literal, or the literal that a
+/// forwarded fragment or macro call in its value expanded to.
+fn linkage_value(graph: &Graph, site: Site, token: u32) -> Option<Vec<u8>> {
+    let file = graph.modules.file(site.file);
+    if let Some(&root) = graph
+        .expansion
+        .as_ref()
+        .and_then(|expansion| expansion.linkage_values.get(&(site, token)))
+    {
+        let Syntax::Literal(id) = file.arena.node(root).kind else {
+            return None;
+        };
+        return file
+            .arena
+            .literals
+            .with(&file.source, id, |literal| match literal {
+                Literal::String(StringKind::Utf8, bytes) => Some(bytes.to_vec()),
+                _ => None,
+            });
+    }
+    let token = file.arena.forest.nodes[token as usize].lexed()?;
+    match crate::literal::decode(&file.source, token).ok().flatten()? {
+        Literal::String(StringKind::Utf8, bytes) => Some(bytes.into_owned()),
+        _ => None,
+    }
 }
 
 pub(super) fn callable_convention(graph: &Graph, site: Site, abi: Option<NodeId>) -> Option<Abi> {

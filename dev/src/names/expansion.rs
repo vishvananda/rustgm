@@ -226,6 +226,8 @@ pub(super) struct Expanded {
     pub(super) legacy_or_patterns: Vec<(FileId, Offset)>,
     attributes: HashMap<Site, MacroAttributes>,
     pub(super) language_values: HashMap<(Site, u32), NodeId>,
+    /// Expanded symbol attribute values, by item and first value token.
+    pub(super) linkage_values: HashMap<(Site, u32), NodeId>,
     pub(super) optional_environment: HashMap<Site, bool>,
     textual_imports: HashMap<Site, Site>,
     macro_definitions: HashMap<Site, Option<DefId>>,

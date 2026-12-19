@@ -73,6 +73,12 @@ pub(crate) enum NameAttribute {
         start: u32,
         end: u32,
     },
+    /// A symbol attribute whose value is not one written string literal:
+    /// a forwarded literal or a macro call, expanded before linkage reads it.
+    LinkageValue {
+        start: u32,
+        end: u32,
+    },
     FeatureNames(crate::token_tree::TreeId),
     Documented,
     MacroMismatch(crate::source::Offset, crate::token_tree::TreeId),
@@ -329,6 +335,10 @@ impl Configuration {
                             end: end + tables.trees,
                         }
                     }
+                    NameAttribute::LinkageValue { start, end } => NameAttribute::LinkageValue {
+                        start: start + tables.trees,
+                        end: end + tables.trees,
+                    },
                     NameAttribute::Api(kind, group, offset, unsafe_wrapped) => NameAttribute::Api(
                         kind,
                         group.map(|id| id + tables.trees),
@@ -849,6 +859,22 @@ fn runtime_attribute(
     }
 }
 
+/// A symbol attribute whose value is not one written string literal: a
+/// forwarded fragment or a macro call, expanded before linkage reads it.
+fn linkage_value(arena: &Arena, input: &crate::attribute::Input) -> Option<NameAttribute> {
+    let crate::attribute::Input::Value(tokens) = input else {
+        return None;
+    };
+    let forwarded = matches!(
+        arena.forest.nodes[tokens.start as usize].kind,
+        crate::token_tree::TreeKind::Leaf(crate::lexer::Kind::OpaqueFragment)
+    );
+    (tokens.end > tokens.start + 1 || forwarded).then_some(NameAttribute::LinkageValue {
+        start: tokens.start,
+        end: tokens.end,
+    })
+}
+
 fn name_attribute(
     source: &Source,
     arena: &Arena,
@@ -1069,6 +1095,7 @@ fn name_attribute(
             )),
             Input::Value(_) => None,
         },
+        "export_name" | "link_name" | "linkage" => linkage_value(arena, input),
         "no_implicit_prelude" if matches!(input, Input::Word) => {
             Some(NameAttribute::NoImplicitPrelude)
         }
