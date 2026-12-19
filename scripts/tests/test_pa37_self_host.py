@@ -174,6 +174,17 @@ class Pa37SelfHost(unittest.TestCase):
         self.assertFalse(any("pa37_self_host.py" in str(arg) for _, cmd in checks for arg in cmd))
         self.assertIn("hosted:pa43-async", labels)
         self.assertIn("hosted:pa44-source-transport", labels)
+        self.assertIn("cargo:pa46", labels)
+        self.assertTrue(dict(checks)["cargo:pa46"][1].endswith("scripts/grade_cargo.py"))
+
+    def test_ladder_installs_the_cargo_graph_before_grading(self):
+        import setup_rust_src
+        with (patch.object(setup_rust_src, "ensure_rust_library") as library,
+              patch.object(setup_rust_src, "ensure_vendor_crates") as vendor):
+            pa37_self_host.prepare_ladder_sources(pa37_self_host.ROOT, [("cargo:pa46", [])])
+        library.assert_called_once()
+        names = {name for name, _, _ in vendor.call_args.kwargs["crates"]}
+        self.assertTrue({"serde", "serde_json", "syn"} <= names)
 
     def test_proc_macro_host_abort_guests_derived_from_recorded_graph(self):
         import proc_macro_host

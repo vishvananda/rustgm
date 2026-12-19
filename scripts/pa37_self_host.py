@@ -342,6 +342,7 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
     ]
     consumer_stages = [s["path"] for s in active if s.get("suite_kind") == "consumers"]
     host_tool_stages = [s["path"] for s in active if s.get("suite_kind") == "host-tools"]
+    cargo_stages = [s["path"] for s in active if s.get("suite_kind") == "cargo"]
 
     checks = []
     for stage in text_stages:
@@ -383,6 +384,14 @@ def full_ladder_plan(root, stage1_bin, work_dir, *, jobs=2,
                 [sys.executable, str(root / "scripts/grade_host_tools.py"),
                  "--stage", stage, "--app", str(stage1_bin), "--jobs", str(jobs),
                  "--evidence-root", str(ev_root / "host-tools")],
+            ))
+        # Cargo drives the stage 1 compiler as rustc (PA46).
+        for stage in cargo_stages:
+            checks.append((
+                f"cargo:{stage}",
+                [sys.executable, str(root / "scripts/grade_cargo.py"),
+                 "--app", str(stage1_bin), "--jobs", str(jobs),
+                 "--evidence-root", str(ev_root / "cargo")],
             ))
     if include_native and (root / "scripts/check_native.py").is_file():
         for stage in text_stages:
@@ -454,13 +463,20 @@ def prepare_ladder_sources(root, checks):
     labels = {label for label, _ in checks}
     consumers = any(label.startswith("consumers:") for label in labels)
     hosts = {stage for stage in setup_rust_src.HOST_TOOL_CRATES if f"host-tools:{stage}" in labels}
-    if consumers or hosts:
+    cargo = "cargo:pa46" in labels
+    if consumers or hosts or cargo:
         setup_rust_src.ensure_rust_library(root)
     # PA32 and PA33 fingerprint the same vendor tree that PA35 and the
     # host-tool checks use. A fresh installation must not change it mid-run.
     crates = dict.fromkeys(setup_rust_src.PA35_ALL_CRATES if "consumers:pa35" in labels else ())
     for stage in sorted(hosts):
         crates.update(dict.fromkeys(setup_rust_src.HOST_TOOL_CRATES[stage]))
+    if cargo:
+        # PA46's crates.io graph, as attributed for it.
+        sources = json.loads((root / "third_party/sources.json").read_bytes())
+        crates.update(dict.fromkeys((entry["name"], entry["version"], entry["sha256"])
+                                    for entry in sources.get("crates", [])
+                                    if entry.get("owning_assignment") == "pa46"))
     if crates:
         setup_rust_src.ensure_vendor_crates(
             root, crates=tuple(crates), cache_dir=os.environ.get("RUSTGM_CRATE_CACHE")

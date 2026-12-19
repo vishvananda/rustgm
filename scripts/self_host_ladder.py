@@ -104,7 +104,7 @@ def run(root, work, app, plan, receipt_path, *, graded, force, text_ladder=False
     for label, command in plan:
         kind, _, stage = label.partition(":")
         directory = base / label.replace(":", "-")
-        case_gate = kind in ("text", "host-tools", "consumers")
+        case_gate = kind in ("text", "host-tools", "consumers", "cargo")
         if case_gate:
             command = list(command)
             command[command.index("--evidence-root") + 1] = str(directory)
@@ -144,7 +144,7 @@ def run(root, work, app, plan, receipt_path, *, graded, force, text_ladder=False
             try:
                 if row["passed"]:
                     row["evidence"] = validate_evidence(directory, root, stage, kind, app, app_sha, ids)
-                    if kind in ("consumers", "host-tools"):
+                    if kind in ("consumers", "host-tools", "cargo"):
                         checks.retire_passed_work(directory, stage)
                 else:
                     _, report = checks.read_results(directory)

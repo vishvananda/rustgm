@@ -46,7 +46,9 @@ links objects and supplies the C runtime, as CPPGM's host does.
   in-process backend bridge with its build script and C interface.
 - Run every active assignment suite (PA1–PA45) through stage 1, including
   the PA32–PA36 library/upstream graphs, PA38–PA39 host tools and procedural
-  macros, and PA40–PA45 hosted/runtime checks.
+  macros, and PA40–PA45 hosted/runtime checks. A later active suite in your
+  checkout joins the ladder too: PA46 runs its Cargo builds with stage 1 as
+  rustc.
 - Stage 2 must match stage 1 byte for byte (`MATCH rustgm`), and the negative
   controls (a perturbed stage 2 executable and a nonzero bring-up record) must
   be rejected.

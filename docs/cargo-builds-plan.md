@@ -305,14 +305,16 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    --tests`. Doc tests need rustdoc, which is outside this interface.
 9. The PA46 suite, done as a draft: `make test-pa46` runs
    `scripts/grade_cargo.py`. Its families are:
-   - options, direct and diagnostics cases
-   - offline workspaces, with rebuild and failure cases
+   - options, direct and diagnostics cases, including `--test` harnesses
+     run with libtest's options
+   - offline workspaces, with rebuild and failure cases, and `cargo test`
+     with a passing and a failing integration test
    - a vendored serde and serde_json graph
 
    The pinned toolchain's results are recorded under
    `obj/oracle-cache/pa46`. `make test-rustc-interface` remains as the
-   maintainer probe that preceded the suite. `--test` cases join with
-   step 8.
+   maintainer probe that preceded the suite. PA45's full ladder runs the
+   suite against the stage 1 compiler (`cargo:pa46`).
 10. Acceptance: ironsmith, ironspark, vizier, cantrip and oracle-grammar build
     and pass their tests under Cargo once their compiler gaps are closed.
     `scripts/cargo_acceptance.py NAME=PATH...` runs `cargo build
