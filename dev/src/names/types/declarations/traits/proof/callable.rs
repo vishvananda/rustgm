@@ -1088,7 +1088,7 @@ impl TraitProof {
             return Ok(signature);
         }
         let Some(Shape::Function {
-            binders: 0,
+            binders,
             parameters,
             result,
             unsafe_,
@@ -1115,6 +1115,8 @@ impl TraitProof {
         let mut changed = false;
         // Each known input can be selected independently of inference in the
         // other inputs and result. Leave those variables in the caller's terms.
+        // Inputs and result are under the signature's binder. Its slots are
+        // not caller regions, and caller results are rebased past it.
         for slot in inputs.iter_mut().chain(std::iter::once(&mut output)) {
             let Some(known) = terms
                 .finish_known(&mut checker.typed.types, *slot)
@@ -1128,12 +1130,13 @@ impl TraitProof {
                         // A written input equation can determine which type
                         // is propagated through the callback to its output.
                         let mut roots = [known];
-                        assumptions.normalize_equations(checker, source, &mut roots, 1)?;
+                        let nesting = self.premise_binders + 1;
+                        assumptions.normalize_equations(checker, source, &mut roots, nesting)?;
                         roots[0]
                     }
-                    CallIo::Selected => {
-                        self.normalize_constraint_type(checker, source, assumptions, known)?
-                    }
+                    CallIo::Selected => self.under_binders(1, |proof| {
+                        proof.normalize_constraint_type(checker, source, assumptions, known)
+                    })?,
                 };
                 if normalized != known {
                     *slot = normalized.into();
@@ -1147,7 +1150,7 @@ impl TraitProof {
         Ok(terms.structure(
             &mut checker.typed.types,
             Shape::Function {
-                binders: 0,
+                binders,
                 parameters: List::EMPTY,
                 result: output,
                 unsafe_,

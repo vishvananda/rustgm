@@ -64,10 +64,11 @@
         "iterator adapters and consumers",
         "ranges",
         "custom and dyn iterators",
-        "IntoIterator for Pin<&mut Local> beside core's blanket IntoIterator for I"
+        "IntoIterator for Pin<&mut Local> beside core's blanket IntoIterator for I",
+        "map and filter over items borrowed for the caller's lifetime"
       ],
-      "source_sha256": "d19f2ea0df94711554e95c7493c766f833d45a9e9657aed3a8ef1a9db0095005",
-      "stdout_sha256": "e99b14b168d172aab7bdbd3abdbd69f9d2a10a1918ef4dfe13e07535081d27d2"
+      "source_sha256": "e059c41d8b5447a6c3cd052020b95c7a326ce836fc5aa5e34e3fe71e841df756",
+      "stdout_sha256": "6c14c68377d3d63ef3ab3530d9a2dad47fa4f53e7d63f32dd91b000ed2ccd783"
     },
     {
       "name": "fmt-integers",

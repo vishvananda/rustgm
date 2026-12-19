@@ -35,7 +35,7 @@ impl TraitProof {
             assumptions,
             owner,
             applied,
-            None,
+            (None, 0),
         );
         let opened = match self.equalities.as_slice() {
             &[(source, target)]

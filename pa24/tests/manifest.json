@@ -15120,6 +15120,98 @@
       ]
     },
     {
+      "path": "tests/spec/borrowed-item-premises/map-filter-count.rs",
+      "exit_status": 0,
+      "source_sha256": "a03a15757c0b7c15a8087e03843ad92165e6d815ea1b1aede5988d15ab4d3119",
+      "input": "file",
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-item-premises/filter-next.rs",
+      "exit_status": 0,
+      "source_sha256": "a556e396187ddc896a7b0bffd1a1a948fc6ef8d1a59b0baef8534b0bfd748a75",
+      "input": "file",
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-item-premises/written-closure.rs",
+      "exit_status": 0,
+      "source_sha256": "8d9e0135f917f4f10d5885eb2dc5e64892b474abdaf89227ef7984c4794ca751",
+      "input": "file",
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-item-premises/distinct-lifetime-reject.rs",
+      "exit_status": 1,
+      "source_sha256": "a3ea3ff23db1f294043a3d4862b85065208daafa3df861db266465e25ec3eb22",
+      "input": "file",
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-item-premises/escaping-item-reject.rs",
+      "exit_status": 1,
+      "source_sha256": "0c2484d11f448e03091755c76bdb48efe53476c718aeb690cbef21414c0d355b",
+      "input": "file",
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/method-path-callables/trait-method-value-lifetime-copies.rs",
       "exit_status": 0,
       "features": [

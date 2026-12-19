@@ -2297,25 +2297,29 @@ impl LocalProjections {
             return Ok(result);
         }
         // The selected member can itself name a projection with generic
-        // inputs. Normalize it in the caller scope that checks its premises.
+        // inputs. Normalize it in the caller scope that checks its premises,
+        // under the request's binders.
         let proof = self.result_proof.get_or_insert_with(Box::default);
-        let ty = if require_selection {
-            proof.normalize_required_projection(
-                checker,
-                source,
-                assumptions,
-                ty,
-                (regions.next, nesting),
-            )?
-        } else {
-            proof.normalize_required_type(
-                checker,
-                source,
-                assumptions,
-                ty,
-                (regions.next, None, nesting),
-            )?
-        };
+        let witness = regions.next;
+        let ty = proof.under_binders(nesting, |proof| {
+            if require_selection {
+                proof.normalize_required_projection(
+                    checker,
+                    source,
+                    assumptions,
+                    ty,
+                    (witness, nesting),
+                )
+            } else {
+                proof.normalize_required_type(
+                    checker,
+                    source,
+                    assumptions,
+                    ty,
+                    (witness, None, nesting),
+                )
+            }
+        })?;
         if nesting == 0 {
             proof.publish_witnesses(source, regions, &mut checker.typed.regions);
         } else {
@@ -3011,7 +3015,7 @@ impl LocalProjections {
                 assumptions,
                 selected.owner,
                 &mut selected.applied,
-                witness,
+                (witness, nesting),
             )?;
             if nesting == 0 {
                 self.proof

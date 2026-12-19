@@ -332,6 +332,9 @@ pub(in crate::names::types) struct TraitProof {
     constant_request: Option<(DefId, Option<TypeId>)>,
     pub(in crate::names::types) constant_receiver: Option<ConstantReceiverScope>,
     witness_mode: WitnessMode,
+    // Binders between the caller's assumptions and the goals and roots of
+    // the proof in progress. A result read from the caller is shifted past them.
+    premise_binders: u32,
     selecting_instance: bool,
     instance_selections: Option<Box<subgoals::InstanceSelections>>,
     instance_scope: Option<(usize, super::super::store::TypeCheckpoint)>,
@@ -2601,7 +2604,7 @@ impl TraitProof {
         assumptions: &Assumptions,
         owner: DefId,
         applied: &mut HeaderMatch,
-        witness: Option<NonZeroU32>,
+        (witness, binders): (Option<NonZeroU32>, u32),
     ) -> Result<Conditions> {
         self.requirements.clear();
         self.equalities.clear();
@@ -2638,18 +2641,36 @@ impl TraitProof {
         let checkpoint = terms.checkpoint();
         let types = checker.typed.types.checkpoint();
         let revision = checker.type_publication_revision();
-        let result = self.check_conditions(
-            (checker, source, terms),
-            assumptions,
-            (owner, ConditionSite::ProjectionPremises),
-            &applied.lifetimes,
-            &mut applied.arguments,
-        );
+        // The parent of a projection under callable binders is applied in
+        // that scope. The caller's assumptions remain outside those binders.
+        let result = self.under_binders(binders, |proof| {
+            proof.check_conditions(
+                (checker, source, terms),
+                assumptions,
+                (owner, ConditionSite::ProjectionPremises),
+                &applied.lifetimes,
+                &mut applied.arguments,
+            )
+        });
         let retain = matches!(result, Ok(Conditions::Complete | Conditions::Pending));
         terms.resolve_checkpoint(checkpoint, retain);
         if !retain && revision == checker.type_publication_revision() {
             checker.typed.types.rewind(types);
         }
+        result
+    }
+
+    // Runs `proof` on goals and roots applied under `binders` more binders
+    // than the caller's assumptions.
+    pub(in crate::names::types::declarations::traits) fn under_binders<T>(
+        &mut self,
+        binders: u32,
+        proof: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let enclosing = self.premise_binders;
+        self.premise_binders = enclosing + binders;
+        let result = proof(self);
+        self.premise_binders = enclosing;
         result
     }
 

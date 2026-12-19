@@ -88,6 +88,17 @@ fn dynamic(values: &mut dyn Iterator<Item = u32>) -> u32 {
     values.fold(0, |acc, v| acc * 10 + v)
 }
 
+/// The `map` and `filter` premises name an item that borrows for the
+/// caller's `'a`, also under the predicate's own binder.
+fn nonzero<'a>(words: impl Iterator<Item = &'a u8>) -> usize {
+    words.map(|w| *w).filter(|w| *w != 0).count()
+}
+
+fn first_large<'a>(words: impl Iterator<Item = &'a u8>) -> Option<u8> {
+    let mut large = words.map(|w| *w).filter(|w| *w > 1);
+    large.next()
+}
+
 /// Core's `impl<I: Iterator> IntoIterator for I` cannot cover
 /// `Pin<&mut Values<T>>`. `Pin` and `&mut` are fundamental, so only this
 /// crate could make that type an iterator, and it does not.
@@ -240,6 +251,8 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "unzip-free max_by_key {:?}", values.iter().enumerate().max_by_key(|(_, v)| **v))?;
     writeln!(out, "double ended {:?} {:?}", values.iter().next_back(), values.iter().rfind(|v| **v < 0))?;
     writeln!(out, "is_sorted {} {}", values.is_sorted(), [1, 2, 2, 9].is_sorted())?;
+    let bytes = [1u8, 0, 3, 0, 5];
+    writeln!(out, "borrowed items {} first {:?}", nonzero(bytes.iter()), first_large(bytes.iter()))?;
     let mut pinned = Values { items: [4u8, 5, 6] };
     let mut looped = 0u32;
     for item in Pin::new(&mut pinned) {

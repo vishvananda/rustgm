@@ -26,4 +26,5 @@ cmp Greater eq true lt true
 unzip-free max_by_key Some((7, 6))
 double ended Some(6) Some(-9)
 is_sorted false true
+borrowed items 3 first Some(3)
 pinned into_iter 456 15

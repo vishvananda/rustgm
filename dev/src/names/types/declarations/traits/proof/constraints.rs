@@ -2505,6 +2505,12 @@ impl TraitProof {
         roots: &mut [TypeId],
         (mode, graph): (Normalization<'_>, &mut ConstraintTypes),
     ) -> Result<()> {
+        // A premise's roots are applied under its binders. Caller equations
+        // are rebased past those binders. Selection stays in the premise.
+        let (nesting, premise) = match mode {
+            Normalization::Conformance { nesting, .. } => (nesting, 0),
+            _ => (self.premise_binders, self.premise_binders),
+        };
         let mut rebase = matches!(mode, Normalization::Conformance { .. })
             .then(regions::substitute::Substituter::default);
         let callable_scopes = matches!(
@@ -2518,10 +2524,7 @@ impl TraitProof {
             source,
             roots,
             NormalizationScope {
-                nesting: match mode {
-                    Normalization::Conformance { nesting, .. } => nesting,
-                    _ => 0,
-                },
+                nesting,
                 equations: assumptions.has_equations().then_some(assumptions),
                 header: match mode {
                     Normalization::HeaderInput(owner) => Some(owner),
@@ -2544,7 +2547,14 @@ impl TraitProof {
                     }
                     _ => mode,
                 };
-                if nesting != 0 && checker.typed.types.has_regions(projection) {
+                // Lexical scopes count only callable binders. Other depths
+                // start at the premise's binders.
+                let local = if lexical.is_some() {
+                    nesting
+                } else {
+                    nesting.saturating_sub(premise)
+                };
+                if local != 0 && checker.typed.types.has_regions(projection) {
                     if let Some((scopes, scope)) = lexical
                         && scope != 0
                         && checker

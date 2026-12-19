@@ -49,6 +49,10 @@ LowIR instances.
   Keep public late-bound slots, enclosing capture lifetimes and local proof
   variables distinct. Use inferred callable inputs through aliases and
   associated projections while retaining their original proof obligations.
+  An item lifetime named by the caller's bound, as in
+  `impl Iterator<Item = &'a u8>`, stays that caller lifetime in an adapter's
+  callable premise, also under the premise's own binders
+  (`tests/spec/borrowed-item-premises/`).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
   A blanket implementation whose condition is a quantified callable bound

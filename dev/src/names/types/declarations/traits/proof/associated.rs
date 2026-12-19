@@ -929,18 +929,21 @@ impl TraitProof {
                 None
             };
             let ty = if let Some(outer) = outer {
-                let output = if checker.async_closure_projection(request.member, outer) {
-                    self.async_closure_result(
+                let (output, assumed) = if checker.async_closure_projection(request.member, outer) {
+                    let output = self.async_closure_result(
                         (checker, source, terms),
                         assumptions,
                         request.member,
                         outer,
                         family.map_or(List::EMPTY, |family| family.0),
-                    )?
+                    )?;
+                    (output, false)
                 } else if checker.source_builtin_output(request.member, outer.subject) {
                     // Callable proof also supplies the output for this
                     // concrete closure, item, or function pointer.
-                    self.project_call_output(checker, source, terms, assumptions, outer)?
+                    let output =
+                        self.project_call_output(checker, source, terms, assumptions, outer)?;
+                    (output, false)
                 } else {
                     let outcome = if outer == application {
                         self.select_key(checker, source, terms, assumptions, &goal, Some(outer))?
@@ -953,24 +956,34 @@ impl TraitProof {
                         Outcome::Missing => return Ok(None),
                         Outcome::Partial | Outcome::Deferred => return Ok(Some(false)),
                     };
-                    Self::result_from_evidence(
+                    let assumed = matches!(evidence, Evidence::Assumed(_));
+                    let output = Self::result_from_evidence(
                         checker,
                         source,
                         assumptions,
                         request.member,
                         evidence,
                         family,
-                    )?
+                    )?;
+                    (output, assumed)
                 };
                 let Some(ty) = output else {
                     return Ok(None);
                 };
-                if nested {
+                // An assumed output is in the caller's frame, also when its
+                // application names no region. Its free slots stay outside
+                // the premise's binders and the projection's own binders.
+                let binders = if assumed {
+                    request.depth + self.premise_binders
+                } else {
+                    request.depth
+                };
+                if binders != 0 && checker.typed.types.has_regions(ty) {
                     substitute.reset();
                     substitute.rewrite(&mut checker.typed.types, ty, 0, &|region, inner| {
                         match region {
                             Region::Bound { depth, .. } if depth >= inner => {
-                                regions::substitute::shift(region, request.depth)
+                                regions::substitute::shift(region, binders)
                             }
                             _ => region,
                         }
