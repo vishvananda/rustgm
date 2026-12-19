@@ -419,6 +419,14 @@ impl OverlapProof {
                     )?;
                     self.impossible_trait(checker, source, terms, &goal)?
                 }
+                Predicate::Trait(application) => Self::impossible_projected_call(
+                    checker,
+                    source,
+                    terms,
+                    owner,
+                    arguments,
+                    application,
+                )?,
                 Predicate::ProjectionEq(left, right)
                     if !checker.typed.types.has_parameters(right)
                         && !checker.typed.types.has_regions(right)
@@ -460,6 +468,37 @@ impl OverlapProof {
         Ok(false)
     }
 
+    fn impossible_projected_call(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        owner: DefId,
+        arguments: &[Argument],
+        application: Application,
+    ) -> Result<bool> {
+        // Projected callback arguments need not be known to exclude a
+        // non-callable receiver. A local nominal still needs a possible
+        // call impl, even for F: FnMut(&G::Weight) with G left open.
+        let definition = application.definition;
+        let types = &checker.typed.types;
+        if let Shape::Parameter(parameter, _) = types.get(application.subject)
+            && let Some(Argument::Type(subject)) =
+                checker.generics.argument(owner, arguments, parameter)
+        {
+            if let Some(kind) = checker.graph.call_trait(definition) {
+                return Ok(lacks_builtin_call(checker, terms, subject, kind));
+            }
+            if checker.graph.source_call_trait(definition)
+                && let Some(Shape::Aggregate(nominal, ..)) =
+                    terms.shape(types, terms.find_root(subject))
+                && checker.graph.def(nominal).site.is_some()
+            {
+                return Ok(!checker.has_nominal_candidate(source, definition, nominal)?);
+            }
+        }
+        Ok(false)
+    }
+
     /// A quantified trait premise, such as the `for<'a, 'b>` premise of
     /// `F: FnMut(&T, &T) -> bool`, holds only if every instance of its
     /// binder holds. Lifetimes never separate impl headers, so an instance
@@ -478,7 +517,14 @@ impl OverlapProof {
             return Ok(false);
         };
         if application.contains_projection(&checker.typed.types) {
-            return Ok(false);
+            return Self::impossible_projected_call(
+                checker,
+                source,
+                terms,
+                owner,
+                arguments,
+                application,
+            );
         }
         let lifetimes = vec![Region::Static; clause.regions as usize];
         let Predicate::Trait(instance) =

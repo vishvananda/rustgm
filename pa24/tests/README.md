@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 953 source files, with 647 accepted
-and 306 rejected. Every source outcome was independently checked with pinned
+The manifest covers 955 source files, with 648 accepted
+and 307 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 546 runtime comparisons, five
+The accepted native classifications comprise 547 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -21,6 +21,8 @@ The inventory covers these families:
 - Environment Copy/Clone/auto-trait obligations, partial moves and destruction.
 - Fn/FnMut/FnOnce selection, generic and nested reference receivers, call
   permissions and noncapturing function-pointer conversion.
+- Callable bounds with projected inputs distinguish a marker from an
+  overlapping function pointer (`spec/projected-matchers/`).
 - A generator closure returns an element while its method returns a
   projected container type (`spec/projected-generators/`).
 - A closure in a record initializer gets its argument types from the

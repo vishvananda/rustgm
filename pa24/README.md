@@ -211,6 +211,11 @@ LowIR instances.
   closure or function item's signature. Prove the bounds on `K` and the
   callable's receiver and lifetime requirements before erasing its type
   (`tests/spec/callable-object-inference/`).
+  A blanket implementation for `F: FnMut(&A::Value, &B::Value) -> bool`
+  can coexist with one for a non-callable local marker. Check the
+  receiver even while the argument projections remain open. Reject an
+  overlap with a function pointer that satisfies the bound
+  ([projected inputs](tests/spec/projected-matchers/)).
   When a method returns `Self::Values` and takes `F: FnMut(usize) -> T`,
   the generator closure returns one `T`. The method returns the selected
   container type. Check both signatures independently for a method

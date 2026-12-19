@@ -17958,6 +17958,40 @@
       "features": [
         "pa24.closures"
       ]
+    },
+    {
+      "path": "tests/spec/projected-matchers/matcher.rs",
+      "source_sha256": "79a41292c89efa0d20c01c2559ad0263a8a4dc651a326a21d123024da4ba5e18",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-matchers/overlap.rs",
+      "source_sha256": "2b04d26d990eddc04edbc1639f6c1ec8d7afd311e033ee76744a513245e7fce0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }
