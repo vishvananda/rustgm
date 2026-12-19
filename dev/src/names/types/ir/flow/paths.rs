@@ -140,6 +140,8 @@ pub(in crate::names::types::ir) struct Paths {
     view_projections: Vec<bool>,
     pub(super) has_views: bool,
     guard_test_sets: HashSet<Range<u32>>,
+    // Locals a mutable borrow can modify while a guard protects them.
+    mutably_borrowed: HashSet<LocalId>,
     nodes: Vec<Path>,
     members: HashMap<(u32, u64), u32>,
     edges: Vec<Edge>,
@@ -160,6 +162,7 @@ impl Paths {
         self.view_origins.clear();
         self.view_projections.clear();
         self.has_views = false;
+        self.mutably_borrowed.clear();
         self.nodes.clear();
         self.members.clear();
         self.edges.clear();
@@ -218,9 +221,17 @@ impl Paths {
         }
         let mut moves_local = false;
         for value in &model.values[body.values.indices()] {
-            if let Rvalue::Read(place, ReadKind::Move) = value.kind {
-                self.track(place);
-                moves_local |= matches!(self.origin(place), Origin::Local(_));
+            match value.kind {
+                Rvalue::Read(place, ReadKind::Move) => {
+                    self.track(place);
+                    moves_local |= matches!(self.origin(place), Origin::Local(_));
+                }
+                Rvalue::Borrow(place, kind) if kind.mutable() && !guards.is_empty() => {
+                    if let Some(Root::Local(local)) = self.root(place) {
+                        self.mutably_borrowed.insert(local);
+                    }
+                }
+                _ => {}
             }
         }
         self.guard_test_sets.clear();
@@ -409,10 +420,11 @@ impl Paths {
 
     fn track_guard_place(&mut self, place: Place, model: &Model, body: &Body) {
         // Ordinary move demands are already registered. A guard only needs
-        // additional paths for storage that can be assigned during its run.
+        // additional paths for storage that can be assigned or mutably
+        // borrowed during its run.
         if let Some(Root::Local(id)) = self.root(place) {
             let local = &model.locals(body)[id.index()];
-            if local.assigned {
+            if local.assigned || self.mutably_borrowed.contains(&id) {
                 self.track(place);
             }
         }

@@ -11422,6 +11422,130 @@
       "maintainer_origin": "dev/tests/trait_bounds/receiver_adjustments.rs"
     },
     {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-binding.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-copy-binding.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-owned-binding.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-payload.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-scrutinee.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-tested-base.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-mutable-receiver-two-phase.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/guard-receiver-controls.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.guards",
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/receiver-adjustments/hidden-bound-autoref.rs",
       "exit_status": 0,
       "features": [

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::super::super::{aggregates::Aggregates, store::Shape};
 use super::super::loans::{BorrowedGuards, Context};
-use super::super::{BorrowKind, LocalRole, ProjectionKind};
+use super::super::{LocalRole, ProjectionKind};
 use super::{
     Access, Bits, BlockId, Body, Budget, Instruction, Issue, MAX_STEPS, Model, Paths, Place,
     ReadKind, Rvalue, TypeResult, Types, ValueId,
@@ -192,31 +192,32 @@ impl Protection {
                 budget.charge((limit - begin) as usize)?;
                 for position in begin..limit {
                     let statement = &model.statements[position as usize];
+                    let protected = |place| {
+                        access(paths, place).is_some_and(|access| {
+                            overlaps(tests, access.bits) || overlaps(&self.bindings, access.bits)
+                        })
+                    };
+                    // A mutable borrow modifies its place as a store does,
+                    // whether written or taken for a receiver or a capture.
                     let conflict = match statement.kind {
-                        Instruction::Store(place, _) => {
-                            access(paths, place).is_some_and(|access| {
-                                overlaps(tests, access.bits)
-                                    || overlaps(&self.bindings, access.bits)
-                            })
-                        }
-                        Instruction::Eval(value) if !self.empties.is_empty() => {
-                            let data = model.value(body, value);
-                            match data.kind {
-                                Rvalue::Read(place, ReadKind::Move) => access(paths, place)
-                                    .is_some_and(|access| {
-                                        !access.empty && overlaps(&self.empties, access.bits)
-                                    }),
-                                _ => false,
+                        Instruction::Store(place, _) => protected(place),
+                        Instruction::Eval(value) => match model.value(body, value).kind {
+                            Rvalue::Borrow(place, kind) if kind.mutable() => protected(place),
+                            Rvalue::Read(place, ReadKind::Move) if !self.empties.is_empty() => {
+                                access(paths, place).is_some_and(|access| {
+                                    !access.empty && overlaps(&self.empties, access.bits)
+                                })
                             }
-                        }
+                            _ => false,
+                        },
                         _ => false,
                     };
                     let modifies_borrowed = match statement.kind {
                         Instruction::Store(place, _) => Some(place),
                         Instruction::Eval(value) if self.borrowed.active() => {
                             match model.value(body, value).kind {
-                                Rvalue::Borrow(place, BorrowKind::Mutable)
-                                | Rvalue::Read(place, ReadKind::Move) => Some(place),
+                                Rvalue::Borrow(place, kind) if kind.mutable() => Some(place),
+                                Rvalue::Read(place, ReadKind::Move) => Some(place),
                                 _ => None,
                             }
                         }

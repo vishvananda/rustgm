@@ -52,6 +52,20 @@
       "maintainer_origin": "dev/tests/pointer_addresses.rs:CASES"
     },
     {
+      "path": "tests/spec/addresses/pointer-addresses/cases/guard-raw-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa22.addresses"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/addresses/pointer-addresses/cases/immutable-mut.rs",
       "exit_status": 1,
       "features": [

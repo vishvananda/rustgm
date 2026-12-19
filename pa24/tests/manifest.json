@@ -1404,6 +1404,40 @@
       }
     },
     {
+      "path": "tests/spec/captures/guard-disjoint-capture.rs",
+      "source_sha256": "4c1ed3b8920624a313b0aabf37deaa6f276a0fe9e95a25e4467d6d5c3cc72a99",
+      "exit_status": 0,
+      "features": [
+        "pa13.guards",
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captures/guard-mutable-capture.rs",
+      "source_sha256": "a56bee2014bb34ecb329419ca9f5bce9e543c2970994056302d2e240b2ba86c0",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/captures/higher-ranked-input-output.rs",
       "source_sha256": "5f5cafa23a29cc9b6047ca94ff154e46ef0566f284ee489dbd7cb9585cfe2736",
       "exit_status": 0,
