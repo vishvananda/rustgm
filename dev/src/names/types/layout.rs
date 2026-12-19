@@ -1099,7 +1099,6 @@ impl LayoutWork {
         count: usize,
     ) -> Result<()> {
         self.reserve(aggregates, count);
-        let imported_storage = graph.has_source_sysroot() && graph.metadata.is_some();
         // Layout queries can trigger lazy metadata imports. Visit the new
         // declaration suffix so cleanup can use a nominal's canonical type.
         let start = if self.declarations <= declaration_order.len() {
@@ -1111,14 +1110,7 @@ impl LayoutWork {
             if self.order.completed(ty) {
                 continue;
             }
-            if count == types.shapes.len()
-                && (imported_storage
-                    || matches!(types.get(ty), Shape::Aggregate(_, nominal, ..)
-                    if aggregates.nominals[nominal as usize].projected_fields)
-                    || matches!(types.get(ty), Shape::Opaque(..)))
-            {
-                // Import or instance selection can resolve a new storage
-                // dependency after the declaration order was recorded.
+            if count == types.shapes.len() && Self::selected_storage(types, aggregates, graph, ty) {
                 let layouts = &mut self.layouts;
                 self.order.visit(
                     types,
@@ -1134,6 +1126,16 @@ impl LayoutWork {
         }
         self.declarations = declaration_order.len();
         Ok(())
+    }
+
+    /// Import or instance selection can resolve a new storage dependency
+    /// after the declaration order was recorded, so such a declaration
+    /// visits its fields before its own layout.
+    fn selected_storage(types: &Types, aggregates: &Aggregates, graph: &Graph, ty: TypeId) -> bool {
+        graph.has_source_sysroot() && graph.metadata.is_some()
+            || matches!(types.get(ty), Shape::Aggregate(_, nominal, ..)
+                if aggregates.nominals[nominal as usize].projected_fields)
+            || matches!(types.get(ty), Shape::Opaque(..))
     }
 
     pub(super) fn prepare_roots(
@@ -1274,10 +1276,14 @@ impl LayoutWork {
         // Layout pointer widths depend only on completed sizedness, so
         // recursive pointers never introduce a storage edge.
         // Instance selection can reveal opaque storage or complete imported
-        // declarations beyond the diagnostic demand prefix.
+        // declarations beyond the diagnostic demand prefix. After a failed
+        // instance pass that prefix stops at the templates, while a
+        // declaration's selected field storage can lie beyond it.
         let storage_count = if types.opaque_storage.is_some()
-            || count < types.shapes.len() && declaration_order.iter().any(|ty| ty.index() >= count)
-        {
+            || count < types.shapes.len()
+                && declaration_order.iter().any(|&ty| {
+                    ty.index() >= count || Self::selected_storage(types, aggregates, graph, ty)
+                }) {
             types.shapes.len()
         } else {
             count

@@ -92,6 +92,12 @@ The [static operand fixture](tests/hosted-static-operand.json) compares the
 original `Option<&'static str>` with `Some` of a borrowed local through `==`,
 `!=`, `<` and a match guard. The selected right-hand type passed to the
 constructor takes fresh regions, so the local borrow need not be `'static`.
+The [invariant](tests/hosted-static-operand-invariant.json) and
+[stored borrow](tests/hosted-static-operand-stored.json) controls keep the
+borrow error. Instance collection finds it, and the layout pass that follows
+a failed instance pass still lays out the `Atomic` storage that `println!`
+selects through `AtomicPrimitive`, so the error is not hidden behind an
+aggregate layout failure.
 
 The retained [derived equality](tests/hosted-retained-derive.json),
 [unsized reference bound](tests/hosted-retained-unsized.json) and
