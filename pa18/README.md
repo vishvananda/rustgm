@@ -37,7 +37,10 @@ Explicit arguments need no unused defaults, but all default declarations still
 need validation. Finite applications such as `type A<T=A<u8>>=T` are valid;
 actual default or alias-body cycles are errors. Ordinary function and impl
 parameters cannot introduce defaults. Alias bounds are checked as declarations,
-but do not grant proof assumptions to a caller using the alias.
+but do not grant proof assumptions to a caller using the alias. A variant path
+through an alias, such as `A::<u8>::V`, writes the enum's arguments on the alias
+segment; its variant segment takes none
+(`tests/spec/aliases/reject-variant-arguments.rs`).
 
 Classify parameter-default bounds from the original written requirement. A bound
 containing any lifetime, including an explicit static reference, is deferred to

@@ -41,6 +41,7 @@ pub(super) mod receivers;
 pub(super) mod trait_visibility;
 pub(super) mod traits;
 pub(super) use generics::Generics;
+use generics::{reject_unselected_arguments, segment_arguments};
 
 type FunctionInput = (Site, Site, InputType);
 
@@ -3061,20 +3062,14 @@ pub(super) fn path_argument_sites<'a>(
     site: Site,
     variant: bool,
 ) -> Result<Option<impl ExactSizeIterator<Item = Site> + 'a>> {
-    if let Syntax::Applied(_, args, _, _) = checker.syntax(site) {
-        return Ok(Some(checker.children(site, args)));
+    if matches!(checker.syntax(site), Syntax::Applied(..)) {
+        return Ok(segment_arguments(checker, site));
     }
     let Syntax::Path(_, segments) = checker.syntax(site) else {
         return Ok(None);
     };
     let mut segments = checker.children(site, segments).rev();
-    let applied = |segment| {
-        if let Syntax::Applied(_, arguments, _, _) = checker.syntax(segment) {
-            Some(checker.children(segment, arguments))
-        } else {
-            None
-        }
-    };
+    let applied = |segment| segment_arguments(checker, segment);
     let mut selected = segments.next().and_then(applied);
     let manual = checker
         .graph
@@ -3095,14 +3090,7 @@ pub(super) fn path_argument_sites<'a>(
         }
         selected = Some(owner);
     }
-    for segment in segments {
-        if applied(segment).is_some_and(|args| args.len() != 0) {
-            return Err(checker.error(
-                site,
-                "lifetime arguments require the selected type or enum path segment",
-            ));
-        }
-    }
+    reject_unselected_arguments(checker, site, segments)?;
     Ok(selected)
 }
 

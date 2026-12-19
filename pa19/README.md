@@ -150,6 +150,11 @@ type path, such as `<Oid>::max()` or an alias `type A = Oid;`, applies the
 defaults (`tests/spec/qualified-methods/omitted-owner-*.rs`,
 `tests/spec/method-selection/alias-default-*.rs`).
 
+In `A::<X>::f::<Y>()` through an alias, `X` belongs to the alias, which takes
+exactly its own parameters, and `Y` to the function or method. An alias such
+as `type W = R<1, 2>;` fixes every argument and takes none, so `W::f::<0>()`
+passes 0 to `f` (`tests/spec/qualified-methods/alias-*-argument*.rs`).
+
 An applicable inherent method precedes trait fallback for a type-qualified path.
 Parameter-bound trait methods precede lexical candidates. Consume resolved trait
 bindings, including aliases, anonymous imports, globs and macro call-site scopes.

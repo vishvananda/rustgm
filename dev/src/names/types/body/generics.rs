@@ -12,7 +12,9 @@ use super::super::declarations::traits::TraitProof;
 use super::super::declarations::traits::projections::{ProjectionInputs, ProjectionSubstitution};
 use super::super::declarations::{
     Annotation,
-    generics::{Argument, CLONE, COPY, ConstArgument, split_path_arguments},
+    generics::{
+        Argument, CLONE, COPY, ConstArgument, split_path_arguments, split_qualifier_arguments,
+    },
 };
 use super::super::store::List;
 use super::{
@@ -918,10 +920,16 @@ impl Body<'_, '_> {
             .then_some(expected)
     }
 
-    pub(super) fn alias_value(&mut self, site: Site, def: DefId, variant: bool) -> Result<Term> {
+    /// The type an alias names, either as the whole path or, when
+    /// `qualifier` is set, as the type segment of `Alias::<A>::member`.
+    pub(super) fn alias_value(&mut self, site: Site, def: DefId, qualifier: bool) -> Result<Term> {
         let ty = self.checker.typed.definitions[def.index()]
             .ok_or_else(|| self.checker.error(site, "missing value resolution"))?;
-        let (lifetimes, explicit) = split_path_arguments(self.checker, site, variant)?;
+        let (lifetimes, explicit) = if qualifier {
+            split_qualifier_arguments(self.checker, site)?
+        } else {
+            split_path_arguments(self.checker, site, false)?
+        };
         let expected = self
             .checker
             .typed

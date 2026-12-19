@@ -1733,6 +1733,62 @@ pub(in crate::names::types) fn split_path_arguments(
     variant: bool,
 ) -> Result<(Vec<Site>, Vec<Site>)> {
     let args = path_arguments(checker, site, variant)?.unwrap_or_default();
+    split_lifetime_arguments(checker, args)
+}
+
+/// `Alias::<A>::member` takes the alias's arguments from the alias segment
+/// alone. The member segment's arguments belong to the member.
+pub(in crate::names::types) fn split_qualifier_arguments(
+    checker: &Checker<'_>,
+    site: Site,
+) -> Result<(Vec<Site>, Vec<Site>)> {
+    let args = qualifier_arguments(checker, site)?;
+    split_lifetime_arguments(checker, args)
+}
+
+fn qualifier_arguments(checker: &Checker<'_>, site: Site) -> Result<Vec<Site>> {
+    let Syntax::Path(_, segments) = checker.syntax(site) else {
+        return Ok(Vec::new());
+    };
+    let mut segments = checker.children(site, segments).rev().skip(1);
+    let selected = segments
+        .next()
+        .and_then(|segment| segment_arguments(checker, segment));
+    reject_unselected_arguments(checker, site, segments)?;
+    Ok(selected.map(Iterator::collect).unwrap_or_default())
+}
+
+pub(super) fn segment_arguments<'a>(
+    checker: &'a Checker<'_>,
+    segment: Site,
+) -> Option<impl ExactSizeIterator<Item = Site> + 'a> {
+    if let Syntax::Applied(_, arguments, _, _) = checker.syntax(segment) {
+        Some(checker.children(segment, arguments))
+    } else {
+        None
+    }
+}
+
+pub(super) fn reject_unselected_arguments(
+    checker: &Checker<'_>,
+    site: Site,
+    segments: impl Iterator<Item = Site>,
+) -> Result<()> {
+    for segment in segments {
+        if segment_arguments(checker, segment).is_some_and(|args| args.len() != 0) {
+            return Err(checker.error(
+                site,
+                "lifetime arguments require the selected type or enum path segment",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn split_lifetime_arguments(
+    checker: &Checker<'_>,
+    args: Vec<Site>,
+) -> Result<(Vec<Site>, Vec<Site>)> {
     let lifetime_count = args
         .iter()
         .take_while(|&&arg| is_lifetime(checker, arg))

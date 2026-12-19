@@ -1697,7 +1697,7 @@ impl Body<'_, '_> {
         if let Some(value) = self.manually_drop_method(site, path, owner)? {
             return Ok(value);
         }
-        if (self.checker.has_inherent_methods() || self.checker.graph.imports_primitive_members())
+        if self.names_inherent_methods()
             && let Some(nominal) = self.inherent_receiver_head(owner)
             && let Some(method) = self.inherent_qualified(
                 site,
@@ -1761,9 +1761,10 @@ impl Body<'_, '_> {
         if let Some(name) = self.method_name(path)
             && let Some(def) = self.variant_def(site, subject, name, Namespace::Value)?
         {
+            self.reject_alias_variant_arguments(path)?;
             return self.selected_variant(site, subject, def, place);
         }
-        if (self.checker.has_inherent_methods() || self.checker.graph.imports_primitive_members())
+        if self.names_inherent_methods()
             && let Some(nominal) = self.inherent_receiver_head(subject)
             && let Some(method) =
                 self.inherent_qualified(site, prefix, path, nominal, Some(subject), (false, None))?
@@ -1884,12 +1885,29 @@ impl Body<'_, '_> {
         };
         self.check_associated_qualifiers(segments)?;
         let subject = self.alias_associated_subject(site, owner)?;
-        Ok(self
+        let selected = self
             .method_name(variant)
             .map(|name| self.variant_def(site, subject, name, namespace))
             .transpose()?
-            .flatten()
-            .map(|def| (subject, def)))
+            .flatten();
+        if selected.is_some() {
+            self.reject_alias_variant_arguments(variant)?;
+        }
+        Ok(selected.map(|def| (subject, def)))
+    }
+
+    /// The alias segment of `Alias::<A>::Variant` carries the enum's
+    /// arguments; the variant segment takes none.
+    fn reject_alias_variant_arguments(&self, variant: Site) -> Result<()> {
+        if let Syntax::Applied(_, arguments, _, _) = self.checker.syntax(variant)
+            && self.checker.children(variant, arguments).len() != 0
+        {
+            return Err(self.checker.error(
+                variant,
+                "qualified variant does not accept generic arguments",
+            ));
+        }
+        Ok(())
     }
 
     pub(super) fn self_variant(

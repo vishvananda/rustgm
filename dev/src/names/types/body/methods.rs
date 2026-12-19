@@ -377,14 +377,21 @@ impl Body<'_, '_> {
         Ok(arguments)
     }
 
+    /// Whether a path can name an inherent function here. A type-level
+    /// constant declares its inherent functions on demand, so none may be
+    /// published yet when it names the first one.
+    pub(super) fn names_inherent_methods(&self) -> bool {
+        self.checker.has_inherent_methods()
+            || self.checker.graph.imports_primitive_members()
+            || self.const_query && self.checker.early_inherent.is_some()
+    }
+
     pub(super) fn associated_method_path(
         &mut self,
         site: Site,
         owner: DefId,
     ) -> Result<Option<Value>> {
-        let inherent = self.checker.has_inherent_methods()
-            || self.checker.graph.imports_primitive_members()
-            || self.const_query && self.checker.early_inherent.is_some();
+        let inherent = self.names_inherent_methods();
         if !inherent && self.checker.typed.traits.identities.is_empty() {
             return Ok(None);
         }

@@ -2677,6 +2677,68 @@
    "mode": "--emit-lowir"
   },
   {
+   "path": "tests/spec/const-machine/selected/type-level-alias-path-call.rs",
+   "source_sha256": "7ec0c16b9033c29e209f10eaebd7b4b566174742075f07bb60ee789ffdfad633",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-alias-path-only.rs",
+   "source_sha256": "333f2fba8255e0b178297c4ac3d599faafc7a0f62fe9001a2f56a6483edff0cf",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-alias-path-extra-argument.rs",
+   "source_sha256": "8c0d355b8bb2509bb378f4503c16e13616388b36afc60c64c7914d76273498b9",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,
