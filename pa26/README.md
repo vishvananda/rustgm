@@ -34,6 +34,13 @@ arguments, associated output, and ordinary method requirements.
   (`tests/spec/index-mut/ref-mut-binding.rs`). Preserve one-time evaluation
   and place identity through nested indexing, receiver adjustment, and
   capture.
+- Select the `Index` implementation before normalizing its `Output`. An
+  index operand whose type still holds integer literals takes the input of
+  the one implementation that can accept it, so `c[1]` is a `usize` for
+  `impl<T> Index<usize> for Chunk<T>`, also beside an
+  `Index<Range<usize>>` implementation, whose `c[1..2]` then takes the
+  range. When two integer inputs can accept the literal, the indexing is
+  rejected (`tests/spec/index-mut/literal-index.rs`).
 - Preserve PA10's right-hand-side-first order for primitive compound
   assignments. An overloaded assignment evaluates its destination before
   the right-hand side and uses the selected mutable receiver call. Preserve

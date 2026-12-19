@@ -1132,6 +1132,79 @@
    }
   },
   {
+   "path": "tests/spec/index-mut/literal-index.rs",
+   "source_sha256": "78c83b08110f6165d07e48755e9a4a263693e113752b41c9bda1ca03b1b550e6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.indexing",
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/literal-index-ambiguous.rs",
+   "source_sha256": "93b32df0b87aec286563b4b90169ca35994b2bd0054ae69fed94c6f121100ee3",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/literal-index-out-of-range.rs",
+   "source_sha256": "9e5f37156961b61ce65d2c9e93203b8dffd06f32d04cac0391eb11bcf7749a96",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/literal-index-mismatch.rs",
+   "source_sha256": "402f36054de50e40c8d751a56f6384fb6007c30a5cf57652a6d8d773934ba396",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
    "path": "tests/spec/index-mut/borrow-conflict.rs",
    "source_sha256": "dc14f00a23d351ebec1d05eac85bda7e7f8559a854a6b38d71d6d63a7161bea8",
    "exit_status": 1,

@@ -537,6 +537,55 @@
         "status": 1,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/index-mut/literal-index.rs",
+      "exit_status": 0,
+      "features": [
+        "pa26.indexing",
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/literal-index-ambiguous.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/literal-index-out-of-range.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/literal-index-mismatch.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
     }
   ]
 }

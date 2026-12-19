@@ -792,6 +792,8 @@ impl Body<'_, '_> {
                 unreachable!()
             };
             self.coerce(index_input, *expected, site, site)?;
+        } else {
+            self.select_numeric_index_input(site, (definition, subject), index_input)?;
         }
         // A nested callback may infer a captured index from the receiver.
         // Infer a local operand first, then relate it to storage in the
@@ -860,6 +862,53 @@ impl Body<'_, '_> {
             term: element,
             diverges: index.diverges || !place && self.is_never(element),
         })
+    }
+
+    /// rustc selects `Subject: Index<{integer}>` before it normalizes the
+    /// output. An integer variable unifies only with an integer type, so
+    /// the one implementation whose input can take the operand, such as
+    /// `impl<T> Index<usize> for Chunk<T>` for `c[1]` beside
+    /// `Index<Range<usize>>` for `c[1..2]`, fixes its numeric variables.
+    /// With several such inputs the operand stays open. The hosted profile
+    /// selects through the library's own impls and premises.
+    fn select_numeric_index_input(
+        &mut self,
+        site: Site,
+        (definition, subject): (DefId, Term),
+        input: Term,
+    ) -> Result<()> {
+        let root = self.scratch.terms.find_root(input);
+        if self.checker.graph.has_source_sysroot() || root.concrete().is_some() {
+            return Ok(());
+        }
+        let types = &self.checker.typed.types;
+        let terms = &mut self.scratch.terms;
+        let open = terms.open_terms(types, root);
+        // Only numeric literal variables remain open: a general hole may
+        // still be settled by a capture or a later operand.
+        if open.iter().any(|&term| terms.shape(types, term).is_none()) {
+            return Ok(());
+        }
+        self.prepare_trait_assumptions()?;
+        if !self
+            .scratch
+            .trait_work
+            .assumptions
+            .matching(definition)
+            .is_empty()
+        {
+            return Ok(());
+        }
+        let goal = Goal {
+            definition,
+            subject,
+            lifetimes: store::List::EMPTY,
+            arguments: vec![Argument::Type(root)],
+            assumption_only: false,
+            origin: None,
+        };
+        self.prove_body_trait(site, &goal)?;
+        Ok(())
     }
 
     pub(in crate::names::types::body) fn can_index_through_receiver(
