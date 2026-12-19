@@ -152,13 +152,17 @@ driver, and urustc can ship it as its standalone driver.
     `--source-guest-env` options with absolute paths, so the existing
     parser and validation read them.
   - `lib/rustlib/rustgm/proc-macro-server/`, the server half of the bridge.
-- **Recipes.** A library's `.rlib` and `.rmeta` hold an argument file too:
-  - the crate's guest options
-  - its `--extern` aliases
-  - the paths of its dependencies' recipes
-  - its build script's environment and native link directives
+- **Recipes.** A library's `.rlib` and `.rmeta` hold a recipe, a versioned
+  line format that only the driver reads (`dev/bin/driver/rustc/recipe.rs`):
+  - the crate's name, edition, root, release channel, debug assertions and
+    `cfg`s
+  - its environment: Cargo's variables, `OUT_DIR` and its build script's
+    `rustc-env` variables
+  - its `--extern` aliases with the paths of its dependencies' recipes
+  - its `-L` and `-l` link directives
 
-  A program's session reads the closure of its recipes.
+  A session reads the closure of its recipes, dependencies first, and
+  turns each into the driver's own source-graph options.
 - **Caching.** Cargo is the cache. It builds each macro host and build script
   once and reuses it until its inputs change, so the driver keeps no identity
   cache of its own.
@@ -231,16 +235,21 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
 3. The option census, done: every stable option, `--print` kind, `--emit`
    kind, `-C` setting and environment variable of rustc 1.98, classified in
    `pa46/tests/README.md`, with what PA46 requires and what waits.
-4. The RustGM sysroot: `make toolchain` writes the library sources, the
-   hosted `@file` configuration and the proc-macro server under
+4. The RustGM sysroot, done: `make toolchain` writes the library sources,
+   the hosted `@file` configuration and the proc-macro server under
    `obj/toolchain`.
-5. rustc's interface in `dev/bin/driver`, for invocations without a course
-   mode:
-   - command-line parsing and queries
-   - output naming
-   - rustc's diagnostic formats
-   - library recipes
+5. rustc's interface in `dev/bin/driver/rustc`, for invocations without a
+   course mode. Done:
+   - command-line parsing, `@file` expansion and the census's rejections
+   - computed queries and output naming
+   - library recipes, exact dep-info and artifact notifications
    - in-process check sessions for libraries and probes
+
+   `cargo check` of a library workspace passes and rechecks as fresh.
+   `make test-rustc-interface` compares queries, probes and that workspace
+   with the pinned rustc until the suite of step 9 exists. Still to do:
+   rustc's human and JSON diagnostic formats, `--cap-lints warn` and
+   `#![crate_name]`.
 6. Programs and build scripts: a whole-graph session, the backend object, and
    a `cc` link with the native-link plan and the unwind personality.
 7. Procedural-macro units: the interface session and the host build,
