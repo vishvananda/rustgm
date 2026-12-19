@@ -87,4 +87,7 @@ caches it by identity under `obj/host-tools`.
   exits 1 and names its cause.
 - **Programs:** native programs print what the rustc-built programs print,
   including serde's round trips through real derived implementations and
-  entries that a library re-exports.
+  entries that a library re-exports. The Serde program also checks an
+  internally tagged enum with `deny_unknown_fields`. Its empty record
+  variant accepts an empty payload and rejects a field belonging to the
+  other variant.

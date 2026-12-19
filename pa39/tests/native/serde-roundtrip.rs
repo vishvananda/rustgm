@@ -463,7 +463,35 @@ where
     back
 }
 
+// For a variant with no fields, the generated visitor maps an empty
+// field enum through a closure with an empty match.
+#[derive(serde_derive::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Subject {
+    Catalog {},
+    Card { id: u16 },
+}
+
+fn check_subjects() {
+    let mut tokens = vec![
+        Token::Map,
+        Token::Str("kind".to_owned()),
+        Token::Str("catalog".to_owned()),
+        Token::MapEnd,
+    ];
+    let read = |input: &[Token]| {
+        <Subject as de::Deserialize>::deserialize(&mut Deserializer { tokens: input })
+    };
+    assert!(matches!(read(&tokens), Ok(Subject::Catalog {})));
+    tokens.insert(3, Token::Str("id".to_owned()));
+    tokens.insert(4, Token::Unsigned(42));
+    assert!(read(&tokens).is_err());
+    tokens[2] = Token::Str("card".to_owned());
+    assert!(matches!(read(&tokens), Ok(Subject::Card { id: 42 })));
+}
+
 fn main() {
+    check_subjects();
     let config = Config {
         name: "probe".to_owned(),
         verbosity: 3,
