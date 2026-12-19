@@ -31,6 +31,7 @@ const _: () = assert!(size_of::<Product>() == 32);
 
 pub(super) struct Products {
     constant: Storage,
+    storage_limit: usize,
     promotion: Storage,
     static_roots: HashMap<LocationRoot, NonZeroU32>,
     local_fields: HashMap<(NonZeroU32, TypeId, AggregateOp), NonZeroU32>,
@@ -99,6 +100,7 @@ impl Default for Products {
     fn default() -> Self {
         Self {
             constant: Storage::default(),
+            storage_limit: 64 * 1024 * 1024,
             promotion: Storage {
                 tag: TEMPORARY,
                 ..Storage::default()
@@ -376,6 +378,54 @@ impl Products {
         }
     }
 
+    pub(super) fn storage_limit(&self) -> usize {
+        self.storage_limit
+    }
+
+    // Materializing a published graph and deriving one updated record from
+    // it require storage proportional to its distinct nodes and field edges.
+    // The graph is charged once, on a cache miss. Repeated uses, including
+    // expansions of a repeated element, grant no further storage.
+    pub(super) fn admit_graph(&mut self, nodes: usize, fields: usize) {
+        let node = size_of::<Product>();
+        let bytes = nodes
+            .saturating_mul(node)
+            .saturating_add(fields.saturating_mul(size_of::<Value>()));
+        self.storage_limit = self.storage_limit.saturating_add(bytes.saturating_mul(2));
+    }
+
+    pub(super) fn location_mark(&self) -> (usize, usize) {
+        (
+            self.promotion.locations.len(),
+            self.constant.referents.len(),
+        )
+    }
+
+    pub(super) fn retire_locations(&mut self, (first, refs): (usize, usize)) {
+        if self.promotion.locations.len() == first {
+            return;
+        }
+        // All frames of the root initializer have returned. Locations point
+        // only to earlier parents, so keep the prefix through the last
+        // address still recorded by a permanent referent.
+        let retained = self.constant.referents[refs..]
+            .iter()
+            .filter_map(|place| {
+                let origin = place.origin?.get();
+                (origin & TEMPORARY != 0).then_some((origin & !TEMPORARY) as usize)
+            })
+            .max()
+            .unwrap_or(0);
+        self.promotion.locations.truncate(first.max(retained));
+        if self.local_fields.capacity() > 256
+            && self.local_fields.len() < self.local_fields.capacity() / 8
+        {
+            self.local_fields = HashMap::default();
+        } else {
+            self.local_fields.clear();
+        }
+    }
+
     pub(super) fn storage_bytes(&self) -> usize {
         fn bytes(storage: &Storage) -> usize {
             storage.nodes.len() * size_of::<Product>()
@@ -460,7 +510,7 @@ impl Products {
         const FIELDS: usize = 1_048_576;
         count <= FIELDS
             && (first <= FIELDS - count
-                || self.storage_bytes() + count * size_of::<Value>() <= 64 * 1024 * 1024)
+                || self.storage_bytes() + count * size_of::<Value>() <= self.storage_limit)
     }
 
     pub(super) fn copy_array_range(

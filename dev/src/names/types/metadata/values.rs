@@ -457,6 +457,13 @@ impl TypedCrate {
             {
                 Function(def)
             }
+            // Constructor thunks are generated in the consuming crate from the
+            // checked item signature, even when there are no type arguments.
+            Value::Constructor(_, def)
+                if native.is_some() && callable_address(&self.types, value.ty) =>
+            {
+                Callable(self.definitions[def.index()].ok_or("constructor has no checked type")?)
+            }
             Value::Function(def)
                 if callable_address(&self.types, value.ty)
                     && native.is_some_and(|graph| graph.atomic_constructor(def).is_some()) =>
@@ -679,6 +686,10 @@ impl ValueGraph {
             }
             _ => false,
         }
+    }
+
+    pub(in crate::names::types) fn graph_size(&self) -> (usize, usize) {
+        (self.nodes.len(), self.fields.len())
     }
 
     pub(super) fn storage(&self) -> usize {
@@ -952,18 +963,31 @@ impl ValueGraph {
                 15 => ValueNode::Allocation(child_index(&graph.nodes, input.row.word()?)?),
                 17 if callable_address(&typed.types, ty) => {
                     let item = input.ty(typed)?;
-                    let def = match typed.types.get(item) {
-                        Shape::Item(def, ..) if input.item_kind(def) == Kind::Function => def,
-                        Shape::Closure(id, _, _, store::UNIT) => id.symbol(),
+                    let (def, constructor) = match typed.types.get(item) {
+                        Shape::Item(def, ..) => match input.item_kind(def) {
+                            Kind::Function => (def, false),
+                            Kind::Constructor | Kind::Variant => (def, true),
+                            _ => return Err("invalid metadata constant callable application"),
+                        },
+                        Shape::Closure(id, _, _, store::UNIT) => (id.symbol(), false),
                         _ => return Err("invalid metadata constant callable application"),
                     };
                     if typed.types.has_parameters(item)
-                        || !input.graph.has_metadata_body(def)
+                        || !constructor
+                            && !input.graph.has_metadata_body(def)
                             && input.graph.memory_op(def).is_none()
                             && input.graph.atomic_op(def).is_none()
                             && input.graph.atomic_constructor(def).is_none()
                     {
                         return Err("invalid metadata constant callable application");
+                    }
+                    if constructor {
+                        // A value may be the only path to an imported constructor.
+                        // Use the ordinary template demand path even for a closed
+                        // signature. Generic declarations install their full frame.
+                        typed.templates.entry(def).or_insert_with(|| {
+                            super::super::instances::Template::new(std::iter::empty())
+                        });
                     }
                     graph.has_template_callables = true;
                     ValueNode::Callable(item)
@@ -1233,10 +1257,9 @@ impl ValueGraph {
 
 fn portable_callable(graph: &Graph, types: &Types, item: TypeId) -> bool {
     match types.get(item) {
-        Shape::Item(def, ..) => graph
-            .definitions
-            .get(def.index())
-            .is_some_and(|def| def.kind == Kind::Function),
+        Shape::Item(def, ..) => graph.definitions.get(def.index()).is_some_and(|def| {
+            matches!(def.kind, Kind::Function | Kind::Constructor | Kind::Variant)
+        }),
         Shape::Closure(_, _, _, store::UNIT) => true,
         _ => false,
     }

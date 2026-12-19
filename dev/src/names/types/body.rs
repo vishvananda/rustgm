@@ -555,6 +555,9 @@ impl<'a, 'g> Body<'a, 'g> {
         let retain_dependencies = checker.for_lowir
             && (checker.graph.source_options.bodies.portable
                 || !checker.typed.templates.is_empty()
+                // Evaluating an imported const body can discover a constructor
+                // callback after the client's ordinary bodies have been checked.
+                || checker.graph.metadata.is_some() && !checker.typed.initializers.is_empty()
                 // A call in this body may load the first portable method.
                 || checker.has_pending_methods()
                 || checker.graph.has_comparison_methods()

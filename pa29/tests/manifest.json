@@ -32,6 +32,8 @@
   "tests/spec/foreign-value-metadata",
   "tests/spec/object-references",
   "tests/spec/erased-function-constant",
+  "tests/spec/constructor-callbacks",
+  "tests/spec/imported-products",
   "tests/spec/provided-profile",
   "tests/spec/language-roles/provider.rs",
   "tests/spec/language-roles/bump-in-range.rs",
@@ -2984,6 +2986,148 @@
    ],
    "externs": {
     "registry": "registry"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/constructor-callbacks/client.rs",
+   "source_sha256": "1048b9c2abc7e9e60084cc013c0e936ebe2952fd5c66aca46f7f43362d4605f0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.storage-metadata"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "packet",
+     "path": "tests/spec/constructor-callbacks/packet.rs",
+     "crate_name": "packet",
+     "disambiguator": "vm_packet",
+     "externs": {}
+    },
+    {
+     "name": "directory",
+     "path": "tests/spec/constructor-callbacks/directory.rs",
+     "crate_name": "directory",
+     "disambiguator": "vm_directory",
+     "externs": {
+      "packet": "packet"
+     }
+    }
+   ],
+   "externs": {
+    "packet": "packet",
+    "directory": "directory"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/constructor-callbacks/construct.rs",
+   "source_sha256": "de9add4d954556c800ab36f31db8d7ab8f02b51e1c2b2d59aacafd0cb8ca662c",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.storage-metadata"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "wrappers",
+     "path": "tests/spec/constructor-callbacks/wrappers.rs",
+     "crate_name": "wrappers",
+     "disambiguator": "vm_wrappers",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "wrappers": "wrappers"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/constructor-callbacks/reject-const-call.rs",
+   "source_sha256": "25e9950dfe6fed9bd76901b6b024eec89f78daebb1de87b9233307e40dad4856",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa29.storage-metadata"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "wrappers",
+     "path": "tests/spec/constructor-callbacks/wrappers.rs",
+     "crate_name": "wrappers",
+     "disambiguator": "vm_wrappers",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "wrappers": "wrappers"
+   }
+  },
+  {
+   "path": "tests/spec/imported-products/copy.rs",
+   "source_sha256": "f8dc1a9ca012ceaf0379d8094158c12283af23400e06fc6f78c71632f6759341",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.array-storage"
+   ],
+   "work_units": [
+    "value-metadata"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "crates": [
+    {
+     "name": "pages",
+     "path": "tests/spec/imported-products/pages.rs",
+     "crate_name": "pages",
+     "disambiguator": "vm_pages",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "pages": "pages"
    },
    "native": {
     "kind": "execute",

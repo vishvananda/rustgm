@@ -176,6 +176,15 @@ global identity across object boundaries. The source and native controls in
 Foreign-storage extensions belong to PA30. See
 `docs/pa30-storage-metadata.md` for validation and the remaining graph boundaries.
 
+The constant evaluator keeps a 64 MiB initial storage allowance. When it
+first materializes an imported definition, its checked graph contributes
+two product headers per node and two value slots per explicit field edge.
+This covers a materialized graph and a derived copy. Repeated references
+share the cached value. A compact repeat contributes no expanded field
+edges. Expanding a product still requires at most 1,048,576 fields.
+After each top-level initializer, discard the local projection index and
+the suffix of frame locations beyond all retained addresses.
+
 Profile six adds a public namespace independently of defining identities.
 Renamed local and external reexports, module aliases, empty public modules and
 resolved module-alias cycles retain one owned declaration per defining crate.

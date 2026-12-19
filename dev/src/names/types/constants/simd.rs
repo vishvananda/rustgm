@@ -451,7 +451,7 @@ impl Evaluation<'_, '_> {
         mut lane: impl FnMut(&mut Self, u64) -> Result<Value>,
     ) -> Result<Value> {
         if self.products.storage_bytes() + vector.count as usize * size_of::<Value>()
-            > 64 * 1024 * 1024
+            > self.products.storage_limit()
         {
             return Err(self
                 .checker

@@ -43,6 +43,18 @@ consume the original `core` crate.
   If a provider's `const fn` erases a reference to a client's function
   pointer, the client must emit both the function and the virtual table
   needed to call it ([example](tests/spec/erased-function-constant/client.rs)).
+  Preserve tuple struct and enum variant constructors stored as function
+  pointers in [constants](tests/spec/constructor-callbacks/construct.rs) or
+  [static records](tests/spec/constructor-callbacks/client.rs). A client can
+  copy the pointer in a constant initializer and call it at run time.
+  [Calling the pointer during constant evaluation](tests/spec/constructor-callbacks/reject-const-call.rs)
+  is still an error.
+  Keep a shared copy of each imported product graph during constant
+  evaluation. [Updating local copies of large arrays](tests/spec/imported-products/copy.rs)
+  must leave the published values unchanged. Bound storage for the imported
+  values and their copies by the number of distinct graph nodes and explicit
+  field edges. A compact repeat adds no allowance for its expanded length.
+  Reading the same constant again adds no allowance.
 - Validate artifact headers, versions, dependency identities, and table bounds
   before using metadata. Preserve dependency identities and fail clearly on
   missing, truncated, or incompatible metadata. Use deterministic artifact and

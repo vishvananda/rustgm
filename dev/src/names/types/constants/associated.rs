@@ -438,7 +438,10 @@ impl Evaluation<'_, '_> {
                     .as_ref()
                     .is_some_and(|facts| facts.compile_time_roots.contains(&init.value))
             {
-                self.evaluate(key, init.value)?
+                let mark = self.products.location_mark();
+                let value = self.evaluate(key, init.value)?;
+                self.products.retire_locations(mark);
+                value
             } else {
                 Value::Unfilled
             };

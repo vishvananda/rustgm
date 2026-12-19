@@ -585,7 +585,9 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                     .checker
                     .error(source, "constant execution step limit exceeded"));
             }
-            if steps.is_multiple_of(256) && self.retained_storage_bytes() > 64 * 1024 * 1024 {
+            if steps.is_multiple_of(256)
+                && self.retained_storage_bytes() > self.products.storage_limit()
+            {
                 return Err(self
                     .checker
                     .error(source, "constant execution storage limit exceeded"));

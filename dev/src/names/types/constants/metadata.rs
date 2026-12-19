@@ -605,7 +605,7 @@ impl Evaluation<'_, '_> {
         let slot_bytes =
             std::mem::size_of::<Value>() + std::mem::size_of::<Option<std::num::NonZeroU32>>();
         let bytes = self.products.storage_bytes() + (control.slots.len() + more_slots) * slot_bytes;
-        if bytes > 64 * 1024 * 1024 {
+        if bytes > self.products.storage_limit() {
             return Err(self
                 .checker
                 .error(site, "constant execution storage limit exceeded"));
@@ -743,7 +743,9 @@ fn materialize_graph(
     if let Some(&value) = products.imported.get(&def) {
         return Ok(value);
     }
+    let (nodes, fields) = graph.graph_size();
     let value = graph.materialize(typed, products.storage(false))?;
+    products.admit_graph(nodes, fields);
     products.imported.insert(def, value);
     Ok(value)
 }
