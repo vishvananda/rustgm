@@ -23,6 +23,12 @@ arguments, associated output, and ordinary method requirements.
   takes its result type from the left operand. A borrowed shift count can
   have a different width, even when the surrounding expression determines
   the left operand's type ([example](tests/spec/borrowed-shifts/mask.rs)).
+  For `&'a T: Neg`, the fresh borrow in `-&self.0` can use the bound
+  when the field lives for `'a`. Select `<&'a T as Neg>::Output` even
+  if `T` has no owned negation. A bound on `&'static T` still requires
+  that the borrow can live for `'static`
+  ([accepted](tests/spec/hosted-borrowed-negation/main.rs),
+  [rejected](tests/spec/hosted-borrowed-negation-short/main.rs)).
   The operand of `-`
   or `!` takes the whole expression's expected type, which may still be an
   inference variable, such as an unannotated local's. A block, `if`,

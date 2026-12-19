@@ -382,16 +382,30 @@ impl Assumptions {
         definition: DefId,
     ) -> &[Application] {
         let exact = self.for_subject(subject);
-        if exact.is_empty()
-            && checker.graph.has_source_sysroot()
-            && self.projects_method_self(&checker.typed.types, subject)
-        {
+        if !exact.is_empty() || !checker.graph.has_source_sysroot() {
+            return exact;
+        }
+        let types = &checker.typed.types;
+        if self.projects_method_self(types, subject) {
             // A method's sized Self and the trait's Self share their
             // associated types. The matcher compares both spellings.
-            self.matching(definition)
-        } else {
-            exact
+            return self.matching(definition);
         }
+        // A fresh borrow of a parameter can use a bound such as &'a T: Neg.
+        // Consult the trait index only for a matching referent. Otherwise an
+        // unrelated premise could block ordinary implementation selection.
+        if let Shape::Reference(mutable, Region::Pending(_), referent) = types.get(subject)
+            && matches!(types.get(referent), Shape::Parameter(..))
+        {
+            let candidates = self.matching(definition);
+            if candidates.iter().any(|premise| {
+                matches!(types.get(premise.subject), Shape::Reference(other, _, inner)
+                    if other == mutable && inner == referent)
+            }) {
+                return candidates;
+            }
+        }
+        exact
     }
 
     pub(in crate::names::types::declarations::traits) fn has_trait(
