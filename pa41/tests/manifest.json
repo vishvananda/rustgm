@@ -372,6 +372,144 @@
       }
     },
     {
+      "path": "tests/spec/edition-captures/shared-reborrow-2015.rs",
+      "source_sha256": "d123ca07c207069351499a51c966a645fdb8abd80873248f09a8b03c71721673",
+      "edition": "2015",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-captures/shared-reborrow-2018.rs",
+      "source_sha256": "d123ca07c207069351499a51c966a645fdb8abd80873248f09a8b03c71721673",
+      "edition": "2018",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-captures/shared-reborrow-2021.rs",
+      "source_sha256": "d123ca07c207069351499a51c966a645fdb8abd80873248f09a8b03c71721673",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-captures/unique-reborrow-2018.rs",
+      "source_sha256": "2bc187c67292aa55d1d84ae86cd25c3444cf6c85d272151e32d5c6bff7de876a",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-captures/unique-reborrow-2021.rs",
+      "source_sha256": "2bc187c67292aa55d1d84ae86cd25c3444cf6c85d272151e32d5c6bff7de876a",
+      "edition": "2021",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/edition-captures/borrowed-referent-2018.rs",
+      "source_sha256": "62a122305cc8813a53dda3e266ed085730624a8cba912e4b016a238738b8bbb2",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/edition-captures/borrowed-local-2018.rs",
+      "source_sha256": "d30b3b0c70e01e40fdd45f44b4ccb20d841f54d9768b545f45a9368d044f2d5f",
+      "edition": "2018",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa41.edition-closure"
+      ],
+      "work_units": [
+        "edition-closure"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/advisory-requests/both-default.rs",
       "source_sha256": "d8da3e4dfdbe42533a23951773b85083576090b972902d1a78c43bf57ecf1c4c",
       "exit_status": 0,

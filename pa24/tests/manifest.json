@@ -15508,6 +15508,25 @@
       }
     },
     {
+      "path": "tests/spec/captures/ancestor-shared-reborrow.rs",
+      "source_sha256": "8bdc83dda6def179f69a2e937c30c59bd530a31f8632bbb8ed362cbe1a7e1996",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/method-path-callables/hidden-trait-method-item.rs",
       "exit_status": 0,
       "features": [

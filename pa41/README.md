@@ -12,6 +12,9 @@ Retain the edition of the source and each relevant macro token.
 Apply edition-dependent rules to parsing, paths and preludes, fragment
 matching, captures, and temporary destruction scopes. Check mixed-edition
 macro and crate boundaries using the edition at the deciding location.
+Before 2021 a non-move closure borrows each binding it names whole. That
+changes which places it borrows, not the lifetime of a result it
+reborrows through a captured shared reference.
 
 ## Attributes and diagnostics
 

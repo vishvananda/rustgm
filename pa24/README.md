@@ -47,7 +47,9 @@ LowIR instances.
 - Support borrowed callable objects, nested reference receivers, associated
   and projected callable inputs, quantified lifetimes and returned closures.
   Keep public late-bound slots, enclosing capture lifetimes and local proof
-  variables distinct. Use inferred callable inputs through aliases and
+  variables distinct. A result reborrowed through a captured shared reference
+  needs only that reference's lifetime, even when the closure borrows the whole
+  binding that holds it. Use inferred callable inputs through aliases and
   associated projections while retaining their original proof obligations.
   An item lifetime named by the caller's bound, as in
   `impl Iterator<Item = &'a u8>`, stays that caller lifetime in an adapter's

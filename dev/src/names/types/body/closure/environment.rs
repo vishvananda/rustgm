@@ -536,6 +536,22 @@ impl Uses {
         Ok(selected.into_iter().flatten().collect())
     }
 
+    /// The shared dereference nearest to `path` among the projections below
+    /// its selected capture.
+    fn shared_dereference_below(&self, slots: &[Option<u32>], mut path: u32) -> Option<Region> {
+        while slots[path as usize].is_none() {
+            let place = &self.paths[path as usize];
+            let (parent, projection) = place.parent?;
+            if projection == Projection::Dereference
+                && let Some(slot) = place.shared_slot
+            {
+                return Some(self.dereference_regions[slot.get() as usize - 1]);
+            }
+            path = parent;
+        }
+        None
+    }
+
     fn append_path(
         &self,
         index: u32,
@@ -1852,8 +1868,8 @@ impl Body<'_, '_> {
             self.bind_capture_borrows(
                 source,
                 id,
-                scopes.1,
-                &uses.paths,
+                scopes,
+                &uses,
                 &slots,
                 &mut fields,
                 &borrows.anchors,
@@ -2066,20 +2082,21 @@ impl Body<'_, '_> {
         &mut self,
         source: Site,
         id: ClosureId,
-        regions: &CapturedRegions,
-        paths: &[Path],
+        (scope, regions): (&Scope, &CapturedRegions),
+        uses: &Uses,
         slots: &[Option<u32>],
         fields: &mut [Field<Term>],
         borrows: &HashMap<u32, Region>,
     ) -> Result<()> {
-        let mut selected = Vec::<Option<u32>>::with_capacity(paths.len());
-        for (index, path) in paths.iter().enumerate() {
+        let mut selected = Vec::<Option<u32>>::with_capacity(uses.paths.len());
+        for (index, path) in uses.paths.iter().enumerate() {
             let field = slots[index].or_else(|| {
                 path.parent
                     .and_then(|(parent, _)| selected[parent as usize])
             });
             selected.push(field);
-            let Some(&borrow) = borrows.get(&u32::try_from(index)?) else {
+            let index = u32::try_from(index)?;
+            let Some(&borrow) = borrows.get(&index) else {
                 continue;
             };
             let slot = field.ok_or(Missing("selected borrowed capture"))?;
@@ -2089,6 +2106,11 @@ impl Body<'_, '_> {
                 // owned field through its receiver. This origin supplies no
                 // premise to that proof.
                 self.region_var(source, RegionOrigin::Inference)
+            } else if let Some(region) = uses.shared_dereference_below(slots, index) {
+                // A reborrow stops at the first shared dereference. The
+                // field's own loan, for example a whole binding captured
+                // before 2021, does not bound the result.
+                scope.capture_origin(region, 0, regions)
             } else {
                 let Some(Shape::Reference(_, origin, _)) = self.shape(field.storage).1 else {
                     unreachable!();
