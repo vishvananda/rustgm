@@ -124,6 +124,13 @@ annotation; a family bounded only by `Iter` still takes `Self` from the blanket
 impl. `family-receiver-alias-mismatch` expects the blanket result where the
 family's bound applies and rejects as rustc 1.98.0 does with E0308. Both use
 both modes; the accepted one declares native execution.
+`family-receiver-methods` calls by-value and by-reference methods on a family
+application through its declared bound, then calls a `&mut self` method twice
+on the local `counter` that a second family's `Source` bound supplies.
+`family-receiver-method-unbounded` calls a method of a trait that the family
+does not declare, which only a concrete impl implements, and rejects as rustc
+1.98.0 does with E0599. Both use both modes; the accepted one declares native
+execution.
 
 `spec/binders/universal-inherent/` freezes nine independently checked PA21
 generic-semantic outcomes for closed universal inherent calls: static-only bounds

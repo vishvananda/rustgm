@@ -1065,8 +1065,7 @@ impl Body<'_, '_> {
                 .checker
                 .builtin_comparison_scalar(definition, subject, None);
             if comparison || !has_open && choices.is_empty() {
-                if self.checker.graph.has_source_sysroot() && matches!(shape, Shape::Projection(..))
-                {
+                if matches!(shape, Shape::Projection(..)) {
                     // A projected receiver can acquire the trait from its
                     // associated type's contract during selection.
                     return self.probe_lexical(site, definition, declaration, root, None);

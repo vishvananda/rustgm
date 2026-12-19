@@ -14640,6 +14640,40 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/families/receiver-bounds/cases/lowir/family-receiver-methods.rs",
+      "source_sha256": "4469d9732c2dcf3e5be497c592cdd622c36973538c335669cb3f4ac9fff32c3e",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/receiver-bounds/cases/lowir/family-receiver-method-unbounded.rs",
+      "source_sha256": "dedf3d061accf75ffc728cd7aae8ab54c187733249fedf6b9bb17e9863756b46",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/families/receiver-bounds/cases/semantics/family-receiver-bound.rs",
       "source_sha256": "8355532a3409a881cb339a260f1fed4380c8e7938eb29f36e814c8cbbee0f63a",
       "exit_status": 0,
@@ -14684,6 +14718,34 @@
     {
       "path": "tests/spec/families/receiver-bounds/cases/semantics/family-receiver-alias-mismatch.rs",
       "source_sha256": "1fa9e7fb044418edda90183fa91e184a08033f5e345176b5c8bb823dfda6aadf",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/families/receiver-bounds/cases/semantics/family-receiver-methods.rs",
+      "source_sha256": "4469d9732c2dcf3e5be497c592cdd622c36973538c335669cb3f4ac9fff32c3e",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/families/receiver-bounds/cases/semantics/family-receiver-method-unbounded.rs",
+      "source_sha256": "dedf3d061accf75ffc728cd7aae8ab54c187733249fedf6b9bb17e9863756b46",
       "exit_status": 1,
       "features": [
         "pa21.families"
