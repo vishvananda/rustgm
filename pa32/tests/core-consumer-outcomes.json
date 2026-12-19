@@ -46,10 +46,11 @@
       "features": [
         "slice methods and iterators",
         "slice patterns",
-        "binary search"
+        "binary search",
+        "call arguments that deref-coerce to an expected result's element type"
       ],
-      "source_sha256": "16bf03fc668333f8e7ecf3c34a1f6cc5de2709c785c10bf8c5460e41551dd64f",
-      "stdout_sha256": "827fe6e3de4e3d33f0bfef2eb3ff38c79261d383f143462b272a93bb5c523767"
+      "source_sha256": "183a7fd71162276b6f68e8ad094ce540bc4c222c873ec51b69f9455cec94955b",
+      "stdout_sha256": "6302895755168d573aab0aea7f3a21eb78649190cca2ef71c1ce35adc66b6a14"
     },
     {
       "name": "iterators",

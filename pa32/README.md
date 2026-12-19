@@ -171,6 +171,17 @@ after the call. Apply the expected result first, so the argument unsizes
 from `NonNull<Polygon>` to `NonNull<dyn Shape>`. A `Box::new` result can
 widen and keeps its argument sized (`tests/spec/core-consumers/cells-mem.rs`).
 
+The expected type also guides a call whose result already has a shape. In
+`from_ref(child)` with an expected `&[Node]`, relate the formal result
+`&[T]` to the expectation on trial, without committing it, to find
+`T = Node`. Check the argument against the input `&Node`, so a
+`&Holder<Node>` derefs before the call. The trial relates only the two
+types: an unsized `T = [u32]` still gives the sized input `&[u32]`, and the
+callee's own bounds, an implicit `Sized` included, are checked at the call
+as usual. When the trial fails, as for `&Holder<T>` expected as `&Node`, keep
+the formal inputs and coerce the result afterwards
+(`tests/spec/core-consumers/slices.rs`).
+
 Method lookup passes over an applicable library method whose feature the
 client has not enabled. Core's inherent `Layout::padding_needed_for` is
 unstable, so `layout.padding_needed_for(16)` continues with the remaining

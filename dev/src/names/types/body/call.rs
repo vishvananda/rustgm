@@ -234,6 +234,7 @@ struct CallResultHint {
     after_projection: bool,
     unsize: bool,
     dispatch: Option<super::traits::Obligation>,
+    expected_inputs: Vec<(Term, TypeId)>,
 }
 
 struct CheckedCallInputs {
@@ -322,20 +323,22 @@ impl Body<'_, '_> {
             .and_then(|hint| self.take_operand_dispatch(callee_source, result, hint));
         let projection_hint = argument_dispatch.is_none()
             && self.defer_projected_result_hint((site, callee_source), result, hint);
-        self.apply_call_result_context(
-            site,
-            callee_source,
-            callable,
-            result,
-            hint.filter(|_| argument_dispatch.is_none() && !late_result && !projection_hint),
-            constructor,
-        )?;
+        let direct =
+            hint.filter(|_| argument_dispatch.is_none() && !late_result && !projection_hint);
+        self.apply_call_result_context(site, callee_source, callable, result, direct, constructor)?;
+        let expected_inputs = match direct {
+            Some(hint) if argument_count != 0 && !constructor && !closure_input => {
+                self.expected_input_bindings(callable, result, hint)
+            }
+            _ => Vec::new(),
+        };
         Ok(CallResultHint {
             after_arguments: hint
                 .filter(|_| late_result && argument_dispatch.is_none() && !projection_hint),
             after_projection: projection_hint,
             unsize: unsize_result,
             dispatch: argument_dispatch,
+            expected_inputs,
         })
     }
 
@@ -469,7 +472,7 @@ impl Body<'_, '_> {
             (site, callee_source),
             (arguments, reachable),
             (callee.diverges, tracked.is_some()),
-            &adjustment,
+            (&adjustment, &hints.expected_inputs),
             &CallInputPlan {
                 receiver,
                 signature,
@@ -665,7 +668,7 @@ impl Body<'_, '_> {
         (site, callee_source): (Site, Site),
         (arguments, reachable): (Children, bool),
         (mut diverges, track_terms): (bool, bool),
-        adjustment: &CalleeAdjustment,
+        (adjustment, expected_inputs): (&CalleeAdjustment, &[(Term, TypeId)]),
         plan: &CallInputPlan,
     ) -> Result<CheckedCallInputs> {
         let CallInputPlan {
@@ -839,6 +842,9 @@ impl Body<'_, '_> {
                 parameters,
                 index + offset,
             );
+            if !expected_inputs.is_empty() {
+                self.apply_expected_input(arg, parameter, expected_inputs)?;
+            }
             let value = self.infer_call_argument(
                 (callee_source, arg),
                 parameter,

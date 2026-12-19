@@ -154,5 +154,109 @@ fn run(out: &mut Out) -> fmt::Result {
     writeln!(out, "rev max {:?}", sorted.iter().rev().take(3).copied().max())?;
     let empty: [u32; 0] = [];
     writeln!(out, "empty {} {:?} {:?}", empty.is_empty(), empty.first(), empty.iter().max())?;
-    Ok(())
+    expected_inputs(out)
+}
+
+/// A user smart pointer: `&Holder<T>` reaches `&T` only through `Deref`.
+struct Holder<T>(T);
+
+impl<T> core::ops::Deref for Holder<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+struct Node {
+    value: u32,
+}
+
+enum Tree {
+    Leaf,
+    One(Holder<Node>),
+    Two(Holder<Holder<Node>>),
+    Many([Node; 2]),
+}
+
+impl Tree {
+    /// The expected `&[Node]` gives `from_ref` the input `&Node`, so each
+    /// holder derefs before the call.
+    fn children(&self) -> &[Node] {
+        use core::slice::from_ref;
+        match *self {
+            Tree::Leaf => &[],
+            Tree::One(ref child) => from_ref(child),
+            Tree::Two(ref child) => from_ref(child),
+            Tree::Many(ref nodes) => nodes,
+        }
+    }
+}
+
+fn only_child(child: &Holder<Node>) -> &[Node] {
+    core::slice::from_ref(child)
+}
+
+fn same<T>(value: &T) -> &T {
+    value
+}
+
+fn relaxed<T: ?Sized>(value: &T) -> &T {
+    value
+}
+
+fn held<T>(holder: &Holder<T>) -> &Holder<T> {
+    holder
+}
+
+trait Tag {
+    const TAG: u32;
+}
+
+impl Tag for Node {
+    const TAG: u32 = 1;
+}
+
+impl<T> Tag for Holder<T> {
+    const TAG: u32 = 2;
+}
+
+fn tagged<T: Tag>(value: &T) -> (u32, &T) {
+    (T::TAG, value)
+}
+
+fn expected_inputs(out: &mut Out) -> fmt::Result {
+    let trees = [
+        Tree::Leaf,
+        Tree::One(Holder(Node { value: 4 })),
+        Tree::Two(Holder(Holder(Node { value: 6 }))),
+        Tree::Many([Node { value: 1 }, Node { value: 2 }]),
+    ];
+    write!(out, "expected inputs")?;
+    for tree in &trees {
+        let children = tree.children();
+        let sum: u32 = children.iter().map(|node| node.value).sum();
+        write!(out, " {}:{}", children.len(), sum)?;
+    }
+    let single = Holder(Node { value: 9 });
+    // `&Holder<T>` cannot match `&Node`: `T` comes from the argument and
+    // the result derefs afterwards.
+    let through: &Node = held(&single);
+    // An unsized `T = [u32]` is still a sized input `&[u32]`: the array
+    // argument unsizes before the call.
+    let widened: &[u32] = relaxed(&[3, 5, 7]);
+    let named: &Node = same(&single);
+    // The expected tuple selects `T = Node`, whose tag the callee reads.
+    let (node_tag, node): (u32, &Node) = tagged(&single);
+    let (holder_tag, _) = tagged(&single);
+    writeln!(
+        out,
+        " | {} {} {} {} | {}:{} {}",
+        only_child(&single)[0].value,
+        through.value,
+        widened.len(),
+        named.value,
+        node_tag,
+        node.value,
+        holder_tag
+    )
 }

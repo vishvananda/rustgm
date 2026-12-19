@@ -28,3 +28,4 @@ split_first 1 6
 eq true cmp Less
 rev max Some(13)
 empty true None None
+expected inputs 0:0 1:4 1:6 2:3 | 9 9 3 9 | 1:9 2

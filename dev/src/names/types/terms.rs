@@ -12,6 +12,7 @@ mod transactions;
 pub(super) use transactions::Checkpoint;
 use transactions::Journal;
 mod alpha;
+mod expected;
 mod objects;
 use alpha::Alpha;
 mod provenance;

@@ -1426,6 +1426,96 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    /// rustc's expected inputs for a call whose formal result already has
+    /// a shape, so that `apply_call_result_context` left the hint to the
+    /// enclosing coercion. When the result matches the hint, each open
+    /// variable it meets is bound only in the inputs that mention it,
+    /// before their arguments are checked. An argument then coerces to its
+    /// input under the expected element type: a `&Box<T>` argument derefs
+    /// to the `&T` that a `&[T]` result requires. As in rustc, the probe
+    /// relates only the two types and leaves the callee's bounds, `Sized`
+    /// included, to the call. When it fails, the inputs stay formal and the
+    /// enclosing coercion adjusts the result instead.
+    pub(super) fn expected_input_bindings(
+        &mut self,
+        callable: Option<Term>,
+        result: Term,
+        hint: Term,
+    ) -> Vec<(Term, TypeId)> {
+        let result_shape = self.shape(result).1;
+        let hint_shape = self.shape(hint).1;
+        if result_shape.is_none()
+            || hint_shape.is_none()
+            || matches!((result_shape, hint_shape),
+                (Some(Shape::Aggregate(a, _, _, args)), Some(Shape::Aggregate(b, ..)))
+                if a == b && args != store::List::EMPTY)
+            || self.uses_defining_result_context(hint, callable)
+        {
+            return Vec::new();
+        }
+        let mut bindings = Vec::new();
+        let types = &self.checker.typed.types;
+        if !self
+            .scratch
+            .terms
+            .expected_result_bindings(types, (result, hint), &mut bindings)
+            || bindings.iter().any(|&(_, ty)| {
+                types.contains_projection(ty) || matches!(types.get(ty), Shape::Opaque(..))
+            })
+        {
+            bindings.clear();
+        }
+        bindings
+    }
+
+    /// Bind the expected-input variables that this argument's input
+    /// mentions. A binding takes fresh lifetimes: the expectation selects
+    /// the input type, and the enclosing coercion still relates the call's
+    /// result to the expected lifetimes. An input that would become a
+    /// slice, `str` or object, as `Box::new`'s `T` expected as a trait
+    /// object, is only an rvalue hint in rustc: it stays formal, and the
+    /// argument keeps its own sized type.
+    pub(super) fn apply_expected_input(
+        &mut self,
+        site: Site,
+        parameter: Term,
+        bindings: &[(Term, TypeId)],
+    ) -> Result<()> {
+        let input = self.scratch.terms.root(parameter);
+        let types = &self.checker.typed.types;
+        if bindings.iter().any(|&(variable, ty)| {
+            self.scratch.terms.find_root(variable) == input
+                && matches!(
+                    self.checker.typed.aggregates.storage_tail(types, ty),
+                    Some(
+                        Shape::Object(..)
+                            | Shape::Slice(_)
+                            | Shape::Primitive(store::Primitive::Str)
+                    )
+                )
+        }) {
+            return Ok(());
+        }
+        for &(variable, ty) in bindings {
+            let terms = &mut self.scratch.terms;
+            let variable = terms.root(variable);
+            if terms.variable_class(variable).is_none()
+                || !terms
+                    .mentions(&self.checker.typed.types, variable, parameter)
+                    .map_err(|failure| self.checker.error(site, failure.message()))?
+            {
+                continue;
+            }
+            let ty = if self.checker.typed.types.has_regions(ty) {
+                self.fresh_operand_regions(site, ty)?
+            } else {
+                ty
+            };
+            self.unify(variable, ty.into(), site)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn retain_call_signature(
         &mut self,
         site: Site,
