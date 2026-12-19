@@ -1379,8 +1379,13 @@ impl Body<'_, '_> {
         {
             self.relate(actual, expected, Relation::TraitEqual, site)?;
         }
-        let capture =
-            self.inherent_constant_capture(site, (def, owner_def), actual, template, context)?;
+        let capture = self.inherent_constant_capture(
+            site,
+            (def, owner_def),
+            actual,
+            (template, hint),
+            context,
+        )?;
         let ty = if let Some(ty) = capture.ty.concrete() {
             if self.checker.typed.constant_publication.is_some() {
                 self.checker.publish_constant_result(site, owner_def, ty);
@@ -1596,7 +1601,7 @@ impl Body<'_, '_> {
         site: Site,
         (def, owner): (DefId, DefId),
         actual: Term,
-        template: TypeId,
+        (template, hint): (TypeId, Option<Term>),
         context: ConstantContext,
     ) -> Result<InherentCapture> {
         let mut target = self.checker.typed.definition_type(owner)?;
@@ -1693,6 +1698,26 @@ impl Body<'_, '_> {
                 .iter()
                 .map(|&(left, right)| RegionFact::equality(root, region_source, left, right)),
         );
+        // A selected generic constant can expose its owner's parameters
+        // through a different type, as `[Slot<T>; N]` exposes both T and N.
+        // Match that shape before requiring a closed initializer identity.
+        if let Some(expected) = hint
+            && template != target
+            && lifetimes.is_empty()
+            && self.checker.typed.types.has_parameters(template)
+            && !self.checker.typed.types.contains_projection(template)
+            && !self.checker.typed.types.has_regions(template)
+        {
+            let result = Substitute::new(
+                &mut self.checker.typed.types,
+                &mut self.scratch.terms,
+                self.checker.graph,
+                site,
+                |def| self.checker.generics.argument(owner, &arguments, def),
+            )
+            .apply_reusing(template, &mut self.scratch.call_substitution)?;
+            self.relate(result, expected, Relation::TraitEqual, site)?;
+        }
         let premise_start = self.checker.typed.regions.len();
         for argument in &mut arguments {
             *argument = match *argument {

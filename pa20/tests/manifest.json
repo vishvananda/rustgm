@@ -29506,6 +29506,62 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/omitted-owner-arguments/lowir/constant-array.rs",
+      "source_sha256": "2afd3c4aa7e46c2fb8d61d19a20ca2494023fe3d03631720228d7e600e71bf12",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/omitted-owner-arguments/lowir/constant-sized.rs",
+      "source_sha256": "33b98028d3b09ee13f2fdb536c5150a2057e3fa4cc97b232173901f70ca715b3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/omitted-owner-arguments/lowir/undetermined-array.rs",
+      "source_sha256": "93b874485bf5870f16ff3c3e82f883fcc54a541f4daa1bdf3e0956271e28986d",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

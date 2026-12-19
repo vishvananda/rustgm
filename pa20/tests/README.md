@@ -1,13 +1,16 @@
 # PA20 fixture ownership
 
-The manifest registers 1,789 exact text-oracle cases. The semantic lane has
-537 accepted and 97 rejected cases. The LowIR lane has 711 accepted and
-444 rejected programs. Two semantic-positive fixtures retain a lifetime
+The manifest registers 1,792 exact text-oracle cases. The semantic lane has
+537 accepted and 97 rejected cases. The LowIR lane has 713 accepted and
+445 rejected programs. Two semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 
 Fixture families:
 
+- `constants/omitted-owner-arguments` covers type and const inference from
+  the expected array type of an associated constant, including an omitted
+  owner argument that cannot be inferred from the result.
 - `coherence/member-conditions` compares a known associated member against a
   blanket impl condition. An equal member and two open headers both keep
   the conflict.
@@ -116,7 +119,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 684 programs
+mode has its own exact text oracle. The native suite executes 686 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
@@ -128,7 +131,7 @@ appears in every family named by its manifest features.
 | associated-bound-constraints | 17 | 33 | 21 |
 | associated-types | 23 | 1 | 0 |
 | coherence | 18 | 17 | 6 |
-| constants | 170 | 312 | 187 |
+| constants | 170 | 315 | 189 |
 | contracts | 144 | 184 | 104 |
 | default-requirements | 16 | 10 | 5 |
 | discard-domains | 4 | 0 | 0 |

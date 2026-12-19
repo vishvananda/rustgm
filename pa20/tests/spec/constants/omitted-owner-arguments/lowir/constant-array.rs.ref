@@ -1,0 +1,79 @@
+global @rg.data.0 : obj<80x8> [storage=readonly] = {
+  i64 1
+  zero 8
+  i64 1
+  zero 8
+  i64 1
+  zero 8
+  i64 1
+  zero 8
+  i64 1
+  zero 8
+}
+function @rg.26() -> void {
+  slot $s0 : obj<80x8>
+  slot $s1 : i1
+  slot $s2 : obj<80x8>
+  block ^b0:
+    %t0 = addr $s2
+    call void @rg.25.i1(%t0)
+    %t1 = addr $s2
+    %t2 = addr $s0
+    copyobj 80x8 %t1, %t2
+    %t3 = cmp uge i64 4, 5
+    branch %t3, ^b9, ^b10
+  block ^b10:
+    %t4 = binary mul i64 4, 16
+    %t5 = addr $s0
+    %t6 = index u8 %t5, %t4
+    %t7 = load i64 %t6
+    %t8 = cmp eq i64 %t7, 1
+    branch %t8, ^b4, ^b3
+  block ^b3:
+    jump ^b5
+  block ^b5:
+    jump ^b6
+  block ^b6:
+    store i1 0, $s1
+    jump ^b1
+  block ^b4:
+    jump ^b2
+  block ^b2:
+    store i1 1, $s1
+    jump ^b1
+  block ^b1:
+    %t9 = load i1 $s1
+    %t10 = convert zext u32 i1 %t9
+    %t11 = cmp eq u32 %t10, 0
+    branch %t11, ^b9, ^b11
+  block ^b11:
+    %t12 = binary udiv u32 1, %t10
+    return void
+  block ^b7:
+    unreachable
+  block ^b8:
+    unreachable
+  block ^b9:
+    call void @abort()
+    unreachable
+}
+function @rg.25.i1(%p0 : ptr) -> void {
+  slot $s0 : obj<80x8>
+  slot $s1 : obj<80x8>
+  block ^b0:
+    %t0 = addr @rg.data.0
+    %t1 = addr $s0
+    copyobj 80x8 %t0, %t1
+    %t2 = addr $s0
+    %t3 = addr $s1
+    copyobj 80x8 %t2, %t3
+    %t4 = addr $s1
+    copyobj 80x8 %t4, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.26()
+    return i64 0
+}
