@@ -141,7 +141,51 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     pub(super) fn simple_path(&mut self) -> Result<NodeId> {
+        if let Some(path) = self.module_path_fragment("expected path segment")? {
+            return Ok(path);
+        }
         self.path_in(PathMode::Simple)
+    }
+
+    /// A captured `path` fragment, or a `ty` fragment that is a plain path,
+    /// supplies a whole module-style path: a use path, a visibility
+    /// restriction or an item macro path. Such a path cannot have generic
+    /// arguments, and nothing can extend it with further segments.
+    pub(super) fn module_path_fragment(
+        &mut self,
+        not_path: &'static str,
+    ) -> Result<Option<NodeId>> {
+        let Some(kind @ (super::FragmentKind::Path | super::FragmentKind::Ty)) =
+            self.opaque_kind()?
+        else {
+            return Ok(None);
+        };
+        let offset = self.offset()?;
+        let path = self.install_opaque_kind(kind, kind)?;
+        let arguments = Diagnostic {
+            offset,
+            message: "unexpected generic arguments in path",
+        };
+        let segments = match self.arena.node(path).kind {
+            Syntax::Name | Syntax::CrateRoot => return Ok(Some(path)),
+            Syntax::Path(_, segments) => segments,
+            Syntax::Applied(..) => return Err(arguments),
+            _ => {
+                return Err(Diagnostic {
+                    offset,
+                    message: not_path,
+                });
+            }
+        };
+        if self.arena.children(segments).any(|segment| {
+            !matches!(
+                self.arena.node(segment).kind,
+                Syntax::Name | Syntax::CrateRoot
+            )
+        }) {
+            return Err(arguments);
+        }
+        Ok(Some(path))
     }
 
     pub(super) fn path_in(&mut self, mode: PathMode) -> Result<NodeId> {

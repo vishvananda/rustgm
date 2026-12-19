@@ -1,0 +1,2 @@
+ERROR: file 0: 118: unexpected generic arguments in path
+  in macro restricted at file 0: 106; defined at file 0: 16

@@ -1,0 +1,2 @@
+ERROR: file 0: 103: unexpected generic arguments in path
+  in macro import at file 0: 95; defined at file 0: 40

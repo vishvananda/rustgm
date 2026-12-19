@@ -1049,8 +1049,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         self.nested(Self::use_tree_inner)
     }
 
-    fn use_tree_inner(&mut self) -> Result<NodeId> {
-        let start = self.offset()?;
+    // Returns the written prefix and whether a path separator ends it.
+    fn use_prefix(&mut self, start: Offset) -> Result<(Option<NodeId>, bool)> {
         let absolute = self.eat("::")?;
         let mark = self.scratch.len();
         let mut separator = absolute;
@@ -1084,6 +1084,23 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             }
         };
         self.scratch.truncate(mark);
+        Ok((prefix, separator))
+    }
+
+    fn use_tree_inner(&mut self) -> Result<NodeId> {
+        let start = self.offset()?;
+        // A path fragment is the whole prefix: only a group or glob can
+        // follow its separator.
+        let (prefix, separator) =
+            if let Some(path) = self.module_path_fragment("expected use path")? {
+                let separator = self.eat("::")?;
+                if separator && !matches!(self.text()?, "{" | "*") {
+                    return Err(self.error("expected use group or glob")?);
+                }
+                (Some(path), separator)
+            } else {
+                self.use_prefix(start)?
+            };
         let group = self.text()? == "{";
         let glob = self.text()? == "*";
         if (group || glob) && prefix.is_some() && !separator {

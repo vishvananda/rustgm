@@ -27,10 +27,14 @@ shadowing and scope restoration. Diagnose unresolved calls, ambiguity, invalid
 output syntax and recursion limits without repeatedly scanning the whole crate.
 
 Use PA7's typed captures and the ordinary parser for newly generated syntax.
-Forwarded opaque fragments are installed from their typed facts. Eager builtins
-wait for expanded argument facts; source includes cache parsed fragments. Keep
-source provenance, expansion ancestry and syntax hygiene distinct. Every library
-I/O or environment dependency is an explicit provider input at the driver boundary.
+Forwarded opaque fragments are installed from their typed facts. A `path`
+fragment, or a `ty` fragment that is a plain path, is a whole module-style path:
+a use path (whose separator can only introduce a group or glob), a `pub(in ...)`
+restriction or an item macro path. Such a path cannot carry generic arguments.
+Eager builtins wait for expanded argument facts; source includes cache parsed
+fragments. Keep source provenance, expansion ancestry and syntax hygiene
+distinct. Every library I/O or environment dependency is an explicit provider
+input at the driver boundary.
 See [Macros by example](../doc/rust-reference/src/macros-by-example.md) in the pinned Rust Reference.
 
 Source diagnostic attribute values also use this worklist. PA31 owns their
