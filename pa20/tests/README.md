@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,783 exact text-oracle cases. The semantic lane has
-537 accepted and 97 rejected cases. The LowIR lane has 708 accepted and
-441 rejected programs. Two semantic-positive fixtures retain a lifetime
+The manifest registers 1,789 exact text-oracle cases. The semantic lane has
+537 accepted and 97 rejected cases. The LowIR lane has 711 accepted and
+444 rejected programs. Two semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 
@@ -116,20 +116,27 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. No accepted LowIR fixture is skipped or
-classified as compilation-only. Three unused-fault fixtures explicitly allow
+mode has its own exact text oracle. The native suite executes 684 programs
+and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
-controls have distinct paths and preserve both source programs.
+controls have distinct paths and preserve both source programs. A case
+appears in every family named by its manifest features.
 
 | Family | Semantic | LowIR | Native executions |
 | --- | ---: | ---: | ---: |
-| coherence | 14 | 14 | 5 |
-| constants | 168 | 261 | 156 |
-| contracts | 119 | 169 | 98 |
-| default-requirements | 0 | 10 | 5 |
+| associated-bound-constraints | 17 | 33 | 21 |
+| associated-types | 23 | 1 | 0 |
+| coherence | 18 | 17 | 6 |
+| constants | 170 | 312 | 187 |
+| contracts | 144 | 184 | 104 |
+| default-requirements | 16 | 10 | 5 |
+| discard-domains | 4 | 0 | 0 |
+| generic-call-inference | 0 | 11 | 7 |
+| impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
-| projections | 77 | 108 | 69 |
+| late-method-properties | 0 | 4 | 0 |
+| projections | 106 | 278 | 158 |
 | recursion | 27 | 44 | 25 |
 | selection | 107 | 236 | 155 |
 

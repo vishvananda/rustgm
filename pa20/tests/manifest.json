@@ -29459,7 +29459,11 @@
         "default_lints": true,
         "emit": "obj"
       },
-      "mode": "--emit-lowir"
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "codegen",
+        "reason": "The generic signature must discharge the outer premise without a concrete implementation of Enabled. The program has no invocation of take."
+      }
     },
     {
       "path": "tests/spec/projections/signature-binders/missing-premise.rs",
