@@ -43,7 +43,13 @@ interfaces as PA32. Link complete consumers with the built `core` and
 
 Run consumers of the original `Box`, `Vec`, `String`, and collections.
 Exercise growth, zero-sized elements, iteration, moved values, destruction,
-and allocation failure. The `Box` consumer implements `IntoIterator` for
+and allocation failure. In [caller-lifetime-collect](tests/spec/alloc-consumers/caller-lifetime-collect.rs),
+the annotated vector supplies the type argument of a constructor inside
+`map`. The constructed value borrows the caller's evaluator across calls
+of the closure. Its lifetime must remain distinct from any borrow of the
+current element.
+
+The `Box` consumer implements `IntoIterator` for
 `Box<Values<T>>`, as indexmap does for its boxed slice. Like `Pin`, `Box` is
 fundamental, so alloc's `Iterator for Box<I, A>` can apply only if this
 crate makes `Values<T>` an `Iterator`. The implementation does not overlap

@@ -260,10 +260,11 @@
       "stdout": "tests/spec/alloc-consumers/caller-lifetime-collect.stdout",
       "features": [
         "Into::into at a caller lifetime collected in place",
-        "the in-place collect's inline constant choosing reuse or a fresh buffer"
+        "the in-place collect's inline constant choosing reuse or a fresh buffer",
+        "map and collect infer the type of an open constructor that borrows the caller"
       ],
-      "source_sha256": "a45e5392997545809f801c3934746f4de96e9f93fb8bba56f97408e94bcc5c2e",
-      "stdout_sha256": "cf8033d3b1f5b0069a3c9c88139d95bdc9036d91ef7e5d565c4bd7c3b7923d38"
+      "source_sha256": "b8c997ca1b709ce8b8eb71e38b1a62fc28ab10519bcb16a33139d0ac193df4c2",
+      "stdout_sha256": "3021313314b4fcab8b28069ab9a16fd9e094a255dfd9d8c972e98f309f5862b6"
     }
   ],
   "bringup_observations": {

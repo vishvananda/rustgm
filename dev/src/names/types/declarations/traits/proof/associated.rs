@@ -668,7 +668,7 @@ impl TraitProof {
     }
 
     fn early_callable_result(
-        checker: &Checker<'_>,
+        checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         result: Term,
@@ -704,7 +704,38 @@ impl TraitProof {
         let captures_binder = terms
             .has_free_bound_regions(types, result)
             .map_err(|failure| checker.error(source, failure.message()))?;
-        Ok((!captures_binder).then_some(result))
+        if !captures_binder {
+            return Ok(Some(result));
+        }
+        // An open nominal result may borrow the closure's environment.
+        // Move those outer regions out of the signature's frame. A region
+        // owned by the call itself cannot escape in this deduction.
+        let root = terms.find_root(result);
+        let Some(Shape::Aggregate(def, index, regions, arguments)) = terms.shape(types, root)
+        else {
+            return Ok(None);
+        };
+        let mut outer = types.region_lists.get(regions).to_vec();
+        for region in &mut outer {
+            if let Region::Bound { depth, .. } = region {
+                let Some(decremented) = depth.checked_sub(1) else {
+                    return Ok(None);
+                };
+                *depth = decremented;
+            }
+        }
+        let arguments = terms.item_arguments(types, root, arguments).to_vec();
+        for argument in &arguments {
+            if let Argument::Type(child) = *argument
+                && terms
+                    .has_free_bound_regions(types, child)
+                    .map_err(|failure| checker.error(source, failure.message()))?
+            {
+                return Ok(None);
+            }
+        }
+        let regions = checker.typed.types.region_lists.intern(&outer);
+        Ok(Some(terms.defer_nominal(def, index, regions, &arguments)))
     }
 
     fn infer_callable_output(

@@ -159,7 +159,63 @@ fn bytes<'a>(items: Vec<Item<'a>>) -> (Vec<Byte>, bool) {
     (bytes, reused)
 }
 
+// The annotation on collect is the only source of P at Runner::new.
+// The result borrows the caller's evaluator across every call of map.
+trait Position {
+    type View;
+    type Action;
+}
+
+trait Evaluate<V> {}
+
+struct Runner<'a, P: Position, E> {
+    actions: Vec<P::Action>,
+    evaluator: &'a E,
+    history: u32,
+}
+
+impl<'a, P: Position, E: Evaluate<P::View>> Runner<'a, P, E> {
+    fn new(evaluator: &'a E) -> Self {
+        Self { actions: Vec::new(), evaluator, history: 0 }
+    }
+
+    fn remember(&mut self, history: &[u32]) {
+        self.history = history.iter().sum();
+    }
+}
+
+fn collect_runners<'a, P: Position, E: Evaluate<P::View>>(
+    worlds: &[P],
+    evaluator: &'a E,
+    histories: &[Vec<u32>],
+) -> Vec<Runner<'a, P, E>> {
+    let runners: Vec<Runner<'_, P, E>> = worlds
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            let mut runner = Runner::new(evaluator);
+            if let Some(history) = histories.get(index) {
+                runner.remember(history);
+            }
+            runner
+        })
+        .collect();
+    runners
+}
+
+impl Position for u8 {
+    type View = u32;
+    type Action = u16;
+}
+
+impl Evaluate<u32> for u32 {}
+
 fn run(out: &mut Out) -> fmt::Result {
+    let evaluator = 17u32;
+    let mut runners = collect_runners(&[0u8, 1], &evaluator, &[vec![23, 19]]);
+    runners[0].actions.push(3);
+    writeln!(out, "runners {} {} {} {}", runners[0].actions[0], *runners[1].evaluator,
+             runners[0].history, runners[1].history)?;
     let values = [3u8, 1, 4];
     let items: Box<[Item<'_>]> = vec![Item(&values[0]), Item(&values[1]), Item(&values[2])].into();
     let owned = Bytes::from(items);
