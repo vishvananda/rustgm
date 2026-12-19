@@ -579,6 +579,13 @@ impl Transfer<'_, '_> {
                             .iter()
                             .any(|origin| !places.through_root(origin.path, root))
                 })?;
+            } else if matches!(kind, Rvalue::Borrow(..)) && places.has_indirection_from(root) {
+                // A reborrow through the reference produced here on a
+                // previous visit is through a temporary that this visit
+                // replaces. The loans that produced it remain.
+                retain(row, self.budget, |loan| {
+                    !places.through_root(places.loans[loan as usize].path, root)
+                })?;
             }
             for loan in places.generated(value)? {
                 let index = loan / 64;
@@ -1140,7 +1147,7 @@ impl Transfer<'_, '_> {
                         !(candidate.visit == Visit::Current && other.visit == Visit::Previous
                             || renewed && other.visit == Visit::Current)
                     })
-                    .map(|other| (other.path, slot || access.shallow()));
+                    .map(|other| (other.path, slot || access.shallow(), Some(*other)));
                 // Reaching through a reference slot preserves the slot.
                 // Replacing that slot still conflicts with a capture below it.
                 // Ending pointer storage is not a write through it.
@@ -1150,8 +1157,8 @@ impl Transfer<'_, '_> {
                 let anchor = self
                     .places
                     .capture_path(loan)
-                    .map(|path| (path, slot || matches!(access, Access::EndStorage)));
-                for (other, shallow) in paths.chain(anchor) {
+                    .map(|path| (path, slot || matches!(access, Access::EndStorage), None));
+                for (other, shallow, origin) in paths.chain(anchor) {
                     self.budget.charge(1)?;
                     if self.places.overlaps(
                         candidate.path,
@@ -1165,6 +1172,27 @@ impl Transfer<'_, '_> {
                             .provenance
                             .generation(other_loan)
                             .ok_or("missing loan generation")?;
+                        // The loan reached this origin through another value
+                        // of a local than the access reads. It is this
+                        // origin only if it survived the access's definition.
+                        if let Some(origin) = origin
+                            && let Some(definition) = self.provenance.other_definition(
+                                self.points,
+                                candidate,
+                                (origin, other_at),
+                                self.budget,
+                            )?
+                            && !self.coexistence.survives_to(
+                                self.points,
+                                self.regions,
+                                self.drop_facts,
+                                (other_at, definition),
+                                (loan, other_loan.region),
+                                self.budget,
+                            )?
+                        {
+                            continue;
+                        }
                         if self.coexistence.excluded_on_path(
                             self.points,
                             self.regions,

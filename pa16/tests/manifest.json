@@ -5098,6 +5098,149 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-from-returned-variant.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-through-conversion.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-advanced-by-own-field.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-from-slice-rest.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-from-temporary-scrutinee.rs",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-advanced-while-seen-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-advanced-done-arm-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-advanced-by-own-field-write-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-advanced-while-previous-kept-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-original-read-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-reassigned-old-reborrow-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-slice-rest-whole-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/loans/cursor-slice-rest-kept-reject.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
     }
   ],
   "additional_modes": [

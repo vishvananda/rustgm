@@ -21,9 +21,12 @@ the old pointer, but not a loan taken through another named reference, even
 when the new pointer was reborrowed from it. Check temporary, local and
 promoted storage ends, including edge-specific ends and diverging control flow.
 
-A repeated call defines a fresh result value on each loop visit. Retire loans
-through the replaced temporary while preserving loans on real input places;
-check a shallow write before replacing borrowed temporary storage.
+A repeated call or borrow defines a fresh result value on each loop visit.
+Retire loans through the replaced temporary while preserving loans on real
+input places; check a shallow write before replacing borrowed temporary
+storage. A reference in a call result reborrows each argument reference whose
+lifetime the callee's signature gives it, including references held in fields
+of the result and of by-value arguments.
 
 Shared loans permit shared reads and exclude conflicting writes. Mutable loans
 exclude conflicting reads/writes while permitting access through their own

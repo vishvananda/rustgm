@@ -121,6 +121,19 @@ impl Coexistence {
         Ok(false)
     }
 
+    // Whether the loan issued at `generation` can still be live at `at`.
+    pub(super) fn survives_to(
+        &mut self,
+        points: &Points,
+        regions: &Regions,
+        drops: &DropFacts,
+        (generation, at): (Location, Location),
+        loan: (u32, u32),
+        budget: &mut Budget,
+    ) -> Check<bool> {
+        self.reaches(points, regions, drops, generation, at, loan, budget)
+    }
+
     // Whether the loan can be issued after a definition of the local that
     // reaches the read, on a path with no other definition before the read.
     fn issued_after_definition(

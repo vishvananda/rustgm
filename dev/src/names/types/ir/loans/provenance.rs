@@ -6,7 +6,7 @@ use super::places::{Places, Root, Step, offset};
 use super::points::Points;
 use super::{
     BlockId, BorrowKind, Budget, Check, Context, Instruction, LocalId, LocalRole, NodeId, PathId,
-    Place, Rvalue, Shape, TemporaryEnd, ValueId, places,
+    Place, Rvalue, Shape, TemporaryEnd, TypeId, ValueId, places,
 };
 use crate::names::types::store::Region;
 
@@ -81,10 +81,12 @@ struct SharedBorrow {
 
 // A search of a pointer slot's address, pushed at `depth` on the work stack.
 // Its descendants finish before anything below it, so when the stack returns
-// to `depth` every candidate it found follows the first `found` candidates.
+// to `depth` every candidate it found follows the first `found` candidates,
+// and every path it ended at a repeated loan follows the first `repeated`.
 struct SlotSearch {
     depth: usize,
     found: usize,
+    repeated: usize,
     candidate: Candidate,
 }
 
@@ -109,6 +111,10 @@ pub(super) struct Provenance {
     visited_values: HashSet<Query>,
     shared_borrows: Vec<SharedBorrow>,
     slot_searches: Vec<SlotSearch>,
+    // The pointer's identity with each chain that an open slot search
+    // followed to a repeated loan.
+    repeated: Vec<Candidate>,
+    argument_references: Vec<Vec<Step>>,
 }
 
 #[derive(Clone, Eq, Hash, PartialEq)]
@@ -335,6 +341,75 @@ impl Provenance {
         })
     }
 
+    // A definition that the access read for `candidate` when the loan's
+    // `origin` read another definition of the same local on one straight
+    // line: first the origin's read, then the access's, and the loan's
+    // generation, with no definition of the local in between. Every pass
+    // through the line runs all of it, so a loan issued on the pass that
+    // the access read from saw the same value. The loan reached `origin`
+    // only on an earlier pass, so it must have survived the definition.
+    pub(super) fn other_definition(
+        &self,
+        points: &Points,
+        candidate: Candidate,
+        (origin, generation): (Candidate, Location),
+        budget: &mut Budget,
+    ) -> Check<Option<Location>> {
+        use std::cmp::Ordering;
+        let Some(issued) = self.outermost_definition(origin, budget)? else {
+            return Ok(None);
+        };
+        let order = |left, right| points.straight_line_order(left, right);
+        if order(issued.read, generation).is_none_or(Ordering::is_gt) {
+            return Ok(None);
+        }
+        let local = issued.local.index();
+        let definitions =
+            &self.definitions[self.offsets[local] as usize..self.offsets[local + 1] as usize];
+        for condition in self.candidate_definitions(candidate) {
+            budget.charge(1)?;
+            if condition.local != issued.local
+                || condition.definition == issued.definition
+                || order(issued.read, condition.read).is_none_or(Ordering::is_gt)
+            {
+                continue;
+            }
+            let end = if order(condition.read, generation) == Some(Ordering::Less) {
+                generation
+            } else {
+                condition.read
+            };
+            let mut redefined = false;
+            for &(_, at, _) in definitions {
+                budget.charge(1)?;
+                if order(issued.read, at).is_some_and(Ordering::is_le)
+                    && order(at, end) == Some(Ordering::Less)
+                {
+                    redefined = true;
+                    break;
+                }
+            }
+            if !redefined {
+                return Ok(Some(condition.definition));
+            }
+        }
+        Ok(None)
+    }
+
+    // The first selection, read on the straight line of the resolved access.
+    fn outermost_definition(
+        &self,
+        candidate: Candidate,
+        budget: &mut Budget,
+    ) -> Check<Option<ReachingDefinition>> {
+        let mut outermost = None;
+        for condition in self.candidate_definitions(candidate) {
+            budget.charge(1)?;
+            outermost = Some(condition);
+        }
+        Ok(outermost)
+    }
+
     // Select a definition nested inside the query's existing selections.
     // A repeated selection adds nothing to the path it already describes.
     fn select(
@@ -474,6 +549,7 @@ impl Provenance {
         self.visited_values.clear();
         self.shared_borrows.clear();
         self.slot_searches.clear();
+        self.repeated.clear();
         self.work.push(Query {
             cursor: reference.map_or(Cursor::Address(path, location), Cursor::Value),
             suffix: Vec::new(),
@@ -492,8 +568,14 @@ impl Provenance {
                 .pop_if(|search| self.work.len() <= search.depth)
             {
                 // No path through the slot's address produced a candidate,
-                // as when each repeats a loan already on its chain.
-                if output.len() == search.found {
+                // as when each repeats a loan already on its chain. The
+                // pointer was still reached through each chain's loans up
+                // to the repetition.
+                if output.len() > search.found {
+                    self.repeated.truncate(search.repeated);
+                } else if self.repeated.len() > search.repeated {
+                    output.extend(self.repeated.drain(search.repeated..));
+                } else {
                     output.push(search.candidate);
                 }
             }
@@ -602,6 +684,7 @@ impl Provenance {
             self.slot_searches.push(SlotSearch {
                 depth: self.work.len(),
                 found,
+                repeated: self.repeated.len(),
                 candidate,
             });
             self.work.push(Query {
@@ -816,17 +899,46 @@ impl Provenance {
                 query.fields.pop();
                 query.cursor = Cursor::Value(input);
             }
-            Rvalue::Call { args, .. } => {
+            Rvalue::Call {
+                args, signature, ..
+            } => {
                 let Some((result, mutable)) = returned_reference(cx, value, &query.fields, budget)?
                 else {
                     output.push(fallback(places, &query));
                     return Ok(());
                 };
                 let mut from_argument = false;
-                for &arg in cx.arguments(args) {
+                // An argument's own type can name another caller region than
+                // the parameter it initializes; the callee's signature still
+                // relates that parameter to the result.
+                let declared = match cx.types.get(signature) {
+                    Shape::Function {
+                        parameters, result, ..
+                    } => reference_at(cx, result, &query.fields, budget)?
+                        .map(|(region, _)| (region, cx.types.lists.get(parameters))),
+                    _ => None,
+                };
+                let mut stacks = std::mem::take(&mut self.argument_references);
+                let mut declared_held = Vec::new();
+                for (index, &arg) in cx.arguments(args).iter().enumerate() {
                     budget.charge(1)?;
-                    if matches!(cx.types.get(cx.value(arg).ty), Shape::Reference(_, region, _) if region == result)
+                    // The result can reborrow a reference argument or move a
+                    // reference that a by-value argument holds.
+                    stacks.clear();
+                    argument_references(cx, cx.value(arg).ty, result, &mut stacks, budget)?;
+                    if let Some((region, parameters)) = declared
+                        && let Some(&parameter) = parameters.get(index)
                     {
+                        declared_held.clear();
+                        argument_references(cx, parameter, region, &mut declared_held, budget)?;
+                        for fields in declared_held.drain(..) {
+                            budget.charge(stacks.len())?;
+                            if !stacks.contains(&fields) {
+                                stacks.push(fields);
+                            }
+                        }
+                    }
+                    if !stacks.is_empty() {
                         if !query.fields.is_empty() {
                             // Fields returned by an opaque call can be
                             // disjoint. Follow the argument for permissions
@@ -857,11 +969,16 @@ impl Provenance {
                             query.suffix.clear();
                         }
                         from_argument = true;
-                        let mut next = query.clone();
-                        next.cursor = Cursor::Value(arg);
-                        self.work.push(next);
+                        for fields in &stacks {
+                            budget.charge(fields.len())?;
+                            let mut next = query.clone();
+                            next.cursor = Cursor::Value(arg);
+                            next.fields.clone_from(fields);
+                            self.work.push(next);
+                        }
                     }
                 }
+                self.argument_references = stacks;
                 if !from_argument {
                     output.push(fallback(places, &query));
                 }
@@ -907,6 +1024,10 @@ impl Provenance {
                 // reads, follow it until a selection repeats, so that the
                 // earlier visit's chain is checked as well.
                 if query.definition.is_none() || query.segment.is_none() {
+                    // Every query below an open slot search belongs to it.
+                    if !self.slot_searches.is_empty() {
+                        self.repeated.push(resolve_suffix(places, path, &query));
+                    }
                     return Ok(());
                 }
             } else {
@@ -968,7 +1089,18 @@ fn returned_reference(
     fields: &[Step],
     budget: &mut Budget,
 ) -> Check<Option<(Region, bool)>> {
-    let mut ty = cx.value(value).ty;
+    reference_at(cx, cx.value(value).ty, fields, budget)
+}
+
+// The reference that `fields` select in a value of type `ty`, with its region
+// in terms of `ty`'s own regions.
+fn reference_at(
+    cx: &Context<'_>,
+    mut ty: TypeId,
+    fields: &[Step],
+    budget: &mut Budget,
+) -> Check<Option<(Region, bool)>> {
+    let mut arguments = Vec::new();
     for &field in fields.iter().rev() {
         budget.charge(1)?;
         ty = match (cx.types.get(ty), field) {
@@ -976,7 +1108,7 @@ fn returned_reference(
                 cx.types.lists.get(fields)[index as usize]
             }
             (Shape::Aggregate(..), Step::Field(field) | Step::UnionField(field)) => {
-                cx.aggregates.field_type(ty, field)
+                field_type(cx, ty, field, &mut arguments, budget)?
             }
             (
                 Shape::Array(element, _) | Shape::DependentArray(element, _),
@@ -986,14 +1118,108 @@ fn returned_reference(
         };
     }
     Ok(match cx.types.get(ty) {
-        Shape::Reference(mutable, region, _)
-            if !matches!(region, Region::Static | Region::Erased) =>
-        {
-            Some((region, mutable))
+        Shape::Reference(mutable, region, _) => {
+            let region = applied_region(region, &arguments);
+            (!matches!(region, Region::Static | Region::Erased)).then_some((region, mutable))
         }
         _ => None,
     })
 }
+
+// A field's declared type names its owner's lifetime parameters, which the
+// owner's lifetime arguments replace, in terms of `arguments` for an owner
+// that is itself a declared field. An applied field type already holds the
+// owner's arguments.
+fn field_type(
+    cx: &Context<'_>,
+    owner: TypeId,
+    field: u32,
+    arguments: &mut Vec<Region>,
+    budget: &mut Budget,
+) -> Check<TypeId> {
+    if cx
+        .aggregates
+        .applied_field(owner, field)
+        .resolved()
+        .is_none()
+        && let Shape::Aggregate(_, _, lifetimes, _) = cx.types.get(owner)
+    {
+        let owner_arguments = cx.types.region_lists.get(lifetimes);
+        budget.charge(owner_arguments.len())?;
+        let applied: Vec<_> = owner_arguments
+            .iter()
+            .map(|&region| applied_region(region, arguments))
+            .collect();
+        *arguments = applied;
+    }
+    Ok(cx.aggregates.field_type(owner, field))
+}
+
+fn applied_region(region: Region, arguments: &[Region]) -> Region {
+    match region {
+        Region::Bound { depth: 0, index } => {
+            arguments.get(index as usize).copied().unwrap_or(region)
+        }
+        _ => region,
+    }
+}
+
+// The places in a by-value argument of type `ty` that hold a reference with
+// `region`: the argument itself when it is such a reference, else the fields
+// of its tuples and structs and of each enum variant. Each place is a field
+// stack, innermost step first, as `Query::fields` holds it.
+fn argument_references(
+    cx: &Context<'_>,
+    ty: TypeId,
+    region: Region,
+    output: &mut Vec<Vec<Step>>,
+    budget: &mut Budget,
+) -> Check<()> {
+    if let Shape::Reference(_, held, _) = cx.types.get(ty) {
+        if held == region {
+            output.push(Vec::new());
+        }
+        return Ok(());
+    }
+    if !cx.types.has_regions(ty) {
+        return Ok(());
+    }
+    let mut work = vec![(ty, Vec::new(), Vec::new())];
+    while let Some((ty, steps, arguments)) = work.pop() {
+        budget.charge(1 + steps.len())?;
+        match cx.types.get(ty) {
+            Shape::Reference(_, held, _) => {
+                if applied_region(held, &arguments) == region {
+                    output.push(steps.iter().rev().copied().collect());
+                }
+            }
+            _ if steps.len() == MAX_ARGUMENT_DEPTH || !cx.types.has_regions(ty) => {}
+            Shape::Tuple(elements) => {
+                for (index, &element) in cx.types.lists.get(elements).iter().enumerate() {
+                    let mut next = steps.clone();
+                    next.push(Step::Tuple(table_index(index)?));
+                    work.push((element, next, arguments.clone()));
+                }
+            }
+            Shape::Aggregate(_, nominal, ..) if !cx.aggregates.is_union(cx.types, ty) => {
+                for variant in cx.aggregates.variants(nominal) {
+                    for field in variant.fields.clone() {
+                        let mut applied = arguments.clone();
+                        let child = field_type(cx, ty, field, &mut applied, budget)?;
+                        let mut next = steps.clone();
+                        next.push(Step::Field(field));
+                        work.push((child, next, applied));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+// Argument types nest only a few aggregates deep around a returned reference.
+const MAX_ARGUMENT_DEPTH: usize = 4;
 
 pub(super) fn split_address(
     places: &Places,
