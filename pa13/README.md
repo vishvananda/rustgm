@@ -31,7 +31,10 @@ rest bindings for typed selection and coverage. Owned matches, including
 boolean and conditional guards, and irrefutable constructor bindings can execute.
 Owned let-else, if-let, while-let and condition chains also execute. A
 constructor path may name its enum through a type alias, as `F::V(x)` after
-`type F = E;` does. Named boolean, integer, character and floating-point
+`type F = E;` does. A record pattern can name a struct through its alias,
+as in `let Receipt { code, count: n } = entry;`. Check the original struct's
+identity, fields and visibility (`tests/spec/constructors/record-alias/`).
+Named boolean, integer, character and floating-point
 constants work as patterns and range endpoints. Floating literals and ranges
 compose with owned products, arrays, constructors, guards and conditional
 bindings. Unit, tuple and array constants translate into ordinary

@@ -1531,6 +1531,10 @@ impl<'g> Body<'_, 'g> {
             .get(&path)
             .copied()
             .or_else(|| selected.map(|(_, variant)| variant));
+        let alias = definition.filter(|&def| {
+            matches!(form, Form::Record)
+                && self.checker.graph.def(def).kind == crate::names::Kind::Alias
+        });
         let resolved = definition.and_then(|def| {
             if let Some(&(ty, variant)) = crate_data.aggregates.constructors.get(&def) {
                 return Some((ty, variant, def));
@@ -1539,7 +1543,9 @@ impl<'g> Body<'_, 'g> {
             let Shape::Aggregate(owner, nominal, _, _) = crate_data.types.get(ty) else {
                 return None;
             };
-            let def = if self.checker.graph.def(def).kind == crate::names::Kind::SelfType {
+            let def = if alias.is_some()
+                || self.checker.graph.def(def).kind == crate::names::Kind::SelfType
+            {
                 owner
             } else {
                 def
@@ -1563,6 +1569,13 @@ impl<'g> Body<'_, 'g> {
         }
         let ty = if let Some((subject, _)) = selected {
             subject
+        } else if self.checker.flow.regions
+            && let Some(alias) = alias
+        {
+            // Use the underlying struct for visibility and field selection.
+            // The alias itself can fix or reorder generic arguments even
+            // when the scrutinee already has the same nominal head.
+            self.alias_value(path, alias, false)?
         } else if self.checker.flow.regions {
             let (owner, owner_shape) = self.shape(input);
             let types = &self.checker.typed.types;

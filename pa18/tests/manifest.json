@@ -8335,6 +8335,38 @@
         "status": 1,
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/aliases/record-alias/reordered.rs",
+      "source_sha256": "169037e23102f49b140dafac11660851be33be68cfcb94fe27c2bf0da38b2b68",
+      "exit_status": 0,
+      "features": [
+        "pa18.aliases"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/aliases/record-alias/fixed-mismatch.rs",
+      "source_sha256": "f99bb71caa8513d685678a2bbfd5dbdb4da55db01a172e5a1f7ed7e0b12f2303",
+      "exit_status": 1,
+      "features": [
+        "pa18.aliases"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

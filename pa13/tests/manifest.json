@@ -11234,6 +11234,38 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/constructors/record-alias/fields.rs",
+      "source_sha256": "5bac310802296adb12cc6099b81d4d04c038f60eb1711dcb638d16730a499510",
+      "exit_status": 0,
+      "features": [
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constructors/record-alias/other-record.rs",
+      "source_sha256": "4041c11a634eedc0cad579c90af8964f0008d010129da09396c2c07247e1996d",
+      "exit_status": 1,
+      "features": [
+        "pa13.constructors"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

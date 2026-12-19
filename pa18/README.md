@@ -41,6 +41,11 @@ but do not grant proof assumptions to a caller using the alias. A variant path
 through an alias, such as `A::<u8>::V`, in an expression or a pattern, writes
 the enum's arguments on the alias segment; its variant segment takes none
 (`tests/spec/aliases/reject-variant-arguments.rs`).
+A record pattern must also honor the alias's arguments. For example,
+`type Receipt = Stored<u8, u32>;` allows `Receipt { key, value }` to match
+a borrowed `Stored<u8, u32>` and rejects `Stored<u8, u16>`. Infer missing
+arguments through the alias body even when it reverses their order
+(`tests/spec/aliases/record-alias/`).
 
 Classify parameter-default bounds from the original written requirement. A bound
 containing any lifetime, including an explicit static reference, is deferred to
