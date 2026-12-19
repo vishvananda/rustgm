@@ -1,0 +1,156 @@
+trait-semantics 1
+type 0 never
+type 1 tuple []
+type 2 primitive bool
+type 3 primitive char
+type 4 primitive str
+type 5 primitive i8
+type 6 primitive i16
+type 7 primitive i32
+type 8 primitive i64
+type 9 primitive i128
+type 10 primitive isize
+type 11 primitive u8
+type 12 primitive u16
+type 13 primitive u32
+type 14 primitive u64
+type 15 primitive u128
+type 16 primitive usize
+type 17 primitive f32
+type 18 primitive f64
+type 19 primitive f16
+type 20 primitive f128
+type 21 parameter def=16 index=0
+type 22 parameter def=16 index=1
+type 23 aggregate def=16 arguments=[type:21,type:22]
+type 24 parameter def=14 index=0
+type 25 parameter def=19 index=0
+type 26 parameter def=23 index=0
+type 27 parameter def=13 index=0
+type 28 parameter def=18 index=0
+type 29 parameter def=22 index=0
+type 30 parameter def=22 index=1
+type 31 parameter def=24 index=0
+type 32 parameter def=24 index=1
+type 33 aggregate def=16 arguments=[type:31,type:32]
+type 34 parameter def=27 index=0
+type 35 parameter def=27 index=1
+type 36 parameter def=27 index=2
+type 37 aggregate def=16 arguments=[type:34,type:36]
+type 38 projection def=15 self=24 trait=13 arguments=[type:27] family arguments=[]
+type 39 projection def=20 self=25 trait=18 arguments=[type:28] family arguments=[]
+type 40 parameter def=21 index=0
+type 41 function binders=0 parameters=[25,39] result=1 unsafe=false
+type 42 function-item def=21 signature=41
+type 43 parameter def=26 index=0
+type 44 projection def=20 self=33 trait=18 arguments=[type:31] family arguments=[]
+type 45 function binders=0 parameters=[33,32] result=1 unsafe=false
+type 46 function binders=0 parameters=[33,44] result=1 unsafe=false
+type 47 function-item def=26 signature=45
+type 48 function-item def=26 signature=46
+type 49 function binders=0 parameters=[] result=1 unsafe=false
+type 50 function-item def=28 signature=49
+type 51 function binders=0 parameters=[21,22] result=23 unsafe=false
+type 52 function-item def=17 signature=51
+def 14 type=24 name="Self" source=0:2
+def 15 type=38 name="Storage" source=0:1
+def 16 type=23 name="Array" source=0:14
+def 17 type=52 name="Array" source=0:14
+def 19 type=25 name="Self" source=0:42
+def 20 type=39 name="Len" source=0:23
+def 21 type=42 name="zip_with" source=0:41
+def 23 type=26 name="Self" source=0:50
+def 24 type=33 name="Self" source=0:86
+def 25 type=32 name="Len" source=0:68
+def 26 type=47 name="zip_with" source=0:85
+def 27 type=37 name="Self" source=0:105
+def 28 type=50 name="main" source=0:107
+def 29 type=2 name="bool"
+def 30 type=3 name="char"
+def 31 type=4 name="str"
+def 32 type=5 name="i8"
+def 33 type=6 name="i16"
+def 34 type=7 name="i32"
+def 35 type=8 name="i64"
+def 36 type=9 name="i128"
+def 37 type=10 name="isize"
+def 38 type=11 name="u8"
+def 39 type=12 name="u16"
+def 40 type=13 name="u32"
+def 41 type=14 name="u64"
+def 42 type=15 name="u128"
+def 43 type=16 name="usize"
+def 44 type=17 name="f32"
+def 45 type=18 name="f64"
+def 46 type=19 name="f16"
+def 47 type=20 name="f128"
+def 48 type=27 name="T" source=0:0
+def 49 type=21 name="T" source=0:3
+def 50 type=22 name="N" source=0:9
+def 51 type=28 name="T" source=0:15
+def 52 type=40 name="U" source=0:24
+def 53 type=29 name="T" source=0:43
+def 54 type=30 name="U" source=0:44
+def 55 type=31 name="T" source=0:51
+def 56 type=32 name="N" source=0:57
+def 57 type=43 name="U" source=0:69
+def 58 type=34 name="T" source=0:87
+def 59 type=35 name="U" source=0:88
+def 60 type=36 name="N" source=0:94
+def 70 type=33 name="self" source=0:70
+def 71 type=32 name="_other" source=0:72
+associated-owner 0 kind=trait self-def=14 self=24 source=0:2 trait=13 unsafe=false name="Length"
+associated-owner 1 kind=trait self-def=19 self=25 source=0:42 trait=18 unsafe=false name="Sequence"
+associated-owner 2 kind=trait self-def=23 self=26 source=0:50 trait=22 unsafe=false name="Mapped"
+associated-owner 3 kind=trait-impl self-def=24 self=33 source=0:86 unsafe=false
+associated-owner 4 kind=trait-impl self-def=27 self=37 source=0:105 unsafe=false
+associated-member def=15 owner=0
+associated-member def=20 owner=1
+associated-member def=21 owner=1 receiver=25 references=0
+associated-member def=25 owner=3
+associated-member def=26 owner=3 receiver=33 references=0
+parameter owner=13 binding=48 argument=type:27 default=-
+parameter owner=14 binding=14 argument=type:24 default=-
+parameter owner=16 binding=49 argument=type:21 default=-
+parameter owner=16 binding=50 argument=type:22 default=-
+parameter owner=18 binding=51 argument=type:28 default=-
+parameter owner=19 binding=19 argument=type:25 default=-
+parameter owner=21 binding=52 argument=type:40 default=-
+parameter owner=22 binding=53 argument=type:29 default=-
+parameter owner=22 binding=54 argument=type:30 default=-
+parameter owner=23 binding=23 argument=type:26 default=-
+parameter owner=24 binding=55 argument=type:31 default=-
+parameter owner=24 binding=56 argument=type:32 default=-
+parameter owner=26 binding=57 argument=type:43 default=-
+parameter owner=27 binding=58 argument=type:34 default=-
+parameter owner=27 binding=59 argument=type:35 default=-
+parameter owner=27 binding=60 argument=type:36 default=-
+predicate owner=13 source=0:2 subject=24 bound=trait:13 arguments=[type:27]
+predicate owner=16 source=0:8 subject=22 bound=trait:13 arguments=[type:21]
+predicate owner=18 source=0:17 subject=25 bound=sized
+predicate owner=18 source=0:42 subject=25 bound=trait:18 arguments=[type:28]
+predicate owner=20 source=0:22 subject=39 bound=trait:13 arguments=[type:28]
+predicate owner=21 source=0:39 subject=39 bound=trait:13 arguments=[type:40]
+predicate owner=22 source=0:49 subject=26 bound=trait:18 arguments=[type:29]
+predicate owner=22 source=0:50 subject=26 bound=trait:22 arguments=[type:29,type:30]
+predicate owner=22 source=0:49 subject=26 bound=sized
+predicate owner=24 source=0:56 subject=32 bound=trait:13 arguments=[type:31]
+predicate owner=26 source=0:82 subject=32 bound=trait:13 arguments=[type:43]
+predicate owner=27 source=0:93 subject=36 bound=trait:13 arguments=[type:34]
+impl owner=24 source=0:86 subject=33 bound=trait:18 arguments=[type:31]
+impl-method owner=24 declaration=21 selected=26 default=false
+impl-type owner=24 declaration=20 definition=25
+impl owner=27 source=0:105 subject=37 bound=trait:22 arguments=[type:34,type:35]
+associated-type def=15 type=38
+result-contract def=15 projection=38
+result-bound def=15 index=0 subject=38 bound=sized
+associated-type def=20 type=39
+result-contract def=20 projection=39
+result-bound def=20 index=0 subject=39 bound=sized
+result-bound def=20 index=1 subject=39 bound=trait:13 arguments=[type:28]
+associated-type def=25 type=32
+normalized-node source=0:30 original=39 result=39
+normalized-node source=0:34 original=39 result=39
+normalized-node source=0:75 original=44 result=32
+normalized-node source=0:85 original=48 result=47
+eof owners=5 members=5 parameters=16 predicates=12 impls=2 calls=0 paths=0 impl-uses=0 type-members=3 constant-members=0 result-contracts=2 result-bounds=3 impl-constants=0 constant-uses=0 constant-dispatches=0 normalized-nodes=4 normalized-definitions=0

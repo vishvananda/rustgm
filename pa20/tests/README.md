@@ -61,6 +61,10 @@ Fixture families:
   the selected `N` in place of `Self::Len` and is accepted. Under the bound,
   `self-bound-selected` writes `N` and is rejected, and so is an added clause
   the trait does not promise. Both reject as rustc does (E0276).
+  The `omitted-self-*` cases keep the bound only on the trait method.
+  They check both spellings with an associated input type and check the
+  selected type without that input. In `unshadowed-input` the trait method
+  drops the bound too, so writing the selected type succeeds.
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,

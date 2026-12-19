@@ -381,7 +381,7 @@ impl Conformance {
             checker,
             source,
             (implementation.owner, method.declaration),
-            (rigid, scoped_promises),
+            (rigid, scoped_promises, schema.self_def),
         )?;
         let types = &checker.typed.types;
         let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
@@ -786,16 +786,15 @@ impl Conformance {
         checker: &mut Checker<'_>,
         source: Site,
         (implementation, method): (DefId, DefId),
-        (rigid, scoped): (usize, bool),
+        (rigid, scoped, trait_self): (usize, bool, DefId),
     ) -> Result<usize> {
-        let scoped = scoped
+        // Omitting a bound in the impl does not remove it from the trait's
+        // promise. Keep its member projections available to the shadowing
+        // check even when the signature itself names the selected type.
+        let mut scoped = scoped
             || (!checker.graph.has_source_sysroot()
                 && checker.method_has_self_trait_bound(source, implementation));
-        let promised = if scoped {
-            rigid
-        } else {
-            self.declared_arguments.len()
-        };
+        let sized = checker.graph.role(Role::Sized);
         self.promise_arguments.clear();
         self.selected_promises.members.clear();
         self.result_roots.clear();
@@ -804,10 +803,21 @@ impl Conformance {
                 Predicate::ForAll(id) => (checker.typed.quantified(id).predicate, 1),
                 _ => (premise, 0),
             };
+            if let Predicate::Trait(bound) = premise
+                && Some(bound.definition) != sized
+                && matches!(checker.typed.types.get(bound.subject), Shape::Parameter(id, _) if id == trait_self)
+            {
+                scoped = true;
+            }
             checker
                 .typed
                 .predicate_type_roots(premise, |ty| self.result_roots.push((ty, depth)))?;
         }
+        let promised = if scoped {
+            rigid
+        } else {
+            self.declared_arguments.len()
+        };
         if self.result_roots.is_empty() {
             return Ok(promised);
         }

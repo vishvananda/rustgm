@@ -109,8 +109,10 @@ method that implies the implementation's own trait, as generic-array 0.14's
 `inverted_zip` has in `Self: MappedGenericSequence<T, U>`, keeps the projection
 rigid. rustc then compares the clauses as written: the implementation's clause
 meets the promise only where it writes `Self::Member` in the places where the
-trait's clause names the member. The selected type written in its place
-rejects (E0276), as does a clause the trait method's clauses do not imply
+trait's clause names the member. The trait method supplies this bound even
+when the implementation omits it or uses the member in a parameter type.
+Writing the selected type in its place rejects (E0276), as does a clause
+the trait method's clauses do not imply
 (`tests/spec/contracts/member-requirements/`).
 
 Support inherent associated type aliases on concrete closed owners when the
