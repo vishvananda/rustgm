@@ -133,6 +133,13 @@ lifetime in `F: FnOnce(&A) -> R` local to the call and check the full
 requirement once the captures are known
 ([callback selection](tests/spec/hosted-quantified-callback/main.rs)).
 
+A move closure may read an empty `Rc<RefCell<Option<_>>>` before its
+creator stores the first element. Preserve a `'static` lifetime in the
+stored value when inferring the shared element type. Reject a local
+borrow if the closure must satisfy `'static`
+([static](tests/spec/hosted-captured-storage/main.rs),
+[local](tests/spec/hosted-captured-storage-short/main.rs)).
+
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
 copies cursor state independently of the elements. Every numeric type is

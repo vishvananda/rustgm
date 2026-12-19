@@ -2488,8 +2488,12 @@ impl Body<'_, '_> {
                 // function pointer. Nested callable binders stay intact.
                 let fresh_input =
                     fresh_input || generic && matches!(ls, Some(Shape::Function { .. }));
+                // A previously captured hole is shared with the closure.
+                // Keep a static lifetime valid in both bodies instead of
+                // replacing it with a variable local to this argument.
                 let shorten_static = fresh_input
-                    && (receiver_input || shared_input || matches!(ls, Some(Shape::Aggregate(..))));
+                    && (receiver_input || shared_input || matches!(ls, Some(Shape::Aggregate(..))))
+                    && !self.scratch.terms.is_captured_input(right);
                 if let Some(fresh) = self.fresh_region_type(
                     source,
                     ty,

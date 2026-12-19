@@ -2405,6 +2405,7 @@ impl Body<'_, '_> {
         if let Some(ty) = self.capture_term(source, term)?.concrete() {
             self.map_formation_regions(source, ty, scope, captures)
         } else {
+            self.scratch.terms.mark_captured_input(term);
             formation.unmapped.push(term);
             Ok(term)
         }

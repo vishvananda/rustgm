@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-captured-storage-short/main.rs",
+  "source_sha256": "cdffa9637c2650bef0e051c988b987a8f637c4e5088030c3477fc9b1e6a0fc4c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0597",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

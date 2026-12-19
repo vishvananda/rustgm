@@ -171,6 +171,7 @@ enum Entry {
         bottom: bool,
         generic: bool,
         operator_result: bool,
+        captured: bool,
     },
     Link(Term),
     Shape(u32),
@@ -586,6 +587,7 @@ impl Terms {
             bottom: false,
             generic: false,
             operator_result: false,
+            captured: false,
         })
     }
 
@@ -606,9 +608,32 @@ impl Terms {
             )
     }
 
+    // Track an open capture through unions. A later argument can fill
+    // this slot after the closure has finished checking its body.
+    pub(super) fn mark_captured_input(&mut self, term: Term) {
+        let root = self.root(term);
+        if let Some((class, rank, bottom, generic, operator_result, false)) = self.var(root) {
+            self.set_entry(
+                root,
+                Entry::Variable {
+                    class,
+                    rank,
+                    bottom,
+                    generic,
+                    operator_result,
+                    captured: true,
+                },
+            );
+        }
+    }
+
+    pub(super) fn is_captured_input(&self, root: Term) -> bool {
+        matches!(self.var(root), Some((.., true)))
+    }
+
     pub(super) fn mark_operator_result(&mut self, term: Term) {
         let root = self.root(term);
-        if let Some((class, rank, bottom, generic, false)) = self.var(root) {
+        if let Some((class, rank, bottom, generic, false, captured)) = self.var(root) {
             self.set_entry(
                 root,
                 Entry::Variable {
@@ -617,6 +642,7 @@ impl Terms {
                     bottom,
                     generic,
                     operator_result: true,
+                    captured,
                 },
             );
         }
@@ -625,7 +651,7 @@ impl Terms {
     pub(super) fn is_open_operator_operand(&self, root: Term) -> bool {
         matches!(
             self.var(root),
-            Some((Class::Any, _, _, true, _) | (Class::Any, _, _, _, true))
+            Some((Class::Any, _, _, true, ..) | (Class::Any, _, _, _, true, _))
         )
     }
 
@@ -928,7 +954,7 @@ impl Terms {
         }
     }
 
-    fn var(&self, term: Term) -> Option<(Class, u8, bool, bool, bool)> {
+    fn var(&self, term: Term) -> Option<(Class, u8, bool, bool, bool, bool)> {
         term.concrete()
             .is_none()
             .then(|| match self.entries[term.0 as usize] {
@@ -938,7 +964,8 @@ impl Terms {
                     bottom,
                     generic,
                     operator_result,
-                } => Some((class, rank, bottom, generic, operator_result)),
+                    captured,
+                } => Some((class, rank, bottom, generic, operator_result, captured)),
                 _ => None,
             })
             .flatten()
@@ -946,13 +973,14 @@ impl Terms {
 
     pub(super) fn bottom(&mut self, term: Term) {
         let term = self.root(term);
-        if let Some((Class::Any, rank, _, generic, operator_result)) = self.var(term) {
+        if let Some((Class::Any, rank, _, generic, operator_result, captured)) = self.var(term) {
             self.entries[term.0 as usize] = Entry::Variable {
                 class: Class::Any,
                 rank,
                 bottom: true,
                 generic,
                 operator_result,
+                captured,
             };
         }
     }
@@ -1325,7 +1353,7 @@ impl Terms {
         escapes_binder: &mut bool,
     ) -> Result<bool, Failure> {
         match (self.var(left), self.var(right)) {
-            (Some((a, ra, ba, ga, oa)), Some((b, rb, bb, gb, ob))) => {
+            (Some((a, ra, ba, ga, oa, ca)), Some((b, rb, bb, gb, ob, cb))) => {
                 let class = if a == Class::Any {
                     b
                 } else if b == Class::Any || a == b {
@@ -1348,6 +1376,7 @@ impl Terms {
                         bottom: ba || bb,
                         generic: ga || gb,
                         operator_result: oa || ob,
+                        captured: ca || cb,
                     },
                 );
                 return Ok(true);
