@@ -111,8 +111,13 @@ retain typed data identity and relocations. A NaN that constant arithmetic or a
 constant width-changing float cast computes is rustc's canonical positive quiet
 NaN (`0x7FC00000`, `0x7FF8000000000000`), whatever its operands carry; a copied,
 reinterpreted or negated NaN keeps its bits, negation flipping only the sign.
-Static addresses do not read static initializer values. Packed fields retain
-their declared offsets; taking an
+Static addresses do not read static initializer values. Preserve direct shared
+borrows of immutable statics in the loan report. Passing many such addresses
+to a function that updates a local should take work proportional to the calls.
+The local's own loans still exclude conflicting writes, and the static stays
+read-only ([tests](tests/spec/loans/static-borrows/)).
+
+Packed fields retain their declared offsets; taking an
 unaligned reference is rejected even in an unused function or an unevaluated
 constant branch. A packed constant borrow demands complete enum discriminants
 before caching its referent layout, including nested and zero-length array fields;

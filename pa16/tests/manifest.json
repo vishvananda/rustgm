@@ -9,6 +9,65 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/loans/static-borrows/accumulate.rs",
+      "source_sha256": "8c41d37de80773a57b2fc9fc88228a492edf88b661eea60a6f0feb1dc6ca97b9",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/static-borrows/inspect.rs",
+      "source_sha256": "2ad2bca9782307f6067313e651199f7ecd4a8add8c72944dd5797c5a01d44ff9",
+      "input": "file",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/loans/static-borrows/reject-live-local.rs",
+      "source_sha256": "e5bd2a5d2186bd9e0e799a11c8510b4489367139b534e8df3dac23da7ac3e455",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/loans/static-borrows/reject-static-write.rs",
+      "source_sha256": "67f59ab105dd10ff7497614aaaf542170e4ea9de9411888622ea2c645c58f225",
+      "input": "file",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/super-let/ungated.rs",
       "source_sha256": "186b2fd462c74415bb49b1f793ac1e16abd5d64831fcd5c2ebc2a4cbe29b8ab7",
       "input": "file",

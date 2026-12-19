@@ -63,6 +63,7 @@ impl Access {
 
 #[derive(Clone, Copy, Default)]
 struct Masks {
+    shared_static: u64,
     whole_body: u64,
     immediate: u64,
     unique: u64,
@@ -186,6 +187,18 @@ impl State {
         for (loan, entry) in places.loans.iter().enumerate() {
             let mask = &mut self.masks[loan / 64];
             let bit = 1 << (loan % 64);
+            // The permission pass already excludes mutable borrows of an
+            // immutable static. Its direct shared loans can never conflict
+            // or expire. Keep their provenance and inspection rows, without
+            // carrying them through the conflict state in ordinary checks.
+            if !inspect
+                && entry.kind == Kind::Shared
+                && !places[entry.path].dereference
+                && let Root::Static(def) = places[entry.path].root
+                && !proof.mutable_static(def)
+            {
+                mask.shared_static |= bit;
+            }
             if regions.always_live(entry.region) {
                 mask.whole_body |= bit;
             }
@@ -595,6 +608,9 @@ impl Transfer<'_, '_> {
             for loan in places.generated(value)? {
                 let index = loan / 64;
                 let bit = 1 << (loan % 64);
+                if self.masks[index as usize].shared_static & bit != 0 {
+                    continue;
+                }
                 if let Some(expirations) = &mut self.expirations
                     && point % 64 != 63
                     && self.masks[index as usize].whole_body & bit == 0
