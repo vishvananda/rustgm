@@ -100,6 +100,14 @@ LowIR instances.
   signature and in the hole. A borrow of a body local or of a moved capture
   has no caller name and stays rejected
   (`tests/spec/context-hole-lifetimes/`).
+  A closure whose input lifetime comes from the creator's inference, as
+  `|p| &p.1` passed where `FnOnce(&'a Pair) -> U` is expected, can return a
+  borrow reached from that input, also through the associated item of a
+  cursor the body creates, which only the finished body normalizes. The
+  creator proves what the body requires of the input. A borrow of a creator
+  local that dies first, a result of an unrelated lifetime and an annotated
+  input stored in a capture stay rejected
+  (`tests/spec/contextual-closure-requirements/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

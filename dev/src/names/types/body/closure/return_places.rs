@@ -310,7 +310,7 @@ impl Body<'_, '_> {
                 .capture_uses
                 .as_ref()
                 .is_some_and(|uses| !uses.moving && uses.consumes_capture());
-        let contextual_bounds = source_profile
+        let contextual_bounds = self.checker.for_lowir
             && (captures.has_inferred_origins() || contextual && scope.has_contextual_regions());
         let object_borrow = source_context
             .then(|| self.borrowed_output_object(output))
@@ -861,7 +861,6 @@ impl Body<'_, '_> {
         start: &FactStart,
     ) -> Result<()> {
         if !self.checker.for_lowir
-            || !self.checker.graph.has_source_sysroot()
             || !scope.has_contextual_regions() && !captures.has_inferred_origins()
         {
             return Ok(());
