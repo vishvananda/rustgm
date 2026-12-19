@@ -244,6 +244,10 @@
     "tests/spec/projected-inherent-parameters/array.rs",
     "tests/spec/projected-inherent-parameters/wrong-word.rs",
     "tests/spec/projected-inherent-parameters/scalar-blocks.rs",
+    "tests/spec/imported-projection-aliases/provider.rs",
+    "tests/spec/imported-projection-aliases/client.rs",
+    "tests/spec/imported-projection-aliases/mismatched-member.rs",
+    "tests/spec/imported-projection-aliases/missing-impl.rs",
     "tests/spec/anonymous-reexports/provider.rs",
     "tests/spec/anonymous-reexports/relay.rs",
     "tests/spec/anonymous-reexports/glob-client.rs",
@@ -8109,6 +8113,103 @@
           "path": "tests/spec/projected-inherent-parameters/provider.rs",
           "crate_name": "base",
           "disambiguator": "projected_inherent_parameters",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/imported-projection-aliases/client.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-projection-aliases/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "imported_projection_aliases",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/imported-projection-aliases/mismatched-member.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-projection-aliases/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "imported_projection_aliases",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/imported-projection-aliases/missing-impl.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa20.projections"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/imported-projection-aliases/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "imported_projection_aliases",
           "externs": {},
           "source_profile": "bootstrap-bodies-v15",
           "cap_lints": "allow"

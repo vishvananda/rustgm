@@ -1243,7 +1243,17 @@ impl<'g> Checker<'g> {
                 Shape::Foreign(owner) if owner == def => {}
                 _ => return Err("invalid metadata foreign type"),
             },
-            Kind::Alias => self.read_result_frame(def, ty, input)?,
+            Kind::Alias => {
+                self.read_result_frame(def, ty, input)?;
+                // An alias that projects from its parameters, such as
+                // `Block<B> = Array<u8, <B as BlockSizeUser>::BlockSize>`,
+                // is a template in its consumers too: each application
+                // establishes and normalizes its projections there.
+                let types = &self.typed.types;
+                if types.contains_projection(ty) && types.projection_header(def).is_none() {
+                    self.generics.projection_aliases.insert(def);
+                }
+            }
             _ => unreachable!(),
         }
         if matches!(kind, Kind::Function | Kind::Constructor | Kind::Variant)

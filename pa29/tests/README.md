@@ -45,6 +45,11 @@ while remaining unpublished until integration:
   parameters only an associated equality of their bound fixes, such as
   `impl<W: Copy, const N: usize, G: Generator<Output = [W; N]>> Blocks<G>`.
   A fresh client infers `W` and `N` at each method call.
+  `spec/imported-projection-aliases/` checks an imported alias that projects
+  from its parameter, as `Block<B> = Cell<<B as BlockSizeUser>::BlockSize>`.
+  A fresh client applies it to its own type in a signature, field, trait impl
+  and generic call. A mismatched member (E0308) and a missing impl (E0277)
+  reject.
   `spec/anonymous-reexports/` checks a provider module of `pub use Trait as _`
   re-exports, as in num_conv's prelude. A client's glob of the module, of a
   provider module that globs it, or of a relay crate's glob brings the traits

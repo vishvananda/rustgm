@@ -95,6 +95,15 @@ impl must restore what that inference needs, even though the provider already
 proved the impl well formed
 ([tests](tests/spec/projected-inherent-parameters/README.md)).
 
+An imported alias can project from its own parameters, as crypto-common's
+`Block<B> = Array<u8, <B as BlockSizeUser>::BlockSize>`. Its provider cannot
+normalize that projection, because only a use names `B`. Apply it as a local
+alias: prove `Core: BlockSizeUser` at the use and normalize, so `Block<Core>`
+is `Array<u8, N>` for the `N` that `Core`'s impl names, in signatures, fields,
+impls of the provider's traits and calls of its generic functions. A different type rejects (E0308), and so does an
+argument without the impl (E0277)
+(`tests/spec/imported-projection-aliases/`).
+
 Coherence treats an imported `#[fundamental]` trait like a local one. Its
 provider cannot add an implementation for an existing type without a breaking
 change, so a missing `u8: Marker` or `&u8: Marker` separates a client's impl
