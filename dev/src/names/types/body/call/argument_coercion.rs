@@ -290,6 +290,33 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    /// rustc resolves an open input with the pending obligations before it
+    /// coerces a borrowed argument to it: `[String]: Join<?S>` selects
+    /// `Join<&str>`, and `&String` then dereferences. Only a referent that
+    /// can dereference, a reference or a nominal type once the crate has
+    /// `Deref`, coerces differently from unifying with the open input.
+    pub(super) fn settle_borrowed_input(&mut self, expected: Term, actual: Term) -> Result<()> {
+        if self.shape(expected).1.is_some() || !self.checker.has_trait_predicates() {
+            return Ok(());
+        }
+        let Some(Shape::Reference(_, _, referent)) = self.shape(actual).1 else {
+            return Ok(());
+        };
+        let derefs = match self.shape(referent).1 {
+            Some(Shape::Reference(..)) => true,
+            Some(Shape::Aggregate(..)) => self
+                .checker
+                .graph
+                .role(crate::names::source_bindings::Role::Deref)
+                .is_some(),
+            _ => false,
+        };
+        if derefs {
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
     pub(super) fn call_argument_value(
         &mut self,
         site: Site,

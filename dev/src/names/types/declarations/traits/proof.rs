@@ -2408,7 +2408,13 @@ impl TraitProof {
             (&lifetimes, &arguments),
             (scratch, projected.then_some(&mut projections)),
         )?;
-        if let Err(failure) = self.equate(
+        let first_equality = self.equalities.len();
+        // A caller's open argument cannot take a header type that names one
+        // of the impl's lifetimes, as `?A` for `Ext<&'a T>`. rustc gives those
+        // lifetimes fresh variables before relating the header; here they
+        // take the regions the rest of the header settles, and the header is
+        // compared again with them below.
+        let blocked = match self.equate(
             checker,
             source,
             terms,
@@ -2416,8 +2422,10 @@ impl TraitProof {
             goal,
             (&mut mappings, nesting, retain_equalities),
         )? {
-            return Ok(Err(failure));
-        }
+            Ok(()) => false,
+            Err(Failure::EscapingTraitBinder) if owner.is_some() && nesting.is_none() => true,
+            Err(failure) => return Ok(Err(failure)),
+        };
         if nesting.is_none()
             && self.next_witness.is_none()
             && let Some((owner, assumptions)) = owner.zip(assumptions)
@@ -2443,7 +2451,45 @@ impl TraitProof {
             });
         }
         self.record_condition_allocation(first)?;
-        if mapped_projections {
+        if blocked {
+            if lifetimes
+                .iter()
+                .any(|region| matches!(region, Region::Bound { .. }))
+            {
+                // The goal's own binder supplies one of these lifetimes. A
+                // caller hole still cannot capture it.
+                return Ok(Err(Failure::EscapingTraitBinder));
+            }
+            // The first comparison bound everything but the blocked inputs;
+            // this one derives all of the header's region equations again.
+            self.equalities.truncate(first_equality);
+            projections.clear();
+            let expected = instantiate_with_projections(
+                checker,
+                source,
+                terms,
+                header,
+                owner,
+                (&lifetimes, &arguments),
+                (
+                    self.projection_regions.as_deref_mut(),
+                    projected.then_some(&mut projections),
+                ),
+            )?;
+            // Every slot is settled, but the header relation still rejects
+            // a hole that would capture a binder of the goal's own.
+            let mut settled: Vec<_> = lifetimes.iter().copied().map(Some).collect();
+            if let Err(failure) = self.equate(
+                checker,
+                source,
+                terms,
+                &expected,
+                goal,
+                (&mut settled, nesting, retain_equalities),
+            )? {
+                return Ok(Err(failure));
+            }
+        } else if mapped_projections {
             // The ordinary header equations establish the impl's lifetime
             // arguments. Apply them to the written projections before
             // substituting types that already use the caller's regions.

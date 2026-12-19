@@ -1955,6 +1955,19 @@ impl TraitProof {
             }
         }
         if !inferred_types.is_empty() {
+            if self.next_witness.is_some() {
+                // rustc instantiates the clause's binder with fresh inference
+                // regions. A hole takes those, not `'static`, for any slot
+                // that no other input bound.
+                let first = self.next_witness;
+                for index in 0..regions {
+                    if slots.bindings()[index as usize].is_none() {
+                        let witness = self.witness_region(checker, source)?;
+                        slots.bind(Region::Bound { depth: 0, index }, witness);
+                    }
+                }
+                self.record_condition_allocation(first)?;
+            }
             let types = &mut checker.typed.types;
             let mut substitute = regions::substitute::Substituter::default();
             for (formal, actual) in inferred_types {

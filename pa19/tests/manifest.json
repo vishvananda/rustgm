@@ -15930,6 +15930,53 @@
       "maintainer_origin": "dev/tests/trait_bounds/retained.rs"
     },
     {
+      "path": "tests/spec/partial-inference/failed-header-condition.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/partial-inference/borrowed-input-after-selection.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/partial-inference/ambiguous-header-condition.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/default-requirements/static-argument.rs",
       "exit_status": 0,
       "features": [

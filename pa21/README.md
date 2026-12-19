@@ -31,7 +31,10 @@ result does not name the binder's lifetimes: `F: for<'a> Apply<&'a T, Out = X>`
 infers `X` from the normal form of `<F as Apply<&'a T>>::Out` for a fresh `'a`,
 and the call still proves the clause for every lifetime. A caller premise whose
 result names the bound lifetime, as `Out = &'a u8`, supplies no single `X` and
-rejects (`tests/spec/binders/equality-arguments/`).
+rejects (`tests/spec/binders/equality-arguments/`). A clause that settles an
+open input, as `F: for<'a> Apply<&'a Pair>` does for `f.apply(&value)`, gives
+the input a fresh lifetime for each bound one, never `'static`, and the
+borrowed argument then coerces to it.
 
 Coherence reads a quantified premise the same way. A type satisfies
 `F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
