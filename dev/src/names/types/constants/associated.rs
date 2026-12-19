@@ -76,12 +76,6 @@ impl RuntimeConstants {
         });
     }
 
-    pub(in crate::names::types) fn collect_named(&mut self, data: &Data, site: Site, def: DefId) {
-        if let Some(entry) = data.local_named(def) {
-            self.collect_value(data, site, entry.value.value);
-        }
-    }
-
     pub(in crate::names::types) fn static_backing(data: &Data, exports: &[DefId]) -> Vec<DefId> {
         let mut work = Self::default();
         let mut backing = HashSet::default();

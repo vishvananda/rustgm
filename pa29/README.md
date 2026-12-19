@@ -33,6 +33,9 @@ consume the original `core` crate.
   constant's allocations. A reference to a trait object keeps its referent's
   concrete type, and a client that copies the value emits the virtual tables
   it points to ([tests](tests/spec/object-references/README.md)).
+  If a provider's `const fn` erases a reference to a client's function
+  pointer, the client must emit both the function and the virtual table
+  needed to call it ([example](tests/spec/erased-function-constant/client.rs)).
 - Validate artifact headers, versions, dependency identities, and table bounds
   before using metadata. Preserve dependency identities and fail clearly on
   missing, truncated, or incompatible metadata. Use deterministic artifact and

@@ -21,7 +21,8 @@
     "tests/spec/borrowed-interfaces/unsafe-call.rs",
     "tests/spec/borrowed-interfaces/wrong-output-slot.rs",
     "tests/spec/foreign-value-metadata",
-    "tests/spec/object-references"
+    "tests/spec/object-references",
+    "tests/spec/erased-function-constant"
   ],
   "cases": [
     {
@@ -1497,6 +1498,41 @@
       "rustc": {
         "kind": "program",
         "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/erased-function-constant/client.rs",
+      "source_sha256": "bcc01b96dc270106276cc23b75ad22a3cb92cc32c6f043ea6b557da94dd83350",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa29.storage-metadata",
+        "pa23.objects"
+      ],
+      "work_units": [
+        "value-metadata"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "crates": [
+        {
+          "name": "registry",
+          "path": "tests/spec/erased-function-constant/registry.rs",
+          "crate_name": "registry",
+          "disambiguator": "vm_registry",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "registry": "registry"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
       }
     }
   ]

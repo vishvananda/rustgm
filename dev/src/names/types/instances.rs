@@ -1097,17 +1097,19 @@ impl Selection {
         match demand {
             None => return self.next_object_table(checker),
             Some(RelocationDemand::Named(site, def)) => {
-                if let Some(data) = &checker.typed.data {
-                    if data.folded_definitions.contains(&def) {
-                        if checker.typed.types.has_object_types()
-                            && let Some(entry) = data.local_named(def)
-                        {
-                            self.request_constant_tables(checker, site, entry.value)?;
-                        }
-                    } else {
+                if let Some(data) = &checker.typed.data
+                    && let Some(entry) = data.local_named(def)
+                {
+                    if !data.folded_definitions.contains(&def) {
                         let work = self.constant_storage.get_or_insert_with(Box::default);
-                        work.collect_named(data, site, def);
+                        work.collect_value(data, site, entry.value.value);
                         self.value_callables.extend(work.callables.drain(..).rev());
+                    }
+                    // An imported const fn can erase a reference to a local
+                    // function pointer. The value needs both the callable and
+                    // its table, even without a conversion in this crate.
+                    if checker.typed.types.has_object_types() {
+                        self.request_constant_tables(checker, site, entry.value)?;
                     }
                 }
             }

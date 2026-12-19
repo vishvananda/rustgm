@@ -51,11 +51,7 @@ impl RuntimeTables {
         self.pending.push(root);
         let store = &typed.types;
         while let Some(TypedValue { ty, value }) = self.pending.pop() {
-            if !matches!(
-                value,
-                Value::Reference(_) | Value::Pointer(_) | Value::Product(_) | Value::Image(_)
-            ) || !self.seen.insert((ty, value))
-            {
+            if !may_reference_table(value) || !self.seen.insert((ty, value)) {
                 continue;
             }
             let target = match store.get(ty) {
@@ -134,6 +130,11 @@ impl RuntimeTables {
         match sequence {
             Sequence::Fields(fields) => {
                 for (index, &value) in fields.iter().enumerate().rev() {
+                    // Do not look up the type or queue every scalar in a
+                    // large product when only references can demand tables.
+                    if !may_reference_table(value) {
+                        continue;
+                    }
                     let ty = typed
                         .constant_element_type(ty, variant, index)
                         .ok_or(Missing("constant product field"))?;
@@ -154,4 +155,11 @@ impl RuntimeTables {
         }
         Ok(())
     }
+}
+
+fn may_reference_table(value: Value) -> bool {
+    matches!(
+        value,
+        Value::Reference(_) | Value::Pointer(_) | Value::Product(_) | Value::Image(_)
+    )
 }
