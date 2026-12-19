@@ -4,7 +4,7 @@ use super::drop_origins::DropFacts;
 use super::points::Points;
 use super::provenance::{Candidate, Location, Provenance, ReachingDefinition};
 use super::regions::Regions;
-use super::{Budget, Check};
+use super::{Budget, Check, LocalId};
 
 const MAX_PAIRS: usize = 65_536;
 
@@ -132,6 +132,24 @@ impl Coexistence {
         budget: &mut Budget,
     ) -> Check<bool> {
         self.reaches(points, regions, drops, generation, at, loan, budget)
+    }
+
+    // Whether every path from the loan issued at `generation` to `read`
+    // passes a definition of `local`, so that `read` sees a later value.
+    pub(super) fn redefined_since(
+        &mut self,
+        points: &Points,
+        provenance: &Provenance,
+        (local, read): (LocalId, Location),
+        generation: Location,
+        budget: &mut Budget,
+    ) -> Check<bool> {
+        let condition = ReachingDefinition {
+            local,
+            read,
+            definition: read,
+        };
+        Ok(!self.issued_after_definition(points, provenance, condition, generation, budget)?)
     }
 
     // Whether the loan can be issued after a definition of the local that

@@ -475,7 +475,7 @@ impl Transfer<'_, '_> {
                     && row[word].live & bit != 0
                 {
                     if diagnose {
-                        self.conflict(row, location, Access::Write, Some(loan), false)?;
+                        self.conflict(row, location, Access::Write, Some(loan), false, None)?;
                         let reservation = &self.places.loans[loan as usize];
                         let origin = self
                             .provenance
@@ -1086,12 +1086,15 @@ impl Transfer<'_, '_> {
             self.candidates.push(Candidate::direct(path));
         }
         if check_conflicts {
-            self.conflict(row, location, access, None, false)?;
+            self.conflict(row, location, access, None, false, Some(path))?;
             self.check_reference_slots(row, location, path, access, None)?;
         }
         Ok(())
     }
 
+    /// `read` is the path of the place read at `location`, when the access
+    /// reads one there. A candidate on that path reads its root local's
+    /// value at this location.
     fn conflict(
         &mut self,
         row: &[Word],
@@ -1099,6 +1102,7 @@ impl Transfer<'_, '_> {
         access: Access,
         activating: Option<u32>,
         slot: bool,
+        read: Option<PathId>,
     ) -> Check<()> {
         let Some((first, last)) = row.first().zip(row.last()) else {
             return Ok(());
@@ -1178,6 +1182,26 @@ impl Transfer<'_, '_> {
                             .provenance
                             .generation(other_loan)
                             .ok_or("missing loan generation")?;
+                        // The access reads a local after a definition that
+                        // every path from the loan's generation passes. An
+                        // origin through a reference the local held before
+                        // is that older value's referent, and rustc kills
+                        // such loans when the local is overwritten.
+                        if origin.is_some()
+                            && read == Some(candidate.path)
+                            && self.places.through_root(other, root)
+                            && self.places.through_root(candidate.path, root)
+                            && let Root::Local(local) = root
+                            && self.coexistence.redefined_since(
+                                self.points,
+                                self.provenance,
+                                (local, location),
+                                other_at,
+                                self.budget,
+                            )?
+                        {
+                            continue;
+                        }
                         // The loan reached this origin through another value
                         // of a local than the access reads. It is this
                         // origin only if it survived the access's definition.
@@ -1300,7 +1324,7 @@ impl Transfer<'_, '_> {
                     self.budget,
                     self.candidates,
                 )?;
-                self.conflict(row, location, access, activating, true)?;
+                self.conflict(row, location, access, activating, true, Some(base))?;
             }
             path = base;
         }

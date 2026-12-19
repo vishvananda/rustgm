@@ -26,7 +26,11 @@ Retire loans through the replaced temporary while preserving loans on real
 input places; check a shallow write before replacing borrowed temporary
 storage. A reference in a call result reborrows each argument reference whose
 lifetime the callee's signature gives it, including references held in fields
-of the result and of by-value arguments.
+of the result and of by-value arguments. Overwriting a local ends the loans
+reached through a reference it held. In the loop
+`cur = match &mut cur.next { Link::More(next) => &mut **next, .. }`, each visit
+binds `next` again, so its `**next` does not conflict with the previous visit's
+reborrow of the old `**next`.
 A mutable borrow is promoted only when it borrows a whole empty-array
 temporary, as `&mut []` does; `&mut ([], 1).0` borrows a field of a temporary
 and is not promoted. Borrowing promoted storage writes no local storage, so a
