@@ -11,6 +11,7 @@ use super::super::patterns::{
     Binding, Capture, DeferredRange, Edges, Field, Kind, LimitValue, Member, PatternBindings,
     PatternId, Selected, ranks,
 };
+use super::super::regions::nominals::Nominal;
 use super::super::store::{List, array_length};
 use super::{
     Adjustment, Body, CallOperand, Checker, Children, Class, DefId, ExpansionError, HashMap,
@@ -706,7 +707,7 @@ impl<'g> Body<'_, 'g> {
                         .contracts
                         .nominals
                         .get(&def)
-                        .is_some_and(|nominal| nominal.has_covariant_lifetime()) =>
+                        .is_some_and(Nominal::has_covariant_lifetime) =>
             {
                 return Ok(self.fresh_nominal_local(site, owner)?.unwrap_or(term));
             }
