@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify and prepare pinned Rust 1.98.0 library sources and locked PA35/PA37 crates."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -218,36 +219,45 @@ def ensure_vendor_crates(root=ROOT, *, crates=PA35_CRATES, vendor_dir=None, cach
     archives.mkdir(parents=True, exist_ok=True)
     extra = [Path(cache_dir)] if cache_dir else []
     extra.append(archives)
-    for name, version, expected_sha in crates:
-        crate_dir = vendor / f"{name}-{version}"
-        stamp = crate_dir / ".rustgm-verified-sha256"
-        if crate_dir.is_dir() and stamp.is_file() and stamp.read_text().strip() == expected_sha:
-            continue
-        archive = find_cached_crate(name, version, expected_sha, extra)
-        if archive is None:
-            url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
-            print(f"Downloading locked crate {name} {version}...", flush=True)
-            target = archives / f"{name}-{version}.crate"
-            tmp = target.with_suffix(".crate.part")
-            request = urllib.request.Request(url, headers={"User-Agent": "RustGM-setup-crates"})
-            with urllib.request.urlopen(request, timeout=120) as response, tmp.open("wb") as out:
-                shutil.copyfileobj(response, out)
-            if sha256_file(tmp) != expected_sha:
-                tmp.unlink(missing_ok=True)
-                raise ValueError(f"downloaded {name}-{version}.crate differs from locked SHA-256")
-            tmp.rename(target)
-            archive = target
-        if crate_dir.exists():
-            shutil.rmtree(crate_dir)
-        with tempfile.TemporaryDirectory(dir=vendor, prefix=f".{name}-") as scratch:
-            with tarfile.open(archive, "r:gz") as bundle:
-                bundle.extractall(scratch, filter="data")
-            extracted = Path(scratch) / f"{name}-{version}"
-            if not extracted.is_dir():
-                raise ValueError(f"{archive.name} did not extract to {name}-{version}/")
-            extracted.rename(crate_dir)
-        stamp.write_text(expected_sha + "\n")
+    # Concurrent cases fill the same folder: one checks and extracts while the
+    # others wait, then find each crate verified.
+    with (vendor / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for name, version, expected_sha in crates:
+            ensure_vendor_crate(vendor, archives, extra, name, version, expected_sha)
     return vendor
+
+
+def ensure_vendor_crate(vendor, archives, extra, name, version, expected_sha):
+    """Verify one locked crate, extracting it again when its stamp differs."""
+    crate_dir = vendor / f"{name}-{version}"
+    stamp = crate_dir / ".rustgm-verified-sha256"
+    if crate_dir.is_dir() and stamp.is_file() and stamp.read_text().strip() == expected_sha:
+        return
+    archive = find_cached_crate(name, version, expected_sha, extra)
+    if archive is None:
+        url = f"https://static.crates.io/crates/{name}/{name}-{version}.crate"
+        print(f"Downloading locked crate {name} {version}...", flush=True)
+        target = archives / f"{name}-{version}.crate"
+        tmp = target.with_suffix(".crate.part")
+        request = urllib.request.Request(url, headers={"User-Agent": "RustGM-setup-crates"})
+        with urllib.request.urlopen(request, timeout=120) as response, tmp.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        if sha256_file(tmp) != expected_sha:
+            tmp.unlink(missing_ok=True)
+            raise ValueError(f"downloaded {name}-{version}.crate differs from locked SHA-256")
+        tmp.rename(target)
+        archive = target
+    if crate_dir.exists():
+        shutil.rmtree(crate_dir)
+    with tempfile.TemporaryDirectory(dir=vendor, prefix=f".{name}-") as scratch:
+        with tarfile.open(archive, "r:gz") as bundle:
+            bundle.extractall(scratch, filter="data")
+        extracted = Path(scratch) / f"{name}-{version}"
+        if not extracted.is_dir():
+            raise ValueError(f"{archive.name} did not extract to {name}-{version}/")
+        extracted.rename(crate_dir)
+    stamp.write_text(expected_sha + "\n")
 
 
 def main():
