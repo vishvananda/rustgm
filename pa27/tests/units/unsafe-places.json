@@ -5681,6 +5681,82 @@
     "kind": "execute",
     "outcome": "pass"
    }
+  },
+  {
+   "path": "tests/spec/capture-native/raw-receiver-input.rs",
+   "source_sha256": "2326034f1e9616f8e12c399c0a0b063676abd749f8d5ff15f7b8606c04bfcb76",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/capture-native/raw-receiver-moved.rs",
+   "source_sha256": "6912592d8b2171f2c457cd8583935896abc1fa7cb07c3e2e0d36ba25d371188f",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/capture-precision/raw-receiver-referent.rs",
+   "source_sha256": "9c1268f84f668de127054ba86e7c8199e6bdc3a8e99bf015ee1acd3b38f29d1d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/capture-precision/raw-receiver-local.rs",
+   "source_sha256": "ca105ec6ddec299612d24e3c51aa401b9d31766d52f6db7c94e31d8ad241a2fa",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
   }
  ]
 }

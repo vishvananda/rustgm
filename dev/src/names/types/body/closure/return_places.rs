@@ -399,6 +399,19 @@ impl Body<'_, '_> {
                 }
             })
             .collect();
+        // A method call's automatic receiver borrow is the same borrow
+        // expression as an explicit `&place` or `&mut place`.
+        let terms = &self.scratch.terms;
+        for call in &self.scratch.method_calls {
+            if let Some((site, borrow, _)) = call.receiver_borrow()
+                && let Some(Shape::Reference(mutable, region @ Region::Pending(_), _)) =
+                    terms.shape(&typed.types, terms.find_root(borrow))
+            {
+                borrows
+                    .entry(region)
+                    .or_insert(ResultBorrow { site, mutable });
+            }
+        }
         if !inferred.is_empty()
             || !shared_inputs.is_empty()
             || consuming && !targets.is_empty()

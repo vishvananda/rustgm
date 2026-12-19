@@ -80,6 +80,10 @@ LowIR instances.
   before accepting the program. Prove demanded substitutions and adapters as
   well. Returned references require actual source lifetime evidence; selection
   of a callable implementation or an object table cannot establish that proof.
+  A method call's automatic receiver borrow is such evidence, exactly like the
+  explicit `&place` or `&mut place` it stands for: a closure may return it
+  from a static, but not from one of its own locals
+  (`tests/spec/receiver-borrow-results/`).
   Entry-free library validation must report an ordinary body failure before
   rejecting an otherwise unsupported metadata transport shape.
 

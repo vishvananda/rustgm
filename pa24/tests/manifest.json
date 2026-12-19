@@ -15695,6 +15695,108 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/static-receiver.rs",
+      "source_sha256": "cefb6b5ebe415c5e5e1d3260f24dc6ac4adeaec5d4f369815c58f0064a5b543b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/local-receiver.rs",
+      "source_sha256": "41aa150359fa373726b63fd10918288f2599dfbdd07d9d3aa4b2228e261ddda1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/local-mutable-receiver.rs",
+      "source_sha256": "8865f6759acf8e3c24482076cd84dc44aef0265126650a1601d8fabda4c3f1c1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/consuming-receiver.rs",
+      "source_sha256": "ecb73b1020083f28357d286b5d89d8bcadb017e22c98fa12835dd13bdace4a07",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/mutable-callback-receiver.rs",
+      "source_sha256": "7b3be2b060b5077a26c3e22f9e7db92b9d58ee53380eefcce62571aa33f9b420",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/receiver-borrow-results/moved-capture-receiver.rs",
+      "source_sha256": "e2241c3a0ab1277a57380674b534cf99e045f28ecc2b3e21ca7cadff3704e91e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }
