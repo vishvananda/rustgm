@@ -106,6 +106,12 @@ Lower a `for` loop through separately selected `IntoIterator::into_iter` and
 move, and destruction rules as for explicit calls, including break and
 normal exhaustion.
 
+When checking an iterator adapter, keep `I: Iterator<Item = Self::Item>`
+available if the implementation names its own item as `T`. The two spellings
+describe the same requirement when the receiver implements
+`Iterator<Item = T>`
+([paired iterators](tests/spec/hosted-iterator-equality/main.rs)).
+
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
 copies cursor state independently of the elements. Every numeric type is

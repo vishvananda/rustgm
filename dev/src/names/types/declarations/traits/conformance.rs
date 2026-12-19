@@ -1394,6 +1394,17 @@ impl Conformance {
                     } else {
                         goal
                     };
+                    // Normalizing only the right side of an existing
+                    // equality would register a second, apparently
+                    // conflicting result for the same left side. Its
+                    // original result is already normalized on demand.
+                    if applied == goal
+                        && regions.is_none()
+                        && self.assumptions.equation_result(&checker.typed.types, left)
+                            == Some(right)
+                    {
+                        continue;
+                    }
                     let mut result = [right];
                     normalize(checker, &mut result)?;
                     let left = if applied == goal {
