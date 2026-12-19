@@ -1,0 +1,3 @@
+[workspace]
+members = ["leaf", "hashbrown", "hello_derive", "app"]
+resolver = "3"

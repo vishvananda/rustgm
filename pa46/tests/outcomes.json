@@ -1,0 +1,1669 @@
+{
+  "schema": 1,
+  "stage": "pa46",
+  "options": [
+    {
+      "name": "cargo-query",
+      "args": [
+        "-",
+        "--crate-name",
+        "___",
+        "--print=file-names",
+        "--crate-type",
+        "bin",
+        "--crate-type",
+        "rlib",
+        "--crate-type",
+        "dylib",
+        "--crate-type",
+        "cdylib",
+        "--crate-type",
+        "staticlib",
+        "--crate-type",
+        "proc-macro",
+        "--print=sysroot",
+        "--print=split-debuginfo",
+        "--print=crate-name",
+        "--print=cfg",
+        "-Wwarnings"
+      ],
+      "status": 0,
+      "compare": "stdout",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "version-verbose",
+      "args": [
+        "-vV"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "version",
+      "args": [
+        "--version"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "version-short-verbose",
+      "args": [
+        "-V",
+        "-v"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg",
+      "args": [
+        "--print",
+        "cfg"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-opt-level-3",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "opt-level=3"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-o-then-opt-level-0",
+      "args": [
+        "--print",
+        "cfg",
+        "-O",
+        "-C",
+        "opt-level=0"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-debug-assertions",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "opt-level=2",
+        "-C",
+        "debug-assertions"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-overflow-checks-panic-abort",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "overflow-checks",
+        "-C",
+        "panic=abort"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-cfg-options",
+      "args": [
+        "--print",
+        "cfg",
+        "--cfg",
+        "foo",
+        "--cfg",
+        "feature=\"std\"",
+        "--cfg",
+        "bar=\"x y\""
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-crate-types",
+      "args": [
+        "--print",
+        "cfg",
+        "--crate-type",
+        "lib",
+        "--crate-type",
+        "proc-macro"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-test",
+      "args": [
+        "--print",
+        "cfg",
+        "--test"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-cfg-target",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "x86_64-unknown-linux-gnu"
+      ],
+      "status": 0,
+      "compare": "stdout"
+    },
+    {
+      "name": "print-file-names-extra-filename",
+      "args": [
+        "-",
+        "--crate-name",
+        "foo",
+        "-C",
+        "extra-filename=-abc",
+        "--crate-type",
+        "lib",
+        "--crate-type",
+        "bin",
+        "--print",
+        "file-names"
+      ],
+      "status": 0,
+      "compare": "stdout",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "print-file-names-crate-name",
+      "args": [
+        "probe.rs",
+        "--print",
+        "file-names",
+        "--print",
+        "crate-name"
+      ],
+      "status": 0,
+      "compare": "stdout",
+      "files": [
+        "probe.rs"
+      ]
+    },
+    {
+      "name": "print-crate-name-host-tuple",
+      "args": [
+        "-",
+        "--print",
+        "crate-name",
+        "--print",
+        "host-tuple",
+        "--print",
+        "split-debuginfo"
+      ],
+      "status": 0,
+      "compare": "stdout",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "print-sysroot-target-libdir",
+      "args": [
+        "-",
+        "--print",
+        "sysroot",
+        "--print",
+        "target-libdir"
+      ],
+      "status": 0,
+      "compare": "stdout",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "print-crate-name-no-input",
+      "args": [
+        "--print",
+        "crate-name"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "print-crate-name-invalid",
+      "args": [
+        "-",
+        "--crate-name",
+        "foo-bar",
+        "--print",
+        "crate-name"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "print-unknown-kind",
+      "args": [
+        "-",
+        "--print",
+        "bogus"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "unknown-option",
+      "args": [
+        "--bogus"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "unstable-z-option",
+      "args": [
+        "-Zunpretty=expanded",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "crate-name-twice",
+      "args": [
+        "--crate-name",
+        "a",
+        "--crate-name",
+        "b",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "opt-level-out-of-range",
+      "args": [
+        "-C",
+        "opt-level=9",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "removed-codegen-option",
+      "args": [
+        "-C",
+        "ar=x",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "edition-future",
+      "args": [
+        "--edition",
+        "future",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "json-without-error-format",
+      "args": [
+        "--json",
+        "artifacts",
+        "--print",
+        "crate-name",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "extern-private-modifier",
+      "args": [
+        "--extern",
+        "priv:foo=x",
+        "-"
+      ],
+      "status": 1,
+      "compare": "status",
+      "stdin": "probe.rs"
+    },
+    {
+      "name": "probe-autocfg-type",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "stdin": "sized.rs",
+      "args": [
+        "--crate-name",
+        "probe0",
+        "--crate-type",
+        "lib",
+        "--emit=llvm-ir",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-autocfg-path",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "stdin": "no_std_path.rs",
+      "args": [
+        "--crate-name",
+        "probe1",
+        "--crate-type=lib",
+        "--emit=llvm-ir",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-autocfg-missing",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "missing_path.rs",
+      "args": [
+        "--crate-name",
+        "probe2",
+        "--crate-type=lib",
+        "--emit=llvm-ir",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-type-error",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "type_error.rs",
+      "args": [
+        "--crate-name",
+        "probe3",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-file-metadata",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "files": [
+        "sized.rs"
+      ],
+      "args": [
+        "--crate-name",
+        "probe4",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "sized.rs"
+      ]
+    },
+    {
+      "name": "probe-anyhow-nightly",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "files": [
+        "nightly_api.rs"
+      ],
+      "args": [
+        "--edition=2018",
+        "--crate-name=anyhow",
+        "--crate-type=lib",
+        "--cap-lints=allow",
+        "--emit=dep-info,metadata",
+        "--out-dir",
+        "out",
+        "nightly_api.rs"
+      ]
+    },
+    {
+      "name": "probe-feature-stable",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "feature.rs",
+      "args": [
+        "--crate-name",
+        "probe5",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-feature-bootstrap",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "stdin": "feature.rs",
+      "args": [
+        "--crate-name",
+        "probe6",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      }
+    },
+    {
+      "name": "probe-feature-bootstrap-named",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "stdin": "feature.rs",
+      "args": [
+        "--crate-name",
+        "probe7",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "probe7"
+      }
+    },
+    {
+      "name": "probe-feature-bootstrap-other",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "feature.rs",
+      "args": [
+        "--crate-name",
+        "probe8",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "other"
+      }
+    },
+    {
+      "name": "probe-feature-bootstrap-off",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "feature.rs",
+      "args": [
+        "--crate-name",
+        "probe9",
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "environment": {
+        "RUSTC_BOOTSTRAP": "-1"
+      }
+    },
+    {
+      "name": "probe-bin-without-main",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "stdin": "library_only.rs",
+      "args": [
+        "--crate-name",
+        "probe10",
+        "--crate-type=bin",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ]
+    },
+    {
+      "name": "probe-deny-by-default",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "files": [
+        "overflowing.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "overflowing.rs"
+      ]
+    },
+    {
+      "name": "probe-cap-lints-warn",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "files": [
+        "overflowing.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cap-lints",
+        "warn",
+        "--out-dir",
+        "out",
+        "overflowing.rs"
+      ]
+    },
+    {
+      "name": "probe-cap-lints-warn-forbid",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "files": [
+        "forbidden.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--emit=metadata",
+        "--cap-lints=warn",
+        "--out-dir",
+        "out",
+        "forbidden.rs"
+      ]
+    },
+    {
+      "name": "probe-crate-name-attribute",
+      "directories": [
+        "out"
+      ],
+      "status": 0,
+      "compare": "files",
+      "files": [
+        "named_library.rs"
+      ],
+      "args": [
+        "--crate-type=lib",
+        "--emit=dep-info,metadata",
+        "--out-dir",
+        "out",
+        "named_library.rs"
+      ]
+    },
+    {
+      "name": "emit-library-outputs",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--crate-name",
+        "names",
+        "--edition",
+        "2021",
+        "--emit=dep-info,metadata,link",
+        "-C",
+        "extra-filename=-0123abcd",
+        "-C",
+        "metadata=0123abcd",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "emit-explicit-paths",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit",
+        "metadata=out/custom.rmeta,dep-info=out/deps.d",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "emit-output-file",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit",
+        "metadata",
+        "-o",
+        "out/renamed.rmeta",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "emit-llvm-ir-probe",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=llvm-ir",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "argument-file",
+      "files": [
+        "args.txt",
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "@args.txt",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "argument-file-missing",
+      "args": [
+        "@missing.txt"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "extern-unused-without-path",
+      "stdin": "emit_names.rs",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--extern",
+        "nothere",
+        "-"
+      ],
+      "status": 0,
+      "compare": "files"
+    },
+    {
+      "name": "extern-used-without-path",
+      "files": [
+        "uses_missing.rs"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--extern",
+        "nothere",
+        "uses_missing.rs"
+      ],
+      "status": 1,
+      "compare": "status"
+    },
+    {
+      "name": "target-other",
+      "args": [
+        "--print",
+        "cfg",
+        "--target",
+        "wasm32-unknown-unknown"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--target wasm32-unknown-unknown",
+        "class": "rejected: one target"
+      }
+    },
+    {
+      "name": "emit-object",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=obj",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--emit=obj",
+        "class": "stage B"
+      }
+    },
+    {
+      "name": "emit-assembly",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=asm",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--emit=asm",
+        "class": "rejected: no assembly text"
+      }
+    },
+    {
+      "name": "crate-type-staticlib",
+      "files": [
+        "emit_names.rs"
+      ],
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "staticlib",
+        "--out-dir",
+        "out",
+        "emit_names.rs"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--crate-type staticlib",
+        "class": "stage B"
+      }
+    },
+    {
+      "name": "print-native-static-libs",
+      "stdin": "emit_names.rs",
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--print",
+        "native-static-libs",
+        "--emit=metadata",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--print native-static-libs",
+        "class": "stage B"
+      }
+    },
+    {
+      "name": "print-target-list",
+      "args": [
+        "--print",
+        "target-list"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--print target-list",
+        "class": "later"
+      }
+    },
+    {
+      "name": "codegen-target-cpu",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "target-cpu=native"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "-C target-cpu",
+        "class": "later"
+      }
+    },
+    {
+      "name": "codegen-llvm-args",
+      "args": [
+        "--print",
+        "cfg",
+        "-C",
+        "llvm-args=-x86-asm-syntax=intel"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "-C llvm-args",
+        "class": "rejected: text for LLVM"
+      }
+    },
+    {
+      "name": "explain-code",
+      "args": [
+        "--explain",
+        "E0308"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--explain",
+        "class": "later"
+      }
+    },
+    {
+      "name": "json-unused-externs",
+      "stdin": "emit_names.rs",
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "--json=unused-externs",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--json=unused-externs",
+        "class": "later"
+      }
+    },
+    {
+      "name": "remap-path-prefix",
+      "stdin": "emit_names.rs",
+      "directories": [
+        "out"
+      ],
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--remap-path-prefix",
+        "a=b",
+        "--out-dir",
+        "out",
+        "-"
+      ],
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "--remap-path-prefix",
+        "class": "later"
+      }
+    },
+    {
+      "name": "unstable-z-bootstrap",
+      "args": [
+        "-Zunpretty=expanded",
+        "-"
+      ],
+      "stdin": "probe.rs",
+      "environment": {
+        "RUSTC_BOOTSTRAP": "1"
+      },
+      "status": 0,
+      "compare": "status",
+      "difference": {
+        "status": 1,
+        "names": "Z",
+        "class": "rejected: no unstable options"
+      }
+    }
+  ],
+  "direct": [
+    {
+      "name": "hello",
+      "files": [
+        "hello.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "hello.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "hello",
+        "status": 0
+      }
+    },
+    {
+      "name": "overflow-checked",
+      "files": [
+        "overflow.rs"
+      ],
+      "args": [
+        "overflow.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "overflow",
+        "status": 101
+      }
+    },
+    {
+      "name": "overflow-forced",
+      "files": [
+        "overflow.rs"
+      ],
+      "args": [
+        "-O",
+        "-C",
+        "overflow-checks=on",
+        "overflow.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "overflow",
+        "status": 101
+      }
+    },
+    {
+      "name": "overflow-optimized",
+      "files": [
+        "overflow.rs"
+      ],
+      "args": [
+        "-O",
+        "overflow.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "overflow",
+        "status": 0
+      }
+    },
+    {
+      "name": "overflow-off",
+      "files": [
+        "overflow.rs"
+      ],
+      "args": [
+        "-C",
+        "overflow-checks=off",
+        "overflow.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "overflow",
+        "status": 0
+      }
+    },
+    {
+      "name": "overflow-wrapping",
+      "files": [
+        "wrapping.rs"
+      ],
+      "args": [
+        "-C",
+        "overflow-checks=off",
+        "wrapping.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "wrapping",
+        "status": 0
+      }
+    },
+    {
+      "name": "overflow-inherited",
+      "files": [
+        "inherited.rs"
+      ],
+      "args": [
+        "inherited.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "inherited",
+        "status": 101
+      }
+    },
+    {
+      "name": "overflow-inherited-off",
+      "files": [
+        "inherited.rs"
+      ],
+      "args": [
+        "-O",
+        "inherited.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "inherited",
+        "status": 0
+      }
+    },
+    {
+      "name": "panic-unwind",
+      "files": [
+        "panics.rs"
+      ],
+      "args": [
+        "panics.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "panics",
+        "status": 101
+      }
+    },
+    {
+      "name": "panic-abort",
+      "files": [
+        "panics.rs"
+      ],
+      "args": [
+        "-C",
+        "panic=abort",
+        "panics.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "panics",
+        "status": -6
+      }
+    },
+    {
+      "name": "assertions-on",
+      "files": [
+        "assertions.rs"
+      ],
+      "args": [
+        "assertions.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "assertions",
+        "status": 101
+      }
+    },
+    {
+      "name": "assertions-off",
+      "files": [
+        "assertions.rs"
+      ],
+      "args": [
+        "-C",
+        "opt-level=2",
+        "assertions.rs"
+      ],
+      "status": 0,
+      "run": {
+        "program": "assertions",
+        "status": 0
+      }
+    },
+    {
+      "name": "exit-status",
+      "files": [
+        "exit.rs"
+      ],
+      "args": [
+        "exit.rs",
+        "-o",
+        "out/renamed"
+      ],
+      "status": 0,
+      "run": {
+        "program": "out/renamed",
+        "status": 3
+      },
+      "directories": [
+        "out"
+      ]
+    },
+    {
+      "name": "extra-filename",
+      "files": [
+        "exit.rs"
+      ],
+      "args": [
+        "exit.rs",
+        "--crate-name",
+        "tool",
+        "--out-dir",
+        "out",
+        "-C",
+        "extra-filename=-abc",
+        "--emit=dep-info,link"
+      ],
+      "status": 0,
+      "run": {
+        "program": "out/tool-abc",
+        "status": 3
+      },
+      "directories": [
+        "out"
+      ]
+    },
+    {
+      "name": "crate-name-attribute",
+      "files": [
+        "named.rs"
+      ],
+      "args": [
+        "named.rs",
+        "--emit=dep-info,link"
+      ],
+      "status": 0,
+      "run": {
+        "program": "declared",
+        "status": 0
+      }
+    },
+    {
+      "name": "extern-library",
+      "files": [
+        "greet.rs",
+        "greet_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--crate-type",
+            "lib",
+            "--edition",
+            "2021",
+            "greet.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "greet_user.rs",
+            "--extern",
+            "greet=libgreet.rlib"
+          ],
+          "status": 0
+        }
+      ],
+      "run": {
+        "program": "greet_user",
+        "status": 0
+      }
+    },
+    {
+      "name": "extern-library-wrapping",
+      "files": [
+        "counter.rs",
+        "counter_user.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--crate-type",
+            "lib",
+            "--edition",
+            "2021",
+            "--crate-name",
+            "greet",
+            "-C",
+            "overflow-checks=off",
+            "counter.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "counter_user.rs",
+            "--extern",
+            "greet=libgreet.rlib"
+          ],
+          "status": 0
+        }
+      ],
+      "run": {
+        "program": "counter_user",
+        "status": 0
+      }
+    },
+    {
+      "name": "argument-file",
+      "files": [
+        "hello.rs",
+        "hello.args"
+      ],
+      "args": [
+        "@hello.args"
+      ],
+      "status": 0,
+      "run": {
+        "program": "greeting",
+        "status": 0
+      }
+    }
+  ],
+  "diagnostics": [
+    {
+      "name": "type-error-human",
+      "files": [
+        "type_error.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "type_error.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "type-error-short",
+      "files": [
+        "type_error.rs"
+      ],
+      "format": "short",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=short",
+        "type_error.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "type-error-json",
+      "files": [
+        "type_error.rs"
+      ],
+      "format": "json",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=dep-info,metadata",
+        "--error-format=json",
+        "--json=diagnostic-rendered-ansi,artifacts,future-incompat",
+        "type_error.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "feature-stable-human",
+      "files": [
+        "feature.rs"
+      ],
+      "format": "human",
+      "code": "E0554",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "feature.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "feature-stable-json",
+      "files": [
+        "feature.rs"
+      ],
+      "format": "json",
+      "code": "E0554",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "feature.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "module-file-json",
+      "files": [
+        "modules/lib.rs",
+        "modules/broken.rs"
+      ],
+      "format": "json",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "--json=diagnostic-rendered-ansi",
+        "modules/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "module-file-human",
+      "files": [
+        "modules/lib.rs",
+        "modules/broken.rs"
+      ],
+      "format": "human",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "modules/lib.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "standard-input-json",
+      "stdin": "type_error.rs",
+      "format": "json",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=json",
+        "-"
+      ],
+      "status": 1
+    },
+    {
+      "name": "program-human",
+      "files": [
+        "main_error.rs"
+      ],
+      "format": "human",
+      "args": [
+        "main_error.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "macro-expansion-json",
+      "files": [
+        "macro_error.rs"
+      ],
+      "format": "json",
+      "args": [
+        "--error-format=json",
+        "macro_error.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "unresolved-name-short",
+      "files": [
+        "unresolved.rs"
+      ],
+      "format": "short",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--error-format=short",
+        "unresolved.rs"
+      ],
+      "status": 1
+    },
+    {
+      "name": "capped-lint-warning-json",
+      "files": [
+        "overflowing.rs"
+      ],
+      "format": "json",
+      "level": "warning",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--cap-lints",
+        "warn",
+        "--error-format=json",
+        "overflowing.rs"
+      ],
+      "status": 0
+    },
+    {
+      "name": "capped-lint-warning-human",
+      "files": [
+        "overflowing.rs"
+      ],
+      "format": "human",
+      "level": "warning",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--emit=metadata",
+        "--cap-lints",
+        "warn",
+        "overflowing.rs"
+      ],
+      "status": 0
+    }
+  ],
+  "workspaces": [
+    {
+      "name": "library",
+      "path": "workspaces/library",
+      "command": [
+        "check"
+      ],
+      "status": 0,
+      "rebuilds": [
+        {
+          "touch": "alpha/src/data.txt",
+          "rebuilt": [
+            "alpha",
+            "beta"
+          ]
+        },
+        {
+          "touch": "beta/src/lib.rs",
+          "rebuilt": [
+            "beta"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "five",
+      "path": "workspaces/five",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "programs": [
+        {
+          "name": "app",
+          "status": 0
+        }
+      ],
+      "rebuilds": [
+        {
+          "touch": "leaf/build.rs",
+          "rebuilt": [
+            "app",
+            "leaf"
+          ]
+        },
+        {
+          "touch": "hashbrown/src/lib.rs",
+          "rebuilt": [
+            "app",
+            "hashbrown"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "native",
+      "path": "workspaces/native",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "programs": [
+        {
+          "name": "runner",
+          "status": 0
+        }
+      ]
+    },
+    {
+      "name": "mixed",
+      "path": "workspaces/mixed",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "programs": [
+        {
+          "name": "tool",
+          "status": 0
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "name": "dependency-type-error",
+      "workspace": "library",
+      "command": [
+        "check"
+      ],
+      "replace": {
+        "alpha/src/util.rs": "failures/util_type_error.rs"
+      },
+      "status": 101,
+      "failing": [
+        "alpha"
+      ]
+    },
+    {
+      "name": "build-script-dependency",
+      "workspace": "five",
+      "command": [
+        "build"
+      ],
+      "replace": {
+        "leaf/src/lib.rs": "failures/leaf_type_error.rs"
+      },
+      "status": 101,
+      "failing": [
+        "leaf"
+      ]
+    }
+  ]
+}

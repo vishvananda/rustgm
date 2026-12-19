@@ -1,33 +1,93 @@
-# PA46 fixture ownership
+# PA46 tests
 
-Planned: no graded fixtures or generated reference outputs yet.
+Run `make -C pa46 test`, or `make test-pa46` from the top. The grader is
+`scripts/grade_cargo.py`. It takes your compiler with `--app` (by default
+`dev/rustgm`) and lays out a sysroot beside it under `obj/pa46/toolchain`,
+in the same layout as `make toolchain`. Pass
+`PA46_ARGS='--family workspaces'` or `--case NAME` to run part of the suite.
 
-Follow the [owning brief](../README.md) and the
-[Cargo builds plan](../../docs/cargo-builds-plan.md). Declare each program's
-outcome before recording the oracle, and register every input in the
-assignment's manifest.
+`outcomes.json` declares every case and its expected outcome before any
+oracle exists. For each case, the grader works in this order:
 
-## Planned families
+1. The pinned rustc 1.98.0 and its Cargo run the case first. Their results
+   are the oracle.
+2. The oracle must match the declaration. A mismatch is a grading error, not
+   something to bless.
+3. Your compiler runs the same case in a fresh folder, and the grader
+   compares the two.
 
-- `options/`: the option census below. Each case runs the pinned rustc and
-  your compiler with the same command line in fresh directories, then
+The pinned toolchain's results are saved under `obj/oracle-cache/pa46`. Each
+result's key hashes the pinned tools, the grader and the case's inputs, so
+the pinned toolchain runs again only after one of those changes. Pass
+`--fresh-oracle` to rerun it anyway.
+
+Results go to `obj/tests/pa46/<time>/results.json`, one row per case. A
+failing case keeps its folders for diagnosis.
+
+## Families
+
+- `options/` (**options**): one rustc command line per case. Each case
   compares:
   - the exit status
-  - the names of the files left
-  - `--print` output
-  - the behaviour of the programs built
-- `direct/`: command lines a person writes:
-  - `rustgm main.rs`
-  - `-o` and `--out-dir`
-  - a library and `--extern`
-  - `@file` arguments
-  - `--test`
-  - human and JSON diagnostics
-- `workspaces/`: offline workspaces built by the pinned Cargo with `RUSTC`
-  set to your compiler, covering:
-  - rebuilds
-  - failures in a dependency's unit
-  - a vendored crates.io graph with build scripts and derive macros
+  - for queries such as `-vV`, `--print cfg` and `--print file-names`, the
+    standard output. Each sysroot is written as `SYSROOT`, and rustc's
+    `LLVM version` line is left out.
+  - for builds, the names of the files left behind, covering `--emit`
+    naming, `-o`, `--out-dir`, `-C extra-filename`, `@file` and
+    build-script probes on standard input
+
+  A case with a `difference` is an option the census below classes as later,
+  stage B or rejected: rustc accepts it, and your compiler must fail with
+  status 1 and an error that names the option.
+- `direct/` (**direct**): command lines a person types, covering:
+  - `rustgm main.rs`, `-o` and `--out-dir`
+  - a library used through `--extern`
+  - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
+  - `@file`
+
+  The grader compares each step's status, the files left and the program's
+  exit status and output with the rustc-built program's. Standard error is
+  compared without thread ids and without the `RUST_BACKTRACE` note.
+- `diagnostics/` (**diagnostics**): a failing compile in the `human`,
+  `short` or `json` format. The wording is yours. The checks are:
+  - The output follows rustc's form:
+    - human: `error[CODE]: message`, then ` --> file:line:column`
+    - short: `file:line:column: error[CODE]: message`
+    - JSON: one message object per line, with rustc's keys and spans
+  - The primary span names the same file as rustc's.
+  - Any error code you give equals rustc's.
+  - The output ends with rustc's `aborting due to` summary.
+
+  The cases include:
+  - E0554 under the stable channel
+  - an error in a module file
+  - standard input
+  - an error inside a macro expansion
+  - a lint capped to a warning
+- `workspaces/` (**workspaces**): each case runs
+  `cargo build --offline --locked --message-format=json` (or `check`) with
+  `RUSTC` set to each compiler, a private `CARGO_HOME` and target folder.
+  The two builds must produce the same compiled units, and every program
+  must give the same exit status and output.
+  - `library`: two crates, a renamed dependency, features and
+    `include_str!`.
+  - `five`: a build script that writes code to `OUT_DIR` and sets
+    `rustc-cfg` and `rustc-env`, a local crate named `hashbrown`, and a
+    derive macro.
+  - `native`: a build script that compiles C with `cc` and links it.
+  - `mixed`: a derive macro re-exported beside its trait under one name, and
+    a package whose library and program share a crate name.
+- **rebuilds**: after a workspace builds, a second build must compile
+  nothing. Touching each declared file must rebuild exactly the units it
+  declares, and those must be exactly the units rustc's build rebuilt.
+- `failures/` (**failures**): the grader replaces one file of a workspace
+  so that a dependency, or a crate with a build script, has a type error.
+  - Cargo must stop with status 101, reporting the same unit as rustc's
+    build.
+  - Cargo reads the errors from your JSON diagnostics. Each error's primary
+    span must name rustc's file.
+
+`--test` is not graded here yet.
 
 ## Option census
 

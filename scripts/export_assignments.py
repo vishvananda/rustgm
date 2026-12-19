@@ -40,7 +40,7 @@ PUBLIC_FILES = {
     "scripts/target_units.py", "scripts/original_core_manifest.json",
     "scripts/grade_host_tools.py", "scripts/host_tools.py", "scripts/proc_macro_host.py",
     "scripts/hosted_configuration.py", "scripts/script_probe.py",
-    "scripts/check_pa40_unwind.py",
+    "scripts/check_pa40_unwind.py", "scripts/grade_cargo.py", "scripts/rustgm_toolchain.py",
 }
 # Criterion F1's inputs, which every std-graph suite reads through
 # hosted_configuration.py: the frozen std unit graph, the sysroot scripts'
@@ -309,6 +309,11 @@ def validate(tree, active_entries, public):
                 raise ValueError(f"{stage}: invalid host-tools suite.json")
             counts[stage] = sum(len(outcomes[family])
                                 for family in ("scripts", "macros", "expansions", "programs"))
+        elif kind == "cargo":
+            suite = json.loads((tree / stage / "tests/suite.json").read_text())
+            if suite.get("schema") != 1 or suite.get("kind") != "cargo":
+                raise ValueError(f"{stage}: invalid cargo suite.json")
+            counts[stage] = len(assignment_checks.expected(tree, stage, kind))
         else:
             raise ValueError(f"{stage}: unsupported suite_kind {kind}")
     return counts
@@ -346,13 +351,13 @@ def export(revision, through, destination, *, include_pending=False):
             public.update(consumer_files(commit, stage))
         elif kind == "self-hosting":
             public.update(self_hosting_files(stage))
-        elif kind == "host-tools":
+        elif kind in ("host-tools", "cargo"):
             public.update(host_tool_files(commit, stage))
         else:
             raise ValueError(f"{stage}: unknown suite_kind {kind}")
     hosted = [] if all(entry.get("suite_kind", "text") == "text" for entry in active_entries) \
         else list(HOSTED_FILES)
-    if any(entry.get("suite_kind") == "host-tools" for entry in active_entries):
+    if any(entry.get("suite_kind") in ("host-tools", "cargo") for entry in active_entries):
         hosted.extend(PROC_MACRO_SERVER)
     hosted.extend(sorted(follow_on_runtime_files(commit, stages)))
     public.update(hosted)
@@ -475,6 +480,9 @@ def export(revision, through, destination, *, include_pending=False):
                     f"RUSTGM_HOST_TOOL_ARGS = $({stage.upper()}_ARGS)\n"
                     "include ../scripts/student-assignment-host-tools.mk\n", encoding="utf-8"
                 )
+            elif kind == "cargo":
+                # The handout's own Makefile already runs its grader.
+                (tree / stage / "Makefile").write_bytes(git("show", f"{commit}:{stage}/Makefile"))
         counts = validate(tree, active_entries, public)
         write_json(tree / "export.json", {
             "schema": 1,

@@ -1125,8 +1125,9 @@
       "id": "cargo-builds",
       "owner": "pa46",
       "title": "Cargo builds",
-      "implementation": "missing",
+      "implementation": "partial",
       "publication": "unpublished",
+      "suite_manifest": "pa46/tests/suite.json",
       "depends_on": [
         "host-graph-closure",
         "host-tools",

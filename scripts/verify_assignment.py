@@ -15,7 +15,8 @@ from host_process import digest
 from self_host_cache import INVALID, publish
 
 ROOT = Path(__file__).resolve().parents[1]
-CASE_GATES = ("text", "consumers", "host-tools")
+CASE_GATES = ("text", "consumers", "host-tools", "cargo")
+FAMILY_GATES = ("host-tools", "cargo")
 PHASES = {"stage1": "stage1", "stage2": "stage2", "ladder": "test-through-pa24",
           "compare": "compare", "negative-controls": "negative-controls"}
 
@@ -33,7 +34,7 @@ def select(spec, args):
         allowed.update(PHASES)
     if set(gates) - allowed:
         raise ValueError(f"{args.stage} has no such gate")
-    if args.case and gates[0] not in CASE_GATES or args.family and gates[0] != "host-tools":
+    if args.case and gates[0] not in CASE_GATES or args.family and gates[0] not in FAMILY_GATES:
         raise ValueError("invalid filter for this gate")
     return gates
 
@@ -44,6 +45,9 @@ def graded_cases(args, gate, folder):
     if gate == "host-tools":
         return [sys.executable, "scripts/storage.py", "run", "--no-prune", "--", sys.executable,
                 "scripts/grade_host_tools.py", "--stage", args.stage, *base, *options]
+    if gate == "cargo":
+        return [sys.executable, "scripts/storage.py", "run", "--no-prune", "--", sys.executable,
+                "scripts/grade_cargo.py", *base, *options]
     grader = "course" if gate == "text" else "grade_consumers"
     if gate == "text":
         options.append("--compact-evidence")
@@ -68,7 +72,7 @@ def command(args, gate, spec, folder):
 
 def case_results(args, gate, folder, row):
     path, report = checks.read_results(folder)
-    cases = report["rows" if gate == "host-tools" else "cases"]
+    cases = report["rows" if gate in FAMILY_GATES else "cases"]
     row.update(evidence=str(path), count=len(cases), scope=report["scope"],
                failures=[{"case": checks.case_id(gate, item),
                           "errors": item.get("errors", [item.get("error", "failed")])}

@@ -103,6 +103,10 @@ def validate_workload_stage(root, stage):
             if not outcomes.get(family):
                 raise ValueError(f"host-tools suite has no {family}: {stage['path']}")
         return suite, outcomes["expansions"]
+    if kind == "cargo":
+        import grade_cargo
+        _, outcomes = grade_cargo.load()
+        return suite, grade_cargo.expected_rows(outcomes)
     raise ValueError(f"unknown suite_kind: {stage['path']}: {kind}")
 
 
@@ -111,7 +115,7 @@ def collect(root=ROOT):
     for stage in stages:
         if stage["status"] not in ("planned", "implemented-draft", "implemented"):
             raise ValueError(f"unknown assignment status: {stage['path']}: {stage['status']}")
-        if stage.get("suite_kind", "text") not in ("text", "consumers", "self-hosting", "host-tools"):
+        if stage.get("suite_kind", "text") not in ("text", "consumers", "self-hosting", "host-tools", "cargo"):
             raise ValueError(f"unknown suite_kind: {stage['path']}: {stage.get('suite_kind')}")
         if stage["status"] == "implemented":
             if not stage.get("release_evidence"):

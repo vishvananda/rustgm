@@ -5,7 +5,7 @@ export CARGO_INCREMENTAL := 0
 ROOT := $(CURDIR)
 export CARGO_TARGET_DIR := $(ROOT)/obj/rust
 ACTIVE_PAS := pa1 pa2 pa3 pa4 pa5 pa6 pa7 pa8 pa9 pa10 pa11 pa12 pa13 pa14 pa15 pa16 pa17 pa18 pa19 pa20 pa21 pa22 pa23 pa24 pa25 pa26 pa27 pa28 pa29 pa30 pa31 pa34 pa40 pa41 pa42 pa43 pa44 pa45
-WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39
+WORKLOAD_PAS := pa32 pa33 pa35 pa36 pa37 pa38 pa39 pa46
 RUSTGM_TEST_APP ?= $(ROOT)/dev/rustgm
 REF_TEST_APP ?= $(ROOT)/dev/rustgm-ref
 
@@ -23,8 +23,8 @@ observe:
 toolchain:
 	$(PYTHON) scripts/storage.py run --no-prune -- $(PYTHON) scripts/rustgm_toolchain.py $(TOOLCHAIN_ARGS)
 .PHONY: test-rustc-interface
-# PA46 maintainer check until the suite exists: queries, probes, programs and
-# Cargo workspaces against the pinned rustc. Needs `make toolchain`.
+# The PA46 maintainer probe that preceded `make test-pa46`: queries, probes,
+# programs and Cargo workspaces against the pinned rustc. Needs `make toolchain`.
 test-rustc-interface:
 	$(PYTHON) scripts/storage.py run --prune-under obj/parallel/rustc-interface -- $(PYTHON) scripts/check_rustc_interface.py --rustgm obj/toolchain/bin/rustgm --cargo
 .PHONY: fastcheck
@@ -65,7 +65,7 @@ test-maintainer: test-backend
 test-report: all
 	@status=0; for stage in $(ACTIVE_PAS); do $(PYTHON) scripts/course.py $$stage --app "$(RUSTGM_TEST_APP)" || status=1; done; exit $$status
 	$(GUARDED) $(PYTHON) scripts/course.py --released-units --app "$(RUSTGM_TEST_APP)"
-	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented; PA46: planned'
+	@echo 'PA1-PA45: all 45 assignments active; PA25-PA31, PA34, PA35: all owned units released; PA32, PA33, PA36-PA45: implemented; PA46: draft suite (make test-pa46)'
 setup-rust-src:
 	$(PYTHON) scripts/setup_rust_src.py --with-pa35-crates
 .PHONY: test-reductions
@@ -122,6 +122,11 @@ test-hosted-pa45: all
 	$(PYTHON) scripts/storage.py run --prune-under obj/pa45-hosted -- \
 		$(PYTHON) scripts/check_hosted_fixture.py --assignment pa45 --app "$(RUSTGM_TEST_APP)" \
 		--out "obj/pa45-hosted/$$(date +%s%N)"
+.PHONY: test-pa46
+# PA46: rustc's command line and Cargo workspaces, the pinned toolchain's results
+# recorded under obj/oracle-cache/pa46. PA46_ARGS='--family workspaces' selects.
+test-pa46: all
+	$(MAKE) -C pa46 test RUSTGM_TEST_APP="$(RUSTGM_TEST_APP)"
 test-pa%: all
 	$(PYTHON) scripts/course.py pa$* --app "$(RUSTGM_TEST_APP)"
 ref-test: all

@@ -1,0 +1,6 @@
+--crate-name
+from_file
+--crate-type=lib
+--emit=dep-info,metadata
+--cfg
+feature="from-file"

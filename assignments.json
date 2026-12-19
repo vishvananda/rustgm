@@ -943,7 +943,8 @@
       "path": "pa46",
       "title": "Cargo builds",
       "mode": "--emit-lowir",
-      "status": "planned",
+      "suite_kind": "cargo",
+      "status": "implemented-draft",
       "scope": "A rustc-compatible driver that Cargo, build scripts and people can use in place of rustc: rustc's stable command line, queries, output names and diagnostic formats; per-crate keys, crate names and extern lists in source graphs, rustc dep-info, the stable release channel, library recipes, procedural-macro hosts, build scripts, tests and linked programs; Cargo only plans",
       "test_families": [
         "offline workspaces against the pinned toolchain's build",

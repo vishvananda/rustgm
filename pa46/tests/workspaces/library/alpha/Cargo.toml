@@ -1,0 +1,11 @@
+[package]
+name = "alpha"
+version = "0.1.0"
+edition = "2021"
+description = """A library
+with a two-line description"""
+
+[features]
+default = ["extra"]
+extra = []
+fancy = []

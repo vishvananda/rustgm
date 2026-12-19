@@ -218,7 +218,7 @@ assignment-plan.json.
 | 38 | PA43 | Async lowering (`async`) | partial | unpublished |
 | 39 | PA44 | Async ownership and pinning (`async-ownership`) | missing | unpublished |
 | 40 | PA45 | Complete frontend acceptance (`frontend-acceptance`) | missing | unpublished |
-| 41 | PA46 | Cargo builds (`cargo-builds`) | missing | unpublished |
+| 41 | PA46 | Cargo builds (`cargo-builds`) | partial | unpublished |
 
 A fixture can declare `work_units` selecting its actual owning unit(s). Feature
 owners are then checked against those units' transitive prerequisite graph and

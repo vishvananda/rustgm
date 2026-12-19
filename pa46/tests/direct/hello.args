@@ -1,0 +1,5 @@
+--edition
+2024
+--crate-name
+greeting
+hello.rs

@@ -1,0 +1,9 @@
+[package]
+name = "app"
+version = "1.2.0"
+edition = "2024"
+
+[dependencies]
+renamed = { package = "leaf", path = "../leaf" }
+hashbrown = { path = "../hashbrown" }
+hello_derive = { path = "../hello_derive" }

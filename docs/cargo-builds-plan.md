@@ -252,10 +252,12 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    - in-process check sessions for libraries and probes
 
    `cargo check` of a library workspace passes and rechecks as fresh.
-   `make test-rustc-interface` compares queries, probes and workspaces
-   with the pinned rustc until the suite of step 9 exists. `--cap-lints
-   warn` and `#![crate_name]` are done. Still to do: rustc's human and JSON
-   diagnostic formats.
+   `--cap-lints warn` and `#![crate_name]` are done. Diagnostics follow
+   rustc's human, short and JSON formats, with the summary and `--explain`
+   note, `--color` and the `--json` rendering flags. Each primary span
+   names the file the crate opened, as rustc names it. Codes are given only
+   where RustGM's diagnostic names one (E0554), and lint names only for the
+   lints the driver reports.
 6. Programs and build scripts, done: a whole-graph session, the backend
    object, and a `cc` link with the native-link plan and the unwind
    personality. `-o`, `--out-dir`, `-C extra-filename`, `-C panic`,
@@ -283,8 +285,15 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
      fail, and RustGM does not
    - `#[test]` expansion under `cfg(test)` and a generated `main` that calls
      `test::test_main_static`
-9. The PA46 suite: option, direct and workspace cases, outcomes, oracle and
-   grader. Registration as a planned assignment is done.
+9. The PA46 suite, done as a draft: `make test-pa46` runs
+   `scripts/grade_cargo.py`. Its families are:
+   - options, direct and diagnostics cases
+   - offline workspaces, with rebuild and failure cases
+
+   The pinned toolchain's results are recorded under
+   `obj/oracle-cache/pa46`. `make test-rustc-interface` remains as the
+   maintainer probe that preceded the suite. `--test` cases join with
+   step 8.
 10. Acceptance: ironsmith, ironspark, vizier, cantrip and oracle-grammar build
     and pass their tests under Cargo once their compiler gaps are closed.
     These are measurements, not fixtures, because the projects are outside

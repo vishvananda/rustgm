@@ -31,13 +31,17 @@ def expected(root, stage, kind):
     if kind == "host-tools":
         suite = json.loads((root / stage / "tests/suite.json").read_bytes())
         return host_rows(json.loads((root / stage / suite["outcomes"]).read_bytes()), suite["families"])
+    if kind == "cargo":
+        suite = json.loads((root / stage / "tests/suite.json").read_bytes())
+        import grade_cargo
+        return grade_cargo.expected_rows(json.loads((root / stage / suite["outcomes"]).read_bytes()))
     raise ValueError(f"unknown case family {kind}")
 
 
 def case_id(kind, row):
     if kind == "text":
         return row["path"]
-    if kind == "host-tools":
+    if kind in ("host-tools", "cargo"):
         return f"{row['family']}/{row['name']}"
     return row["name"]
 
@@ -48,13 +52,13 @@ def verify_results(root, stage, kind, report, app, sha, expected_ids):
             or report.get("passed") is not True or report.get("app_sha256") != sha
             or report.get("app") != str(app)):
         raise ValueError(f"{stage} missing complete evidence for {app}")
-    if kind == "host-tools":
+    if kind in ("host-tools", "cargo"):
         suite = json.loads((root / stage / "tests/suite.json").read_bytes())
         if report.get("families") != sorted(suite["families"]):
-            raise ValueError(f"{stage} incomplete host-tool families")
+            raise ValueError(f"{stage} incomplete {kind} families")
     if kind == "text" and (report["bless"] or report["command"][0] != str(app)):
         raise ValueError(f"{stage} requires a comparison with the current compiler")
-    rows = report["rows" if kind == "host-tools" else "cases"]
+    rows = report["rows" if kind in ("host-tools", "cargo") else "cases"]
     if kind == "text" and (root / "export.json").is_file():
         manifest = json.loads((root / stage / "tests/manifest.json").read_bytes())
         required = {case["path"] for case in manifest["cases"]
@@ -81,12 +85,12 @@ def contract(root, entry, declared):
         required.append("self-hosting")
     gates = {}
     for gate in required:
-        target = {"host-tools": "test", "consumers": "test",
+        target = {"host-tools": "test", "consumers": "test", "cargo": "test",
                   "self-hosting": "test" if stage == "pa37" else "test-self-hosting"}.get(gate, f"test-{gate}")
         details = {"target": target, "count": 1, "unit": "gate"}
         if gate == kind:
             details.update(declared=declared, unit="cases")
-            if kind == "host-tools":
+            if kind in ("host-tools", "cargo"):
                 details["case_ids"] = expected(root, stage, kind)
             details["count"] = len(details.get("case_ids", [])) or declared
         if gate == "native" and stage == "pa40":

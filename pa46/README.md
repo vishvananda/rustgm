@@ -110,20 +110,24 @@ Extend the source-graph options of [PA34](../pa34/README.md):
 
 ## Grading
 
-This assignment is planned. Its suite is not built yet, and invoking it
-fails. The planned suite has these families:
+Run `make test-pa46`. The grader, `scripts/grade_cargo.py`, runs every case
+twice: first with the pinned rustc 1.98.0 and its Cargo, then with your
+compiler as rustc, and compares the results. The pinned toolchain's results
+are saved, so it only runs again after its inputs change. See
+[`tests/README.md`](tests/README.md) for the details. The families are:
 
-- **Workspaces.** Each case is an offline workspace under
-  `tests/workspaces/`. The pinned Cargo and rustc build it first, and their
-  programs' exit status and output become the oracle. The grader then runs
-  the same `cargo build` with `RUSTC` set to your compiler, runs each program,
-  and compares.
-- **Rebuilds.** A second build changes nothing. Touching one file rebuilds
+- **Options.** rustc's command line: queries, `--emit` naming, `-o`,
+  `--out-dir`, `--extern`, `@file`, and options rejected by name.
+- **Direct.** Command lines a person types, and the programs they build.
+- **Diagnostics.** The human, short and JSON formats, with rustc's files and
+  error codes.
+- **Workspaces.** Offline workspaces under `tests/workspaces/`, built by the
+  pinned Cargo with `RUSTC` set to your compiler. They must produce the same
+  units, and programs with the same output.
+- **Rebuilds.** A second build does nothing. Touching one file rebuilds
   exactly the units that depend on it.
-- **Failures.** A type error in a dependency fails the build in that crate's
-  unit, with Cargo's exit status 101.
-- **Real graphs.** At least one workspace builds a vendored crates.io graph
-  with build scripts and derive macros.
+- **Failures.** A type error in a dependency fails that crate's unit, and
+  Cargo exits with status 101.
 
 ## Check your implementation
 
