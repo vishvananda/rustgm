@@ -22,6 +22,15 @@ fn main() {
     assert_eq!(next, Some(5));
     assert_eq!(second, ControlFlow::Continue(8));
 
+    let inputs = [1u8, 2, 3];
+    let mut selected = inputs
+        .iter()
+        .filter(|&&n| n % 2 == 1)
+        .flat_map(|&n| [n, n + 10])
+        .peekable();
+    assert_eq!(selected.peek(), Some(&1));
+    assert_eq!(selected.collect::<Vec<_>>(), [1, 11, 3, 13]);
+
     let lines = ["ab", "", "c", "de"];
     let mapped: String = lines
         .iter()

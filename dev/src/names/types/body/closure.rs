@@ -1472,9 +1472,10 @@ impl Body<'_, '_> {
         ),
     ) -> Result<Signature> {
         let hint = scope.context(self, source, hint)?;
-        self.scratch.selection.track_borrow_origins = scope.has_contextual_regions()
-            && self.checker.for_lowir
-            && self.checker.graph.has_source_sysroot();
+        // A pattern can borrow from a reference produced in the body,
+        // even if the callback takes only owned inputs. Keep its origin
+        // so the output can name e.g. a field of a static enum.
+        self.scratch.selection.track_borrow_origins = self.checker.for_lowir;
         let (context, context_holes) = self.closure_context(hint);
         let typed = &self.checker.typed;
         let count = context.map(|(signature, _, list, _)| {

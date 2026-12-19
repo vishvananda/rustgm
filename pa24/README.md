@@ -24,6 +24,11 @@ LowIR instances.
   truncation, wildcard/rest patterns and discriminant reads. Indexing and
   subslicing capture the containing array or slice. Unused places do not gain
   reads, moves or loans merely because they occur in a pattern.
+  A match in a closure can borrow a field through a reference returned
+  by a call in the body. Preserve the origin of that borrow even when
+  the closure has no borrowed parameters. Only a field reached through
+  a static reference can supply a static result in the
+  [lookup example](tests/spec/pattern-borrow-results/static.rs).
   A wildcard discarding a computed value still evaluates that expression's
   operands. Computed match, `if let`, and `while let` scrutinees retain their
   ordinary move and initialization effects. A try block consumes its tail
@@ -71,6 +76,11 @@ LowIR instances.
   `impl Iterator<Item = &'a u8>`, stays that caller lifetime in an adapter's
   callable premise, also under the premise's own binders
   (`tests/spec/borrowed-item-premises/`).
+  During method selection, a bound such as `P: FnMut(&I::Item) -> bool`
+  may still require a lifetime check. If a later callback needs an
+  associated type from that implementation, keep the projection pending
+  until the bound can be checked. A callback with the wrong input must
+  still fail (`tests/spec/pending-callback-inputs/`).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
   A blanket implementation whose condition is a quantified callable bound

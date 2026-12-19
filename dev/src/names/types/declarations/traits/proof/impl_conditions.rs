@@ -74,8 +74,13 @@ impl TraitProof {
                     }
                 }
                 let equalities = self.equalities.len();
+                // A lookup without witnesses can leave a higher-ranked
+                // premise pending even after all arguments are known.
+                // A later callable may require its associated type, as
+                // flat_map's callback requires a filtered iterator's Item.
                 let partial = required.contains_projection(&checker.typed.types)
-                    && !complete_projection_arguments(checker, source, terms, arguments)?;
+                    && (!complete && self.next_witness.is_none() && !self.selecting_instance
+                        || !complete_projection_arguments(checker, source, terms, arguments)?);
                 let required = if partial {
                     // Only the parameters used by projections must be known
                     // before the rest of this premise can guide inference.
