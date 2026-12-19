@@ -4987,6 +4987,47 @@
       "maintainer_origin": "dev/tests/size_declarations.rs:projected_storage_sizes_use_the_instantiated_tail"
     },
     {
+      "path": "tests/spec/sizedness/size-declarations/arguments-use-scope-bounds/bounded.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.sizedness"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/sizedness/size-declarations/arguments-use-scope-bounds/unbounded-signature.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.sizedness"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/sizedness/size-declarations/arguments-use-scope-bounds/unbounded-field.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.sizedness"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/sizedness/size-declarations/tail-cases/array.rs",
       "exit_status": 1,
       "features": [

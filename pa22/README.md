@@ -22,6 +22,9 @@ Support the following storage tails and conversions.
   remain unconditionally `Sized` merely because its identity was reserved
   before its fields were completed. Keep declaration requirements, caller
   assumptions, normalized field types and physical storage facts distinct.
+  A type argument such as `[T::Out; N]`, where `Out: ?Sized`, is well-formed
+  only where the signature, field or body that writes it bounds
+  `T::Out: Sized`; prove it there, not at the generic nominal's own field.
 - Carry slice element counts and `str` byte counts through wide references
   and raw pointers, including nested tail projections and reborrows. An empty
   or zero-sized-element slice still has its original element count.

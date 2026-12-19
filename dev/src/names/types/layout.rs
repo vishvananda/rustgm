@@ -674,11 +674,13 @@ impl Checker<'_> {
                         for (slot, argument) in
                             self.generics.range(def).zip(types.arguments.get(arguments))
                         {
-                            if self.generics.parameters[slot].sized
-                                && let Argument::Type(argument) = *argument
+                            // An argument such as `[T::Out; N]` is sized but
+                            // is well-formed only under the owner's bounds.
+                            let sized = self.generics.parameters[slot].sized;
+                            if let Argument::Type(argument) = *argument
                                 && let Some(ty) = argument.concrete()
-                                && !types.sized(ty)
-                                && !self.typed.storage_formation([(ty, true)], assumed)
+                                && (!types.well_formed(ty) || sized && !types.sized(ty))
+                                && !self.typed.storage_formation([(ty, sized)], assumed)
                             {
                                 let field = field_site(self.graph, field, variant);
                                 return Err(
@@ -846,9 +848,10 @@ pub(super) fn complete_nominal_properties(
         && aggregates
             .manually_drop_nominal
             .is_none_or(|owner| owner.get() != id + 1);
-    let open_application =
-        ty != nominal.ty && types.has_parameters(ty) && graph.has_source_sysroot();
+    let open = ty != nominal.ty && types.has_parameters(ty);
+    let open_application = open && graph.has_source_sysroot();
     let mut foreign_tail = false;
+    let mut requirements = Vec::new();
     for variant in aggregates.variants(id) {
         for index in variant.fields.clone() {
             let field = aggregates.field_type(ty, index);
@@ -864,15 +867,39 @@ pub(super) fn complete_nominal_properties(
                 field_sized = true;
             }
             let deferred = defer_projected_derives && aggregates.has_projected_fields;
-            if !types.well_formed(field)
+            let mut ill_formed = !types.well_formed(field);
+            if ill_formed
+                && open
+                && types.has_parameters(field)
+                && types.well_formed(aggregates.fields[index as usize].ty)
+                && types.formation_sized_requirements(field, &mut requirements)
+            {
+                // The declared field is well-formed, so the arguments make
+                // the instance ill-formed only through elements of unknown
+                // size. Assumptions of the scope that writes the application
+                // supply their sizedness; it checks them as requirements of
+                // the nominal's arguments.
+                types.scoped_storage_requirements = true;
+                ill_formed = false;
+            }
+            requirements.clear();
+            if ill_formed
                 || !field_sized
                     && (nominal.is_enum || nominal.is_union || index + 1 != variant.fields.end)
             {
                 if !deferred {
-                    let site = field_site(graph, index, variant);
-                    return Err(
-                        graph.type_diagnostic(site, "only a struct's final field may be unsized")
-                    );
+                    let message = if ill_formed {
+                        "a field's type must be well-formed"
+                    } else {
+                        "only a struct's final field may be unsized"
+                    };
+                    return Err(field_error(
+                        graph,
+                        types,
+                        (ty, field),
+                        (index, variant),
+                        message,
+                    ));
                 }
                 types.defer_storage_validation = true;
             }
@@ -881,9 +908,11 @@ pub(super) fn complete_nominal_properties(
                 && packed_tail_can_drop(types, aggregates, field)
             {
                 if !deferred {
-                    let site = field_site(graph, index, variant);
-                    return Err(graph.type_diagnostic(
-                        site,
+                    return Err(field_error(
+                        graph,
+                        types,
+                        (ty, field),
+                        (index, variant),
                         "an unsized packed tail must not need destruction",
                     ));
                 }
@@ -941,6 +970,35 @@ pub(super) fn complete_nominal_properties(
         needs_drop,
     );
     Ok(())
+}
+
+/// A storage rule that a field of the application `owner` breaks. An
+/// imported declaration has no local syntax, so the message then names the
+/// application, the field and its instantiated type.
+fn field_error(
+    graph: &Graph,
+    types: &Types,
+    (owner, field): (TypeId, TypeId),
+    (index, variant): (u32, &super::aggregates::Variant),
+    message: &str,
+) -> ExpansionError {
+    use super::attributes::describe_type;
+    let local = match types.get(owner) {
+        Shape::Aggregate(def, ..) => graph.def(def).site.is_some(),
+        _ => true,
+    };
+    if local {
+        return graph.type_diagnostic(field_site(graph, index, variant), message);
+    }
+    graph.type_diagnostic(
+        variant.source,
+        format!(
+            "{message}: field {} of imported `{}` has type `{}`",
+            index - variant.fields.start,
+            describe_type(graph, types, owner),
+            describe_type(graph, types, field),
+        ),
+    )
 }
 
 fn field_site(graph: &Graph, field: u32, variant: &super::aggregates::Variant) -> Site {

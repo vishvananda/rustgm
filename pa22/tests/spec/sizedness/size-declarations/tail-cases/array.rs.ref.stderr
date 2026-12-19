@@ -1,1 +1,1 @@
-ERROR: file 0: 43: only a struct's final field may be unsized
+ERROR: file 0: 43: a field's type must be well-formed

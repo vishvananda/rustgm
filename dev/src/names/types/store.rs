@@ -1246,6 +1246,47 @@ impl Types {
         self.properties[id.index()] & WELL_FORMED != 0
     }
 
+    /// The element types whose sizedness `ty` needs to be well-formed and
+    /// that are not sized without assumptions: array, slice and non-final
+    /// tuple elements, also behind pointers and references. A scope's
+    /// assumptions can supply these capabilities. Returns false when another
+    /// part of `ty` is ill-formed, which no assumption repairs.
+    pub(super) fn formation_sized_requirements(&self, ty: TypeId, out: &mut Vec<TypeId>) -> bool {
+        let mut work = vec![ty];
+        while let Some(ty) = work.pop() {
+            if self.well_formed(ty) {
+                continue;
+            }
+            match self.get(ty) {
+                Shape::Array(element, _)
+                | Shape::DependentArray(element, _)
+                | Shape::Slice(element) => {
+                    if !self.sized(element) {
+                        out.push(element);
+                    }
+                    work.push(element);
+                }
+                Shape::Tuple(list) => {
+                    let elements = self.lists.get(list);
+                    if let Some((_, prefix)) = elements.split_last() {
+                        out.extend(
+                            prefix
+                                .iter()
+                                .copied()
+                                .filter(|&element| !self.sized(element)),
+                        );
+                    }
+                    work.extend_from_slice(elements);
+                }
+                Shape::Pointer(_, referent) | Shape::Reference(_, _, referent) => {
+                    work.push(referent);
+                }
+                _ => return false,
+            }
+        }
+        true
+    }
+
     pub(super) fn sized(&self, id: TypeId) -> bool {
         self.properties[id.index()] & SIZED != 0
     }

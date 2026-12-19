@@ -599,6 +599,15 @@ impl Checker<'_> {
                     requirement_origin,
                 ));
             }
+            if !types.well_formed(ty) {
+                // An argument such as `[T::Out; N]` is well-formed where the
+                // scope's assumptions make its elements sized.
+                let mut elements = Vec::new();
+                types.formation_sized_requirements(ty, &mut elements);
+                predicates.extend(elements.into_iter().map(|element| {
+                    Predicate::Capability(element, Capability::Sized, requirement_origin)
+                }));
+            }
             // A source Copy bound supplies the same rigid capability as the
             // builtin when comparing a Drop impl to its nominal declaration.
             // Ordinary formation still proves the actual source trait goal.
