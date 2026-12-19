@@ -298,16 +298,30 @@ def link_into(tree, files):
             shutil.copyfile(path, destination)
 
 
+def mirror_directories(tree, root):
+    """Every folder of a package, so that a `#[path]` stepping through one that
+    holds no compiled file (`a/b/../../c.rs`) resolves as it does in place."""
+    for folder, subfolders, _ in os.walk(root):
+        subfolders[:] = [name for name in subfolders if name != 'target' and not name.startswith('.')]
+        (tree / mirrored(folder)).mkdir(parents=True, exist_ok=True)
+
+
 def prepare_tree(graph):
-    """One tree for the project's sessions: the library and every dep-info file."""
+    """One tree for the project's sessions: the library, every dep-info file
+    and the folders of each package."""
     tree = graph.folder / 'tree'
     if tree.exists():
         shutil.rmtree(tree)
     host_tools.tree({}, tree)
     (tree / MAIN).write_text('fn main() {}\n')
+    packages = set()
     for unit in graph.units.values():
         if unit.dep_info.is_file():
             link_into(tree, dependencies(unit)[0])
+            packages.add(unit.manifest_dir)
+    for root in sorted(packages):
+        if root.is_dir():
+            mirror_directories(tree, root)
     return tree.resolve()
 
 
