@@ -105,6 +105,11 @@ The retained [derived equality](tests/hosted-retained-derive.json),
 changes against original std. This lane verifies the defining library
 implementations and does not replace the separate source-free checks.
 
+The [initializer length fixture](tests/hosted-initializer-length.json)
+uses the source slice length method in a const parser. Check promotion
+eligibility for the nested array borrowed by the static. Its initializer
+has already evaluated the concrete method, including pointer metadata.
+
 The [hosted formatting fixture](tests/hosted-format-runtime.json) writes to a
 String through the original Formatter and Write implementations. It checks
 dynamic width, precision, fill, numeric formatting and a generic derived

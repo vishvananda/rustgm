@@ -97,7 +97,11 @@ field. Distinguish actual constructors from calls such as
 `ManuallyDrop::new` when deciding whether storage can be promoted.
 
 Support the declared integer `MAX` constants and slice length operations
-through the selected type or receiver. `option_env!` gets its result
+through the selected type or receiver. A const function can read a slice
+length when building an array passed to another const function in a static
+initializer. Keep the [borrowed array](tests/spec/hosted-initializer-length/main.rs)
+alive for the resulting static.
+`option_env!` gets its result
 from the compilation's source provider and constructs the canonical
 `Option<&'static str>`. A missing value selects `None`. Disabled or unused
 macro input does not request a lookup.

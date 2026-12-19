@@ -58,7 +58,7 @@ impl Checker<'_> {
             let (site, operation) = evaluation.checker.typed.operations[index];
             if let Some(source) = Self::promotion_operand(&evaluation.checker, site, operation)
                 && evaluation
-                    .promotable_place(key, source, &mut indices, &mut indexed)
+                    .promotable_place(key, source, false, &mut indices, &mut indexed)
                     .is_some()
             {
                 promoted.push(source);
@@ -67,7 +67,7 @@ impl Checker<'_> {
         for index in promotion_start..evaluation.checker.typed.contracts.promotion_inputs.len() {
             let (_, source) = evaluation.checker.typed.contracts.promotion_inputs[index];
             if evaluation
-                .promotable_place(key, source, &mut indices, &mut indexed)
+                .promotable_place(key, source, false, &mut indices, &mut indexed)
                 .is_some()
             {
                 promoted.push(source);
@@ -258,9 +258,13 @@ impl Checker<'_> {
                     },
                 };
                 evaluation.outcome.symbolic = false;
-                if let Some(base) =
-                    evaluation.promotable_place(key, source, &mut indices, &mut indexed)
-                {
+                if let Some(base) = evaluation.promotable_place(
+                    key,
+                    source,
+                    completed_initializer,
+                    &mut indices,
+                    &mut indexed,
+                ) {
                     if let Some(def) = template
                         && (evaluation.outcome.symbolic
                             || self
@@ -507,6 +511,7 @@ impl Evaluation<'_, '_> {
         &mut self,
         key: Key,
         source: Site,
+        completed_initializer: bool,
         indices: &mut Vec<(Site, u64)>,
         indexed: &mut bool,
     ) -> Option<Site> {
@@ -565,9 +570,16 @@ impl Evaluation<'_, '_> {
                     ..
                 }
             );
+        // A nested borrow passed to a const function still needs promotion
+        // eligibility. The completed initializer already evaluated a whole
+        // temporary with the call's concrete substitutions and retained any
+        // escaping allocation. Replaying it here can lose those substitutions.
+        let evaluated = completed_initializer && self.checker.whole_temporary(source);
         if !matches!(self.checker.syntax(base), Syntax::Literal(_))
             && (!self.validate_promotion(key, base)
-                || !lazy && self.evaluate_promotion(key, base, indexed, |_| ()).is_err())
+                || !lazy
+                    && !evaluated
+                    && self.evaluate_promotion(key, base, indexed, |_| ()).is_err())
         {
             return None;
         }
