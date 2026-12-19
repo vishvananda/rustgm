@@ -14996,6 +14996,98 @@
         "pa21.binders"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/receiver-inputs/simple.rs",
+      "source_sha256": "da5a7ae2114e0fae86a7858f4db70cdb62271311cb69e973ed174dfea46de3ed",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/receiver-inputs/chained.rs",
+      "source_sha256": "56359528bb8dfe93673d827e7ad54dad4562b28e1709808d9595955ef1694efc",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/receiver-inputs/fixed.rs",
+      "source_sha256": "5ed58b9c5a0357bc1660239f799814ec978a5e881a1297a0c350aef8eca29faf",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/receiver-inputs/hidden.rs",
+      "source_sha256": "e4fef39e077df89608c70cd15cca5abdbdd0e674617c4276f0135dae7e54b84a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/receiver-inputs/wrong.rs",
+      "source_sha256": "355f3c53d457ca8e9e82d2bbba0f42d5280aa708b15ede1e638784151f46a035",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

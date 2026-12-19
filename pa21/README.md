@@ -111,6 +111,12 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+A later method argument can infer the generic argument of the function
+that produced the opaque receiver. Use the public trait bound to connect
+those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).
+Check the full bound, including associated type projections, when the
+arguments are known.
+
 Implement edition-2024 generic capture and explicit `use<...>` capture bounds
 under the pinned rules. Preserve type, const and lifetime capture, including
 nested binders and implicit trait Self. Diagnose excluded captures and malformed

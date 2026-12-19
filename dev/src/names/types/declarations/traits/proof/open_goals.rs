@@ -96,6 +96,79 @@ impl ActiveGoals {
 }
 
 impl TraitProof {
+    // A producer's direct public bound connects its open type arguments
+    // to method arguments before the caller can form the opaque type.
+    // The ordinary proof still needs the complete application, including
+    // projections whose inputs can depend on those arguments.
+    pub(super) fn infer_opaque_inputs(
+        checker: &Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        goal: &Goal,
+        root: Term,
+    ) -> Result<bool> {
+        use super::{Failure, List, Predicate, Relation, Shape};
+        let types = &checker.typed.types;
+        let Some(Shape::Opaque(id, _, List::EMPTY, captured)) = terms.shape(types, root) else {
+            return Ok(false);
+        };
+        let decl = checker.typed.opaque_by_id(id);
+        if decl.parent.is_some() || goal.lifetimes != List::EMPTY {
+            return Ok(false);
+        }
+        let mut bounds = decl
+            .bounds
+            .iter()
+            .filter_map(|(_, predicate)| match predicate {
+                Predicate::Trait(application)
+                    if application.subject == decl.application
+                        && application.definition == goal.definition =>
+                {
+                    Some(*application)
+                }
+                _ => None,
+            });
+        let Some(bound) = bounds.next() else {
+            return Ok(false);
+        };
+        if bounds.next().is_some() {
+            return Ok(false);
+        }
+        let checkpoint = terms.checkpoint();
+        let mut matched = false;
+        for (&formal, &actual) in types
+            .arguments
+            .get(bound.arguments)
+            .iter()
+            .zip(&goal.arguments)
+        {
+            let (Argument::Type(formal), Argument::Type(actual)) = (formal, actual) else {
+                continue;
+            };
+            let Shape::Parameter(parameter, _) = types.get(formal.resolved_type()?) else {
+                continue;
+            };
+            let args = terms.item_arguments(types, root, captured);
+            let Some(Argument::Type(receiver)) =
+                checker.generics.argument(id.owner, args, parameter)
+            else {
+                continue;
+            };
+            match terms.relate(types, receiver, actual, Relation::TraitEqual, true) {
+                Ok(()) => matched = true,
+                Err(failure) => {
+                    terms.resolve_checkpoint(checkpoint, false);
+                    if matches!(failure, Failure::Budget) {
+                        return Err(checker.error(source, failure.message()));
+                    }
+                    return Ok(false);
+                }
+            }
+        }
+        terms.resolve_checkpoint(checkpoint, matched);
+        Ok(matched)
+    }
+
     /// Select a goal, unless it is incomplete and repeats an enclosing
     /// incomplete goal; that one stays ambiguous.
     pub(super) fn select_open(
