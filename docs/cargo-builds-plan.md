@@ -156,21 +156,26 @@ driver, and urustc can ship it as its standalone driver.
   line format that only the driver reads (`dev/bin/driver/rustc/recipe.rs`):
   - the crate's name, edition, root, release channel, debug assertions and
     `cfg`s
-  - its environment: Cargo's variables, `OUT_DIR` and its build script's
-    `rustc-env` variables
+  - its environment: the variables its session read, as rustc's dep-info
+    records them (Cargo's variables, `OUT_DIR` and its build script's
+    `rustc-env` variables). A dependent's session reads only these.
   - its `--extern` aliases with the paths of its dependencies' recipes
   - its `-L` and `-l` link directives
+  - for a procedural-macro crate, the interface and host it built
 
   A session reads the closure of its recipes, dependencies first, and
   turns each into the driver's own source-graph options.
 - **Caching.** Cargo is the cache. It builds each macro host and build script
   once and reuses it until its inputs change, so the driver keeps no identity
   cache of its own.
-- **Interim reference.** `scripts/cargo_rustc.py` prototyped the Cargo
-  protocol over the existing course scripts. It built a five-crate workspace
-  with output identical to rustc's: a build script, a renamed dependency, a
-  local `hashbrown` and a derive macro. `rustgm` must match it on that
-  workspace, and then the script is deleted.
+- **Programs.** One session compiles the closure and the program to a
+  backend object: in process when the backend bridge loads, otherwise
+  through the CPPGM executable `make toolchain` recorded. The host `cc`
+  links it with the closure's native libraries and the unwind personality.
+- **Procedural macros.** A macro unit writes the PA38 interface and links
+  its PA39 host, a session over the unwinding std graph, the closure, the
+  server half of the bridge and the generated harness. Dependents load it
+  through the recipe at the `.so` name.
 
 | Invocation | RustGM's answer |
 | --- | --- |
@@ -179,7 +184,7 @@ driver, and urustc can ship it as its standalone driver.
 | proc-macro | A PA38/PA39 host from the recipe closure, left at the `.so` name |
 | bin, build-script bin, `rustgm main.rs` | One source-graph session over the recipe closure, ordered by dependency. Each crate is keyed apart from std's graph and gets exactly its own externs, environment and macro hosts. The host links the result with the `-l`/`-L` options and the recipes' native libraries |
 | A build script's probe (`--emit=metadata`, `llvm-ir`, source `-`) | A check session; it succeeds exactly when rustc's would. Stable-channel rules apply: `#![feature]` is E0554 |
-| `--test` | PA31's harness generation over the crate, then a program unit |
+| `--test` | Harness generation over the crate (`#[test]` expansion and a generated `main`), then a program unit |
 | staticlib, cdylib, dylib | Rejected until stage B |
 
 ## Student contract and fixtures
@@ -230,8 +235,9 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    - dep-info from a source-graph session (`--source-guest-dep-info`)
    - the stable release channel per guest (`--source-guest-stable`), where
      `#![feature]` is E0554
-2. The interim reference `scripts/cargo_rustc.py`, done: the Cargo protocol
-   end to end over the course scripts.
+2. An interim reference, done and retired: a script drove the Cargo
+   protocol end to end over the course scripts until the driver matched it
+   on the five-crate workspace.
 3. The option census, done: every stable option, `--print` kind, `--emit`
    kind, `-C` setting and environment variable of rustc 1.98, classified in
    `pa46/tests/README.md`, with what PA46 requires and what waits.
@@ -246,15 +252,35 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    - in-process check sessions for libraries and probes
 
    `cargo check` of a library workspace passes and rechecks as fresh.
-   `make test-rustc-interface` compares queries, probes and that workspace
-   with the pinned rustc until the suite of step 9 exists. Still to do:
-   rustc's human and JSON diagnostic formats, `--cap-lints warn` and
-   `#![crate_name]`.
-6. Programs and build scripts: a whole-graph session, the backend object, and
-   a `cc` link with the native-link plan and the unwind personality.
-7. Procedural-macro units: the interface session and the host build,
-   in-process.
-8. `--test` through PA31's harness generation.
+   `make test-rustc-interface` compares queries, probes and workspaces
+   with the pinned rustc until the suite of step 9 exists. `--cap-lints
+   warn` and `#![crate_name]` are done. Still to do: rustc's human and JSON
+   diagnostic formats.
+6. Programs and build scripts, done: a whole-graph session, the backend
+   object, and a `cc` link with the native-link plan and the unwind
+   personality. `-o`, `--out-dir`, `-C extra-filename`, `-C panic`,
+   `-C opt-level`, `-C linker`, `-C link-arg(s)` and debug assertions behave
+   as rustc's; a build script links and runs. Still to do:
+   - Overflow checks off. RustGM's lowering checks every integer operation,
+     so `-C overflow-checks=off` and `-O` panic where rustc wraps. The
+     setting must reach lowering per crate, with
+     `#[rustc_inherit_overflow_checks]` taking the final crate's.
+   - One object per session, so the final unit's opt-level applies to the
+     whole graph.
+   - The hosted std lacks std's `backtrace` feature, so a panic omits
+     rustc's `RUST_BACKTRACE` note.
+7. Procedural-macro units, done: the interface and the host build in
+   process, left at the `.so` name with `-C prefer-dynamic` accepted. The
+   five-crate workspace (a build script writing `OUT_DIR` code, a renamed
+   dependency, a local `hashbrown` and a derive macro) builds and runs with
+   rustc's output, and rebuilds nothing the second time.
+8. `--test`. No harness generation exists yet. It needs:
+   - the `test` crate and getopts in the hosted configuration
+   - getopts to compile: it calls `Vec<String>::join(&String)`, which
+     rustc resolves by discarding the `Join` impls whose nested obligations
+     fail, and RustGM does not
+   - `#[test]` expansion under `cfg(test)` and a generated `main` that calls
+     `test::test_main_static`
 9. The PA46 suite: option, direct and workspace cases, outcomes, oracle and
    grader. Registration as a planned assignment is done.
 10. Acceptance: ironsmith, ironspark, vizier, cantrip and oracle-grammar build

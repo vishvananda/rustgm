@@ -23,8 +23,8 @@ observe:
 toolchain:
 	$(PYTHON) scripts/storage.py run --no-prune -- $(PYTHON) scripts/rustgm_toolchain.py $(TOOLCHAIN_ARGS)
 .PHONY: test-rustc-interface
-# PA46 maintainer check until the suite exists: queries, probes and a Cargo
-# workspace against the pinned rustc. Needs `make toolchain`.
+# PA46 maintainer check until the suite exists: queries, probes, programs and
+# Cargo workspaces against the pinned rustc. Needs `make toolchain`.
 test-rustc-interface:
 	$(PYTHON) scripts/storage.py run --prune-under obj/parallel/rustc-interface -- $(PYTHON) scripts/check_rustc_interface.py --rustgm obj/toolchain/bin/rustgm --cargo
 .PHONY: fastcheck

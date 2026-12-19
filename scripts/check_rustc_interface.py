@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare RustGM's rustc interface with the pinned rustc (PA46, slice 1).
+"""Compare RustGM's rustc interface with the pinned rustc (PA46).
 
 A maintainer check until PA46's own option, direct and workspace families
 exist (docs/cargo-builds-plan.md, step 9). Every case declares its outcome
@@ -11,10 +11,27 @@ before either compiler runs; both must meet it.
 - Probes: compiles a build script runs to test the compiler (autocfg,
   anyhow, rustversion), from a file or standard input. The exit status and
   the names of the files left in a fresh output folder must be identical.
-- Workspace (`--cargo`): the pinned Cargo checks a two-crate library
-  workspace with a renamed dependency and features: it passes, a second
-  check does no work, the dep-info equals rustc's but for the unit hashes,
-  and a type error in the dependency fails that unit with status 101.
+- Lints and names: deny-by-default lints, `--cap-lints warn` over `deny`
+  and `forbid`, and `#![crate_name]` naming a library's outputs.
+- Programs: `rustgm main.rs` and its output options, `#![crate_name]`,
+  opt-level, the panic strategy, checked overflow, debug assertions, and a
+  library used through `--extern`. Each program is compiled by both compilers and run: the
+  compile status, the files left, and the program's exit status, standard
+  output and standard error must be identical. Standard error is compared
+  without thread ids, and without the `RUST_BACKTRACE` note, which the
+  hosted std omits: it is built without std's `backtrace` feature.
+- Workspaces (`--cargo`):
+  - The pinned Cargo checks a two-crate library workspace with a renamed
+    dependency and features: it passes, a second check does no work, the
+    dep-info equals rustc's but for the unit hashes, and a type error in the
+    dependency fails that unit with status 101.
+  - A five-crate workspace with a build script that writes `OUT_DIR` code,
+    a `cfg` and a variable, a renamed dependency, a local crate named like
+    one of std's dependencies and a derive macro: `cargo check` passes, and
+    `cargo build` and `cargo run` give rustc's program output and rebuild
+    nothing the second time.
+  - A build script that compiles C into a static library and links it with
+    `cargo::rustc-link-lib` and `cargo::rustc-link-search`.
 
 Usage: scripts/check_rustc_interface.py --rustgm obj/toolchain/bin/rustgm [--cargo]
 `make toolchain` lays out the sysroot the compiler finds beside itself.
@@ -31,6 +48,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PINNED = Path.home() / '.rustup/toolchains/1.98.0-x86_64-unknown-linux-gnu/bin'
 OUTPUT = ROOT / 'obj/parallel/rustc-interface'
 TIMEOUT = 900
+THREAD_ID = re.compile(rb"thread '([^']*)' \(\d+\)")
+BACKTRACE_NOTE = (b'note: run with `RUST_BACKTRACE=1` environment variable to display a '
+                  b'backtrace\n')
 CARGO_QUERY = ['-', '--crate-name', '___', '--print=file-names', '--crate-type', 'bin',
                '--crate-type', 'rlib', '--crate-type', 'dylib', '--crate-type', 'cdylib',
                '--crate-type', 'staticlib', '--crate-type', 'proc-macro', '--print=sysroot',
@@ -69,7 +89,59 @@ QUERIES = [
     (['--extern', 'priv:foo=x', '-'], 1),
 ]
 
+PROGRAM_SOURCES = {
+    'hello': ('use std::collections::HashMap;\n'
+              'fn main() {\n'
+              '    let mut counts = HashMap::new();\n'
+              '    for word in "a b a c a".split(\' \') {\n'
+              '        *counts.entry(word).or_insert(0) += 1;\n'
+              '    }\n'
+              '    let mut keys: Vec<_> = counts.iter().collect();\n'
+              '    keys.sort();\n'
+              '    println!("{keys:?} {}", std::env::args().count());\n'
+              '    let caught = std::panic::catch_unwind(|| panic!("boom {}", 7));\n'
+              '    println!("caught {}", caught.is_err());\n'
+              '}\n'),
+    'overflow': ('fn main() {\n'
+                 '    let x: u8 = std::hint::black_box(255);\n'
+                 '    println!("{}", x + 1);\n'
+                 '}\n'),
+    'panics': 'fn main() {\n    println!("before");\n    panic!("stop here");\n}\n',
+    'assertions': ('fn main() {\n'
+                   '    println!("debug {}", cfg!(debug_assertions));\n'
+                   '    debug_assert!(std::hint::black_box(1) == 2, "checked");\n'
+                   '    println!("after");\n'
+                   '}\n'),
+    'exit': 'fn main() {\n    println!("leaving");\n    std::process::exit(3);\n}\n',
+    'named': ('#![crate_name = "declared"]\n'
+              'fn main() {\n    println!("{}", module_path!());\n}\n'),
+}
+
+# (name, source, arguments, expected compile status, the program's path in
+# the case folder, expected program exit status)
+PROGRAMS = [
+    ('hello', 'hello', ['--edition', '2024', 'hello.rs'], 0, 'hello', 0),
+    ('overflow-checked', 'overflow', ['overflow.rs'], 0, 'overflow', 101),
+    ('overflow-forced', 'overflow', ['-O', '-C', 'overflow-checks=on', 'overflow.rs'], 0,
+     'overflow', 101),
+    ('panic-unwind', 'panics', ['panics.rs'], 0, 'panics', 101),
+    ('panic-abort', 'panics', ['-C', 'panic=abort', 'panics.rs'], 0, 'panics', -6),
+    ('assertions-on', 'assertions', ['assertions.rs'], 0, 'assertions', 101),
+    ('assertions-off', 'assertions', ['-C', 'opt-level=2', 'assertions.rs'], 0, 'assertions', 0),
+    ('exit-status', 'exit', ['exit.rs', '-o', 'out/renamed'], 0, 'out/renamed', 3),
+    ('extra-filename', 'exit', ['exit.rs', '--crate-name', 'tool', '--out-dir', 'out',
+                                '-C', 'extra-filename=-abc', '--emit=dep-info,link'], 0,
+     'out/tool-abc', 3),
+    ('crate-name-attribute', 'named', ['named.rs', '--emit=dep-info,link'], 0, 'declared', 0),
+]
+
+LIBRARY = 'pub fn greeting(name: &str) -> String {\n    format!("hello {name}")\n}\n'
+LIBRARY_USER = 'fn main() {\n    println!("{}", greet::greeting("extern"));\n}\n'
+
 PROBE_SOURCES = {
+    'overflowing': 'pub fn byte() -> u8 {\n    256\n}\n',
+    'forbidden': '#![forbid(overflowing_literals)]\npub fn byte() -> u8 {\n    256\n}\n',
+    'named_library': '#![crate_name = "declared_library"]\npub fn probe() {}\n',
     'sized': 'pub fn probe() { let _ = std::mem::size_of::<u128>(); }\n',
     'no_std_path': '#![no_std]\npub use core::ops::RangeInclusive as Probe;\n',
     'missing_path': 'pub use std::ops::NoSuchThing as Probe;\n',
@@ -107,6 +179,13 @@ PROBES = [
      ['--crate-name', 'probe9', '--crate-type=lib', '--emit=metadata'], 1),
     ('bin-without-main', 'library_only', True, {}, ['--crate-name', 'probe10',
                                                    '--crate-type=bin', '--emit=metadata'], 1),
+    ('deny-by-default', 'overflowing', False, {}, ['--crate-type=lib', '--emit=metadata'], 1),
+    ('cap-lints-warn', 'overflowing', False, {}, ['--crate-type=lib', '--emit=metadata',
+                                                 '--cap-lints', 'warn'], 0),
+    ('cap-lints-warn-forbid', 'forbidden', False, {}, ['--crate-type=lib', '--emit=metadata',
+                                                      '--cap-lints=warn'], 0),
+    ('crate-name-attribute', 'named_library', False, {}, ['--crate-type=lib',
+                                                        '--emit=dep-info,metadata'], 0),
 ]
 
 WORKSPACE = {
@@ -132,6 +211,92 @@ WORKSPACE = {
     'beta/src/lib.rs': ('pub fn total() -> u32 {\n    renamed::value() + renamed::extra()\n}\n\n'
                         'pub fn describe() -> String {\n    format!("{} {} {}", renamed::NAME, '
                         'renamed::TEXT.trim(), renamed::mode())\n}\n'),
+}
+FIVE = {
+    'Cargo.toml': ('[workspace]\nmembers = ["leaf", "hashbrown", "hello_derive", "app"]\n'
+                   'resolver = "3"\n'),
+    'app/Cargo.toml': ('[package]\nname = "app"\nversion = "1.2.0"\nedition = "2024"\n\n'
+                       '[dependencies]\nrenamed = { package = "leaf", path = "../leaf" }\n'
+                       'hashbrown = { path = "../hashbrown" }\n'
+                       'hello_derive = { path = "../hello_derive" }\n'),
+    'app/src/main.rs': ('use hello_derive::Hello;\nuse std::collections::HashMap;\n\n'
+                        'trait Hello {\n    fn hello() -> String;\n}\n\n'
+                        '#[derive(Hello)]\nstruct Widget;\n\n'
+                        'fn main() {\n    let mut counts = HashMap::new();\n'
+                        '    counts.insert(hashbrown::owner(), renamed::total());\n'
+                        '    println!("{} -> {}", hashbrown::owner(), '
+                        'counts[hashbrown::owner()]);\n'
+                        '    println!("leaf {} stamped {} configured {}", renamed::VERSION, '
+                        'renamed::STAMP, renamed::configured());\n'
+                        '    println!("{}", Widget::hello());\n'
+                        '    println!("crate {} package {}", module_path!(), '
+                        'env!("CARGO_PKG_NAME"));\n}\n'),
+    'hello_derive/Cargo.toml': ('[package]\nname = "hello_derive"\nversion = "0.1.0"\n'
+                                'edition = "2021"\n\n[lib]\nproc-macro = true\n'),
+    'hello_derive/src/lib.rs': ('extern crate proc_macro;\n'
+                                'use proc_macro::{TokenStream, TokenTree};\n\n'
+                                '#[proc_macro_derive(Hello)]\n'
+                                'pub fn derive_hello(input: TokenStream) -> TokenStream {\n'
+                                '    let mut tokens = input.into_iter();\n'
+                                '    let mut name = None;\n'
+                                '    while let Some(token) = tokens.next() {\n'
+                                '        if let TokenTree::Ident(ident) = &token {\n'
+                                '            if ident.to_string() == "struct" {\n'
+                                '                name = tokens.next().map(|token| '
+                                'token.to_string());\n'
+                                '                break;\n            }\n        }\n    }\n'
+                                '    let name = name.expect("a struct");\n'
+                                '    format!("impl Hello for {name} {{ fn hello() -> String '
+                                '{{ String::from(\\"hello from {name}\\") }} }}")\n'
+                                '        .parse()\n        .unwrap()\n}\n'),
+    'hashbrown/Cargo.toml': ('[package]\nname = "hashbrown"\nversion = "0.1.0"\n'
+                             'edition = "2024"\n'),
+    'hashbrown/src/lib.rs': ('//! A local crate that shares its name with one of std\'s own '
+                             'dependencies.\npub fn owner() -> &\'static str {\n'
+                             '    "workspace hashbrown"\n}\n'),
+    'leaf/Cargo.toml': ('[package]\nname = "leaf"\nversion = "0.3.1"\nedition = "2021"\n'
+                        'build = "build.rs"\n'),
+    'leaf/build.rs': ('use std::env;\nuse std::fs;\nuse std::path::Path;\n\n'
+                      'fn main() {\n    let out = env::var("OUT_DIR").unwrap();\n'
+                      '    fs::write(Path::new(&out).join("table.rs"), '
+                      '"pub const TABLE: [u8; 3] = [2, 3, 5];\\n").unwrap();\n'
+                      '    println!("cargo::rustc-cfg=leaf_generated");\n'
+                      '    println!("cargo::rustc-check-cfg=cfg(leaf_generated)");\n'
+                      '    println!("cargo::rustc-env=LEAF_STAMP=from-build-script");\n'
+                      '    println!("cargo::rerun-if-changed=build.rs");\n}\n'),
+    'leaf/src/lib.rs': ('mod generated {\n'
+                        '    include!(concat!(env!("OUT_DIR"), "/table.rs"));\n}\n\n'
+                        'pub fn total() -> u32 {\n'
+                        '    generated::TABLE.iter().map(|&x| u32::from(x)).sum()\n}\n\n'
+                        'pub const STAMP: &str = env!("LEAF_STAMP");\n'
+                        'pub const VERSION: &str = env!("CARGO_PKG_VERSION");\n\n'
+                        '#[cfg(leaf_generated)]\npub fn configured() -> bool {\n    true\n}\n'),
+}
+
+NATIVE = {
+    'Cargo.toml': '[workspace]\nmembers = ["native", "runner"]\nresolver = "3"\n',
+    'native/Cargo.toml': ('[package]\nname = "native"\nversion = "0.1.0"\nedition = "2021"\n'
+                          'build = "build.rs"\n'),
+    'native/shim.c': 'int shim_triple(int value) { return 3 * value; }\n',
+    'native/build.rs': ('use std::env;\nuse std::path::PathBuf;\nuse std::process::Command;\n\n'
+                        'fn main() {\n'
+                        '    let out = PathBuf::from(env::var("OUT_DIR").unwrap());\n'
+                        '    let object = out.join("shim.o");\n'
+                        '    let compiled = Command::new("cc").args(["-c", "-fPIC", "shim.c", '
+                        '"-o"]).arg(&object).status().unwrap();\n'
+                        '    assert!(compiled.success());\n'
+                        '    let archived = Command::new("ar").arg("crs")'
+                        '.arg(out.join("libshim.a")).arg(&object).status().unwrap();\n'
+                        '    assert!(archived.success());\n'
+                        '    println!("cargo::rustc-link-search=native={}", out.display());\n'
+                        '    println!("cargo::rustc-link-lib=static=shim");\n'
+                        '    println!("cargo::rerun-if-changed=shim.c");\n}\n'),
+    'native/src/lib.rs': ('unsafe extern "C" {\n    fn shim_triple(value: i32) -> i32;\n}\n\n'
+                          'pub fn triple(value: i32) -> i32 {\n'
+                          '    unsafe { shim_triple(value) }\n}\n'),
+    'runner/Cargo.toml': ('[package]\nname = "runner"\nversion = "0.1.0"\nedition = "2024"\n\n'
+                          '[dependencies]\nnative = { path = "../native" }\n'),
+    'runner/src/main.rs': 'fn main() {\n    println!("triple {}", native::triple(14));\n}\n',
 }
 TYPE_ERROR = ('alpha/src/util.rs', 'pub fn base() -> u32 {\n    "forty-one"\n}\n')
 
@@ -199,8 +364,46 @@ def check_probes(rustgm, folder, failures):
     return len(PROBES)
 
 
-def write_workspace(folder, overrides=()):
-    for relative, text in [*WORKSPACE.items(), *overrides]:
+def program_outcome(compiler, case, arguments, program):
+    """Compile in `case`, then run the program; the outcome without thread ids."""
+    compiled = run([str(compiler), *arguments], case)
+    files = sorted(str(path.relative_to(case)) for path in case.rglob('*') if path.is_file())
+    if compiled.returncode != 0:
+        return compiled.returncode, files, None
+    ran = run([str(case / program)], case)
+    stderr = THREAD_ID.sub(rb"thread '\1'", ran.stderr).replace(BACKTRACE_NOTE, b'')
+    return compiled.returncode, files, (ran.returncode, ran.stdout, stderr)
+
+
+def check_programs(rustgm, folder, failures):
+    compilers = {'rustc': PINNED / 'rustc', 'rustgm': rustgm}
+    for name, source, arguments, expected, program, status in PROGRAMS:
+        outcomes = {}
+        for compiler_name, compiler in compilers.items():
+            case = fresh(folder / f'program-{name}-{compiler_name}')
+            (case / f'{source}.rs').write_text(PROGRAM_SOURCES[source])
+            (case / 'out').mkdir()
+            outcomes[compiler_name] = program_outcome(compiler, case, arguments, program)
+        statuses = {compiler: outcome[0] for compiler, outcome in outcomes.items()}
+        ran = {compiler: outcome[2] and outcome[2][0] for compiler, outcome in outcomes.items()}
+        if (set(statuses.values()) != {expected} or set(ran.values()) != {status}
+                or outcomes['rustc'] != outcomes['rustgm']):
+            failures.append(f'program {name}: expected {expected} then {status}, got {outcomes}')
+    outcomes = {}
+    for compiler_name, compiler in compilers.items():
+        case = fresh(folder / f'program-extern-{compiler_name}')
+        (case / 'greet.rs').write_text(LIBRARY)
+        (case / 'main.rs').write_text(LIBRARY_USER)
+        library = run([str(compiler), '--crate-type', 'lib', '--edition', '2021', 'greet.rs'], case)
+        outcomes[compiler_name] = (library.returncode, *program_outcome(
+            compiler, case, ['main.rs', '--extern', 'greet=libgreet.rlib'], 'main'))
+    if outcomes['rustc'] != outcomes['rustgm'] or outcomes['rustc'][:2] != (0, 0):
+        failures.append(f'program with an --extern library: {outcomes}')
+    return len(PROGRAMS) + 1
+
+
+def write_workspace(folder, overrides=(), files=None):
+    for relative, text in [*(WORKSPACE if files is None else files).items(), *overrides]:
         path = folder / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -242,12 +445,45 @@ def check_workspace(rustgm, folder, failures):
     return 3
 
 
+def built_output(workspace, target, compiler, package):
+    """`cargo build`, then `cargo run`: the build status and the run's outcome."""
+    built = cargo(workspace, target, compiler, 'build')
+    if built.returncode != 0:
+        return built.returncode, built.stderr.decode(errors='replace')[-3000:]
+    ran = cargo(workspace, target, compiler, 'run', '-q', '-p', package)
+    return built.returncode, (ran.returncode, ran.stdout.decode(errors='replace'))
+
+
+def check_builds(rustgm, folder, failures):
+    """Programs Cargo builds: build scripts, native libraries and a derive macro."""
+    count = 0
+    for name, files, package in (('five', FIVE, 'app'), ('native', NATIVE, 'runner')):
+        workspace = fresh(folder / f'build-{name}')
+        write_workspace(workspace, files=files)
+        oracle = built_output(workspace, folder / f'target-{name}-rustc', PINNED / 'rustc',
+                              package)
+        target = folder / f'target-{name}-rustgm'
+        result = built_output(workspace, target, rustgm, package)
+        again = cargo(workspace, target, rustgm, 'build', '-v')
+        if oracle[0] != 0 or result != oracle:
+            failures.append(f'workspace {name}: rustc {oracle}, rustgm {result}')
+        elif b'Compiling' in again.stderr or b'Running' in again.stderr:
+            failures.append(f'workspace {name} rebuilt: {again.stderr.decode(errors="replace")}')
+        count += 1
+    workspace = fresh(folder / 'check-five')
+    write_workspace(workspace, files=FIVE)
+    checked = cargo(workspace, folder / 'target-check-five', rustgm, 'check')
+    if checked.returncode != 0:
+        failures.append(f'five-crate check: {checked.stderr.decode(errors="replace")[-3000:]}')
+    return count + 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--rustgm', type=Path, required=True,
                         help='the compiler, inside a sysroot laid out by `make toolchain`')
-    parser.add_argument('--cargo', action='store_true', help='also check the Cargo workspace')
+    parser.add_argument('--cargo', action='store_true', help='also check the Cargo workspaces')
     parser.add_argument('--output', type=Path, default=OUTPUT)
     args = parser.parse_args(argv)
     rustgm = args.rustgm.absolute()
@@ -255,8 +491,10 @@ def main(argv=None):
     failures = []
     count = check_queries(rustgm, folder, failures)
     count += check_probes(rustgm, folder, failures)
+    count += check_programs(rustgm, folder, failures)
     if args.cargo:
         count += check_workspace(rustgm, folder, failures)
+        count += check_builds(rustgm, folder, failures)
     for failure in failures:
         print(f'FAIL {failure}')
     print(f'rustc interface: {count - len(failures)}/{count} cases agree with rustc 1.98.0')
