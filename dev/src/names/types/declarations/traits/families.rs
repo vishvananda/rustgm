@@ -667,8 +667,12 @@ impl Formation {
             self.proof
                 .prove_capabilities(&checker.typed, checker.graph, site, [])
                 .map_err(|_| checker.error(site, CONTRACT))?;
-            self.proof
-                .check_outlives(checker.graph, site, LIFETIME_CONTRACT)?;
+            self.proof.check_formation_outlives_with(
+                &checker.typed,
+                checker.graph,
+                site,
+                |_, _| LIFETIME_CONTRACT,
+            )?;
         }
         self.check_storage(checker, site, result, (solver, terms))
     }
@@ -819,7 +823,9 @@ impl Formation {
             .prove_capabilities(&checker.typed, checker.graph, site, [])
             .map_err(|_| checker.error(site, CONTRACT))?;
         self.proof
-            .check_outlives(checker.graph, site, LIFETIME_CONTRACT)
+            .check_formation_outlives_with(&checker.typed, checker.graph, site, |_, _| {
+                LIFETIME_CONTRACT
+            })
     }
 
     fn require(

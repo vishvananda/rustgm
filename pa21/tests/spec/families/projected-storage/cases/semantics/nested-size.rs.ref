@@ -1,0 +1,408 @@
+generic-semantics 1
+type 0 never
+type 1 tuple []
+type 2 primitive bool
+type 3 primitive char
+type 4 primitive str
+type 5 primitive i8
+type 6 primitive i16
+type 7 primitive i32
+type 8 primitive i64
+type 9 primitive i128
+type 10 primitive isize
+type 11 primitive u8
+type 12 primitive u16
+type 13 primitive u32
+type 14 primitive u64
+type 15 primitive u128
+type 16 primitive usize
+type 17 primitive f32
+type 18 primitive f64
+type 19 primitive f16
+type 20 primitive f128
+type 21 parameter def=25 index=0
+type 22 parameter def=25 index=1
+type 23 aggregate def=25 arguments=[type:21,type:22]
+type 24 aggregate def=27
+type 25 aggregate def=29
+type 26 parameter def=16 index=0
+type 27 parameter def=19 index=0
+type 28 parameter def=22 index=0
+type 29 parameter def=42 index=0
+type 30 parameter def=49 index=0
+type 31 parameter def=21 index=0
+type 32 parameter def=41 index=0
+type 33 parameter def=48 index=0
+type 34 parameter def=20 index=0
+type 35 parameter def=45 index=1
+type 36 parameter def=45 index=2
+type 37 parameter def=45 index=3
+type 38 aggregate def=25 arguments=[type:35,type:36]
+type 39 reference mutable=false region=bound:0:0 referent=38
+type 40 parameter def=24 index=0
+type 41 parameter def=24 index=1
+type 42 projection def=23 self=40 trait=21 arguments=[type:41] family arguments=[]
+type 43 projection def=23 self=36 trait=21 arguments=[type:37] family arguments=[]
+type 44 parameter def=52 index=0
+type 45 parameter def=52 index=1
+type 46 parameter def=52 index=2
+type 47 aggregate def=25 arguments=[type:44,type:45]
+type 48 projection def=23 self=45 trait=21 arguments=[type:46] family arguments=[]
+type 49 parameter def=36 index=0
+type 50 parameter def=38 index=0
+type 51 projection def=20 self=27 trait=18 arguments=[] family arguments=[type:34]
+type 52 projection def=23 self=28 trait=21 arguments=[type:31] family arguments=[]
+type 53 projection def=43 self=29 trait=41 arguments=[type:32] family arguments=[]
+type 54 projection def=50 self=30 trait=48 arguments=[type:33] family arguments=[region:bound:0:0]
+type 55 function binders=0 parameters=[2] result=1 unsafe=false
+type 56 function-item def=13 signature=55
+type 57 function binders=0 parameters=[11] result=11 unsafe=false
+type 58 function-item def=14 signature=57
+type 59 array element=49 length=2
+type 60 array element=50 length=4
+type 61 function binders=0 parameters=[29] result=16 unsafe=false
+type 62 function-item def=44 signature=61
+type 63 aggregate def=25 arguments=[type:35,type:43]
+type 64 reference mutable=false region=bound:0:0 referent=63
+type 65 function binders=1 parameters=[39] result=16 unsafe=false
+type 66 reference mutable=false region=bound:1:0 referent=38
+type 67 function binders=0 parameters=[66] result=16 unsafe=false
+type 68 function-item def=47 signature=65
+type 69 reference mutable=false region=bound:0:0 referent=30
+type 70 function binders=1 parameters=[69] result=16 unsafe=false
+type 71 function-item def=51 signature=70
+type 72 aggregate def=25 arguments=[type:44,type:48]
+type 73 reference mutable=false region=bound:0:0 referent=72
+type 74 reference mutable=false region=bound:0:0 referent=47
+type 75 function binders=1 parameters=[74] result=16 unsafe=false
+type 76 function-item def=54 signature=75
+type 77 function binders=0 parameters=[] result=1 unsafe=false
+type 78 function-item def=55 signature=77
+type 79 projection def=20 self=22 trait=18 arguments=[] family arguments=[type:21]
+type 80 function binders=0 parameters=[79] result=23 unsafe=false
+type 81 function-item def=26 signature=80
+type 82 projection def=20 self=36 trait=18 arguments=[] family arguments=[type:35]
+type 83 projection def=20 self=45 trait=18 arguments=[] family arguments=[type:44]
+type 84 projection def=20 self=43 trait=18 arguments=[] family arguments=[type:35]
+type 85 projection def=20 self=48 trait=18 arguments=[] family arguments=[type:44]
+type 86 function binders=0 parameters=[39] result=16 unsafe=false
+type 87 function binders=0 parameters=[74] result=16 unsafe=false
+type 88 reference mutable=false region=region:1 referent=47
+type 89 function binders=0 parameters=[88] result=16 unsafe=false
+type 90 aggregate def=25 arguments=[type:11,type:25]
+type 91 projection def=20 self=25 trait=18 arguments=[] family arguments=[type:11]
+type 92 array element=11 length=4
+type 93 function binders=0 parameters=[92] result=90 unsafe=false
+type 94 reference mutable=false region=region:1 referent=90
+type 95 projection def=43 self=94 trait=41 arguments=[type:24] family arguments=[]
+type 96 reference mutable=false region=region:2 referent=63
+type 97 projection def=23 self=25 trait=21 arguments=[type:24] family arguments=[]
+type 98 aggregate def=25 arguments=[type:11,type:97]
+type 99 reference mutable=false region=region:2 referent=98
+type 100 aggregate def=25 arguments=[type:11,type:24]
+type 101 reference mutable=false region=region:2 referent=100
+type 102 reference mutable=false region=region:1 referent=63
+type 103 reference mutable=false region=region:1 referent=98
+type 104 reference mutable=false region=region:1 referent=100
+type 105 projection def=50 self=90 trait=48 arguments=[type:24] family arguments=[region:region:5]
+type 106 reference mutable=false region=region:5 referent=72
+type 107 reference mutable=false region=region:5 referent=98
+type 108 reference mutable=false region=region:9 referent=90
+type 109 function binders=0 parameters=[108] result=16 unsafe=false
+type 110 function-item def=44 signature=109 arguments=[type:108,type:24]
+type 111 reference mutable=false region=bound:0:0 referent=90
+type 112 function binders=1 parameters=[111] result=16 unsafe=false
+type 113 function-item def=51 signature=112 arguments=[type:90,type:24]
+type 114 reference mutable=false region=region:10 referent=90
+type 115 function binders=0 parameters=[114] result=16 unsafe=false
+type 116 projection def=20 self=97 trait=18 arguments=[] family arguments=[type:11]
+type 117 projection def=20 self=24 trait=18 arguments=[] family arguments=[type:11]
+type 118 array element=11 length=2
+type 119 reference mutable=false region=region:13 referent=38
+type 120 function-item def=26 signature=93 arguments=[type:11,type:25]
+type 121 function binders=0 parameters=[118] result=100 unsafe=false
+type 122 function-item def=26 signature=121 arguments=[type:11,type:24]
+type 123 function binders=0 parameters=[118] result=98 unsafe=false
+type 124 function-item def=26 signature=123 arguments=[type:11,type:97]
+type 125 reference mutable=false region=region:11 referent=90
+type 126 reference mutable=false region=region:12 referent=90
+type 127 reference mutable=false region=region:3 referent=100
+type 128 reference mutable=false region=region:4 referent=100
+type 129 reference mutable=false region=region:6 referent=98
+type 130 reference mutable=false region=region:7 referent=98
+type 131 reference mutable=false region=region:8 referent=90
+def 13 type=56 name="check" source=0:13
+def 14 type=58 name="fail" source=0:22
+def 16 type=26 name="Self" source=0:27
+def 17 type=16 name="VALUE" source=0:26
+def 19 type=27 name="Self" source=0:32
+def 20 type=51 name="Storage" source=0:31
+def 22 type=28 name="Self" source=0:35
+def 23 type=52 name="Output" source=0:34
+def 24 type=42 name="Quot" source=0:45
+def 25 type=23 name="Array" source=0:56
+def 26 type=81 name="Array" source=0:56
+def 27 type=24 name="Two" source=0:57
+def 28 type=24 name="Two" source=0:57
+def 29 type=25 name="Four" source=0:58
+def 30 type=25 name="Four" source=0:58
+def 31 type=24 name="Self" source=0:64
+def 32 type=16 name="VALUE" source=0:63
+def 33 type=25 name="Self" source=0:70
+def 34 type=16 name="VALUE" source=0:69
+def 35 type=24 name="Self" source=0:78
+def 36 type=59 name="Storage" source=0:77
+def 37 type=25 name="Self" source=0:86
+def 38 type=60 name="Storage" source=0:85
+def 39 type=25 name="Self" source=0:94
+def 40 type=24 name="Output" source=0:93
+def 42 type=29 name="Self" source=0:101
+def 43 type=53 name="Part" source=0:96
+def 44 type=62 name="parts" source=0:100
+def 45 type=39 name="Self" source=0:167
+def 46 type=64 name="Part" source=0:149
+def 47 type=68 name="parts" source=0:166
+def 49 type=30 name="Self" source=0:180
+def 50 type=54 name="Part" source=0:174
+def 51 type=71 name="width" source=0:179
+def 52 type=47 name="Self" source=0:245
+def 53 type=73 name="Part" source=0:230
+def 54 type=76 name="width" source=0:244
+def 55 type=78 name="main" source=0:352
+def 56 type=2 name="bool"
+def 57 type=3 name="char"
+def 58 type=4 name="str"
+def 59 type=5 name="i8"
+def 60 type=6 name="i16"
+def 61 type=7 name="i32"
+def 62 type=8 name="i64"
+def 63 type=9 name="i128"
+def 64 type=10 name="isize"
+def 65 type=11 name="u8"
+def 66 type=12 name="u16"
+def 67 type=13 name="u32"
+def 68 type=14 name="u64"
+def 69 type=15 name="u128"
+def 70 type=16 name="usize"
+def 71 type=17 name="f32"
+def 72 type=18 name="f64"
+def 73 type=19 name="f16"
+def 74 type=20 name="f128"
+def 75 type=34 name="T" source=0:30
+def 76 type=31 name="M" source=0:33
+def 77 type=40 name="A" source=0:36
+def 78 type=41 name="B" source=0:37
+def 79 type=21 name="T" source=0:46
+def 80 type=22 name="U" source=0:49
+def 81 type=49 name="T" source=0:73
+def 82 type=50 name="T" source=0:81
+def 83 type=32 name="M" source=0:95
+def 85 type=35 name="T" source=0:103
+def 86 type=36 name="N" source=0:104
+def 87 type=37 name="M" source=0:105
+def 88 type=33 name="M" source=0:168
+def 90 type=44 name="T" source=0:181
+def 91 type=45 name="N" source=0:182
+def 92 type=46 name="M" source=0:183
+def 94 type=2 name="ok" source=0:0
+def 95 type=11 name="x" source=0:14
+def 97 type=39 name="self" source=0:150
+def 99 type=74 name="self" source=0:231
+def 100 type=90 name="whole" source=0:246
+def 101 type=104 name="half" source=0:260
+def 102 type=107 name="window" source=0:280
+associated-owner 0 kind=trait self-def=16 self=26 source=0:27 trait=15 unsafe=false name="Unsigned"
+associated-owner 1 kind=trait self-def=19 self=27 source=0:32 trait=18 unsafe=false name="Size"
+associated-owner 2 kind=trait self-def=22 self=28 source=0:35 trait=21 unsafe=false name="Divide"
+associated-owner 3 kind=trait-impl self-def=31 self=24 source=0:64 unsafe=false
+associated-owner 4 kind=trait-impl self-def=33 self=25 source=0:70 unsafe=false
+associated-owner 5 kind=trait-impl self-def=35 self=24 source=0:78 unsafe=false
+associated-owner 6 kind=trait-impl self-def=37 self=25 source=0:86 unsafe=false
+associated-owner 7 kind=trait-impl self-def=39 self=25 source=0:94 unsafe=false
+associated-owner 8 kind=trait self-def=42 self=29 source=0:101 trait=41 unsafe=false name="Split"
+associated-owner 9 kind=trait-impl self-def=45 self=39 source=0:167 unsafe=false
+associated-owner 10 kind=trait self-def=49 self=30 source=0:180 trait=48 unsafe=false name="Window"
+associated-owner 11 kind=trait-impl self-def=52 self=47 source=0:245 unsafe=false
+associated-member def=17 owner=0
+associated-member def=20 owner=1
+associated-member def=23 owner=2
+associated-member def=32 owner=3
+associated-member def=34 owner=4
+associated-member def=36 owner=5
+associated-member def=38 owner=6
+associated-member def=40 owner=7
+associated-member def=43 owner=8
+associated-member def=44 owner=8 receiver=29 references=0
+associated-member def=46 owner=9
+associated-member def=47 owner=9 receiver=39 references=0
+associated-member def=50 owner=10
+associated-member def=51 owner=10 receiver=69 references=1
+associated-member def=53 owner=11
+associated-member def=54 owner=11 receiver=74 references=1
+parameter owner=16 binding=16 argument=type:26 default=-
+parameter owner=19 binding=19 argument=type:27 default=-
+parameter owner=20 binding=75 argument=type:34 default=-
+parameter owner=21 binding=76 argument=type:31 default=-
+parameter owner=22 binding=22 argument=type:28 default=-
+parameter owner=24 binding=77 argument=type:40 default=-
+parameter owner=24 binding=78 argument=type:41 default=-
+parameter owner=25 binding=79 argument=type:21 default=-
+parameter owner=25 binding=80 argument=type:22 default=-
+parameter owner=36 binding=81 argument=type:49 default=-
+parameter owner=38 binding=82 argument=type:50 default=-
+parameter owner=41 binding=83 argument=type:32 default=-
+parameter owner=42 binding=42 argument=type:29 default=-
+parameter owner=45 binding=84 argument=region:bound:0:0 default=-
+parameter owner=45 binding=85 argument=type:35 default=-
+parameter owner=45 binding=86 argument=type:36 default=-
+parameter owner=45 binding=87 argument=type:37 default=-
+parameter owner=48 binding=88 argument=type:33 default=-
+parameter owner=49 binding=49 argument=type:30 default=-
+parameter owner=50 binding=89 argument=region:bound:0:0 default=-
+parameter owner=52 binding=90 argument=type:44 default=-
+parameter owner=52 binding=91 argument=type:45 default=-
+parameter owner=52 binding=92 argument=type:46 default=-
+parameter owner=53 binding=93 argument=region:bound:0:0 default=-
+predicate owner=15 source=0:24 subject=26 bound=outlives:static
+predicate owner=15 source=0:27 subject=26 bound=trait:15 arguments=[]
+predicate owner=18 source=0:29 subject=27 bound=trait:15 arguments=[]
+predicate owner=18 source=0:32 subject=27 bound=trait:18 arguments=[]
+predicate owner=18 source=0:29 subject=27 bound=outlives:static
+predicate owner=21 source=0:35 subject=28 bound=trait:21 arguments=[type:31]
+predicate owner=25 source=0:48 subject=22 bound=trait:18 arguments=[]
+predicate owner=25 source=0:48 subject=22 bound=trait:15 arguments=[]
+predicate owner=25 source=0:48 subject=22 bound=outlives:static
+predicate owner=41 source=0:101 subject=29 bound=trait:41 arguments=[type:32]
+predicate owner=45 source=0:119 subject=36 bound=trait:18 arguments=[]
+predicate owner=45 source=0:124 subject=36 bound=trait:21 arguments=[type:37]
+predicate owner=45 source=0:128 subject=37 bound=trait:18 arguments=[]
+predicate owner=45 source=0:136 subject=43 bound=trait:18 arguments=[]
+predicate owner=45 source=0:119 subject=36 bound=trait:15 arguments=[]
+predicate owner=45 source=0:128 subject=37 bound=trait:15 arguments=[]
+predicate owner=45 source=0:136 subject=43 bound=trait:15 arguments=[]
+predicate owner=45 source=0:119 subject=36 bound=outlives:static
+predicate owner=45 source=0:128 subject=37 bound=outlives:static
+predicate owner=45 source=0:136 subject=43 bound=outlives:static
+predicate owner=48 source=0:180 subject=30 bound=trait:48 arguments=[type:33]
+predicate owner=50 source=0:172 subject=30 bound=outlives:bound:0:0
+predicate owner=52 source=0:195 subject=45 bound=trait:18 arguments=[]
+predicate owner=52 source=0:200 subject=45 bound=trait:21 arguments=[type:46]
+predicate owner=52 source=0:204 subject=46 bound=trait:18 arguments=[]
+predicate owner=52 source=0:212 subject=48 bound=trait:18 arguments=[]
+predicate owner=52 source=0:195 subject=45 bound=trait:15 arguments=[]
+predicate owner=52 source=0:204 subject=46 bound=trait:15 arguments=[]
+predicate owner=52 source=0:212 subject=48 bound=trait:15 arguments=[]
+predicate owner=52 source=0:195 subject=45 bound=outlives:static
+predicate owner=52 source=0:204 subject=46 bound=outlives:static
+predicate owner=52 source=0:212 subject=48 bound=outlives:static
+predicate owner=53 source=0:228 subject=47 bound=outlives:bound:0:0
+impl owner=31 source=0:64 subject=24 bound=trait:15 arguments=[]
+impl owner=33 source=0:70 subject=25 bound=trait:15 arguments=[]
+impl owner=35 source=0:78 subject=24 bound=trait:18 arguments=[]
+impl-type owner=35 declaration=20 definition=36
+impl owner=37 source=0:86 subject=25 bound=trait:18 arguments=[]
+impl-type owner=37 declaration=20 definition=38
+impl owner=39 source=0:94 subject=25 bound=trait:21 arguments=[type:24]
+impl-type owner=39 declaration=23 definition=40
+impl owner=45 source=0:167 subject=39 bound=trait:41 arguments=[type:37]
+impl-method owner=45 declaration=44 selected=47 default=false
+impl-type owner=45 declaration=43 definition=46
+impl owner=52 source=0:245 subject=47 bound=trait:48 arguments=[type:46]
+impl-method owner=52 declaration=51 selected=54 default=false
+impl-type owner=52 declaration=50 definition=53
+trait-path source=0:155 method=17 trait=15 qualifier=implicit origin=bound subject-source=0:153
+trait-path source=0:163 method=17 trait=15 qualifier=explicit origin=bound subject-source=0:160
+trait-path source=0:242 method=17 trait=15 qualifier=explicit origin=bound subject-source=0:239
+trait-path source=0:307 method=44 trait=41 qualifier=explicit origin=ordinary subject-source=-
+trait-path source=0:320 method=51 trait=48 qualifier=explicit origin=ordinary subject-source=-
+implementation-use source=0:251 owner=37 arguments=[]
+implementation-use source=0:258 owner=37 arguments=[]
+implementation-use source=0:265 owner=37 arguments=[]
+implementation-use source=0:272 owner=37 arguments=[]
+implementation-use source=0:277 owner=35 arguments=[]
+implementation-use source=0:285 owner=37 arguments=[]
+implementation-use source=0:294 owner=37 arguments=[]
+implementation-use source=0:299 owner=35 arguments=[]
+implementation-use source=0:307 owner=45 arguments=[region:region:13,type:11,type:25,type:24]
+implementation-use source=0:320 owner=52 arguments=[type:11,type:25,type:24]
+region-var region:1 body=0:351 source=0:266 origin=annotation pending
+region-var region:2 body=0:351 source=0:272 origin=inference pending
+region-var region:5 body=0:351 source=0:291 origin=annotation pending
+region-var region:3 body=0:351 source=0:278 origin=expression-borrow pending
+region-var region:4 body=0:351 source=0:278 origin=inference pending
+region-var region:6 body=0:351 source=0:300 origin=expression-borrow pending
+region-var region:7 body=0:351 source=0:300 origin=inference pending
+region-var region:8 body=0:351 source=0:309 origin=expression-borrow pending
+region-var region:9 body=0:351 source=0:309 origin=inference pending
+region-var region:10 body=0:351 source=0:323 origin=call-argument pending
+region-var region:11 body=0:351 source=0:322 origin=expression-borrow pending
+region-var region:12 body=0:351 source=0:322 origin=inference pending
+region-var region:13 body=0:351 source=0:307 origin=inference pending
+region-equal body=0:351 left=region:1 right=region:2
+region-equal body=0:351 left=region:9 right=region:13
+region-coercion body=0:351 source=0:278 actual=127 expected=104 kind=reborrow pending
+region-coercion body=0:351 source=0:278 actual=128 expected=104 kind=same-shape pending
+region-coercion body=0:351 source=0:300 actual=129 expected=107 kind=reborrow pending
+region-coercion body=0:351 source=0:300 actual=130 expected=107 kind=same-shape pending
+region-coercion body=0:351 source=0:309 actual=131 expected=108 kind=same-shape pending
+region-coercion body=0:351 source=0:322 actual=125 expected=114 kind=reborrow pending
+region-coercion body=0:351 source=0:322 actual=126 expected=114 kind=same-shape pending
+type-outlives body=0:351 source=0:294 type=90 shorter=region:5 pending
+associated-constant def=17 type=16
+associated-type def=20 type=51
+result-contract def=20 projection=51
+result-bound def=20 index=0 subject=51 bound=sized
+associated-type def=23 type=52
+result-contract def=23 projection=52
+result-bound def=23 index=0 subject=52 bound=sized
+associated-constant def=32 type=16
+associated-constant def=34 type=16
+associated-type def=36 type=59
+associated-type def=38 type=60
+associated-type def=40 type=24
+associated-type def=43 type=53
+result-contract def=43 projection=53
+result-bound def=43 index=0 subject=53 bound=sized
+associated-type def=46 type=64
+associated-type def=50 type=54
+result-contract def=50 projection=54
+result-bound def=50 index=0 subject=54 bound=sized
+associated-type def=53 type=73
+impl-constant owner=31 declaration=17 selected=32 default=false
+impl-constant owner=33 declaration=17 selected=34 default=false
+constant-use source=0:155 definition=17 arguments=[type:36]
+constant-use source=0:163 definition=17 arguments=[type:43]
+constant-use source=0:242 definition=17 arguments=[type:48]
+normalized-node source=0:44 original=42 result=42
+normalized-node source=0:54 original=79 result=79
+normalized-node source=0:134 original=43 result=43
+normalized-node source=0:145 original=43 result=43
+normalized-node source=0:147 original=63 result=63
+normalized-node source=0:148 original=64 result=64
+normalized-node source=0:160 original=43 result=43
+normalized-node source=0:210 original=48 result=48
+normalized-node source=0:222 original=48 result=48
+normalized-node source=0:224 original=72 result=72
+normalized-node source=0:225 original=73 result=73
+normalized-node source=0:239 original=48 result=48
+normalized-node source=0:272 original=95 result=104
+normalized-node source=0:294 original=105 result=107
+normalized-definition def=24 original=42 result=42
+normalized-definition def=46 original=64 result=64
+normalized-definition def=53 original=73 result=73
+family def=20 captures=0 regions=0 complete=true
+family def=36 captures=0 regions=0 complete=true
+family def=38 captures=0 regions=0 complete=true
+family def=50 captures=0 regions=1 complete=true
+family-bound def=50 index=0 subject=30 bound=outlives:bound:0:0
+family def=53 captures=0 regions=1 complete=true
+family-bound def=53 index=0 subject=47 bound=outlives:bound:0:0
+proof 0 body=0:165 source=0:163 pending
+proof-scope proof=0 scope=1 parent=0 regions=0 depth=1
+proof-block proof=0 index=0 scope=0 aliases=false source=0 start=1 end=1
+proof-block proof=0 index=1 scope=1 aliases=false source=0 start=1 end=1
+proof 1 body=0:243 source=0:242 pending
+proof-scope proof=1 scope=1 parent=0 regions=0 depth=1
+proof-block proof=1 index=0 scope=0 aliases=false source=0 start=1 end=1
+proof-block proof=1 index=1 scope=1 aliases=false source=0 start=1 end=1
+eof owners=12 members=16 parameters=24 predicates=33 impls=7 calls=0 paths=5 impl-uses=10 type-members=9 constant-members=3 result-contracts=4 result-bounds=4 impl-constants=2 constant-uses=3 constant-dispatches=0 normalized-nodes=14 normalized-definitions=3 quantifiers=0 families=5 family-bounds=2 family-regions=0 opaques=0 opaque-bounds=0 hidden-types=0 opaque-body-results=0 opaque-implementations=0 proofs=2 proof-scopes=2 proof-blocks=4 proof-sources=0 proof-owned=0 proof-relations=0 proof-types=0

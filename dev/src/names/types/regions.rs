@@ -306,6 +306,18 @@ struct CandidateRegions {
     nodes: HashMap<Region, u32>,
 }
 
+/// What a rejected outlives requirement can still consult.
+#[derive(Clone, Copy)]
+enum OutlivesScope<'a> {
+    /// Only the recorded premises.
+    Premises,
+    /// A declaration's formation proof. A projection bound can follow from
+    /// the inputs of its application.
+    Formation(&'a TypedCrate),
+    /// A body proof, which also attributes a failure to its operands.
+    Body(&'a TypedCrate, &'a super::Function, &'a [RegionFact]),
+}
+
 impl RegionFact {
     pub(super) fn equality(body: Site, source: Site, left: Region, right: Region) -> Self {
         Self::Equal {
@@ -1123,9 +1135,10 @@ impl Proof {
         Ok(())
     }
 
-    // A result bound can also follow from all the inputs of its application.
-    // Query them together, so no demand can serve as a premise for another.
-    fn prove_body_projections(
+    // A projection bound can also follow from all the inputs of its
+    // application. Query the rejected demands together, so no demand can
+    // serve as a premise for another in the same round.
+    fn prove_rejected_projections(
         &mut self,
         typed: &TypedCrate,
         graph: &Graph,
@@ -1487,7 +1500,12 @@ impl Proof {
     }
 
     pub(super) fn check(&mut self, graph: &Graph, source: Site) -> Result<()> {
-        self.solve_outlives(graph, source, None, Self::outlives_message)
+        self.solve_outlives(
+            graph,
+            source,
+            OutlivesScope::Premises,
+            Self::outlives_message,
+        )
     }
 
     pub(super) fn check_body(
@@ -1501,7 +1519,7 @@ impl Proof {
         self.solve_outlives(
             graph,
             function.body,
-            Some((typed, function, facts)),
+            OutlivesScope::Body(typed, function, facts),
             |proof, failed| {
                 if proof.failed_alias_equation(failed, facts) {
                     "source caller inputs do not prove its lifetime alias equations"
@@ -1713,14 +1731,27 @@ impl Proof {
         source: Site,
         message: impl FnOnce(&Self, usize) -> &'message str,
     ) -> Result<()> {
-        self.solve_outlives(graph, source, None, message)
+        self.solve_outlives(graph, source, OutlivesScope::Premises, message)
+    }
+
+    /// Checks a declaration's formation proof. As in a body, a projection
+    /// bound that no premise states can follow from the inputs of its
+    /// application.
+    pub(super) fn check_formation_outlives_with<'message>(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        source: Site,
+        message: impl FnOnce(&Self, usize) -> &'message str,
+    ) -> Result<()> {
+        self.solve_outlives(graph, source, OutlivesScope::Formation(typed), message)
     }
 
     fn solve_outlives<'message>(
         &mut self,
         graph: &Graph,
         source: Site,
-        function: Option<(&TypedCrate, &super::Function, &[RegionFact])>,
+        scope: OutlivesScope<'_>,
         message: impl FnOnce(&Self, usize) -> &'message str,
     ) -> Result<()> {
         if self.overflow {
@@ -1731,30 +1762,45 @@ impl Proof {
                 graph.type_diagnostic(source, "quantified requirement needs a scoped proof")
             );
         }
-        let mut rejected = Vec::new();
-        let collect = function.is_some()
-            && self
-                .type_projections
+        let (typed, function) = match scope {
+            OutlivesScope::Premises => (None, None),
+            OutlivesScope::Formation(typed) => (Some(typed), None),
+            OutlivesScope::Body(typed, function, facts) => {
+                (Some(typed), Some((typed, function, facts)))
+            }
+        };
+        let projections = typed.filter(|_| {
+            self.type_projections
                 .as_ref()
-                .is_some_and(|nodes| !nodes.is_empty());
+                .is_some_and(|nodes| !nodes.is_empty())
+        });
+        let mut rejected = Vec::new();
         let mut result = self.solver.check_ordered(
             &self.nodes,
             &self.assumptions,
             &self.requirements,
             u32::min,
-            collect.then_some(&mut rejected),
+            projections.is_some().then_some(&mut rejected),
         );
-        if let Err(solve::Failure::Edge(_)) = result
+        // Each round assumes only the bounds whose inputs the earlier premises
+        // prove. A projection whose subject is itself a projection can use
+        // the subject's bound from an earlier round.
+        while let Err(solve::Failure::Edge(_)) = result
             && !rejected.is_empty()
-            && let Some((typed, _, _)) = function
-            && self.prove_body_projections(typed, graph, source, &rejected)?
+            && let Some(typed) = projections
+            && self.prove_rejected_projections(typed, graph, source, &rejected)?
         {
             if self.overflow {
                 return Err(graph.type_diagnostic(source, BUDGET));
             }
-            result = self
-                .solver
-                .check(&self.nodes, &self.assumptions, &self.requirements);
+            rejected.clear();
+            result = self.solver.check_ordered(
+                &self.nodes,
+                &self.assumptions,
+                &self.requirements,
+                u32::min,
+                Some(&mut rejected),
+            );
         }
         result.map_err(|failure| match failure {
             solve::Failure::Edge(index) => {

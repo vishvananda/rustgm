@@ -1530,17 +1530,21 @@ impl Checker<'_> {
                     "trait implementation lifetime requirement is not satisfied: required lifetime does not outlive its target"
                 }
             };
-            let mut header_outlives = proof.check_outlives_with(self.graph, source, |_, edge| {
-                outlives_diagnostic(&result_formation, edge)
-            });
+            let mut header_outlives =
+                proof.check_formation_outlives_with(&self.typed, self.graph, source, |_, edge| {
+                    outlives_diagnostic(&result_formation, edge)
+                });
             // Expanding a trait argument's storage can demand an associated
             // type bound after elaboration of the written header predicates.
             if header_outlives.is_err()
                 && projected_outlives.add_premises(self, source, &assumptions, &mut proof)?
             {
-                header_outlives = proof.check_outlives_with(self.graph, source, |_, edge| {
-                    outlives_diagnostic(&result_formation, edge)
-                });
+                header_outlives = proof.check_formation_outlives_with(
+                    &self.typed,
+                    self.graph,
+                    source,
+                    |_, edge| outlives_diagnostic(&result_formation, edge),
+                );
             }
             let types = &self.typed.types;
             let defer_methods = self.inspect_generics

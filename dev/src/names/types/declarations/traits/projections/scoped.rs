@@ -2435,8 +2435,11 @@ impl Checker<'_> {
             }
             work.regions
                 .prove_capabilities(&self.typed, self.graph, source, [])?;
-            work.regions
-                .check_outlives_with(self.graph, source, |_, edge| {
+            work.regions.check_formation_outlives_with(
+                &self.typed,
+                self.graph,
+                source,
+                |_, edge| {
                     let index = work
                         .method_family_edges
                         .partition_point(|range| range.end <= edge);
@@ -2449,7 +2452,8 @@ impl Checker<'_> {
                     } else {
                         ASSOCIATED_LIFETIME
                     }
-                })?;
+                },
+            )?;
             work.publish_family_inputs(self, owner, source);
             if revision == self.type_publication_revision() {
                 // The declaration already owns its retained types. Instantiated

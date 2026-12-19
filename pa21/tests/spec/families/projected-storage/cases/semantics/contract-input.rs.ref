@@ -1,0 +1,136 @@
+generic-semantics 1
+type 0 never
+type 1 tuple []
+type 2 primitive bool
+type 3 primitive char
+type 4 primitive str
+type 5 primitive i8
+type 6 primitive i16
+type 7 primitive i32
+type 8 primitive i64
+type 9 primitive i128
+type 10 primitive isize
+type 11 primitive u8
+type 12 primitive u16
+type 13 primitive u32
+type 14 primitive u64
+type 15 primitive u128
+type 16 primitive usize
+type 17 primitive f32
+type 18 primitive f64
+type 19 primitive f16
+type 20 primitive f128
+type 21 parameter def=18 index=0
+type 22 parameter def=18 index=1
+type 23 aggregate def=18 arguments=[type:21,type:22]
+type 24 parameter def=14 index=0
+type 25 parameter def=16 index=0
+type 26 parameter def=21 index=0
+type 27 parameter def=20 index=0
+type 28 parameter def=17 index=0
+type 29 parameter def=23 index=0
+type 30 parameter def=23 index=1
+type 31 parameter def=23 index=2
+type 32 aggregate def=18 arguments=[type:29,type:30]
+type 33 projection def=17 self=25 trait=15 arguments=[] family arguments=[type:28]
+type 34 projection def=22 self=26 trait=20 arguments=[type:27] family arguments=[region:bound:0:0]
+type 35 projection def=17 self=31 trait=15 arguments=[] family arguments=[type:29]
+type 36 aggregate def=18 arguments=[type:29,type:31]
+type 37 reference mutable=false region=bound:0:0 referent=36
+type 38 function binders=0 parameters=[] result=1 unsafe=false
+type 39 function-item def=25 signature=38
+type 40 projection def=17 self=22 trait=15 arguments=[] family arguments=[type:21]
+type 41 function binders=0 parameters=[40] result=23 unsafe=false
+type 42 function-item def=19 signature=41
+type 43 projection def=17 self=30 trait=15 arguments=[] family arguments=[type:29]
+def 14 type=24 name="Self" source=0:2
+def 16 type=25 name="Self" source=0:7
+def 17 type=33 name="Storage" source=0:6
+def 18 type=23 name="Array" source=0:18
+def 19 type=42 name="Array" source=0:18
+def 21 type=26 name="Self" source=0:26
+def 22 type=34 name="Part" source=0:25
+def 23 type=32 name="Self" source=0:70
+def 24 type=37 name="Part" source=0:69
+def 25 type=39 name="main" source=0:72
+def 26 type=2 name="bool"
+def 27 type=3 name="char"
+def 28 type=4 name="str"
+def 29 type=5 name="i8"
+def 30 type=6 name="i16"
+def 31 type=7 name="i32"
+def 32 type=8 name="i64"
+def 33 type=9 name="i128"
+def 34 type=10 name="isize"
+def 35 type=11 name="u8"
+def 36 type=12 name="u16"
+def 37 type=13 name="u32"
+def 38 type=14 name="u64"
+def 39 type=15 name="u128"
+def 40 type=16 name="usize"
+def 41 type=17 name="f32"
+def 42 type=18 name="f64"
+def 43 type=19 name="f16"
+def 44 type=20 name="f128"
+def 45 type=28 name="T" source=0:5
+def 46 type=21 name="T" source=0:8
+def 47 type=22 name="U" source=0:11
+def 48 type=27 name="M" source=0:19
+def 50 type=29 name="T" source=0:27
+def 51 type=30 name="N" source=0:28
+def 52 type=31 name="M" source=0:29
+associated-owner 0 kind=trait self-def=14 self=24 source=0:2 trait=13 unsafe=false name="Unsigned"
+associated-owner 1 kind=trait self-def=16 self=25 source=0:7 trait=15 unsafe=false name="Size"
+associated-owner 2 kind=trait self-def=21 self=26 source=0:26 trait=20 unsafe=false name="Window"
+associated-owner 3 kind=trait-impl self-def=23 self=32 source=0:70 unsafe=false
+associated-member def=17 owner=1
+associated-member def=22 owner=2
+associated-member def=24 owner=3
+parameter owner=14 binding=14 argument=type:24 default=-
+parameter owner=16 binding=16 argument=type:25 default=-
+parameter owner=17 binding=45 argument=type:28 default=-
+parameter owner=18 binding=46 argument=type:21 default=-
+parameter owner=18 binding=47 argument=type:22 default=-
+parameter owner=20 binding=48 argument=type:27 default=-
+parameter owner=21 binding=21 argument=type:26 default=-
+parameter owner=22 binding=49 argument=region:bound:0:0 default=-
+parameter owner=23 binding=50 argument=type:29 default=-
+parameter owner=23 binding=51 argument=type:30 default=-
+parameter owner=23 binding=52 argument=type:31 default=-
+parameter owner=24 binding=53 argument=region:bound:0:0 default=-
+predicate owner=13 source=0:1 subject=24 bound=outlives:static
+predicate owner=13 source=0:2 subject=24 bound=trait:13 arguments=[]
+predicate owner=15 source=0:4 subject=25 bound=trait:13 arguments=[]
+predicate owner=15 source=0:7 subject=25 bound=trait:15 arguments=[]
+predicate owner=15 source=0:4 subject=25 bound=outlives:static
+predicate owner=18 source=0:10 subject=22 bound=trait:15 arguments=[]
+predicate owner=18 source=0:10 subject=22 bound=trait:13 arguments=[]
+predicate owner=18 source=0:10 subject=22 bound=outlives:static
+predicate owner=20 source=0:26 subject=26 bound=trait:20 arguments=[type:27]
+predicate owner=22 source=0:23 subject=26 bound=outlives:bound:0:0
+predicate owner=23 source=0:41 subject=30 bound=trait:15 arguments=[]
+predicate owner=23 source=0:45 subject=31 bound=trait:15 arguments=[]
+predicate owner=23 source=0:41 subject=30 bound=trait:13 arguments=[]
+predicate owner=23 source=0:45 subject=31 bound=trait:13 arguments=[]
+predicate owner=23 source=0:41 subject=30 bound=outlives:static
+predicate owner=23 source=0:45 subject=31 bound=outlives:static
+predicate owner=24 source=0:57 subject=32 bound=outlives:bound:0:0
+predicate owner=24 source=0:67 subject=35 bound=outlives:bound:0:0
+impl owner=23 source=0:70 subject=32 bound=trait:20 arguments=[type:31]
+impl-type owner=23 declaration=22 definition=24
+associated-type def=17 type=33
+result-contract def=17 projection=33
+result-bound def=17 index=0 subject=33 bound=sized
+associated-type def=22 type=34
+result-contract def=22 projection=34
+result-bound def=22 index=0 subject=34 bound=sized
+associated-type def=24 type=37
+normalized-node source=0:16 original=40 result=40
+normalized-node source=0:65 original=35 result=35
+family def=17 captures=0 regions=0 complete=true
+family def=22 captures=0 regions=1 complete=true
+family-bound def=22 index=0 subject=26 bound=outlives:bound:0:0
+family def=24 captures=0 regions=1 complete=true
+family-bound def=24 index=0 subject=32 bound=outlives:bound:0:0
+family-bound def=24 index=1 subject=35 bound=outlives:bound:0:0
+eof owners=4 members=3 parameters=12 predicates=18 impls=1 calls=0 paths=0 impl-uses=0 type-members=3 constant-members=0 result-contracts=2 result-bounds=2 impl-constants=0 constant-uses=0 constant-dispatches=0 normalized-nodes=2 normalized-definitions=0 quantifiers=0 families=3 family-bounds=3 family-regions=0 opaques=0 opaque-bounds=0 hidden-types=0 opaque-body-results=0 opaque-implementations=0 proofs=0 proof-scopes=0 proof-blocks=0 proof-sources=0 proof-owned=0 proof-relations=0 proof-types=0

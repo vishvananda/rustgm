@@ -4949,6 +4949,117 @@
       "maintainer_origin": "dev/tests/invariants/local_family_contracts.rs:CASES"
     },
     {
+      "path": "tests/spec/families/projected-storage/cases/lowir/contract-input.rs",
+      "source_sha256": "68dc2fb79f6b7871b246bb2927a5cf9487d16f1959f5e79c86426b13e9c4d886",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/lowir/contract-non-static.rs",
+      "source_sha256": "1f4ba5ecf186709559f3c11e82cb3a0f496994a781351e6967e738d805c3045c",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/lowir/nested-size.rs",
+      "source_sha256": "6eacd01d52fa68a4df69fd01139a5042781c8e93d819948e86bd3645d20a2ed1",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/lowir/non-static-size.rs",
+      "source_sha256": "a294e7765488c9c61a4a5e3fd0b0b86f3bb7d3f8bc741d534118b92dc9310fd7",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/lowir/non-static-window.rs",
+      "source_sha256": "1722c282e4f52dccd83c03aae07bd72614cc6343f4329091e4a6498b2b3dd640",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/semantics/contract-input.rs",
+      "source_sha256": "68dc2fb79f6b7871b246bb2927a5cf9487d16f1959f5e79c86426b13e9c4d886",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/semantics/nested-size.rs",
+      "source_sha256": "6eacd01d52fa68a4df69fd01139a5042781c8e93d819948e86bd3645d20a2ed1",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/families/required/cases/lowir/concrete-type-input.rs",
       "exit_status": 1,
       "features": [

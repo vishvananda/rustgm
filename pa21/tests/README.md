@@ -99,6 +99,16 @@ the contract. The nine accepted controls declare native execution. The
 private invariant `projection_conditions_match_declared_outcomes` checks
 each control's first error.
 
+`spec/families/projected-storage/` stores a family application,
+`U::Storage<T>`, in a nominal field and names the nominal behind `&'a` with a
+projected size argument, in an impl's associated type and in a generic
+associated type definition. The size outlives `'a` through a `'static`
+supertrait, so the field's application outlives `'a` from its inputs.
+`contract-input` adds a definition where clause on that application, which the
+declared `Self: 'b` implies the same way. Each rejection drops the supertrait,
+as rustc 1.98.0 does with E0309 or E0276. Both accepted programs declare native
+execution and both modes.
+
 `spec/binders/universal-inherent/` freezes nine independently checked PA21
 generic-semantic outcomes for closed universal inherent calls: static-only bounds
 reject, universal implementations and actual caller universal premises accept.

@@ -52,6 +52,11 @@ and propagation through associated result bounds. Do not assume every GAT needs
 `Self: 'a`, or omit a required clause because the current impl happens to work.
 Use the retained typed signatures and contracts to compute these requirements.
 
+A projection outlives a lifetime when every input of its application does, even
+when no bound states it. Apply this in impl headers and associated definitions
+as well as in bodies, including a family application whose Self is itself a
+projection, such as `<<N as Divide<M>>::Output as Size>::Storage<T>`.
+
 Normalize each demanded family application with its own complete substitutions
 and proof environment. Repeated applications may share structural work; a result
 from one family argument or caller must not authorize another. Associated outputs
