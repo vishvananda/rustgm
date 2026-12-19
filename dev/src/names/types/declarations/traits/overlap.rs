@@ -419,6 +419,35 @@ impl OverlapProof {
                     )?;
                     self.impossible_trait(checker, source, terms, &goal)?
                 }
+                Predicate::ProjectionEq(left, right)
+                    if !checker.typed.types.has_parameters(right)
+                        && !checker.typed.types.has_regions(right)
+                        && !checker.typed.types.contains_projection(right) =>
+                {
+                    // A closed projection in a condition can refute the
+                    // shared input, as in `T: Erase<Repr = Handle>` when
+                    // `<u8 as Erase>::Repr` normalizes to `u8`.
+                    let mut requests = Vec::new();
+                    proof::substitute_condition_type(
+                        checker,
+                        source,
+                        terms,
+                        left,
+                        (Some(owner), &[], arguments),
+                        Some(&mut requests),
+                    )?;
+                    if let [request] = requests.as_mut_slice()
+                        && request.original == left
+                    {
+                        request.result = right.into();
+                        !self
+                            .projections
+                            .get_or_insert_with(Box::default)
+                            .project_overlap_inputs(checker, source, terms, requests)?
+                    } else {
+                        false
+                    }
+                }
                 Predicate::ForAll(id) => {
                     self.impossible_quantified_trait(checker, source, terms, owner, arguments, id)?
                 }

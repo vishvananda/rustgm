@@ -1,12 +1,15 @@
 # PA20 fixture ownership
 
-The manifest registers 1,759 exact text-oracle cases. The semantic lane has
-532 accepted and 95 rejected cases. The LowIR lane has 698 accepted and
-432 rejected programs. One semantic-positive
-fixture deliberately retains a lifetime error rejected by LowIR and rustc.
+The manifest registers 1,777 exact text-oracle cases. The semantic lane has
+534 accepted and 97 rejected cases. The LowIR lane has 706 accepted and
+440 rejected programs. One semantic-positive fixture deliberately retains a
+lifetime error rejected by LowIR and rustc.
 
 Fixture families:
 
+- `coherence/member-conditions` compares a known associated member against a
+  blanket impl condition. An equal member and two open headers both keep
+  the conflict.
 - `impl-lifetimes`: an omitted lifetime in an associated output cannot introduce
   an impl input binder; this rejection accompanies PA19's qualified input cases.
 - `projections`: qualified/shorthand paths, complete type/lifetime/const inputs,
@@ -19,6 +22,9 @@ Fixture families:
   shorthand and a nested default, with missing-implementation and object
   opponents and two header-phase (`Source: Fill`) controls. `written-self`
   keeps a written `Self` in an associated type's bound as the trait's own.
+  `structured-results` forwards a known operand whose tuple or nominal
+  output fixes another type parameter. A stronger bound on that parameter
+  rejects.
   `tuple-inference` fixes a tuple element through a function's associated
   equality or a later method's receiver bound. An ambiguous choice between
   two tuple impls and a failed element bound both reject.

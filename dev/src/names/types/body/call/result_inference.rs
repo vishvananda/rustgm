@@ -1353,8 +1353,21 @@ impl Body<'_, '_> {
                 Shape::Reference(mutable, _, ty) if binder.is_none() => (ty, Some(mutable)),
                 _ => (right, None),
             };
-            let Shape::Parameter(formal, _) = types.get(target) else {
-                continue;
+            let formal = match types.get(target) {
+                Shape::Parameter(formal, _) => Some(formal),
+                // An instantiated callback clause can place an open type
+                // inside a lifetime-bearing result, e.g. `(&'a T, E)`.
+                // Its ordinary lifetime arguments belong to this call.
+                Shape::Aggregate(..) | Shape::Tuple(..)
+                    if binder.is_none()
+                        && borrow.is_none()
+                        && types.has_parameters(right)
+                        && types.has_regions(right)
+                        && !types.contains_projection(right) =>
+                {
+                    None
+                }
+                _ => continue,
             };
             if binder.is_some_and(|regions| {
                 regions == 0
@@ -1392,13 +1405,22 @@ impl Body<'_, '_> {
                 None => false,
             };
             let types = &mut self.checker.typed.types;
-            if known(formal) || !types.generic_inputs(left).into_iter().all(known) {
+            if formal.is_some_and(known) || !types.generic_inputs(left).into_iter().all(known) {
                 continue;
             }
-            let Some(Argument::Type(result)) = argument(formal) else {
-                continue;
-            };
             let terms = &mut self.scratch.terms;
+            let result = if let Some(formal) = formal {
+                let Some(Argument::Type(result)) = argument(formal) else {
+                    continue;
+                };
+                result
+            } else {
+                if types.generic_inputs(right).into_iter().all(known) {
+                    continue;
+                }
+                Substitute::new(types, terms, self.checker.graph, source, argument)
+                    .apply_reusing(right, &mut self.scratch.call_substitution)?
+            };
             let Some(projection) =
                 Substitute::new(types, terms, self.checker.graph, source, argument)
                     .reuse(&mut self.scratch.call_substitution, |substitute| {

@@ -92,6 +92,12 @@ and the receiver supplies `I = (u8, ?A, bool)`, that member fixes `?A` to
 with the same member leave the choice ambiguous
 (`tests/spec/projections/tuple-inference/`).
 
+A function can forward an operand with a known associated result such as
+`F: Call<&'a u8, Output = (&'a u8, E)>`. Instantiate the callee's lifetimes
+before matching the tuple or nominal result with that member. This fixes
+`E` even when the call returns only `E::Mapped`. Check the resulting bounds
+on `E` as usual (`tests/spec/projections/structured-results/`).
+
 A projection on a caller parameter whose parent no premise names, as
 `<T as KeySizeUser>::KeySize` under `T: Wrap` with `trait Wrap: InnerUser` and
 only `impl<T: InnerUser> KeySizeUser for T`, takes the one applicable impl's
@@ -260,6 +266,13 @@ Coherence asks whether headers can coexist, separately from whether a particular
 caller proves their predicates. Missing implementations in the current registry
 are not general negative evidence about other compatible implementations. Preserve
 the existing special rules for builtin traits, derives and Drop conformance.
+
+A condition can rule out a shared input when its projection has a known
+value. If `<u8 as Erase>::Repr` is `u8`, then
+`impl<T: Erase<Repr = Handle>> Write for T` can coexist with
+`impl Write for u8`. A matching member causes a conflict. When both
+subjects remain open, two different required values alone cannot establish
+disjointness (`tests/spec/coherence/member-conditions/`).
 
 Traverse recursive obligations iteratively, with explicit pending, active and
 completed states and bounded work. An inductive cycle is not a proof. A cycle
