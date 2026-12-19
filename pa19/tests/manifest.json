@@ -19022,6 +19022,234 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/one-trait.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/two-impls.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/inherent-ignored.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/receiver-argument.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/trait-arguments.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/parameter-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/function-value.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/unimported-homonym.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.implicit-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/ambiguous-traits.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/trait-out-of-scope.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/inherent-only.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/bound-out-of-scope.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/unknown-self.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/inferred-self-paths/unimplemented.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.implicit-paths"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

@@ -142,6 +142,13 @@ Method-own requirements, later call arguments and expected results cannot choose
 between distinct method names. After selecting a name, ordinary inference may
 resolve multiple applications of that same trait.
 
+The prefix of `<_>::make()` is an inference variable. It has no inherent
+methods or parameter bounds, and an unknown Self cannot rule out a trait, so
+every trait in scope declaring the name is a candidate: one such trait makes
+the path `<_ as Trait>::make()`, whose Self and trait arguments ordinary
+inference then decides; two are ambiguous and none is an error
+(`tests/spec/inferred-self-paths/`).
+
 For dot calls, consider each built-in dereference of the receiver, then value,
 shared-borrow and mutable-borrow candidates in that order. At each candidate,
 inherent methods precede parameter-bound and lexical trait methods. Static

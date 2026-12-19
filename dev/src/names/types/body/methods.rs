@@ -941,8 +941,7 @@ impl Body<'_, '_> {
             else {
                 continue;
             };
-            let Some(choice) =
-                self.lexical_implementation(site, subject, definition, declaration)?
+            let Some(choice) = self.path_implementation(site, subject, definition, declaration)?
             else {
                 continue;
             };
@@ -1007,6 +1006,30 @@ impl Body<'_, '_> {
             .terms
             .finish_known(&mut self.checker.typed.types, subject)
             .map_err(|failure| self.checker.error(site, failure.message()))
+    }
+
+    /// Selects a lexical trait's item for a type-relative path. An inferred
+    /// Self, as in `<_>::make()`, has no inherent or bound candidates and
+    /// cannot rule a trait out: every trait in scope declaring the name
+    /// applies, with Self and the trait's arguments left to inference.
+    fn path_implementation(
+        &mut self,
+        site: Site,
+        subject: Term,
+        definition: DefId,
+        declaration: DefId,
+    ) -> Result<Option<LexicalSelection>> {
+        let root = self.scratch.terms.root(subject);
+        if self.scratch.terms.variable_class(root) != Some(Class::Any) {
+            return self.lexical_implementation(site, subject, definition, declaration);
+        }
+        self.spend_method_candidate(site)?;
+        Ok(Some(LexicalSelection::Inferred {
+            declaration,
+            definition,
+            subject: root,
+            autoref: None,
+        }))
     }
 
     pub(super) fn lexical_implementation(

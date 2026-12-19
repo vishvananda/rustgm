@@ -31,6 +31,13 @@ compilers; nine negatives preserve method conformance, caller escape, receiver
 invariance and coherence requirements. The associated
 output-only lifetime rejection belongs to PA20.
 
+`inferred-self-paths/` looks up `<_>::name` among the traits in scope. Eight
+programs execute: the expected type, a receiver argument or a type parameter
+decides Self, an inherent function of the settled type is not consulted, and
+an unimported homonym does not compete. Six negatives reject two traits in
+scope, no trait in scope, an inherent-only function, a bound whose trait is not
+in scope, an undecided Self and an unimplemented Self.
+
 `receiver-subtyping/` instantiates the selected impl afresh for each call. A
 by-value `Res<Cow<'de>, u8>` receiver, or the same argument to `Res::map` or a
 free function, is a subtype of the instance, so a mapper whose impl requires
