@@ -30,10 +30,11 @@
         "collect, partition and unzip",
         "nested and zero-sized element vectors",
         "Vec::leak",
-        "borrowed concat and join results passed where a slice or str reference is expected"
+        "borrowed concat and join results passed where a slice or str reference is expected",
+        "a ref mut pattern binding over an indexed Vec element"
       ],
-      "source_sha256": "fe137437a9d70b1690223e17836654a45a0693369a4c7749fdc2b10a726a7937",
-      "stdout_sha256": "1af2f8706924899585400f3ba7e38ef1046930621d18ab2721bd63479b146409"
+      "source_sha256": "0ebbeeaf819d6b13ef413148d4d371f8fd6060218ef5165211506974aa8d8993",
+      "stdout_sha256": "b66dcb05a096ab0eb6fcb21240d2e979a04968e0e339a8e19e615a8593e8a960"
     },
     {
       "name": "string",

@@ -144,6 +144,21 @@ fn width(text: &str) -> usize {
     text.len()
 }
 
+/// A `ref mut` binding over `states[from]` borrows the element through
+/// `IndexMut`, as regex-automata's NFA builder patches a state in place.
+#[derive(Debug)]
+enum State {
+    Empty { next: usize },
+    Other,
+}
+
+fn patch(states: &mut Vec<State>, from: usize, to: usize) {
+    match states[from] {
+        State::Empty { ref mut next } => *next = to,
+        State::Other => {}
+    }
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let mut values: Vec<i32> = Vec::new();
     writeln!(out, "empty {} {} {:?} {:?}", values.len(), values.is_empty(), values.pop(), values.first())?;
@@ -274,6 +289,13 @@ fn run(out: &mut Out) -> fmt::Result {
     windows.iter_mut().for_each(|v| *v *= 2);
     let peaks: Vec<i32> = windows.windows(3).filter(|w| w[1] > w[0] && w[1] > w[2]).map(|w| w[1]).collect();
     writeln!(out, "windows {:?} {:?} {:?}", peaks, windows.chunks(2).map(|c| c.iter().sum::<i32>()).collect::<Vec<_>>(), windows.split_first())?;
+    let mut states = vec![State::Empty { next: 0 }, State::Other, State::Empty { next: 0 }];
+    patch(&mut states, 0, 2);
+    patch(&mut states, 1, 0);
+    if let State::Empty { ref mut next } = states[2] {
+        *next = 7;
+    }
+    writeln!(out, "patched {:?}", states)?;
     let leaked: &'static mut [u16] = Vec::leak(vec![7u16, 8]);
     leaked[0] += 1;
     writeln!(out, "leak {:?}", leaked)?;

@@ -466,6 +466,23 @@ impl Body<'_, '_> {
         Ok(value)
     }
 
+    /// rustc checks a scrutinee or initializer as a mutable place when one
+    /// of its patterns binds by `ref mut`, so `match v[i] { Some(ref mut
+    /// x) => .. }` selects `IndexMut` like `&mut v[i]`. Finish the returned
+    /// scope as mutable after checking the source.
+    pub(in crate::names::types::body) fn begin_binding_demand(
+        &mut self,
+        source: Site,
+        binds_mutably: impl FnOnce(&Self) -> bool,
+    ) -> Option<(usize, usize)> {
+        let place = matches!(
+            self.checker.syntax(self.transparent(source)),
+            Syntax::Index(..) | Syntax::Field(..) | Syntax::Unary(UnaryOp::Deref, _)
+        );
+        (place && self.checker.for_lowir && binds_mutably(self))
+            .then(|| self.begin_place_demand(source, true))
+    }
+
     pub(in crate::names::types::body) fn begin_place_demand(
         &mut self,
         source: Site,

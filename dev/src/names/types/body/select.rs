@@ -176,6 +176,37 @@ impl Checker<'_> {
             }
         }
     }
+
+    /// Whether a pattern binds by `ref mut` anywhere, as rustc's
+    /// `contains_explicit_ref_binding` reports a mutable binding.
+    pub(in crate::names::types) fn binds_by_mutable_reference(&self, pattern: Site) -> bool {
+        let mut work = vec![pattern];
+        while let Some(site) = work.pop() {
+            let Some(site) = self.graph.unwrapped(site) else {
+                continue;
+            };
+            match self.syntax(site) {
+                Syntax::Binding {
+                    by_ref: true,
+                    mutable: true,
+                    ..
+                } => return true,
+                Syntax::Binding {
+                    subpattern: Some(inner),
+                    ..
+                }
+                | Syntax::Group(inner)
+                | Syntax::Expansion(_, Some(inner))
+                | Syntax::PatternField(_, inner)
+                | Syntax::ReferencePattern(_, inner) => work.push(site.child(inner)),
+                Syntax::Pattern(_, _, nodes) | Syntax::StructPattern(_, nodes, _) => {
+                    work.extend(self.children(site, nodes));
+                }
+                _ => {}
+            }
+        }
+        false
+    }
 }
 
 impl<'g> Body<'_, 'g> {
@@ -250,7 +281,14 @@ impl<'g> Body<'_, 'g> {
         let context = (selected, wildcard, reachable);
         let annotation = (inferred, annotation_root);
         let Some(source) = source else {
-            return self.infer_initializer(value, pattern, ty, annotation, context);
+            let demand = self.begin_binding_demand(value, |body| {
+                body.checker.binds_by_mutable_reference(pattern)
+            });
+            let result = self.infer_initializer(value, pattern, ty, annotation, context)?;
+            if let Some(scope) = demand {
+                self.finish_place_demand(scope, true)?;
+            }
+            return Ok(result);
         };
         let parent = self
             .local_initializer

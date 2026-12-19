@@ -29,8 +29,11 @@ arguments, associated output, and ordinary method requirements.
 - For shared indexing, borrow the receiver, evaluate the index, and dereference
   the selected `Index` call's returned reference as a place. Use `IndexMut`
   for writes and mutable borrows, with the same `Index::Output` and the
-  selected mutable receiver and result. Preserve one-time evaluation and
-  place identity through nested indexing, receiver adjustment, and capture.
+  selected mutable receiver and result. A `match`, `let`, `if let` or
+  `while let` source whose pattern binds by `ref mut` is such a borrow
+  (`tests/spec/index-mut/ref-mut-binding.rs`). Preserve one-time evaluation
+  and place identity through nested indexing, receiver adjustment, and
+  capture.
 - Preserve PA10's right-hand-side-first order for primitive compound
   assignments. An overloaded assignment evaluates its destination before
   the right-hand side and uses the selected mutable receiver call. Preserve

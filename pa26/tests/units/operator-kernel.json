@@ -835,6 +835,99 @@
    }
   },
   {
+   "path": "tests/spec/index-mut/ref-mut-binding.rs",
+   "source_sha256": "2668ec23d04b4a114d83150c2bcd3c0eae038f687ea87aa08007fb371908fe67",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/ref-mut-binding-field.rs",
+   "source_sha256": "eecac58665cb6556575e77536bb7d302f0c21e49b8d10cb47c86c94f63e100ce",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/ref-mut-binding-shared.rs",
+   "source_sha256": "0204ff960a3903fdfd209fab57773de2b42af0be7fdbd43aefd5901517252b98",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/ref-mut-binding-let-shared.rs",
+   "source_sha256": "e5e37b759bc5b53ca9d32c875c11749393210cb23d3ca09da18b5f5ce7b4146a",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/index-mut/ref-mut-binding-immutable.rs",
+   "source_sha256": "5ac44879460195292e5d8ed34ac1dc738dcdc0ee9ffb5a2ebeb1f297c53ffd0c",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.mutable-indexing"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
    "path": "tests/spec/index-mut/borrow-conflict.rs",
    "source_sha256": "dc14f00a23d351ebec1d05eac85bda7e7f8559a854a6b38d71d6d63a7161bea8",
    "exit_status": 1,

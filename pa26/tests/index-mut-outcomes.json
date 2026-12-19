@@ -477,6 +477,66 @@
         "status": 0,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/index-mut/ref-mut-binding.rs",
+      "exit_status": 0,
+      "features": [
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/ref-mut-binding-field.rs",
+      "exit_status": 0,
+      "features": [
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/ref-mut-binding-shared.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/ref-mut-binding-let-shared.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/index-mut/ref-mut-binding-immutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa26.mutable-indexing"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
     }
   ]
 }

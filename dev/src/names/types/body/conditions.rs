@@ -50,7 +50,13 @@ impl Body<'_, '_> {
             Syntax::LetCondition(pattern, input) => {
                 self.checker.typed.patterns.chains.push(site);
                 let input = site.child(input);
+                let demand = self.begin_binding_demand(input, |body| {
+                    body.checker.binds_by_mutable_reference(site.child(pattern))
+                });
                 let value = self.expression_in_context(input, None, reachable, true)?;
+                if let Some(scope) = demand {
+                    self.finish_place_demand(scope, true)?;
+                }
                 let ty = self.scrutinee_type(input, value)?;
                 self.capture_place_access(input, ty, super::closure::CaptureAccess::Read)?;
                 let pattern = self.select_pattern(site.child(pattern), ty, Some(input))?;

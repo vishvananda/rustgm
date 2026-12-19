@@ -17,12 +17,24 @@ impl Body<'_, '_> {
         hint: Option<Term>,
         reachable: bool,
     ) -> Result<Value> {
+        let demand = self.begin_binding_demand(subject, |body| {
+            let checker = &body.checker;
+            checker.children(site, arms).any(|arm| {
+                checker.graph.unwrapped(arm).is_some_and(|arm| {
+                    matches!(checker.syntax(arm), Syntax::Arm(pattern, ..)
+                        if checker.binds_by_mutable_reference(arm.child(pattern)))
+                })
+            })
+        });
         let file = self.checker.graph.modules.file(site.file);
         let arms = file
             .arena
             .children(arms)
             .filter_map(|node| self.checker.graph.unwrapped(site.child(node)));
         let scrutinee = self.expression_in_context(subject, None, reachable, true)?;
+        if let Some(scope) = demand {
+            self.finish_place_demand(scope, true)?;
+        }
         // Reserve the enclosing arm range before any nested match appends
         // its arms. Select each pattern when visiting that arm's syntax.
         let start = self.checker.typed.patterns.arms.len();
