@@ -278,8 +278,18 @@ impl Annotation<'_, '_> {
                 .graph
                 .index_operator(false)
                 .is_some_and(|header| Some(member) == header.output);
+        // A method on a concrete reference can name an associated type
+        // from its receiver's other impl. Its reference lifetime belongs to
+        // this signature, but the referent can already select the member.
+        let receiver_member = self.checker.for_lowir
+            && !family
+            && written
+            && matches!(
+                self.checker.typed.types.get(goal.subject),
+                Shape::Reference(..)
+            );
         if self.signature_source.is_none()
-            || self.projection_parent.is_some() && !index_output
+            || self.projection_parent.is_some() && !index_output && !receiver_member
             || self.checker.header_readiness.is_some()
             || self.checker.parameterized(owner)
             || self

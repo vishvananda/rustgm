@@ -279,6 +279,11 @@ scope while keeping its lifetime slots distinct from the method's. Reject a
 fixed `'static` input or a projection that needs a stronger premise
 (`tests/spec/projections/signature-binders/`).
 
+A method on `&Row` may use `Self::Slice` from another impl for `&Row`.
+Use the selected member when checking the method's parameters and passing
+them to generic functions. The [constructor examples](tests/spec/selection/reference-members/lowir/)
+cover both named and elided receiver lifetimes.
+
 ### Coherence and recursive obligations
 
 Validate all impls, including unused ones, for orphan legality and overlap within
