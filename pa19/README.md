@@ -101,7 +101,13 @@ blanket and conditional impls, closed bounds, nominal requirements and the
 existing generic Drop coverage rules. Unknown Self is not guessed from a registry
 of impls. Type/const arguments may be inferred when complete goal equations select
 an unambiguous candidate. Defer uncertain alternatives; numeric defaults apply
-only after ordinary inference and trait progress stop.
+only after ordinary inference and trait progress stop. Once a method call's
+receiver fixes Self, its dispatch goal makes that progress before an argument
+is checked against an open trait input, so the unique
+`impl Convert<&Program> for Item` fixes the input of `item.convert(program)`
+and a `&mut Program` argument, alone or in a tuple, coerces to `&Program`
+under a fresh lifetime. A second implementation leaves the input to the
+argument's own type (`tests/spec/trait-argument-coercion/`).
 
 A unique compatible impl may expose a partial type constructor or array length
 before every parameter is resolved. Retain that candidate and its unfinished

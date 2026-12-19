@@ -108,6 +108,7 @@ struct ArgumentContext {
     origin: ArgumentOrigin,
     opaque_argument: Option<ReborrowTarget>,
     bound_receiver: bool,
+    receiver_dispatch: bool,
     defer: DeferredBorrows,
     later_borrows: LaterBorrows,
     scope: ArgumentScope,
@@ -757,6 +758,7 @@ impl Body<'_, '_> {
             },
             opaque_argument,
             bound_receiver: reborrow_bound_receiver,
+            receiver_dispatch: receiver.is_some(),
             defer: DeferredBorrows {
                 reborrow: receiver.is_none()
                     && self.defer_call_reborrows(
@@ -1586,6 +1588,11 @@ impl Body<'_, '_> {
         context: &mut ArgumentContext,
     ) -> Result<Value> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
+        if trait_call && context.receiver_dispatch && self.is_open_call_type_argument(parameter) {
+            // The receiver has fixed Self. A unique implementation can fix
+            // this input before the argument is checked and coerced to it.
+            self.advance_dispatch_inputs()?;
+        }
         let trait_input = (trait_call || context.origin.constructor_operand)
             && self.is_open_call_type_argument(parameter);
         let borrowed_trait_input = trait_call

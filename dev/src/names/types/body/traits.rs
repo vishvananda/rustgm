@@ -2046,6 +2046,36 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    /// Selects the pending method dispatch goals before an argument meets
+    /// an open trait input. rustc resolves that input with the call's
+    /// obligations first, so a unique implementation fixes it and the
+    /// argument coerces to the header's type. A caller premise for the trait,
+    /// quantified or not, instead fixes the input once the operand is
+    /// checked, and an unproven goal stays pending.
+    pub(super) fn advance_dispatch_inputs(&mut self) -> Result<()> {
+        self.collect_callable_traits()?;
+        self.prepare_trait_assumptions()?;
+        let mut index = 0;
+        while let Some((site, goal)) = self.scratch.trait_work.pending.get(index) {
+            let work = &self.scratch.trait_work;
+            if matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
+                && work.assumptions.matching(goal.definition).is_empty()
+                && !work.assumptions.has_quantified_trait(goal.definition)
+            {
+                let (site, goal) = (*site, goal.clone());
+                self.scratch.trait_work.proof.open_header_lifetimes = true;
+                let outcome = self.prove_body_trait(site, &goal);
+                self.scratch.trait_work.proof.open_header_lifetimes = false;
+                if matches!(outcome?, Outcome::Proven(_)) {
+                    self.scratch.trait_work.pending.remove(index);
+                    continue;
+                }
+            }
+            index += 1;
+        }
+        Ok(())
+    }
+
     fn park_trait(
         &mut self,
         readiness: &mut Readiness,

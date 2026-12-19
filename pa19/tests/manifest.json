@@ -19624,6 +19624,66 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/unique-impl.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/two-impls.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/wrong-referent.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/trait-argument-coercion/live-borrow.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }

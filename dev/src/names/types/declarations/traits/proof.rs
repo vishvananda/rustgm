@@ -320,6 +320,11 @@ pub(in crate::names::types) struct TraitProof {
     cycle_hits: u32,
     pub(in crate::names::types) alias_equalities: u32,
     pub(in crate::names::types) callable_lifetime_mismatch: bool,
+    /// A method's dispatch is selected before its arguments, so the
+    /// selected header's lifetimes open as fresh regions for the trait
+    /// inputs it fixes, as `impl Convert<&Program> for Item` does for
+    /// `item.convert(program)`.
+    pub(in crate::names::types) open_header_lifetimes: bool,
     pub(in crate::names::types) requirements: Vec<Predicate>,
     pub(in crate::names::types) equalities: Vec<(Region, Region)>,
     memo: HashMap<Application, (Implementation, List, List)>,
@@ -840,7 +845,10 @@ impl TraitProof {
         let key = goal
             .resolve(&mut checker.typed.types, terms)
             .map_err(|failure| checker.error(source, failure.message()))?;
-        if key.is_none() && matches!(goal.origin, Some(GoalOrigin::EarlyConstant)) {
+        if key.is_none()
+            && (self.open_header_lifetimes
+                || matches!(goal.origin, Some(GoalOrigin::EarlyConstant)))
+        {
             // An inferred input may contain a lifetime from the selected header.
             // Open it before unifying so it cannot escape as a bound slot.
             self.witness_mode = WitnessMode::Fresh;
