@@ -308,6 +308,31 @@ fn evens(limit: u32) -> impl Iterator<Item = u32> + Clone {
     (0..limit).filter(|v| v % 2 == 0)
 }
 
+/// The largest key that `key` gives an entry of `list`, with the first entry
+/// that has it. Only the borrowed callable's bound names `K`.
+fn largest_by<'a, T, K: PartialOrd>(list: &'a [T], key: &impl Fn(&T) -> K) -> Option<(K, &'a T)> {
+    let mut best: Option<(K, &'a T)> = None;
+    for entry in list {
+        let next = key(entry);
+        if best.as_ref().is_none_or(|(most, _)| next > *most) {
+            best = Some((next, entry));
+        }
+    }
+    best
+}
+
+fn keys_of<T, K, F: Fn(&T) -> K>(pair: &[T; 2], key: &F) -> [K; 2] {
+    [key(&pair[0]), key(&pair[1])]
+}
+
+fn weight(v: &Vec2) -> (i32, i32) {
+    (v.x * v.x + v.y * v.y, v.x)
+}
+
+fn first<T: Copy>(pair: &(T, T)) -> T {
+    pair.0
+}
+
 trait Animal {
     fn sound(&self) -> &'static str;
 }
@@ -477,5 +502,14 @@ fn run(out: &mut Out) -> fmt::Result {
     let mut real = Bag { item: 0.5 };
     real.refill(&Bag { item: 2.5f64 });
     writeln!(out, "literal receivers {:?} {:?} {:?} {}", wide, typed, bag.item, real.item)?;
+    // A borrowed function item or stored closure is the callable parameter
+    // itself. Its signature gives the bound's result at the call, before a
+    // later use, an iterator over the result included, needs that type.
+    let points = [Vec2 { x: 3, y: -4 }, Vec2 { x: -1, y: 5 }];
+    let by_y = |v: &Vec2| v.y;
+    writeln!(out, "borrowed callables {:?} {:?}", largest_by(&points, &weight), largest_by(&points, &by_y).map(|(y, v)| y * v.x))?;
+    let pairs = [(2u8, 9u8), (7, 1)];
+    let heaviest = keys_of(&points, &weight).into_iter().max();
+    writeln!(out, "borrowed keys {:?} {:?} {}", heaviest, largest_by(&pairs, &first), keys_of(&pairs, &first).into_iter().sum::<u8>())?;
     Ok(())
 }

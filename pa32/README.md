@@ -202,6 +202,17 @@ Without an applicable trait the call is an error: `let x = 2; x.pow(2)`, or
 `48.is_ascii_digit()` although only `u8` has that method
 (`tests/spec/core-consumers/integers.rs`).
 
+A borrowed argument can supply a callable type parameter. In
+`largest_by(&points, &weight)` with `key: &impl Fn(&T) -> K`, the referent
+of `&weight` is the parameter itself: the item type of `weight`. Under the
+bound's binder over `&T`, only that item's signature gives `K = (i32, i32)`,
+so take it at the call, as for an unborrowed `weight`. Later uses need that
+type: formatting the result, or iterating `keys_of(&points, &weight)` with
+`.into_iter().max()`. A stored closure borrowed the same way works alike, as
+does a generic item such as `&first`, whose own type argument comes from the
+bound. The call still proves the complete bound
+(`tests/spec/core-consumers/traits-generics.rs`).
+
 Build `alloc` in [PA33](../pa33/README.md) once `core` and its consumers
 pass. With the [PA34](../pa34/README.md) driver, you can also run the
 core-only upstream checks in [PA35](../pa35/README.md).

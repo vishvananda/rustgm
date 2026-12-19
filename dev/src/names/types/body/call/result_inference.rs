@@ -323,12 +323,25 @@ impl Body<'_, '_> {
                 true,
             );
         }
-        let Some(Shape::Closure(_, signature, ..)) = shape else {
-            return Ok(());
+        let signature = match shape {
+            Some(Shape::Closure(_, signature, ..))
+                if self.scratch.terms.find_root(signature).concrete().is_none() =>
+            {
+                signature
+            }
+            // The referent is the callable type parameter itself, so a
+            // function item, a typed closure or an opaque callable
+            // determines the bound's result as it does by value.
+            Some(Shape::Item(..) | Shape::Closure(..) | Shape::Opaque(..)) => {
+                return self.infer_callable_value_inputs(
+                    (callee, source),
+                    (template, Some(formal)),
+                    operand,
+                    None,
+                );
+            }
+            _ => return Ok(()),
         };
-        if self.scratch.terms.find_root(signature).concrete().is_some() {
-            return Ok(());
-        }
         // A borrow of a stored closure does not type a closure expression at
         // this call. Feed the same contextual signature to its shared terms
         // before generic completion. The call still owes the quantified proof.
@@ -356,13 +369,13 @@ impl Body<'_, '_> {
         operand: Term,
         preview: Option<Term>,
     ) -> Result<()> {
+        let formal = self.call_type_parameter(template, position);
         let (operand, shape) = self.shape(operand);
-        let source_sysroot = self.checker.graph.has_source_sysroot();
-        if source_sysroot
+        if self.checker.graph.has_source_sysroot()
             && matches!(shape, Some(Shape::Parameter(..)))
             && let Some(parameter) = operand.concrete()
         {
-            let Some(formal) = self.call_type_parameter(template, position) else {
+            let Some(formal) = formal else {
                 return Ok(());
             };
             return self.infer_forwarded_callable_arguments(
@@ -372,6 +385,20 @@ impl Body<'_, '_> {
                 false,
             );
         }
+        self.infer_callable_value_inputs((callee, source), (template, formal), operand, preview)
+    }
+
+    /// Previews the signature of a callable operand of the call's type
+    /// parameter `formal` against that parameter's callable bound.
+    fn infer_callable_value_inputs(
+        &mut self,
+        (callee, source): (Site, Site),
+        (template, formal): (CallTemplate, Option<DefId>),
+        operand: Term,
+        preview: Option<Term>,
+    ) -> Result<()> {
+        let (operand, shape) = self.shape(operand);
+        let source_sysroot = self.checker.graph.has_source_sysroot();
         let infer_closure = source_sysroot && matches!(shape, Some(Shape::Closure(..)));
         // Even a fully determined opaque operand can constrain an open
         // consumer through the argument and result types of its public bound.
@@ -398,7 +425,7 @@ impl Body<'_, '_> {
             // supplied its contextual input types.
             preview
         } else {
-            let Some(formal) = self.call_type_parameter(template, position) else {
+            let Some(formal) = formal else {
                 return Ok(());
             };
             let Some(CallableHint { signature, .. }) =

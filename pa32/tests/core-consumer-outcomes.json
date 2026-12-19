@@ -217,10 +217,11 @@
         "drop order",
         "test attribute removal through a core prelude import alias",
         "generic arrays and tuples of a derived Copy struct copied by value",
-        "method lookup on tuple, Option and literal receivers whose types still hold integer literals"
+        "method lookup on tuple, Option and literal receivers whose types still hold integer literals",
+        "borrowed function items and stored closures that give a callable bound's result"
       ],
-      "source_sha256": "093977affc854caaaa357c6bc41aee3b005c40c116c05988b758bbbbbbdd3f46",
-      "stdout_sha256": "4b57858a9c0424b4337cf077700226f557992f80dbd154ba4515e4c0452f8d1f"
+      "source_sha256": "e083dc7b565d9213c3b87e38f170bd669b081a3e58b0868bc520110d1a8a2270",
+      "stdout_sha256": "3727970d34ceee0fd92f442d2ea2e5a37a97ba74fa34fa65032ad5cac6654474"
     },
     {
       "name": "cells-mem",
