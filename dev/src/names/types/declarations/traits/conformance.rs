@@ -937,7 +937,7 @@ impl Conformance {
         expected: TypeId,
     ) {
         proof.well_formed(&checker.typed, expected, true, source);
-        proof.compare_with_free(&checker.typed, actual, expected, source, None);
+        proof.compare_method_signature(&checker.typed, actual, expected, source);
     }
 
     fn check_requirements(

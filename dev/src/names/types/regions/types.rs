@@ -960,6 +960,150 @@ impl Proof {
             left_env: 0,
             right_env: u32::from(first.is_some()),
         });
+        self.drain_comparison(typed, sources, &mut scratch);
+        self.compare_scratch = scratch;
+    }
+
+    /// Compares an implementation method's signature with the trait's
+    /// signature instantiated for that implementation. As in rustc's method
+    /// comparison, the trait signature's late-bound lifetimes become
+    /// placeholders, and the well-formedness of its instantiated inputs and
+    /// output is assumed for them. A receiver `&'r mut Cursor<'s>` thus
+    /// implies `'s: 'r`, so the implementation may return `&'s u8` where
+    /// the trait returns `&'r u8`.
+    pub(in crate::names::types) fn compare_method_signature(
+        &mut self,
+        typed: &TypedCrate,
+        actual: TypeId,
+        expected: TypeId,
+        source: Site,
+    ) {
+        let (
+            Shape::Function {
+                binders: left_binders,
+                parameters: left_parameters,
+                result: left_result,
+                ..
+            },
+            Shape::Function {
+                binders: right_binders,
+                parameters: right_parameters,
+                result: right_result,
+                ..
+            },
+        ) = (typed.types.get(actual), typed.types.get(expected))
+        else {
+            self.compare_with_free(typed, actual, expected, source, None);
+            return;
+        };
+        if actual == expected || self.overflow {
+            return;
+        }
+        let mut scratch = std::mem::take(&mut self.compare_scratch);
+        scratch.frames.clear();
+        scratch.stack.clear();
+        scratch.frames.push(Frame {
+            parent: 0,
+            first: 2,
+            count: self.universals,
+            free: None,
+        });
+        if scratch.work == 0 {
+            self.overflow = true;
+            self.compare_scratch = scratch;
+            return;
+        }
+        scratch.work -= 1;
+        // Open the binders as `compare_pair` does for a covariant pair:
+        // placeholders for the trait, then variables for the implementation.
+        self.universes += 1;
+        let universe = self.universes;
+        let right_env = self.frame(
+            &mut scratch.frames,
+            0,
+            right_binders,
+            Node::Universal(universe),
+        );
+        let left_env = self.frame(
+            &mut scratch.frames,
+            0,
+            left_binders,
+            Node::Variable(universe),
+        );
+        let inputs = typed.types.lists.get(right_parameters);
+        for &ty in inputs.iter().chain([&right_result]) {
+            self.assume_formation_in_frame(typed, ty, right_env, &scratch.frames, source);
+        }
+        let result = Pair {
+            left: left_result,
+            right: right_result,
+            variance: Variance::Covariant,
+            invariant_regions: false,
+            left_env,
+            right_env,
+        };
+        scratch.stack.push(result);
+        for (&left, &right) in typed
+            .types
+            .lists
+            .get(left_parameters)
+            .iter()
+            .zip(inputs)
+            .rev()
+        {
+            scratch.stack.push(Pair {
+                left,
+                right,
+                variance: Variance::Contravariant,
+                ..result
+            });
+        }
+        self.drain_comparison(typed, (source, source), &mut scratch);
+        self.compare_scratch = scratch;
+    }
+
+    /// Assumes the well-formedness of `ty`, whose regions belong to `env`.
+    fn assume_formation_in_frame(
+        &mut self,
+        typed: &TypedCrate,
+        ty: TypeId,
+        env: u32,
+        frames: &[Frame],
+        source: Site,
+    ) {
+        if !typed.types.has_regions(ty) && !typed.types.has_parameters(ty) {
+            return;
+        }
+        let mut walk = std::mem::take(&mut self.walk);
+        let summary = walk.summary(typed, ty);
+        for &(longer, shorter) in &summary.well_formed {
+            if let (Some(longer), Some(shorter)) = (
+                self.in_frame(longer, env, frames),
+                self.in_frame(shorter, env, frames),
+            ) && longer != 0
+                && longer != shorter
+            {
+                self.append(Edge { longer, shorter }, true, source);
+            }
+        }
+        if let Some(rigid) = &summary.rigid {
+            for &(parameter, shorter) in &rigid.bounds {
+                if let Some(shorter) = self.in_frame(shorter, env, frames) {
+                    let longer = self.parameter_node(parameter);
+                    self.relate_rigid(longer, shorter, true, source);
+                }
+            }
+        }
+        self.overflow |= walk.exhausted;
+        self.walk = walk;
+    }
+
+    fn drain_comparison(
+        &mut self,
+        typed: &TypedCrate,
+        sources: (Site, Site),
+        scratch: &mut CompareScratch,
+    ) {
         while let Some(pair) = scratch.stack.pop() {
             if scratch.work == 0 || self.overflow {
                 self.overflow = true;
@@ -979,7 +1123,6 @@ impl Proof {
                 &mut scratch.stack,
             );
         }
-        self.compare_scratch = scratch;
     }
 
     fn compare_pair(

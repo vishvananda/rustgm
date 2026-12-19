@@ -66,6 +66,13 @@ const parameters remain rigid during conformance. An impl method cannot require
 stronger conditions than the trait promises, except requirements already proved
 from the impl environment or other applicable impls.
 
+Compare an impl method with the trait method instantiated for the impl. The
+trait signature's late-bound lifetimes are placeholders, and the
+well-formedness of its inputs and output is assumed: a receiver
+`&'r mut Cursor<'s>` implies `'s: 'r`, so the impl may return `&'s u8` where
+the trait returns `&'r u8`. A call still sees the trait's result
+(`tests/spec/signature-implied-bounds/`).
+
 A source trait function marked `final` must have its real provided body and
 cannot be overridden by an implementation. An ordinary provided trait method
 remains overridable. The actual keyword requires PA31 feature authority; this

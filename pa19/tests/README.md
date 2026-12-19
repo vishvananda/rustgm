@@ -38,6 +38,14 @@ free function, is a subtype of the instance, so a mapper whose impl requires
 negatives reject unrelated lifetimes, an invariant argument and a result
 outliving its receiver.
 
+`signature-implied-bounds/` compares an impl method with the trait method
+instantiated for the impl, assuming the well-formedness of that signature's
+inputs and output, as bincode's `SliceReader::peek_read` needs. An impl
+returns `&'s u8` where the trait returns a borrow of `&mut self` or `&self`.
+The program executes; three negatives reject a result no input relates, a
+`'static` promise and a caller that keeps the trait's result past the
+receiver's scope.
+
 `trait-bounds/written-self/` keeps a `Self` written among a trait path's
 arguments as the enclosing trait's `Self`, not the bound's subject: a method
 bound `T: Fill<Self>` in its declaration, conformance and a call, with an

@@ -18845,6 +18845,62 @@
       }
     },
     {
+      "path": "tests/spec/signature-implied-bounds/receiver-implied-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/signature-implied-bounds/unrelated-result.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/signature-implied-bounds/static-result.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/signature-implied-bounds/trait-result-caller.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.impl-lifetimes"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
       "path": "tests/spec/trait-bounds/written-self/local-add.rs",
       "exit_status": 0,
       "features": [
