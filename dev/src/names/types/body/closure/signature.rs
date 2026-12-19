@@ -396,12 +396,27 @@ impl CapturedRegions {
     }
 }
 
+impl super::Lexical<'_> {
+    // An inferred callable can have a known result lifetime before
+    // the type using it is known. Import that lifetime from its actual
+    // owner through each intervening closure, as for a concrete capture.
+    fn import_call_region(&self, owner: Site, region: Region, depth: u32) -> Option<Region> {
+        let origin = if self.body == owner {
+            region
+        } else {
+            self.enclosing?.import_call_region(owner, region, depth)?
+        };
+        Some(self.regions.import(self.signature, origin, depth))
+    }
+}
+
 impl Body<'_, '_> {
     pub(in crate::names::types::body) fn open_deferred_callable_signature(
         &mut self,
         site: Site,
         signature: Term,
         binders: u32,
+        owner: Option<Site>,
     ) -> Result<Term> {
         self.open_call_binders(site, binders);
         let arguments = std::mem::take(&mut self.scratch.call_binders);
@@ -410,14 +425,27 @@ impl Body<'_, '_> {
             captures: &[],
             remove_binder: true,
         };
-        let map = |region, depth| match region {
-            Region::Bound {
-                depth: found,
-                index,
-            } if found == depth && index >= binders => None,
-            _ => Some(env.region(region, depth)),
+        let lexical = self.closure_lexical.take();
+        let enclosing = owner.filter(|&owner| owner != self.regions.root);
+        let map = |region, depth| {
+            if matches!(region, Region::Bound { depth: found, index } if found == depth && index >= binders)
+            {
+                return None;
+            }
+            let imported = if let Some(owner) = enclosing
+                && (matches!(region, Region::Pending(_))
+                    || matches!(region, Region::Bound { depth: found, .. } if found > depth))
+            {
+                lexical
+                    .as_ref()?
+                    .import_call_region(owner, region, depth + 1)?
+            } else {
+                region
+            };
+            Some(env.region(imported, depth))
         };
         let opened = self.map_deferred_closure_signature(site, signature, 0, &map);
+        self.closure_lexical = lexical;
         self.scratch.call_binders = arguments;
         opened.map(|(signature, _)| signature)
     }
@@ -866,19 +894,20 @@ impl Body<'_, '_> {
             && self.shape(result).1.is_none()
     }
 
-    pub(in crate::names::types::body) fn opens_deferred_closure_captures(
+    pub(in crate::names::types::body) fn shared_signature_owner(
         &self,
         shape: Option<Shape<Term>>,
-    ) -> bool {
+    ) -> Option<Site> {
         let Some(Shape::Closure(id, ..)) = shape else {
-            return false;
+            return None;
         };
         self.checker
             .typed
             .closure_signature_owners
-            .as_ref()
-            .and_then(|owners| owners.get(&id))
-            .is_some_and(|owner| owner.shared && owner.body == self.regions.root)
+            .as_ref()?
+            .get(&id)
+            .filter(|owner| owner.shared)
+            .map(|owner| owner.body)
     }
 
     pub(in crate::names::types::body) fn late_closure_input_witnesses(

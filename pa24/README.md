@@ -125,6 +125,11 @@ LowIR instances.
   the input lifetime of `Data<'a>` in `Pair<Data<'a>, Extra<U>>` while
   a later use determines `U`. An unrelated output lifetime still rejects
   (`tests/spec/open-closure-results/map-pending.rs` and `map-escape.rs`).
+  A nested closure can call a captured closure whose result contains a
+  borrow and an open type argument. Import the borrow from the body that
+  defines the captured closure. Each nested call retains its lifetime
+  even when only the final use fixes the open type
+  ([lookup example](tests/spec/open-closure-results/nested-borrow.rs)).
   A returned function pointer field can name a lifetime of the creator.
   For example, the field `visit: fn(&mut dyn Seed<'de>)` in a closure's
   inferred result takes `'de` from the assigned function. Keep that

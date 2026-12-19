@@ -1986,13 +1986,14 @@ impl Body<'_, '_> {
         {
             return Ok(self.shape(opened));
         }
+        let owner = self.shared_signature_owner(shape);
         let signature = match term.concrete() {
             Some(signature) => signature,
             None if let (term, Some(Shape::Function { binders, .. })) = self.shape(term)
                 && (matches!(shape, Some(Shape::Function { .. }))
                     || closure
                         && (binders != 0
-                            || self.opens_deferred_closure_captures(shape)
+                            || owner.is_some()
                             || self.has_shared_closure_inputs(shape))) =>
             {
                 // The arguments to this invocation may still determine the
@@ -2008,7 +2009,8 @@ impl Body<'_, '_> {
                     // Removing the signature binder also shifts enclosing
                     // lifetimes into the caller's scope, even when the
                     // signature binds no lifetimes of its own.
-                    let opened = self.open_deferred_callable_signature(site, term, binders)?;
+                    let opened =
+                        self.open_deferred_callable_signature(site, term, binders, owner)?;
                     return Ok(self.shape(opened));
                 }
             }
@@ -2032,14 +2034,6 @@ impl Body<'_, '_> {
             return Ok(self.shape(signature.into()));
         }
         let signature = if let Some(Shape::Closure(id, ..)) = shape {
-            let owner = self
-                .checker
-                .typed
-                .closure_signature_owners
-                .as_ref()
-                .and_then(|owners| owners.get(&id))
-                .filter(|owner| owner.shared)
-                .map(|owner| owner.body);
             let slots = if owner == Some(self.regions.root) {
                 self.universal_slots
             } else {

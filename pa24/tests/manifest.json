@@ -17905,6 +17905,59 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/open-closure-results/nested-borrow.rs",
+      "source_sha256": "826f07bd9e82045c814caa9720328e39ae182bbaf50c910f52fae8b6b7b790f0",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/open-closure-results/nested-mapped.rs",
+      "source_sha256": "60c67ed4f615453b132c46bce3a010a41d6b057bf9afbbd5b020e0dc24c549a3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/open-closure-results/nested-escape.rs",
+      "source_sha256": "1564b990068dd362b62a4cd9a41b04d837ffeebdc1876e6a024668e0b800aa48",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
     }
   ]
 }
