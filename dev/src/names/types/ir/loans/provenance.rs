@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 use super::places::{Places, Root, Step, offset};
 use super::points::Points;
 use super::{
-    BlockId, BorrowKind, Budget, Check, Context, Instruction, LocalId, LocalRole, NodeId, PathId,
-    Place, Rvalue, Shape, TemporaryEnd, TypeId, ValueId, places,
+    BOX_PAYLOAD, BlockId, BorrowKind, Budget, Check, Context, Instruction, LocalId, LocalRole,
+    NodeId, PathId, Place, Rvalue, Shape, TemporaryEnd, TypeId, ValueId, places,
 };
 use crate::names::types::store::Region;
 
@@ -613,11 +613,8 @@ impl Provenance {
                                 output.push(fallback(places, &query));
                             } else {
                                 extend_fields(places, path, &mut query.fields, budget)?;
-                                let track = query.fields.is_empty()
-                                    && matches!(
-                                        cx.types.get(binding.ty),
-                                        Shape::Reference(true, ..)
-                                    );
+                                let track =
+                                    mutable_reference_slot(cx, binding.ty, &query.fields, budget)?;
                                 self.load(points, places, &query, local, location, track, budget)?;
                             }
                         }
@@ -1096,11 +1093,54 @@ fn returned_reference(
 // in terms of `ty`'s own regions.
 fn reference_at(
     cx: &Context<'_>,
-    mut ty: TypeId,
+    ty: TypeId,
     fields: &[Step],
     budget: &mut Budget,
 ) -> Check<Option<(Region, bool)>> {
     let mut arguments = Vec::new();
+    let Some(ty) = projected_type(cx, ty, fields, &mut arguments, budget)? else {
+        return Ok(None);
+    };
+    Ok(match cx.types.get(ty) {
+        Shape::Reference(mutable, region, _) => {
+            let region = applied_region(region, &arguments);
+            (!matches!(region, Region::Static | Region::Erased)).then_some((region, mutable))
+        }
+        _ => None,
+    })
+}
+
+// Whether `fields` select a mutable reference in a local of type `ty`
+// through tuple and struct fields alone, as the pointer slot of a tuple that
+// an `if` or `match` produces. Each definition of the local that reaches a
+// read then gives the slot a distinct pointer on its own path, so a loan
+// issued on another path does not reach an access through it.
+fn mutable_reference_slot(
+    cx: &Context<'_>,
+    ty: TypeId,
+    fields: &[Step],
+    budget: &mut Budget,
+) -> Check<bool> {
+    if !fields.iter().all(|&step| match step {
+        Step::Tuple(_) => true,
+        Step::Field(field) => field != BOX_PAYLOAD,
+        _ => false,
+    }) {
+        return Ok(false);
+    }
+    Ok(projected_type(cx, ty, fields, &mut Vec::new(), budget)?
+        .is_some_and(|ty| matches!(cx.types.get(ty), Shape::Reference(true, ..))))
+}
+
+// The type that `fields` select in a value of type `ty`. `arguments` holds
+// the selected type's owner's lifetime arguments in terms of `ty`'s regions.
+fn projected_type(
+    cx: &Context<'_>,
+    mut ty: TypeId,
+    fields: &[Step],
+    arguments: &mut Vec<Region>,
+    budget: &mut Budget,
+) -> Check<Option<TypeId>> {
     for &field in fields.iter().rev() {
         budget.charge(1)?;
         ty = match (cx.types.get(ty), field) {
@@ -1108,7 +1148,7 @@ fn reference_at(
                 cx.types.lists.get(fields)[index as usize]
             }
             (Shape::Aggregate(..), Step::Field(field) | Step::UnionField(field)) => {
-                field_type(cx, ty, field, &mut arguments, budget)?
+                field_type(cx, ty, field, arguments, budget)?
             }
             (
                 Shape::Array(element, _) | Shape::DependentArray(element, _),
@@ -1117,13 +1157,7 @@ fn reference_at(
             _ => return Ok(None),
         };
     }
-    Ok(match cx.types.get(ty) {
-        Shape::Reference(mutable, region, _) => {
-            let region = applied_region(region, &arguments);
-            (!matches!(region, Region::Static | Region::Erased)).then_some((region, mutable))
-        }
-        _ => None,
-    })
+    Ok(Some(ty))
 }
 
 // A field's declared type names its owner's lifetime parameters, which the
