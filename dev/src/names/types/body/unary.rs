@@ -213,8 +213,9 @@ impl Body<'_, '_> {
         // As in rustc, the operand of `-` and `!` takes the expectation of
         // the whole expression. Only an operand that coerces its result to
         // the expected type, a block, `if`, `match` (and so `?`) or `loop`,
-        // uses it to select its type before the operator is chosen. A call
-        // or path operand gets no type from it.
+        // uses it: its result coerces to that type, which becomes the type
+        // the operator is chosen for, as the whole expression's result
+        // must coerce to it too. A call or path operand gets no type from it.
         let coerces = matches!(
             self.checker.syntax(leaf),
             Syntax::Block(BlockFlavor::Plain | BlockFlavor::Unsafe, ..)
@@ -222,9 +223,14 @@ impl Body<'_, '_> {
                 | Syntax::Match(..)
                 | Syntax::Loop(..)
         );
-        let value = self.expression(operand, expected.filter(|_| coerces), reachable);
+        let target = expected.filter(|_| coerces);
+        let value = self.expression(operand, target, reachable);
         self.negated_operand = previous;
-        let value = value?;
+        let mut value = value?;
+        if let Some(target) = target {
+            self.coerce(value.term, target, operand, operand)?;
+            value.term = target;
+        }
         if let Some(call) = self.operator_call(
             site,
             crate::names::external::Operator::Unary(op),

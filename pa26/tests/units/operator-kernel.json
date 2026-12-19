@@ -502,6 +502,61 @@
    }
   },
   {
+   "path": "tests/spec/operators/unary-coerced-reference.rs",
+   "source_sha256": "e78a0f1623306753121721f0491debd6855eac915159a0ac3ad8529585d39658",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/operators/unary-inferred-coercion.rs",
+   "source_sha256": "7b3efadb98b550fdb7c07f820ef3d699af4b6c5552345d65cc1d330f1676908d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/operators/unary-uncoerced-reference.rs",
+   "source_sha256": "fb471440b7293e7d1704f4ee39dcf5f259bfee39628a673945944b09418adab6",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.operators"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "codegen",
+    "reason": "Operator contract acceptance and rejection; independent native controls live in the maintainer suite."
+   }
+  },
+  {
    "path": "tests/spec/index-mut/store.rs",
    "source_sha256": "e72051b30151a95764ecc86ac93417d8cd5d2b9b55968d9eeb1c1043c5f5a50c",
    "exit_status": 0,

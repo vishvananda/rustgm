@@ -20,10 +20,12 @@ arguments, associated output, and ordinary method requirements.
   Overloaded operands evaluate in source order and pass through the normal
   call, move, and cleanup rules. Selected primitive methods retain PA11's
   checked arithmetic and use the correct scalar widths. The operand of `-`
-  or `!` takes the whole expression's expected type. A block, `if`,
-  `match`, or `loop` operand coerces its result to it and so can fix the
-  operand's type before the operator is selected; a call or path operand
-  gets no type from it.
+  or `!` takes the whole expression's expected type, which may still be an
+  inference variable, such as an unannotated local's. A block, `if`,
+  `match`, or `loop` operand coerces its result to it, so it can fix the
+  operand's type before the operator is selected, and the operator's
+  result must then coerce to the same type. A call, path, or borrow
+  operand gets no type from it.
 - For shared indexing, borrow the receiver, evaluate the index, and dereference
   the selected `Index` call's returned reference as a place. Use `IndexMut`
   for writes and mutable borrows, with the same `Index::Output` and the
