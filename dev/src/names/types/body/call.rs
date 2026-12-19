@@ -1068,6 +1068,9 @@ impl Body<'_, '_> {
                 .as_ref()
                 .ok_or(Missing("object arguments"))?
                 .in_call[index];
+            // Give the other arguments their usual priority before the
+            // callable supplies any remaining open object arguments.
+            self.infer_callable_object_input(argument)?;
             let ready = self
                 .scratch
                 .terms

@@ -1,0 +1,97 @@
+global @rg.vtable.0 : obj<48x8> [storage=readonly] = {
+  zero 8
+  i64 8
+  i64 8
+  ptr addr @rg.closure.0
+  ptr addr @rg.closure.adapter.FnMut.i3
+  zero 8
+}
+global @rg.data.1 : obj<1x1> [storage=readonly] = {
+  u8 4
+}
+function @rg.14() -> void {
+  slot $s0 : u8
+  slot $s1 : obj<8x8>
+  slot $s2 : ptr
+  slot $s3 : obj<8x8>
+  slot $s4 : ptr
+  slot $s5 : obj<16x8>
+  block ^b0:
+    store u8 1, $s0
+    %t0 = addr $s0
+    store ptr %t0, $s3
+    %t1 = addr $s3
+    %t2 = addr $s1
+    copyobj 8x8 %t1, %t2
+    %t3 = addr $s1
+    store ptr %t3, $s4
+    %t4 = load ptr $s4
+    %t5 = addr @rg.vtable.0
+    store ptr %t4, $s5
+    %t6 = addr $s5
+    %t7 = index u8 %t6, 8
+    store ptr %t5, %t7
+    %t8 = addr $s5
+    %t9 = call ptr @rg.13.i2(%t8)
+    store ptr %t9, $s2
+    %t10 = load ptr $s2
+    return void
+}
+function @rg.13.i2(%p0 : ptr) -> ptr {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load ptr %t3
+    store ptr %t1, $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    store ptr %t4, %t6
+    %t7 = addr @rg.data.1
+    store ptr %t7, $s2
+    %t8 = load ptr $s2
+    %t9 = addr $s1
+    %t10 = call ptr @rg.callable.virtual.0(%t9, %t8)
+    return ptr %t10
+}
+function @rg.callable.virtual.0(%p0 : ptr, %p1 : ptr) -> ptr {
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    %t5 = call ptr %t4(%t0, %p1) as (%p0 : ptr, %p1 : ptr) -> ptr
+    return ptr %t5
+}
+function @rg.closure.0(%p0 : ptr, %p1 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr %t0
+    return ptr %t1
+}
+function @rg.closure.adapter.FnMut.i3(%p0 : ptr, %p1 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr $s1
+    %t2 = call ptr @rg.closure.0(%t0, %t1)
+    return ptr %t2
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.14()
+    return i64 0
+}

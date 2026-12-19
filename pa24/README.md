@@ -135,6 +135,20 @@ LowIR instances.
   that takes the result by value. Keep that constraint through capture
   selection and reject a conflicting error type
   ([fold inputs](tests/spec/fold-inputs/)).
+  In nested callbacks, check a requirement on a captured input in the body
+  that chose its lifetime. A callback passed a row of string literals can
+  give its elements to a function requiring `&'static str`. A row holding
+  references to locals fails the same requirement
+  (`tests/spec/nested-callback-lifetimes/`).
+  When a function takes `&dyn Fn(&[u8], &u8) -> K`, infer `K` from a borrowed
+  closure or function item's signature. Prove the bounds on `K` and the
+  callable's receiver and lifetime requirements before erasing its type
+  (`tests/spec/callable-object-inference/`).
+  A closure that returns another closure inside a struct must preserve
+  its captured borrows even when the caller supplies the inner input
+  type later. A returned predicate can borrow a local of its creator,
+  but the borrow must remain valid until its last use
+  (`tests/spec/nested-filter/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

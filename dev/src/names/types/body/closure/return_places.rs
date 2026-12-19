@@ -72,7 +72,9 @@ pub(super) fn visit_component_regions(
                         .map(|index| terms.list_child(types, term, list, index)),
                 );
             }
-            Some(Shape::Array(child, _)) => work.push(child),
+            // Before a nested closure's inputs settle, its environment
+            // already carries the loans of the enclosing result.
+            Some(Shape::Array(child, _) | Shape::Closure(_, _, _, child)) => work.push(child),
             Some(Shape::Aggregate(_, _, regions, arguments)) => {
                 types
                     .region_lists
@@ -867,8 +869,11 @@ impl Body<'_, '_> {
         captures: &CapturedRegions,
         start: &FactStart,
     ) -> Result<()> {
+        let nested = self.closure_lexical.as_ref().is_some_and(|lexical| {
+            lexical.enclosing.is_some() && (scope.lexical() != 0 || captures.has_imports())
+        });
         if !self.checker.for_lowir
-            || !scope.has_contextual_regions() && !captures.has_inferred_origins()
+            || !nested && !scope.has_contextual_regions() && !captures.has_inferred_origins()
         {
             return Ok(());
         }
@@ -882,7 +887,7 @@ impl Body<'_, '_> {
             false,
         );
         flow.index();
-        if captures.forward_finished_requirements(&mut flow, scope, source) {
+        if captures.forward_finished_requirements(&mut flow, scope, source, nested) {
             Ok(())
         } else {
             Err(self
@@ -1260,6 +1265,15 @@ impl Body<'_, '_> {
                 ),
                 Vec::new(),
             ),
+            Some(Shape::Closure(id, signature, arguments, storage)) => {
+                // Map the captured storage in the enclosing scope. The
+                // callable's pending signature has its own binder.
+                let env = self.rewrite_deferred_regions(storage, replacements, rewritten);
+                if env == storage {
+                    return term;
+                }
+                (Shape::Closure(id, signature, arguments, env), Vec::new())
+            }
             Some(Shape::Aggregate(def, nominal, regions, arguments)) => {
                 let mut regions = self.checker.typed.types.region_lists.get(regions).to_vec();
                 for region in &mut regions {

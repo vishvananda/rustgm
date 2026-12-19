@@ -1,7 +1,7 @@
 use super::{
     ArgumentBorrows, ArgumentCoercion, Body, Children, ClosureArgument, Missing, NonZeroU32,
-    Primitive, ReborrowTarget, RegionCoercion, Result, Shape, Site, Term, Value, declarations,
-    store,
+    Primitive, ReborrowTarget, RegionCoercion, Relation, Result, Shape, Site, Term, Value,
+    declarations, store, terms,
 };
 use crate::names::types::FactResult;
 use crate::source::output_index;
@@ -136,6 +136,41 @@ impl Body<'_, '_> {
         // An indexed operand can still be waiting on its associated result
         // when the destination object is already known.
         Ok(defer_source && self.object_argument_source_pending(argument)?)
+    }
+
+    pub(super) fn infer_callable_object_input(&mut self, argument: ArgumentCoercion) -> Result<()> {
+        let site = argument.site;
+        let (
+            Some(Shape::Reference(_, _, from) | Shape::Pointer(_, from)),
+            Some(Shape::Reference(_, _, to) | Shape::Pointer(_, to)),
+        ) = (
+            self.shape(argument.actual).1,
+            self.shape(argument.expected).1,
+        )
+        else {
+            return Ok(());
+        };
+        if !self.scratch.terms.is_deferred_object(to) {
+            return Ok(());
+        }
+        let (actual, relation) = match self.shape(from).1 {
+            Some(Shape::Closure(_, signature, ..)) => (signature, Relation::ClosureInference),
+            Some(Shape::Item(_, signature, ..)) => (
+                signature,
+                Relation::CallableInference { inputs_only: false },
+            ),
+            _ => return Ok(()),
+        };
+        // A borrowed callable can determine an open object input or output,
+        // as in `&dyn Fn(&[u8]) -> K`. Infer only types from its signature.
+        // Erasure still proves every object bound after the call settles.
+        if let Some(expected) = self.object_closure_hint(site, to)?
+            && let Err(terms::Failure::Budget) =
+                self.relate_callable_operand((actual, expected), relation)
+        {
+            return Err(self.checker.error(site, terms::Failure::Budget.message()));
+        }
+        Ok(())
     }
 
     pub(super) fn object_argument_source_pending(

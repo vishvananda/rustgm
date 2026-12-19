@@ -194,6 +194,7 @@ impl CapturedRegions {
         flow: &mut OutputSources,
         scope: &Scope,
         source: Site,
+        nested: bool,
     ) -> bool {
         let mut complete = true;
         for (slot, _, incoming) in self.joined.borrow_mut().iter_mut() {
@@ -220,7 +221,11 @@ impl CapturedRegions {
                 }
                 // Stop at the first enclosing region on each path. Its own
                 // sources are visited from that region.
-                if inferred_target
+                // An enclosing closure names its inferred lifetimes by
+                // bound slots. Forward the constraint one frame at a time
+                // so the body that chose those lifetimes can prove it.
+                if nested
+                    || inferred_target
                     || self.inferred_origin(region)
                     || scope.is_contextual_region(region)
                 {
