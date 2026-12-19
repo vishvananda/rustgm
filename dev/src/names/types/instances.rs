@@ -289,6 +289,16 @@ pub(super) struct Instances {
 }
 
 pub(super) const STORAGE_LIMIT: usize = 64 * 1024 * 1024;
+const METADATA_STORAGE_LIMIT: usize = 4 * STORAGE_LIMIT;
+
+// Decode and instance replay both retain bodies. Grow each allowance
+// with the number of distinct templates it can actually use.
+pub(super) fn template_storage_limit(templates: usize) -> usize {
+    templates
+        .saturating_mul(32 * 1024)
+        .clamp(STORAGE_LIMIT, METADATA_STORAGE_LIMIT)
+}
+
 const STANDALONE_BODY_LIMIT: usize = 100_000;
 
 struct InstanceStorage {
@@ -311,7 +321,7 @@ impl InstanceStorage {
             };
         }
         let ceiling = if graph.metadata.is_some() {
-            4 * STORAGE_LIMIT
+            METADATA_STORAGE_LIMIT
         } else {
             STORAGE_LIMIT
         };
@@ -325,9 +335,7 @@ impl InstanceStorage {
     }
 
     fn limit_for(&self, templates: usize) -> usize {
-        templates
-            .saturating_mul(32 * 1024)
-            .clamp(self.limit, self.ceiling)
+        template_storage_limit(templates).clamp(self.limit, self.ceiling)
     }
 
     fn fits(&mut self, additional: usize, templates: usize) -> bool {

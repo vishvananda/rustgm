@@ -1,0 +1,32 @@
+function @rg.15322() -> void {
+  slot $s0 : i1
+  block ^b0:
+    %t0 = cmp eq u32 2187, 2187
+    %t1 = convert trunc i1 i64 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    store i1 %t1, $s0
+    jump ^b3
+  block ^b1:
+    %t2 = cmp eq u32 2187, 2187
+    %t3 = convert trunc i1 i64 %t2
+    store i1 %t3, $s0
+    jump ^b3
+  block ^b3:
+    %t4 = load i1 $s0
+    %t5 = convert zext u32 i1 %t4
+    %t6 = cmp eq u32 %t5, 0
+    branch %t6, ^b4, ^b5
+  block ^b5:
+    %t7 = binary udiv u32 1, %t5
+    return void
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15322()
+    return i64 0
+}

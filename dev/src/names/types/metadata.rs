@@ -1373,7 +1373,12 @@ impl TypedCrate {
         self.imported_body_storage = self
             .imported_body_storage
             .checked_add(storage)
-            .filter(|size| *size <= instances::STORAGE_LIMIT)
+            .filter(|size| {
+                // Only decoded templates earn extra capacity. A large
+                // export directory or repeated lookups earn none.
+                *size <= instances::STORAGE_LIMIT
+                    || *size <= instances::template_storage_limit(self.imported_bodies.len())
+            })
             .ok_or("metadata template storage budget exhausted")?;
         Ok(())
     }

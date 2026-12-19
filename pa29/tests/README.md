@@ -1,7 +1,7 @@
 # PA29 fixture ownership
 
 The released `declarations` component publishes `units/declarations.json` and
-the reference sidecars of its 30 cases; see the
+the reference sidecars of its 33 cases. See the
 [release record](../../docs/pa29-declarations-release.md). Three additional
 unpublished draft components prepare canonical manifests and verified sidecars
 while remaining unpublished until integration:
@@ -10,13 +10,13 @@ while remaining unpublished until integration:
   executables): `provided-contracts-v1` encoded provided-method transport,
   renamed alias, provider impl override, type/arity/trait/lifetime rejections,
   mismatched provider owner, and corrupt version envelope.
-- `value-metadata` (`units/value-metadata.json`, 47 cases, 22 native
+- `value-metadata` (`units/value-metadata.json`, 52 cases, 26 native
   executables, 3 objects): `storage-metadata`, `object-references`,
   `array-storage`, `closed-records`, `borrowed-interfaces` (excluding the
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 208 cases, 131 native
+- `generic-transport` (`units/generic-transport.json`, 213 cases, 134 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
@@ -30,6 +30,9 @@ while remaining unpublished until integration:
   `spec/static-initializer-closure/` checks an imported function-local
   static whose closure is linked from the provider, the allocation's address
   identity, and a constant initializer with a local binding.
+  `spec/template-storage/` checks two evaluations of a tree of imported
+  constant functions. Each function has its own typed body. Both evaluations
+  demand the same set of bodies.
   `spec/captured-receiver-const/` checks two const instantiations of an
   imported method whose receiver captures an implementation lifetime.
   `spec/nested-constant-owners/` keeps initializer-local constants under both

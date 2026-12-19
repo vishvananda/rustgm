@@ -81,7 +81,10 @@ Design the artifact and reader so separate compilation scales to `core`:
 - **Decode lazily on demand.** Separate lightweight export and header tables
   from indexed body, closure, inline-constant, and impl payloads so a consumer
   only decodes and remaps items demanded by name resolution, trait selection,
-  constant evaluation, or monomorphization.
+  constant evaluation, or monomorphization. Scale the storage allowance with
+  the number of distinct bodies decoded, subject to an overall limit.
+  Reusing a template at a second type adds no decoding allowance
+  ([template storage](tests/spec/template-storage/)).
 - **Trust producer-proved templates on read.** Validate wire framing, version
   and target compatibility, dependency crate identities, and index bounds when
   admitting an artifact. Do not re-run the provider's borrow, region, loan,
