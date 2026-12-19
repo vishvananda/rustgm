@@ -38,6 +38,11 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  A closure written where an `FnOnce` bound is expected, or one whose body
+  moves a capture out, is consumed by its call, so it may return an exclusive
+  loan it holds, such as `&mut *cursor` for a uniquely borrowed `cursor`.
+  Otherwise the closure is `FnMut` and may not, even if it is later passed
+  to an `FnOnce` parameter (`tests/spec/consuming-capture-loans/`).
 - Coerce noncapturing closures to compatible function pointers through the
   existing calling convention. Check inputs, result and callable safety. A
   captured closure must not silently discard its environment during coercion.

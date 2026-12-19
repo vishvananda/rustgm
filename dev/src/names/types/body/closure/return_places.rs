@@ -301,7 +301,15 @@ impl Body<'_, '_> {
         let output = known.map_or(output, Into::into);
         let source_profile = self.checker.for_lowir && self.checker.graph.has_source_sysroot();
         let source_context = contextual && source_profile;
-        let consuming = source_context && scope.consuming;
+        // A closure written where `FnOnce` is expected, or one whose body
+        // already moves a capture out, is consumed by its call. It can hand
+        // an exclusive loan it holds to its result.
+        let consuming = contextual && scope.consuming
+            || self
+                .scratch
+                .capture_uses
+                .as_ref()
+                .is_some_and(|uses| !uses.moving && uses.consumes_capture());
         let contextual_bounds = source_profile
             && (captures.has_inferred_origins() || contextual && scope.has_contextual_regions());
         let object_borrow = source_context

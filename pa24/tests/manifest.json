@@ -15578,6 +15578,123 @@
         "pa20.projections",
         "pa24.closures"
       ]
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/reborrow.rs",
+      "source_sha256": "a0e72ddbbc72af8965eb98d6456f1c281eccc3e97d0a121c9fddd973498d7b26",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/field-loan.rs",
+      "source_sha256": "cc05dd6c366c1cb592e68f4578974288e3a9a8200a8d74fb6e1f1ad5e5dcc23a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/mutable-callback.rs",
+      "source_sha256": "c6f455f9d57623fab58356ea58c929c1713f6c20f7cfbb5f5b058aafd79f9544",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/bound-later.rs",
+      "source_sha256": "b746006407ece969e42a36dfd54b1df47ffda230bfdf2e7ef22712dae6579bb0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/live-loan.rs",
+      "source_sha256": "3b1a60a653a0b1ff2f64c37b06367d791534343baac9d08188da87661266b60c",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/moved-capture.rs",
+      "source_sha256": "f562b4d605c9fbe40a4591b85a213ce6da0baaa70807469e54fde9f892fc750c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/consuming-capture-loans/moved-capture-fnmut.rs",
+      "source_sha256": "40c636931749b717fba97a5c0d4a2a830dc8d58b6d7550c41b581bf5739e20ed",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }
