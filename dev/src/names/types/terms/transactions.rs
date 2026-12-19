@@ -135,6 +135,7 @@ impl Terms {
 
     pub(super) fn set_entry(&mut self, term: Term, value: Entry) {
         let entry = &mut self.entries[term.0 as usize];
+        self.frame.record(term, *entry);
         if let Some(journal) = self.journal.get_mut()
             && journal.depth != 0
         {

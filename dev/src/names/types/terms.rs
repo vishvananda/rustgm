@@ -19,6 +19,7 @@ mod provenance;
 pub(super) use provenance::ProjectionProvenance;
 mod watch;
 pub(super) use watch::Dependency;
+mod settled;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(super) struct Term(u32);
@@ -282,6 +283,7 @@ pub(super) struct Terms {
     pub(super) never_fallback: TypeId,
     journal: OnDemand<Journal>,
     observers: Option<Box<watch::Observers>>,
+    frame: settled::Frame,
     objects: OnDemand<objects::ObjectTable>,
 }
 
@@ -308,6 +310,7 @@ impl Default for Terms {
             never_fallback: NEVER,
             journal: OnDemand::default(),
             observers: None,
+            frame: settled::Frame::default(),
             objects: OnDemand::default(),
         }
     }
@@ -328,6 +331,7 @@ impl Terms {
         self.walk.clear();
         self.compared.clear();
         self.budget = 8_000_000;
+        self.frame = settled::Frame::default();
         self.stop_observing();
     }
 

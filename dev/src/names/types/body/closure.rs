@@ -218,6 +218,8 @@ struct Deferred {
     universal_slots: u32,
     lexical_slots: u32,
     open_components: Vec<Term>,
+    // Creator terms bound here, saved in this body's lifetime frame.
+    body_holes: Box<[(Term, TypeId)]>,
     owned_inputs: Vec<NonZeroU32>,
     trait_owner: Option<DefId>,
     scoped_self: Option<(DefId, TypeId)>,
@@ -914,6 +916,7 @@ impl Body<'_, '_> {
         );
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
         child.scratch.terms.enter_observer_scope();
+        let outer = child.scratch.terms.enter_closure_frame();
         let checked = child.check_closure_body(
             (source, root),
             (parameters, result),
@@ -927,7 +930,7 @@ impl Body<'_, '_> {
         );
         child.scratch.terms.leave_observer_scope();
         std::mem::swap(&mut child.scratch.terms, &mut self.scratch.terms);
-        let (signature, known) = checked?;
+        let (mut signature, known) = checked?;
         let mut facts = starts.take(&mut child.checker.typed, root)?;
         let capture_uses = child.scratch.capture_uses.take();
         let mut state = if let Some((signature, _)) = known.as_ref() {
@@ -951,6 +954,7 @@ impl Body<'_, '_> {
                 universal_slots: child.universal_slots,
                 lexical_slots: scope.lexical(),
                 open_components: Vec::new(),
+                body_holes: Box::default(),
                 owned_inputs: Vec::new(),
                 trait_owner: child.trait_owner,
                 scoped_self: child.scoped_self,
@@ -968,6 +972,12 @@ impl Body<'_, '_> {
             Some(uses) => self.form_environment(source, id, *uses, (&scope, &capture_regions))?,
             None => UNIT.into(),
         };
+        // Forming the environment may finish an aggregate that contains a
+        // newly settled element. Include that binding before leaving the frame.
+        self.scratch
+            .terms
+            .include_creator_bindings(&mut signature.context_holes);
+        self.scratch.terms.leave_closure_frame(outer);
         capture_regions.form_joins(self, source, id, &scope)?;
         capture_regions.record_origins(root, self.regions.root, &scope, &mut facts.regions);
         scope.constrain_receiver_inputs(
@@ -1134,7 +1144,7 @@ impl Body<'_, '_> {
         let known = if known.is_some() && !inferred_places && signature.late_capture.is_none() {
             Some(self.finish_formed_closure_signature(
                 source,
-                &signature,
+                &mut signature,
                 (scope, capture_regions, starts),
             )?)
         } else {
@@ -1186,7 +1196,7 @@ impl Body<'_, '_> {
     fn finish_formed_closure_signature(
         &mut self,
         source: Site,
-        signature: &Signature,
+        signature: &mut Signature,
         (scope, captures, start): (&Scope, &CapturedRegions, &FactStart),
     ) -> Result<(TypeId, Vec<u32>)> {
         self.finish()?;
@@ -1204,6 +1214,9 @@ impl Body<'_, '_> {
         let (ty, caller_slots) = if signature.infer_input_lifetimes {
             (ty, caller_slots)
         } else {
+            self.scratch
+                .terms
+                .include_creator_bindings(&mut signature.context_holes);
             let ty = self.anchor_context_regions(ty, &signature.context_holes, start.regions);
             let (ty, settled) =
                 self.bind_settled_hole_inputs(ty, source, &signature.context_holes, start.regions);
@@ -1239,33 +1252,41 @@ impl Body<'_, '_> {
                 .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
                 .collect();
             let public = scope.export(self, ty, captures, &slots)?;
-            self.translate_context_holes(holes, (scope, captures, &slots));
+            self.translate_context_holes(holes, (scope, captures, &slots), None);
             return Ok((public.into(), shared || !slots.is_empty()));
-        }
-        if let Some(ty) = signature.concrete() {
-            return Ok((scope.export(self, ty, captures, &[])?.into(), shared));
         }
         let State::Deferred(deferred) = state else {
             unreachable!()
         };
-        let inputs = self.export_closure_inputs(
-            signature,
-            facts,
-            (parameter_end, captures.public_end() - scope.imported()),
-            &mut deferred.owned_inputs,
-        );
-        if shared || !inputs.is_empty() {
-            let (signature, open) =
-                scope.export_deferred(self, source, signature, (captures, &inputs))?;
-            self.translate_context_holes(holes, (scope, captures, &[]));
-            if self.closure_result_uses_caller_scope(signature, &open, hint, scope, captures) {
-                self.scratch.terms.retain_caller_result(signature);
+        let (public, open) = if let Some(ty) = signature.concrete() {
+            (scope.export(self, ty, captures, &[])?.into(), None)
+        } else {
+            let inputs = self.export_closure_inputs(
+                signature,
+                facts,
+                (parameter_end, captures.public_end() - scope.imported()),
+                &mut deferred.owned_inputs,
+            );
+            if shared || !inputs.is_empty() {
+                let (ty, open) =
+                    scope.export_deferred(self, source, signature, (captures, &inputs))?;
+                (ty, Some(open))
+            } else {
+                (signature, None)
+            }
+        };
+        // A deferred body can already have bound a captured place, even
+        // when the callable signature itself is concrete.
+        self.translate_context_holes(holes, (scope, captures, &[]), Some(deferred));
+        let shared = shared || open.is_some();
+        if let Some(open) = open {
+            if self.closure_result_uses_caller_scope(public, &open, hint, scope, captures) {
+                self.scratch.terms.retain_caller_result(public);
             } else {
                 deferred.open_components = open;
             }
-            return Ok((signature, true));
         }
-        Ok((signature, false))
+        Ok((public, shared))
     }
 
     fn written_closure_inputs(&self, source: Site, parameters: Children) -> bool {
@@ -1971,6 +1992,7 @@ impl Checker<'_> {
             universal_slots,
             lexical_slots,
             open_components,
+            body_holes,
             owned_inputs,
             trait_owner,
             scoped_self,
@@ -1994,6 +2016,12 @@ impl Checker<'_> {
         body.universal_slots = universal_slots;
         body.scoped_self = scoped_self;
         std::mem::swap(terms, &mut body.scratch.terms);
+        // The creator may have exported these bindings through several
+        // nested closures. Resume with this body's original names.
+        let mut restore = Vec::with_capacity(body_holes.len());
+        for &(hole, ty) in &body_holes {
+            restore.extend(body.scratch.terms.translate_hole(hole, ty));
+        }
         let settled = match &creator {
             Some(creator) => body.translate_settled_holes(
                 &open_components,
@@ -2050,6 +2078,9 @@ impl Checker<'_> {
         if let (Some(settled), Some(creator)) = (settled, &creator) {
             body.forward_settled_requirements((id, source), &settled, creator, published)?;
             settled.restore(&mut body);
+        }
+        for hole in restore {
+            body.scratch.terms.restore_hole(hole);
         }
         std::mem::swap(terms, &mut body.scratch.terms);
         let checked = Checked::take(signature, &mut scratch);

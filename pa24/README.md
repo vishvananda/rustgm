@@ -106,6 +106,12 @@ LowIR instances.
   a result that returns the input keeps the caller's loan live (E0506), and a
   `'static` the body requires falls to the caller (E0521)
   (`tests/spec/context-hole-lifetimes/`).
+  Apply the same rule when the closure fixes the type of a captured
+  place, for example by assigning `Some(view)` to a variable initialized
+  with `None`. The creator must keep the borrow live through the last use
+  of the stored value. This also holds when an inner closure writes the
+  value, when the creator reads it through another inferred type, or when
+  a `move` closure stores a copy of a reference.
   A closure whose input lifetime comes from the creator's inference, as
   `|p| &p.1` passed where `FnOnce(&'a Pair) -> U` is expected, can return a
   borrow reached from that input, also through the associated item of a

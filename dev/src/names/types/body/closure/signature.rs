@@ -1980,8 +1980,11 @@ impl Body<'_, '_> {
         &mut self,
         holes: &[Term],
         (scope, captures, slots): (&Scope, &CapturedRegions, &[(u32, Region)]),
+        deferred: Option<&mut super::Deferred>,
     ) {
+        let mut original = Vec::new();
         let caller = |region, nesting| scope.caller_region(region, nesting, captures, slots);
+        let mut translations = Vec::new();
         for &hole in holes {
             // A settled term links to its canonical type. An open one is
             // reached again through its settled parts.
@@ -2008,11 +2011,22 @@ impl Body<'_, '_> {
                 0,
                 &|region, nesting| caller(region, nesting).unwrap_or(region),
             );
-            if translated != ty {
-                // The closure's own uses are complete; only the caller
-                // reads the hole from here on.
-                let _ = self.scratch.terms.translate_hole(hole, translated);
+            // Even an identity mapping can change again as the enclosing
+            // body exports its own captures.
+            if deferred.is_some() && (translated != ty || self.closure_lexical.is_some()) {
+                original.push((hole, ty));
             }
+            if translated != ty {
+                translations.push((hole, translated));
+            }
+        }
+        if let Some(deferred) = deferred {
+            deferred.body_holes = original.into_boxed_slice();
+        }
+        // Read every hole before relinking any, so a hole that reaches
+        // another through its link is not translated twice.
+        for (hole, translated) in translations {
+            let _ = self.scratch.terms.translate_hole(hole, translated);
         }
     }
 

@@ -16703,6 +16703,316 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-fold.rs",
+      "source_sha256": "e0b3414aee9a54ac958f804cc8dec18c3a360d2a61722f5308691f479086ed52",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-fold-with.rs",
+      "source_sha256": "32cfcc1b9e1bd11d1f942c47b17fac0eb61f267407f1f1ad53fa9200fcc7f3a2",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-apply.rs",
+      "source_sha256": "6d64a0fe9ac426a82d06b620939d7ecd45256d6aa94a9b0abbca25ee434446b1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-move.rs",
+      "source_sha256": "e7413f56a4ff3d88d78ccb1cce19e0d3b58f8a759a625a8da157ae570c1e6958",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-environment.rs",
+      "source_sha256": "fbd52dfe4545149f01669865a550e8e58ef0086fd7af78a58df82ad8df2a0836",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/environment-borrow.rs",
+      "source_sha256": "d5c23c528820b6c66921071582e30686d0ed9e45b5e7b927e64b40e02fc80e6e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-nested.rs",
+      "source_sha256": "050063ed1c6df0236a85ea9c48fd19c98f0f79a8ab18941d30149303a3feace1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-assignment.rs",
+      "source_sha256": "f2dab21db072e28071e3a7b2cc806a6c434d595179b77c80562d3584aa213d14",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-two-sources.rs",
+      "source_sha256": "d4509887cd2c6526b1e11194be6dc0b4b66668b814ba103199a2aed6cc4b9770",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-indexed-write.rs",
+      "source_sha256": "c4d19b7e6dda16417c17c4e6997d0e0199a76e07a04a520d25212759dcddb096",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-reborrow.rs",
+      "source_sha256": "9b1409b5fe5d7bbe13af57a5bf840db99c72e39f7cf64bb92f03208e8dad53a3",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-nested-type.rs",
+      "source_sha256": "8eba69d64e3463e3d0cc62b422820a8e61ea9250576ce8a5210c2a0efc0e73b9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-replacement.rs",
+      "source_sha256": "ad5f9aed3dd460a5f461abbd7aade4d1ef0639f68861d524825e4fe3b0c2c6a7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/captured-stores.rs",
+      "source_sha256": "fe767500f1f1305d907f3f4805c98321dfe104980c25269a20147b7b123df534",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-stored-reborrow.rs",
+      "source_sha256": "93993bfcbf9c5b38c3d64ef2dc0894a57c51aa60712a90a0bafe695c7e089b8e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-stored-option.rs",
+      "source_sha256": "a509064f4276a27381eb02f591582ae1627fcbd4145e9bf350eb4d35952cfdb9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-field.rs",
+      "source_sha256": "394855a3eaabca593c1cd128094676eff282a85cc9914ec83a350dbc89d2dadd",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-tuple.rs",
+      "source_sha256": "17aca21928d9e6efd43abd3d49d3076f123188b8935cb64d1d1239af64c8df8c",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-open-input.rs",
+      "source_sha256": "58b87dd26a812bcfdbe6f58d08bb8ac79e8ff8dbeb6f8f586ee7aa8ef0c52edd",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/dying-capture-open-result.rs",
+      "source_sha256": "11382ff334fb0da16adaa68309c67b301f5cd8eea4255d6eebb1d4886d0c07a8",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
     }
   ]
 }
