@@ -2046,19 +2046,34 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    /// Selects the pending method dispatch goals before an argument meets
-    /// an open trait input. rustc resolves that input with the call's
-    /// obligations first, so a unique implementation fixes it and the
-    /// argument coerces to the header's type. A caller premise for the trait,
-    /// quantified or not, instead fixes the input once the operand is
-    /// checked, and an unproven goal stays pending.
-    pub(super) fn advance_dispatch_inputs(&mut self) -> Result<()> {
-        self.collect_callable_traits()?;
+    /// Selects the pending method dispatch goals whose trait arguments
+    /// still include `input` before an argument meets it. rustc resolves
+    /// that input with the call's obligations first, so a unique
+    /// implementation fixes it and the argument coerces to the header's
+    /// type. A caller premise for the trait, quantified or not, instead
+    /// fixes the input once the operand is checked, and an unproven goal
+    /// stays pending. A type parameter of the method itself, as `B` of
+    /// `fold<B, F>`, is no trait input: its argument infers it.
+    ///
+    /// Only the dispatch goal moves. The method's callable bounds, such as
+    /// `F: FnMut(B, Self::Item) -> B`, are collected after the arguments,
+    /// once a closure argument has settled the holes they name.
+    pub(super) fn advance_dispatch_input(&mut self, input: Term) -> Result<()> {
+        let input = self.scratch.terms.find_root(input);
+        let scratch = &self.scratch;
+        if !scratch
+            .trait_work
+            .pending
+            .iter()
+            .any(|(_, goal)| dispatch_takes(&scratch.terms, goal, input))
+        {
+            return Ok(());
+        }
         self.prepare_trait_assumptions()?;
         let mut index = 0;
         while let Some((site, goal)) = self.scratch.trait_work.pending.get(index) {
             let work = &self.scratch.trait_work;
-            if matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
+            if dispatch_takes(&self.scratch.terms, goal, input)
                 && work.assumptions.matching(goal.definition).is_empty()
                 && !work.assumptions.has_quantified_trait(goal.definition)
             {
@@ -3172,4 +3187,14 @@ impl BoundChoice {
             true
         }
     }
+}
+
+// Whether a method dispatch goal still takes the open type `input` as one of
+// its trait arguments.
+fn dispatch_takes(terms: &Terms, goal: &Goal, input: Term) -> bool {
+    matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
+        && goal
+            .arguments
+            .iter()
+            .any(|argument| matches!(*argument, Argument::Type(ty) if terms.find_root(ty) == input))
 }

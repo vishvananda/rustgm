@@ -1590,8 +1590,8 @@ impl Body<'_, '_> {
         let trait_call = context.trait_inputs != TraitCallInputs::None;
         if trait_call && context.receiver_dispatch && self.is_open_call_type_argument(parameter) {
             // The receiver has fixed Self. A unique implementation can fix
-            // this input before the argument is checked and coerced to it.
-            self.advance_dispatch_inputs()?;
+            // a trait input before the argument is checked and coerced to it.
+            self.advance_dispatch_input(parameter)?;
         }
         let trait_input = (trait_call || context.origin.constructor_operand)
             && self.is_open_call_type_argument(parameter);

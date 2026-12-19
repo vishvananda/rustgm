@@ -16190,6 +16190,61 @@
       }
     },
     {
+      "path": "tests/spec/context-hole-lifetimes/trait-input-fold.rs",
+      "source_sha256": "acfb3b4b69b0b6de15249fe3fe45e7bb3149475865687aa0aa58be85cc5bc382",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa19.trait-inference",
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/trait-input-fold-local-reject.rs",
+      "source_sha256": "3e772efd66e5fdc5e7e02796e556850c9256d5ec3707250f3f8be5e08e0ebab1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa19.trait-inference",
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/context-hole-lifetimes/trait-input-fold-moved-reject.rs",
+      "source_sha256": "b93736b42eea145fcc6d24e88f01705ab2e572719c5864d26bb500f5c0318c21",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa19.trait-inference",
+        "pa20.projections",
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
       "path": "tests/spec/context-hole-lifetimes/local-borrow.rs",
       "source_sha256": "35f42ae3b3a2e2fcd07f0e1b53044ec89e51d9969660ff46530cdc8d3f107f8a",
       "exit_status": 1,
