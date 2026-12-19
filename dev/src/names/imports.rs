@@ -1,5 +1,6 @@
 mod anonymous;
 mod globs;
+mod shared;
 mod visibility;
 
 use crate::fasthash::{HashMap, HashSet};
@@ -552,6 +553,7 @@ impl Resolver {
         }
         let mut any_conflict: Option<(ImportId, Key)> = None;
         let mut library_prefixes = BTreeMap::<ImportId, Vec<DefId>>::new();
+        let mut private = shared::PrivateGlobs::plan(&self.graph);
         let paths = std::mem::take(&mut self.graph.import_paths);
         let mut work = Worklist::new(self.graph.imports.len());
         while let Some(event) = work.queue.pop_front() {
@@ -649,7 +651,7 @@ impl Resolver {
                                 if let Some(target) = attempt.glob_scope {
                                     self.graph.imports[id.index()].glob_scope = Some(target);
                                     Users::add(&mut work.glob_users, target, id);
-                                    self.update_glob(&mut work, id, target)?;
+                                    self.update_glob(&mut work, &mut private, id, target)?;
                                 }
                             }
                         }
@@ -729,6 +731,7 @@ impl Resolver {
                 .extend(defs.into_iter().map(|def| (site, def)));
         }
         self.graph.import_paths = paths;
+        private.publish(&mut self.graph);
         if !self.graph.source_options.cap_lints {
             self.graph.hidden_glob_reexports =
                 visibility::hidden_glob_reexports(&self.graph, &work.candidates);
@@ -889,7 +892,21 @@ impl Resolver {
         }
     }
 
-    fn update_glob(&mut self, work: &mut Worklist, id: ImportId, source: ScopeId) -> Result {
+    fn update_glob(
+        &mut self,
+        work: &mut Worklist,
+        private: &mut shared::PrivateGlobs,
+        id: ImportId,
+        source: ScopeId,
+    ) -> Result {
+        let scope = self.graph.imports[id.index()].scope;
+        if let Some((keys, scanned)) = private.keys(&self.graph, scope, source) {
+            work.charge(scanned, &self.graph, id)?;
+            for &key in keys {
+                self.glob_binding(work, id, key)?;
+            }
+            return Ok(());
+        }
         let mut next = self.graph.scope(source).first;
         while let Some(index) = next {
             let slot = &self.graph.slots[index.index()];

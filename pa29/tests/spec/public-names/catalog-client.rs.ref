@@ -1,0 +1,63 @@
+function @rg.1168() -> void {
+  block ^b0:
+    %t0 = call u8 @rg.1171()
+    %t1 = call u8 @rg.1771()
+    %t2 = binary add u8 %t0, %t1
+    %t3 = cmp ult u8 %t2, %t0
+    branch %t3, ^b4, ^b5
+  block ^b5:
+    %t4 = call u8 @rg.2321()
+    %t5 = binary add u8 %t2, %t4
+    %t6 = cmp ult u8 %t5, %t2
+    branch %t6, ^b4, ^b6
+  block ^b6:
+    %t7 = cmp ne u8 %t5, 21
+    %t8 = convert trunc i1 i64 %t7
+    branch %t8, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t9 = call u8 @rg.1169(0)
+    jump ^b3
+  block ^b3:
+    return void
+  block ^b4:
+    call void @abort()
+    unreachable
+}
+function @rg.1171() -> u8 {
+  block ^b0:
+    %t0 = call u8 @rgc$7_636174616c6f67$7_636174616c6f67$f$5_76616c7565$()
+    return u8 %t0
+}
+function @rg.1771() -> u8 {
+  block ^b0:
+    %t0 = call u8 @rgc$7_636174616c6f67$7_636174616c6f67$f$5_76616c7565$()
+    return u8 %t0
+}
+function @rg.2321() -> u8 {
+  block ^b0:
+    %t0 = call u8 @rgc$7_636174616c6f67$7_636174616c6f67$f$5_76616c7565$()
+    return u8 %t0
+}
+function @rg.1169(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+declare function @rgc$7_636174616c6f67$7_636174616c6f67$f$5_76616c7565$() -> u8
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.1168()
+    return i64 0
+}

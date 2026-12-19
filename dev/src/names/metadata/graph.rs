@@ -322,7 +322,11 @@ impl Graph {
                 }
             }
             let members = match kind {
-                Kind::Module => Some(self.new_scope(ROOT, None, ScopeFlags::BARRIER)),
+                Kind::Module => Some(self.new_scope(
+                    ROOT,
+                    None,
+                    ScopeFlags::BARRIER.with(ScopeFlags::METADATA_MODULE),
+                )),
                 Kind::Enum => Some(self.new_scope(ROOT, None, ScopeFlags::VARIANTS)),
                 Kind::Trait => Some(self.new_scope(ROOT, None, ScopeFlags::ASSOCIATED)),
                 _ => None,

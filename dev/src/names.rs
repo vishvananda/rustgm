@@ -309,6 +309,7 @@ impl ScopeFlags {
     const QUANTIFIED: Self = Self(128);
     const FOREIGN_NON_EXHAUSTIVE_VARIANT: Self = Self(256);
     const TRAIT_BODY: Self = Self(512);
+    const METADATA_MODULE: Self = Self(1024);
 
     fn quantified(present: bool) -> Self {
         if present {
@@ -523,6 +524,7 @@ pub(crate) struct Graph {
     anonymous_inputs: AnonymousTypeInputs,
     expansions: Vec<Expansion>,
     imports: Vec<imports::Import>,
+    private_globs: Option<Box<HashMap<ScopeId, ImportId>>>,
     hidden_glob_reexports: Vec<(Site, Namespace)>,
     // Public unnamed trait re-exports that dependency metadata publishes in
     // its modules. A glob of such a module brings the trait into scope.
@@ -666,6 +668,7 @@ impl Graph {
             anonymous_inputs: AnonymousTypeInputs::None,
             expansions: Vec::new(),
             imports: Vec::new(),
+            private_globs: None,
             hidden_glob_reexports: Vec::new(),
             imported_anonymous_types: Vec::new(),
             anonymous_types: std::sync::OnceLock::new(),
@@ -731,6 +734,11 @@ impl Graph {
     }
 
     fn binding(&self, key: Key) -> Option<Binding> {
+        self.stored_binding(key)
+            .or_else(|| self.private_glob_binding(key))
+    }
+
+    fn stored_binding(&self, key: Key) -> Option<Binding> {
         self.slot(key, self.binding_hash.hash_one(key))
             .and_then(|id| self.slots[id.index()].binding)
     }

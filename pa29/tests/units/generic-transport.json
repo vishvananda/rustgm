@@ -251,6 +251,7 @@
     "tests/spec/anonymous-reexports/provider.rs",
     "tests/spec/anonymous-reexports/relay.rs",
     "tests/spec/anonymous-reexports/glob-client.rs",
+    "tests/spec/anonymous-reexports/shared-client.rs",
     "tests/spec/anonymous-reexports/nested-client.rs",
     "tests/spec/anonymous-reexports/relay-client.rs",
     "tests/spec/anonymous-reexports/crate-limited.rs",
@@ -8256,6 +8257,40 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/shared-client.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      },
+      "source_sha256": "8d266ff72cff89f30970c6b1e99947b79dc3aa482a285a24577e40382e95a20f"
     },
     {
       "path": "tests/spec/anonymous-reexports/nested-client.rs",

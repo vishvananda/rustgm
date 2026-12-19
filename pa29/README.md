@@ -23,6 +23,13 @@ consume the original `core` crate.
   `pub use crate::Trait as _;` binds no name but is part of its module's
   namespace: a client's glob of that module brings the trait into scope for
   method calls ([tests](tests/spec/anonymous-reexports/README.md)).
+  Many client modules may privately import the same provider with
+  `use provider::*;`. Share the published names across those modules.
+  Each module still applies its own visibility and shadowing rules, and
+  its trait methods must remain available to method lookup
+  ([names](tests/spec/public-names/shared-globs.rs),
+  [methods](tests/spec/anonymous-reexports/shared-client.rs),
+  [many consumers](tests/spec/public-names/catalog-client.rs)).
 - Export typed signatures, scalar bits, and the required nominal and array
   facts after checking the provider. Reconstruct those facts in a fresh
   consumer. Carry evaluated array lengths and enum discriminants with their

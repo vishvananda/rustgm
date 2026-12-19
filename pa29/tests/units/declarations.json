@@ -629,6 +629,80 @@
    }
   },
   {
+   "path": "tests/spec/public-names/shared-globs.rs",
+   "source_sha256": "a9560136f56b40c75c7dc460bdf0cf92ff642fb377d802f89d450b5cda728349",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.public-names"
+   ],
+   "work_units": [
+    "declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "first",
+     "path": "tests/spec/public-names/first.rs",
+     "crate_name": "origin",
+     "disambiguator": "first",
+     "externs": {}
+    },
+    {
+     "name": "second",
+     "path": "tests/spec/public-names/second.rs",
+     "crate_name": "origin",
+     "disambiguator": "second",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "one": "first",
+    "two": "second"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/public-names/catalog-client.rs",
+   "source_sha256": "ca658c29c5c6fee468654170900c49cb53e4ad032e3cc5e209039e3474f0ac38",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa29.public-names"
+   ],
+   "work_units": [
+    "declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "catalog",
+     "path": "tests/spec/public-names/catalog.rs",
+     "crate_name": "catalog",
+     "disambiguator": "catalog",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "catalog": "catalog"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
    "path": "tests/spec/public-names/hidden-path.rs",
    "source_sha256": "5e708da4a80e5cc9ec8dd80e864d520bed3aa00d72b9d6d8f8cf23546a002c79",
    "exit_status": 1,
@@ -844,6 +918,35 @@
    "externs": {
     "one": "first",
     "two": "second"
+   }
+  },
+  {
+   "path": "tests/spec/public-names/shared-private.rs",
+   "source_sha256": "f2afd82fb6b053083ef58f02ee94838e5bb9605f706584fa55fbbc922c07139d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa29.public-names"
+   ],
+   "work_units": [
+    "declarations"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "crates": [
+    {
+     "name": "first",
+     "path": "tests/spec/public-names/first.rs",
+     "crate_name": "origin",
+     "disambiguator": "first",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "one": "first"
    }
   },
   {
