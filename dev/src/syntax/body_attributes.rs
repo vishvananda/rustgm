@@ -61,6 +61,8 @@ pub(crate) enum BodyAttributeKind {
     // `#[rustc_inherit_overflow_checks]`: the function's arithmetic follows
     // the overflow checks of the crate it is instantiated into.
     InheritOverflowChecks,
+    // `#[thread_local]`: each thread has its own copy of the static.
+    ThreadLocal,
     Naked {
         word: bool,
     },
@@ -107,7 +109,7 @@ impl BodyAttribute {
     ) -> Option<Self> {
         use BodyAttributeKind::{
             Bench, DiagnosticDirective, Documentation, InheritOverflowChecks, Inline, Linkage,
-            Lint, MustUse, Naked, PrimitiveDocumentation, Test, TestCase, TrackCaller,
+            Lint, MustUse, Naked, PrimitiveDocumentation, Test, TestCase, ThreadLocal, TrackCaller,
             TraitDiagnostic, WordPath,
         };
 
@@ -167,6 +169,7 @@ impl BodyAttribute {
                 "rustc_inherit_overflow_checks" if matches!(input, Input::Word) => {
                     InheritOverflowChecks
                 }
+                "thread_local" if matches!(input, Input::Word) => ThreadLocal,
                 "no_mangle" => Linkage(LinkageAttribute::NoMangle, None),
                 "rustc_std_internal_symbol" if matches!(input, Input::Word) => {
                     Linkage(LinkageAttribute::StdInternalSymbol, None)

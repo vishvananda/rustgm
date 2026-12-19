@@ -198,6 +198,21 @@ impl TraitProof {
         result
     }
 
+    /// Proves a built-in auto trait that the crate never names. No impl
+    /// can be written for it, so only the structural rules apply.
+    pub(in crate::names::types::declarations::traits) fn prove_unnamed_auto_trait(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        (marker, subject): (AutoMarker, TypeId),
+    ) -> Result<bool> {
+        let root = (AutoTrait::builtin(marker), subject);
+        let outcome = self.auto_trait_fields(checker, source, terms, assumptions, root)?;
+        Ok(matches!(outcome, Outcome::Proven(_)))
+    }
+
     fn auto_trait_fields(
         &mut self,
         checker: &mut Checker<'_>,

@@ -5274,6 +5274,58 @@
       }
     },
     {
+      "path": "tests/spec/markers/shared-statics/static-object.rs",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/static-raw-pointer.rs",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/local-static-raw-pointer.rs",
+      "exit_status": 1,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/markers/shared-statics/static-sync-object.rs",
+      "exit_status": 0,
+      "features": [
+        "pa23.markers"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/members/object-members/argument.rs",
       "exit_status": 0,
       "features": [

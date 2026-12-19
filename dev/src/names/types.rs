@@ -2083,6 +2083,7 @@ impl Checker<'_> {
             }
         }
         self.start_auto_trait_cache();
+        self.check_shared_statics()?;
         if self.constants.inspect && self.typed.traits.constants.is_some() {
             self.typed.constant_publication = Some(Box::new(
                 constants::publication::Arguments::declarations(&self.typed, self.graph),

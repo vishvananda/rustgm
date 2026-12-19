@@ -46,6 +46,8 @@ existing LowIR backend contract.
   implementations and inherited object markers. An explicit implementation
   replaces the nominal family's structural default; its conditions and unsafe
   declaration rules still apply. Negative impls are outside the PA23 profile.
+  Every thread can read a static that is not `mut`, so its type must be
+  `Sync`, as in the [shared statics](tests/spec/markers/shared-statics/static-sync-object.rs).
 - Auto-trait demands on return-position `impl Trait` may require a completed
   defining body. Retain the pending proof, finish that body once, and close its
   hidden lifetimes using the actual CFG and borrow proof. Keep private hidden

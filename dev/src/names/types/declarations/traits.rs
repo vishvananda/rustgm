@@ -24,6 +24,7 @@ pub(super) use proof::{closed_type, compatible_arguments};
 mod copy_obligations;
 pub(in crate::names::types) mod results;
 pub(super) mod selection;
+mod shared_statics;
 mod specialization;
 pub(in crate::names::types) use specialization::Specializations;
 

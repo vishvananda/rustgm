@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-static-sync/main.rs",
+  "source_sha256": "cb78537c7ffea04e5f2423e4fc9960b69e2f4bd1df1d19cca990bacee9e59077",
+  "cfg": [
+    "reject_union"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "shared static type must implement Sync"
+  }
+}

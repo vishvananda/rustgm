@@ -627,16 +627,21 @@
       "id": "27.3",
       "contract": "Runtime unions and packed access",
       "implementation": "implemented_component",
-      "implemented": "Exact overlapping union places/layout, allowed-field identity, explicit destructor and packed raw/reference distinctions",
+      "implemented": "Exact overlapping union places/layout, allowed-field identity, explicit destructor and packed raw/reference distinctions. A union is `Sync` only when every field is, and a static that is not `mut`, not foreign and not thread-local must have a `Sync` type",
       "remaining": "General constant union storage is separate",
       "source": [
         "dev/src/names/types/aggregates.rs",
         "dev/src/names/types/body/select.rs",
-        "dev/src/names/types/layout.rs"
+        "dev/src/names/types/layout.rs",
+        "dev/src/names/types/declarations/traits/shared_statics.rs"
       ],
       "tests": [
         "dev/tests/reference_alignment.rs",
-        "pa27/tests/units/unsafe-places.json"
+        "pa27/tests/units/unsafe-places.json",
+        "pa27/tests/hosted-static-sync.json",
+        "pa27/tests/hosted-static-sync-union.json",
+        "pa27/tests/hosted-static-sync-cell.json",
+        "pa27/tests/hosted-static-sync-nested.json"
       ],
       "evidence": [
         "docs/pa27-packed-raw-target-review.md"

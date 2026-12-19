@@ -121,6 +121,9 @@
   "tests/spec/unions/safe-write.rs",
   "tests/spec/unions/same-field-subfield-disjoint.rs",
   "tests/spec/unions/single-init.rs",
+  "tests/spec/unions/static-nested-raw-pointer.rs",
+  "tests/spec/unions/static-raw-pointer.rs",
+  "tests/spec/unions/static-sync.rs",
   "tests/spec/unions/transparent-layout.rs",
   "tests/spec/unions/tuple-mut-reference-field.rs",
   "tests/spec/unions/tuple-reference-field-store.rs",
@@ -3489,6 +3492,61 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/unions/static-raw-pointer.rs",
+   "source_sha256": "7e81a9a912c6c0c77cca794f9e3540b0961760f4ab9e7c057d4419f7bbd608fe",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/unions/static-nested-raw-pointer.rs",
+   "source_sha256": "880c63b3c6cae32361efb0b8cc8483b8f058f2f54f388d695bf04e0722cec675",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/unions/static-sync.rs",
+   "source_sha256": "f5a1beeaf968b9410b6ee870841f0b385602f9309d38741b46570f50dca33d09",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa27.unions"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   },
   {
