@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,804 exact text-oracle cases. The semantic lane has
-540 accepted and 97 rejected cases. The LowIR lane has 719 accepted and
-448 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,809 exact text-oracle cases. The semantic lane has
+540 accepted and 97 rejected cases. The LowIR lane has 722 accepted and
+450 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -46,6 +46,10 @@ Fixture families:
   `T: KeySizeUser` premise keeps it rigid (E0308); an unprovable condition or
   missing premise (E0277), a different member and another subject's key
   (E0308) reject.
+  `structural-normalization` checks signature projections on arrays,
+  tuples and references. The executable cases read a slice after
+  normalizing either the parameter or the result. An incompatible
+  member and a rigid reference premise both reject.
   `nominal-normalization` normalizes `<Wrapper<T> as BlockSizeUser>::BlockSize`
   below slices and references in parameter and result types, through the
   wrapper's impl, a concrete member and a blanket impl, including digest's

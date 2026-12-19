@@ -145,10 +145,9 @@ impl Body<'_, '_> {
     /// Whether `ty` holds a projection that an impl may normalize. On a rigid
     /// parameter or projection, only an impl for a bare type parameter can
     /// match; without one, only premises give the projection a normal form,
-    /// and comparisons apply those where needed. On a nominal type that
-    /// still names parameters, such as `<W<T> as BlockSizeUser>::BlockSize`
-    /// below a slice, an impl for that type or a bare parameter can supply
-    /// the member. A closed subject is normalized where the type is written.
+    /// and comparisons apply those where needed. A receiver such as
+    /// `W<T>`, `&T` or `[T; 2]` can also match an impl for its outer shape.
+    /// A closed subject is normalized where the type is written.
     fn may_take_impl_member(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         let types = &self.checker.typed.types;
         if !types.contains_projection(ty) {
@@ -165,7 +164,7 @@ impl Body<'_, '_> {
                 })
         };
         let mut traits = Vec::new();
-        let mut nominal = Vec::new();
+        let mut receivers = Vec::new();
         let mut pending = vec![ty];
         while let Some(ty) = pending.pop() {
             if !types.contains_projection(ty) {
@@ -177,8 +176,16 @@ impl Body<'_, '_> {
                         Shape::Parameter(..) | Shape::Projection(..) => {
                             traits.push(types.declaring_trait(member));
                         }
-                        Shape::Aggregate(owner, ..) if types.has_parameters(subject) => {
-                            nominal.push((types.declaring_trait(member), owner));
+                        Shape::Aggregate(..)
+                        | Shape::Array(..)
+                        | Shape::DependentArray(..)
+                        | Shape::Reference(..)
+                        | Shape::Slice(..)
+                        | Shape::Pointer(..)
+                        | Shape::Tuple(_)
+                            if types.has_parameters(subject) =>
+                        {
+                            receivers.push((types.declaring_trait(member), subject));
                         }
                         _ => {}
                     }
@@ -206,17 +213,21 @@ impl Body<'_, '_> {
                 _ => {}
             }
         }
-        nominal.sort_unstable();
-        nominal.dedup();
-        for &(definition, owner) in &nominal {
-            if self
-                .checker
-                .has_nominal_candidate(site, definition, owner)?
+        receivers.sort_unstable_by_key(|&(definition, subject)| (definition, subject.index()));
+        receivers.dedup();
+        for (definition, subject) in receivers {
+            let shape = self.checker.typed.types.get(subject).map_types();
+            self.checker
+                .demand_impls_for_shape(site, definition, Some(shape))?;
+            let crate_data = &self.checker.typed;
+            if crate_data
+                .traits
+                .has_open_header(&crate_data.types, definition, subject)
             {
                 return Ok(true);
             }
+            traits.push(definition);
         }
-        traits.extend(nominal.into_iter().map(|(definition, _)| definition));
         traits.sort_unstable();
         traits.dedup();
         for definition in traits {

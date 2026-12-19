@@ -120,6 +120,13 @@ blanket impl. A different member, an unprovable condition, or a premise
 naming the wrapper's parent, which keeps the projection rigid, rejects
 (`tests/spec/projections/nominal-normalization/`).
 
+The receiver can also be an array, tuple or reference. For example,
+if `impl<T: Element> Element for [T; 2]` defines `Word = T::Word`, a
+function taking `&[Cell<<[T; 2] as Element>::Word>]` can return that
+slice as `&[Cell<T::Word>]`. Prove the implementation's conditions
+and respect an explicit bound on the receiver itself
+([`structural-normalization`](tests/spec/projections/structural-normalization/)).
+
 Inside a trait implementation, `Self::Member` names the implementation's own
 member, its selected type. A trait method's clause instantiated at the
 implementation names the same member as `<Self as Trait>::Member`. Without a

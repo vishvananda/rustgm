@@ -29764,6 +29764,98 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/structural-normalization/projected-array.rs",
+      "source_sha256": "9e31f37abbf0cfc5aae12187facb3935dd0e890f1c48b24e8cb6a6334102c46a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/structural-normalization/projected-tuple.rs",
+      "source_sha256": "12472b5271fb846c09e8be0a1244f7eb002d0468f80474fce704c9fe2fb87058",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/structural-normalization/projected-reference.rs",
+      "source_sha256": "87fbb226c547015824ff43e7c8cd046f9d849501cca52baf39f37867dcd28ea7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/structural-normalization/projected-reference-bound.rs",
+      "source_sha256": "15f23a65295987a66787f349a3000a8c8493b0b2aab3b55533e33a9c08913596",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/structural-normalization/projected-reference-mismatch.rs",
+      "source_sha256": "e7272577fd9b9ab57a9e3e8f533d03a4723feae30b48fdc4bb7ac4ae45c9ef54",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }
