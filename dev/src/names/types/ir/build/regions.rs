@@ -203,6 +203,18 @@ impl ContractInputs {
                     proof.well_formed(typed, input, true, body);
                 }
             }
+            // The body's trait environment publishes what its bounds imply,
+            // such as the outlives bound of a bound's supertrait.
+            if let Some(implied) = typed.contracts.nominal_implied_types.get(&owner) {
+                for &predicate in implied {
+                    proof.predicate(typed, predicate, true, body);
+                }
+            }
+        }
+        if let Some(implied) = typed.contracts.nominal_implied_types.get(&init.def) {
+            for &predicate in implied {
+                proof.predicate(typed, predicate, true, body);
+            }
         }
         proof.well_formed(typed, init.ty, false, body);
         self.apply(typed, proof, body, facts);

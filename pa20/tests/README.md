@@ -38,6 +38,9 @@ Fixture families:
   declaration-time const-argument dependencies, nested arguments and default/
   override declaration-order permutations; selected initializer readiness without
   false cycles through overridden defaults, and invalid unused initializer bodies.
+  `constant/lowir/implied-*` names `&'a` over a parameter in an initializer,
+  proved by a bound's `'static` supertrait or a member's declared `'static`
+  bound; each rejection drops that bound, as rustc does with E0309.
 - `selection`: caller assumptions, partial inference, result/argument context,
   unrelated opaque alternatives, ambiguous methods and distinct caller scopes.
   `inferred-parents/lowir` includes 26 qualified-path controls for retained parent

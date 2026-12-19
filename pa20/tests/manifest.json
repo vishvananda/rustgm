@@ -1101,6 +1101,70 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/constants/constant/lowir/implied-result-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/constant/lowir/implied-result-outlives.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/constant/lowir/implied-supertrait-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/constant/lowir/implied-supertrait-outlives.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.constants"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/constants/constant/lowir/inherent-lazy-fault.rs",
       "exit_status": 0,
       "features": [
