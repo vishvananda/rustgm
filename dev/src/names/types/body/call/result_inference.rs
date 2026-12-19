@@ -5,12 +5,51 @@ use super::{
     Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
 };
 use crate::names::source_bindings::Role;
+use crate::names::types::regions::quantified::Id as QuantifierId;
 use declarations::{
     generics::{ConstArgument, rebase_callable_types, substitute::Substitute},
     traits::projections::ProjectionInputs,
 };
 
 type OutputEquation = (TypeId, TypeId, Option<(Term, bool)>, bool);
+
+/// The clause of a quantified associated equality, as in `F: Fn(&T) -> X`.
+fn quantified_equation(
+    typed: &crate::names::types::TypedCrate,
+    predicate: Predicate,
+) -> Option<QuantifierId> {
+    match predicate {
+        Predicate::ForAll(id)
+            if matches!(typed.quantified(id).predicate, Predicate::ProjectionEq(..)) =>
+        {
+            Some(id)
+        }
+        _ => None,
+    }
+}
+
+/// Replaces each argument term that inference has settled by its type.
+fn finish_known_arguments(
+    (terms, types): (&mut terms::Terms, &mut crate::names::types::Types),
+    graph: &crate::names::types::Graph,
+    source: Site,
+    arguments: &mut [Argument],
+) -> Result<()> {
+    for argument in arguments {
+        match argument {
+            Argument::Type(term) => {
+                if let Some(known) = terms
+                    .finish_known(types, *term)
+                    .map_err(|failure| graph.type_diagnostic(source, failure.message()))?
+                {
+                    *term = known.into();
+                }
+            }
+            Argument::Const(value) => *value = terms.const_root(*value),
+        }
+    }
+    Ok(())
+}
 
 impl Body<'_, '_> {
     pub(super) fn infer_shared_callback_tuple(
@@ -725,22 +764,7 @@ impl Body<'_, '_> {
                 .as_mut()
                 .ok_or(Missing("opaque output substitution"))?;
             let types = &mut self.checker.typed.types;
-            for argument in &mut *actuals {
-                match argument {
-                    Argument::Type(term) => {
-                        if let Some(known) =
-                            terms.finish_known(types, *term).map_err(|failure| {
-                                self.checker
-                                    .graph
-                                    .type_diagnostic(source, failure.message())
-                            })?
-                        {
-                            *term = known.into();
-                        }
-                    }
-                    Argument::Const(value) => *value = terms.const_root(*value),
-                }
-            }
+            finish_known_arguments((terms, types), self.checker.graph, source, actuals)?;
             let argument =
                 |formal| function_argument(generics, None, None, id.owner, actuals, formal);
             if !types
@@ -924,7 +948,10 @@ impl Body<'_, '_> {
         let result = self.scratch.terms.find_root(result);
         let infer_partial_nominal = self.checker.typed.traits.inferred_impl_parameters.is_some();
         let infer_arguments = self.checker.for_lowir
-            && predicates().any(|predicate| matches!(predicate, Predicate::ProjectionEq(..)))
+            && predicates().any(|predicate| {
+                matches!(predicate, Predicate::ProjectionEq(..))
+                    || quantified_equation(&self.checker.typed, predicate).is_some()
+            })
             && actuals.iter().any(|&argument| {
                 matches!(argument, Argument::Type(ty) if self.scratch.terms.find_root(ty).concrete().is_none())
             });
@@ -1100,6 +1127,12 @@ impl Body<'_, '_> {
                 ))
             })
             .collect();
+        if infer_arguments {
+            let quantified: Vec<_> = predicates()
+                .filter_map(|predicate| quantified_equation(&self.checker.typed, predicate))
+                .collect();
+            self.infer_quantified_call_equations(source, def, (item, arguments), &quantified)?;
+        }
         if equations.is_empty() {
             if projected_result_premise {
                 // A result bound can infer a collection's element type
@@ -1136,6 +1169,94 @@ impl Body<'_, '_> {
             // An argument's associated equality can wake the dispatch proof,
             // which may determine the receiver before its next use.
             self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
+    /// A quantified associated equality, such as the callable output in
+    /// `F: Fn(&T) -> X`, determines an open type argument as a plain one does
+    /// once its projection's inputs are known. Normalize the projection under
+    /// its binder, through the caller's premises or an implementation; a
+    /// result that does not mention the binder's lifetimes is the argument.
+    /// The call still proves the whole clause under fresh lifetimes.
+    fn infer_quantified_call_equations(
+        &mut self,
+        source: Site,
+        def: DefId,
+        (item, arguments): (Term, store::List),
+        quantified: &[QuantifierId],
+    ) -> Result<()> {
+        let trait_method = self.checker.typed.traits.method_traits.get(&def).copied();
+        let implementation = self.checker.inherent.methods.get(&def).copied();
+        let mut settled: Option<Vec<Argument>> = None;
+        for &id in quantified {
+            let clause = self.checker.typed.quantified(id);
+            let Predicate::ProjectionEq(left, right) = clause.predicate else {
+                continue;
+            };
+            let types = &self.checker.typed.types;
+            let Shape::Parameter(formal, _) = types.get(right) else {
+                continue;
+            };
+            if clause.regions == 0
+                || self
+                    .scratch
+                    .region_types
+                    .any_free_region(&self.checker.typed, left, |region| {
+                        !matches!(region, Region::Bound { depth: 0, .. })
+                    })
+            {
+                continue;
+            }
+            if settled.is_none() {
+                let terms = &mut self.scratch.terms;
+                let types = &mut self.checker.typed.types;
+                let mut known = terms.item_arguments(types, item, arguments).to_vec();
+                finish_known_arguments((terms, types), self.checker.graph, source, &mut known)?;
+                settled = Some(known);
+            }
+            let actuals = settled.as_deref().unwrap_or_default();
+            let generics = &self.checker.generics;
+            let argument = |parameter| {
+                function_argument(
+                    generics,
+                    trait_method,
+                    implementation,
+                    def,
+                    actuals,
+                    parameter,
+                )
+            };
+            let known = |parameter| match argument(parameter) {
+                Some(Argument::Type(term)) => term.concrete().is_some(),
+                Some(Argument::Const(value)) => value.is_closed(),
+                None => false,
+            };
+            let types = &mut self.checker.typed.types;
+            if known(formal) || !types.generic_inputs(left).into_iter().all(known) {
+                continue;
+            }
+            let Some(Argument::Type(result)) = argument(formal) else {
+                continue;
+            };
+            let terms = &mut self.scratch.terms;
+            let Some(projection) =
+                Substitute::new(types, terms, self.checker.graph, source, argument)
+                    .reuse(&mut self.scratch.call_substitution, |substitute| {
+                        substitute.apply_at_depth(left, 1)
+                    })?
+                    .concrete()
+            else {
+                continue;
+            };
+            let normal = self.normalize_scoped_requirement(source, projection, (None, 1))?;
+            let types = &mut self.checker.typed.types;
+            if !types.contains_projection(normal)
+                && let Some([normal]) =
+                    rebase_callable_types(types, &mut self.scratch.substitutions, [normal], 1)
+            {
+                self.relate(result, normal.into(), Relation::Equal, source)?;
+            }
         }
         Ok(())
     }

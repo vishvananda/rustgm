@@ -14546,6 +14546,52 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/binders/equality-arguments/quantified.rs",
+      "exit_status": 0,
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/binders/equality-arguments/binder-result.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/binders/equality-arguments/missing-bound.rs",
+      "exit_status": 1,
+      "features": [
+        "pa21.binders"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/opaque/return-regions/accepted/lowir/hidden-projected-field.rs",
       "exit_status": 0,
       "features": [

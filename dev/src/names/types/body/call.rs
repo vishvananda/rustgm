@@ -1259,8 +1259,7 @@ impl Body<'_, '_> {
             if self.checker.for_lowir
                 && (self.scratch.terms.root(result).concrete().is_none()
                     || self.checker.typed.traits.inferred_impl_parameters.is_some()
-                    || self.checker.graph.has_source_sysroot()
-                        && self.checker.has_associated_equations())
+                    || self.checker.has_associated_equations())
             {
                 self.infer_call_output_equations(source, item, result)?;
             }

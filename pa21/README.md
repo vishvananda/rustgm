@@ -26,6 +26,13 @@ instantiates it for the requested application; it does not grant the caller a
 new universal assumption or equate unrelated lifetimes. Preserve correlations
 across multiple bound lifetimes, associated results and nested callable binders.
 
+A quantified equality determines a callee parameter the same way when its
+result does not name the binder's lifetimes: `F: for<'a> Apply<&'a T, Out = X>`
+infers `X` from the normal form of `<F as Apply<&'a T>>::Out` for a fresh `'a`,
+and the call still proves the clause for every lifetime. A caller premise whose
+result names the bound lifetime, as `Out = &'a u8`, supplies no single `X` and
+rejects (`tests/spec/binders/equality-arguments/`).
+
 A type formed inside a binder owes no outlives requirement to the binder's own
 lifetimes. In `for<'a> &'a R: Reader<Item = <&'a L as Reader>::Item>`, the
 projection's input `&'a L` does not require `L: 'a`; each application that
