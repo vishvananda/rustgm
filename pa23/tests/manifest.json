@@ -2935,6 +2935,40 @@
       "maintainer_origin": "dev/tests/object_conversions.rs:erased_referent_must_outlive_the_object_bound"
     },
     {
+      "path": "tests/spec/lifetimes/local-pointers/elided.rs",
+      "source_sha256": "71a8191a52bef10c04d241ed3595c5fad6adef13ee7f15992bcaf2d66ad67c98",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/local-pointers/static.rs",
+      "source_sha256": "8688f282fcd0077861bff6ac0c7bbdfce823f34b7038f86220fc0fa5316a1adb",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
       "path": "tests/spec/lifetimes/supertrait-bindings/implied-type.rs",
       "exit_status": 0,
       "features": [

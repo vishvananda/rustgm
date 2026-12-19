@@ -9,6 +9,74 @@
   "debug_assertions": false,
   "cases": [
     {
+      "path": "tests/spec/object-pointer-inputs/elided.rs",
+      "source_sha256": "4e97b7ac2d4b6457c239e35de9f1655674e87dd8b59e5c995a2df174d35b832f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/object-pointer-inputs/static.rs",
+      "source_sha256": "ed757231edd8034b78000c45a6fe429ee99efa6e206b012b1a774b0b5c0df22c",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/opaque-callback-items/append.rs",
+      "source_sha256": "c67dbbbe7a4f4a0cd1e809e76e3d4565926be0a23c895af768b7f056cd30d155",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque-callback-items/wrong-item.rs",
+      "source_sha256": "dafa020cb38aa78be151375833fad5fa30b508f78c6c0dce86c05c78a71d6a04",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
       "path": "tests/spec/pattern-borrow-results/local.rs",
       "source_sha256": "8ae1c21740f362b2e3510b8474054c57800b8fe25fc5ee31011e5d3d27052f26",
       "exit_status": 1,

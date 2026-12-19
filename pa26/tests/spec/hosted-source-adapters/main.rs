@@ -13,6 +13,10 @@ where
     })
 }
 
+fn chosen<'a>(items: &'a [u8], keep: impl Fn(u8) -> bool + 'a) -> impl Iterator<Item = u8> + 'a {
+    items.iter().copied().filter(move |&x| keep(x))
+}
+
 fn main() {
     let mut values = (-8i16..=9).step_by(3).rev().map(i16::abs);
     let first = stop_before(&mut values, 13);
@@ -30,6 +34,12 @@ fn main() {
         .peekable();
     assert_eq!(selected.peek(), Some(&1));
     assert_eq!(selected.collect::<Vec<_>>(), [1, 11, 3, 13]);
+
+    let wanted = [1u8, 3];
+    let mut kept = Vec::with_capacity(wanted.len());
+    kept.extend(chosen(&inputs, |x| wanted.iter().any(|&y| y == x)));
+    kept.push(5u8);
+    assert_eq!(kept, [1, 3, 5]);
 
     let lines = ["ab", "", "c", "de"];
     let mapped: String = lines

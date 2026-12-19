@@ -2832,7 +2832,12 @@ impl<'a, 'g> Annotation<'a, 'g> {
         let shape = match flavor {
             TypeFlavor::Ref | TypeFlavor::RefMut => {
                 let region = self.lifetime(site, second.map(|_| first))?;
-                let object_default = (!self.local || second.is_some()).then_some(region);
+                // A function pointer written in a local annotation still
+                // introduces a binder. In fn(&dyn Trait), the object's
+                // default is that reference lifetime, not another input.
+                let object_default =
+                    (!self.local || second.is_some() || matches!(region, Region::Bound { .. }))
+                        .then_some(region);
                 let referent = self.lower_type_with_object_default(
                     second.unwrap_or(first),
                     depth,

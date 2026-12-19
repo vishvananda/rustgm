@@ -15,6 +15,10 @@ existing LowIR backend contract.
   marker-only objects and aliases. Distinguish user traits from builtin markers
   by resolved identity. Retain the binding time of defaulted object lifetimes,
   including defaults supplied by container parameters and supertraits.
+  A function pointer in a local annotation introduces its own lifetime
+  binder. In `fn(&dyn Query, &Ask) -> u32`, the object borrows for the
+  first reference's lifetime. A function requiring `&'static dyn Query`
+  cannot fill that slot ([example](tests/spec/lifetimes/local-pointers/static.rs)).
   An object also keeps the equalities that its principal's supertraits bind
   for `Self`. Their results' outlives requirements are the object's own:
   required where its type is written and implied by a signature that names it.

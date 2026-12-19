@@ -81,6 +81,16 @@ LowIR instances.
   associated type from that implementation, keep the projection pending
   until the bound can be checked. A callback with the wrong input must
   still fail (`tests/spec/pending-callback-inputs/`).
+  An opaque result that captures a callback can still expose its
+  declared associated item type. Use that type to choose between
+  implementations taking owned or borrowed items, even when the
+  callback's capture types have yet to settle
+  ([append example](tests/spec/opaque-callback-items/append.rs)).
+  A closure can take a function pointer with an elided object
+  lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
+  binds two lifetimes. The `dyn Query` object inherits its reference's
+  lifetime even when this type is written inside a function
+  ([callback example](tests/spec/object-pointer-inputs/elided.rs)).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
   A blanket implementation whose condition is a quantified callable bound

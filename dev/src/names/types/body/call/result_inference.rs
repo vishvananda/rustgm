@@ -1247,6 +1247,9 @@ impl Body<'_, '_> {
                         | Shape::DependentArray(..)
                         | Shape::Slice(_),
                     ) => infer_arguments,
+                    // A return-position impl Trait still exposes its
+                    // associated equalities when some captures are open.
+                    Some(Shape::Opaque(..)) => infer_destination,
                     _ => false,
                 };
                 (root.concrete().is_none() && structured).then_some((
