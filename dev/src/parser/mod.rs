@@ -189,6 +189,9 @@ struct Parser<'source, const CRATE_MODE: bool, const CLASSIFIED: bool = false> {
     depth: u8,
     attachments: Vec<Attachment>,
     deferred: Vec<NodeId>,
+    /// Definition errors that a crate parse reports only for syntax its
+    /// configuration keeps, each with a node inside its item.
+    definitions: Option<Vec<(NodeId, Diagnostic)>>,
     macro_events: Option<Vec<MacroEvent>>,
     procedural_items: bool,
     opaque: Option<&'source dyn OpaqueFragments>,
@@ -208,6 +211,7 @@ impl<'source, const CRATE_MODE: bool, const CLASSIFIED: bool>
             depth: 0,
             attachments: Vec::new(),
             deferred: Vec::new(),
+            definitions: None,
             macro_events: None,
             procedural_items: false,
             opaque: None,

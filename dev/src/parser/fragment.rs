@@ -279,6 +279,7 @@ pub(crate) fn parse_include(
     atomic: bool,
 ) -> Result<(Arena, NodeId, configuration::Configuration, Vec<MacroEvent>)> {
     let mut parser = Parser::<true>::new(source);
+    parser.definitions = Some(Vec::new());
     parser.macro_events = Some(Vec::new());
     parser.procedural_items = options.parsing.procedural_items;
     let root = if let MacroSite::Items(owner) = site {
@@ -312,6 +313,7 @@ pub(crate) fn parse_include(
             captured: None,
         }),
     )?;
+    super::items::check_kept_definitions(parser.definitions.take(), &cfg)?;
     let events = std::mem::take(parser.required_events()?);
     Ok((parser.arena, root, cfg, events))
 }
@@ -335,6 +337,7 @@ pub(crate) fn parse_expansion(
     parser.cursor.end = span.start;
     parser.arena = std::mem::take(arena);
     parser.scratch = std::mem::take(&mut scratch.scratch);
+    parser.definitions = Some(Vec::new());
     parser.macro_events = Some(Vec::new());
     parser.procedural_items = options.parsing.procedural_items;
     parser.opaque = Some(opaque);
@@ -405,6 +408,7 @@ pub(crate) fn parse_expansion(
             configuration,
             first_node,
         )?;
+        super::items::check_kept_definitions(parser.definitions.take(), configuration)?;
         Ok((root, std::mem::take(parser.required_events()?)))
     })();
     *arena = parser.arena;

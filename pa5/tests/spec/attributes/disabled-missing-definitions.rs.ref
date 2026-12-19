@@ -1,0 +1,100 @@
+configured 1 false
+attribute-effect 1 0 0 root cfg=false
+configured 4 false
+attribute-effect 4 1 1 root cfg=false
+configured 7 false
+attribute-effect 7 2 2 root cfg=false
+configured 9 false
+attribute-effect 9 3 3 root cfg=false
+configured 11 false
+attribute-effect 11 4 4 root cfg_attr=true
+attribute-effect 11 5 4 4 cfg=false
+configured 15 false
+attribute-effect 15 6 5 root cfg=false
+configured 18 false
+attribute-effect 18 7 6 root cfg=false
+configured 23 false
+attribute-effect 23 8 7 root cfg=false
+configured 26 false
+attribute-effect 26 9 8 root cfg=false
+configured 30 false
+attribute-effect 30 10 9 root cfg=false
+configured 34 false
+attribute-effect 34 11 10 root cfg=false
+configured 37 false
+attribute-effect 37 12 11 root cfg=false
+active [12,13,19,27,35,38,39,40]
+node 0 14 21 item 0
+item 0 "f" private [] [] function false false false false - [] - -
+node 1 0 21 attributed 0 1 0
+node 2 45 48 name "i32"
+node 3 36 49 item 1
+item 1 "X" private [] [] const 2 -
+node 4 22 49 attributed 1 2 3
+node 5 74 77 name "i32"
+node 6 64 78 item 2
+item 2 "Y" private [] [] static false 5 -
+node 7 50 78 attributed 2 3 6
+node 8 93 100 item 3
+item 3 "Z" private [] [] type-alias [] -
+node 9 79 100 attributed 3 4 8
+node 10 132 139 item 4
+item 4 "g" private [] [] function false false false false - [] - -
+node 11 101 139 attributed 4 5 10
+node 12 140 149 item 5
+item 5 "S" private [] [] struct Unit []
+node 13 155 156 name "S"
+node 14 181 188 item 6
+item 6 "h" private [] [] function false false false false - [] - -
+node 15 163 188 attributed 5 6 14
+node 16 220 222 name "u8"
+node 17 211 223 item 7
+item 7 "C" private [] [] const 16 -
+node 18 193 223 attributed 6 7 17
+node 19 150 225 item 8
+item 8 - private [] [] impl false false - 13 [15,18]
+node 20 245 246 name "S"
+node 21 253 260 item 9
+item 9 "i" private [] [] function false false false false - [] - -
+node 22 240 262 item 10
+item 10 - private [] [] impl false false - 20 [21]
+node 23 226 262 attributed 7 8 22
+node 24 289 296 item 11
+item 11 "j" private [] [] function false false false false - [] - -
+node 25 277 298 item 12
+item 12 "m" private [] [] module [24]
+node 26 263 298 attributed 8 9 25
+node 27 313 316 literal 0
+value 0 string 313 316 1 "C"
+node 28 348 350 block Plain [] -
+node 29 341 350 item 13
+item 13 "k" private [] [] function false false false false - [] - 28
+node 30 323 350 attributed 9 10 29
+node 31 383 386 name "i32"
+node 32 389 390 deferred-literal integer "1"
+node 33 373 391 item 14
+item 14 "W" private [] [] static false 31 32
+node 34 355 391 attributed 10 11 33
+node 35 299 393 item 15
+item 15 - private [] [] extern-block true 27 [30,34]
+node 36 428 435 item 16
+item 16 "l" private [] [] function false false false false - [] - -
+node 37 410 435 attributed 11 12 36
+node 38 404 437 block Plain [37] -
+node 39 394 437 item 17
+item 17 "main" private [] [] function false false false false - [] - 38
+node 40 0 437 crate [1,4,7,9,11,12,19,23,26,35,39]
+attribute-capture 0 outer 0 13 "#[cfg(false)]"
+attribute-capture 1 outer 22 35 "#[cfg(false)]"
+attribute-capture 2 outer 50 63 "#[cfg(false)]"
+attribute-capture 3 outer 79 92 "#[cfg(false)]"
+attribute-capture 4 outer 101 131 "#[cfg_attr(all(), cfg(false))]"
+attribute-capture 5 outer 163 176 "#[cfg(false)]"
+attribute-capture 6 outer 193 206 "#[cfg(false)]"
+attribute-capture 7 outer 226 239 "#[cfg(false)]"
+attribute-capture 8 outer 263 276 "#[cfg(false)]"
+attribute-capture 9 outer 323 336 "#[cfg(false)]"
+attribute-capture 10 outer 355 368 "#[cfg(false)]"
+attribute-capture 11 outer 410 423 "#[cfg(false)]"
+root 40
+eof 438

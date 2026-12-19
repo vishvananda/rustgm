@@ -110,6 +110,7 @@ fn parse_configured(
     inherited_atomic: Option<bool>,
 ) -> Result<(Arena, NodeId, Configuration)> {
     let mut parser = Parser::<true>::new(source);
+    parser.definitions = Some(Vec::new());
     parser.macro_events = events.as_ref().map(|_| Vec::new());
     parser.procedural_items = options.parsing.procedural_items;
     parser.arena.at_bindings = retain_name_attributes.then(Vec::new);
@@ -122,6 +123,7 @@ fn parse_configured(
         mut arena,
         attachments,
         deferred,
+        definitions,
         scratch,
         macro_events,
         ..
@@ -141,6 +143,7 @@ fn parse_configured(
         retain_name_attributes,
         expansion,
     )?;
+    check_kept_definitions(definitions, &configuration)?;
     if let Some(events) = events {
         *events = macro_events.ok_or(Diagnostic {
             offset: 0,
@@ -148,6 +151,22 @@ fn parse_configured(
         })?;
     }
     Ok((arena, root, configuration))
+}
+
+/// Report the first deferred definition error of an item that configuration
+/// keeps. As in rustc, a disabled item is never validated.
+pub(super) fn check_kept_definitions(
+    definitions: Option<Vec<(NodeId, Diagnostic)>>,
+    configuration: &Configuration,
+) -> Result<()> {
+    match definitions
+        .into_iter()
+        .flatten()
+        .find(|&(node, _)| configuration.is_active(node))
+    {
+        Some((_, diagnostic)) => Err(diagnostic),
+        None => Ok(()),
+    }
 }
 
 fn root_has_atomic_feature(source: &Source, arena: &Arena, root: NodeId) -> bool {
@@ -763,11 +782,23 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         Ok(qualifiers)
     }
 
+    /// Free and impl items need a definition, and external items cannot have
+    /// one. A crate parse defers the error until configuration shows whether
+    /// the item is kept; the next node lies inside the item.
     fn check_definition(&mut self, owner: Owner, definition: bool) -> Result<()> {
-        match (owner, definition) {
-            (Owner::Free | Owner::Impl, false) => Err(self.error("item requires a definition")?),
-            (Owner::External, true) => Err(self.error("external item cannot have a definition")?),
-            _ => Ok(()),
+        let message = match (owner, definition) {
+            (Owner::Free | Owner::Impl, false) => "item requires a definition",
+            (Owner::External, true) => "external item cannot have a definition",
+            _ => return Ok(()),
+        };
+        let diagnostic = self.error(message)?;
+        let node = NodeId::new(self.arena.len());
+        match &mut self.definitions {
+            Some(pending) => {
+                pending.push((node, diagnostic));
+                Ok(())
+            }
+            None => Err(diagnostic),
         }
     }
 

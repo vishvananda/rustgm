@@ -51,8 +51,10 @@ item kind, accept no generics/bounds/where clause or definition, and retain the
 actual `type` token for the later `extern_types` gate. They are not an omitted
 type-alias definition. Free and impl definitions require their
 bodies or values; trait declarations may omit them; external declarations may
-not contain definitions. Name/type validity and context-dependent language
-restrictions beyond those grammar rules remain later responsibilities.
+not contain definitions. As in rustc, these rules apply only to syntax the
+configuration keeps, so a disabled `#[cfg(false)] fn f();` is accepted.
+Name/type validity and context-dependent language restrictions beyond those
+grammar rules remain later responsibilities.
 
 Retain delimited `macro_rules!` definitions and macro invocations as typed
 captures. Do not parse their arbitrary bodies as ordinary Rust or expand them
