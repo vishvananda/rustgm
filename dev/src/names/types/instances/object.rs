@@ -324,6 +324,30 @@ impl Selection {
         Ok(())
     }
 
+    /// A client copies an imported constant's value, so it emits the virtual
+    /// tables of that value's object references as rustc does.
+    pub(super) fn request_imported_tables(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        def: DefId,
+    ) -> Result<()> {
+        let typed = &checker.typed;
+        if !typed.types.has_object_types()
+            || !matches!(checker.graph.def(def).kind, crate::names::Kind::Const)
+        {
+            return Ok(());
+        }
+        let Some(values) = typed.imported_value_graphs.get(&def) else {
+            return Ok(());
+        };
+        let tables: Vec<_> = values.object_tables(typed).collect();
+        for (concrete, object) in tables {
+            self.request_object_conversion(checker, source, concrete, object, false)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn request_inline_tables(
         &mut self,
         checker: &mut Checker<'_>,

@@ -356,7 +356,10 @@ impl TypedCrate {
                 &mut types,
                 (&mut exports, &mut addresses, &mut values),
             )
-            .map_err(|message| Error::new(FileId::new(0), 0, message))?;
+            .map_err(|message| match graph.def(def).site {
+                Some(site) => graph.type_diagnostic(site, message),
+                None => Error::new(FileId::new(0), 0, message).into(),
+            })?;
             for closure in values.callable_closures.drain(..) {
                 self.plan_value_closure(
                     graph,

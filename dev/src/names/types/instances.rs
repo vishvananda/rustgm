@@ -983,6 +983,8 @@ impl Selection {
                     // Finish the runtime body walk before opening its named
                     // pointer roots, with the latest demand first.
                     if self.instances.ordinary.insert(def) {
+                        self.request_imported_tables(checker, site, def)?;
+                        let crate_data = &checker.typed;
                         if let Some(value) = crate_data
                             .imported_value_graphs
                             .get(&def)
@@ -1030,6 +1032,7 @@ impl Selection {
                             self.relocations
                                 .push_back(RelocationDemand::Named(site, def));
                         }
+                        self.request_imported_tables(checker, site, def)?;
                     }
                 }
                 NodeLink::Direct(def) => {

@@ -7,7 +7,7 @@ transport (requirements 29.2 and 30.5).
 ## Released contract
 
 The canonical manifest is [value-metadata.json](../pa29/tests/units/value-metadata.json):
-45 declared outcomes (24 accept, 21 reject), all `--emit-lowir` under Rust 1.98.0,
+47 declared outcomes (25 accept, 22 reject), all `--emit-lowir` under Rust 1.98.0,
 edition 2024, x86-64 Linux with checked overflow and aborting panics.
 
 | Family (`tests/spec/`) | Cases |
@@ -16,7 +16,15 @@ edition 2024, x86-64 Linux with checked overflow and aborting panics.
 | `borrowed-interfaces` | 7 |
 | `closed-records` | 15 |
 | `foreign-value-metadata` | 5 |
+| `object-references` | 2 |
 | `storage-metadata` | 6 |
+
+## Additions after release
+
+- [object-references](../pa29/tests/spec/object-references/README.md)
+  adds one executable client and one rejection. Imported constants hold
+  `&'static dyn Trait` references, as cantrip-api's `Part` constants do; the
+  client emits the virtual tables of the values it copies.
 
 ## Qualification
 

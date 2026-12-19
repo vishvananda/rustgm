@@ -558,6 +558,36 @@ impl ValueGraph {
         self.has_template_callables
     }
 
+    /// The (concrete storage, object) virtual tables of this value's object
+    /// references. A client that copies the value emits them beside it.
+    pub(in crate::names::types) fn object_tables<'a>(
+        &'a self,
+        crate_data: &'a TypedCrate,
+    ) -> impl Iterator<Item = (TypeId, TypeId)> + 'a {
+        let types = &crate_data.types;
+        self.nodes.iter().filter_map(move |&(ty, node)| match node {
+            ValueNode::Reference(child) => {
+                let (Shape::Reference(_, _, target) | Shape::Pointer(_, target)) = types.get(ty)
+                else {
+                    return None;
+                };
+                let object = crate_data
+                    .aggregates
+                    .terminal_storage(types, target)
+                    .filter(|&tail| {
+                        !types.sized(target) && matches!(types.get(tail), Shape::Object(..))
+                    })?;
+                let allocation = self.nodes[child as usize].0;
+                let concrete = crate_data
+                    .aggregates
+                    .object_storage_source(types, allocation, target)?;
+                Some((concrete, object))
+            }
+            ValueNode::Vtable { concrete, object } => Some((concrete, object)),
+            _ => None,
+        })
+    }
+
     pub(in crate::names::types) fn template_callables(&self) -> impl Iterator<Item = TypeId> + '_ {
         self.nodes.iter().filter_map(|&(_, node)| match node {
             ValueNode::Callable(item) => Some(item),
@@ -1242,7 +1272,16 @@ fn portable_reference(crate_data: &TypedCrate, ty: TypeId, allocation: TypeId) -
     let Shape::Reference(false, _, target) = types.get(ty) else {
         return false;
     };
-    target == allocation || crate_data.slice_storage_matches(target, allocation)
+    // An unsized reference keeps its owned referent's concrete type, which
+    // names the array behind a slice or the vtable behind a trait object.
+    target == allocation
+        || crate_data.slice_storage_matches(target, allocation)
+        || types.sized(allocation)
+            && !types.sized(target)
+            && crate_data
+                .aggregates
+                .object_storage_source(types, allocation, target)
+                .is_some()
 }
 
 fn str_reference(types: &Types, ty: TypeId) -> bool {

@@ -1,0 +1,18 @@
+{
+  "provider": "objects.rs",
+  "inputs": [
+    "client.rs",
+    "reject-const-call.rs"
+  ],
+  "accepted": {
+    "client.rs": "Imported constants whose `&'static dyn Judge` fields point at a function pointer, a unit-like struct value and a const fn result call through their objects; a provider function reads a private one, and a local constant builds one from the imported const fn."
+  },
+  "rejected": [
+    {
+      "path": "reject-const-call.rs",
+      "rustc": "E0015",
+      "reason": "Calling the trait object's method is not a const operation, even through an imported constant."
+    }
+  ],
+  "provider_contract": "Public and private constants of a struct holding `&'static dyn Judge`, coerced from `&(double as fn(u32) -> u32)`, from `&Scale(3)` and through the const fn `part`."
+}

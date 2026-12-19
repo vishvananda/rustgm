@@ -29,6 +29,10 @@ consume the original `core` crate.
   types and variant declarations. A fresh client can cast an eligible
   imported enum directly to an integer. Preserve checked cast eligibility,
   field privacy, canonical type identities, and use-site obligations.
+  A constant's value travels with the data it refers to, as rustc encodes a
+  constant's allocations. A reference to a trait object keeps its referent's
+  concrete type, and a client that copies the value emits the virtual tables
+  it points to ([tests](tests/spec/object-references/README.md)).
 - Validate artifact headers, versions, dependency identities, and table bounds
   before using metadata. Preserve dependency identities and fail clearly on
   missing, truncated, or incompatible metadata. Use deterministic artifact and

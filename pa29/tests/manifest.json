@@ -30,6 +30,7 @@
   "tests/spec/borrowed-interfaces/unsafe-call.rs",
   "tests/spec/borrowed-interfaces/wrong-output-slot.rs",
   "tests/spec/foreign-value-metadata",
+  "tests/spec/object-references",
   "tests/spec/provided-profile",
   "tests/spec/language-roles/provider.rs",
   "tests/spec/language-roles/bump-in-range.rs",
@@ -2781,6 +2782,63 @@
     "kind": "program",
     "status": 0,
     "reason": "corrupted candidate metadata version header control; rustc compiles against the valid provider rlib"
+   }
+  },
+  {
+   "path": "tests/spec/object-references/client.rs",
+   "exit_status": 0,
+   "work_units": [
+    "value-metadata"
+   ],
+   "features": [
+    "pa29.storage-metadata",
+    "pa23.objects"
+   ],
+   "crates": [
+    {
+     "name": "objects",
+     "path": "tests/spec/object-references/objects.rs",
+     "crate_name": "objects",
+     "disambiguator": "vm_objects",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "objects": "objects"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0
+   },
+   "native": {
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/object-references/reject-const-call.rs",
+   "exit_status": 1,
+   "work_units": [
+    "value-metadata"
+   ],
+   "features": [
+    "pa29.storage-metadata",
+    "pa23.objects"
+   ],
+   "crates": [
+    {
+     "name": "objects",
+     "path": "tests/spec/object-references/objects.rs",
+     "crate_name": "objects",
+     "disambiguator": "vm_objects",
+     "externs": {}
+    }
+   ],
+   "externs": {
+    "objects": "objects"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1
    }
   },
   {

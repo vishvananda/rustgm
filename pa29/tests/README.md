@@ -10,12 +10,12 @@ while remaining unpublished until integration:
   executables): `provided-contracts-v1` encoded provided-method transport,
   renamed alias, provider impl override, type/arity/trait/lifetime rejections,
   mismatched provider owner, and corrupt version envelope.
-- `value-metadata` (`units/value-metadata.json`, 45 cases, 21 native
-  executables, 3 objects): `storage-metadata`, `array-storage`,
-  `closed-records`, `borrowed-interfaces` (excluding the documented unsupported
-  `early-bound.rs` and `output-only.rs`), and `spec/foreign-value-metadata/`
-  C-ABI callables, aggregates, extern statics, variadics, ABI/const-eval
-  rejections, and corrupt version envelope.
+- `value-metadata` (`units/value-metadata.json`, 47 cases, 22 native
+  executables, 3 objects): `storage-metadata`, `object-references`,
+  `array-storage`, `closed-records`, `borrowed-interfaces` (excluding the
+  documented unsupported `early-bound.rs` and `output-only.rs`), and
+  `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
+  variadics, ABI/const-eval rejections, and corrupt version envelope.
 - `generic-transport` (`units/generic-transport.json`, 174 cases, 110 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
