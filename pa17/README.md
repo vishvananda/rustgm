@@ -127,6 +127,9 @@ cleanup emission at 32,000,000 work units, and selected plan/recipe storage at
 64 MB under their respective accounting. The ordered timeline caps at 4,000,000
 points; PA16's storage/loan limits still apply. Release per-body proof scratch
 promptly. Bodies with no runtime cleanup retain no execution event tape.
+A block's join state covers the owned values it can hold, not every owned
+local of its body, so a match whose hundreds of arms each bind and move owned
+values plans within that cap.
 
 ## Run the tests
 

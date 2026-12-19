@@ -739,6 +739,47 @@
       }
     },
     {
+      "path": "tests/spec/field-moves/scaling-arms-8.rs",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/field-moves/scaling-arms-512.rs",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/field-moves/scaling-arms-512-moved.rs",
+      "exit_status": 1,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
       "path": "tests/spec/headers/alias-target.rs",
       "exit_status": 0,
       "features": [

@@ -18,7 +18,9 @@ use super::parts::{PartialDrop, Parts, Step};
 use super::recipes::{Kind, RecipeId, Recipes};
 
 mod frame;
+mod states;
 pub(in crate::names::types::ir) use frame::FrameCleanup;
+use states::{BlockStates, Dropped};
 
 const WORK: usize = 32_000_000;
 pub(super) const EMISSION_WORK: usize = 32_000_000;
@@ -248,11 +250,12 @@ pub(in crate::names::types::ir) struct Planner {
     order: Vec<BlockId>,
     emitted: Vec<BlockId>,
     real: Vec<bool>,
-    row: Vec<Option<u32>>,
     queued: Vec<bool>,
     pending: VecDeque<BlockId>,
-    states: Vec<u8>,
+    states: BlockStates,
     current: Vec<u8>,
+    /// Slots of `current` written since the last block entry.
+    written: Vec<usize>,
     touched: Vec<u32>,
     cross_block: Vec<usize>,
     slot: Vec<Option<NonZeroU32>>,
@@ -786,42 +789,35 @@ impl Planner {
 
     fn solve(&mut self, model: &Model, body: &Body) -> std::result::Result<(), &'static str> {
         let blocks = model.blocks(body);
-        self.row.clear();
-        self.row.resize(blocks.len(), None);
-        self.states.clear();
         self.queued.clear();
         self.queued.resize(blocks.len(), false);
         self.pending.clear();
-        let words = self.cross_block.len();
-        if words == 0 {
+        self.written.clear();
+        self.states
+            .reset(blocks.len(), self.current.len(), &self.cross_block);
+        let Some(&entry) = self.order.first().filter(|_| !self.cross_block.is_empty()) else {
             return Ok(());
-        }
-        let cells = words
-            .checked_mul(self.order.len())
-            .filter(|&n| n <= STORAGE)
-            .ok_or(BUDGET)?;
-        self.work = self.work.checked_sub(cells).ok_or(BUDGET)?;
-        self.states.resize(cells, 0);
-        self.states[..words].fill(EMPTY);
-        for (row, &id) in self.order.iter().enumerate() {
-            self.row[id.index()] = Some(table_index(row)?);
+        };
+        self.work = self.work.checked_sub(self.order.len()).ok_or(BUDGET)?;
+        self.states.reach(entry);
+        for &id in &self.order {
             self.queued[id.index()] = true;
         }
         self.pending.extend(self.order.iter().copied());
         while let Some(id) = self.pending.pop_front() {
             self.queued[id.index()] = false;
-            let first =
-                self.row[id.index()].ok_or("missing destruction state row")? as usize * words;
-            if self.states[first] == 0 {
+            if !self.states.reached(id) {
                 continue;
             }
-            self.work = self.work.checked_sub(words).ok_or(BUDGET)?;
+            self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
             self.enter(id)?;
             let block = &blocks[id.index()];
             for statement in model.statements(block) {
                 self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
                 self.update(model, body, &statement.kind)?;
             }
+            self.states
+                .leave(&self.current, &self.written, &mut self.work)?;
             let successors = match block.terminator {
                 Terminator::FalseEdge(real, _) => [Some(real), None],
                 _ => block.terminator.successors(),
@@ -832,26 +828,13 @@ impl Planner {
                 .and_then(|variants| variants.edges.get(&id));
             for (edge, next) in successors.into_iter().enumerate() {
                 let Some(next) = next else { continue };
-                self.work = self.work.checked_sub(words).ok_or(BUDGET)?;
-                let first =
-                    self.row[next.index()].ok_or("missing destruction state row")? as usize * words;
-                let mut changed = false;
-                for (previous, &slot) in self.states[first..first + words]
-                    .iter_mut()
-                    .zip(&self.cross_block)
+                // Inactive variants contribute no state at joins. A
+                // moved field of the selected variant still contributes EMPTY.
+                let dropped = variants
+                    .map(|(all, active)| Dropped::new(all.clone(), active.clone(), edge == 0));
+                if self.states.join(next, dropped.as_ref(), &mut self.work)?
+                    && !std::mem::replace(&mut self.queued[next.index()], true)
                 {
-                    // Inactive variants contribute no state at joins. A
-                    // moved field of the selected variant still contributes EMPTY.
-                    if variants.is_some_and(|(all, active)| {
-                        all.contains(&slot) && active.contains(&slot) != (edge == 0)
-                    }) {
-                        continue;
-                    }
-                    let incoming = self.current[slot];
-                    changed |= *previous != *previous | incoming;
-                    *previous |= incoming;
-                }
-                if changed && !std::mem::replace(&mut self.queued[next.index()], true) {
                     self.pending.push_back(next);
                 }
             }
@@ -860,20 +843,14 @@ impl Planner {
     }
 
     fn enter(&mut self, block: BlockId) -> std::result::Result<(), &'static str> {
-        let cells = self.cross_block.len();
         if self.order.len() == 1 {
             self.current.fill(EMPTY);
-        } else if cells != 0 {
-            let first =
-                self.row[block.index()].ok_or("missing destruction state row")? as usize * cells;
-            let states = &self.states[first..first + cells];
-            if cells == self.current.len() {
-                self.current.copy_from_slice(states);
-            } else {
-                for (&slot, &state) in self.cross_block.iter().zip(states) {
-                    self.current[slot] = state;
-                }
-            }
+            self.written.clear();
+        } else if self.cross_block.is_empty() {
+            self.written.clear();
+        } else {
+            self.states
+                .enter(block, &mut self.current, &mut self.written)?;
         }
         Ok(())
     }
@@ -909,7 +886,9 @@ impl Planner {
         if let Some((id, state)) = Self::change(model, body, instruction)
             && let Some(slot) = self.slot[id.index()]
         {
-            self.current[slot.get() as usize - 1] = state;
+            let slot = slot.get() as usize - 1;
+            self.current[slot] = state;
+            self.written.push(slot);
             self.update_parts(id, state)?;
         }
         if let Some((id, state)) =
@@ -918,13 +897,16 @@ impl Planner {
             for &(_, slot) in self.parts.effects(id) {
                 self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
                 self.current[self.whole + slot] = state;
+                self.written.push(self.whole + slot);
             }
         }
         if let Some((first, last)) = storage_range(instruction) {
             for id in storage(model, body, first, last) {
                 self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
                 if let Some(slot) = self.slot[id.index()] {
-                    self.current[slot.get() as usize - 1] = EMPTY;
+                    let slot = slot.get() as usize - 1;
+                    self.current[slot] = EMPTY;
+                    self.written.push(slot);
                     self.update_parts(id, EMPTY)?;
                 }
             }
@@ -935,7 +917,9 @@ impl Planner {
     fn update_parts(&mut self, id: LocalId, state: u8) -> std::result::Result<(), &'static str> {
         let slots = self.parts.slots(id);
         self.work = self.work.checked_sub(slots.len()).ok_or(BUDGET)?;
-        self.current[self.whole + slots.start..self.whole + slots.end].fill(state);
+        let slots = self.whole + slots.start..self.whole + slots.end;
+        self.current[slots.clone()].fill(state);
+        self.written.extend(slots);
         Ok(())
     }
 
@@ -1241,7 +1225,7 @@ impl Planner {
     ) -> std::result::Result<(), &'static str> {
         if let Some(slot) = self.slot[id.index()] {
             self.flag_writes += set_slot(
-                &mut self.current,
+                (&mut self.current, &mut self.written),
                 &self.flag,
                 &mut self.rewritten,
                 slot.get() as usize - 1,
@@ -1252,7 +1236,7 @@ impl Planner {
             self.work = self.work.checked_sub(slots.len()).ok_or(BUDGET)?;
             for slot in slots {
                 self.flag_writes += set_slot(
-                    &mut self.current,
+                    (&mut self.current, &mut self.written),
                     &self.flag,
                     &mut self.rewritten,
                     self.whole + slot,
@@ -1273,7 +1257,7 @@ impl Planner {
         for &(_, slot) in self.parts.effects(id) {
             self.work = self.work.checked_sub(1).ok_or(BUDGET)?;
             self.flag_writes += set_slot(
-                &mut self.current,
+                (&mut self.current, &mut self.written),
                 &self.flag,
                 &mut self.rewritten,
                 self.whole + slot,
@@ -1442,7 +1426,7 @@ fn require(
 }
 
 fn set_slot(
-    state: &mut [u8],
+    (state, written): (&mut [u8], &mut Vec<usize>),
     flags: &[Option<NonZeroU32>],
     statements: &mut Vec<Statement>,
     index: usize,
@@ -1450,6 +1434,7 @@ fn set_slot(
     source: NodeId,
 ) -> usize {
     state[index] = value;
+    written.push(index);
     if let Some(flag) = flags[index] {
         statements.push(Statement {
             source,
