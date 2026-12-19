@@ -44,16 +44,18 @@ and people give rustc. Course modes stay your own extensions. `-vV` and
 because Cargo and build scripts parse them.
 
 - **Command line.** Accept rustc's stable command line, including `@file`
-  arguments. Coverage may start partial: this contract requires what Cargo
-  and build scripts send, plus `rustgm main.rs`, `-o` and `--extern`. [tests/README.md](tests/README.md) has an option census that
-  puts every option, `--print` kind, `--emit` kind and `-C` setting in one of
-  three classes:
+  arguments. The [option census](tests/README.md#option-census) puts every
+  option, `--print` kind, `--emit` kind, `-C` setting and environment
+  variable in one of three classes:
   - the same behaviour as rustc, the default
   - a documented difference, only for behaviour that comes from LLVM, such
     as `--emit=llvm-ir`
   - rejected with an error naming the option
 
-  Never ignore an option silently. Reject `-Z`, as stable rustc does, and any
+  Coverage may start partial. This assignment requires what Cargo sends for
+  its units and profile keys and what a person types, such as
+  `rustgm main.rs`, `-o` and `--extern`. Reject each later entry by name
+  until you implement it. Never ignore an option silently. Reject `-Z`, as stable rustc does, and any
   target but `x86_64-unknown-linux-gnu`.
 - **Diagnostics.** Write rustc's human format, `error[E0308]: …` with
   `--> path:line:column`, and with `--error-format=json` write rustc's

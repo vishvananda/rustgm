@@ -209,9 +209,9 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
      `#![feature]` is E0554
 2. The interim reference `scripts/cargo_rustc.py`, done: the Cargo protocol
    end to end over the course scripts.
-3. The option census: classify every stable option, `--print` kind, `--emit`
-   kind and `-C` setting that rustc 1.98's help lists, and write it into the
-   handout.
+3. The option census, done: every stable option, `--print` kind, `--emit`
+   kind, `-C` setting and environment variable of rustc 1.98, classified in
+   `pa46/tests/README.md`, with what PA46 requires and what waits.
 4. The RustGM sysroot: a setup step that materializes the std sources,
    hosted configuration, query answers and proc-macro server.
 5. rustc's interface in `dev/bin/driver`, for invocations without a course
