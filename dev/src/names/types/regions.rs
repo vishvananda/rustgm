@@ -769,7 +769,7 @@ impl Proof {
         assumption: bool,
         source: Site,
     ) {
-        self.well_formed_in_scope(typed, ty, (assumption, false), source);
+        self.well_formed_in_scope(typed, ty, (assumption, 0), source);
     }
 
     pub(super) fn assume_input_formation(
@@ -799,35 +799,40 @@ impl Proof {
         }
     }
 
-    pub(super) fn well_formed_quantified_input(
+    /// Requires the formation of `ty`, written under `binders` enclosing
+    /// lifetime binders, in the scope outside them.
+    pub(super) fn well_formed_under_binders(
         &mut self,
         typed: &TypedCrate,
         ty: TypeId,
+        binders: u32,
         source: Site,
     ) {
-        self.well_formed_in_scope(typed, ty, (false, true), source);
+        self.well_formed_in_scope(typed, ty, (false, binders), source);
     }
 
     fn well_formed_in_scope(
         &mut self,
         typed: &TypedCrate,
         ty: TypeId,
-        (assumption, quantified): (bool, bool),
+        (assumption, binders): (bool, u32),
         source: Site,
     ) {
         if !typed.types.has_regions(ty) && !typed.types.has_parameters(ty) {
             return;
         }
         // Formation checks the captured inputs in their declaration scope.
-        // Debts involving a local slot belong to an opened application.
-        let outer = |region| {
-            if quantified && matches!(region, Region::Bound { depth: 0, .. }) {
-                None
-            } else if quantified {
-                Some(Self::static_instance(region))
-            } else {
-                Some(region)
-            }
+        // A debt that names a lifetime of an enclosing binder belongs to
+        // each application that instantiates it, as rustc skips formation
+        // obligations with escaping bound lifetimes.
+        let quantified = binders != 0;
+        let outer = |region| match region {
+            Region::Bound { depth, .. } if depth < binders => None,
+            Region::Bound { depth, index } => Some(Region::Bound {
+                depth: depth - binders,
+                index,
+            }),
+            _ => Some(region),
         };
         if let Shape::Reference(_, region, referent) = typed.types.get(ty) {
             if let Shape::Parameter(parameter, _) = typed.types.get(referent) {

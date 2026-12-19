@@ -687,7 +687,7 @@ impl Checker<'_> {
                     proof.well_formed(&self.typed, goal.subject, false, site);
                 }
                 for &(site, input) in &quantified_inputs {
-                    proof.well_formed_quantified_input(&self.typed, input, site);
+                    proof.well_formed_under_binders(&self.typed, input, 1, site);
                 }
                 proof.check(self.graph, source)?;
             }

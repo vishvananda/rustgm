@@ -5,7 +5,7 @@ use super::{
     HashSet, ItemKind, List, MISSING_IMPLEMENTATION, MISSING_VALIDATED_IMPLEMENTATION, Missing,
     NodeId, NominalApplications, Predicate, ProjectionRequirement, ProofWork, Region, RegionUnit,
     Relation, Result, Selection, Shape, Site, Syntax, Term, Terms, TraitProof, TypeEnvironment,
-    TypeId, regions,
+    TypeId, Types, regions,
 };
 use crate::names::Kind;
 use crate::names::types::FactResult;
@@ -2355,6 +2355,7 @@ impl Checker<'_> {
             for request in group {
                 let (member, goal) = self.projection_goal(request.projection);
                 let family = self.family(member).is_some();
+                let written = (goal, request.nesting);
                 let goal = if family {
                     let callable = match request.requirement {
                         ProjectionRequirement::Callable(depth)
@@ -2392,7 +2393,7 @@ impl Checker<'_> {
                     let proven = work.check(
                         self,
                         request.source,
-                        goal,
+                        (goal, written),
                         (request.requirement, impl_header),
                     )?;
                     if let Some(premise) = proven.filter(|&premise| premise != goal) {
@@ -2992,30 +2993,39 @@ impl ScopedProof {
         Ok(())
     }
 
+    fn application_inputs(types: &Types, goal: Application, inputs: &mut Vec<TypeId>) {
+        inputs.clear();
+        inputs.push(goal.subject);
+        inputs.extend(
+            types
+                .arguments
+                .get(goal.arguments)
+                .iter()
+                .filter_map(|arg| match arg {
+                    Argument::Type(ty) => ty.concrete(),
+                    Argument::Const(_) => None,
+                }),
+        );
+    }
+
     fn check(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
-        goal: Application,
+        (goal, (written, binders)): (Application, (Application, u32)),
         (requirement, impl_header): (ProjectionRequirement<NodeId>, bool),
     ) -> Result<Option<Application>> {
-        let types = &checker.typed.types;
-        self.inputs.clear();
-        self.inputs.push(goal.subject);
-        self.inputs
-            .extend(
-                types
-                    .arguments
-                    .get(goal.arguments)
-                    .iter()
-                    .filter_map(|arg| match arg {
-                        Argument::Type(ty) => ty.concrete(),
-                        Argument::Const(_) => None,
-                    }),
-            );
+        // The trait is proved for fresh lifetimes in place of the clause's
+        // own binders. Formation owes nothing to those lifetimes: each
+        // application that instantiates the clause forms its own inputs.
+        let formed = if binders == 0 { goal } else { written };
+        Self::application_inputs(&checker.typed.types, formed, &mut self.inputs);
         for &input in &self.inputs {
             self.regions
-                .well_formed(&checker.typed, input, false, source);
+                .well_formed_under_binders(&checker.typed, input, binders, source);
+        }
+        if binders != 0 {
+            Self::application_inputs(&checker.typed.types, goal, &mut self.inputs);
         }
         self.applications.start(self.inputs.iter().copied());
         while let Some((ty, nesting)) = self.applications.next(&checker.typed.types) {

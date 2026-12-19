@@ -26,6 +26,13 @@ instantiates it for the requested application; it does not grant the caller a
 new universal assumption or equate unrelated lifetimes. Preserve correlations
 across multiple bound lifetimes, associated results and nested callable binders.
 
+A type formed inside a binder owes no outlives requirement to the binder's own
+lifetimes. In `for<'a> &'a R: Reader<Item = <&'a L as Reader>::Item>`, the
+projection's input `&'a L` does not require `L: 'a`; each application that
+instantiates the clause forms its own inputs. A lifetime from outside the
+binder keeps its requirement, so `<&'b L as Reader>::Item` there still needs
+`L: 'b` (`tests/spec/binders/projection-formation/`).
+
 Support quantified premises in function and nominal contracts, implementation
 conditions, supertraits and associated result bounds. Check unused declarations
 and impl conformance as well as demanded calls. A caller bound may justify a
