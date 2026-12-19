@@ -125,6 +125,13 @@ the chance to settle it, so `&&u8` dereferences to a selected `&u8`. With the
 reflexive `impl<T> Lend<T> for T` as the only candidate, `A: Lend<K>` settles
 `K = A` before `&&A` coerces to `&K`.
 
+A candidate condition can repeat an enclosing goal with fresh variables. For
+example, `V: Get<A>` under `impl<A, B> Get<(A, B)> for V` repeats `V: Get<?T>`.
+As in rustc, such a condition is ambiguous: the goal waits for later inference to
+fix `?T` instead of reopening the same search at every level. Its cost then grows
+with the number of impls, not with the depth of the search
+(`tests/spec/partial-inference/recursive-feature-*.rs`).
+
 Keep candidate equations isolated. Failed candidates cannot publish types,
 lifetimes or permissions into the caller. Successful evidence retains directed
 outlives and equality requirements for the normal lifetime proof. Assumptions

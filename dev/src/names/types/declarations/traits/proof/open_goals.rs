@@ -1,0 +1,148 @@
+//! The goals a proof is inside, including those whose inputs are still
+//! being inferred.
+//!
+//! A candidate whose condition repeats an enclosing goal with fresh
+//! variables, such as `impl<A, B> Get<(A, B)> for V where V: Get<A>`
+//! while proving `V: Get<?T>`, would otherwise reopen the same search at
+//! every level. As in rustc's evaluation stack, such a goal is ambiguous:
+//! it stays pending until later inference fixes its inputs.
+
+use std::collections::hash_map::Entry;
+
+use super::{
+    Application, Argument, Assumptions, Checker, ConstArgument, DefId, Goal, HashMap, Outcome,
+    Result, Site, Term, Terms, TraitProof, TypeId, Types,
+};
+
+/// One input of an open goal, freshened as rustc freshens a stack entry.
+/// An inference variable in the newer goal matches any input of the
+/// enclosing one, while a complete input matches only itself.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Input {
+    Open,
+    Known(TypeId),
+    Constant(ConstArgument),
+    Partial,
+}
+
+#[derive(Default)]
+pub(super) struct ActiveGoals {
+    /// Each complete goal in progress, with its proof and opaque depths.
+    keyed: HashMap<Application, (u16, u16)>,
+    /// Each enclosing incomplete goal's trait and the start of its inputs.
+    open: Vec<(DefId, usize)>,
+    inputs: Vec<Input>,
+}
+
+impl ActiveGoals {
+    pub(super) fn entry(&mut self, key: Application) -> Entry<'_, Application, (u16, u16)> {
+        self.keyed.entry(key)
+    }
+
+    pub(super) fn remove(&mut self, key: &Application) {
+        self.keyed.remove(key);
+    }
+
+    pub(super) fn contains_key(&self, key: &Application) -> bool {
+        self.keyed.contains_key(key)
+    }
+
+    /// Enter an incomplete goal. Returns false, and records nothing, when
+    /// the goal repeats an enclosing open goal: proving it would only
+    /// repeat that search with fresh variables.
+    fn enter_open(&mut self, types: &Types, terms: &mut Terms, goal: &Goal) -> bool {
+        let start = self.inputs.len();
+        self.inputs.push(type_input(types, terms, goal.subject));
+        for &argument in &goal.arguments {
+            let input = match argument {
+                Argument::Type(term) => type_input(types, terms, term),
+                Argument::Const(value) => match terms.const_root(value) {
+                    ConstArgument::Infer(_) => Input::Open,
+                    value => Input::Constant(value),
+                },
+            };
+            self.inputs.push(input);
+        }
+        if self.repeats_enclosing(goal.definition, start) {
+            self.inputs.truncate(start);
+            return false;
+        }
+        self.open.push((goal.definition, start));
+        true
+    }
+
+    /// Whether the open goal whose inputs begin at `start` has a variable
+    /// input and generalizes an enclosing open goal of the same trait.
+    fn repeats_enclosing(&self, definition: DefId, start: usize) -> bool {
+        let current = &self.inputs[start..];
+        if !current.contains(&Input::Open) {
+            return false;
+        }
+        let mut end = start;
+        for &(enclosing, first) in self.open.iter().rev() {
+            if enclosing == definition && generalizes(current, &self.inputs[first..end]) {
+                return true;
+            }
+            end = first;
+        }
+        false
+    }
+
+    fn leave_open(&mut self) {
+        if let Some((_, start)) = self.open.pop() {
+            self.inputs.truncate(start);
+        }
+    }
+}
+
+impl TraitProof {
+    /// Select a goal, unless it is incomplete and repeats an enclosing
+    /// incomplete goal; that one stays ambiguous.
+    pub(super) fn select_open(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        goal: &Goal,
+        key: Option<Application>,
+    ) -> Result<Outcome> {
+        let open = key.is_none();
+        if open && !self.active.enter_open(&checker.typed.types, terms, goal) {
+            return Ok(Outcome::Deferred);
+        }
+        let result =
+            self.select_with_normalized_inputs(checker, source, terms, assumptions, goal, key);
+        if open {
+            self.active.leave_open();
+        }
+        result
+    }
+}
+
+fn type_input(types: &Types, terms: &Terms, term: Term) -> Input {
+    let root = terms.find_root(term);
+    if let Some(ty) = root.concrete() {
+        Input::Known(ty)
+    } else if terms.shape(types, root).is_none() {
+        Input::Open
+    } else {
+        // A partly inferred structure matches no enclosing input here, so
+        // the search continues into its components.
+        Input::Partial
+    }
+}
+
+/// Whether every input of `current` is a variable or equals the enclosing
+/// goal's input in the same position.
+fn generalizes(current: &[Input], enclosing: &[Input]) -> bool {
+    current.len() == enclosing.len()
+        && current
+            .iter()
+            .zip(enclosing)
+            .all(|(&current, &enclosing)| match current {
+                Input::Open => true,
+                Input::Partial => false,
+                Input::Known(_) | Input::Constant(_) => current == enclosing,
+            })
+}

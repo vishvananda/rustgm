@@ -16,6 +16,7 @@ mod impl_conditions;
 mod instantiation;
 mod iteration;
 mod method_lookup;
+mod open_goals;
 mod projection_regions;
 mod quantified;
 mod refutation;
@@ -313,7 +314,7 @@ pub(in crate::names::types) struct ProofEvidence {
 #[derive(Default)]
 pub(in crate::names::types) struct TraitProof {
     pub(in crate::names::types) evidence: ProofEvidence,
-    active: HashMap<Application, (u16, u16)>,
+    active: open_goals::ActiveGoals,
     depth: u16,
     inductive_depth: u16,
     opaque_depth: u16,
@@ -1044,8 +1045,7 @@ impl TraitProof {
         if !auto || goal.assumption_only {
             self.inductive_depth = self.depth;
         }
-        let result =
-            self.select_with_normalized_inputs(checker, source, terms, assumptions, goal, key);
+        let result = self.select_open(checker, source, terms, assumptions, goal, key);
         self.depth -= 1;
         self.inductive_depth = previous_inductive;
         if let Some(key) = key {

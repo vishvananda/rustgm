@@ -19901,6 +19901,84 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/partial-inference/recursive-feature-tuples-16.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/partial-inference/recursive-feature-tuples-128.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/partial-inference/recursive-feature-unconstrained.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/partial-inference/recursive-feature-partial.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/partial-inference/recursive-feature-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.partial-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }
