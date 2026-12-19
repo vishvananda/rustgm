@@ -34,6 +34,11 @@ existing LowIR backend contract.
   supertrait evidence; an unrelated implementation for an object is insufficient.
   Dropping markers is permitted, while adding one requires retained principal
   evidence. Preserve full quantified and associated-type obligations.
+- A forwarding impl can require `T: Erased<'a>` when its input is
+  `&mut T` and `T` is `dyn Erased<'de>`. Use the principal's arguments
+  to infer the required lifetime and prove the resulting equality.
+  A bound requiring `Erased<'static>` still rejects an arbitrary `'de`
+  (`tests/spec/members/forwarded-object/`).
 - For coherence, an object supplies its principal and its supertraits even
   without a written impl. For example, `impl<T: ?Sized + Read> Read for &mut T`
   conflicts with an impl for `&mut dyn Child` if `Child: Read`. A distinct

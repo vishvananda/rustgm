@@ -486,10 +486,17 @@ impl Assumptions {
         subject: TypeId,
         trait_def: DefId,
     ) -> Option<Self> {
-        if !matches!(checker.typed.types.get(subject), Shape::Object(..))
-            || self.has_object_contract(subject)
-            || !(checker.graph.call_trait(trait_def).is_some()
-                || checker.graph.source_call_trait(trait_def))
+        let types = &checker.typed.types;
+        let Shape::Object(_, bounds) = types.get(subject) else {
+            return None;
+        };
+        // A forwarding impl may introduce a fresh lifetime for its bound
+        // on the referent. Relate it to the principal's actual inputs when
+        // the requested trait application is not an exact match yet.
+        if self.has_object_contract(subject)
+            || types.object_principal(bounds) != Some(trait_def)
+                && checker.graph.call_trait(trait_def).is_none()
+                && !checker.graph.source_call_trait(trait_def)
         {
             return None;
         }

@@ -6961,6 +6961,40 @@
         "kind": "codegen",
         "reason": "The two generic impls must be disjoint even if the main function uses neither."
       }
+    },
+    {
+      "path": "tests/spec/members/forwarded-object/forwarded-object.rs",
+      "source_sha256": "00c9d61f2eb0a6030b9144f8747d700a60ec64304cd35cd26aac85f9e6b4207b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/forwarded-object/other-lifetime.rs",
+      "source_sha256": "6864030621705b4ade7040fdd00d8452c183d40ca1d72bc2832f09686a130cd1",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
     }
   ]
 }

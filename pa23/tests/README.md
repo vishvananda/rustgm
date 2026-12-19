@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 445 course-authored LowIR fixtures. Of these, 286 accept and 159 reject.
+The manifest owns 447 course-authored LowIR fixtures. Of these, 287 accept and 160 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 101 native execution controls and 185 explicit
+oracles. Accepted inputs include 102 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -10,7 +10,7 @@ claiming to execute those bodies.
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
 | conversions | 34 | Concrete implementations, equalities and object coercion proof |
-| members | 59 | Intrinsic object evidence, method selection and scoped requirements |
+| members | 61 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 151 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
@@ -18,6 +18,10 @@ claiming to execute those bodies.
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+`members/forwarded-object/` checks a reference impl whose own bound
+requires the object's principal with a fresh lifetime. The executable case
+forwards a method through that impl. The negative case requires `'static`.
 
 `members/object-coherence/` exercises a forwarding impl on `&mut T` and an
 impl on `&mut dyn Access`, with two traits named `Access` in separate modules.
