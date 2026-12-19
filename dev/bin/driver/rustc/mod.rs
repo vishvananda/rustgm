@@ -9,6 +9,7 @@
 //! census that is not implemented fails with an error that names it.
 mod codegen;
 mod command;
+mod diagnostic;
 mod link;
 mod macro_host;
 mod query;
@@ -20,8 +21,10 @@ mod unit;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use super::{Failure, SourceFiles};
+use diagnostic::Emitter;
 
 pub(super) const TARGET: &str = "x86_64-unknown-linux-gnu";
 
@@ -70,17 +73,36 @@ impl Error {
 }
 
 pub(super) fn run(args: Vec<OsString>, files: &dyn SourceFiles) -> ExitCode {
-    match execute(args, files) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => report(error),
+    if args.is_empty() {
+        return finish(usage(), &Emitter::early());
+    }
+    // Errors in the command line itself are written in the human format,
+    // as rustc writes them before it knows the format asked for.
+    let command = command::expand_argument_files(args).and_then(command::Command::parse);
+    let mut command = match command {
+        Ok(command) => command,
+        Err(error) => return report(error, &Emitter::early()),
+    };
+    let emitter = Arc::new(Emitter::new(&command));
+    let result = execute(&mut command, files, &emitter);
+    finish(result, &emitter)
+}
+
+fn finish(result: Result<(), Error>, emitter: &Emitter) -> ExitCode {
+    match result {
+        Ok(()) => {
+            emitter.summary();
+            ExitCode::SUCCESS
+        }
+        Err(error) => report(error, emitter),
     }
 }
 
-fn execute(args: Vec<OsString>, files: &dyn SourceFiles) -> Result<(), Error> {
-    if args.is_empty() {
-        return usage();
-    }
-    let mut command = command::Command::parse(command::expand_argument_files(args)?)?;
+fn execute(
+    command: &mut command::Command,
+    files: &dyn SourceFiles,
+    emitter: &Arc<Emitter>,
+) -> Result<(), Error> {
     if command.requests.help {
         return usage();
     }
@@ -88,31 +110,112 @@ fn execute(args: Vec<OsString>, files: &dyn SourceFiles) -> Result<(), Error> {
         return query::version(command.requests.verbose);
     }
     command.read_input()?;
+    emitter.read_input(command);
     if !command.prints.is_empty() {
-        return query::print(&command);
+        return query::print(command);
     }
-    unit::compile(&command, files)
+    unit::compile(command, files, emitter)
 }
 
-/// The one place diagnostics are reported, so that rustc's human and JSON
-/// formats can replace `RustGM`'s text here.
-fn report(error: Error) -> ExitCode {
-    match error {
+/// The one place errors are reported, in the format the command line asks
+/// for. A usage error stands alone, as rustc's do; a compile error ends
+/// with rustc's summary.
+fn report(error: Error, emitter: &Emitter) -> ExitCode {
+    let failure = match error {
         Error::Usage(message) => {
-            eprintln!("error: {message}\n");
-            ExitCode::FAILURE
+            emitter.error(&message);
+            return ExitCode::FAILURE;
         }
+        Error::Compile(failure) => failure,
+    };
+    let internal = failure.is_internal();
+    match &failure {
         // The session's own usage checks guard the hosted configuration and
         // the guests this interface writes; they are rustc usage errors here.
-        Error::Compile(Failure::Usage(message)) => {
-            eprintln!("error: {message}\n");
-            ExitCode::FAILURE
+        Failure::Usage(message) => {
+            emitter.error(message);
+            return ExitCode::FAILURE;
         }
-        Error::Compile(Failure::UnknownOption(option)) => {
-            eprintln!("error: unknown option in the hosted configuration: {option}\n");
-            ExitCode::FAILURE
+        Failure::UnknownOption(option) => {
+            emitter.error(&format!(
+                "unknown option in the hosted configuration: {option}"
+            ));
+            return ExitCode::FAILURE;
         }
-        Error::Compile(failure) => super::report(Err(failure)),
+        Failure::Unimplemented => {
+            emitter.error("the requested compiler mode has yet to be implemented");
+            return ExitCode::from(86);
+        }
+        Failure::SourceUnit(name, error) => {
+            let described = error.to_string();
+            located(
+                emitter,
+                &described,
+                error.message(),
+                error.source_position(),
+                Some(name),
+            );
+        }
+        Failure::Expansion(error) => {
+            let described = error.to_string();
+            located(
+                emitter,
+                &described,
+                error.message(),
+                error.source_position(),
+                None,
+            );
+        }
+        Failure::Names(error) => {
+            let described = error.to_string();
+            located(
+                emitter,
+                &described,
+                error.message(),
+                error.source_position(),
+                None,
+            );
+        }
+        Failure::Diagnostic(error) => emitter.source_error(
+            error.message,
+            Some(crate::names::SourcePosition {
+                file: 0,
+                offset: error.offset,
+                path: None,
+            }),
+            None,
+        ),
+        Failure::Source(error) => emitter.error(&format!("reading source: {error}")),
+        Failure::Read(error) => emitter.error(&format!("reading source: {error}")),
+        Failure::Metadata(error) => emitter.error(&format!("metadata: {error}")),
+        Failure::MetadataVersion(error) => emitter.error(error),
+        Failure::Write(mode, error) => emitter.error(&format!("writing {mode}: {error}")),
+        Failure::TargetCensus(path) => emitter.error(&format!(
+            "analysis-only target intrinsic census written to {}",
+            path.display()
+        )),
+    }
+    emitter.summary();
+    if internal {
+        ExitCode::from(86)
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// A compile error: at its source position when it has one, else as
+/// `RustGM` describes it, an internal error included.
+fn located(
+    emitter: &Emitter,
+    described: &str,
+    message: &str,
+    position: Option<crate::names::SourcePosition<'_>>,
+    crate_name: Option<&String>,
+) {
+    if position.is_some() {
+        emitter.source_error(message, position, crate_name.map(String::as_str));
+    } else {
+        emitter.error(described);
     }
 }
 

@@ -343,7 +343,10 @@ fn parse(
     names: &mut Names,
     requested: Option<(&Path, bool)>,
 ) -> Result<(File, NodeId)> {
-    let map_error = |error| Error::syntax(file, error);
+    let map_error = |error| match requested {
+        Some((path, _)) => Error::syntax(file, error).with_path(path),
+        None => Error::syntax(file, error),
+    };
     let (mut arena, root, configuration, expansion) = if let Some((requested, atomic)) = requested {
         let (arena, root, config, events) =
             parser::parse_expanding_crate(&input, options, atomic).map_err(map_error)?;

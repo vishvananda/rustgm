@@ -89,6 +89,18 @@ pub(crate) struct Error {
     message: String,
     subject: ErrorSubject,
     expanded_location: bool,
+    // The path the crate opened `file` by, once a diagnostic is placed in
+    // its physical file. Only rustc's diagnostic formats show it.
+    path: Option<Box<std::path::Path>>,
+}
+
+/// Where a source diagnostic points: its file's index in the crate, the
+/// byte offset in that file and, when known, the path the crate opened it by.
+#[derive(Clone, Copy)]
+pub(crate) struct SourcePosition<'a> {
+    pub(crate) file: usize,
+    pub(crate) offset: Offset,
+    pub(crate) path: Option<&'a std::path::Path>,
 }
 
 #[derive(Debug)]
@@ -133,7 +145,28 @@ impl Error {
             message: message.into(),
             subject: ErrorSubject::Source,
             expanded_location: false,
+            path: None,
         }
+    }
+
+    fn with_path(mut self, path: &std::path::Path) -> Self {
+        self.path = Some(path.into());
+        self
+    }
+
+    /// The source position of a diagnostic about the crate's source; none
+    /// for an internal or layout error.
+    pub(crate) fn source_position(&self) -> Option<SourcePosition<'_>> {
+        matches!(self.subject, ErrorSubject::Source).then(|| SourcePosition {
+            file: self.file.index(),
+            offset: self.offset,
+            path: self.path.as_deref(),
+        })
+    }
+
+    /// The diagnostic's message, without its position.
+    pub(crate) fn message(&self) -> &str {
+        &self.message
     }
 
     fn at_expanded_location(mut self) -> Self {

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use super::Error;
 use super::codegen::Codegen;
+use super::diagnostic::{Color, Format, Settings};
 use crate::edition::Edition;
 
 /// The crate's root source.
@@ -184,6 +185,8 @@ pub(super) struct Command {
     pub(super) cap_lints: Option<LintLevel>,
     // `--json`, which requires `--error-format=json`.
     pub(super) json: Option<Json>,
+    // `--error-format`, `--color` and the diagnostic `--json` settings.
+    pub(super) diagnostics: Settings,
     pub(super) codegen: Codegen,
     pub(super) test: bool,
     pub(super) requests: Requests,
@@ -519,26 +522,37 @@ impl Command {
             "extern" => self.externs.push(extern_crate(&text(value, "--extern")?)?),
             "sysroot" => self.sysroot = Some(value.into()),
             "error-format" => {
-                return match text(value, name)?.as_str() {
-                    "json" => Ok(true),
-                    "human" | "short" => Ok(false),
-                    format @ ("human-unicode" | "pretty-json") => Err(Error::usage(format!(
-                        "`--error-format={format}` is unstable"
-                    ))),
-                    other => Err(Error::usage(format!(
-                        "argument for `--error-format` must be `human`, `human-unicode`, \
-                         `json`, `pretty-json` or `short` (instead was `{other}`)"
-                    ))),
+                let format = match text(value, name)?.as_str() {
+                    "json" => Format::Json,
+                    "human" => Format::Human,
+                    "short" => Format::Short,
+                    format @ ("human-unicode" | "pretty-json") => {
+                        return Err(Error::usage(format!(
+                            "`--error-format={format}` is unstable"
+                        )));
+                    }
+                    other => {
+                        return Err(Error::usage(format!(
+                            "argument for `--error-format` must be `human`, `human-unicode`, \
+                             `json`, `pretty-json` or `short` (instead was `{other}`)"
+                        )));
+                    }
                 };
+                self.diagnostics.format = format;
+                return Ok(format == Format::Json);
             }
             "json" => self.json(&text(value, name)?)?,
             "color" => {
-                let color = text(value, name)?;
-                if !matches!(color.as_str(), "auto" | "always" | "never") {
-                    return Err(Error::usage(format!(
-                        "argument for `--color` must be auto, always or never (instead was `{color}`)"
-                    )));
-                }
+                self.diagnostics.color = match text(value, name)?.as_str() {
+                    "auto" => Color::Auto,
+                    "always" => Color::Always,
+                    "never" => Color::Never,
+                    color => {
+                        return Err(Error::usage(format!(
+                            "argument for `--color` must be auto, always or never (instead was `{color}`)"
+                        )));
+                    }
+                };
             }
             "diagnostic-width" => {
                 let width = text(value, name)?;
@@ -566,9 +580,11 @@ impl Command {
         for option in value.split(',') {
             match option {
                 "artifacts" => json.artifacts = true,
-                // Rendering rustc's diagnostic objects is a later step; until
-                // then diagnostics keep RustGM's text, which Cargo relays.
-                "diagnostic-short" | "diagnostic-rendered-ansi" | "future-incompat" => {}
+                "diagnostic-short" => self.diagnostics.short_rendering = true,
+                "diagnostic-rendered-ansi" => self.diagnostics.ansi_rendering = true,
+                // rustc reports future incompatibilities only for lints
+                // RustGM does not implement, so there is never a report.
+                "future-incompat" => {}
                 "unused-externs" | "unused-externs-silent" | "timings" => {
                     return Err(Error::later(&format!("--json={option}")));
                 }

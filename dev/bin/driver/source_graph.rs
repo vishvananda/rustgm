@@ -22,6 +22,14 @@ pub(super) struct Guests {
     // The guest whose reads the session returns, as its unit's recipe
     // records them.
     reads_of: Option<String>,
+    // Where that guest's warnings go in place of `RustGM`'s own lines.
+    warnings: Option<std::sync::Arc<dyn WarningSink + Send + Sync>>,
+}
+
+/// Writes one crate's warnings in place of `RustGM`'s own lines: rustc's
+/// interface renders them in rustc's diagnostic formats.
+pub(super) trait WarningSink {
+    fn warn(&self, warnings: &[names::Warning]) -> io::Result<()>;
 }
 
 /// What rustc's interface gives one guest beyond the course options: its
@@ -126,6 +134,13 @@ impl Guests {
     /// Return what `guest`'s expansion reads.
     pub(super) fn set_reads(&mut self, guest: &str) {
         self.reads_of = Some(guest.into());
+    }
+
+    /// Give the warnings of the guest `set_reads` selects to `sink`. A
+    /// session's other crates belong to other units, which report their
+    /// own warnings, so theirs are not written.
+    pub(super) fn set_warnings(&mut self, sink: std::sync::Arc<dyn WarningSink + Send + Sync>) {
+        self.warnings = Some(sink);
     }
 
     pub(super) fn parse(
@@ -624,6 +639,7 @@ impl Invocation {
             options: &options,
             provider: true,
             library: true,
+            warnings: None,
         })?;
         options.sysroot = names::Sysroot::Client(core.crate_identity().clone());
         let mut guests = self.source_graph.units.iter().peekable();
@@ -666,6 +682,10 @@ impl Invocation {
                 options: &options,
                 provider: false,
                 library,
+                warnings: self.source_graph.warnings.as_deref().map(|sink| {
+                    let own = self.source_graph.reads_of.as_deref() == Some(guest.name.as_str());
+                    (sink as &dyn WarningSink, own)
+                }),
             })?;
         }
         Ok(Built { links, reads })
@@ -689,6 +709,8 @@ struct SourceUnit<'a> {
     identity: &'a names::LibraryIdentity,
     provider: bool,
     library: bool,
+    // rustc's interface takes the warnings, and whether they are the unit's.
+    warnings: Option<(&'a dyn WarningSink, bool)>,
 }
 
 impl SourceUnit<'_> {
@@ -786,8 +808,12 @@ impl SourceUnit<'_> {
             self.library,
             libc || links.links_libc(),
         );
-        names::Warning::write_all(&warnings, io::stderr().lock())
-            .map_err(|error| Failure::Write("LowIR", error))?;
+        match self.warnings {
+            Some((sink, true)) => sink.warn(&warnings),
+            Some((_, false)) => Ok(()),
+            None => names::Warning::write_all(&warnings, io::stderr().lock()),
+        }
+        .map_err(|error| Failure::Write("LowIR", error))?;
         let (program, metadata) = result.map_err(error)?;
         Ok(((!unused_runtime).then_some(program), metadata, links))
     }

@@ -224,6 +224,11 @@ impl Warning {
         self.lint
     }
 
+    /// The warning's message and position.
+    pub(crate) fn diagnostic(&self) -> &ExpansionError {
+        &self.diagnostic
+    }
+
     pub(crate) fn write_all(warnings: &[Self], out: impl std::io::Write) -> std::io::Result<()> {
         use std::io::{BufWriter, Write};
         if warnings.is_empty() {

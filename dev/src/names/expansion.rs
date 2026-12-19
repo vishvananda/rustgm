@@ -84,6 +84,17 @@ impl ExpansionError {
         self.error.message == message
     }
 
+    /// Where the diagnostic points in its crate's source; none for an
+    /// internal error.
+    pub(crate) fn source_position(&self) -> Option<super::SourcePosition<'_>> {
+        self.error.source_position()
+    }
+
+    /// The diagnostic's message, without its position or expansion trace.
+    pub(crate) fn message(&self) -> &str {
+        self.error.message()
+    }
+
     pub(super) fn with_prior_warning(mut self, message: String) -> Self {
         self.trace.push(DiagnosticContext::PriorWarning(message));
         self
@@ -486,11 +497,17 @@ impl Expanded {
         let mut context = context
             .or_else(|| self.origin(at)?.include.map(NonZeroU32::get))
             .unwrap_or(origin_context);
-        let error = if error.is_internal() {
+        let mut error = if error.is_internal() {
             Error::internal_at(location.file, location.offset, error.message)
         } else {
             Error::new(location.file, location.offset, error.message)
         };
+        error.path = graph
+            .modules
+            .files
+            .get(location.file.index())
+            .and_then(|file| file.expansion.as_ref())
+            .map(|file| file.requested.clone().into_boxed_path());
         let mut trace = Vec::new();
         while context != 0 {
             let call = &self.calls[context as usize - 1];

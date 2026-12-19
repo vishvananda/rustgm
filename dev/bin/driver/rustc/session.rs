@@ -7,10 +7,11 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::Error;
 use super::recipe::{self, Closure, Recipe, utf8};
-use crate::driver::source_graph::Profile;
+use crate::driver::source_graph::{Profile, WarningSink};
 use crate::driver::{Arguments, DepInfo, Invocation, SourceFiles};
 use crate::fasthash::HashSet;
 
@@ -22,6 +23,8 @@ pub(super) struct Unit<'a> {
     pub(super) recipe: &'a Recipe,
     pub(super) profile: Profile,
     pub(super) dep_info: Option<DepInfo>,
+    // Where the crate's warnings go, in rustc's diagnostic formats.
+    pub(super) warnings: Arc<dyn WarningSink + Send + Sync>,
 }
 
 /// A crate the session compiles after the unit's own, which reaches every
@@ -239,6 +242,7 @@ impl Plan<'_> {
         let key = keys[recipes.len() - 1].clone();
         arguments.source_graph.set_profile(&key, self.unit.profile);
         arguments.source_graph.set_reads(&key);
+        arguments.source_graph.set_warnings(self.unit.warnings);
         if let Some(dep_info) = self.unit.dep_info {
             arguments.source_graph.set_dep_info(&key, dep_info);
         }

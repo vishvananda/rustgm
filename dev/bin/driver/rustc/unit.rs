@@ -10,9 +10,11 @@
 use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use super::Error;
 use super::command::{Command, CrateType, EmitKind, Input, LintLevel};
+use super::diagnostic::{Emitter, json_string};
 use super::link::{self, Image, Natives};
 use super::macro_host;
 use super::query;
@@ -61,13 +63,17 @@ enum Destination {
 
 /// rustc's output names (`--emit KIND=PATH`, `-o`, `--out-dir`, the crate
 /// name and `-C extra-filename`), in rustc's notification order.
-fn outputs(command: &Command, kind: Kind) -> Result<Vec<(EmitKind, Destination)>, Error> {
+fn outputs(
+    command: &Command,
+    kind: Kind,
+    emitter: &Emitter,
+) -> Result<Vec<(EmitKind, Destination)>, Error> {
     let emits = command.emits();
     let single = emits.len() == 1;
     if command.output.is_some() && !single {
-        eprintln!(
-            "warning: due to multiple output types requested, the explicitly specified output \
-             file name will be adapted for each output type\n"
+        emitter.warning(
+            "due to multiple output types requested, the explicitly specified output file name \
+             will be adapted for each output type",
         );
     }
     let extra = &command.codegen.extra_filename;
@@ -303,26 +309,6 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         .map_err(|error| Error::io(format_args!("writing {}", path.display()), &error))
 }
 
-fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            control if u32::from(control) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", u32::from(control));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
-}
-
 fn emit_name(emit: EmitKind) -> &'static str {
     match emit {
         EmitKind::DepInfo => "dep-info",
@@ -333,7 +319,11 @@ fn emit_name(emit: EmitKind) -> &'static str {
 }
 
 /// Compile one unit without a course mode.
-pub(super) fn compile(command: &Command, files: &dyn SourceFiles) -> Result<(), Error> {
+pub(super) fn compile(
+    command: &Command,
+    files: &dyn SourceFiles,
+    emitter: &Arc<Emitter>,
+) -> Result<(), Error> {
     let kind = unit_kind(command)?;
     if command.test {
         return Err(Error::later("--test"));
@@ -341,7 +331,7 @@ pub(super) fn compile(command: &Command, files: &dyn SourceFiles) -> Result<(), 
     if command.codegen.prefer_dynamic && kind != Kind::ProcMacro {
         return Err(Error::stage_b("-C prefer-dynamic"));
     }
-    let outputs = outputs(command, kind)?;
+    let outputs = outputs(command, kind, emitter)?;
     let linked = outputs.iter().any(|(emit, _)| *emit == EmitKind::Link);
     if linked && kind == Kind::Program && outputs.iter().any(|(emit, _)| *emit == EmitKind::LlvmIr)
     {
@@ -365,6 +355,7 @@ pub(super) fn compile(command: &Command, files: &dyn SourceFiles) -> Result<(), 
             closed_environment: false,
         },
         dep_info: dep_info(command, &outputs),
+        warnings: emitter.clone(),
     };
     let link_output = outputs
         .iter()

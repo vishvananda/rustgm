@@ -165,6 +165,18 @@ enum Failure {
 }
 
 impl Failure {
+    /// An absent compiler fact: it must never qualify a negative source test.
+    fn is_internal(&self) -> bool {
+        match self {
+            Self::Names(error) => error.is_internal(),
+            Self::Write(_, error) => {
+                matches!(error.get_ref(), Some(cause) if cause.is::<crate::source::Missing>())
+            }
+            Self::SourceUnit(_, error) | Self::Expansion(error) => error.is_internal(),
+            _ => false,
+        }
+    }
+
     fn macro_analysis(error: macros::AnalysisError) -> Self {
         match error {
             macros::AnalysisError::Source(error) => Self::Diagnostic(error),
@@ -1130,15 +1142,7 @@ pub fn run(args: impl Iterator<Item = OsString>, open: crate::backend::Open) -> 
 }
 
 fn report(result: Result<(), Failure>) -> ExitCode {
-    // An absent compiler fact must never qualify a negative source test.
-    let internal = match &result {
-        Err(Failure::Names(error)) => error.is_internal(),
-        Err(Failure::Write(_, error)) => {
-            matches!(error.get_ref(), Some(cause) if cause.is::<crate::source::Missing>())
-        }
-        Err(Failure::SourceUnit(_, error) | Failure::Expansion(error)) => error.is_internal(),
-        _ => false,
-    };
+    let internal = result.as_ref().err().is_some_and(Failure::is_internal);
     match result {
         Ok(()) => return ExitCode::SUCCESS,
         Err(Failure::UnknownOption(option)) => {
