@@ -2284,6 +2284,7 @@ impl TraitProof {
             }
         }
         let mut matched = matched?;
+        let mut premise = applied;
         if may_normalize
             && (matches!(matched, Err(Failure::OpaqueProjection))
                 || source_callable && matches!(matched, Err(Failure::Mismatch)))
@@ -2306,6 +2307,7 @@ impl TraitProof {
                 header
             };
             if normalized != applied {
+                premise = normalized;
                 matched = self.match_header(
                     (checker, source, terms),
                     goal,
@@ -2315,6 +2317,11 @@ impl TraitProof {
                 )?;
             }
         }
+        let matched = self.match_normalized_callable_goal(
+            (checker, source, terms),
+            (assumptions, goal, premise),
+            matched,
+        )?;
         Ok(match matched {
             Ok(_) => Outcome::Proven(Evidence::Assumed(application)),
             Err(failure) => {

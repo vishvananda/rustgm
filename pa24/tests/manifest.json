@@ -15210,6 +15210,58 @@
       }
     },
     {
+      "path": "tests/spec/borrowed-receiver-projections/normalized-inputs.rs",
+      "source_sha256": "7ff1aa2c373483d74dbf479ca5fbe024c80971a7ad8e1644add8cce5d4e3fbd3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-receiver-projections/unrelated-closure-input.rs",
+      "source_sha256": "fbdeae97487e6f4dd8b5cedbe068e0bd99055f1cc2e7e700b956646adf8c2bdb",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-receiver-projections/other-projection-pointer.rs",
+      "source_sha256": "c3f03cc25e798ef39725665746aac1a334b43fa7bb87cfe7dbeb58ea2183682a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections",
+        "pa24.closures"
+      ]
+    },
+    {
       "path": "tests/spec/borrowed-item-premises/map-filter-count.rs",
       "exit_status": 0,
       "source_sha256": "a03a15757c0b7c15a8087e03843ad92165e6d815ea1b1aede5988d15ab4d3119",

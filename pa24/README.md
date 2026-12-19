@@ -63,6 +63,10 @@ LowIR instances.
   needs only that reference's lifetime, even when the closure borrows the whole
   binding that holds it. Use inferred callable inputs through aliases and
   associated projections while retaining their original proof obligations.
+  A required input projected from a borrowed receiver, as
+  `<&mut T as Cursor>::Item` through `impl Cursor for &mut I`, is normalized
+  before it is compared with a closure, function pointer or callable premise
+  that takes `T::Item` (`tests/spec/borrowed-receiver-projections/`).
   An item lifetime named by the caller's bound, as in
   `impl Iterator<Item = &'a u8>`, stays that caller lifetime in an adapter's
   callable premise, also under the premise's own binders

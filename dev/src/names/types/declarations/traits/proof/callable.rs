@@ -1,8 +1,8 @@
 use super::{
     Application, Argument, Assumptions, CallTrait, Checker, Class, Conditions, DefId,
-    DispatchEquation, Evidence, Failure, Goal, HashMap, List, Missing, NonZeroU32, Outcome,
-    Predicate, Region, Relation, Result, Shape, Site, Substitute, Term, Terms, TraitProof, TypeId,
-    WitnessMode, cap_holds, has_previewable_result, regions, store, table_slot,
+    DispatchEquation, Evidence, Failure, Goal, HashMap, HeaderMatch, List, Missing, NonZeroU32,
+    Outcome, Predicate, Region, Relation, Result, Shape, Site, Substitute, Term, Terms, TraitProof,
+    TypeId, WitnessMode, cap_holds, has_previewable_result, regions, store, table_slot,
 };
 
 use crate::names::types::declarations::traits::ProofContext;
@@ -909,7 +909,23 @@ impl TraitProof {
         let mut checkpoint = terms.checkpoint();
         let compared = terms.relate(&checker.typed.types, signature, required, relation, true);
         let mut normalization = None;
-        let result: Result<_> = if matches!(compared, Err(Failure::OpaqueProjection)) {
+        // Two spellings of one associated type can differ before
+        // normalization: `<&'a mut T as It>::Item` in the requirement and the
+        // closure's `<T as It>::Item`, selected through `impl It for &mut I`.
+        // Like a projection against another type, both sides are normalized
+        // and compared again.
+        let projected = |term: Term| {
+            terms
+                .find_root(term)
+                .concrete()
+                .is_none_or(|ty| checker.typed.types.contains_projection(ty))
+        };
+        let normalize = match compared {
+            Err(Failure::OpaqueProjection) => true,
+            Err(Failure::Mismatch) => projected(signature) && projected(required),
+            _ => false,
+        };
+        let result: Result<_> = if normalize {
             terms.resolve_checkpoint(checkpoint, false);
             checkpoint = terms.checkpoint();
             normalization = Some((
@@ -1070,6 +1086,87 @@ impl TraitProof {
             }
         });
         Ok((mapped.into(), captured))
+    }
+
+    /// rustc normalizes an obligation before matching it against a premise.
+    /// A callable goal can still spell an input as `<&'a mut T as It>::Item`
+    /// after its receiver was inferred, while the premise holds the normal
+    /// form `<T as It>::Item` selected through `impl It for &mut I`.
+    pub(super) fn match_normalized_callable_goal(
+        &mut self,
+        (checker, source, terms): ProofContext<'_, '_>,
+        (assumptions, goal, premise): (&Assumptions, &Goal, Application),
+        matched: std::result::Result<HeaderMatch, Failure>,
+    ) -> Result<std::result::Result<HeaderMatch, Failure>> {
+        let callable = checker.graph.call_trait(goal.definition).is_some()
+            || assumptions.source_body && checker.graph.source_call_kind(goal.definition).is_some();
+        let [Argument::Type(input)] = goal.arguments[..] else {
+            return Ok(matched);
+        };
+        if !callable || !matches!(matched, Err(Failure::Mismatch | Failure::OpaqueProjection)) {
+            return Ok(matched);
+        }
+        let input = terms.root(input);
+        let checkpoint = terms.checkpoint();
+        let saved = (
+            self.requirements.len(),
+            self.equalities.len(),
+            self.alias_equalities,
+            self.witness_mode,
+            self.next_witness,
+        );
+        // A signature's inputs are under its own binder; an argument tuple
+        // is an ordinary trait input.
+        let normalized = if matches!(
+            terms.shape(&checker.typed.types, input),
+            Some(Shape::Function { .. })
+        ) {
+            self.normalize_call_trait_io(
+                checker,
+                source,
+                terms,
+                assumptions,
+                (input, CallIo::Selected),
+            )?
+        } else if let Some(resolved) = goal
+            .resolve(&mut checker.typed.types, terms)
+            .map_err(|failure| checker.error(source, failure.message()))?
+            .filter(|resolved| resolved.contains_projection(&checker.typed.types))
+        {
+            let normalized = self.normalize_application(checker, source, assumptions, resolved)?;
+            match checker.typed.types.arguments.get(normalized.arguments) {
+                &[Argument::Type(ty)] if normalized != resolved => ty,
+                _ => input,
+            }
+        } else {
+            input
+        };
+        let retried = if normalized == input {
+            Ok(matched)
+        } else {
+            let normalized_goal = Goal {
+                arguments: vec![Argument::Type(normalized)],
+                ..goal.clone()
+            };
+            self.match_header(
+                (checker, source, terms),
+                &normalized_goal,
+                premise,
+                (None, 0, false, None, false),
+                None,
+            )
+        };
+        let retained = matches!(retried, Ok(Ok(_)));
+        terms.resolve_checkpoint(checkpoint, retained);
+        if !retained {
+            let (requirements, equalities, aliases, mode, witness) = saved;
+            self.requirements.truncate(requirements);
+            self.equalities.truncate(equalities);
+            self.alias_equalities = aliases;
+            self.witness_mode = mode;
+            self.next_witness = witness;
+        }
+        retried
     }
 
     fn normalize_call_trait_io(
