@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "oracle": "rustc 1.98.0 --edition=2024 -Cpanic=abort --emit=obj",
+  "cases": [
+    {
+      "name": "local-escape",
+      "path": "tests/spec/trait-argument-regions/local-escape.rs",
+      "source_sha256": "a2a8da8d7f501f63c49c4b57def083c8abaad7971dfc086b917642c0cbfd95bc",
+      "compile_rejection": "required lifetime does not outlive its target"
+    },
+    {
+      "name": "static-demand",
+      "path": "tests/spec/trait-argument-regions/static-demand.rs",
+      "source_sha256": "ffd2a1790c05d303a8e442eae958a65360a0f0a74735ab285abfb02ec25e4ad2",
+      "compile_rejection": "required lifetime does not outlive its target"
+    },
+    {
+      "name": "static-impl-local",
+      "path": "tests/spec/trait-argument-regions/static-impl-local.rs",
+      "source_sha256": "8cd999c5ce783a1bb91fd1b4d89b31eb71c83157e57bd1cfa659086b095772f8",
+      "compile_rejection": "required lifetime does not outlive its target"
+    }
+  ]
+}

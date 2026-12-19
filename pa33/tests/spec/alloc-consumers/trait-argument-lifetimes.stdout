@@ -1,0 +1,8 @@
+balanced borrowed "key = 1"
+balanced owned "list = [a, {b,c},d]"
+error unbalanced source
+error unbalanced source
+nonzero Some(5) Some(0)
+word "gamma" "none"
+qualified borrowed "text" borrowed "empty"
+heap: 0 blocks, 0 bytes live

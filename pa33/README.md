@@ -1,10 +1,10 @@
 # RustGM Programming Assignment 33 — Allocator and alloc bootstrap
 
 Run `make -C pa33 test` to grade the original Rust 1.98.0 `alloc` crate in
-strict mode (zero bring-up records) across all 12 `no_std` consumers
+strict mode (zero bring-up records) across all 13 `no_std` consumers
 (`pa33/tests/alloc-consumer-outcomes.json`), including leak-tracking
 `#[global_allocator]` verification and deterministic LowIR reproducibility.
-A thirteenth case compiles a program that links `alloc` without a provider
+A separate case compiles a program that links `alloc` without a provider
 and checks that compilation fails before native linking.
 
 Build the original Rust 1.98.0 `alloc` crate against the

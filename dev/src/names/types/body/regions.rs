@@ -2420,7 +2420,13 @@ impl Body<'_, '_> {
             && let Some(referent) = referent.concrete()
             && !self.checker.typed.types.has_regions(referent)
         {
-            if matches!(region, Region::Bound { .. } | Region::Pending(_)) {
+            // The argument is a subtype of the trait input: a `'static`
+            // operand only bounds the selected lifetime from below, as
+            // `From::from("")` leaves `Cow<'_, str>` free to shorten.
+            if matches!(
+                region,
+                Region::Bound { .. } | Region::Pending(_) | Region::Static
+            ) {
                 let region = self.region_var(source, RegionOrigin::Inference);
                 let ty = self
                     .checker

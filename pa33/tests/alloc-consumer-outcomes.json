@@ -232,6 +232,22 @@
       ],
       "source_sha256": "fcb005006c8bba64b7bd49cd2f8fc2f3ab43ac8f086ef63ebe765feee8ebafdb",
       "stdout_sha256": "678b062d8aa05edb29cda15f588e9a34021e452344825b2968c9ec704e1cc9d7"
+    },
+    {
+      "name": "trait-argument-lifetimes",
+      "path": "tests/spec/alloc-consumers/trait-argument-lifetimes.rs",
+      "args": [],
+      "env": {},
+      "stdin": "",
+      "status": 0,
+      "stderr": "",
+      "stdout": "tests/spec/alloc-consumers/trait-argument-lifetimes.stdout",
+      "features": [
+        "a 'static reference as a From trait input",
+        "Cow and Option conversions shortened to the caller lifetime"
+      ],
+      "source_sha256": "5e1c47600897577b78ea662b2cb135a4b681de03292ed84192d11b0ea77a9d74",
+      "stdout_sha256": "35b76650d63305fdc598445b08679ad07e4d2769f684cce574a583ea4e22ee62"
     }
   ],
   "bringup_observations": {
