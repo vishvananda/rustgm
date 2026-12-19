@@ -112,6 +112,13 @@ describe the same requirement when the receiver implements
 `Iterator<Item = T>`
 ([paired iterators](tests/spec/hosted-iterator-equality/main.rs)).
 
+A closure can capture an `Option` whose element type depends on the
+callback implementation that the compiler selects. Use the closure's
+known signature to infer the implementation arguments. Keep the bound
+lifetime in `F: FnOnce(&A) -> R` local to the call and check the full
+requirement once the captures are known
+([callback selection](tests/spec/hosted-quantified-callback/main.rs)).
+
 Support user-defined iterators, the declared shared and mutable slice and
 array cases, and half-open integer ranges. Shared slice iterator cloning
 copies cursor state independently of the elements. Every numeric type is

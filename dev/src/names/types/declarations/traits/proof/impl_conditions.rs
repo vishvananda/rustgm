@@ -320,6 +320,15 @@ impl TraitProof {
                     [left, right],
                     (owner, lifetimes, arguments),
                 )?;
+            } else if let Predicate::ForAll(id) = predicate {
+                let clause = checker.typed.quantified(id);
+                if let Predicate::ProjectionEq(left, right) = clause.predicate {
+                    Self::infer_quantified_callback(
+                        (checker, source, terms),
+                        (clause.regions, left, right),
+                        (owner, lifetimes, arguments),
+                    )?;
+                }
             }
         }
         Ok(())

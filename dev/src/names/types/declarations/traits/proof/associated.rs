@@ -23,6 +23,80 @@ enum ProjectionDeduction<'a> {
 }
 
 impl TraitProof {
+    // A captured type can depend on the impl selected for the closure.
+    // Match the known signature without needing the environment first.
+    // The selected impl still has to prove the quantified condition.
+    pub(super) fn infer_quantified_callback(
+        (checker, source, terms): ProofContext<'_, '_>,
+        (binders, projection, result): (u32, TypeId, TypeId),
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+    ) -> Result<()> {
+        use crate::names::source_bindings::Role;
+
+        let types = &checker.typed.types;
+        let Shape::Projection(member, subject, List::EMPTY, inputs) = types.get(projection) else {
+            return Ok(());
+        };
+        if checker.graph.role(Role::FnOnceOutput) != Some(member) {
+            return Ok(());
+        }
+        let Shape::Parameter(parameter, _) = types.get(subject) else {
+            return Ok(());
+        };
+        let Some(Argument::Type(callback)) = checker.generics.argument(owner, arguments, parameter)
+        else {
+            return Ok(());
+        };
+        let Some(Shape::Closure(_, signature, ..)) = terms.shape(types, terms.find_root(callback))
+        else {
+            return Ok(());
+        };
+        let Some(signature) = terms.find_root(signature).concrete() else {
+            return Ok(());
+        };
+        let [Argument::Type(tuple)] = types.arguments.get(inputs) else {
+            return Ok(());
+        };
+        let tuple = tuple.resolved_type()?;
+        let Shape::Tuple(parameters) = types.get(tuple) else {
+            return Ok(());
+        };
+        if types.contains_projection(tuple) || types.contains_projection(result) {
+            return Ok(());
+        }
+        // FnOnce's tuple and Output share the same binder. Keep that
+        // binder around both sides so no bound region becomes an argument.
+        let expected = checker.typed.types.intern(Shape::Function {
+            binders,
+            parameters,
+            result,
+            unsafe_: false,
+            abi: store::Abi::Rust,
+            variadic: false,
+        });
+        let expected = substitute_condition_type(
+            checker,
+            source,
+            terms,
+            expected,
+            (Some(owner), lifetimes, arguments),
+            None,
+        )?;
+        let checkpoint = terms.checkpoint();
+        let result = terms.relate(
+            &checker.typed.types,
+            signature.into(),
+            expected,
+            Relation::CallableInference { inputs_only: false },
+            true,
+        );
+        terms.resolve_checkpoint(checkpoint, result.is_ok());
+        if matches!(result, Err(Failure::Budget)) {
+            return Err(checker.error(source, Failure::Budget.message()));
+        }
+        Ok(())
+    }
+
     pub(super) fn infer_open_condition_equation(
         checker: &mut Checker<'_>,
         source: Site,
