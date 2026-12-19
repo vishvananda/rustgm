@@ -16,6 +16,10 @@ LowIR instances.
   and result from annotations, calls and contextual callable requirements.
   Preserve enclosing generic parameters and nested body identities. An input
   used in a closure's signature is not automatically an environment field.
+  A closure that matches an empty enum with no arms may supply a required
+  output type. If the output stays open, apply the same fallback as for a
+  diverging arm. An unconstrained generic call still needs a type
+  (`tests/spec/empty-match/`).
 - Collect typed capture paths and the required shared, unique immutable,
   mutable or by-value permission. Merge overlapping prefixes using the
   strongest required permission. Respect explicit `move` and the difference
@@ -58,6 +62,9 @@ LowIR instances.
 - Coerce noncapturing closures to compatible function pointers through the
   existing calling convention. Check inputs, result and callable safety. A
   captured closure must not silently discard its environment during coercion.
+  When a generic result fixes the pointer to `fn(&(K, V)) -> (&K, &V)`,
+  the closure must work for every input lifetime, even if this call only
+  needs one (`tests/spec/pending-callback-inputs/pointer-argument/`).
   Without an expected type, `if` branches, `match` arms and array elements that
   are distinct noncapturing closures, or such closures with function items or
   pointers, join at a function pointer. A capturing closure does not join.
@@ -144,6 +151,10 @@ LowIR instances.
   of the stored value. This also holds when an inner closure writes the
   value, when the creator reads it through another inferred type, or when
   a `move` closure stores a copy of a reference.
+  When a later call supplies the type of an outer closure parameter,
+  use the same lifetime for that parameter in nested captures. Keep a
+  reference stored through a nested closure live for every subsequent use
+  (`tests/spec/pending-callback-inputs/nested-input/`).
   A closure whose input lifetime comes from the creator's inference, as
   `|p| &p.1` passed where `FnOnce(&'a Pair) -> U` is expected, can return a
   borrow reached from that input, also through the associated item of a

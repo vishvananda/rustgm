@@ -8367,6 +8367,40 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/empty-match/unconstrained.rs",
+      "source_sha256": "b82e22c3bbb8bc791d4a663720438663d87747f1bf0d8514c3b826d6937852f8",
+      "exit_status": 0,
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/empty-match/inhabited.rs",
+      "source_sha256": "c001ab2973e9d0bd3f5295d3aebcd89226b83fc62be0b8b85cc622a76dde8ba9",
+      "exit_status": 1,
+      "features": [
+        "pa18.arguments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

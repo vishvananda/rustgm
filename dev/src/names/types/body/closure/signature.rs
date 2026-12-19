@@ -50,6 +50,12 @@ impl SharedInputs {
         matches!(region, Region::Pending(slot) if self.storage.as_ref().is_some_and(|ids| ids.contains(&slot)))
     }
 
+    pub(super) fn is_input_of(&self, owner: ClosureId, region: Region) -> bool {
+        self.witnesses
+            .get(&owner)
+            .is_some_and(|inputs| inputs.contains(&region))
+    }
+
     pub(super) fn take(&mut self, id: ClosureId) -> Option<HashSet<Region>> {
         self.witnesses.remove(&id)
     }

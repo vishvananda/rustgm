@@ -105,6 +105,14 @@ impl Body<'_, '_> {
         let hint_shape = hint.and_then(|hint| self.shape(hint).1);
         let slice_hint = matches!(hint_shape, Some(Shape::Slice(_)));
         let mut result = if slice_hint { None } else { hint };
+        // No arm can coerce its value into the hinted result. Keep
+        // contextual constraints, but let an otherwise open result fall
+        // back just as a diverging arm would.
+        if start == end
+            && let Some(expected) = result
+        {
+            self.scratch.terms.bottom(expected);
+        }
         let infer_result = slice_hint || hint_shape.is_none();
         let join_mark = self.scratch.join_operands.len();
         let mut reference_join = None;

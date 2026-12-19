@@ -2989,11 +2989,23 @@ impl Body<'_, '_> {
         } else {
             None
         };
-        let hint = callback
-            .as_ref()
-            .map(|(_, hint)| hint.signature)
-            .or(result_hint)
-            .unwrap_or(expected);
+        // A result such as Map<_, fn(&T) -> &U> can determine a higher-
+        // ranked pointer before the closure is checked. FnMut(&'a T)
+        // describes just this iterator's calls. The pointer must also
+        // work for inputs independent of that iterator.
+        let hint = if callback.is_some()
+            && matches!(
+                self.shape(expected).1,
+                Some(Shape::Function { binders: 1.., .. })
+            ) {
+            expected
+        } else {
+            callback
+                .as_ref()
+                .map(|(_, hint)| hint.signature)
+                .or(result_hint)
+                .unwrap_or(expected)
+        };
         let contextual_operand = template.is_some()
             && match self.shape(expected).1 {
                 Some(Shape::Tuple(_) | Shape::Array(..) | Shape::Aggregate(..)) => true,

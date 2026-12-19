@@ -168,6 +168,7 @@ impl<T> Field<T> {
 struct PendingEnvironment {
     source: Site,
     id: ClosureId,
+    creator: Option<ClosureId>,
     environment: Environment<Term>,
     unmapped: Vec<Term>,
 }
@@ -1890,6 +1891,7 @@ impl Body<'_, '_> {
         let pending = PendingEnvironment {
             source,
             id,
+            creator: self.closure_lexical.as_ref().map(|scope| scope.id),
             unmapped: formation.unmapped,
             environment,
         };
@@ -2183,6 +2185,7 @@ impl Body<'_, '_> {
         let PendingEnvironment {
             source,
             id,
+            creator,
             environment,
             unmapped,
         } = pending;
@@ -2193,8 +2196,14 @@ impl Body<'_, '_> {
                 .scratch
                 .region_types
                 .any_free_region(&self.checker.typed, ty, |region| {
+                    // A later call may have filled an outer parameter after
+                    // the nested closure captured it. Its shared slot names
+                    // the creator's input and is imported when it resumes.
                     !matches!(region, Region::Static | Region::Erased)
-                        && !inputs.is_some_and(|inputs| inputs.is_storage(region))
+                        && !inputs.is_some_and(|inputs| {
+                            inputs.is_storage(region)
+                                || creator.is_some_and(|id| inputs.is_input_of(id, region))
+                        })
                 })
             {
                 return Err(self

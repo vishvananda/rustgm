@@ -53,6 +53,10 @@ actual use. A lifetime introduced only by substituting the default does not defe
 an otherwise eligible check: a mutable reference default still fails `T: Copy`.
 Keep formation checks separate and enforce every bound when the default is used.
 
+An empty match used as a generic argument diverges. If the context leaves
+the argument type open, apply the edition's fallback for a diverging expression.
+An inhabited input still needs arms (`tests/spec/empty-match/`).
+
 Substitute arguments through signatures, aliases, aggregate fields, annotations,
 array lengths and selected body facts without reparsing source. Preserve binders
 inside function-pointer types: an inserted reference must not be captured by a
