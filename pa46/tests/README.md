@@ -103,8 +103,9 @@ This census covers rustc 1.98.0's stable command line on
 classes:
 - **Same:** behave as rustc does. An option with no observable effect on the
   build, such as `-C codegen-units`, is accepted and needs nothing more.
-- **Difference:** accepted, but its effect comes from LLVM. The note says
-  what your compiler does instead.
+- **Difference:** accepted, but its effect comes from LLVM, or from a
+  documented choice of this stage. The note says what your compiler does
+  instead.
 - **Rejected:** fail with an error that names the option.
 
 The **PA46** column lists what this assignment grades:
@@ -144,7 +145,7 @@ rustc's errors for unstable and removed options stay errors.
 | `--json` | same | required | `diagnostic-short`, `diagnostic-rendered-ansi`, `artifacts`, `future-incompat` required; `unused-externs`, `unused-externs-silent`, `timings` later |
 | `--color` | same | required | |
 | `--diagnostic-width` | same | required | |
-| `--test` | same | required | [PA31](../../pa31/README.md)'s harness generation |
+| `--test` | same | required | The generated harness of the handout's **Tests** requirement |
 | `-O` | same | required | As `-C opt-level=3` |
 | `-g` | difference | required | As `-C debuginfo=2` |
 | `-C`, `--codegen` | per setting | required | See [codegen settings](#codegen-settings) |
@@ -191,7 +192,7 @@ rustc's errors for unstable and removed options stay errors.
 
 | Setting | Class | PA46 | Notes |
 | --- | --- | --- | --- |
-| `opt-level` | same | required | `0`–`3`, `s`, `z` pick the backend's level and the `debug-assertions` default |
+| `opt-level` | difference | required | `0`–`3`, `s`, `z` pick the backend's level and the `debug-assertions` default. A program's whole graph is one object at the final unit's level, so a dependency's own level, such as a profile's per-package `opt-level`, has no effect |
 | `debug-assertions`, `overflow-checks` | same | required | |
 | `panic` | same | required | `unwind`, `abort` |
 | `metadata`, `extra-filename` | same | required | Unit identity, symbols and output names |
@@ -221,3 +222,4 @@ rustc's errors for unstable and removed options stay errors.
 | --- | --- | --- | --- |
 | `RUSTC_BOOTSTRAP` | same | required | `1` permits `#![feature]`; a comma-separated list permits it for the `--crate-name`s it names; `-1` keeps the stable channel |
 | Variables Cargo and build scripts set | same | required | `env!` and `option_env!` read them, and dep-info records them |
+| `RUST_BACKTRACE`, read by the programs built | difference | required | The hosted std is built without std's `backtrace` feature, which would add addr2line, gimli, object, miniz_oxide and adler2 to every session. A panicking program's standard error omits rustc's `note: run with RUST_BACKTRACE=1 environment variable to display a backtrace` line, and `RUST_BACKTRACE=1` prints no backtrace. Program comparisons drop that line |

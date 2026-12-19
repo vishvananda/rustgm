@@ -268,11 +268,15 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    setting where it is instantiated, except that
    `#[rustc_inherit_overflow_checks]` functions and closures follow the
    instantiating crate. PA46's `options/` family needs cases for
-   `-C overflow-checks` and `-O`. Still to do:
-   - One object per session, so the final unit's opt-level applies to the
-     whole graph.
-   - The hosted std lacks std's `backtrace` feature, so a panic omits
-     rustc's `RUST_BACKTRACE` note.
+   `-C overflow-checks` and `-O`. Two documented differences remain, both
+   in the census:
+   - A session's whole graph becomes one object at the final unit's
+     opt-level, where rustc builds each dependency at its own profile's
+     level, so a profile's per-package opt-level has no effect.
+   - The hosted std is built without std's `backtrace` feature, which would
+     add addr2line, gimli, object, miniz_oxide and adler2 to every hosted
+     session. A panicking program's standard error omits rustc's
+     `RUST_BACKTRACE` note, and `RUST_BACKTRACE=1` prints no backtrace.
 7. Procedural-macro units, done: the interface and the host build in
    process, left at the `.so` name with `-C prefer-dynamic` accepted. The
    five-crate workspace (a build script writing `OUT_DIR` code, a renamed
