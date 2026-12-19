@@ -656,6 +656,25 @@
       ]
     },
     {
+      "name": "probe-test-panic-abort",
+      "directories": [
+        "out"
+      ],
+      "status": 1,
+      "compare": "files",
+      "files": [
+        "library_only.rs"
+      ],
+      "args": [
+        "--test",
+        "-C",
+        "panic=abort",
+        "--out-dir",
+        "out",
+        "library_only.rs"
+      ]
+    },
+    {
       "name": "emit-library-outputs",
       "files": [
         "emit_names.rs"
@@ -1355,6 +1374,194 @@
         "program": "greeting",
         "status": 0
       }
+    },
+    {
+      "name": "test-harness",
+      "files": [
+        "harness.rs"
+      ],
+      "args": [
+        "--edition",
+        "2024",
+        "--test",
+        "harness.rs"
+      ],
+      "status": 0,
+      "runs": [
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 101,
+          "results": [
+            [
+              7,
+              3,
+              2
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1",
+            "--ignored"
+          ],
+          "status": 101,
+          "results": [
+            [
+              1,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1",
+            "nested"
+          ],
+          "status": 0,
+          "results": [
+            [
+              2,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1",
+            "--include-ignored",
+            "--exact",
+            "tests::ignored_plain"
+          ],
+          "status": 101,
+          "results": [
+            [
+              0,
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--list"
+          ],
+          "status": 0,
+          "results": []
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--list",
+            "--ignored"
+          ],
+          "status": 0,
+          "results": []
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1",
+            "--nocapture",
+            "tests::nested"
+          ],
+          "status": 0,
+          "results": [
+            [
+              2,
+              0,
+              0
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "--test-threads=1",
+            "--skip",
+            "fails",
+            "--skip",
+            "wrong",
+            "--skip",
+            "err"
+          ],
+          "status": 0,
+          "results": [
+            [
+              7,
+              0,
+              2
+            ]
+          ]
+        },
+        {
+          "program": "harness",
+          "args": [
+            "-Zunstable-options",
+            "--format=json",
+            "--list"
+          ],
+          "status": 0,
+          "results": [],
+          "environment": {
+            "RUSTC_BOOTSTRAP": "1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "test-dependency-overflow",
+      "files": [
+        "double.rs",
+        "double_tests.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--crate-type",
+            "lib",
+            "--edition",
+            "2024",
+            "double.rs"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition",
+            "2024",
+            "--test",
+            "double_tests.rs",
+            "--extern",
+            "double=libdouble.rlib"
+          ],
+          "status": 0
+        }
+      ],
+      "runs": [
+        {
+          "program": "double_tests",
+          "args": [
+            "--test-threads=1"
+          ],
+          "status": 0,
+          "results": [
+            [
+              3,
+              0,
+              0
+            ]
+          ]
+        }
+      ]
     }
   ],
   "diagnostics": [
@@ -1636,6 +1843,37 @@
       ]
     },
     {
+      "name": "tested",
+      "path": "workspaces/tested",
+      "command": [
+        "test",
+        "--lib",
+        "--bins",
+        "--tests",
+        "--no-fail-fast",
+        "--",
+        "--test-threads=1"
+      ],
+      "status": 0,
+      "results": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ]
+      ]
+    },
+    {
       "name": "serde",
       "path": "workspaces/serde",
       "command": [
@@ -1678,6 +1916,46 @@
       "status": 101,
       "failing": [
         "leaf"
+      ]
+    },
+    {
+      "name": "failing-test",
+      "workspace": "tested",
+      "command": [
+        "test",
+        "--lib",
+        "--bins",
+        "--tests",
+        "--no-fail-fast",
+        "--",
+        "--test-threads=1"
+      ],
+      "replace": {
+        "calc/tests/failing.rs": "failures/failing_test.rs"
+      },
+      "status": 101,
+      "failing": [],
+      "results": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ]
       ]
     }
   ]

@@ -16,14 +16,19 @@ candidate runs every time, from a sysroot laid out beside it as
   documented difference declares the candidate's own status and the option
   its error must name.
 - **direct:** command lines a person types: each step's status, the files
-  left and the program run, whose status, standard output and standard error
-  must equal the rustc-built program's. Standard error is compared without
-  thread ids and without the `RUST_BACKTRACE` note.
+  left and the programs run, whose status, standard output and standard error
+  must equal the rustc-built program's. A `--test` harness runs with
+  libtest's options, and its declared test counts must be what rustc's
+  harness reports. Output is compared without thread ids, test timings and
+  the `RUST_BACKTRACE` note, which the hosted std's missing `backtrace`
+  feature omits (a documented difference).
 - **diagnostics:** a failing compile in the human, short or JSON format. The
   wording is the candidate's; the format, the error code when one is given
   and the file the primary span names must be rustc's.
 - **workspaces** and **real-graphs:** `cargo build --offline --locked` with
-  `RUSTC` set to each compiler, then every program run. A real graph builds
+  `RUSTC` set to each compiler, then every program run. Under `cargo test`
+  the test programs' output must equal rustc's, and rustc's must show the
+  declared counts. A real graph builds
   crates.io packages from a directory source of their verified original
   archives, attributed in `third_party/sources.json`.
 - **rebuilds:** a second build compiles nothing, and touching one file
@@ -57,8 +62,12 @@ TESTS = STAGE / 'tests'
 FAMILIES = ('options', 'direct', 'diagnostics', 'workspaces', 'real-graphs', 'rebuilds', 'failures')
 CACHE = ROOT / 'obj/oracle-cache' / NAME
 TOOLCHAIN = ROOT / 'obj' / NAME / 'toolchain'
+# The hosted configurations a laid-out sysroot holds; an older layout is laid out again.
+LAYOUT = ('hosted-abort.args', 'hosted-unwind.args', 'hosted-unwind-test.args')
 COMPILE_TIMEOUT = 900
 RUN_TIMEOUT = 60
+ELAPSED = re.compile(r'finished in \d+\.\d+s')
+TEST_RESULT = re.compile(r'test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 THREAD_ID = re.compile(r"thread '([^']*)' \(\d+\)")
 BACKTRACE_NOTE = 'note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n'
@@ -111,6 +120,9 @@ def load():
             for step in steps(case):
                 if not isinstance(step.get('status'), int) or not isinstance(step.get('args'), list):
                     raise ValueError(f'{NAME}: {family}/{case["name"]}: each step declares args and status')
+            for program in runs(case):
+                if not isinstance(program.get('status'), int) or not program.get('program'):
+                    raise ValueError(f'{NAME}: {family}/{case["name"]}: each run declares a program and status')
     workspaces = {}
     for case in outcomes['workspaces']:
         family = 'real-graphs' if case.get('registry') else 'workspaces'
@@ -154,6 +166,11 @@ def expected_rows(outcomes):
     return sorted(rows)
 
 
+def runs(case):
+    """The programs a direct case runs: `runs`, or its one `run`."""
+    return case.get('runs') or ([case['run']] if 'run' in case else [])
+
+
 def steps(case):
     """A case's command lines: `steps`, or its one `args` and `status`."""
     if 'steps' in case:
@@ -184,8 +201,24 @@ def fresh(folder):
 
 
 def program_output(result):
-    stderr = THREAD_ID.sub(r"thread '\1'", result.stderr.decode(errors='replace'))
-    return [result.returncode, result.stdout.decode(errors='replace'), stderr.replace(BACKTRACE_NOTE, '')]
+    return [result.returncode, normalized_output(result.stdout), normalized_output(result.stderr)]
+
+
+def normalized_output(data):
+    """A program's output without thread ids, test timings and the `RUST_BACKTRACE` note."""
+    text = THREAD_ID.sub(r"thread '\1'", data.decode(errors='replace'))
+    return ELAPSED.sub('finished in T', text).replace(BACKTRACE_NOTE, '')
+
+
+def test_results(text):
+    """Each test program's `passed`, `failed` and `ignored` counts, in order."""
+    return [[int(count) for count in match.groups()] for match in TEST_RESULT.finditer(text)]
+
+
+def check_results(declared, text):
+    """The pinned toolchain's test results must be the declared ones."""
+    if declared is not None and test_results(text) != declared:
+        raise ValueError(f'rustc test results {test_results(text)}, declared {declared}')
 
 
 class Oracle:
@@ -229,7 +262,8 @@ class Oracle:
 def toolchain(app):
     """The candidate inside a sysroot laid out as rustc's."""
     app = Path(app).resolve(strict=True)
-    if (app.parent.parent / 'lib/rustlib/rustgm/hosted-abort.args').is_file():
+    configuration = app.parent.parent / 'lib/rustlib/rustgm'
+    if all((configuration / name).is_file() for name in LAYOUT):
         return app
     import rustgm_toolchain
     return rustgm_toolchain.lay_out(TOOLCHAIN, app) / 'bin/rustgm'
@@ -238,7 +272,9 @@ def toolchain(app):
 class Grader:
     def __init__(self, app, outcomes, work, jobs, refresh):
         self.rustc, self.cargo_tool = pinned_tools()
-        self.rustgm = toolchain(app)
+        # The candidate as given, and the same compiler inside a sysroot.
+        self.app = Path(app).resolve(strict=True)
+        self.rustgm = toolchain(self.app)
         self.outcomes = outcomes
         self.work = work
         self.jobs = jobs
@@ -300,11 +336,12 @@ class Grader:
                 break
         observed['files'] = sorted(path.relative_to(folder).as_posix()
                                    for path in folder.rglob('*') if path.is_file() and path not in before)
-        program = case.get('run')
-        if program and all(step['status'] == 0 for step in observed['steps']) and len(
+        if all(step['status'] == 0 for step in observed['steps']) and len(
                 observed['steps']) == len(steps(case)):
-            observed['run'] = program_output(run([folder / program['program']], folder,
-                                                 timeout=RUN_TIMEOUT))
+            observed['runs'] = [program_output(run(
+                [folder / program['program'], *program.get('args', [])], folder,
+                environment=clean_environment(program.get('environment')), timeout=RUN_TIMEOUT))
+                for program in runs(case)]
         return observed
 
     def reference(self, family, case):
@@ -323,7 +360,7 @@ class Grader:
             check = {'options': self.check_option, 'direct': self.check_direct,
                      'diagnostics': self.check_diagnostic}[family]
             check(case, expected, actual, errors)
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
+        except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
             errors.append(str(error))
         self.record(family, case['name'], errors, time.monotonic() - started)
 
@@ -364,12 +401,14 @@ class Grader:
             return
         if expected['files'] != actual['files']:
             errors.append(f'files differ: rustc {expected["files"]}, rustgm {actual["files"]}')
-        program = case.get('run')
-        if program:
-            if expected.get('run', [None])[0] != program['status']:
-                errors.append(f'rustc program: {expected.get("run")}, declared status {program["status"]}')
-            elif expected['run'] != actual.get('run'):
-                errors.append(f'program differs: rustc {expected["run"]}, rustgm {actual.get("run")}')
+        for index, program in enumerate(runs(case)):
+            wanted, found = expected['runs'][index], actual['runs'][index]
+            label = ' '.join([program['program'], *program.get('args', [])])
+            if wanted[0] != program['status']:
+                raise ValueError(f'rustc {label}: {wanted}, declared status {program["status"]}')
+            check_results(program.get('results'), wanted[1])
+            if wanted != found:
+                errors.append(f'{label} differs: rustc {wanted}, rustgm {found}')
 
     def check_diagnostic(self, case, expected, actual, errors):
         if not (self.check_statuses(case, expected, 'rustc', errors)
@@ -442,16 +481,28 @@ class Grader:
         environment = clean_environment({
             'RUSTC': str(compiler), 'CARGO_TARGET_DIR': str(target), 'CARGO_HOME': str(home),
             'CARGO_TERM_COLOR': 'never', 'CARGO_BUILD_JOBS': str(max(1, 8 // self.jobs))})
-        command = [self.cargo_tool, *arguments, '--offline', '--locked', '--message-format=json']
+        # Cargo's own options go before a `--` that passes the rest to test programs.
+        split = arguments.index('--') if '--' in arguments else len(arguments)
+        command = [self.cargo_tool, *arguments[:split], '--offline', '--locked',
+                   '--message-format=json']
         if registry is not None:
             command += ['--config', 'source.crates-io.replace-with="pa46-vendor"',
                         '--config', f'source.pa46-vendor.directory="{registry}"']
+        command += arguments[split:]
         result = run(command, workspace, environment=environment)
-        messages = []
-        for line in result.stdout.decode(errors='replace').splitlines():
-            if line.startswith('{'):
-                messages.append(json.loads(line))
-        return result, messages
+        # Cargo's messages, and the rest of its standard output: what test
+        # programs print under `cargo test`.
+        messages, text = [], []
+        for line in result.stdout.splitlines(keepends=True):
+            try:
+                message = json.loads(line) if line.startswith(b'{') else None
+            except ValueError:
+                message = None
+            if isinstance(message, dict) and 'reason' in message:
+                messages.append(message)
+            else:
+                text.append(line)
+        return result, messages, normalized_output(b''.join(text))
 
     def build(self, case, compiler, folder, registry, replace=None):
         """Build the workspace, run its programs and touch the declared files."""
@@ -462,7 +513,7 @@ class Grader:
             shutil.copyfile(TESTS / source, workspace / relative)
         target, home = folder / 'target', fresh(folder / 'cargo-home')
         command = case.get('command', ['build'])
-        result, messages = self.cargo(compiler, workspace, target, home, command, registry)
+        result, messages, text = self.cargo(compiler, workspace, target, home, command, registry)
         rendered = ''.join(ANSI.sub('', message['message'].get('rendered') or '')
                            for message in messages if message.get('reason') == 'compiler-message')
         observed = {'status': result.returncode,
@@ -470,6 +521,8 @@ class Grader:
                     'units': sorted(unit_name(message) for message in messages
                                     if message.get('reason') == 'compiler-artifact'),
                     'errors': error_spans(messages)}
+        if command[0] == 'test':
+            observed['tests'] = text
         if result.returncode != 0 or replace:
             return observed
         observed['programs'] = {}
@@ -478,12 +531,12 @@ class Grader:
             observed['programs'][program['name']] = program_output(
                 run([executable], workspace, timeout=RUN_TIMEOUT))
         if case.get('rebuilds'):
-            again, messages = self.cargo(compiler, workspace, target, home, command, registry)
+            again, messages, _ = self.cargo(compiler, workspace, target, home, command, registry)
             observed['second'] = [again.returncode, rebuilt(messages)]
             observed['touched'] = []
             for touch in case['rebuilds']:
                 bump(workspace / touch['touch'], target)
-                after, messages = self.cargo(compiler, workspace, target, home, command, registry)
+                after, messages, _ = self.cargo(compiler, workspace, target, home, command, registry)
                 observed['touched'].append([after.returncode, rebuilt(messages)])
         return observed
 
@@ -522,6 +575,7 @@ class Grader:
                     elif actual['programs'][program['name']] != wanted:
                         errors.append(f'program {program["name"]} differs: rustc {wanted}, '
                                       f'rustgm {actual["programs"][program["name"]]}')
+                check_tests(case, expected, actual, errors)
                 if case.get('rebuilds'):
                     try:
                         check_rebuilds(case, expected, actual, rebuild_errors)
@@ -560,6 +614,7 @@ class Grader:
             for unit in failing:
                 if f'could not compile `{unit}`' not in actual['stderr']:
                     errors.append(f'Cargo did not report the failed unit {unit}')
+            check_tests(failure, expected, actual, errors)
         except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError) as error:
             errors.append(str(error))
         self.record('failures', failure['name'], errors, time.monotonic() - started)
@@ -607,6 +662,16 @@ def bump(path, target):
     while time.time() <= newest + 1:
         time.sleep(0.25)
     os.utime(path)
+
+
+def check_tests(case, expected, actual, errors):
+    """Under `cargo test`, the test programs print what rustc's print."""
+    if 'tests' not in expected:
+        return
+    check_results(case.get('results'), expected['tests'])
+    if actual.get('tests') != expected['tests']:
+        errors.append(f'test output differs: rustc {expected["tests"][-2000:]!r}, '
+                      f'rustgm {str(actual.get("tests"))[-2000:]!r}')
 
 
 def check_rebuilds(case, expected, actual, errors):
@@ -715,7 +780,9 @@ def main(argv=None):
         work.mkdir(parents=True)
         refresh = args.fresh_oracle or os.environ.get('RUSTGM_RUSTC_ORACLE') == 'fresh'
         grader = Grader(args.app, outcomes, work, args.jobs, refresh)
-        app_sha = sha256(grader.rustgm.read_bytes())
+        app_sha = sha256(grader.app.read_bytes())
+        if sha256(grader.rustgm.read_bytes()) != app_sha:
+            raise ValueError(f'{grader.rustgm} is not the candidate {grader.app}')
         started = time.monotonic()
 
         def wanted(family, case):
@@ -738,8 +805,8 @@ def main(argv=None):
         actual = sorted(assignment_checks.case_id('cargo', row) for row in grader.rows)
         passed = sum(row['passed'] for row in grader.rows)
         complete = bool(actual) and len(actual) == len(set(actual)) and (filtered or actual == expected)
-        ok = complete and passed == len(grader.rows) and sha256(grader.rustgm.read_bytes()) == app_sha
-        result = {'schema': 1, 'stage': NAME, 'app': str(grader.rustgm), 'app_sha256': app_sha,
+        ok = complete and passed == len(grader.rows) and sha256(grader.app.read_bytes()) == app_sha
+        result = {'schema': 1, 'stage': NAME, 'app': str(grader.app), 'app_sha256': app_sha,
                   'families': sorted(families), 'scope': 'filtered' if filtered else 'full',
                   'passed': ok, 'expected_rows': expected, 'oracle_hits': grader.oracle.hits,
                   'failed': [assignment_checks.case_id('cargo', row) for row in grader.rows

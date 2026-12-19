@@ -44,10 +44,23 @@ failing case keeps its folders for diagnosis.
   - a library used through `--extern`
   - `-C overflow-checks`, `-C panic` and `-C debug-assertions`
   - `@file`
+  - `--test`: a harness with top-level and nested tests, `#[ignore]`,
+    `#[should_panic]` and tests returning `Result`, run with libtest's
+    options (`--test-threads`, filters, `--ignored`, `--include-ignored
+    --exact`, `--skip`, `--nocapture`, `--list` and the JSON list)
+  - `--test` over a crate that calls a library through `--extern`, where
+    `#[should_panic]` and `catch_unwind` expect the library's overflow check
+    to unwind
 
-  The grader compares each step's status, the files left and the program's
-  exit status and output with the rustc-built program's. Standard error is
-  compared without thread ids and without the `RUST_BACKTRACE` note.
+  The grader compares each step's status, the files left and each program's
+  exit status and output with the rustc-built program's. The rustc-built
+  harness must also report the test counts the case declares.
+
+  Program output is compared without thread ids, without test timings
+  (`finished in T`) and without the `RUST_BACKTRACE` note. A panicking
+  program built by RustGM omits that note, and `RUST_BACKTRACE=1` prints no
+  backtrace, because the hosted std is built without std's `backtrace`
+  feature. This is a documented difference.
 - `diagnostics/` (**diagnostics**): a failing compile in the `human`,
   `short` or `json` format. The wording is yours. The checks are:
   - The output follows rustc's form:
@@ -77,6 +90,12 @@ failing case keeps its folders for diagnosis.
   - `native`: a build script that compiles C with `cc` and links it.
   - `mixed`: a derive macro re-exported beside its trait under one name, and
     a package whose library and program share a crate name.
+  - `tested`: `cargo test --lib --bins --tests --no-fail-fast --
+    --test-threads=1` over a library's unit tests, a program's, and an
+    integration test whose `#[should_panic]` expects the library's overflow
+    check to unwind. What the test programs print must equal rustc's, without
+    timings. The rustc build must report the declared counts for each test
+    program.
 - **real-graphs**: `workspaces/serde` builds serde with its derive macros
   over syn, quote and proc-macro2, and serde_json. That graph includes the
   build scripts of five of its crates. The packages are the original
@@ -87,14 +106,14 @@ failing case keeps its folders for diagnosis.
 - **rebuilds**: after a workspace builds, a second build must compile
   nothing. Touching each declared file must rebuild exactly the units it
   declares, and those must be exactly the units rustc's build rebuilt.
-- `failures/` (**failures**): the grader replaces one file of a workspace
-  so that a dependency, or a crate with a build script, has a type error.
-  - Cargo must stop with status 101, reporting the same unit as rustc's
-    build.
-  - Cargo reads the errors from your JSON diagnostics. Each error's primary
-    span must name rustc's file.
-
-`--test` is not graded here yet.
+- `failures/` (**failures**): the grader changes one file of a workspace.
+  - A type error in a dependency, or in a crate with a build script:
+    - Cargo must stop with status 101, reporting the same unit as rustc's
+      build.
+    - Cargo reads the errors from your JSON diagnostics. Each error's
+      primary span must name rustc's file.
+  - An integration test that fails under `cargo test`: Cargo must exit with
+    status 101, and the test programs' output must equal rustc's.
 
 ## Option census
 

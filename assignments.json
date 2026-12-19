@@ -950,6 +950,7 @@
         "offline workspaces against the pinned toolchain's build",
         "rebuilds",
         "failures in a dependency's unit",
+        "test harnesses under --test and cargo test",
         "vendored crates.io graph with build scripts and derive macros"
       ]
     }

@@ -93,5 +93,39 @@ class CargoMessages(unittest.TestCase):
                          [101, "", "thread 'main' panicked at a.rs:1:1:\nboom\n"])
 
 
+class TestPrograms(unittest.TestCase):
+    OUTPUT = (b"running 3 tests\ntest a ... ok\ntest b ... FAILED\ntest c ... ignored\n\n"
+              b"test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; "
+              b"finished in 0.03s\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; "
+              b"0 ignored; 0 measured; 0 filtered out; finished in 12.00s\n")
+
+    def test_timings_are_dropped_and_counts_read_in_order(self):
+        text = grade_cargo.normalized_output(self.OUTPUT)
+        self.assertNotIn("0.03s", text)
+        self.assertEqual(text.count("finished in T"), 2)
+        self.assertEqual(grade_cargo.test_results(text), [[1, 1, 1], [0, 0, 0]])
+        grade_cargo.check_results([[1, 1, 1], [0, 0, 0]], text)
+        grade_cargo.check_results(None, text)
+        with self.assertRaises(ValueError):
+            grade_cargo.check_results([[1, 1, 1]], text)
+
+    def test_cargo_test_output_must_match(self):
+        errors = []
+        expected = {"tests": "test result: ok. 1 passed; 0 failed; 0 ignored;"}
+        grade_cargo.check_tests({"results": [[1, 0, 0]]}, expected, dict(expected), errors)
+        self.assertEqual(errors, [])
+        grade_cargo.check_tests({}, expected, {"tests": "other"}, errors)
+        self.assertEqual(len(errors), 1)
+        grade_cargo.check_tests({}, {}, {}, errors)
+        self.assertEqual(len(errors), 1)
+
+    def test_a_direct_case_runs_its_run_or_its_runs(self):
+        self.assertEqual(grade_cargo.runs({"run": {"program": "a", "status": 0}}),
+                         [{"program": "a", "status": 0}])
+        self.assertEqual(grade_cargo.runs({"runs": [{"program": "b", "status": 1}]}),
+                         [{"program": "b", "status": 1}])
+        self.assertEqual(grade_cargo.runs({}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

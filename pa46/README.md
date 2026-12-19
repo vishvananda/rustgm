@@ -125,16 +125,19 @@ are saved, so it only runs again after its inputs change. See
 
 - **Options.** rustc's command line: queries, `--emit` naming, `-o`,
   `--out-dir`, `--extern`, `@file`, and options rejected by name.
-- **Direct.** Command lines a person types, and the programs they build.
+- **Direct.** Command lines a person types, and the programs they build,
+  including `--test` harnesses run with libtest's options.
 - **Diagnostics.** The human, short and JSON formats, with rustc's files and
   error codes.
 - **Workspaces.** Offline workspaces under `tests/workspaces/`, built by the
   pinned Cargo with `RUSTC` set to your compiler. They must produce the same
-  units, and programs with the same output.
+  units, and programs with the same output. `cargo test` must report
+  rustc's test results.
 - **Rebuilds.** A second build does nothing. Touching one file rebuilds
   exactly the units that depend on it.
 - **Failures.** A type error in a dependency fails that crate's unit, and
-  Cargo exits with status 101.
+  a failing test fails `cargo test`. In both cases Cargo exits with status
+  101.
 - **Real graphs.** A vendored crates.io graph (serde, serde_derive, syn and
   serde_json) with build scripts and derive macros.
 
