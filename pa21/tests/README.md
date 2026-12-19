@@ -107,7 +107,9 @@ supertrait, so the field's application outlives `'a` from its inputs.
 `contract-input` adds a definition where clause on that application, which the
 declared `Self: 'b` implies the same way. Each rejection drops the supertrait,
 as rustc 1.98.0 does with E0309 or E0276. Both accepted programs declare native
-execution and both modes.
+execution and both modes. `family-field-outlives` names the same nominal behind
+`&'a` in an associated constant's initializer, whose header implies `T: 'a`;
+`family-field-unrelated` drops `T` from the header and rejects with E0309.
 
 `spec/families/receiver-bounds/` defines an associated type as
 `<U::ArrayType<T> as IntoIter>::IntoIter`. The family's declared bound proves

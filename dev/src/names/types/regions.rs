@@ -311,9 +311,9 @@ struct CandidateRegions {
 enum OutlivesScope<'a> {
     /// Only the recorded premises.
     Premises,
-    /// A declaration's formation proof. A projection bound can follow from
-    /// the inputs of its application.
-    Formation(&'a TypedCrate),
+    /// A declaration's formation proof or an initializer's body proof. A
+    /// projection bound can follow from the inputs of its application.
+    Projections(&'a TypedCrate),
     /// A body proof, which also attributes a failure to its operands.
     Body(&'a TypedCrate, &'a super::Function, &'a [RegionFact]),
 }
@@ -1476,6 +1476,23 @@ impl Proof {
         source: Site,
     ) -> Result<()> {
         self.check(graph, source)?;
+        self.publish(out, source);
+        Ok(())
+    }
+
+    pub(super) fn finish_initializer(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        out: &mut Contracts,
+        source: Site,
+    ) -> Result<()> {
+        self.check_initializer(typed, graph, source)?;
+        self.publish(out, source);
+        Ok(())
+    }
+
+    fn publish(&mut self, out: &mut Contracts, source: Site) {
         let mut body = Body {
             source,
             universals: self.universals,
@@ -1496,7 +1513,6 @@ impl Proof {
         body.assumptions.end = out.assumptions.len();
         body.requirements.end = out.requirements.len();
         out.bodies.push(body);
-        Ok(())
     }
 
     pub(super) fn check(&mut self, graph: &Graph, source: Site) -> Result<()> {
@@ -1504,6 +1520,22 @@ impl Proof {
             graph,
             source,
             OutlivesScope::Premises,
+            Self::outlives_message,
+        )
+    }
+
+    /// Checks an initializer's body proof, which has no function to
+    /// attribute a failure to.
+    pub(super) fn check_initializer(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        source: Site,
+    ) -> Result<()> {
+        self.solve_outlives(
+            graph,
+            source,
+            OutlivesScope::Projections(typed),
             Self::outlives_message,
         )
     }
@@ -1744,7 +1776,7 @@ impl Proof {
         source: Site,
         message: impl FnOnce(&Self, usize) -> &'message str,
     ) -> Result<()> {
-        self.solve_outlives(graph, source, OutlivesScope::Formation(typed), message)
+        self.solve_outlives(graph, source, OutlivesScope::Projections(typed), message)
     }
 
     fn solve_outlives<'message>(
@@ -1764,7 +1796,7 @@ impl Proof {
         }
         let (typed, function) = match scope {
             OutlivesScope::Premises => (None, None),
-            OutlivesScope::Formation(typed) => (Some(typed), None),
+            OutlivesScope::Projections(typed) => (Some(typed), None),
             OutlivesScope::Body(typed, function, facts) => {
                 (Some(typed), Some((typed, function, facts)))
             }

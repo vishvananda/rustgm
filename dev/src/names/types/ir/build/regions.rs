@@ -583,7 +583,7 @@ impl TypedCrate {
         );
         let mut finish_body = |model: &mut Model,
                                proof: &mut Proof,
-                               body: Site,
+                               (body, initializer): (Site, bool),
                                output: &mut ContractOutput<'_>|
          -> Result<()> {
             if model.plan_destruction {
@@ -591,14 +591,22 @@ impl TypedCrate {
             }
             match output {
                 ContractOutput::Regions(out) => {
-                    proof.finish(graph, out, body)?;
+                    if initializer {
+                        proof.finish_initializer(self, graph, out, body)?;
+                    } else {
+                        proof.finish(graph, out, body)?;
+                    }
                     proof.prove_capabilities(self, graph, body, [])?;
                 }
                 ContractOutput::Ownership(_)
                 | ContractOutput::Loans(_)
                 | ContractOutput::Constants(_)
                 | ContractOutput::ConstantTypes => {
-                    proof.check(graph, body)?;
+                    if initializer {
+                        proof.check_initializer(self, graph, body)?;
+                    } else {
+                        proof.check(graph, body)?;
+                    }
                     self.prove_capabilities(graph, model, proof)?;
                     ownership.body(model, &model.bodies[0], &mut orders)?;
                     if model.bodies[0].has(Body::DESTRUCTION) {
@@ -628,7 +636,7 @@ impl TypedCrate {
                 self.build_function(graph, &mut model, &mut scratch, function)?;
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
-            finish_body(&mut model, &mut proof, body, &mut output)?;
+            finish_body(&mut model, &mut proof, (body, false), &mut output)?;
         }
         for init in &self.initializers {
             let body = init.value;
@@ -638,7 +646,7 @@ impl TypedCrate {
                 self.build_initializer(graph, &mut model, &mut scratch, init)?;
                 self.place_contracts(graph, &model, &mut proof, Some(&mut alignments))?;
             }
-            finish_body(&mut model, &mut proof, body, &mut output)?;
+            finish_body(&mut model, &mut proof, (body, true), &mut output)?;
         }
         self.prove_constructor_regions(graph, &mut output, &mut proof)?;
         // The ownership view includes constructor bodies in type order.

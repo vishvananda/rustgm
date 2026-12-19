@@ -4983,6 +4983,40 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/families/projected-storage/cases/lowir/family-field-outlives.rs",
+      "source_sha256": "65269f9846de4554d4f06fc682b7d5d338dcc6c155c1376d1dfede969d874e4c",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/projected-storage/cases/lowir/family-field-unrelated.rs",
+      "source_sha256": "d729a95a1aab938f21952115d452c01e30cc5f29cd6ad22d3d78433b30c89bbb",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/families/projected-storage/cases/lowir/nested-size.rs",
       "source_sha256": "6eacd01d52fa68a4df69fd01139a5042781c8e93d819948e86bd3645d20a2ed1",
       "exit_status": 0,

@@ -295,7 +295,7 @@ impl TypedCrate {
             if model.reference_operation.is_some() {
                 self.place_contracts(graph, model, proof, Some(alignments))?;
             }
-            proof.check(graph, init.value)?;
+            proof.check_initializer(self, graph, init.value)?;
             self.prove_capabilities(graph, model, proof)?;
             checks.body(model, &model.bodies[0], order)?;
             if model.bodies[0].has(Body::DESTRUCTION) {
