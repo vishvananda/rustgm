@@ -45,6 +45,14 @@ impl Context<'_> {
         self.model.value(self.body, id)
     }
 
+    /// A promoted temporary is constant storage, as rustc's promoted borrow
+    /// is a constant. Borrowing it again accesses no storage, so a loop can
+    /// pass `&mut []` to a `&'a mut [T]` while the last visit's loan lives.
+    fn promoted(&self, place: Place) -> bool {
+        matches!(place, Place::Temporary(temp) if self.model.promoted_temporaries
+            .contains_key(&(self.body.values.first() + temp.index())))
+    }
+
     fn reference_region(&self, id: ValueId, proof: &LoanFacts<'_>) -> Option<u32> {
         match self.types.get(self.value(id).ty) {
             Shape::Reference(_, region, _) => proof.resolve(region),

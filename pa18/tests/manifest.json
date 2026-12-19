@@ -5271,6 +5271,34 @@
       }
     },
     {
+      "path": "tests/spec/loans/empty-mutable-promotion-loop.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/nonempty-mutable-loop.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/loans/empty-promotion.rs",
       "exit_status": 0,
       "features": [

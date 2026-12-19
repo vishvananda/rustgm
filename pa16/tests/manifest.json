@@ -3304,6 +3304,30 @@
       "maintainer_origin": "dev/tests/thin_references.rs"
     },
     {
+      "path": "tests/spec/thin-native/mutable-zero-field.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.thin-native"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/thin-native/mutable-zero-index.rs",
+      "exit_status": 1,
+      "features": [
+        "pa16.thin-native"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/thin-native/mutual-static.rs",
       "exit_status": 0,
       "features": [

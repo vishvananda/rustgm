@@ -27,6 +27,11 @@ input places; check a shallow write before replacing borrowed temporary
 storage. A reference in a call result reborrows each argument reference whose
 lifetime the callee's signature gives it, including references held in fields
 of the result and of by-value arguments.
+A mutable borrow is promoted only when it borrows a whole empty-array
+temporary, as `&mut []` does; `&mut ([], 1).0` borrows a field of a temporary
+and is not promoted. Borrowing promoted storage writes no local storage, so a
+loop may pass a fresh `&mut []` where a longer-lived reference is required on
+every visit; the new reference retires loans through the previous one.
 
 Shared loans permit shared reads and exclude conflicting writes. Mutable loans
 exclude conflicting reads/writes while permitting access through their own

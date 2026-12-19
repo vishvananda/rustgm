@@ -560,11 +560,15 @@ impl Transfer<'_, '_> {
             let kind = self.cx.value(value).kind;
             // A new opaque result or raw-pointer borrow replaces the
             // reference value produced at this point on a previous iteration.
+            // So does a borrow of promoted constant storage: no other place
+            // reaches that storage, so a loan through the previous reference
+            // ends even though its origin is the promoted temporary.
+            let promoted = matches!(kind, Rvalue::Borrow(place, _) if self.cx.promoted(place));
             if matches!(kind, Rvalue::Call { .. } | Rvalue::Borrow(..))
                 && places.has_indirection_from(root)
                 && match kind {
                     Rvalue::Borrow(place, _) => {
-                        places.existing(place).is_some_and(|id| places[id].raw)
+                        promoted || places.existing(place).is_some_and(|id| places[id].raw)
                     }
                     _ => true,
                 }
@@ -575,9 +579,10 @@ impl Transfer<'_, '_> {
                         .through_root(places.loans[loan as usize].path, root)
                         || matches!(kind, Rvalue::Call { .. }) && !origins.is_empty();
                     !through_result
-                        || origins
-                            .iter()
-                            .any(|origin| !places.through_root(origin.path, root))
+                        || !promoted
+                            && origins
+                                .iter()
+                                .any(|origin| !places.through_root(origin.path, root))
                 })?;
             } else if matches!(kind, Rvalue::Borrow(..)) && places.has_indirection_from(root) {
                 // A reborrow through the reference produced here on a
@@ -706,6 +711,7 @@ impl Transfer<'_, '_> {
                         };
                         Some((place, access))
                     }
+                    Rvalue::Borrow(place, _) if self.cx.promoted(place) => None,
                     Rvalue::Borrow(place, borrow) => {
                         let access =
                             if !borrow.mutable() {

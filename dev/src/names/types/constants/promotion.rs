@@ -106,8 +106,28 @@ impl Checker<'_> {
         let operand = site.child(operand);
         let ty = checker.typed.expression_type(operand);
         (!mutable
-            || checker.flow.loans && matches!(checker.typed.types.get(ty), Shape::Array(_, [0, 0])))
+            || checker.flow.loans
+                && matches!(checker.typed.types.get(ty), Shape::Array(_, [0, 0]))
+                && checker.whole_temporary(operand))
         .then_some(operand)
+    }
+
+    /// A mutable borrow is promoted only when it borrows a whole temporary.
+    /// Borrowing `&mut ([], 1).0` mutably uses the tuple temporary through
+    /// its field, which rustc never promotes, even though the field is `[]`.
+    pub(in crate::names::types) fn whole_temporary(&self, mut site: Site) -> bool {
+        loop {
+            site = match self.syntax(site) {
+                Syntax::Group(inner) | Syntax::Attributed(_, _, inner) => site.child(inner),
+                Syntax::Expansion(children, Some(inner))
+                    if self.children(site, children).next().is_none() =>
+                {
+                    site.child(inner)
+                }
+                Syntax::Field(..) | Syntax::Index(..) => return false,
+                _ => return true,
+            };
+        }
     }
 
     pub(in crate::names::types) fn complete_promotions(&mut self) -> FactResult<()> {

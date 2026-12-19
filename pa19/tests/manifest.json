@@ -13666,6 +13666,23 @@
       }
     },
     {
+      "path": "tests/spec/receiver-native/receiver-run-promoted-temporaries.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.receiver-native"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/semantic-errors/ambiguous-method.rs",
       "exit_status": 1,
       "features": [
@@ -16391,6 +16408,58 @@
       },
       "mode": "--emit-lowir",
       "maintainer_origin": "dev/tests/borrowed_receivers.rs"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/promoted-receiver-nonempty-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/promoted-receiver-constant-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/promoted-receiver-field-mutable.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-adjustments/promoted-receiver-call-shared.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-adjustments"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
     },
     {
       "path": "tests/spec/impl-lifetimes/explicit-lookalike.rs",

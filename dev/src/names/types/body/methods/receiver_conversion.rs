@@ -316,9 +316,11 @@ impl Body<'_, '_> {
                 coercion = None;
             }
         }
-        if self.checker.for_lowir && selection.borrow == Some(false) && selection.dereferences == 0
+        if self.checker.for_lowir
+            && selection.dereferences == 0
+            && let Some(mutable) = selection.borrow
         {
-            self.record_receiver_promotion(source)?;
+            self.record_receiver_promotion(source, mutable.then_some(selection.base))?;
         }
         if let ReceiverInspection::QuantifiedTypeArguments(slots) = selection.inspection {
             self.retain_quantified_receiver_comparison(selection, slots, callable, actual)?;
@@ -473,17 +475,32 @@ impl Body<'_, '_> {
         borrowed
     }
 
-    pub(super) fn record_receiver_promotion(&mut self, call: Site) -> FactResult<()> {
+    /// The receiver's autoref borrows a temporary as an explicit borrow would.
+    /// A mutable one, which carries the receiver's type, is promoted only for
+    /// a whole empty array, as `&mut []` is, so `[].iter_mut()` can return
+    /// `IterMut<'static, T>`.
+    pub(super) fn record_receiver_promotion(
+        &mut self,
+        call: Site,
+        mutable: Option<Term>,
+    ) -> FactResult<()> {
         let (Syntax::MethodCall(operand, ..) | Syntax::GenericMethodCall(operand, ..)) =
             self.checker.syntax(call)
         else {
             unreachable!()
         };
-        self.record_shared_place_promotion(call.child(operand))?;
+        let operand = call.child(operand);
+        if mutable.is_some_and(|base| {
+            !matches!(self.shape(base).1, Some(Shape::Array(_, [0, 0])))
+                || !self.checker.whole_temporary(operand)
+        }) {
+            return Ok(());
+        }
+        self.record_place_promotion(operand)?;
         Ok(())
     }
 
-    pub(in crate::names::types::body) fn record_shared_place_promotion(
+    pub(in crate::names::types::body) fn record_place_promotion(
         &mut self,
         operand: Site,
     ) -> FactResult<()> {

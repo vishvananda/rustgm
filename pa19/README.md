@@ -193,7 +193,9 @@ reference profile. Retain the actual array place and borrow and publish its
 array-to-slice conversion for the region proof and lowering. Mutable reference
 receivers reborrow their source, including reference-valued Self. Built-in
 reference dereferencing is required here; general user Deref and unsized value
-relationships remain later work.
+relationships remain later work. The autoref of a temporary receiver is
+promoted exactly as the explicit borrow would be, so `[].f()` with
+`f(&mut self) -> &mut [T]` can produce a `&'static mut [T]`.
 
 Try a trait method taking `Self` and returning `u16`. Even with a placeholder
 in the path, `73u8` can select the `u8` implementation. Compare a missing

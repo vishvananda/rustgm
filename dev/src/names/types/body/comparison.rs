@@ -259,7 +259,7 @@ impl Body<'_, '_> {
         for (operand, value) in operands {
             self.check_static_reference(operand, operand)?;
             self.capture_place_access(operand, value.term, closure::CaptureAccess::Read)?;
-            self.record_shared_place_promotion(operand)?;
+            self.record_place_promotion(operand)?;
         }
         self.prepare_trait_assumptions()?;
         if self.scratch.closure_body
