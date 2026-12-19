@@ -1483,6 +1483,48 @@ impl Body<'_, '_> {
         None
     }
 
+    // A fold can share its accumulator's type with the callback result.
+    // Resolve numeric tuple fields before looking up methods in the body.
+    // Other fields can carry child lifetimes and need the usual export.
+    fn constrain_numeric_result_fields(
+        &mut self,
+        expected: Term,
+        output: Term,
+        source: Site,
+    ) -> Result<()> {
+        let (expected, shape) = self.shape(expected);
+        if expected.concrete().is_some() {
+            return Ok(());
+        }
+        let Some(Shape::Tuple(inputs)) = shape else {
+            return Ok(());
+        };
+        let (output, Some(Shape::Tuple(outputs))) = self.shape(output) else {
+            return Ok(());
+        };
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let len = terms.list_len(types, expected, inputs);
+        if len != terms.list_len(types, output, outputs) {
+            return Ok(());
+        }
+        for index in 0..len {
+            let terms = &self.scratch.terms;
+            let types = &self.checker.typed.types;
+            let input = terms.list_child(types, expected, inputs, index);
+            if matches!(
+                terms.variable_class(terms.find_root(input)),
+                Some(Class::Integer | Class::Float)
+            ) {
+                let field = terms.list_child(types, output, outputs, index);
+                if matches!(self.shape(field).1, Some(Shape::Primitive(_))) {
+                    self.unify(input, field, source)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The contextual signature a closure expression receives, as its
     /// signature term, binders, inputs and result, with the caller's terms
     /// in it that are still open.
@@ -1616,7 +1658,11 @@ impl Body<'_, '_> {
             .closure_output(context.is_some());
         let result_start = self.regions.next;
         let (output, output_hint, requested) = if let Some(result) = result {
-            (self.annotation(result)?, None, Vec::new())
+            let output = self.annotation(result)?;
+            if let Some((.., expected)) = context {
+                self.constrain_numeric_result_fields(expected, output, result)?;
+            }
+            (output, None, Vec::new())
         } else {
             match context {
                 Some((.., result)) => scope.infer_result(self, source, result, receivers),

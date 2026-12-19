@@ -11,7 +11,17 @@ where
     }
 }
 
+fn width(s: &str) -> usize {
+    s.chars()
+        .rfold((0, false), |(sum, skip), ch| -> (usize, bool) {
+            let add: i8 = if skip { 0 } else { 1 };
+            (sum.wrapping_add_signed(isize::from(add)), ch == 'x')
+        })
+        .0
+}
+
 fn main() {
+    assert_eq!(width("axb"), 2);
     let left = vec![1u8, 2].into_iter();
     let right = [3u8, 4].into_iter();
     assert_eq!(left.pair(right), Some((1, 3)));

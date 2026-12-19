@@ -754,6 +754,11 @@ impl Checker<'_> {
             return Ok(ConstArgument::Scalar { ty, bits });
         }
         let early = !self.status.aggregate_properties_ready;
+        // The body query ends after type checking. Its evaluation can
+        // still need layout for a const call in a field's array length.
+        if early {
+            self.start_const_query(site, site, QueryKind::Argument)?;
+        }
         let key = Key::Initializer(index);
         let mut evaluation = Evaluation::with_access(Access::Query(self));
         evaluation.load_query_cache();
@@ -762,6 +767,7 @@ impl Checker<'_> {
         let argument = evaluation.typed_argument(site, ty, value)?;
         evaluation.save_query_cache();
         if early {
+            self.finish_const_query(site);
             self.const_queries().pending.push((key, init.value));
         }
         Ok(argument)

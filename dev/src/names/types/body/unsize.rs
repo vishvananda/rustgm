@@ -127,7 +127,7 @@ impl Body<'_, '_> {
         let Some(referent) = referent else {
             return Ok(None);
         };
-        let shape = self.shape(referent).1;
+        let (root, shape) = self.shape(referent);
         if matches!(shape, Some(Shape::Object(..)))
             || shape.is_none()
                 && self.scratch.terms.has_deferred_objects()
@@ -140,10 +140,15 @@ impl Body<'_, '_> {
             return Ok(None);
         }
         if self.checker.graph.has_source_sysroot()
-            && matches!(shape, Some(Shape::Primitive(Primitive::Str)))
+            && (matches!(shape, Some(Shape::Primitive(Primitive::Str)))
+                || matches!(shape, Some(Shape::Aggregate(_, _, _, store::List::EMPTY)))
+                    && root
+                        .concrete()
+                        .is_some_and(|ty| !self.checker.typed.types.sized(ty)))
         {
-            // A sized result can be borrowed and then deref-coerced to str.
-            // Passing str to a generic producer would constrain its output.
+            // A sized result can be borrowed and deref-coerced to str or
+            // a fixed unsized wrapper like CStr. Passing the target to a
+            // producer such as `CString::new(text)?` forces the wrong output.
             return Ok(None);
         }
         if !matches!(shape, Some(Shape::Aggregate(_, _, _, args)) if args != store::List::EMPTY) {

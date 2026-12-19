@@ -106,11 +106,21 @@ Support the declared integer `MAX` constants and slice length operations
 through the selected type or receiver. A const function can read a slice
 length when building an array passed to another const function in a static
 initializer. Keep the [borrowed array](tests/spec/hosted-initializer-length/main.rs)
-alive for the resulting static.
+alive for the resulting static. A named constant computed by a library
+call such as `"abcd".len()` can also determine the length of an array
+field while its enclosing type is being checked.
 `option_env!` gets its result
 from the compilation's source provider and constructs the canonical
 `Option<&'static str>`. A missing value selects `None`. Disabled or unused
 macro input does not request a lookup.
+
+## Borrowing a result
+
+For [a callback that takes a string slice](tests/spec/hosted-borrowed-try/main.rs),
+`f(&CString::new(text).map_err(|_| 1u8)?)` first produces a `CString`.
+On success, borrow it and coerce the borrow to `&CStr` for the call.
+On failure, return the error before calling `f`. Apply the same rule
+when the producer returns a `String` and the callback takes `&str`.
 
 ## Iteration
 
@@ -125,6 +135,9 @@ available if the implementation names its own item as `T`. The two spellings
 describe the same requirement when the receiver implements
 `Iterator<Item = T>`
 ([paired iterators](tests/spec/hosted-iterator-equality/main.rs)).
+In a fold over a tuple, an explicit callback result such as
+`(usize, bool)` also fixes the type of the initial `0` in `(0, false)`.
+Use that type when looking up methods on the accumulator in the callback.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's

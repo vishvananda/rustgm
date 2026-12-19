@@ -23,6 +23,8 @@ borrowed generic field and rejects a bound requiring a longer borrow.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.
+`hosted-borrowed-try.json` checks success and early return for a callback
+that borrows a temporary C string or UTF-8 string after `?`.
 `hosted-inherited-copy.json` and its `owned` variant compare a pointer and
 a box inherited from a borrowed record through struct update syntax.
 

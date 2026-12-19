@@ -30,6 +30,12 @@ pub fn read() -> u8 {
     values[0] + values[1]
 }
 
+const LENGTH: usize = "abcd".len();
+
+struct Buffer([u8; LENGTH]);
+
 fn main() {
+    let buffer = Buffer([9, 10, 11, 12]);
+    assert_eq!(buffer.0.len(), 4);
     println!("{}", read());
 }
