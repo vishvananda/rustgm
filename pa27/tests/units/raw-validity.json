@@ -69,6 +69,8 @@
     "tests/spec/raw-shared-reference/static-field.rs",
     "tests/spec/raw-shared-reference/static-reference.rs",
     "tests/spec/raw-shared-reference/symbolic-zst.rs",
+    "tests/spec/raw-shared-reference/transparent-tail-cast.rs",
+    "tests/spec/raw-shared-reference/transparent-tail-index.rs",
     "tests/spec/raw-shared-reference/uninitialized.rs",
     "tests/spec/raw-shared-reference/writable-alias.rs",
     "tests/spec/raw-slice-index/byte-literal.rs",
@@ -2655,6 +2657,44 @@
       "native": {
         "kind": "codegen",
         "reason": "Archived independent object outcome only. This source declares no independent runtime validity result."
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/transparent-tail-cast.rs",
+      "source_sha256": "6da5f7b48d3d59119840b5a689c88fe0cc6c6d9d1f834eb3ee60225c379b2c4c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/raw-shared-reference/transparent-tail-index.rs",
+      "source_sha256": "57f344ef6b33445c6ebda44c7f2a62e82bfa72a7200dbf4b5ce7eaeb072776a5",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa27.raw-validity"
+      ],
+      "work_units": [
+        "raw-validity"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
       }
     }
   ]

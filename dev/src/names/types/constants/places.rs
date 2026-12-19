@@ -1567,7 +1567,9 @@ impl Evaluation<'_, '_> {
             Task::Field(site, selection) => {
                 let mut place = self.pop_place()?;
                 self.project_raw_alignment(&mut place)?;
-                if let Some(parent) =
+                if self.wrapped_tail_field(site, place, selection)? {
+                    // The wrapper's field is the viewed storage itself.
+                } else if let Some(parent) =
                     place.projection_base(&mut self.products, &self.checker.typed.types)
                 {
                     let owner = place.ty.ok_or(Missing("type of a constant place"))?;

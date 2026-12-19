@@ -5,7 +5,8 @@ the reference sidecars of its 262 cases; see the
 [release record](../../docs/pa27-unsafe-places-release.md) for its deferred
 list. Every other family here is unpublished.
 
-The nine `spec/capture-native` cases declare `prelude: tests/prelude/check.rs`.
+The `spec/capture-native` cases and the passing `spec/union-reference-views`
+cases declare `prelude: tests/prelude/check.rs`.
 The compiler reads that file's bytes followed by the fixture's on standard
 input, as one translation unit; `prelude/check.rs` defines the `check` function
 those bodies call and is a byte copy of the maintainer native harness prelude.

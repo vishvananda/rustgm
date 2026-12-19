@@ -130,7 +130,7 @@ impl Evaluation<'_, '_> {
     fn decode_image_pointer(&mut self, value: Value, ty: TypeId, source: Site) -> Result<Value> {
         match self.checker.typed.types.get(ty) {
             Shape::Reference(mutable, _, target) => {
-                let place = self.dereference_place(source, value)?;
+                let mut place = self.dereference_place(source, value)?;
                 if !self.checker.typed.types.sized(target) {
                     return Ok(value);
                 }
@@ -143,6 +143,10 @@ impl Evaluation<'_, '_> {
                         .checker
                         .error(source, "constant raw byte access is unaligned"));
                 }
+                // The reference views its storage at its own type, as a
+                // pointer cast does, so fields of `&Wrapper` read from
+                // the bytes of the `&u32` it was stored as.
+                self.view_raw_place(&mut place, target);
                 self.borrow_const_place(source, place, mutable)
             }
             Shape::Function { .. }
@@ -192,12 +196,22 @@ impl Evaluation<'_, '_> {
                 );
             }
             Value::Pointer(_) | Value::Reference(_)
-                if self.checker.typed.slice_pointer_element(ty).is_some() =>
+                if self.checker.typed.length_pointer_element(ty).is_some() =>
             {
                 let length = if let Value::Pointer(id) = value {
                     self.products.pointer(id).metadata
                 } else {
-                    self.constant_length(self.dereference_place(source, value)?, source)?
+                    // A reference to sized storage, such as a struct whose
+                    // tail is an array, takes its length from that array.
+                    let place = self.dereference_place(source, value)?;
+                    let typed = &self.checker.typed;
+                    match place
+                        .ty
+                        .and_then(|ty| typed.aggregates.tail_array_length(&typed.types, ty))
+                    {
+                        Some(length) => length,
+                        None => self.constant_length(place, source)?,
+                    }
                 };
                 image.write_pointer(offset, 8, value, ty);
                 image.write_scalar(offset + 8, 8, length.into());
@@ -216,7 +230,7 @@ impl Evaluation<'_, '_> {
     ) -> Result<Value> {
         let same = |left, right| self.same_provenance(left, right);
         let error = |s| self.checker.error(source, s);
-        if let Some(element) = self.checker.typed.slice_pointer_element(ty) {
+        if let Some(element) = self.checker.typed.length_pointer_element(ty) {
             return self.decode_slice_image(image, offset, ty, element, source);
         }
         if size == 16

@@ -131,7 +131,7 @@ impl HeapImage {
                 Shape::Function { .. } => 8,
                 _ => return Err("invalid metadata heap relocation type"),
             };
-            let slice_data = edge.width == 8 && typed.slice_pointer_element(ty).is_some();
+            let slice_data = edge.width == 8 && typed.length_pointer_element(ty).is_some();
             if node.is_allocation()
                 || width != edge.width && !slice_data
                 || !matches!(

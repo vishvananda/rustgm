@@ -1,15 +1,18 @@
 use super::{
-    ConstantPointer, Evaluation, Image, IntType, NonZeroU32, Place, PointerAddress, Primitive,
-    RawPlace, Result, Shape, Site, StorageProjection, TypeId, TypedCrate, Value, store,
+    ConstantPointer, Evaluation, Extent, Image, IntType, NonZeroU32, Place, PointerAddress,
+    Primitive, RawPlace, Result, Shape, Site, StorageProjection, TypeId, TypedCrate, Value, store,
 };
 
 impl TypedCrate {
-    pub(in crate::names::types) fn slice_pointer_element(&self, ty: TypeId) -> Option<TypeId> {
+    /// A pointer to a slice, a `str` or a struct ending in one stores its
+    /// data address and its length in separate words. Returns the element
+    /// type the length counts.
+    pub(in crate::names::types) fn length_pointer_element(&self, ty: TypeId) -> Option<TypeId> {
         let types = &self.types;
         let (Shape::Pointer(_, target) | Shape::Reference(_, _, target)) = types.get(ty) else {
             return None;
         };
-        match types.get(target) {
+        match types.get(self.aggregates.terminal_storage(types, target)?) {
             Shape::Slice(element) => Some(element),
             Shape::Primitive(Primitive::Str) => Some(Primitive::Integer(IntType::U8).ty()),
             _ => None,
@@ -42,9 +45,9 @@ impl Evaluation<'_, '_> {
             }
             _ => return Err(error("constant typed load requires pointer provenance")),
         };
-        let reference = match self.checker.typed.types.get(ty) {
-            Shape::Reference(mutable, _, _) => Some(mutable),
-            _ => None,
+        let (reference, pointee) = match self.checker.typed.types.get(ty) {
+            Shape::Reference(mutable, _, pointee) => (Some(mutable), Some(pointee)),
+            _ => (None, None),
         };
         if reference.is_some()
             && let PointerAddress::Referent(referent) = address
@@ -63,10 +66,17 @@ impl Evaluation<'_, '_> {
             }
             _ => self.constant_pointer(ConstantPointer { address, metadata }),
         };
-        if let Some(mutable) = reference {
+        if let Some((mutable, pointee)) = reference.zip(pointee) {
             let place = self.dereference_place(source, value)?;
             let place = Self::raw_slice_place(place, value);
-            self.check_slice_reference(place, element, metadata, mutable, source)?;
+            if matches!(
+                self.checker.typed.types.get(pointee),
+                Shape::Slice(_) | Shape::Primitive(Primitive::Str)
+            ) {
+                self.check_slice_reference(place, element, metadata, mutable, source)?;
+            } else {
+                self.check_tail_reference(place, pointee, element, metadata, mutable, source)?;
+            }
             let borrowed = self.borrow_const_place(source, place, mutable)?;
             return Ok(self.reborrow_pointer_metadata(value, borrowed));
         }
@@ -172,7 +182,54 @@ impl Evaluation<'_, '_> {
         let extent = self.pointer_extent(place, element)?;
         self.check_transfer_lifetime(extent, source)?;
         let layout = self.transfer_layout(element)?;
-        if !extent.is_aligned(layout.align()) {
+        let bytes = length.checked_mul(layout.size);
+        self.check_reference_extent(extent, bytes, layout.align(), mutable, source)
+    }
+
+    /// A reference to a struct ending in a slice or `str`, read from a
+    /// data word and a length, needs the struct's whole dynamic size and
+    /// alignment in its storage.
+    fn check_tail_reference(
+        &mut self,
+        place: Place,
+        pointee: TypeId,
+        element: TypeId,
+        length: u64,
+        mutable: bool,
+        source: Site,
+    ) -> Result<()> {
+        let extent = self.pointer_extent(place, element)?;
+        self.check_transfer_lifetime(extent, source)?;
+        let layout = self.transfer_layout(element)?;
+        let typed = &self.checker.typed;
+        let work = self.memory_layout.get_or_insert_with(Box::default);
+        work.prepare_roots(typed, self.checker.graph, std::iter::once(pointee))?;
+        let plan = work
+            .layouts
+            .prepare_dynamic_layout(typed, pointee)
+            .ok_or_else(|| {
+                self.checker
+                    .error(source, "unsupported constant dynamically sized layout")
+            })?;
+        let size = length
+            .checked_mul(layout.size)
+            .and_then(|bytes| plan.extend(bytes, layout.align()));
+        let (bytes, align) = match size {
+            Some((bytes, align)) => (Some(bytes), align),
+            None => (None, layout.align()),
+        };
+        self.check_reference_extent(extent, bytes, align, mutable, source)
+    }
+
+    fn check_reference_extent(
+        &self,
+        extent: Extent,
+        bytes: Option<u64>,
+        align: u32,
+        mutable: bool,
+        source: Site,
+    ) -> Result<()> {
+        if !extent.is_aligned(align) {
             let message = if mutable {
                 "constant raw mutable reference is unaligned"
             } else {
@@ -181,9 +238,7 @@ impl Evaluation<'_, '_> {
             return Err(self.checker.error(source, message));
         }
         if extent.offset > extent.size
-            || length
-                .checked_mul(layout.size)
-                .is_none_or(|bytes| bytes > extent.size - extent.offset)
+            || bytes.is_none_or(|bytes| bytes > extent.size - extent.offset)
         {
             return Err(self
                 .checker

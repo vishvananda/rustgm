@@ -1,6 +1,6 @@
 use super::{
-    Evaluation, LocationRoot, Operation, Place, RawPlace, Result, Shape, Site, Syntax, Task,
-    TypeId, UnaryOp, Value,
+    AggregateOp, Evaluation, LocationRoot, Operation, Place, RawPlace, Result, Shape, Site, Syntax,
+    Task, TypeId, UnaryOp, Value,
 };
 
 impl Evaluation<'_, '_> {
@@ -212,6 +212,56 @@ impl Evaluation<'_, '_> {
             };
         }
         Ok(())
+    }
+
+    /// A pointer cast, union read or transmute can view unsized storage
+    /// through a transparent wrapper of it, as with
+    /// `#[repr(transparent)] struct Raw { text: str }` over a `str`. The
+    /// place keeps the storage's own type, and the wrapper's field selects
+    /// that same place.
+    pub(super) fn wrapped_tail_field(
+        &mut self,
+        site: Site,
+        place: Place,
+        selection: AggregateOp,
+    ) -> Result<bool> {
+        let AggregateOp::Field(field) = selection else {
+            return Ok(false);
+        };
+        let typed = &self.checker.typed;
+        let viewed = match place.ty.map(|ty| typed.types.get(ty)) {
+            Some(Shape::Aggregate(_, nominal, ..)) => !typed
+                .aggregates
+                .variants(nominal)
+                .iter()
+                .any(|variant| variant.fields.contains(&field)),
+            Some(_) => true,
+            None => !matches!(place.value, Value::Product(_)),
+        };
+        if !viewed {
+            return Ok(false);
+        }
+        let Syntax::Field(base, _) = self.checker.syntax(site) else {
+            return Ok(false);
+        };
+        let mut owner = self.specialized_constant_type(site.child(base))?;
+        let typed = &self.checker.typed;
+        while let Shape::Reference(_, _, target) = typed.types.get(owner) {
+            owner = target;
+        }
+        if typed.types.sized(owner) {
+            return Ok(false);
+        }
+        if typed
+            .transparent_field(owner)
+            .is_some_and(|(selected, _)| selected == field)
+        {
+            return Ok(true);
+        }
+        Err(self.checker.error(
+            site,
+            "constant field projection cannot view this unsized storage",
+        ))
     }
 
     fn check_raw_access_alignment(

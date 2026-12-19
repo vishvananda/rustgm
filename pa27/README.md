@@ -71,6 +71,16 @@ containing union. Use the canonical `ManuallyDrop` rules for eligible fields,
 and run an explicit union destructor without automatically destroying the
 overlapping fields.
 
+A reference read from a field written with another pointer type keeps the
+stored address and metadata and views that storage at its own pointee type,
+as a pointer cast does. A pointer to a slice, a `str` or a struct ending in
+one stores its data address and its length as separate words. The reference
+must be aligned for its pointee and stay inside its allocation for the
+pointee's whole size, prefix included; integer words have no allocation for
+it to view. The field of a `repr(transparent)` wrapper around an unsized tail
+is the viewed storage itself, as in the
+[`str` wrapper](tests/spec/union-reference-views/str-tail.rs).
+
 ## Run the tests
 
 Use the PA11 `rustgm --emit-lowir` interface. Run the PA27 test target from
