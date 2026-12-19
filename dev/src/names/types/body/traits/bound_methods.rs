@@ -29,6 +29,7 @@ impl Body<'_, '_> {
         site: Site,
         subject: TypeId,
         name: crate::names::NameId,
+        unavailable: &mut Option<DefId>,
     ) -> Result<Option<BoundChoice>> {
         if !matches!(
             self.checker.typed.types.get(subject),
@@ -42,20 +43,27 @@ impl Body<'_, '_> {
         let visible = self.projected_method_traits(site, subject, name)?;
         let mut found = None;
         for (application, fixed) in self.bound_receiver_applications(subject) {
-            if visible.is_none_or(|list| {
+            if visible.is_some_and(|list| {
                 self.checker
                     .trait_visibility
                     .get(list)
                     .binary_search(&application.definition)
-                    .is_ok()
-            }) && let Some(&declaration) = self
+                    .is_err()
+            }) {
+                continue;
+            }
+            let Some(&declaration) = self
                 .checker
                 .typed
                 .traits
                 .method_names
                 .get(&(application.definition, name))
-                && !BoundChoice::add(&mut found, declaration, application, fixed)
-            {
+            else {
+                continue;
+            };
+            if self.library_method_unavailable(declaration, site) {
+                unavailable.get_or_insert(declaration);
+            } else if !BoundChoice::add(&mut found, declaration, application, fixed) {
                 return Err(self
                     .checker
                     .error(site, "multiple applicable trait methods"));
@@ -71,6 +79,7 @@ impl Body<'_, '_> {
         layers: &[declarations::receivers::ReceiverLayer],
         referents: &[Term],
         autoref: bool,
+        unavailable: &mut Option<DefId>,
     ) -> Result<Option<BoundChoice>> {
         use super::methods::ReceiverMatch;
         let mut found = None;
@@ -125,6 +134,15 @@ impl Body<'_, '_> {
                 else {
                     continue;
                 };
+                if self.library_method_unavailable(declaration, site) {
+                    if matches!(
+                        self.receiver_prefix(declaration, &layers[..depth]),
+                        ReceiverMatch::Exact
+                    ) {
+                        unavailable.get_or_insert(declaration);
+                    }
+                    continue;
+                }
                 match self.receiver_prefix(declaration, &layers[..depth]) {
                     ReceiverMatch::Legacy(ty, tail) => {
                         legacy.push((declaration, application, fixed, ty, tail));

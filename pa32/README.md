@@ -188,7 +188,10 @@ unstable, so `layout.padding_needed_for(16)` continues with the remaining
 candidates and receiver steps and selects the stable trait method in scope. A
 type-relative path such as `Layout::padding_needed_for(&layout, 32)` chooses
 the same way. Report the unstable method only when no other method applies
-(`tests/spec/core-consumers/cells-mem.rs`).
+(`tests/spec/core-consumers/cells-mem.rs`). Trait methods follow the same
+rule: a stable extension method named like core's unstable
+`Iterator::intersperse` wins wherever it applies, through a bound, by path or
+at a later autoref step (`tests/spec/core-consumers/iterators.rs`).
 
 A literal's integer or float type can still be an inference variable when
 its method is looked up. The variable has no inherent methods, so only

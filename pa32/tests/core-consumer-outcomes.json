@@ -66,10 +66,11 @@
         "ranges",
         "custom and dyn iterators",
         "IntoIterator for Pin<&mut Local> beside core's blanket IntoIterator for I",
-        "map and filter over items borrowed for the caller's lifetime"
+        "map and filter over items borrowed for the caller's lifetime",
+        "a stable trait method beside core's unstable Iterator::intersperse, at the same or a later step"
       ],
-      "source_sha256": "e059c41d8b5447a6c3cd052020b95c7a326ce836fc5aa5e34e3fe71e841df756",
-      "stdout_sha256": "6c14c68377d3d63ef3ab3530d9a2dad47fa4f53e7d63f32dd91b000ed2ccd783"
+      "source_sha256": "f0c10116ab4dd74d94b75175a481cd9a27230bc010068766b1b1b2e544ce1301",
+      "stdout_sha256": "7f7f23a5b2ae0a4622c668815e68261eb35edbf347102f1bdc4a500eb972bba6"
     },
     {
       "name": "fmt-integers",

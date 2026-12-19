@@ -7,6 +7,18 @@
       "path": "tests/spec/unstable-methods/unstable-inherent.rs",
       "source_sha256": "846aad2af8e751574a7ad1f34328a849d23bfaeb71f2ce851d8e1a9ee4b68c79",
       "compile_rejection": "use of unstable library API requires feature `string_replace_in_place`"
+    },
+    {
+      "name": "unstable-trait-method",
+      "path": "tests/spec/unstable-methods/unstable-trait-method.rs",
+      "source_sha256": "459f5f81e1bee7ecc23b1fe0a4052f6f75f324ea9f2dcedc9203909f7b2b0e8d",
+      "compile_rejection": "use of unstable library API requires feature `iter_intersperse`"
+    },
+    {
+      "name": "unstable-bound-method",
+      "path": "tests/spec/unstable-methods/unstable-bound-method.rs",
+      "source_sha256": "bed35c04dba22041f73a67016bcfdeade3504ad935ef9cd8be6176483da82fa8",
+      "compile_rejection": "use of unstable library API requires feature `iter_intersperse`"
     }
   ]
 }

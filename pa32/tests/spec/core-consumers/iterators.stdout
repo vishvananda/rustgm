@@ -28,3 +28,4 @@ double ended Some(6) Some(-9)
 is_sorted false true
 borrowed items 3 first Some(3)
 pinned into_iter 456 15
+unstable name collisions 18283 475 619 152 30201

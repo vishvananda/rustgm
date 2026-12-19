@@ -914,8 +914,9 @@ impl Body<'_, '_> {
         let Some(name) = self.method_name(method) else {
             return Ok(None);
         };
+        let mut unavailable = None;
         if let Some(known) = self.scratch.terms.root(subject).concrete()
-            && let Some(choice) = self.bound_path(site, known, name)?
+            && let Some(choice) = self.bound_path(site, known, name, &mut unavailable)?
         {
             return self
                 .bound_trait_item(site, choice, Some(prefix), None)
@@ -928,9 +929,6 @@ impl Body<'_, '_> {
             name,
         )?;
         let len = self.checker.trait_visibility.get(candidates).len();
-        if len == 0 {
-            return Ok(None);
-        }
         let mut selected = None;
         for index in 0..len {
             let definition = self.checker.trait_visibility.get(candidates)[index];
@@ -943,16 +941,23 @@ impl Body<'_, '_> {
             else {
                 continue;
             };
-            if let Some(choice) =
+            let Some(choice) =
                 self.lexical_implementation(site, subject, definition, declaration)?
-                && selected.replace(choice).is_some()
-            {
+            else {
+                continue;
+            };
+            if self.library_method_unavailable(declaration, site) {
+                unavailable.get_or_insert(declaration);
+            } else if selected.replace(choice).is_some() {
                 return Err(self
                     .checker
                     .error(site, "multiple applicable trait methods"));
             }
         }
         let Some(chosen) = selected else {
+            if let Some(method) = unavailable {
+                self.check_method_availability(site, method)?;
+            }
             return Ok(None);
         };
         let value = self.lexical_item(site, chosen, Some(prefix), None, None)?;
@@ -2388,6 +2393,7 @@ impl Body<'_, '_> {
                     &layers[start..=end],
                     &referents[dereferences..=end],
                     borrow.is_some(),
+                    &mut unavailable,
                 )? {
                     MethodSelection::Bound(choice)
                 } else {
@@ -2408,9 +2414,8 @@ impl Body<'_, '_> {
                         site,
                         name,
                         candidates,
-                        &layers[start..=end],
-                        shapes,
-                        borrow.is_some(),
+                        (&layers[start..=end], shapes, borrow.is_some()),
+                        &mut unavailable,
                     )?
                     else {
                         if retain_lookup_types && let Some(mutable) = borrow {
@@ -2753,9 +2758,8 @@ impl Body<'_, '_> {
         site: Site,
         name: crate::names::NameId,
         candidates: List,
-        layers: &[ReceiverLayer],
-        referents: &[Term],
-        autoref: bool,
+        (layers, referents, autoref): (&[ReceiverLayer], &[Term], bool),
+        unavailable: &mut Option<DefId>,
     ) -> Result<Option<LexicalSelection>> {
         let mut selected = None;
         let count = self.checker.trait_visibility.get(candidates).len();
@@ -2796,15 +2800,33 @@ impl Body<'_, '_> {
                 let subject = referents[depth - usize::from(autoref)];
                 self.lexical_implementation(site, subject, definition, declaration)?
             };
-            if let Some(candidate) = candidate
-                && selected.replace(candidate).is_some()
-            {
+            let Some(candidate) = candidate else { continue };
+            if self.library_method_unavailable(declaration, site) {
+                unavailable.get_or_insert(declaration);
+                continue;
+            }
+            if selected.replace(candidate).is_some() {
                 return Err(self
                     .checker
                     .error(site, "multiple applicable methods for this receiver"));
             }
         }
         Ok(selected)
+    }
+
+    /// Whether `method` belongs to a library feature this crate has not
+    /// enabled. As rustc's probe does, a method lookup passes over such a
+    /// method while a stable one applies at any step, and reports the
+    /// feature only when nothing else applies.
+    pub(in crate::names::types::body) fn library_method_unavailable(
+        &self,
+        method: DefId,
+        site: Site,
+    ) -> bool {
+        self.checker
+            .graph
+            .unavailable_library_feature(method, site, None)
+            .is_some()
     }
 
     fn skip_legacy_iterator_receiver(

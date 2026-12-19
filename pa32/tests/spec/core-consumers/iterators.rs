@@ -118,6 +118,76 @@ fn into_total<I: IntoIterator<Item = u8>>(items: I) -> u32 {
     items.into_iter().map(u32::from).sum()
 }
 
+/// A stable extension method named like core's unstable
+/// `Iterator::intersperse`. Method lookup passes over the unstable method
+/// wherever this one applies, by value, through a bound or by path.
+trait Separated: Iterator<Item = u32> + Sized {
+    fn intersperse(self, separator: u32) -> u32 {
+        let mut joined = 0;
+        for (index, item) in self.enumerate() {
+            if index != 0 {
+                joined = joined * 10 + separator;
+            }
+            joined = joined * 10 + item;
+        }
+        joined
+    }
+}
+
+impl<I: Iterator<Item = u32>> Separated for I {}
+
+#[allow(unstable_name_collisions)]
+fn bound_separated<I: Iterator<Item = u32> + Separated>(items: I) -> u32 {
+    items.intersperse(8)
+}
+
+#[allow(unstable_name_collisions)]
+fn path_separated<I: Iterator<Item = u32> + Separated>(items: I) -> u32 {
+    I::intersperse(items, 7)
+}
+
+mod spliced {
+    use super::Countdown;
+
+    /// Applies only at the `&mut` autoref step. Core's unstable method
+    /// applies at the earlier by-value step and still yields to it.
+    trait Spliced {
+        fn intersperse(self, separator: u32) -> u32;
+    }
+
+    impl Spliced for &mut Countdown {
+        fn intersperse(self, separator: u32) -> u32 {
+            let mut joined = 0;
+            for item in self {
+                if joined != 0 {
+                    joined = joined * 10 + separator;
+                }
+                joined = joined * 10 + item;
+            }
+            joined
+        }
+    }
+
+    #[allow(unstable_name_collisions)]
+    pub(super) fn later_step() -> u32 {
+        let mut countdown = Countdown(3);
+        countdown.intersperse(0)
+    }
+}
+
+#[allow(unstable_name_collisions)]
+fn separated_line(out: &mut Out) -> fmt::Result {
+    writeln!(
+        out,
+        "unstable name collisions {} {} {} {} {}",
+        bound_separated([1, 2, 3].into_iter()),
+        path_separated([4, 5].into_iter()),
+        <core::array::IntoIter<u32, 2>>::intersperse([6, 9].into_iter(), 1),
+        [1, 2].into_iter().intersperse(5),
+        spliced::later_step()
+    )
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let values = [3i64, -1, 4, -1, 5, -9, 2, 6];
     writeln!(out, "sum {} product {}", values.iter().sum::<i64>(), values.iter().take(4).product::<i64>())?;
@@ -259,5 +329,5 @@ fn run(out: &mut Out) -> fmt::Result {
         looped = looped * 10 + u32::from(item);
     }
     writeln!(out, "pinned into_iter {} {}", looped, into_total(Pin::new(&mut pinned)))?;
-    Ok(())
+    separated_line(out)
 }

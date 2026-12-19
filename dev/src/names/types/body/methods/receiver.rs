@@ -258,9 +258,8 @@ impl Body<'_, '_> {
                     site,
                     name,
                     lexical,
-                    &[ReceiverLayer::reference(mutable)],
-                    &[slice],
-                    true,
+                    (&[ReceiverLayer::reference(mutable)], &[slice], true),
+                    unavailable,
                 )?
                 .map(MethodSelection::Trait)
             };

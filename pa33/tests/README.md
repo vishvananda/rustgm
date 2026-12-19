@@ -10,10 +10,13 @@ oracles declared in `alloc-consumer-outcomes.json`, and checks byte-identical
 recompilation of `vec`. A separate compile rejection in
 `spec/allocator-required/cases.json` checks that the allocator requirement
 survives from the library to the program. Its oracle is the pinned compiler's
-object emission diagnostic. `spec/unstable-methods/cases.json` rejects a
-method call whose only applicable candidate, through the dereference to `str`,
-is an unstable inherent `String` method; the `string` consumer runs the
-accepted form, where a stable trait method on `str` applies instead. See
+object emission diagnostic. `spec/unstable-methods/cases.json` rejects
+method calls whose only applicable candidate is unstable: an inherent
+`String` method reached through the dereference to `str`, and core's
+`Iterator::intersperse` on a concrete iterator and through a bound. The
+`string` consumer runs the accepted inherent form, where a stable trait
+method on `str` applies instead, and PA32's `iterators` consumer runs the
+accepted trait forms. See
 [pa33-alloc-bootstrap-release.md](../../docs/pa33-alloc-bootstrap-release.md).
 
 Regenerate or compare the independent `rustc` stdout oracles with
