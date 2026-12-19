@@ -315,7 +315,15 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    step 8.
 10. Acceptance: ironsmith, ironspark, vizier, cantrip and oracle-grammar build
     and pass their tests under Cargo once their compiler gaps are closed.
-    These are measurements, not fixtures, because the projects are outside
-    the repository.
+    `scripts/cargo_acceptance.py NAME=PATH...` runs `cargo build
+    --keep-going` and `cargo test --lib --bins --tests --no-fail-fast` with
+    `RUSTC` naming RustGM and Cargo's target folder under
+    `obj/cargo-acceptance/`. Its report names each failed unit as Cargo does,
+    with its first error, and each test executable with its counts and
+    failing tests, then a table of the projects side by side. `--frozen`
+    leaves the projects unchanged, and a Git checkout's status is compared
+    before and after. These are measurements, not fixtures, because the
+    projects are outside the repository. `scripts/cargo_probe.py` stays the
+    fast replay of one crate graph.
 
 Stage B, in a later assignment, starts with the alloc and std export census.
