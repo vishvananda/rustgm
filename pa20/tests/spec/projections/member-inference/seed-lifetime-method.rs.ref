@@ -1,0 +1,414 @@
+function @rg.41() -> void {
+  slot $s0 : obj<1x1>
+  slot $s1 : obj<3x1>
+  slot $s2 : u8
+  slot $s3 : obj<16x8>
+  slot $s4 : u8
+  slot $s5 : obj<3x1>
+  slot $s6 : ptr
+  slot $s7 : obj<16x8>
+  slot $s8 : ptr
+  slot $s9 : obj<16x8>
+  slot $s10 : obj<16x8>
+  slot $s11 : obj<16x8>
+  slot $s12 : ptr
+  slot $s13 : obj<16x8>
+  slot $s14 : obj<16x8>
+  slot $s15 : obj<16x8>
+  block ^b0:
+    store u8 4, $s5
+    %t0 = addr $s5
+    %t1 = index u8 %t0, 1
+    store u8 5, %t1
+    %t2 = addr $s5
+    %t3 = index u8 %t2, 2
+    store u8 6, %t3
+    %t4 = addr $s5
+    %t5 = addr $s1
+    copyobj 3x1 %t4, %t5
+    %t6 = addr $s0
+    %t7 = addr $s1
+    store ptr %t7, $s6
+    %t8 = load ptr $s6
+    store ptr %t8, $s7
+    %t9 = addr $s7
+    %t10 = index u8 %t9, 8
+    store i64 3, %t10
+    %t11 = addr $s7
+    %t12 = call u8 @rg.40.i5(%t6, %t11)
+    store u8 %t12, $s2
+    %t13 = addr $s0
+    %t14 = addr $s1
+    store ptr %t14, $s8
+    %t15 = load ptr $s8
+    store ptr %t15, $s9
+    %t16 = addr $s9
+    %t17 = index u8 %t16, 8
+    store i64 3, %t17
+    %t18 = addr $s10
+    %t19 = addr $s9
+    call void @rg.40.i9(%t18, %t13, %t19)
+    %t20 = load ptr $s10
+    %t21 = addr $s10
+    %t22 = index u8 %t21, 8
+    %t23 = load i64 %t22
+    store ptr %t20, $s11
+    %t24 = addr $s11
+    %t25 = index u8 %t24, 8
+    store i64 %t23, %t25
+    %t26 = addr $s11
+    %t27 = addr $s3
+    copyobj 16x8 %t26, %t27
+    %t28 = load u8 $s2
+    %t29 = cmp eq u8 %t28, 4
+    %t30 = convert trunc i1 i64 %t29
+    call void @rg.13(%t30)
+    %t31 = load ptr $s3
+    %t32 = addr $s3
+    %t33 = index u8 %t32, 8
+    %t34 = load i64 %t33
+    %t35 = cmp uge i64 2, %t34
+    branch %t35, ^b1, ^b2
+  block ^b2:
+    %t36 = binary mul i64 2, 1
+    %t37 = index u8 %t31, %t36
+    %t38 = load u8 %t37
+    %t39 = cmp eq u8 %t38, 6
+    %t40 = convert trunc i1 i64 %t39
+    call void @rg.13(%t40)
+    %t41 = addr $s0
+    %t42 = addr $s1
+    store ptr %t42, $s12
+    %t43 = load ptr $s12
+    store ptr %t43, $s13
+    %t44 = addr $s13
+    %t45 = index u8 %t44, 8
+    store i64 3, %t45
+    %t46 = addr $s14
+    call void @rg.28.i13(%t46, 0)
+    %t47 = addr $s15
+    %t48 = addr $s14
+    call void @rg.32.i6(%t47, %t48)
+    %t49 = addr $s13
+    %t50 = addr $s15
+    %t51 = call u8 @rg.39.i14(%t41, %t49, %t50)
+    store u8 %t51, $s4
+    %t52 = load u8 $s4
+    %t53 = cmp eq u8 %t52, 4
+    %t54 = convert trunc i1 i64 %t53
+    call void @rg.13(%t54)
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.40.i5(%p0 : ptr, %p1 : ptr) -> u8 {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  slot $s4 : obj<16x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p1, %t0
+    %t1 = load ptr $s0
+    %t2 = load ptr $s1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, 8
+    %t5 = load i64 %t4
+    store ptr %t2, $s2
+    %t6 = addr $s2
+    %t7 = index u8 %t6, 8
+    store i64 %t5, %t7
+    store i64 1, $s3
+    %t8 = addr $s4
+    %t9 = addr $s3
+    call void @rg.32.i6(%t8, %t9)
+    %t10 = addr $s2
+    %t11 = addr $s4
+    %t12 = call u8 @rg.39.i7(%t1, %t10, %t11)
+    return u8 %t12
+}
+function @rg.40.i9(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<24x8>
+  slot $s4 : obj<24x8>
+  slot $s5 : obj<16x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p2, %t0
+    %t1 = load ptr $s0
+    %t2 = load ptr $s1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, 8
+    %t5 = load i64 %t4
+    store ptr %t2, $s2
+    %t6 = addr $s2
+    %t7 = index u8 %t6, 8
+    store i64 %t5, %t7
+    store i64 1, $s3
+    %t8 = addr $s4
+    %t9 = addr $s3
+    call void @rg.32.i10(%t8, %t9)
+    %t10 = addr $s5
+    %t11 = addr $s2
+    %t12 = addr $s4
+    call void @rg.39.i11(%t10, %t1, %t11, %t12)
+    %t13 = addr $s5
+    copyobj 16x8 %t13, %p0
+    return void
+}
+function @rg.13(%p0 : i1) -> void {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t2 = call u8 @rg.14(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.28.i13(%p0 : ptr, %p1 : u8) -> void {
+  slot $s0 : u8
+  slot $s1 : obj<16x8>
+  block ^b0:
+    store u8 %p1, $s0
+    %t0 = load u8 $s0
+    store i64 0, $s1
+    %t1 = addr $s1
+    %t2 = index u8 %t1, 8
+    store u8 %t0, %t2
+    %t3 = addr $s1
+    copyobj 16x8 %t3, %p0
+    return void
+}
+function @rg.32.i6(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 16x8 %t3, %t4
+    %t5 = addr $s2
+    copyobj 16x8 %t5, %p0
+    return void
+}
+function @rg.39.i14(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> u8 {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  slot $s4 : obj<16x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s2
+    copyobj 16x8 %p2, %t1
+    %t2 = addr $s2
+    %t3 = addr $s3
+    copyobj 16x8 %t2, %t3
+    %t4 = load ptr $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    %t7 = load i64 %t6
+    store ptr %t4, $s4
+    %t8 = addr $s4
+    %t9 = index u8 %t8, 8
+    store i64 %t7, %t9
+    %t10 = addr $s3
+    %t11 = addr $s4
+    %t12 = call u8 @rg.35.i8(%t10, %t11)
+    return u8 %t12
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.39.i7(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> u8 {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  slot $s4 : obj<16x8>
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s2
+    copyobj 16x8 %p2, %t1
+    %t2 = addr $s2
+    %t3 = addr $s3
+    copyobj 16x8 %t2, %t3
+    %t4 = load ptr $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    %t7 = load i64 %t6
+    store ptr %t4, $s4
+    %t8 = addr $s4
+    %t9 = index u8 %t8, 8
+    store i64 %t7, %t9
+    %t10 = addr $s3
+    %t11 = addr $s4
+    %t12 = call u8 @rg.35.i8(%t10, %t11)
+    return u8 %t12
+}
+function @rg.32.i10(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<24x8>
+  slot $s1 : obj<24x8>
+  slot $s2 : obj<24x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 24x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 24x8 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 24x8 %t3, %t4
+    %t5 = addr $s2
+    copyobj 24x8 %t5, %p0
+    return void
+}
+function @rg.39.i11(%p0 : ptr, %p1 : ptr, %p2 : ptr, %p3 : ptr) -> void {
+  slot $s0 : ptr
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<24x8>
+  slot $s3 : obj<24x8>
+  slot $s4 : obj<16x8>
+  slot $s5 : obj<16x8>
+  block ^b0:
+    store ptr %p1, $s0
+    %t0 = addr $s1
+    copyobj 16x8 %p2, %t0
+    %t1 = addr $s2
+    copyobj 24x8 %p3, %t1
+    %t2 = addr $s2
+    %t3 = addr $s3
+    copyobj 24x8 %t2, %t3
+    %t4 = load ptr $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    %t7 = load i64 %t6
+    store ptr %t4, $s4
+    %t8 = addr $s4
+    %t9 = index u8 %t8, 8
+    store i64 %t7, %t9
+    %t10 = addr $s5
+    %t11 = addr $s3
+    %t12 = addr $s4
+    call void @rg.35.i12(%t10, %t11, %t12)
+    %t13 = addr $s5
+    copyobj 16x8 %t13, %p0
+    return void
+}
+function @rg.14(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.35.i8(%p0 : ptr, %p1 : ptr) -> u8 {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = addr $s1
+    copyobj 16x8 %p1, %t1
+    %t2 = load ptr $s1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, 8
+    %t5 = load i64 %t4
+    store ptr %t2, $s2
+    %t6 = addr $s2
+    %t7 = index u8 %t6, 8
+    store i64 %t5, %t7
+    %t8 = addr $s2
+    %t9 = call u8 @rg.19(%t8)
+    return u8 %t9
+}
+function @rg.35.i12(%p0 : ptr, %p1 : ptr, %p2 : ptr) -> void {
+  slot $s0 : obj<24x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 24x8 %p1, %t0
+    %t1 = addr $s1
+    copyobj 16x8 %p2, %t1
+    %t2 = load ptr $s1
+    %t3 = addr $s1
+    %t4 = index u8 %t3, 8
+    %t5 = load i64 %t4
+    store ptr %t2, $s2
+    %t6 = addr $s2
+    %t7 = index u8 %t6, 8
+    store i64 %t5, %t7
+    %t8 = addr $s3
+    %t9 = addr $s2
+    call void @rg.21(%t8, %t9)
+    %t10 = addr $s3
+    copyobj 16x8 %t10, %p0
+    return void
+}
+function @rg.19(%p0 : ptr) -> u8 {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load i64 %t3
+    %t5 = cmp uge i64 0, %t4
+    branch %t5, ^b1, ^b2
+  block ^b2:
+    %t6 = binary mul i64 0, 1
+    %t7 = index u8 %t1, %t6
+    %t8 = load u8 %t7
+    return u8 %t8
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.21(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 16x8 %t1, %t2
+    %t3 = addr $s1
+    copyobj 16x8 %t3, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.41()
+    return i64 0
+}

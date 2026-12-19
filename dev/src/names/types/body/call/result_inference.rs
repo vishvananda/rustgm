@@ -1208,9 +1208,11 @@ impl Body<'_, '_> {
                     return Some((left, right, None, reference));
                 }
                 // A structured operand can still share inference terms with its
-                // associated result. Keep the equation when that result is open too.
+                // associated result. Keep the equation when that result is open
+                // too, also when the trait takes the call's lifetimes, as in
+                // serde's `S: DeserializeSeed<'a, Value = T>` with `S` an open
+                // `PhantomData<_>`: the sole impl for that head fixes `T`.
                 if !(infer_partial_nominal || infer_arguments)
-                    || lifetimes != store::List::EMPTY
                     || arguments != store::List::EMPTY
                         && !(callable_output == Some(member) && fixed_inputs())
                     || specialized.is_none()
