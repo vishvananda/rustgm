@@ -5023,6 +5023,81 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/generic-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.shared-call-reborrow"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/moved-binding.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.shared-call-reborrow"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/mutable-argument.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.guards",
+        "pa16.shared-call-reborrow"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/native.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.guards",
+        "pa16.shared-call-reborrow"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/guard-reborrow/shared-argument.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.guards",
+        "pa16.shared-call-reborrow"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ],
   "additional_modes": [

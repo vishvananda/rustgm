@@ -306,6 +306,9 @@ pub(super) struct BodyScratch {
     join_operands: Vec<(Site, Term)>,
     guard_bindings: crate::fasthash::HashSet<DefId>,
     guard_binding_stack: Vec<DefId>,
+    // Values of `&mut` guard bindings, each with the adjustment count at the
+    // read. A reference coercion reborrows through such a binding.
+    guard_reads: Vec<(Site, usize)>,
     transfer_seen: bool,
     pending_closures: Vec<closure::Pending>,
     inline_closure_outputs: OnDemand<std::collections::BTreeMap<u32, closure::InlineOutput>>,

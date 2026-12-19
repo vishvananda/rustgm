@@ -2,9 +2,11 @@ use super::super::declarations::generics::Argument;
 use super::super::patterns::{Arm, Edges, Match, PatternId};
 use super::select::PatternBorrow;
 use super::{
-    Body, Children, DefId, Missing, NEVER, Reference, RegionCoercion, Result, Shape, Site, Syntax,
-    Term, UnaryOp, Value,
+    Adjustment, Body, Children, DefId, Missing, NEVER, PendingAdjustment, Reference,
+    RegionCoercion, Result, Shape, Site, Syntax, Term, UnaryOp, Value,
 };
+
+const GUARD_MOVE: &str = "cannot move a non-Copy value out of a guard binding";
 
 impl Body<'_, '_> {
     pub(super) fn match_expression(
@@ -114,7 +116,9 @@ impl Body<'_, '_> {
             };
             if let Some(guard) = arm.guard {
                 let mark = self.mark_guard_bindings(pattern, end_pattern);
+                let reads = self.scratch.guard_reads.len();
                 self.condition(arm.source, guard, reachable)?;
+                self.finish_guard_reads(reads)?;
                 for def in self.scratch.guard_binding_stack.drain(mark..) {
                     self.scratch.guard_bindings.remove(&def);
                 }
@@ -313,10 +317,41 @@ impl Body<'_, '_> {
             && let Some(ty) = self.scratch.terms.root(term).concrete()
             && !self.checker.typed.types.is_copy(ty)
         {
-            return Err(self
-                .checker
-                .error(site, "cannot move a non-Copy value out of a guard binding"));
+            if matches!(self.checker.typed.types.get(ty), Shape::Reference(true, ..)) {
+                // A guard reads its bindings through shared references. A
+                // reference coercion reborrows through this one (`&*id`)
+                // instead of moving it; the guard decides once it is checked.
+                let adjustments = self.scratch.adjustments.len();
+                self.scratch.guard_reads.push((site, adjustments));
+                return Ok(());
+            }
+            return Err(self.checker.error(site, GUARD_MOVE));
         }
+        Ok(())
+    }
+
+    /// Rejects each `&mut` guard binding value read since `mark` that no
+    /// coercion reborrowed: the read moves the binding.
+    fn finish_guard_reads(&mut self, mark: usize) -> Result<()> {
+        for index in mark..self.scratch.guard_reads.len() {
+            let (site, first) = self.scratch.guard_reads[index];
+            let reborrowed =
+                self.scratch
+                    .adjustments
+                    .iter()
+                    .skip(first)
+                    .any(|(source, adjustment, _)| {
+                        matches!(
+                            adjustment,
+                            PendingAdjustment::Value(Adjustment::Reborrow(..))
+                                | PendingAdjustment::RegionReborrow(_)
+                        ) && self.reborrow_source(*source) == site
+                    });
+            if !reborrowed {
+                return Err(self.checker.error(site, GUARD_MOVE));
+            }
+        }
+        self.scratch.guard_reads.truncate(mark);
         Ok(())
     }
 
