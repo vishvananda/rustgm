@@ -1,0 +1,35 @@
+{
+  "provider": "provider.rs",
+  "relay": "relay.rs",
+  "inputs": [
+    "glob-client.rs",
+    "nested-client.rs",
+    "relay-client.rs",
+    "crate-limited.rs",
+    "private-limited.rs",
+    "module-path.rs"
+  ],
+  "accepted": {
+    "glob-client.rs": "A glob of prelude, whose items are `pub use crate::{Truncate as _, Widen as _}`, brings both traits into scope.",
+    "nested-client.rs": "The provider's own glob of prelude in nested carries the unnamed re-exports to a client's glob of nested.",
+    "relay-client.rs": "A second crate's public glob of narrow::prelude publishes the unnamed re-exports in its own module."
+  },
+  "rejected": [
+    {
+      "path": "crate-limited.rs",
+      "rustc": "E0599",
+      "reason": "limited's `pub(crate) use crate::Hidden as _` does not reach another crate's glob."
+    },
+    {
+      "path": "private-limited.rs",
+      "rustc": "E0599",
+      "reason": "limited's private `use crate::Quiet as _` does not reach another crate's glob."
+    },
+    {
+      "path": "module-path.rs",
+      "rustc": "E0599",
+      "reason": "Importing the module prelude by name brings none of its unnamed re-exports into scope."
+    }
+  ],
+  "provider_contract": "Public modules re-export traits only under `_`, directly, through a glob inside the provider, and with crate-visible and private controls."
+}

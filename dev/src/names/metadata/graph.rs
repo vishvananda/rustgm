@@ -10,6 +10,9 @@ use super::{
 };
 use crate::names::metadata::wire_index;
 
+/// Binding-row linkage of a module's public unnamed trait import.
+const ANONYMOUS_TRAIT: u8 = 3;
+
 impl Graph {
     pub(in crate::names) fn install_metadata(
         &mut self,
@@ -120,6 +123,11 @@ impl Graph {
                 row.finish()?;
                 if linkage == 2 {
                     self.install_source_associated_owner(artifact, owner, name, item)?;
+                    continue;
+                }
+                if linkage == ANONYMOUS_TRAIT {
+                    let def = metadata.reference(self, artifact, item)?;
+                    self.install_anonymous_trait(owner, name, def)?;
                     continue;
                 }
                 if linkage > 1 {
@@ -373,6 +381,24 @@ impl Graph {
                 }
             }
         }
+        Ok(())
+    }
+
+    fn install_anonymous_trait(
+        &mut self,
+        owner: DefId,
+        name: NameId,
+        def: DefId,
+    ) -> WireResult<()> {
+        let scope = self
+            .def(owner)
+            .members
+            .filter(|_| self.def(owner).kind == Kind::Module)
+            .ok_or("invalid metadata anonymous trait owner")?;
+        if self.def(def).kind != Kind::Trait || self.def(def).name != name {
+            return Err("invalid metadata anonymous trait binding");
+        }
+        self.imported_anonymous_types.push((scope, def));
         Ok(())
     }
 
@@ -642,6 +668,7 @@ pub(in crate::names) struct Exports {
     bindings: Vec<(u32, NameId, ItemRef)>,
     pub(in crate::names) privacy: super::SourcePrivacy,
     source_associated_owners: Vec<(u32, NameId, ItemRef)>,
+    anonymous_traits: Vec<(u32, NameId, ItemRef)>,
     macro_scopes: Option<Box<HashSet<ScopeId>>>,
     pub(in crate::names) builtins: u16,
 }
@@ -692,6 +719,7 @@ impl Exports {
             bindings: Vec::new(),
             privacy: super::SourcePrivacy::default(),
             source_associated_owners: Vec::new(),
+            anonymous_traits: Vec::new(),
             macro_scopes: None,
             builtins: 0,
         };
@@ -772,6 +800,9 @@ impl Exports {
                             .push((index, graph.names.get(entry.key.name).into()));
                     }
                 }
+                if graph.def(owner).kind == Kind::Module {
+                    table.record_anonymous_traits(graph, index, scope)?;
+                }
             }
             index += 1;
         }
@@ -796,6 +827,31 @@ impl Exports {
             item_tag(definition.kind, definition.namespace)?;
         }
         Ok(table)
+    }
+
+    /// Publish a module's public unnamed trait imports, such as
+    /// `pub use crate::Trait as _;`. They have no name to bind, but a
+    /// client's glob of the module brings each trait into scope.
+    fn record_anonymous_traits(
+        &mut self,
+        graph: &Graph,
+        owner: usize,
+        scope: ScopeId,
+    ) -> WireResult<()> {
+        let rows = graph.anonymous_types();
+        let first = rows.partition_point(|&(row, _, _)| row < scope);
+        let owner = u32::try_from(owner).map_err(|_| "metadata binding index overflow")?;
+        for &(_, def, access) in rows[first..]
+            .iter()
+            .take_while(|&&(row, _, _)| row == scope)
+        {
+            if access == Access::PUBLIC && graph.def(def).kind == Kind::Trait {
+                let target = self.reference(graph, def);
+                self.anonymous_traits
+                    .push((owner, graph.def(def).name, target));
+            }
+        }
+        Ok(())
     }
 
     fn record_source_roles(
@@ -1116,7 +1172,12 @@ impl Exports {
         } else {
             Vec::new()
         };
-        out.count(self.bindings.len() + private.len() + self.source_associated_owners.len())?;
+        out.count(
+            self.bindings.len()
+                + private.len()
+                + self.source_associated_owners.len()
+                + self.anonymous_traits.len(),
+        )?;
         for (owner, name, ordinal) in private {
             let ordinal = wire_index(ordinal)?;
             out.row(|row| {
@@ -1141,6 +1202,15 @@ impl Exports {
                 row.word(owner);
                 Spellings::write(&mut self.spellings, graph, name, row)?;
                 target.write(row);
+                Ok(())
+            })?;
+        }
+        for &(owner, name, target) in &self.anonymous_traits {
+            out.row(|row| {
+                row.word(owner);
+                Spellings::write(&mut self.spellings, graph, name, row)?;
+                target.write(row);
+                row.byte(ANONYMOUS_TRAIT);
                 Ok(())
             })?;
         }

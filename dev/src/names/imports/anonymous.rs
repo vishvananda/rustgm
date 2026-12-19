@@ -11,6 +11,16 @@ impl Graph {
     fn collect_anonymous_types(&self) -> Box<[(ScopeId, DefId, Access)]> {
         let mut bindings = HashMap::default();
         let mut pending = VecDeque::new();
+        // A dependency module's published unnamed re-export is public and has
+        // no hygiene context. Only a glob of that module propagates it.
+        for &(scope, def) in &self.imported_anonymous_types {
+            self.retain_anonymous_type(
+                &mut bindings,
+                &mut pending,
+                (scope, def, 0),
+                Access::PUBLIC,
+            );
+        }
         for import in &self.imports {
             if let Some(binding) = import.anonymous_type() {
                 self.retain_anonymous_type(

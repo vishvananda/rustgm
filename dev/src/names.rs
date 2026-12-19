@@ -491,6 +491,9 @@ pub(crate) struct Graph {
     expansions: Vec<Expansion>,
     imports: Vec<imports::Import>,
     hidden_glob_reexports: Vec<(Site, Namespace)>,
+    // Public unnamed trait re-exports that dependency metadata publishes in
+    // its modules. A glob of such a module brings the trait into scope.
+    imported_anonymous_types: Vec<(ScopeId, DefId)>,
     anonymous_types: std::sync::OnceLock<Box<[(ScopeId, DefId, Access)]>>,
     import_paths: Vec<NameId>,
     expansion: Option<expansion::Expanded>,
@@ -610,6 +613,7 @@ impl Graph {
             expansions: Vec::new(),
             imports: Vec::new(),
             hidden_glob_reexports: Vec::new(),
+            imported_anonymous_types: Vec::new(),
             anonymous_types: std::sync::OnceLock::new(),
             import_paths: Vec::new(),
             expansion: None,

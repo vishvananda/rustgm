@@ -45,6 +45,10 @@ while remaining unpublished until integration:
   parameters only an associated equality of their bound fixes, such as
   `impl<W: Copy, const N: usize, G: Generator<Output = [W; N]>> Blocks<G>`.
   A fresh client infers `W` and `N` at each method call.
+  `spec/anonymous-reexports/` checks a provider module of `pub use Trait as _`
+  re-exports, as in num_conv's prelude. A client's glob of the module, of a
+  provider module that globs it, or of a relay crate's glob brings the traits
+  into scope; crate-visible and private unnamed imports do not.
 
 The [student test plan](../../docs/pa29-student-test-plan.md) covers the
 ordinary provider, const and lifetime binders, trait dispatch, same-name

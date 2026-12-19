@@ -7,7 +7,7 @@ generic, callable, language-role, constant, method, and macro body transport
 ## Released contract
 
 The canonical manifest is [generic-transport.json](../pa29/tests/units/generic-transport.json):
-194 declared outcomes (131 accept, 63 reject) across 38 crate-graph fixture
+200 declared outcomes (134 accept, 66 reject) across 39 crate-graph fixture
 families, all `--emit-lowir` under Rust 1.98.0, edition 2024, x86-64 Linux with
 checked overflow and aborting panics. Full oracle regeneration consolidates all
 prior partial reference batches under
@@ -20,6 +20,10 @@ prior partial reference batches under
   adds two executable clients and two rejections. An imported inherent impl
   declares parameters that only an associated equality of its bound fixes,
   as `rand_core` 0.10's `BlockRng` does.
+- [anonymous-reexports](../pa29/tests/spec/anonymous-reexports/README.md)
+  adds three executable clients and three rejections. A client's glob of a
+  provider module brings its public `pub use Trait as _` re-exports into
+  scope, as time-macros' `use num_conv::prelude::*` needs.
 
 ## Original qualification
 

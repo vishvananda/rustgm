@@ -243,7 +243,15 @@
     "tests/spec/projected-inherent-parameters/word.rs",
     "tests/spec/projected-inherent-parameters/array.rs",
     "tests/spec/projected-inherent-parameters/wrong-word.rs",
-    "tests/spec/projected-inherent-parameters/scalar-blocks.rs"
+    "tests/spec/projected-inherent-parameters/scalar-blocks.rs",
+    "tests/spec/anonymous-reexports/provider.rs",
+    "tests/spec/anonymous-reexports/relay.rs",
+    "tests/spec/anonymous-reexports/glob-client.rs",
+    "tests/spec/anonymous-reexports/nested-client.rs",
+    "tests/spec/anonymous-reexports/relay-client.rs",
+    "tests/spec/anonymous-reexports/crate-limited.rs",
+    "tests/spec/anonymous-reexports/private-limited.rs",
+    "tests/spec/anonymous-reexports/module-path.rs"
   ],
   "cases": [
     {
@@ -8098,6 +8106,201 @@
       ],
       "externs": {
         "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/glob-client.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/nested-client.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/relay-client.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        },
+        {
+          "name": "relay",
+          "path": "tests/spec/anonymous-reexports/relay.rs",
+          "crate_name": "relay",
+          "disambiguator": "anonymous_reexports_relay",
+          "externs": {
+            "narrow": "narrow"
+          }
+        }
+      ],
+      "externs": {
+        "relay": "relay"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/crate-limited.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/private-limited.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/anonymous-reexports/module-path.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa29.public-names"
+      ],
+      "crates": [
+        {
+          "name": "narrow",
+          "path": "tests/spec/anonymous-reexports/provider.rs",
+          "crate_name": "narrow",
+          "disambiguator": "anonymous_reexports",
+          "externs": {}
+        }
+      ],
+      "externs": {
+        "narrow": "narrow"
       },
       "rustc": {
         "kind": "program",

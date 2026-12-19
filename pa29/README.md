@@ -19,7 +19,10 @@ consume the original `core` crate.
 - Resolve visible declarations through the provider's published namespace.
   Keep public bindings independent of their targets' defining paths. A private
   layout can be required by a public signature without making the private
-  name or fields accessible.
+  name or fields accessible. A public unnamed re-export such as
+  `pub use crate::Trait as _;` binds no name but is part of its module's
+  namespace: a client's glob of that module brings the trait into scope for
+  method calls ([tests](tests/spec/anonymous-reexports/README.md)).
 - Export typed signatures, scalar bits, and the required nominal and array
   facts after checking the provider. Reconstruct those facts in a fresh
   consumer. Carry evaluated array lengths and enum discriminants with their
