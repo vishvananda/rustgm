@@ -29066,6 +29066,78 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/projections/tuple-inference/function.rs",
+      "source_sha256": "bf8ee0e8a7bea4096cca6aa5defd3d849944d7af9d08699f4e164c4beb6cab55",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/tuple-inference/method.rs",
+      "source_sha256": "38c1f865c8621837d142ba584f8ab74f156ca80d30c78264abffaa0d5cbc3bcb",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/tuple-inference/ambiguous.rs",
+      "source_sha256": "c1502f0988874b42e57b18652ccac1c844ba48d50778fe167e13ece0624b11a9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/tuple-inference/missing-bound.rs",
+      "source_sha256": "f7ef6d59c9a966d2df4b375b22988230712b8012d04a08a7318e99bee8587c4d",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

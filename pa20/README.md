@@ -78,6 +78,14 @@ for Wrap<P>` is the caller's open `T` of `P = (T,)`, which an
 `IntoSource<Item = Big>` bound then fixes, and a bound the premise's own
 type cannot meet rejects (`tests/spec/projections/member-inference/`).
 
+Use the same rule when the caller supplies a tuple with an open element.
+For example, `impl<O, A: Alignment, S> Invariants for (O, A, S)` may define
+`type Align = A`. If a method requires `I: Invariants<Align = Aligned>`
+and the receiver supplies `I = (u8, ?A, bool)`, that member fixes `?A` to
+`Aligned`. Check the impl's bounds after inference. Two applicable impls
+with the same member leave the choice ambiguous
+(`tests/spec/projections/tuple-inference/`).
+
 A projection on a caller parameter whose parent no premise names, as
 `<T as KeySizeUser>::KeySize` under `T: Wrap` with `trait Wrap: InnerUser` and
 only `impl<T: InnerUser> KeySizeUser for T`, takes the one applicable impl's

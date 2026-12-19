@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,382 exact text-oracle cases from 836 source programs.
-The semantic lane has 484 accepted and 62 rejected cases; the LowIR lane has
-508 accepted native executions and 328 rejected programs. One semantic-positive
+The manifest registers 1,759 exact text-oracle cases. The semantic lane has
+532 accepted and 95 rejected cases. The LowIR lane has 698 accepted and
+432 rejected programs. One semantic-positive
 fixture deliberately retains a lifetime error rejected by LowIR and rustc.
 
 Fixture families:
@@ -19,6 +19,9 @@ Fixture families:
   shorthand and a nested default, with missing-implementation and object
   opponents and two header-phase (`Source: Fill`) controls. `written-self`
   keeps a written `Self` in an associated type's bound as the trait's own.
+  `tuple-inference` fixes a tuple element through a function's associated
+  equality or a later method's receiver bound. An ambiguous choice between
+  two tuple impls and a failed element bound both reject.
   `blanket-normalization` normalizes `<T as KeySizeUser>::KeySize` on a
   parameter through the only applicable blanket impl, in parameter and result
   types below references and fields, with a projected member, crypto-common's

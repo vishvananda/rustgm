@@ -1233,9 +1233,14 @@ impl Body<'_, '_> {
                     // The callback inputs can determine a generic function
                     // item's substitutions before its result is known.
                     Some(Shape::Item(..)) => callable_output == Some(member) && infer_destination,
-                    Some(Shape::Array(..) | Shape::DependentArray(..) | Shape::Slice(_)) => {
-                        infer_arguments
-                    }
+                    // A tuple impl can expose an open element directly,
+                    // as in `(O, A, S): Invariants<Align = A>`.
+                    Some(
+                        Shape::Tuple(..)
+                        | Shape::Array(..)
+                        | Shape::DependentArray(..)
+                        | Shape::Slice(_),
+                    ) => infer_arguments,
                     _ => false,
                 };
                 (root.concrete().is_none() && structured).then_some((
