@@ -109,6 +109,20 @@ impl Evaluation<'_, '_> {
                 ));
             }
             Shape::Item(def, ..) if typed.imported_const_functions.contains(&def) => def,
+            // A library body can reach a local const implementation through a
+            // `[const]` bound, as `FromResidual` calls the caller's `From`.
+            // That callee runs from its checked local body.
+            Shape::Item(def, ..) if self.checker.const_facts.functions.contains_key(&def) => {
+                let floor = self.tasks.len();
+                let values = self.values.len();
+                self.values.extend_from_slice(arguments);
+                let result = self
+                    .enter_const_function(source, def, item, None)
+                    .and_then(|()| self.evaluate_tasks_above(source, false, floor));
+                self.tasks.truncate(floor);
+                self.values.truncate(values);
+                return result;
+            }
             Shape::Item(..) => {
                 return Err(self
                     .checker
