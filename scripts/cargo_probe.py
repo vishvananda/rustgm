@@ -194,6 +194,12 @@ def dependencies(unit):
     return files, env
 
 
+# Sessions use the unwind graph, as rustc's sysroot does whatever a crate's own
+# strategy: only it holds `proc_macro`, which ordinary libraries such as
+# proc-macro2 link.
+PANIC = 'unwind'
+
+
 def mirrored(path):
     """A file's place in a session tree: root/<absolute path>."""
     return 'root' + str(Path(path).resolve())
@@ -345,7 +351,7 @@ def macro_host(graph, unit, compiler):
 
 
 def hosted_names():
-    return {entry['name'] for entry in host_tools.session([{'name': 'app'}])['guests'][:-1]}
+    return {entry['name'] for entry in host_tools.session([{'name': 'app'}], panic_strategy=PANIC)['guests'][:-1]}
 
 
 def session_configuration(graph, unit, tree, hosts):
@@ -374,7 +380,7 @@ def session_configuration(graph, unit, tree, hosts):
                           f"{keys[user]}={alias}={host['interface']['path']}",
                           '--source-guest-proc-macro-host',
                           f"{keys[user]}={alias}={host['executable']['path']}"]
-    configuration = host_tools.session(guests, arguments)
+    configuration = host_tools.session(guests, arguments, panic_strategy=PANIC)
     configuration['substituted'] = []
     return configuration, application, problems
 
