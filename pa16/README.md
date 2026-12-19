@@ -37,6 +37,11 @@ reached through a reference it held. In the loop
 `cur = match &mut cur.next { Link::More(next) => &mut **next, .. }`, each visit
 binds `next` again, so its `**next` does not conflict with the previous visit's
 reborrow of the old `**next`.
+In a loop that advances a shared slice by several different offsets,
+retain the origins of the slice across branches and calls. Share searches
+for the same reaching writes across these paths. A field write replaces
+only that field, and a live borrow of a sibling still prevents an
+overlapping write (`tests/spec/loans/reaching-writes/`).
 A mutable borrow is promoted only when it borrows a whole empty-array
 temporary, as `&mut []` does; `&mut ([], 1).0` borrows a field of a temporary
 and is not promoted. Borrowing promoted storage writes no local storage, so a

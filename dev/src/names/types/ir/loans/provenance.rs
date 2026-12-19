@@ -104,6 +104,10 @@ pub(super) struct Provenance {
     reaching_ids: HashMap<(ReachingDefinition, Option<NonZeroU32>), NonZeroU32>,
     work: Vec<Query>,
     predecessors: Vec<Location>,
+    // When all reaching writes define the whole local, a search from
+    // block entry stops at the same locations for every field and loan.
+    entry_writes: HashMap<(LocalId, BlockId), std::ops::Range<usize>>,
+    stops: Vec<Location>,
     seen: Vec<u32>,
     epoch: u32,
     steps: Vec<Step>,
@@ -192,6 +196,8 @@ impl Provenance {
         self.parent_ids.clear();
         self.reaching.clear();
         self.reaching_ids.clear();
+        self.entry_writes.clear();
+        self.stops.clear();
         for &block in &points.order {
             let start = points.block(block).start;
             for (offset, statement) in cx
@@ -596,7 +602,15 @@ impl Provenance {
                     } else if places[path].dereference {
                         let (pointer, deref) =
                             split_address(places, path, &mut query.suffix, budget)?;
-                        query.fallback = deref;
+                        // An opaque return or slot has fixed the address.
+                        // Follow the pointer for permissions only. Further
+                        // projections cannot distinguish its candidates.
+                        if let Some((fixed, _)) = query.opaque {
+                            query.suffix.clear();
+                            query.fallback = fixed;
+                        } else {
+                            query.fallback = deref;
+                        }
                         query.cursor = Cursor::Load(pointer, location);
                         self.work.push(query);
                     } else {
@@ -630,10 +644,27 @@ impl Provenance {
                     budget.charge(query.suffix.len() + query.fields.len())?;
                     // A traversal history changes neither the value nor the
                     // permissions already established for this query.
-                    let key = Query {
+                    let mut key = Query {
                         shared_borrow: 0,
                         ..query.clone()
                     };
+                    // Shared slice rests reached in different orders can
+                    // select the same range. Compare their total offsets,
+                    // retaining the original path for sibling loan checks.
+                    if query.shared_borrow != 0 && key.suffix.len() > 1 {
+                        key.suffix.dedup_by(|current, previous| {
+                            if let (Step::Subslice(a, b), Step::Subslice(c, d)) =
+                                (current, previous)
+                                && let (Some(head), Some(tail)) =
+                                    (a.checked_add(*c), b.checked_add(*d))
+                            {
+                                (*c, *d) = (head, tail);
+                                true
+                            } else {
+                                false
+                            }
+                        });
+                    }
                     if self.visited_values.insert(key) {
                         self.value(cx, points, places, (value, location), query, output, budget)?;
                     }
@@ -728,6 +759,9 @@ impl Provenance {
         let epoch = self.epoch;
         self.predecessors.clear();
         self.predecessors.push(location);
+        let first_stop = self.stops.len();
+        let mut crossed_entry = false;
+        let mut reusable = true;
         while let Some(location) = self.predecessors.pop() {
             budget.charge(1)?;
             let block = location.block;
@@ -749,6 +783,9 @@ impl Provenance {
                 budget.charge(next.fields.len() + next.suffix.len())?;
                 match definition {
                     Definition::Store(place, value) => {
+                        // A projected write can stop a search for one field
+                        // while a sibling still needs earlier definitions.
+                        reusable &= matches!(place, Place::Local(_));
                         self.steps.clear();
                         let stored = places.intern(place);
                         extend_fields(places, stored, &mut self.steps, budget)?;
@@ -792,7 +829,28 @@ impl Provenance {
                 self.work.push(next);
                 break;
             }
-            if !found {
+            if found {
+                if crossed_entry && reusable {
+                    // This is an optional cache. Bound its space even for
+                    // wide joins and continue the original walk if full.
+                    if self.stops.len() < 65_536 {
+                        self.stops.push(location);
+                    } else {
+                        reusable = false;
+                    }
+                }
+            } else {
+                if !crossed_entry {
+                    crossed_entry = true;
+                    if reusable && let Some(range) = self.entry_writes.get(&(local, read.block)) {
+                        // Replay in DFS order. Each stop still applies this
+                        // read's straight-line, parent and field conditions.
+                        self.predecessors
+                            .extend(self.stops[range.clone()].iter().rev().copied());
+                        reusable = false;
+                        continue;
+                    }
+                }
                 let start = points.block(block).start;
                 for (point, predecessor) in points.before(start, block) {
                     if self.seen[predecessor.index()] != epoch {
@@ -805,6 +863,12 @@ impl Provenance {
                     }
                 }
             }
+        }
+        if reusable && first_stop != self.stops.len() {
+            self.entry_writes
+                .insert((local, read.block), first_stop..self.stops.len());
+        } else {
+            self.stops.truncate(first_stop);
         }
         Ok(())
     }
@@ -1030,7 +1094,11 @@ impl Provenance {
             } else {
                 query.parents = self.parent(loan, query.parents)?;
             }
-        } else if places[path].shared && !places[path].raw && !borrow.mutable() {
+        } else if query.opaque.is_none()
+            && places[path].shared
+            && !places[path].raw
+            && !borrow.mutable()
+        {
             self.follow_shared_borrow(&mut query, path, value, budget)?;
         }
         if places[path].raw {

@@ -5418,6 +5418,58 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/loans/reaching-writes/projected.rs",
+      "source_sha256": "2f680d2dd7cce8aa7cc8f315407e0a33764f5bc78bc01f7364355737c909fe3d",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/loans/reaching-writes/projected-live.rs",
+      "source_sha256": "96adf30b8133ad0fd2e5a3b78f311d3db064595c02c8c28328be7e36aafed2dd",
+      "exit_status": 1,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/loans/reaching-writes/advancing-slice.rs",
+      "source_sha256": "de1ec179fae8dc4d83eb9e2834d5a051a0a7da2268f5062bfbaf399d41b79883",
+      "exit_status": 0,
+      "features": [
+        "pa16.loans"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ],
   "additional_modes": [

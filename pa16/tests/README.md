@@ -9,8 +9,8 @@ records their source. No upstream reference text is copied.
 storage, guards and persistent provenance. `thin-native/`, `wide-native/`,
 `pattern-native/` and `persistent-native/` run declared executable outcomes through
 rustc and CPPGM. `former-boundaries/` preserves the earlier executable boundary
-inputs under their owning proof stage. The 329 cases include 123 native executions and two library object producers;
-inspection and rejection cases do not count as native runs.
+inputs under their owning proof stage. The 401 cases include 132 native executions. The other cases check
+loan reports and diagnostics.
 
 Only the explicit `ref-test` target regenerates sidecars. Review exact output,
 diagnostics and status together with independent evidence before accepting a
