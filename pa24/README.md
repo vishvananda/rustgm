@@ -145,6 +145,11 @@ LowIR instances.
   a result that returns the input keeps the caller's loan live (E0506), and a
   `'static` the body requires falls to the caller (E0521)
   (`tests/spec/context-hole-lifetimes/`).
+  When a callback returns a tuple, a record moved out of the tuple
+  can take a shorter lifetime in a new local. Check the record's variance
+  and keep any borrowed value alive through the last use of that field,
+  including when the caller is itself a closure
+  (`tests/spec/tuple-storage/`).
   Apply the same rule when the closure fixes the type of a captured
   place, for example by assigning `Some(view)` to a variable initialized
   with `None`. The creator must keep the borrow live through the last use

@@ -8,7 +8,7 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 191 cases inspect `--emit-regions`;
+this assignment's actual contract proof. All 210 cases inspect `--emit-regions`;
 none is counted as a native execution.
 
 Only the explicit `ref-test` target regenerates sidecars. Review exact output,

@@ -730,13 +730,23 @@ impl<'g> Body<'_, 'g> {
                         list,
                         index,
                     );
-                    let fresh = self.form_local_input(
-                        site,
-                        child,
-                        depth + 1,
-                        formation.child(),
-                        deferred_opaque,
-                    )?;
+                    // A record moved out of a tuple can take shorter
+                    // lifetimes just like a record bound directly. The
+                    // initializer coercion still checks its variance.
+                    let fresh = if self.checker.flow.regions
+                        && matches!(self.shape(child).1,
+                            Some(Shape::Aggregate(_, _, regions, _)) if regions != List::EMPTY)
+                    {
+                        self.fresh_nominal_local(site, child)?.unwrap_or(child)
+                    } else {
+                        self.form_local_input(
+                            site,
+                            child,
+                            depth + 1,
+                            formation.child(),
+                            deferred_opaque,
+                        )?
+                    };
                     if self.scratch.local_input_children.len() == start && fresh != child {
                         for previous in 0..index {
                             self.scratch

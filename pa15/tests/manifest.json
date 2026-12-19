@@ -2472,6 +2472,58 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/contracts/tuple-storage/local.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/tuple-storage/explicit.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/tuple-storage/return.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/tuple-storage/invariant.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

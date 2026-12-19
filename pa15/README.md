@@ -34,6 +34,13 @@ reference lifetimes can shorten; mutable referents are invariant. Function
 parameters are contravariant and results covariant. Unsizing an array reference
 to a slice preserves the element type's required relationships.
 
+A record bound by value in a tuple pattern can take a shorter lifetime in
+its new local. For example, after `let (_, mut field) = pair;`, assigning
+a local borrow to `field.value` is valid if the record is covariant and
+the borrow lasts through each use. An explicit lifetime annotation, an
+invariant field, or returning that record can rule out the assignment
+(`tests/spec/contracts/tuple-storage/`).
+
 A coercion is a directed requirement. Never repair an invalid return by merging
 independent universal parameters or by adding the required relationship to the
 assumptions. Instantiate higher-ranked source binders with fresh variables and

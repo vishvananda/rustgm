@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 933 source files, with 636 accepted
-and 297 rejected. Every source outcome was independently checked with pinned
+The manifest covers 938 source files, with 638 accepted
+and 300 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 535 runtime comparisons, five
+The accepted native classifications comprise 537 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -27,6 +27,8 @@ The inventory covers these families:
   lifetime argument fixed by the chosen function. By-value method calls
   in nested callbacks preserve input lifetimes alongside inferred arguments
   (`spec/open-closure-results/`).
+- [Tuple storage](spec/tuple-storage/) after nested closures return records,
+  including explicit lifetimes, escaping results and conflicting writes.
 - Original and demanded body proof, unused nested closures and library body
   failures before metadata export selection.
 
