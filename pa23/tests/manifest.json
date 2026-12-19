@@ -6859,6 +6859,40 @@
       "features": [
         "pa23.members"
       ]
+    },
+    {
+      "path": "tests/spec/lifetimes/callback-inputs/plain-visit.rs",
+      "source_sha256": "95b88f4bd5f87c2d1fc3be1877ae95df29f573de299cefd386262b4154338b65",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/callback-inputs/plain-wrong-lifetime.rs",
+      "source_sha256": "43256bc8e3f676861b9cc90eb20fe7021e6d6aa9519323a0d0717aa50a899c38",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
     }
   ]
 }

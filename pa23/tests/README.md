@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 439 course-authored LowIR fixtures. Of these, 283 accept and 156 reject.
+The manifest owns 441 course-authored LowIR fixtures. Of these, 284 accept and 157 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 99 native execution controls and 184 explicit
+oracles. Accepted inputs include 100 native execution controls and 184 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -14,7 +14,7 @@ claiming to execute those bodies.
 | markers | 151 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 26 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
+| lifetimes | 28 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
@@ -52,6 +52,10 @@ See the handout and `docs/pa23-release.md` for the contract and release checks.
 The quantified outer-result conversion independently executes through both compilers.
 Its associated result keeps the caller lifetime outside the object quantifier;
 source qualification is shared with `dev/tests/captured_dispatch/quantifiers.rs`.
+
+`lifetimes/callback-inputs/` compares a function item's object input
+with the one in a function pointer field. A matching lifetime executes
+through the pointer. An unrelated lifetime rejects.
 
 `lifetimes/supertrait-bindings/` checks the bounds an object takes from its
 principal's elaborated supertrait bindings. With `trait Tr<'a, T: 'a>:

@@ -23,6 +23,9 @@ The inventory covers these families:
   permissions and noncapturing function-pointer conversion.
 - Borrowed callable objects, projected and quantified inputs, distinct signature
   slots, captured input conditions and returned references.
+- Function pointers returned in a closure result, with a trait object's
+  lifetime argument fixed by the chosen function
+  (`spec/open-closure-results/`).
 - Original and demanded body proof, unused nested closures and library body
   failures before metadata export selection.
 

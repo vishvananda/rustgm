@@ -92,6 +92,12 @@ LowIR instances.
   exports, such as a static's, a capture's or one free through a raw
   pointer, never with a lifetime of the body's own frame
   (`tests/spec/open-closure-results/`).
+  A returned function pointer field can name a lifetime of the creator.
+  For example, the field `visit: fn(&mut dyn Seed<'de>)` in a closure's
+  inferred result takes `'de` from the assigned function. Keep that
+  equality even if a later use supplies the type expected of the result.
+  An unrelated caller lifetime still rejects
+  (`tests/spec/open-closure-results/object-visit.rs`).
   When the body settles a hole of the creator's contextual signature, as a
   fold's accumulator `List<?E>` becomes `List<&[u8]>`, the creator reads the
   hole with its own lifetimes: a captured, imported or enclosing slot

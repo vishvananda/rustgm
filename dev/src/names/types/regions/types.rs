@@ -1206,12 +1206,33 @@ impl Proof {
                     },
                 );
             }
-            (Shape::Object(a, _), Shape::Object(b, _)) => {
+            (Shape::Object(a, left), Shape::Object(b, right)) => {
+                use store::ObjectBound::Principal;
                 if let (Some(a), Some(b)) = (
                     self.in_frame(a, pair.left_env, frames),
                     self.in_frame(b, pair.right_env, frames),
                 ) {
                     self.directed(a, b, region_variance, sources);
+                }
+                // A coercion between function signatures also compares the
+                // objects nested in their parameters. While the object's
+                // own lifetime follows the position, matching principal
+                // arguments must agree in both directions.
+                if let (Some(&Principal(ld, l)), Some(&Principal(rd, r))) = (
+                    types.object_bound_list(left).first(),
+                    types.object_bound_list(right).first(),
+                ) && ld == rd
+                    && l.binders == 0
+                    && r.binders == 0
+                {
+                    self.compare_invariant_inputs(
+                        types,
+                        pair,
+                        [(l.lifetimes, l.arguments), (r.lifetimes, r.arguments)],
+                        sources,
+                        frames,
+                        stack,
+                    );
                 }
             }
             (
@@ -1275,29 +1296,14 @@ impl Proof {
                 descend(signature, target, pair.variance);
             }
             (Shape::Opaque(left, _, lr, la), Shape::Opaque(right, _, rr, ra)) if left == right => {
-                use super::super::declarations::generics::Argument;
-                for (&left, &right) in types.arguments.get(la).iter().zip(types.arguments.get(ra)) {
-                    if let (Argument::Type(left), Argument::Type(right)) = (left, right) {
-                        descend(
-                            left.canonical_type(),
-                            right.canonical_type(),
-                            Variance::Invariant,
-                        );
-                    }
-                }
-                for (&left, &right) in types
-                    .region_lists
-                    .get(lr)
-                    .iter()
-                    .zip(types.region_lists.get(rr))
-                {
-                    if let (Some(left), Some(right)) = (
-                        self.in_frame(left, pair.left_env, frames),
-                        self.in_frame(right, pair.right_env, frames),
-                    ) {
-                        self.directed(left, right, Variance::Invariant, sources);
-                    }
-                }
+                self.compare_invariant_inputs(
+                    types,
+                    pair,
+                    [(lr, la), (rr, ra)],
+                    sources,
+                    frames,
+                    stack,
+                );
             }
             (Shape::Projection(left, ls, lr, la), Shape::Projection(right, rs, rr, ra))
                 if left == right =>
@@ -1396,6 +1402,41 @@ impl Proof {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn compare_invariant_inputs(
+        &mut self,
+        types: &Types,
+        pair: Pair,
+        [(lr, la), (rr, ra)]: [(List, List); 2],
+        sources: (Site, Site),
+        frames: &[Frame],
+        stack: &mut Vec<Pair>,
+    ) {
+        use super::super::declarations::generics::Argument;
+        for (&left, &right) in types.arguments.get(la).iter().zip(types.arguments.get(ra)) {
+            if let (Argument::Type(left), Argument::Type(right)) = (left, right) {
+                stack.push(Pair {
+                    left: left.canonical_type(),
+                    right: right.canonical_type(),
+                    variance: Variance::Invariant,
+                    ..pair
+                });
+            }
+        }
+        for (&left, &right) in types
+            .region_lists
+            .get(lr)
+            .iter()
+            .zip(types.region_lists.get(rr))
+        {
+            if let (Some(left), Some(right)) = (
+                self.in_frame(left, pair.left_env, frames),
+                self.in_frame(right, pair.right_env, frames),
+            ) {
+                self.directed(left, right, Variance::Invariant, sources);
+            }
         }
     }
 
