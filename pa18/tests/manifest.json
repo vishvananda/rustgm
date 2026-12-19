@@ -7918,6 +7918,46 @@
       }
     },
     {
+      "path": "tests/spec/call-argument-context/borrowed-unsized-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa18.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/borrowed-unsized-literal-range.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/borrowed-unsized-open-result.rs",
+      "exit_status": 1,
+      "features": [
+        "pa18.call-argument-context"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/borrowed-place-fields/shared.rs",
       "mode": "--emit-lowir",
       "exit_status": 0,

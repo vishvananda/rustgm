@@ -1401,6 +1401,43 @@ impl Body<'_, '_> {
 // Expected result types can constrain a call before or after checking its
 // arguments. Keep the decision and the two applications in the same phase.
 impl Body<'_, '_> {
+    /// The expected type a call or method call takes from its context.
+    /// A borrow `&expr` expected as a reference to a slice, `str` or trait
+    /// object, or to a struct ending in one, gives an operand that is not a
+    /// place only rustc's `ExpectRvalueLikeUnsized`. An array literal or a
+    /// closure takes guidance from it. A call, whose result is sized, takes
+    /// nothing (`only_has_type` is empty): neither expected inputs nor a
+    /// result type. The borrow's coercion relates the result at the
+    /// enclosing site: `&[a, b].concat()` derefs its `&Vec<u32>` to the
+    /// `&[u32]` an argument expects.
+    pub(in crate::names::types::body) fn call_expectation(
+        &mut self,
+        hint: Option<Term>,
+    ) -> Option<Term> {
+        let hint = hint?;
+        let (root, shape) = self.shape(hint);
+        let rvalue = match shape {
+            Some(Shape::Slice(_) | Shape::Object(..) | Shape::Primitive(store::Primitive::Str)) => {
+                true
+            }
+            Some(Shape::Aggregate(..)) => root.concrete().is_some_and(|ty| {
+                matches!(
+                    self.checker
+                        .typed
+                        .aggregates
+                        .storage_tail(&self.checker.typed.types, ty),
+                    Some(
+                        Shape::Slice(_)
+                            | Shape::Object(..)
+                            | Shape::Primitive(store::Primitive::Str)
+                    )
+                )
+            }),
+            _ => false,
+        };
+        (!rvalue).then_some(hint)
+    }
+
     pub(super) fn defer_call_result_hint(
         &mut self,
         site: Site,

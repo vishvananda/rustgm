@@ -1674,8 +1674,9 @@ impl Body<'_, '_> {
         receiver_site: Site,
         name: Option<crate::names::NameId>,
         arguments: Children,
-        context: (Option<Term>, bool),
+        (hint, reachable): (Option<Term>, bool),
     ) -> Result<Value> {
+        let context = (self.call_expectation(hint), reachable);
         let previous = self.direct_receiver.take();
         self.direct_receiver = self.checker.listing.semantics.then(|| ReceiverContext {
             source: self.transparent(receiver_site),

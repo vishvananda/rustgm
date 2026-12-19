@@ -72,6 +72,16 @@ the shared type. This context propagates through nested tuples and block tails.
 Separate holes in `(_,_)` remain independent; later inference does not undo an
 earlier move.
 
+A borrow passes on only part of its expected type. For `fn count(v: &[u8])`,
+the operand of `count(&id([7u8, 9]))` is expected as `[u8]`. That type is
+unsized, so it guides an array literal's elements but not a call, whose result
+is always sized. `id`'s own argument gives `T = [u8; 2]`, and `&[u8; 2]` then
+unsizes at the argument, also through block, `if` and `match` tails, for
+`&mut` and for `&str`. The coercion still decides what the call could not:
+unsuffixed elements become `u8`, and the open result of `make::<_>()` becomes
+`[u8]` and is rejected as unsized
+(`tests/spec/call-argument-context/borrowed-unsized-result.rs`).
+
 Resolve a bare pattern name before allocating a fresh binding. In
 `fn f<const N: usize>() { let N = 3usize; }` the pattern itself conflicts
 with the parameter. Removing all later uses still leaves that error.

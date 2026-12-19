@@ -130,6 +130,20 @@ fn primes(limit: usize) -> Vec<usize> {
     found
 }
 
+/// Borrowed slices whose argument is a borrowed `concat` or `join` result.
+fn span(values: &[u32]) -> (usize, u32) {
+    (values.len(), values.iter().sum())
+}
+
+fn bump_first(values: &mut [u32]) -> u32 {
+    values[0] += 10;
+    values.iter().sum()
+}
+
+fn width(text: &str) -> usize {
+    text.len()
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let mut values: Vec<i32> = Vec::new();
     writeln!(out, "empty {} {} {:?} {:?}", values.len(), values.is_empty(), values.pop(), values.first())?;
@@ -209,6 +223,9 @@ fn run(out: &mut Out) -> fmt::Result {
     let mut sorted = words.clone();
     sorted.sort_by_key(|w| core::cmp::Reverse(w.len()));
     writeln!(out, "words {:?} {:?} {:?} {:?}", sorted, words.join("-"), words.concat().len(), [[1, 2], [3, 4]].join(&0))?;
+    let (head, rest): (&[u32], &[u32]) = (&[1, 2], &[3]);
+    let all: &[u32] = &[head, rest].concat();
+    writeln!(out, "borrowed {:?} {:?} {:?} {} {} {}", span(&[head, rest].concat()), span(&[rest, head].join(&0)), all, bump_first(&mut [rest, head].concat()), width(&["ab", "c"].concat()), width(&["x", "yz"].join("-")))?;
     let mut stable = vec![(2, 'a'), (1, 'b'), (2, 'c'), (1, 'd'), (2, 'e'), (1, 'f')];
     stable.sort_by_key(|pair| pair.0);
     writeln!(out, "stable {:?}", stable)?;

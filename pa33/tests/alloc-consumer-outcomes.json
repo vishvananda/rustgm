@@ -29,10 +29,11 @@
         "Vec growth, editing, sorting and draining",
         "collect, partition and unzip",
         "nested and zero-sized element vectors",
-        "Vec::leak"
+        "Vec::leak",
+        "borrowed concat and join results passed where a slice or str reference is expected"
       ],
-      "source_sha256": "0445365f2344bf64a745aaa30334e218a382a02b3c98d177360b4af678711ceb",
-      "stdout_sha256": "65e3d11f65850682b3f487dcc99368d99555677ff59334e750a443d81a1b0d5d"
+      "source_sha256": "fe137437a9d70b1690223e17836654a45a0693369a4c7749fdc2b10a726a7937",
+      "stdout_sha256": "1af2f8706924899585400f3ba7e38ef1046930621d18ab2721bd63479b146409"
     },
     {
       "name": "string",

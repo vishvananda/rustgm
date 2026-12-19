@@ -255,6 +255,7 @@ impl Body<'_, '_> {
         hint: Option<Term>,
         reachable: bool,
     ) -> Result<Value> {
+        let hint = self.call_expectation(hint);
         let callee_source = self.transparent(callee);
         if self.scratch.trait_work.header_receiver_signature.is_none()
             || !matches!(

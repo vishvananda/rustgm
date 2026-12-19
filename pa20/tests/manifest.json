@@ -27845,6 +27845,40 @@
       }
     },
     {
+      "path": "tests/spec/call-argument-context/borrowed-pending-projection.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/call-argument-context/borrowed-pending-projection-elements.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.selection",
+        "pa20.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/contracts/equations/lowir/unused-direct-inherited.rs",
       "exit_status": 1,
       "features": [
