@@ -816,23 +816,9 @@ impl Body<'_, '_> {
         let trait_owner = self.trait_owner.filter(|owner| {
             // Early lifetime evidence requires a distinct import into the
             // child proof. Type-only predicates already have rigid identities.
-            self.checker
-                .typed
-                .contracts
-                .body_universals
-                .get(owner)
-                .copied()
-                .unwrap_or(0)
-                == 0
-                && self
-                    .checker
-                    .typed
-                    .contracts
-                    .arities
-                    .get(owner)
-                    .copied()
-                    .unwrap_or(0)
-                    == 0
+            let contracts = &self.checker.typed.contracts;
+            contracts.body_universals.get(owner).copied().unwrap_or(0) == 0
+                && contracts.arities.get(owner).copied().unwrap_or(0) == 0
         });
         let (mut scratch, module) = (
             self.scratch.closure_spare.take().unwrap_or_default(),
