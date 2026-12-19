@@ -19297,6 +19297,65 @@
         "emit": "obj",
         "default_lints": true
       }
+    },
+    {
+      "path": "tests/spec/dispatch-extra/dispatch-trait-lifetime-omitted.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.dispatch-extra"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/dispatch-extra/dispatch-trait-lifetime-omitted-escapes.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.dispatch-extra"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/dispatch-extra/dispatch-trait-lifetime-partial.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.dispatch-extra"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/dispatch-native/dispatch-run-trait-lifetime-omitted.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.dispatch-native"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

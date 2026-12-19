@@ -348,12 +348,14 @@ impl Body<'_, '_> {
         let (lifetimes, explicit) = declarations::generics::split_arguments(self.checker, prefix)?;
         let subject = self.scratch.terms.variable(Class::Any);
         let goal = if !explicit.is_empty() || !lifetimes.is_empty() {
+            // A value path infers the trait lifetimes it omits, as in
+            // `Trait::<T>::f`; written lifetimes must still supply them all.
             self.written_trait_goal(
                 prefix,
                 subject,
                 definition,
                 (lifetimes, explicit),
-                (RegionOrigin::Annotation, false),
+                (RegionOrigin::Annotation, true),
             )?
         } else {
             self.inferred_trait_goal(site, definition, subject, &lifetimes, &explicit)?

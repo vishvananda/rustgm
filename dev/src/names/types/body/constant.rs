@@ -394,12 +394,13 @@ impl Body<'_, '_> {
         self.with_constant_qualifier(site, |body| {
             let ty = body.annotation(subject)?;
             let arguments = split_arguments(body.checker, path)?;
+            // Like a qualified method, the value path infers omitted lifetimes.
             let goal = body.written_trait_goal(
                 path,
                 ty,
                 definition,
                 arguments,
-                (RegionOrigin::Annotation, false),
+                (RegionOrigin::Annotation, true),
             )?;
             body.trait_constant_value(
                 site,

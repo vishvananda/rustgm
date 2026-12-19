@@ -28079,6 +28079,38 @@
         "default_lints": true
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/value/lowir/qualified-omitted-lifetime.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/value/lowir/qualified-partial-lifetimes.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
     }
   ]
 }
