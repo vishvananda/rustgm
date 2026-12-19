@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-wide-division/main.rs",
+  "source_sha256": "63bb285101998ed1fa66b1c5f575ea8953b04fd212ef4c29c4ad94c8c413e525",
+  "stdout": "0x0:0x3b9aca07 / 0xa = 0x5f5e100 rem 0x7\n0x5:0x123456789abcdef0 / 0x7 = 0xb97530eca8641fd9 rem 0x1\n0x7fffffff:0xffffffffffffffff / 0x8000000000000001 = 0xffffffff rem 0x7fffffff00000000\n0xfffffffe:0x123456789abcdef / 0xffffffff = 0xffffffff01234566 rem 0x8acf1355\n"
+}

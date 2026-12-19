@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-wide-division/main.rs",
+  "source_sha256": "63bb285101998ed1fa66b1c5f575ea8953b04fd212ef4c29c4ad94c8c413e525",
+  "cfg": [
+    "reject_overlap"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "conflicts with register",
+    "rustgm": "assembly operands overlap the same explicit register"
+  }
+}

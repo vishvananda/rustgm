@@ -18,6 +18,13 @@ uses a numeric forward label to jump over data and an instruction-relative
 address to read it back. The original assembler string contains both comment
 delimiters, and the native program observes each byte, including the NUL.
 
+The [hosted wide division fixture](tests/hosted-wide-division.json) divides
+RDX:RAX with operands named `"dx"`/`"ax"`, `"edx"`/`"eax"` and
+`"rdx"`/`"rax"`, using `inout` and `inlateout` and a template from a macro, as
+num-bigint's x86-64 `div_wide` does. Every quotient and remainder matches
+128-bit arithmetic. The [overlap control](tests/hosted-wide-division-overlap.json)
+rejects `"dx"` and `"rdx"` as separate operands of one register.
+
 The [hosted stdarch fixture](tests/hosted-stdarch.json) compiles original std
 and checks native SSE addition and shuffle, AVX2 addition and shifts, and all
 16 masked AVX2 gather forms. The gather cases check signed offsets, inactive

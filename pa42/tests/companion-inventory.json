@@ -135,6 +135,7 @@
         "tests/spec/hosted-vaes/main.rs": "90c293c78cf687b69d81f6d8ad1cde95b7dd6c42e6b48a3b8974e37e649a1d3d",
         "tests/spec/hosted-vnni/main.rs": "12643db4497ea1f71a04def4b34b2c1d7f3a0c192cb6b1154019aaf0b258fbd4",
         "tests/spec/hosted-vpclmul/main.rs": "f599c36b6eacf6a9a10f3b2f9f8a025a5a5a6b8be241ef286374c9abde5ee183",
+        "tests/spec/hosted-wide-division/main.rs": "63bb285101998ed1fa66b1c5f575ea8953b04fd212ef4c29c4ad94c8c413e525",
         "tests/spec/hosted-x86-control/main.rs": "297cbe6a23f0092a00aa29ce25f86a90a370ac3a472590fafcd34eba4eca73a3",
         "tests/spec/hosted-xcr/main.rs": "d375df2bfbb39c2fa12f52dbad16942a0c22acb732f4a2ccef7fdb066f9f2515",
         "tests/spec/hosted-xstate/main.rs": "2a033be4ad326a736ea54eb45820192f42309aceb0f22eb47837fb52cda7b55d"

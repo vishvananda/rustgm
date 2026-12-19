@@ -3,8 +3,8 @@ mod inline;
 use super::builtins::EagerAction;
 use crate::assembly::{
     ASM_ATT, ASM_MAY_UNWIND, ASM_NOMEM, ASM_NOSTACK, ASM_PRESERVES_FLAGS, ASM_PURE, ASM_READONLY,
-    AssemblyRegister, BitAction, FloatAssembly, MaskedMode, MaskedMove, MemoryAssembly,
-    ScalarAssembly, StreamingMove,
+    AssemblyRegister, BitAction, ExplicitRegister, FloatAssembly, MaskedMode, MaskedMove,
+    MemoryAssembly, ScalarAssembly, StreamingMove,
 };
 
 #[derive(Clone, Copy)]
@@ -723,7 +723,7 @@ fn cpuid(templates: [&str; 3], operands: [Operand<'_>; 4], options: u16) -> Asse
 }
 
 fn divide_wide(template: &str, operands: [Operand<'_>; 3], options: u16) -> AssemblyResult {
-    use AssemblyRegister::{General, Rax, Rdx};
+    use AssemblyRegister::General;
     let divisor = template.trim().strip_prefix("div").and_then(placeholder);
     if !matches!(divisor, Some("" | "0" | "0:r")) || options != ASM_PURE | ASM_NOMEM | ASM_NOSTACK {
         return Err(
@@ -737,14 +737,22 @@ fn divide_wide(template: &str, operands: [Operand<'_>; 3], options: u16) -> Asse
     let mut places = [(0, first); 4];
     let mut count = 0;
     for (index, operand) in operands.iter().enumerate() {
-        let role = match (operand.class, operand.output, operand.name) {
-            (General, None, "") => 0,
-            (Rax, Some(place), "") => {
+        // Rust names one general register by each of its spellings ("ax",
+        // "eax" and "rax"); the operand type, checked as u64 for this packet,
+        // selects the width.
+        let fixed = operand
+            .class
+            .explicit()
+            .filter(|register| register.class() == General)
+            .map(ExplicitRegister::number);
+        let role = match (operand.class, fixed, operand.output, operand.name) {
+            (General, _, None, "") => 0,
+            (_, Some(0), Some(place), "") => {
                 places[count] = (0, place);
                 count += 1;
                 1
             }
-            (Rdx, Some(place), "") => {
+            (_, Some(2), Some(place), "") => {
                 places[count] = (1, place);
                 count += 1;
                 2
