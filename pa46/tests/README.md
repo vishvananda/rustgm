@@ -56,7 +56,7 @@ rustc's errors for unstable and removed options stay errors.
 | input path, `-` | same | required | Build-script probes read standard input |
 | `@path` | same | required | One argument per line |
 | `-h`, `--help` | same | required | Your own usage text, exit status 0 |
-| `-V`, `--version`, `-vV` | same | required | Recorded `binary`, `commit-hash`, `commit-date`, `host` and `release` lines; omit `LLVM version` |
+| `-V`, `--version`, `-vV` | same | required | rustc 1.98.0's `binary`, `commit-hash`, `commit-date`, `host` and `release` lines; omit `LLVM version` |
 | `-v`, `--verbose` | same | required | |
 | `--cfg` | same | required | |
 | `--check-cfg` | same | required | Drives the `unexpected_cfgs` lint |
@@ -110,11 +110,11 @@ rustc's errors for unstable and removed options stay errors.
 
 | Kind | Class | PA46 | Notes |
 | --- | --- | --- | --- |
-| `cfg` | same | required | Recorded, then adjusted for `--cfg`, `-C panic`, `-C debug-assertions`, `-C overflow-checks` and target features |
+| `cfg` | same | required | Exactly the cfgs your compiler evaluates as true, after `--cfg`, `-C panic`, `-C debug-assertions`, `-C overflow-checks` and target features |
 | `sysroot`, `target-libdir` | same | required | Your RustGM sysroot |
 | `file-names` | same | required | Every crate type |
 | `crate-name`, `split-debuginfo`, `host-tuple` | same | required | |
-| `target-list`, `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | Recorded from the pinned toolchain |
+| `target-list`, `target-cpus`, `target-features`, `code-models`, `relocation-models`, `tls-models`, `stack-protector-strategies`, `calling-conventions` | same | later | What your compiler supports: one target, and the CPUs, features and models it can honour |
 | `link-args` | same | later | The host link command you run |
 | `deployment-target` | same | later | An Apple-only error, as in rustc |
 | `native-static-libs` | same | stage B | |

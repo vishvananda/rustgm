@@ -124,22 +124,41 @@ with no second target and no second parser:
   already mean what they mean to rustc.
 - **No course mode.** rustgm behaves as rustc. Today it fails with "expected
   a compiler mode", so no course contract depends on this case.
-- **Version.** `-vV` prints rustc's format for the language version rustgm
-  implements, `rustc 1.98.0 (…)` and `host:`. Cargo and build scripts such
-  as rustversion and autocfg parse it.
+- **Queries.** The compiler computes its answers; none are replayed text.
+  - `-vV` prints rustc's format for the language version rustgm implements:
+    `rustc 1.98.0 (…)`, `host:` and `release:`, without the `LLVM version`
+    line. Cargo and build scripts such as rustversion and autocfg parse it.
+  - `--print cfg` lists the target table that `cfg` evaluation itself
+    uses. Cargo resolves `[target.'cfg(…)'.dependencies]` from this list, so
+    recorded text could pick dependencies that the compiler then
+    configures differently.
+  - `file-names` follows the output-naming rules. `sysroot` and
+    `target-libdir` name the sysroot that the driver found.
 
 Acting as rustc is compiler work, so it belongs to the student's compiler and
 not to a course script. rustgm compiles itself, so self-hosting covers the
 driver, and urustc can ship it as its standalone driver.
 
-- **Sysroot.** A setup step materializes a RustGM sysroot, which holds:
-  - the assembled std sources
-  - the hosted configuration: guests, cfgs and environment
-  - the query answers recorded from the pinned toolchain
-  - the proc-macro server sources
+- **Sysroot.** A setup step, `make toolchain`, writes rustc's layout under
+  `obj/toolchain`:
+  - `bin/rustgm`, a hard link to the compiler, so the driver finds its sysroot
+    from its own location, as rustc does. `--sysroot` overrides this.
+  - `lib/rustlib/src/rust/`, the assembled library sources: the std graph,
+    `proc_macro`, `panic_unwind`, their vendored crates and the
+    `compiler_builtins` stand-in.
+  - `lib/rustlib/rustgm/hosted-abort.args` and `hosted-unwind.args`, the
+    hosted configuration as `@file` arguments. These are the driver's own
+    `--source-core`, `--source-guest`, `--source-guest-cfg` and
+    `--source-guest-env` options with absolute paths, so the existing
+    parser and validation read them.
+  - `lib/rustlib/rustgm/proc-macro-server/`, the server half of the bridge.
+- **Recipes.** A library's `.rlib` and `.rmeta` hold an argument file too:
+  - the crate's guest options
+  - its `--extern` aliases
+  - the paths of its dependencies' recipes
+  - its build script's environment and native link directives
 
-  The driver finds the sysroot as rustc does: by `--sysroot`, or beside the
-  executable.
+  A program's session reads the closure of its recipes.
 - **Caching.** Cargo is the cache. It builds each macro host and build script
   once and reuses it until its inputs change, so the driver keeps no identity
   cache of its own.
@@ -151,7 +170,7 @@ driver, and urustc can ship it as its standalone driver.
 
 | Invocation | RustGM's answer |
 | --- | --- |
-| `-vV`, `--version`, `--print` kinds | Answers recorded from the pinned toolchain, with `cfg` adjusted for `-C panic`, `--cfg`, target features and `--sysroot` |
+| `-vV`, `--version`, `--print` kinds | Answers the compiler computes: version constants, its own cfg table adjusted for `--cfg` and `-C` settings, output names and the sysroot found |
 | lib/rlib, `--emit=dep-info,metadata,link` | A check session over std, the crate's recipe closure and the crate. It writes a *recipe* at the `.rlib` and `.rmeta` names and exact dep-info: the files and `env-dep`s the session read |
 | proc-macro | A PA38/PA39 host from the recipe closure, left at the `.so` name |
 | bin, build-script bin, `rustgm main.rs` | One source-graph session over the recipe closure, ordered by dependency. Each crate is keyed apart from std's graph and gets exactly its own externs, environment and macro hosts. The host links the result with the `-l`/`-L` options and the recipes' native libraries |
@@ -212,8 +231,9 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
 3. The option census, done: every stable option, `--print` kind, `--emit`
    kind, `-C` setting and environment variable of rustc 1.98, classified in
    `pa46/tests/README.md`, with what PA46 requires and what waits.
-4. The RustGM sysroot: a setup step that materializes the std sources,
-   hosted configuration, query answers and proc-macro server.
+4. The RustGM sysroot: `make toolchain` writes the library sources, the
+   hosted `@file` configuration and the proc-macro server under
+   `obj/toolchain`.
 5. rustc's interface in `dev/bin/driver`, for invocations without a course
    mode:
    - command-line parsing and queries

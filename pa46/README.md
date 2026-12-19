@@ -12,9 +12,9 @@ RUSTC=path/to/rustgm cargo build --offline --locked
 rustgm --edition 2024 main.rs && ./main
 ```
 
-Your compiler answers Cargo's `-vV` and `--print` queries from answers recorded
-once from the pinned toolchain and kept in your sysroot. It then turns each
-unit into sessions over the hosted std graph of [PA38](../pa38/README.md):
+Your compiler answers Cargo's `-vV` and `--print` queries itself. It then
+turns each unit into sessions over the hosted std graph of
+[PA38](../pa38/README.md):
 
 - **Library.** Write something at each output Cargo expects: `.rlib`,
   `.rmeta` and dep-info. A recipe that your later units read is enough. Also
@@ -67,9 +67,12 @@ because Cargo and build scripts parse them.
   A program leaves `<crate><extra>`, and a procedural macro leaves
   `lib<crate><extra>.so`. Report each `.rmeta` and `.rlib` with a JSON
   artifact message on standard error when Cargo asks for `--json=artifacts`.
-- **Sysroot.** Keep the std sources, the hosted configuration and the recorded
-  query answers in a sysroot that `--sysroot` or the driver's own location
-  selects. `--print sysroot` names it.
+- **Sysroot.** Keep the std sources and the hosted configuration in a
+  sysroot laid out as rustc's, `lib/rustlib` beside your compiler's `bin`.
+  `--sysroot` overrides it, and `--print sysroot` names it.
+- **Queries.** Compute every answer. `--print cfg` must list exactly the
+  cfgs your compiler evaluates as true, because Cargo picks
+  target-specific dependencies from it.
 - **Build-script environment.** A unit's environment, `OUT_DIR` and its build
   script's `rustc-env` variables included, belongs to that crate. When a
   later session compiles the crate again, it must see the same values.
