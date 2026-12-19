@@ -1,6 +1,6 @@
 use super::{
     Argument, Assumptions, CLONE, COPY, Checker, ConditionSite, Conditions, ConstArgument, DefId,
-    GoalOrigin, Predicate, Region, Result, Site, Terms, TraitProof, Types, cap_holds,
+    GoalOrigin, Head, Predicate, Region, Result, Shape, Site, Terms, TraitProof, Types, cap_holds,
     complete_projection_arguments, parameter_capabilities, regions, replace_region,
     resolve_condition_type, retain_condition_shape, retain_outlives_shape,
 };
@@ -151,11 +151,10 @@ impl TraitProof {
                 Predicate::ForAll(id) => {
                     if !complete {
                         if let ConditionSite::Implementation { goal, .. } = condition_site
-                            && matches!(goal.origin, Some(GoalOrigin::MethodProbe))
-                            && self.impossible_lookup_premise(
+                            && self.impossible_pending_premise(
                                 (checker, source, terms),
                                 assumptions,
-                                id,
+                                (id, matches!(goal.origin, Some(GoalOrigin::MethodProbe))),
                                 environment,
                                 &mut condition_types,
                             )?
@@ -257,14 +256,15 @@ impl TraitProof {
         })
     }
 
-    // A missing trait on a fixed receiver rules out a method even if the
-    // impl has open arguments. Lookup discards its substitutions and region
-    // requirements. A successful probe still owes the whole binder at use.
-    fn impossible_lookup_premise(
+    // A missing trait on a fixed receiver can rule out an impl even
+    // before all its arguments are known. Restrict speculative proof
+    // with a fixed lifetime to lookup, which discards its substitutions
+    // and region requirements. Use the index alone during dispatch.
+    fn impossible_pending_premise(
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
-        id: regions::quantified::Id,
+        (id, lookup): (regions::quantified::Id, bool),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
         substitute: &mut regions::substitute::Substituter,
     ) -> Result<bool> {
@@ -272,7 +272,35 @@ impl TraitProof {
         let Predicate::Trait(application) = clause.predicate else {
             return Ok(false);
         };
-        if application.contains_projection(&checker.typed.types) {
+        let definition = application.definition;
+        let types = &checker.typed.types;
+        // Open tuple elements and nominal arguments do not change their
+        // outer shape. An impossible call bound can rule out the competing
+        // blanket impl before all the other input types are known.
+        if checker.graph.source_call_trait(definition)
+            && let Shape::Parameter(parameter, _) = types.get(application.subject)
+            && let Some(Argument::Type(subject)) =
+                checker.generics.argument(owner, arguments, parameter)
+            && let subject = terms.find_root(subject)
+            && let Some(shape @ (Shape::Aggregate(..) | Shape::Tuple(_))) =
+                terms.shape(types, subject)
+        {
+            let head = Head::of_shape(types, subject, shape);
+            if !assumptions.has_quantified_trait(definition)
+                && !assumptions.matching(definition).iter().any(|premise| {
+                    Head::of(types, premise.subject) == head
+                        || types.contains_projection(premise.subject)
+                })
+            {
+                if checker.metadata_work.is_some() {
+                    checker.demand_impls_for_shape(source, definition, Some(shape))?;
+                }
+                if !checker.indexed_candidate(definition, head) {
+                    return Ok(true);
+                }
+            }
+        }
+        if !lookup || application.contains_projection(&checker.typed.types) {
             return Ok(false);
         }
         let Predicate::Trait(instance) =

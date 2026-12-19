@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-callable-pair/main.rs",
+  "source_sha256": "21acd61872fedecc64c6a2637739855ddf021e95435c628aa948e4fdd45a50fa",
+  "cfg": [
+    "wrong_error"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0599]",
+    "rustgm": "associated projection inputs remain unresolved"
+  }
+}

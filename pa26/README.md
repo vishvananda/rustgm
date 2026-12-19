@@ -138,6 +138,12 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+In a [pair of parsers](tests/spec/hosted-callable-pair/main.rs), a generic
+function item can implement the parser trait through its callable signature.
+Infer the item's input and both parsers' common error type before checking a
+callback on that error. The bound must still hold for every input lifetime.
+The `wrong_error` case gives the second parser a fixed, incompatible error type.
+
 For mutable iteration, check the receiver update, element read and drop
 order on a small array and on a non-`Copy` element. For a remaining symbol
 difference, `rg.intrinsic.NAME.tN` uses the zero-based order of first demand
