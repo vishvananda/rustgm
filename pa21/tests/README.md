@@ -109,6 +109,13 @@ declared `Self: 'b` implies the same way. Each rejection drops the supertrait,
 as rustc 1.98.0 does with E0309 or E0276. Both accepted programs declare native
 execution and both modes.
 
+`spec/families/receiver-bounds/` defines an associated type as
+`<U::ArrayType<T> as IntoIter>::IntoIter`. The family's declared bound proves
+the outer receiver's parent application, which supplies the outer member's bound
+and its item `T`. `family-receiver-item-mismatch` declares `u8` for every `T`
+and rejects as rustc 1.98.0 does with E0271. Both programs use both modes; the
+accepted one declares native execution.
+
 `spec/binders/universal-inherent/` freezes nine independently checked PA21
 generic-semantic outcomes for closed universal inherent calls: static-only bounds
 reject, universal implementations and actual caller universal premises accept.

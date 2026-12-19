@@ -4,7 +4,7 @@ use super::{
 };
 
 impl TraitProof {
-    pub(super) fn select_family_result_bound(
+    pub(super) fn select_proven_result_bound(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
@@ -12,7 +12,7 @@ impl TraitProof {
         subject: TypeId,
         (goal, key): (&Goal, Option<Application>),
     ) -> Result<Option<Evidence>> {
-        self.with_family_result(
+        self.with_proven_result(
             checker,
             source,
             (terms, assumptions),
@@ -51,7 +51,7 @@ impl TraitProof {
         )
     }
 
-    pub(super) fn with_family_result<T>(
+    pub(super) fn with_proven_result<T>(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
@@ -59,21 +59,28 @@ impl TraitProof {
         projection: TypeId,
         apply: impl FnOnce(&mut Self, &mut Checker<'_>, &mut Terms, &Assumptions) -> Result<Option<T>>,
     ) -> Result<Option<T>> {
-        let Shape::Projection(member, ..) = checker.typed.types.get(projection) else {
+        let Shape::Projection(member, subject, ..) = checker.typed.types.get(projection) else {
             return Ok(None);
         };
-        if checker.family(member).is_none() {
-            return Ok(None);
+        let family = checker.family(member).is_some();
+        if !family {
+            // A projected receiver's parent application can follow from
+            // that receiver's own result contract, outside the premises.
+            let (_, parent) = checker.projection_goal(projection);
+            if !matches!(checker.typed.types.get(subject), Shape::Projection(..))
+                || assumptions.contains(parent)
+                || checker.is_discriminant_application(parent)
+                || checker.is_pointee_application(parent)
+            {
+                return Ok(None);
+            }
         }
         if checker.header_readiness.is_some() {
             checker.require_written_result_contract(member)?;
         }
-        if checker
-            .typed
-            .traits
-            .results()?
-            .written_contract(member)
-            .is_empty()
+        let results = checker.typed.traits.results()?;
+        if results.written_contract(member).is_empty()
+            && (family || results.proof_where_contract(member).next().is_none())
         {
             return Ok(None);
         }
@@ -87,7 +94,7 @@ impl TraitProof {
         let receiver = self.constant_receiver;
         let opaque = self.evidence.opaque_assumption;
         let condition_mark = self.checkpoint_conditions();
-        let result = self.family_result_facts(checker, source, (terms, assumptions), projection);
+        let result = self.proven_result_facts(checker, source, (terms, assumptions), projection);
         self.constant_receiver = receiver;
         self.evidence.opaque_assumption = opaque;
         let result = match result {
@@ -112,7 +119,7 @@ impl TraitProof {
         result
     }
 
-    fn family_result_facts(
+    fn proven_result_facts(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
@@ -120,10 +127,13 @@ impl TraitProof {
         projection: TypeId,
     ) -> Result<Option<Assumptions>> {
         checker.spend_trait_work(source)?;
-        let (_, application) = checker.projection_goal(projection);
+        let (member, application) = checker.projection_goal(projection);
         let goal = Goal::from_application(&checker.typed.types, application);
         if self.check_premise(checker, source, terms, assumptions, &goal)? != Some(true) {
             return Ok(None);
+        }
+        if checker.family(member).is_none() {
+            return Assumptions::member_result_facts(checker, source, member, application);
         }
         if !self.check_family_inputs(checker, source, (terms, assumptions), projection)? {
             return Ok(None);

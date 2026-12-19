@@ -780,6 +780,17 @@ impl Assumptions {
         {
             return Ok(None);
         }
+        Self::member_result_facts(checker, source, member, goal)
+    }
+
+    /// Instantiates a non-family member's result contract under its parent
+    /// application, which the caller has established.
+    pub(in crate::names::types::declarations::traits) fn member_result_facts(
+        checker: &mut Checker<'_>,
+        source: Site,
+        member: DefId,
+        goal: Application,
+    ) -> Result<Option<Self>> {
         if checker.header_readiness.is_some() {
             checker.require_written_result_contract(member)?;
         }

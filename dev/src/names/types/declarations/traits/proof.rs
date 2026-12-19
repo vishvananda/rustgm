@@ -1247,7 +1247,7 @@ impl TraitProof {
             return Ok(Outcome::Proven(Evidence::Assumed(application)));
         }
         if let Some(subject) = root.concrete()
-            && let Some(evidence) = self.select_family_result_bound(
+            && let Some(evidence) = self.select_proven_result_bound(
                 checker,
                 source,
                 (terms, assumptions),

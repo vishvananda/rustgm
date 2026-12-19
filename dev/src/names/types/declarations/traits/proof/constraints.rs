@@ -2700,7 +2700,7 @@ impl TraitProof {
             return Ok(Some(result));
         }
         let mut terms = Terms::default();
-        if let Some(result) = self.with_family_result(
+        if let Some(result) = self.with_proven_result(
             checker,
             source,
             (&mut terms, assumptions),

@@ -24,6 +24,12 @@ Fixture families:
   `proved-results` fixes an impl parameter named only by an equality's result
   when the proved normal form is a rigid projection, in headers and bodies, with
   bound, mismatch, second-result and never-infer-the-input opponents.
+  `associated-type-declarations/projected-receiver-*` defines an associated
+  type as `<U::ArrayType as IntoIter>::IntoIter`, whose receiver is itself a
+  projection, directly, through two receivers and as a nominal argument. The
+  receiver's declared bound proves its parent application, which supplies the
+  outer member's bound and item. Item-mismatch, unbounded-member and
+  unproven-receiver opponents reject as rustc does (E0271, E0277).
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,
