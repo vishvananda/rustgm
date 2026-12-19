@@ -16,6 +16,12 @@ all:
 # Optimized incremental compiler for whole-crate observation; never release evidence.
 observe:
 	$(PYTHON) scripts/storage.py run --no-prune -- env CARGO_INCREMENTAL=1 CARGO_BUILD_JOBS=8 $(CARGO) build --manifest-path dev/Cargo.toml --profile observe --locked --bin rustgm
+.PHONY: toolchain
+# RustGM's sysroot laid out as rustc's under obj/toolchain (PA46), for
+# RUSTC=obj/toolchain/bin/rustgm cargo check. Rebuilding only re-links the compiler.
+# Example: make toolchain TOOLCHAIN_ARGS='--compiler obj/rust/dev-fast/rustgm'
+toolchain:
+	$(PYTHON) scripts/storage.py run --no-prune -- $(PYTHON) scripts/rustgm_toolchain.py $(TOOLCHAIN_ARGS)
 .PHONY: fastcheck
 # Example: make fastcheck FAST_ARGS='expanded_cli --lib-case names::tests::semantic_record_sizes'
 fastcheck:
