@@ -188,6 +188,75 @@ fn separated_line(out: &mut Out) -> fmt::Result {
     )
 }
 
+/// A local adapter generic over two iterators, written beside core's
+/// adapters. Loops over an opaque iterator and over core's adapters of
+/// `&mut Option<Part>` select among every `Iterator` implementation.
+enum Texts<A, B> {
+    Own(A),
+    Excepted(B),
+}
+
+impl<T, A: Iterator<Item = T>, B: Iterator<Item = T>> Iterator for Texts<A, B> {
+    type Item = T;
+
+    fn next(&mut self) -> Option<T> {
+        match self {
+            Texts::Own(a) => a.next(),
+            Texts::Excepted(b) => b.next(),
+        }
+    }
+}
+
+fn texts(own: bool) -> impl Iterator<Item = u32> {
+    if own { Texts::Own(1..3) } else { Texts::Excepted(0..4) }
+}
+
+fn text_total(own: bool) -> u32 {
+    let mut total = 0;
+    for text in texts(own) {
+        total = total * 10 + text;
+    }
+    total
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Part {
+    n: u32,
+    x: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Parts {
+    parts: [Option<Part>; Parts::MOST],
+}
+
+impl Parts {
+    const MOST: usize = 4;
+
+    fn at_x(mut self, x: u32) -> Parts {
+        for part in self.parts.iter_mut().flatten().filter(|p| p.x) {
+            (part.n, part.x) = (x, false);
+        }
+        self
+    }
+}
+
+fn local_adapters(out: &mut Out) -> fmt::Result {
+    let parts = Parts {
+        parts: [Some(Part { n: 1, x: true }), None, Some(Part { n: 2, x: false }), Some(Part { n: 0, x: true })],
+    };
+    let set = parts.at_x(7);
+    let numbers: u32 = set.parts.iter().flatten().map(|p| p.n * 10 + u32::from(p.x)).sum();
+    writeln!(
+        out,
+        "local adapters {} changed {} texts {} {}",
+        numbers,
+        set != parts,
+        text_total(true),
+        text_total(false)
+    )
+}
+
 fn run(out: &mut Out) -> fmt::Result {
     let values = [3i64, -1, 4, -1, 5, -9, 2, 6];
     writeln!(out, "sum {} product {}", values.iter().sum::<i64>(), values.iter().take(4).product::<i64>())?;
@@ -329,5 +398,6 @@ fn run(out: &mut Out) -> fmt::Result {
         looped = looped * 10 + u32::from(item);
     }
     writeln!(out, "pinned into_iter {} {}", looped, into_total(Pin::new(&mut pinned)))?;
-    separated_line(out)
+    separated_line(out)?;
+    local_adapters(out)
 }

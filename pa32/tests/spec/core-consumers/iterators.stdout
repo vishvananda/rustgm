@@ -29,3 +29,4 @@ is_sorted false true
 borrowed items 3 first Some(3)
 pinned into_iter 456 15
 unstable name collisions 18283 475 619 152 30201
+local adapters 160 changed true texts 12 123
