@@ -912,7 +912,7 @@ impl Checker<'_> {
             return Ok(false);
         };
         let Some(spelled) =
-            checker.own_member_spelling(implementation, (owner, assumptions), requirement)?
+            checker.own_member_spelling(implementation, (owner, Some(assumptions)), requirement)?
         else {
             return Ok(false);
         };

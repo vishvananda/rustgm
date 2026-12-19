@@ -28788,6 +28788,46 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/semantics/written-selected.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/semantics/self-bound-selected.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/member-requirements/lowir/self-bound-selected.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

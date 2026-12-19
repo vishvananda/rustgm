@@ -92,13 +92,15 @@ the projection rigid. A condition the premises cannot prove rejects
 
 Inside a trait implementation, `Self::Member` names the implementation's own
 member, its selected type. A trait method's clause instantiated at the
-implementation names the same member as `<Self as Trait>::Member`, and a Self
-bound on the method can repeat the implementation's header and keep that
-projection rigid, as generic-array 0.14's `inverted_zip` does with
-`Self: MappedGenericSequence<T, U>`. The member has one value in its
-implementation: compare the implementation method's clauses with the trait
-method's, and prove a clause's trait-argument requirements, under either
-spelling. A clause the trait method's clauses do not imply rejects (E0276)
+implementation names the same member as `<Self as Trait>::Member`. Without a
+Self bound that projection normalizes to the selected type, so the
+implementation method may write either spelling. A Self bound on the trait
+method that implies the implementation's own trait, as generic-array 0.14's
+`inverted_zip` has in `Self: MappedGenericSequence<T, U>`, keeps the projection
+rigid. rustc then compares the clauses as written: the implementation's clause
+meets the promise only where it writes `Self::Member` in the places where the
+trait's clause names the member. The selected type written in its place
+rejects (E0276), as does a clause the trait method's clauses do not imply
 (`tests/spec/contracts/member-requirements/`).
 
 Support inherent associated type aliases on concrete closed owners when the

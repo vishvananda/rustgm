@@ -7,6 +7,8 @@ use super::{
 use crate::names::source_bindings::Role;
 use crate::names::types::FactResult;
 use crate::names::types::terms::{Failure, Relation};
+use crate::source::Span;
+use crate::syntax::Syntax;
 mod families;
 mod return_bounds;
 
@@ -17,11 +19,11 @@ impl Checker<'_> {
     /// the implementation's header, written or inherited from a Self bound,
     /// leaves that projection without a normal form. Spell the
     /// implementation's own members as its items do, alternating with the
-    /// environment's equalities, which can name such a member.
+    /// environment's equalities, if given, which can name such a member.
     pub(super) fn own_member_spelling(
         &mut self,
         implementation: Implementation,
-        (source, environment): (Site, &Assumptions),
+        (source, environment): (Site, Option<&Assumptions>),
         predicate: Predicate,
     ) -> Result<Option<Predicate>> {
         let Some(results) = &self.typed.traits.results else {
@@ -64,7 +66,7 @@ impl Checker<'_> {
         // environment; a few rounds reach the written types' fixed point.
         for _ in 0..4 {
             let previous = spelled;
-            for scope in [environment, &equations] {
+            for scope in environment.into_iter().chain([&equations]) {
                 spelled = match spelled {
                     Predicate::Trait(goal) => {
                         Predicate::Trait(scope.normalize_application_equations(self, source, goal)?)
@@ -103,6 +105,67 @@ impl Checker<'_> {
         Ok((spelled != predicate).then_some(spelled))
     }
 
+    /// How often the implementation method `method` names the
+    /// implementation's own `member` as `Self::Member` in its clause at
+    /// `site`: in that bound or equality, and in the subject the bound
+    /// shares with the other bounds of its where predicate.
+    fn written_own_member(
+        &self,
+        (method, site): (Site, Site),
+        (implementation, member): (DefId, DefId),
+    ) -> usize {
+        let Some(item) = self
+            .typed
+            .traits
+            .results
+            .as_ref()
+            .and_then(|results| results.find_definition(implementation, member))
+        else {
+            return 0;
+        };
+        let arena = &self.graph.modules.file(site.file).arena;
+        let within =
+            |inner: Span, outer: Span| outer.start <= inner.start && inner.end <= outer.end;
+        let clause = arena.node(site.node).span;
+        let subject = (method.file == site.file)
+            .then(|| {
+                self.children(method, self.item(method).where_clause)
+                    .find_map(|predicate| match self.syntax(predicate) {
+                        Syntax::Where(_, subject, _)
+                            if within(clause, arena.node(predicate.node).span) =>
+                        {
+                            Some(arena.node(subject).span)
+                        }
+                        _ => None,
+                    })
+            })
+            .flatten();
+        // An equality inside a trait bound is a clause of its own.
+        let equalities: Vec<Span> = if matches!(self.syntax(site), Syntax::Bound(..)) {
+            arena
+                .nodes()
+                .filter(|(_, node)| {
+                    matches!(node.kind, Syntax::Constraint(..)) && within(node.span, clause)
+                })
+                .map(|(_, node)| node.span)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        arena
+            .nodes()
+            .filter(|&(node, syntax)| {
+                matches!(syntax.kind, Syntax::Path(..))
+                    && ((within(syntax.span, clause)
+                        && !equalities
+                            .iter()
+                            .any(|&equality| within(syntax.span, equality)))
+                        || subject.is_some_and(|subject| within(syntax.span, subject)))
+                    && self.references.get(&site.child(node)) == Some(&item)
+            })
+            .count()
+    }
+
     fn inspect_written_source_member(&self, goal: Application) -> bool {
         self.inspect_source_resumables()
             || self.inspect_legacy_receivers()
@@ -121,6 +184,27 @@ const PROJECTED_SIGNATURE: &str =
 type Bindings = [(DefId, Argument)];
 type Clauses = Vec<(Site, Predicate)>;
 
+// The trait method's promises that name the implementation's own members,
+// with the members' selected types, as the implementation's clauses read.
+#[derive(Default)]
+struct SelectedPromises {
+    clauses: Clauses,
+    // The index of each clause's written promise.
+    sources: Vec<usize>,
+    members: Vec<DefId>,
+    // A promise implies the implementation's own trait. rustc then prefers
+    // that premise, which keeps the members abstract, and compares the
+    // clauses as written: a selected type is not its member's spelling.
+    shadowed: bool,
+}
+
+// The written promises and their selected forms.
+#[derive(Clone, Copy)]
+struct Promised<'a> {
+    written: &'a Clauses,
+    selected: &'a SelectedPromises,
+}
+
 #[derive(Default)]
 pub(super) struct Conformance {
     assumptions: Assumptions,
@@ -133,7 +217,7 @@ pub(super) struct Conformance {
     selected_region_indices: Vec<u32>,
     matched_lifetimes: Vec<Region>,
     promises: Vec<(Site, Predicate)>,
-    selected_promises: Vec<(Site, Predicate)>,
+    selected_promises: SelectedPromises,
     promise_arguments: Vec<(DefId, Argument)>,
     result_roots: Vec<(TypeId, u32)>,
     comparison_types: Option<Box<super::proof::PredicateTypeGraph>>,
@@ -141,6 +225,65 @@ pub(super) struct Conformance {
     selected_arguments: Vec<(DefId, Argument)>,
     family_results: families::Results,
     opaque_family_equation: Option<Box<DispatchEquation>>,
+}
+
+// How often `ty` names `member` at the implementation's Self.
+fn member_occurrences(types: &Types, ty: TypeId, (member, subject): (DefId, TypeId)) -> usize {
+    if !types.contains_projection(ty) {
+        return 0;
+    }
+    let count = |ty| member_occurrences(types, ty, (member, subject));
+    let list = |list| {
+        types
+            .lists
+            .get(list)
+            .iter()
+            .map(|&ty| count(ty))
+            .sum::<usize>()
+    };
+    let arguments = |list| {
+        types
+            .arguments
+            .get(list)
+            .iter()
+            .filter_map(|argument| match *argument {
+                Argument::Type(ty) => ty.concrete(),
+                Argument::Const(_) => None,
+            })
+            .map(count)
+            .sum::<usize>()
+    };
+    match types.get(ty) {
+        Shape::Projection(found, inner, _, inputs) => {
+            usize::from(found == member && inner == subject) + count(inner) + arguments(inputs)
+        }
+        Shape::Object(_, bounds) => types
+            .object_bound_list(bounds)
+            .iter()
+            .map(|bound| {
+                bound
+                    .inputs()
+                    .map_or(0, |inputs| arguments(inputs.arguments))
+                    + bound.result().map_or(0, count)
+            })
+            .sum(),
+        Shape::Aggregate(_, _, _, inputs) | Shape::Opaque(_, _, _, inputs) => arguments(inputs),
+        Shape::Item(_, signature, inputs, _) => count(signature) + arguments(inputs),
+        Shape::Closure(_, signature, inputs, environment) => {
+            count(signature) + count(environment) + arguments(inputs)
+        }
+        Shape::Function {
+            parameters, result, ..
+        } => count(result) + list(parameters),
+        Shape::Tuple(elements) => list(elements),
+        Shape::Pointer(_, child)
+        | Shape::Reference(_, _, child)
+        | Shape::Array(child, _)
+        | Shape::DependentArray(child, _)
+        | Shape::Pattern(child, _)
+        | Shape::Slice(child) => count(child),
+        _ => 0,
+    }
 }
 
 #[derive(Default)]
@@ -238,7 +381,7 @@ impl Conformance {
             checker,
             source,
             (implementation.owner, method.declaration),
-            scoped_promises.then_some(rigid),
+            (rigid, scoped_promises),
         )?;
         let types = &checker.typed.types;
         let lifetimes = types.region_lists.get(goal.lifetimes).to_vec();
@@ -636,16 +779,25 @@ impl Conformance {
     // value in this implementation, so the proof also assumes each promise
     // with the selected types, as the implementation's requirements read.
     // Returns how many declared arguments the written promises apply: the
-    // rigid ones where the method's own Self bound keeps results abstract.
+    // rigid ones where the method's own Self bound keeps results abstract,
+    // as the course profile also reads it.
     fn select_promise_arguments(
         &mut self,
         checker: &mut Checker<'_>,
         source: Site,
         (implementation, method): (DefId, DefId),
-        scoped: Option<usize>,
+        (rigid, scoped): (usize, bool),
     ) -> Result<usize> {
-        let promised = scoped.unwrap_or(self.declared_arguments.len());
+        let scoped = scoped
+            || (!checker.graph.has_source_sysroot()
+                && checker.method_has_self_trait_bound(source, implementation));
+        let promised = if scoped {
+            rigid
+        } else {
+            self.declared_arguments.len()
+        };
         self.promise_arguments.clear();
+        self.selected_promises.members.clear();
         self.result_roots.clear();
         for &(_, premise) in checker.owner_predicates(method) {
             let (premise, depth) = match premise {
@@ -669,6 +821,9 @@ impl Conformance {
         selected.retain(|&(member, _)| used.iter().all(|&(known, _)| known != member));
         if !selected.is_empty() {
             self.promise_arguments.extend_from_slice(used);
+            self.selected_promises
+                .members
+                .extend(selected.iter().map(|&(member, _)| member));
             self.promise_arguments.extend(selected);
         }
         Ok(promised)
@@ -680,7 +835,7 @@ impl Conformance {
         environment: &mut TypeEnvironment<'a, '_, '_>,
         method: DefId,
         (declared, selected): (&'a Bindings, &'a Bindings),
-        (promises, selected_promises): (&mut Clauses, &mut Clauses),
+        (promises, selected_promises): (&mut Clauses, &mut SelectedPromises),
     ) -> Result<()> {
         environment.extra = declared;
         promises.clear();
@@ -689,7 +844,8 @@ impl Conformance {
             let (site, predicate) = environment.checker.owner_predicates(method)[index];
             promises.push((site, environment.predicate(predicate)?));
         }
-        selected_promises.clear();
+        selected_promises.clauses.clear();
+        selected_promises.sources.clear();
         if selected.is_empty() {
             return Ok(());
         }
@@ -698,7 +854,8 @@ impl Conformance {
             let (_, predicate) = environment.checker.owner_predicates(method)[index];
             let instantiated = environment.predicate(predicate)?;
             if instantiated != promise {
-                selected_promises.push((site, instantiated));
+                selected_promises.clauses.push((site, instantiated));
+                selected_promises.sources.push(index);
             }
         }
         Ok(())
@@ -906,11 +1063,20 @@ impl Conformance {
         self.assumptions.clear();
         self.assumptions
             .extend(checker, implementation.owner, source)?;
+        let selected = &mut self.selected_promises;
+        selected.shadowed = false;
+        if !selected.clauses.is_empty() {
+            selected.shadowed = !self.assumptions.contains(implementation.application);
+        }
         self.assumptions
             .extend_predicates(checker, source, &self.promises)?;
-        if !self.selected_promises.is_empty() {
-            self.assumptions
-                .extend_predicates(checker, source, &self.selected_promises)?;
+        let selected = &mut self.selected_promises;
+        if !selected.clauses.is_empty() {
+            selected.shadowed &= self.assumptions.contains(implementation.application);
+            if !selected.shadowed {
+                self.assumptions
+                    .extend_predicates(checker, source, &selected.clauses)?;
+            }
         }
         for &(site, predicate) in &self.assumptions.implied {
             proof.predicate(&checker.typed, predicate, true, site);
@@ -1138,6 +1304,10 @@ impl Conformance {
             (trait_proof, terms, proof),
             (
                 &self.assumptions,
+                Promised {
+                    written: &self.promises,
+                    selected: &self.selected_promises,
+                },
                 &self.actual_regions,
                 &self.selected_arguments,
             ),
@@ -1408,10 +1578,11 @@ impl Conformance {
         method: Dispatch,
         source: Site,
         (solver, terms, proof): (&mut TraitProof, &mut Terms, &mut regions::Proof),
-        (assumptions, actual_regions, selected_arguments): (
+        (assumptions, promised, actual_regions, selected_arguments): (
             &Assumptions,
+            Promised<'_>,
             &[Region],
-            &[(DefId, Argument)],
+            &Bindings,
         ),
         (region_indices, matched_lifetimes): (&mut Vec<u32>, &mut Vec<Region>),
     ) -> Result<()> {
@@ -1451,8 +1622,9 @@ impl Conformance {
         );
         env.extra = selected_arguments;
         region_indices.clear();
+        let shadowed = promised.selected.shadowed;
         for index in 0..count {
-            let (_, predicate) = env.checker.owner_predicates(method.selected)[index];
+            let (site, predicate) = env.checker.owner_predicates(method.selected)[index];
             let instantiated = env.predicate(predicate)?;
             if let Predicate::Trait(goal) = instantiated {
                 let mut evidence = solver.check_application(
@@ -1465,9 +1637,10 @@ impl Conformance {
                 )?;
                 let mut goal = goal;
                 if evidence.is_none()
+                    && !shadowed
                     && let Some(Predicate::Trait(spelled)) = env.checker.own_member_spelling(
                         implementation,
-                        (source, assumptions),
+                        (source, Some(assumptions)),
                         instantiated,
                     )?
                 {
@@ -1482,6 +1655,17 @@ impl Conformance {
                     )?;
                 }
                 let Some(evidence) = evidence else {
+                    if shadowed
+                        && Self::written_promise(
+                            env.checker,
+                            implementation,
+                            (source, site),
+                            instantiated,
+                            promised,
+                        )?
+                    {
+                        continue;
+                    }
                     return Err(env.checker.error(source, STRONGER));
                 };
                 if env.checker.listing.semantics
@@ -1505,9 +1689,13 @@ impl Conformance {
                     proof,
                 )?;
                 if !proved
-                    && let Some(Predicate::ProjectionEq(left, right)) = env
-                        .checker
-                        .own_member_spelling(implementation, (source, assumptions), instantiated)?
+                    && !shadowed
+                    && let Some(Predicate::ProjectionEq(left, right)) =
+                        env.checker.own_member_spelling(
+                            implementation,
+                            (source, Some(assumptions)),
+                            instantiated,
+                        )?
                 {
                     proved = solver.prove_projection_equality(
                         env.checker,
@@ -1515,6 +1703,15 @@ impl Conformance {
                         assumptions,
                         (left, right),
                         proof,
+                    )?;
+                }
+                if !proved && shadowed {
+                    proved = Self::written_promise(
+                        env.checker,
+                        implementation,
+                        (source, site),
+                        instantiated,
+                        promised,
                     )?;
                 }
                 if !proved {
@@ -1543,6 +1740,42 @@ impl Conformance {
         proof
             .prove_header_capabilities(&env.checker.typed, env.checker.graph, source)
             .map_err(|_| env.checker.error(source, STRONGER))
+    }
+
+    // Under a shadowing promise the implementation's clause reads as the
+    // promise only if they agree once the members are substituted and the
+    // clause names each member as `Self::Member` where the promise does.
+    fn written_promise(
+        checker: &mut Checker<'_>,
+        implementation: Implementation,
+        (method, site): (Site, Site),
+        requirement: Predicate,
+        promised: Promised<'_>,
+    ) -> Result<bool> {
+        let requirement = checker
+            .own_member_spelling(implementation, (method, None), requirement)?
+            .unwrap_or(requirement);
+        let subject = implementation.application.subject;
+        let selected = promised.selected;
+        for (&(_, clause), &index) in selected.clauses.iter().zip(&selected.sources) {
+            if clause != requirement {
+                continue;
+            }
+            let (_, promise) = promised.written[index];
+            let mut written = true;
+            for &member in &selected.members {
+                let mut occurrences = 0;
+                checker.typed.predicate_type_roots(promise, |ty| {
+                    occurrences += member_occurrences(&checker.typed.types, ty, (member, subject));
+                })?;
+                written &= occurrences
+                    == checker.written_own_member((method, site), (implementation.owner, member));
+            }
+            if written {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn retain_matched_lifetimes(

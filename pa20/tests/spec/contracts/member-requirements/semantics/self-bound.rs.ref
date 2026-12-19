@@ -66,22 +66,24 @@ type 63 function binders=0 parameters=[] result=1 unsafe=false
 type 64 function-item def=34 signature=63
 type 65 function binders=0 parameters=[21,22] result=23 unsafe=false
 type 66 function-item def=17 signature=65
-type 67 aggregate def=16 arguments=[type:45,type:34]
+type 67 aggregate def=16 arguments=[type:45,type:53]
 type 68 projection def=20 self=67 trait=18 arguments=[type:45] family arguments=[]
-type 69 function binders=0 parameters=[35,67] result=1 unsafe=false
-type 70 projection def=20 self=39 trait=18 arguments=[type:36] family arguments=[]
-type 71 aggregate def=16 arguments=[type:11,type:24]
-type 72 function binders=0 parameters=[11,24] result=71 unsafe=false
-type 73 function-item def=17 signature=72 arguments=[type:11,type:24]
-type 74 projection def=20 self=71 trait=18 arguments=[type:11] family arguments=[]
-type 75 aggregate def=16 arguments=[type:12,type:24]
-type 76 function binders=0 parameters=[71,75] result=1 unsafe=false
-type 77 function-item def=21 signature=76 arguments=[type:71,type:11,type:12,type:13]
-type 78 aggregate def=16 arguments=[type:12,type:74]
-type 79 projection def=20 self=78 trait=18 arguments=[type:12] family arguments=[]
-type 80 function binders=0 parameters=[12,24] result=75 unsafe=false
-type 81 function-item def=17 signature=80 arguments=[type:12,type:24]
-type 82 projection def=20 self=75 trait=18 arguments=[type:12] family arguments=[]
+type 69 aggregate def=16 arguments=[type:45,type:34]
+type 70 projection def=20 self=69 trait=18 arguments=[type:45] family arguments=[]
+type 71 function binders=0 parameters=[35,69] result=1 unsafe=false
+type 72 projection def=20 self=39 trait=18 arguments=[type:36] family arguments=[]
+type 73 aggregate def=16 arguments=[type:11,type:24]
+type 74 function binders=0 parameters=[11,24] result=73 unsafe=false
+type 75 function-item def=17 signature=74 arguments=[type:11,type:24]
+type 76 projection def=20 self=73 trait=18 arguments=[type:11] family arguments=[]
+type 77 aggregate def=16 arguments=[type:12,type:24]
+type 78 function binders=0 parameters=[73,77] result=1 unsafe=false
+type 79 function-item def=21 signature=78 arguments=[type:73,type:11,type:12,type:13]
+type 80 aggregate def=16 arguments=[type:12,type:76]
+type 81 projection def=20 self=80 trait=18 arguments=[type:12] family arguments=[]
+type 82 function binders=0 parameters=[12,24] result=77 unsafe=false
+type 83 function-item def=17 signature=82 arguments=[type:12,type:24]
+type 84 projection def=20 self=77 trait=18 arguments=[type:12] family arguments=[]
 def 14 type=25 name="Self" source=0:2
 def 15 type=41 name="Storage" source=0:1
 def 16 type=23 name="Array" source=0:14
@@ -210,7 +212,7 @@ impl owner=28 source=0:224 subject=39 bound=trait:22 arguments=[type:36,type:37]
 impl-type owner=28 declaration=24 definition=29
 impl owner=32 source=0:236 subject=24 bound=trait:13 arguments=[type:40]
 impl-type owner=32 declaration=15 definition=33
-method-call source=0:249 method=21 callable=77 dereferences=0 borrow=- receiver=71 origin=lexical
+method-call source=0:249 method=21 callable=79 dereferences=0 borrow=- receiver=73 origin=lexical
 implementation-use source=0:240 owner=32 arguments=[type:11]
 implementation-use source=0:248 owner=32 arguments=[type:12]
 implementation-use source=0:249 owner=32 arguments=[type:11]

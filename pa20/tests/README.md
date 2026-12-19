@@ -51,8 +51,10 @@ Fixture families:
   implementation, whose `Self::Len` is its selected type, with and without a
   `Self: Mapped<T, U>` bound that repeats the implementation's header, in
   generic-array 0.14's `inverted_zip` shape (`Len = Self::Len` and `Mapped`'s
-  own clause on `Self::Len`). An added clause the trait does not promise
-  rejects as rustc does (E0276).
+  own clause on `Self::Len`). Without the bound, `written-selected` writes
+  the selected `N` in place of `Self::Len` and is accepted. Under the bound,
+  `self-bound-selected` writes `N` and is rejected, and so is an added clause
+  the trait does not promise. Both reject as rustc does (E0276).
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,
