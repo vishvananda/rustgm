@@ -152,6 +152,12 @@ Infer the item's input and both parsers' common error type before checking a
 callback on that error. The bound must still hold for every input lifetime.
 The `wrong_error` case gives the second parser a fixed, incompatible error type.
 
+A [struct update](tests/spec/hosted-inherited-copy/main.rs) reads each
+inherited field. Determine whether that field implements `Copy` with
+the same bounds as an explicit read. A pointer like `NonNull<T::Output>`
+can be copied from a shared reference even if its target lacks `Copy`.
+An owned box must stay in its borrowed owner.
+
 For mutable iteration, check the receiver update, element read and drop
 order on a small array and on a non-`Copy` element. For a remaining symbol
 difference, `rg.intrinsic.NAME.tN` uses the zero-based order of first demand

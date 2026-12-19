@@ -21,6 +21,8 @@ an iterator, a tuple sort and an inferred integer inside `find_map`.
 `hosted-callable-pair.json` executes both results of a parser pair whose
 second component is a generic function item. `hosted-callable-pair-wrong-error.json`
 requires rejection when the second component returns a different error type.
+`hosted-inherited-copy.json` and its `owned` variant compare a pointer and
+a box inherited from a borrowed record through struct update syntax.
 
 `operator-outcomes.json` declares the draft operator and
 shared-index outcomes before reference generation; it is not an executed course

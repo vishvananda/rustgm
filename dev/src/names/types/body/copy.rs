@@ -126,6 +126,20 @@ impl Body<'_, '_> {
         let mut terms = None;
         let mut inherited_copies = None;
         let mut components = Vec::new();
+        // An inherited field is a value read even though no field
+        // expression appears in a struct update. Use the instantiated
+        // field type that the IR will read and the same per-body proofs
+        // as for an explicit field expression.
+        let inherited = self.scratch.inherited_fields.as_slice();
+        if !inherited.is_empty() {
+            self.checker.prepare_applications()?;
+            let typed = &self.checker.typed;
+            for &(site, field) in inherited {
+                let owner = typed.facts[site.file.index()][site.node.index()]
+                    .ok_or(Missing("struct update type"))?;
+                components.push((site, typed.aggregates.field_type(owner, field)));
+            }
+        }
         let expressions = self.scratch.nodes.len();
         let locals = expressions + self.scratch.local_types.len();
         let calls = locals + self.scratch.method_calls.len();

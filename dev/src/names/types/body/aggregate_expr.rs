@@ -1466,7 +1466,7 @@ impl Body<'_, '_> {
                 ),
             )?;
         }
-        for (ordinal, selected) in selected.iter().enumerate() {
+        for (field, selected) in range.clone().zip(&selected) {
             if selected.is_some() {
                 continue;
             }
@@ -1475,8 +1475,16 @@ impl Body<'_, '_> {
                     .checker
                     .error(site, "missing aggregate field initializer"));
             }
-            let index = range.start as usize + ordinal;
-            self.check_field_access(site, self.checker.typed.aggregates.fields[index].access)?;
+            self.check_field_access(
+                site,
+                self.checker.typed.aggregates.fields[field as usize].access,
+            )?;
+            if self.checker.for_lowir
+                && self.checker.graph.has_source_sysroot()
+                && !self.const_query
+            {
+                self.scratch.inherited_fields.ensure().push((site, field));
+            }
         }
         if let Some(base) = base {
             let value = self.expression_in_context(base, Some(ty), reachable && !diverges, true)?;
