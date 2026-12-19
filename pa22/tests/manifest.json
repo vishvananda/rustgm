@@ -6406,6 +6406,59 @@
         "status": 1,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/pointers/comparisons/cast-left.rs",
+      "source_sha256": "407e49ab937f1427e6f69e516353ac0601c784a209d5dd707b5d24b3d6189861",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.pointers"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pointers/comparisons/local-left.rs",
+      "source_sha256": "60ae5c9eb8eaf7ad4aad2cccc566a51b7801a7472c8c2e3d4ecb98fd30768c05",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.pointers"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pointers/comparisons/mismatch.rs",
+      "source_sha256": "47f466b2db432487585c63e2a0687c235a016f24471d1d053e9b866589d7c83e",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa22.pointers"
+      ]
     }
   ]
 }

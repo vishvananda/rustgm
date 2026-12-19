@@ -120,7 +120,10 @@ impl Body<'_, '_> {
         } else if comparison
             && self.checker.for_lowir
             && matches!(self.shape(lhs.term).1, Some(Shape::Pointer(..)))
-            && matches!(self.shape(rhs.term).1, Some(Shape::Pointer(..)))
+            && matches!(
+                self.shape(rhs.term).1,
+                Some(Shape::Pointer(..) | Shape::Reference(..))
+            )
         {
             self.coerce(rhs.term, lhs.term, right, right)?;
             (BOOL.into(), lhs.term, lhs.term)

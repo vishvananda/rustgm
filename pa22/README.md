@@ -82,6 +82,9 @@ array/struct-tail unsizing and the explicit casts covered by the manifest.
 Raw casts may reinterpret pointees when their metadata kinds agree; wide-to-thin
 casts discard metadata. Integer addresses require a thin pointer. Comparisons
 include slice/string lengths; ordering compares the address before metadata.
+In a built-in comparison with a raw pointer on the left, coerce the
+right operand to that pointer type. A [reference to a static](tests/spec/pointers/comparisons/cast-left.rs)
+can supply its address. A reference to an incompatible pointee still fails.
 These tests never dereference a fabricated or dangling pointer.
 
 `&raw const` and `&raw mut` require an initialized permitted place. They check

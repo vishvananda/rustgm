@@ -198,6 +198,17 @@ impl Body<'_, '_> {
                 header.method(method)?,
             )
         };
+        if self.checker.for_lowir
+            && matches!(left_shape, Some(Shape::Pointer(..)))
+            && matches!(right_shape, Some(Shape::Reference(..)))
+        {
+            // An explicit comparison against a reference takes precedence.
+            // Otherwise the builtin pointer comparison coerces its RHS.
+            self.prepare_trait_assumptions()?;
+            if self.probe_operator_input(site, definition, lhs.term, rhs.term)? == Some(false) {
+                return Ok(None);
+            }
+        }
         let (subject, other) = if source.is_none() && method.owner() == ComparisonTrait::PartialOrd
         {
             match self.nominal_comparison_views(
