@@ -3,6 +3,6 @@
   "kind": "cargo",
   "stage": "pa46",
   "outcomes": "tests/outcomes.json",
-  "families": ["options", "direct", "diagnostics", "workspaces", "rebuilds", "failures"],
+  "families": ["options", "direct", "diagnostics", "workspaces", "real-graphs", "rebuilds", "failures"],
   "requires_rust_src": true
 }

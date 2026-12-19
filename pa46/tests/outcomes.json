@@ -1634,6 +1634,21 @@
           "status": 0
         }
       ]
+    },
+    {
+      "name": "serde",
+      "path": "workspaces/serde",
+      "command": [
+        "build"
+      ],
+      "status": 0,
+      "registry": true,
+      "programs": [
+        {
+          "name": "app",
+          "status": 0
+        }
+      ]
     }
   ],
   "failures": [

@@ -1372,5 +1372,128 @@
       "oracle": "source-fragment",
       "owning_assignment": "pa42"
     }
+  ],
+  "crates": [
+    {
+      "registry": "crates.io",
+      "name": "itoa",
+      "version": "1.0.18",
+      "sha256": "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682",
+      "repository": "https://github.com/dtolnay/itoa",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "memchr",
+      "version": "2.7.6",
+      "sha256": "f52b00d39961fc5b2736ea853c9cc86238e165017a493d1d5c8eac6bdc4cc273",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "license": "Unlicense OR MIT",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "proc-macro2",
+      "version": "1.0.107",
+      "sha256": "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9",
+      "repository": "https://github.com/dtolnay/proc-macro2",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "quote",
+      "version": "1.0.47",
+      "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+      "repository": "https://github.com/dtolnay/quote",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "serde",
+      "version": "1.0.229",
+      "sha256": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+      "repository": "https://github.com/serde-rs/serde",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "serde_core",
+      "version": "1.0.229",
+      "sha256": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+      "repository": "https://github.com/serde-rs/serde",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "serde_derive",
+      "version": "1.0.229",
+      "sha256": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+      "repository": "https://github.com/serde-rs/serde",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "serde_json",
+      "version": "1.0.151",
+      "sha256": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
+      "repository": "https://github.com/serde-rs/json",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "syn",
+      "version": "3.0.7",
+      "sha256": "d62a2e0561533f2ca2561d0cf27fd9fedb640a1bf2616ff5d5c80d99017faadc",
+      "repository": "https://github.com/dtolnay/syn",
+      "license": "MIT OR Apache-2.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "unicode-ident",
+      "version": "1.0.26",
+      "sha256": "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954",
+      "repository": "https://github.com/dtolnay/unicode-ident",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    },
+    {
+      "registry": "crates.io",
+      "name": "zmij",
+      "version": "1.0.23",
+      "sha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+      "repository": "https://github.com/dtolnay/zmij",
+      "license": "MIT",
+      "adaptation": "none; the original .crate archive, verified by SHA-256 and extracted at test time",
+      "owning_assignment": "pa46",
+      "fixture": "pa46/tests/workspaces/serde/Cargo.lock"
+    }
   ]
 }

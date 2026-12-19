@@ -77,6 +77,13 @@ failing case keeps its folders for diagnosis.
   - `native`: a build script that compiles C with `cc` and links it.
   - `mixed`: a derive macro re-exported beside its trait under one name, and
     a package whose library and program share a crate name.
+- **real-graphs**: `workspaces/serde` builds serde with its derive macros
+  over syn, quote and proc-macro2, and serde_json. That graph includes the
+  build scripts of five of its crates. The packages are the original
+  crates.io archives, locked by `Cargo.lock`. Each is attributed with its
+  checksum in `third_party/sources.json`. `scripts/setup_rust_src.py`
+  verifies and extracts them under `obj/vendor-crates`, and the grader turns
+  them into a Cargo directory source under `obj/pa46/vendor`.
 - **rebuilds**: after a workspace builds, a second build must compile
   nothing. Touching each declared file must rebuild exactly the units it
   declares, and those must be exactly the units rustc's build rebuilt.

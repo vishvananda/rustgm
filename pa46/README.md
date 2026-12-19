@@ -128,6 +128,8 @@ are saved, so it only runs again after its inputs change. See
   exactly the units that depend on it.
 - **Failures.** A type error in a dependency fails that crate's unit, and
   Cargo exits with status 101.
+- **Real graphs.** A vendored crates.io graph (serde, serde_derive, syn and
+  serde_json) with build scripts and derive macros.
 
 ## Check your implementation
 

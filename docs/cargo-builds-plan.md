@@ -289,6 +289,7 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
    `scripts/grade_cargo.py`. Its families are:
    - options, direct and diagnostics cases
    - offline workspaces, with rebuild and failure cases
+   - a vendored serde and serde_json graph
 
    The pinned toolchain's results are recorded under
    `obj/oracle-cache/pa46`. `make test-rustc-interface` remains as the
