@@ -17856,6 +17856,55 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/gather/nested.rs",
+      "source_sha256": "57a67765a7686f138307baffaa166e3cd111f6502c831004c68f4bcdc9f80b65",
+      "exit_status": 0,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/gather/wrong-element.rs",
+      "source_sha256": "7d924ebf00d4b5f86a49c90b66ce103d0d65c0a18e0507399201a19d150f7b9a",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/pending-callback-inputs/gather/wrong-error.rs",
+      "source_sha256": "9411897e22c4d98ed3a99762de68bccbb5f434a5959bf340e3e0e3a900e76e78",
+      "exit_status": 1,
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

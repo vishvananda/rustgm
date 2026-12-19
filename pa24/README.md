@@ -193,6 +193,10 @@ LowIR instances.
   as soon as the source determines that component. The type of a numeric
   key can remain open until later in the call
   ([tuple items](tests/spec/pending-callback-inputs/tuple-item/)).
+  In nested calls to `collect`, the outer call can determine the shape of
+  a callback's result. Use the inner call's bounds to infer the remaining
+  arguments, including the error type. An incompatible element or error
+  type must fail ([nested collection](tests/spec/pending-callback-inputs/gather/)).
   In nested callbacks, check a requirement on a captured input in the body
   that chose its lifetime. A callback passed a row of string literals can
   give its elements to a function requiring `&'static str`. A row holding

@@ -2645,9 +2645,10 @@ impl LocalProjections {
         terms: &mut Terms,
         assumptions: &mut Assumptions,
         regions: &mut RegionUnit,
-        (stalled, closure_source): (
+        (stalled, closure_source, pause_for_children): (
             &mut Option<StalledProjection>,
             &dyn Fn(ClosureId) -> Option<Site>,
+            bool,
         ),
     ) -> Result<Vec<ProjectionProof>> {
         let mut completed = self.take_family_proofs();
@@ -2718,6 +2719,13 @@ impl LocalProjections {
             {
                 self.resolve_unbound_impls = true;
                 continue;
+            }
+            // A map's Item equation can supply the outer constructor
+            // of a parked callback result. Let the child fill its open
+            // arguments once, before defaulting or reporting ambiguity.
+            if pause_for_children && !pending.is_empty() {
+                self.requests = pending;
+                return Ok(completed);
             }
             if defaulted {
                 if let Some(site) = self.unresolved_family() {

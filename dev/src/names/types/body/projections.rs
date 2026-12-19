@@ -1273,16 +1273,28 @@ impl Body<'_, '_> {
         };
         self.prepare_trait_assumptions()?;
         let mut stalled = None;
-        let closures = &self.scratch.pending_closures;
-        let completed = work.finish(
-            self.checker,
-            &mut self.scratch.terms,
-            &mut self.scratch.trait_work.assumptions,
-            &mut self.regions,
-            (&mut stalled, &|id| {
-                closure::Pending::source_for(closures, id)
-            }),
-        );
+        let mut pause = self.checker.for_lowir && !self.scratch.pending_closures.is_empty();
+        let mut earlier = None;
+        let completed = loop {
+            let closures = &self.scratch.pending_closures;
+            let proofs = work.finish(
+                self.checker,
+                &mut self.scratch.terms,
+                &mut self.scratch.trait_work.assumptions,
+                &mut self.regions,
+                (
+                    &mut stalled,
+                    &|id| closure::Pending::source_for(closures, id),
+                    pause,
+                ),
+            );
+            if !pause || work.request_count() == 0 || proofs.is_err() {
+                break proofs;
+            }
+            earlier = proofs.ok();
+            self.advance_child_calls()?;
+            pause = false;
+        };
         let mut completed = completed.map_err(|error| {
             if self.checker.for_lowir
                 && let Some((site, goal, result)) = stalled
@@ -1313,7 +1325,7 @@ impl Body<'_, '_> {
             error
         })?;
         let mut publication = ProjectionPublication::default();
-        for proof in completed.drain(..) {
+        for proof in earlier.into_iter().flatten().chain(completed.drain(..)) {
             self.publish_projection(proof, &mut publication)?;
         }
         let reuse_field_storage = self

@@ -1353,6 +1353,57 @@ impl Body<'_, '_> {
         None
     }
 
+    // A call inside a deferred closure may now have a known result head,
+    // e.g. collect infers Result<Vec<_>, E> from the enclosing iterator.
+    // Prove its ready bounds in the child's own environment. The caller
+    // and child share type variables, but have separate trait observers.
+    pub(super) fn advance_child_calls(&mut self) -> Result<()> {
+        for pending in &mut self.scratch.pending_closures {
+            let State::Deferred(child) = &mut pending.state else {
+                continue;
+            };
+            let DeferredScratch::Full(scratch) = &mut child.scratch else {
+                continue;
+            };
+            // Leave terms that require a binder translation for full
+            // closure resumption, where their original names are restored.
+            let output = self.scratch.terms.find_root(child.output);
+            if output.concrete().is_some()
+                || !child.body_holes.is_empty()
+                || child.creator.is_some()
+                || !matches!(
+                    self.scratch.terms.shape(&self.checker.typed.types, output),
+                    Some(Shape::Aggregate(..))
+                )
+            {
+                continue;
+            }
+            let regions = std::mem::replace(&mut child.regions, RegionUnit::new(pending.root));
+            let mut body = Body::with_regions(
+                self.checker,
+                scratch,
+                regions,
+                child.module,
+                Some(child.output),
+                child.binder.take(),
+            );
+            body.trait_owner = child.trait_owner;
+            body.universal_slots = child.universal_slots;
+            body.scoped_self = child.scoped_self;
+            std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
+            body.scratch.terms.enter_observer_scope();
+            let result = body
+                .prepare_trait_assumptions()
+                .and_then(|()| body.advance_callable_traits());
+            body.scratch.terms.leave_observer_scope();
+            std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
+            child.binder = body.binder;
+            child.regions = body.regions;
+            result?;
+        }
+        Ok(())
+    }
+
     pub(super) fn unresolved_child_dispatch(
         &mut self,
         callee: Site,
