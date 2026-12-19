@@ -1,15 +1,19 @@
 //! rustc's interface (PA46): every command line without a course mode.
 //!
 //! Cargo, build scripts and people call `rustgm` as they call rustc 1.98.
-//! Queries are answered from the compiler's own tables. A library unit is
-//! checked in one in-process source-graph session over the hosted std graph,
-//! its dependencies' recipes and the crate, and leaves a recipe at each
-//! output rustc would write. Every option of the census that this slice does
-//! not implement fails with an error that names it.
+//! Queries are answered from the compiler's own tables. Each unit is one
+//! in-process source-graph session over the hosted std graph, its
+//! dependencies' recipes and the crate: a library is checked and leaves a
+//! recipe at each output rustc would write, a program is linked by the
+//! host, and a procedural-macro crate builds its host. Every option of the
+//! census that is not implemented fails with an error that names it.
 mod codegen;
 mod command;
+mod link;
+mod macro_host;
 mod query;
 mod recipe;
+mod session;
 mod sysroot;
 mod unit;
 
@@ -76,13 +80,14 @@ fn execute(args: Vec<OsString>, files: &dyn SourceFiles) -> Result<(), Error> {
     if args.is_empty() {
         return usage();
     }
-    let command = command::Command::parse(command::expand_argument_files(args)?)?;
+    let mut command = command::Command::parse(command::expand_argument_files(args)?)?;
     if command.requests.help {
         return usage();
     }
     if command.requests.version {
         return query::version(command.requests.verbose);
     }
+    command.read_input()?;
     if !command.prints.is_empty() {
         return query::print(&command);
     }

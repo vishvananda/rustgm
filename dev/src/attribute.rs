@@ -531,3 +531,43 @@ fn path_segment<'source>(
         TreeKind::Group(_) => Err(error()),
     }
 }
+
+/// The name a crate root declares with a leading `#![crate_name = "..."]`,
+/// as rustc reads it before expansion to name the crate's outputs when no
+/// `--crate-name` is given. Expansion checks the attribute itself.
+pub(crate) fn declared_crate_name(source: &Source) -> Result<Option<String>, Diagnostic> {
+    use crate::literal::{self, Literal, StringKind};
+    let forest = crate::token_tree::Forest::collect(source)?;
+    let mut roots = forest.roots();
+    loop {
+        if roots.peek().is_some_and(|(_, tree)| tree.doc().is_some()) {
+            roots.next();
+            continue;
+        }
+        if !(roots.eat(source, Kind::Punctuation, "#") && roots.eat(source, Kind::Punctuation, "!"))
+        {
+            return Ok(None);
+        }
+        let Some((group, tree)) = roots.next() else {
+            return Ok(None);
+        };
+        if !matches!(tree.kind, TreeKind::Group(Delimiter::Bracket)) {
+            return Ok(None);
+        }
+        let mut contents = forest.group_contents(group);
+        if !(contents.eat(source, Kind::Identifier, "crate_name")
+            && contents.eat(source, Kind::Punctuation, "="))
+        {
+            continue;
+        }
+        let value = contents
+            .next()
+            .and_then(|(_, tree)| tree.lexed())
+            .map(|token| literal::decode(source, token))
+            .transpose()?
+            .flatten();
+        if let Some(Literal::String(StringKind::Utf8, value)) = value {
+            return Ok(String::from_utf8(value.into_owned()).ok());
+        }
+    }
+}

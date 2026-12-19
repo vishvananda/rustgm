@@ -162,6 +162,18 @@ impl NativeLinks {
             .any(|lib| lib.kind == "dylib" && &*lib.name == "c")
     }
 
+    /// The native libraries in link order, each with whether it is static.
+    pub(crate) fn libraries(&self) -> impl Iterator<Item = (bool, &str)> {
+        self.libraries
+            .iter()
+            .map(|library| (library.kind == "static", &*library.name))
+    }
+
+    /// Whether the program's unwind tables must name Rust's personality.
+    pub(crate) fn rust_personality(&self) -> bool {
+        self.personality
+    }
+
     pub(crate) fn extend(&mut self, other: Self) {
         self.unwind |= other.unwind;
         self.personality |= other.personality;

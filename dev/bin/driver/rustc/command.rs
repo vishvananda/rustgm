@@ -164,6 +164,10 @@ impl LintLevel {
 pub(super) struct Command {
     pub(super) input: Option<Input>,
     pub(super) crate_name: Option<String>,
+    /// The root's `#![crate_name]`, read when `--crate-name` is absent.
+    declared_crate_name: Option<String>,
+    /// Standard input, read once as rustc reads it before anything else.
+    pub(super) stdin: Option<Vec<u8>>,
     pub(super) crate_types: Vec<CrateType>,
     edition: Option<Edition>,
     pub(super) emit: Vec<(EmitKind, Option<PathBuf>)>,
@@ -574,7 +578,40 @@ impl Command {
         Ok(())
     }
 
-    /// rustc's crate name: `--crate-name`, else the input's file stem.
+    /// Read the input as rustc does before it answers anything: standard
+    /// input whole, and the root's `#![crate_name]` when `--crate-name` is
+    /// absent. A root that cannot be read or lexed is left to the session,
+    /// which reports it.
+    pub(super) fn read_input(&mut self) -> Result<(), Error> {
+        use std::io::Read as _;
+        let source = match &self.input {
+            Some(Input::Stdin) => {
+                let mut bytes = Vec::new();
+                std::io::stdin()
+                    .lock()
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| Error::io("reading standard input", &error))?;
+                self.stdin = Some(bytes.clone());
+                bytes
+            }
+            Some(Input::File(path)) if self.crate_name.is_none() => {
+                std::fs::read(path).unwrap_or_default()
+            }
+            _ => return Ok(()),
+        };
+        if self.crate_name.is_some() {
+            return Ok(());
+        }
+        let declared = crate::source::Source::from_bytes_in(source, self.edition())
+            .ok()
+            .and_then(|source| crate::attribute::declared_crate_name(&source).ok())
+            .flatten();
+        self.declared_crate_name = declared.map(|name| crate_name(&name)).transpose()?;
+        Ok(())
+    }
+
+    /// rustc's crate name: `--crate-name`, else the root's `#![crate_name]`,
+    /// else the input's file stem.
     pub(super) fn crate_name(&self) -> Result<String, Error> {
         if let Some(name) = &self.crate_name {
             return Ok(name.clone());
@@ -582,10 +619,14 @@ impl Command {
         crate_name(&self.output_stem()?.replace('-', "_"))
     }
 
-    /// The stem of the outputs rustc names: `--crate-name`, else the input's
-    /// file stem, `rust_out` for standard input.
+    /// The stem of the outputs rustc names: the crate name when one is given
+    /// or declared, else the input's file stem, `rust_out` for standard input.
     pub(super) fn output_stem(&self) -> Result<String, Error> {
-        if let Some(name) = &self.crate_name {
+        if let Some(name) = self
+            .crate_name
+            .as_ref()
+            .or(self.declared_crate_name.as_ref())
+        {
             return Ok(name.clone());
         }
         match &self.input {

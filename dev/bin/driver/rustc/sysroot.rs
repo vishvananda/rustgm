@@ -38,6 +38,25 @@ impl Sysroot {
         self.root.join("lib/rustlib").join(TARGET).join("lib")
     }
 
+    fn configuration(&self) -> PathBuf {
+        self.root.join("lib/rustlib/rustgm")
+    }
+
+    /// The root of the procedural-macro server crate, which every macro
+    /// host links.
+    pub(super) fn macro_server(&self) -> PathBuf {
+        self.configuration()
+            .join("proc-macro-server/rustgm/proc-macro-server/src/lib.rs")
+    }
+
+    /// The pinned CPPGM driver that turns serialized `LowIR` into an object
+    /// when the in-process bridge cannot load, if the sysroot records one.
+    pub(super) fn text_backend(&self) -> Option<PathBuf> {
+        let text = std::fs::read_to_string(self.configuration().join("text-backend")).ok()?;
+        let path = text.lines().next().filter(|line| !line.is_empty())?;
+        Some(PathBuf::from(path))
+    }
+
     /// The hosted configuration for `panic`: the course's source-core and
     /// source-guest options, one argument per line.
     pub(super) fn hosted(&self, panic: Panic) -> Result<Vec<OsString>, Error> {
@@ -45,7 +64,7 @@ impl Sysroot {
             Panic::Abort => "hosted-abort.args",
             Panic::Unwind => "hosted-unwind.args",
         };
-        let path = self.root.join("lib/rustlib/rustgm").join(name);
+        let path = self.configuration().join(name);
         let text = std::fs::read_to_string(&path).map_err(|error| {
             Error::usage(format!(
                 "no RustGM sysroot at {}: cannot read {}: {error}; run `make toolchain` or pass \

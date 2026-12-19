@@ -218,6 +218,17 @@ impl Codegen {
             .unwrap_or(matches!(self.opt_level.as_deref(), None | Some("0")))
     }
 
+    /// CPPGM's optimization level for `-C opt-level`: its levels 0 to 3,
+    /// with `s` and `z` at 2.
+    pub(super) fn object_level(&self) -> u32 {
+        match self.opt_level.as_deref() {
+            Some("1") => 1,
+            Some("2" | "s" | "z") => 2,
+            Some("3") => 3,
+            _ => 0,
+        }
+    }
+
     /// `-C overflow-checks`, by default as debug assertions.
     pub(super) fn overflow_checks(&self) -> bool {
         self.overflow_checks

@@ -19,22 +19,45 @@ pub(super) struct Guests {
     profiles: HashMap<String, Profile>,
     // The final guest is a library, as when rustc checks a library crate.
     final_library: bool,
+    // The guest whose reads the session returns, as its unit's recipe
+    // records them.
+    reads_of: Option<String>,
 }
 
 /// What rustc's interface gives one guest beyond the course options: its
-/// own `-C debug-assertions` and its own lint levels in place of the
-/// session's.
+/// own `-C debug-assertions` and `-C overflow-checks`, the `proc_macro` cfg
+/// of its crate type, its own lint levels in place of the session's, and
+/// whether its environment holds every variable it may read.
 #[derive(Default)]
 pub(super) struct Profile {
     pub(super) debug_assertions: bool,
+    pub(super) overflow_checks: Option<bool>,
+    pub(super) proc_macro: bool,
     pub(super) lints: Option<Lints>,
+    // A crate compiled again from its recipe reads only the variables it
+    // read in its own unit; any other is absent, as it was there.
+    pub(super) closed_environment: bool,
 }
 
-/// A guest's lint levels: whether they are capped at `allow`, and the
-/// command line's levels in order.
+/// A guest's lint levels: the `--cap-lints` level, and the command line's
+/// levels in order.
 pub(super) struct Lints {
-    pub(super) capped: bool,
+    pub(super) cap: Option<LintCap>,
     pub(super) levels: Box<[LintSetting]>,
+}
+
+/// `--cap-lints`: no lint is reported above this level.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LintCap {
+    Allow,
+    Warn,
+}
+
+/// What a session read and links: the native libraries its crates name, and
+/// the reads of the guest `Guests::set_reads` selects.
+pub(super) struct Built {
+    pub(super) links: names::NativeLinks,
+    pub(super) reads: Option<super::Reads>,
 }
 
 struct Guest {
@@ -98,6 +121,11 @@ impl Guests {
     /// Compile the final guest as a library rather than the program.
     pub(super) fn set_final_library(&mut self) {
         self.final_library = true;
+    }
+
+    /// Return what `guest`'s expansion reads.
+    pub(super) fn set_reads(&mut self, guest: &str) {
+        self.reads_of = Some(guest.into());
     }
 
     pub(super) fn parse(
@@ -265,9 +293,10 @@ impl Guests {
             if let Some(settings) = self.cfgs.remove(&guest.name) {
                 let mut cfg = cfg::Options::default();
                 cfg.enable_body_attributes();
-                cfg.overflow_checks = overflow_checks;
+                cfg.overflow_checks = guest.profile.overflow_checks.unwrap_or(overflow_checks);
                 cfg.unwind = unwind;
                 cfg.build.debug_assertions = guest.profile.debug_assertions;
+                cfg.build.proc_macro = guest.profile.proc_macro;
                 for setting in settings {
                     cfg.define_expansion(setting, guest.edition.unwrap_or(edition))
                         .map_err(Failure::Usage)?;
@@ -444,7 +473,7 @@ impl Invocation {
         let links = if let Some(level) = self.object_opt {
             let mut writer = names::ObjectWriter::new(files.open_backend())
                 .map_err(|error| Failure::Write("object", error))?;
-            let links = self.build_source_graph(
+            let built = self.build_source_graph(
                 files,
                 cfg,
                 |program, identity| {
@@ -456,7 +485,7 @@ impl Invocation {
             )?;
             emit(writer, level, self.output.as_deref().map(Path::new))
                 .map_err(|error| Failure::Write("object", error))?;
-            links
+            built.links
         } else if let Some(path) = &self.output {
             self.write_source_graph(files, cfg, File::create(path).map_err(write_error)?)?
         } else {
@@ -482,39 +511,34 @@ impl Invocation {
     ) -> Result<names::NativeLinks, Failure> {
         let error = |error| Failure::Write("LowIR", error);
         let mut writer = names::UnitWriter::new(out);
-        let links = self.build_source_graph(
+        let built = self.build_source_graph(
             files,
             cfg,
             |program, identity| writer.write(program, identity).map_err(error),
             None,
         )?;
         writer.finish().map_err(error)?;
-        Ok(links)
+        Ok(built.links)
     }
 
-    /// Check the graph as rustc checks its final crate: every unit expands,
-    /// checks and lowers, and nothing is written. Returns the final guest's
-    /// program and identity.
-    pub(super) fn check_source_graph(
+    /// Compile the graph as rustc compiles its final crate: every unit
+    /// expands, checks and lowers, and `write_unit` receives each unit's
+    /// program in order.
+    pub(super) fn compile_source_graph(
         &self,
         files: &dyn SourceFiles,
-    ) -> Result<Option<(names::Program, names::LibraryIdentity)>, Failure> {
+        write_unit: impl FnMut(names::Program, &names::LibraryIdentity) -> Result<(), Failure>,
+    ) -> Result<Built, Failure> {
         let Mode::LowIr(cfg) = &self.mode else {
             return Err(Failure::Usage("source graphs require LowIR"));
         };
         self.validate_roots(files)?;
-        let mut last = None;
-        self.build_source_graph(
-            files,
-            cfg,
-            |program, _| {
-                last = Some(program);
-                Ok(())
-            },
-            None,
-        )?;
-        let identity = self.source_graph.units.last().and_then(Guest::identity);
-        Ok(last.zip(identity))
+        self.build_source_graph(files, cfg, write_unit, None)
+    }
+
+    /// The final guest's identity, which names its program's symbols.
+    pub(super) fn final_identity(&self) -> Option<names::LibraryIdentity> {
+        self.source_graph.units.last().and_then(Guest::identity)
     }
 
     fn build_source_graph(
@@ -523,7 +547,7 @@ impl Invocation {
         cfg: &cfg::Options,
         mut write_unit: impl FnMut(names::Program, &names::LibraryIdentity) -> Result<(), Failure>,
         mut census: Option<&mut names::TargetIntrinsicCensus>,
-    ) -> Result<names::NativeLinks, Failure> {
+    ) -> Result<Built, Failure> {
         let mut artifacts = names::SourceArtifacts::default();
         let core = self
             .library_identity
@@ -544,6 +568,7 @@ impl Invocation {
         options.layout.compact = true;
         let mut allocator = names::AllocatorSelection::default();
         let mut links = names::NativeLinks::default();
+        let mut reads = None;
         let collect_links = self.metadata.native_links.is_some();
         let mut build = |unit: SourceUnit<'_>| {
             let inputs = if unit.provider {
@@ -551,7 +576,10 @@ impl Invocation {
             } else {
                 Some(artifacts.inputs(unit.externs).map_err(Failure::Metadata)?)
             };
-            let graph = unit.expand(files, inputs, self.procedural.timeout)?;
+            let (graph, read) = unit.expand(files, inputs, self.procedural.timeout)?;
+            if read.is_some() {
+                reads = read;
+            }
             if let Some(census) = census.as_deref_mut() {
                 census
                     .record(&graph)
@@ -578,13 +606,15 @@ impl Invocation {
             }
             Ok(())
         };
+        let core_profile = Profile::default();
         build(SourceUnit {
             key: core_name,
             name: core_name,
             externs: None,
             dep_info: None,
-            stable: false,
-            lints: None,
+            channel: options.channel,
+            profile: &core_profile,
+            track_reads: false,
             edition: self.edition,
             path: self.source.as_deref(),
             cfg,
@@ -625,23 +655,29 @@ impl Invocation {
                 cfg: guest.cfg.as_ref().unwrap_or(cfg),
                 environment: self.source_graph.environments.get(&guest.name),
                 dep_info: guest.dep_info.as_ref(),
-                stable: guest.stable,
-                lints: guest.profile.lints.as_ref(),
+                channel: if guest.stable {
+                    names::ReleaseChannel::Stable
+                } else {
+                    options.channel
+                },
+                profile: &guest.profile,
+                track_reads: self.source_graph.reads_of.as_deref() == Some(guest.name.as_str()),
                 macros: Some(&selection).filter(|selection| !selection.is_empty()),
                 options: &options,
                 provider: false,
                 library,
             })?;
         }
-        Ok(links)
+        Ok(Built { links, reads })
     }
 }
 
 struct SourceUnit<'a> {
     key: &'a str,
     dep_info: Option<&'a DepInfo>,
-    stable: bool,
-    lints: Option<&'a Lints>,
+    channel: names::ReleaseChannel,
+    profile: &'a Profile,
+    track_reads: bool,
     name: &'a str,
     externs: Option<&'a [(String, String)]>,
     edition: Edition,
@@ -661,27 +697,31 @@ impl SourceUnit<'_> {
         files: &dyn SourceFiles,
         inputs: Option<names::MetadataInputs>,
         timeout: Option<std::time::Duration>,
-    ) -> Result<names::Graph, Failure> {
+    ) -> Result<(names::Graph, Option<super::Reads>), Failure> {
         let input = read_input(files, self.path, self.edition)?;
         let root = input.canonical.clone();
         let mut provider = FileSystem {
             files,
             environment: self.environment,
+            closed: self.profile.closed_environment,
             macros: self
                 .macros
                 .map(|selection| procedural::Hosts::load(selection, timeout, self.environment))
                 .transpose()
                 .map_err(Failure::Read)?
                 .flatten(),
-            reads: self.dep_info.map(|_| super::Reads::default()),
+            reads: (self.dep_info.is_some() || self.track_reads).then(super::Reads::default),
         };
         let mut options = self.options.clone();
-        if self.stable {
-            options.channel = names::ReleaseChannel::Stable;
-        }
-        if let Some(lints) = self.lints {
-            options.cap_lints = lints.capped;
+        options.channel = self.channel;
+        if let Some(lints) = &self.profile.lints {
+            options.cap_lints = lints.cap == Some(LintCap::Allow);
+            options.lint_cap = (lints.cap == Some(LintCap::Warn))
+                .then_some(crate::syntax::configuration::Level::Warn);
             options.lint_levels.clone_from(&lints.levels);
+        }
+        if let Some(overflow_checks) = self.profile.overflow_checks {
+            options.overflow_checks = overflow_checks;
         }
         let graph = names::expand(
             input,
@@ -692,11 +732,13 @@ impl SourceUnit<'_> {
             options,
         )
         .map_err(|error| Failure::SourceUnit(self.name.into(), error))?;
-        if let (Some(dep_info), Some(root), Some(reads)) = (self.dep_info, root, provider.reads) {
+        if let (Some(dep_info), Some(root), Some(reads)) =
+            (self.dep_info, root, provider.reads.as_ref())
+        {
             super::write_dep_info(dep_info, &root, reads)
                 .map_err(|error| Failure::Write("dep-info", error))?;
         }
-        Ok(graph)
+        Ok((graph, provider.reads.filter(|_| self.track_reads)))
     }
 
     fn compile(

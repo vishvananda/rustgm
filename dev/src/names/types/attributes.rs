@@ -1373,10 +1373,12 @@ impl Attributes {
         levels: Levels,
         message: impl Into<String>,
     ) -> Result<()> {
-        let level = if graph.source_options.cap_lints {
-            Level::Allow
-        } else {
-            levels[lint as usize]
+        let level = match levels[lint as usize] {
+            _ if graph.source_options.cap_lints => Level::Allow,
+            Level::Deny | Level::Forbid if graph.source_options.lint_cap == Some(Level::Warn) => {
+                Level::Warn
+            }
+            level => level,
         };
         match level {
             Level::Allow => Ok(()),

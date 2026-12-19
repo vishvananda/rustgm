@@ -99,6 +99,9 @@ pub(crate) struct SourceOptions {
     pub(crate) identity: Option<Box<CrateIdentity>>,
     pub(crate) inspection: SourceInspection,
     pub(crate) cap_lints: bool,
+    // A cap above `allow` (rustc's `--cap-lints warn`): no lint is reported
+    // at a higher level. `cap_lints` holds the `allow` cap.
+    pub(crate) lint_cap: Option<crate::syntax::configuration::Level>,
     pub(crate) lint_levels: Box<[(Box<str>, crate::syntax::configuration::Level)]>,
     pub(crate) overflow_checks: bool,
     pub(crate) unwind: bool,

@@ -17,6 +17,10 @@ call it directly (`RUSTC=obj/toolchain/bin/rustgm cargo check`):
     lib/rustlib/rustgm/proc-macro-server/
                                         the server half of the bridge, laid
                                         out as a host tool's tree expects
+    lib/rustlib/rustgm/text-backend     the pinned CPPGM object backend, for
+                                        the text adapter when the in-process
+                                        bridge cannot load; absent when the
+                                        backend is not configured
     lib/rustlib/x86_64-unknown-linux-gnu/lib/
                                         empty: recipes live beside Cargo's units
 
@@ -33,6 +37,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+import backend  # noqa: E402
 import build_self_hosting as whole  # noqa: E402
 import host_tools  # noqa: E402
 import hosted_configuration  # noqa: E402
@@ -110,6 +115,16 @@ def copy_server(destination):
             shutil.copyfile(path, target)
 
 
+def write_text_backend(path):
+    """Record the verified pinned `cppgm`, or remove a stale record."""
+    try:
+        cppgm = Path(backend.load_tools(('cppgm',))['cppgm']).resolve(strict=True)
+    except (OSError, ValueError, KeyError):
+        path.unlink(missing_ok=True)
+        return
+    write_text(path, f'{cppgm}\n')
+
+
 def lay_out(root, compiler):
     root = Path(root).resolve()
     rustlib = root / 'lib/rustlib'
@@ -122,6 +137,7 @@ def lay_out(root, compiler):
         lines = hosted_arguments(sources, strategy)
         write_text(configuration / f'hosted-{strategy}.args', ''.join(f'{line}\n' for line in lines))
     copy_server(configuration / 'proc-macro-server')
+    write_text_backend(configuration / 'text-backend')
     (rustlib / TARGET / 'lib').mkdir(parents=True, exist_ok=True)
     link_compiler(compiler, root / 'bin/rustgm')
     return root

@@ -941,6 +941,8 @@ fn read_input(
 struct FileSystem<'a> {
     files: &'a dyn SourceFiles,
     environment: Option<&'a HashMap<String, String>>,
+    // Whether `environment` holds every variable the crate may read.
+    closed: bool,
     macros: Option<Box<procedural::Hosts>>,
     // What one crate's expansion reads, kept only when its dep-info is wanted.
     reads: Option<Reads>,
@@ -958,6 +960,7 @@ impl<'a> FileSystem<'a> {
         Self {
             files,
             environment: None,
+            closed: false,
             macros: None,
             reads: None,
         }
@@ -1016,6 +1019,8 @@ impl names::ExpansionProvider for FileSystem<'_> {
         let value = if let Some(value) = self.environment.and_then(|variables| variables.get(name))
         {
             names::Environment::Value(value.clone())
+        } else if self.closed {
+            names::Environment::Absent
         } else {
             match env::var(name) {
                 Ok(value) => names::Environment::Value(value),
@@ -1046,7 +1051,7 @@ struct DepInfo {
 /// Write rustc's Makefile dep-info for one crate: a rule for each target
 /// over its root and every file its expansion read, an empty rule per file,
 /// and an `env-dep` line per variable it read, sorted as rustc sorts them.
-fn write_dep_info(dep_info: &DepInfo, root: &Path, reads: Reads) -> io::Result<()> {
+fn write_dep_info(dep_info: &DepInfo, root: &Path, reads: &Reads) -> io::Result<()> {
     fn escape(text: &str) -> String {
         text.replace('\\', "\\\\")
             .replace('\n', "\\n")
@@ -1061,7 +1066,7 @@ fn write_dep_info(dep_info: &DepInfo, root: &Path, reads: Reads) -> io::Result<(
         path.to_string_lossy().replace(' ', "\\ ")
     };
     let mut files = vec![root.to_owned()];
-    files.extend(reads.files.into_iter().filter(|path| path != root));
+    files.extend(reads.files.iter().filter(|path| *path != root).cloned());
     let mut out = String::new();
     for target in &dep_info.targets {
         out.push_str(&target.to_string_lossy().replace(' ', "\\ "));
@@ -1079,9 +1084,9 @@ fn write_dep_info(dep_info: &DepInfo, root: &Path, reads: Reads) -> io::Result<(
     let mut seen = HashSet::default();
     let mut variables: Vec<(String, Option<String>)> = reads
         .variables
-        .into_iter()
+        .iter()
         .filter(|(name, _)| seen.insert(name.clone()))
-        .map(|(name, value)| (escape(&name), value.as_deref().map(escape)))
+        .map(|(name, value)| (escape(name), value.as_deref().map(escape)))
         .collect();
     variables.sort_unstable();
     if !variables.is_empty() {
