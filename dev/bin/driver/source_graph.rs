@@ -36,7 +36,7 @@ pub(super) trait WarningSink {
 /// own `-C debug-assertions` and `-C overflow-checks`, the `proc_macro` cfg
 /// of its crate type, its own lint levels in place of the session's, and
 /// whether its environment holds every variable it may read.
-#[derive(Default)]
+#[derive(Clone, Default)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "each flag is one of rustc's independent per-crate settings"
@@ -55,6 +55,7 @@ pub(super) struct Profile {
 
 /// A guest's lint levels: the `--cap-lints` level, and the command line's
 /// levels in order.
+#[derive(Clone)]
 pub(super) struct Lints {
     pub(super) cap: Option<LintCap>,
     pub(super) levels: Box<[LintSetting]>,
@@ -468,6 +469,7 @@ impl Invocation {
             guest.cfg.as_ref().unwrap_or(cfg),
             guest.crate_name(),
             &self.procedural,
+            || self.expand_source_graph(files),
         )
     }
 
@@ -489,7 +491,7 @@ impl Invocation {
                         "unexpected object during target census".into(),
                     ))
                 },
-                Some(&mut census),
+                Observer::Census(&mut census),
             )?;
             return target_census::write(path, census);
         }
@@ -505,7 +507,7 @@ impl Invocation {
                         .write_unit(program, identity)
                         .map_err(|error| Failure::Write("object", error))
                 },
-                None,
+                Observer::Compile,
             )?;
             emit(writer, level, self.output.as_deref().map(Path::new))
                 .map_err(|error| Failure::Write("object", error))?;
@@ -539,7 +541,7 @@ impl Invocation {
             files,
             cfg,
             |program, identity| writer.write(program, identity).map_err(error),
-            None,
+            Observer::Compile,
         )?;
         writer.finish().map_err(error)?;
         Ok(built.links)
@@ -557,7 +559,36 @@ impl Invocation {
             return Err(Failure::Usage("source graphs require LowIR"));
         };
         self.validate_roots(files)?;
-        self.build_source_graph(files, cfg, write_unit, None)
+        self.build_source_graph(files, cfg, write_unit, Observer::Compile)
+    }
+
+    /// Compile the graph's libraries and return its final guest expanded,
+    /// as a procedural-macro interface reads the macro crate.
+    pub(super) fn expand_source_graph(
+        &self,
+        files: &dyn SourceFiles,
+    ) -> Result<names::Graph, Failure> {
+        let (Mode::LowIr(cfg) | Mode::ExpandedCrate(cfg)) = &self.mode else {
+            return Err(Failure::Usage("source graphs require LowIR"));
+        };
+        // The interface session selects the expanded-crate view, but its
+        // libraries compile as the host session compiles them.
+        let mut cfg = cfg.clone();
+        cfg.enable_body_attributes();
+        cfg.parsing.expansion_view = false;
+        self.validate_roots(files)?;
+        let mut expanded = None;
+        self.build_source_graph(
+            files,
+            &cfg,
+            |_, _| {
+                Err(Failure::Metadata(
+                    "unexpected object while expanding a source graph".into(),
+                ))
+            },
+            Observer::Expand(&mut expanded),
+        )?;
+        expanded.ok_or(Failure::Usage("expected a final source guest"))
     }
 
     /// The final guest's identity, which names its program's symbols.
@@ -570,7 +601,7 @@ impl Invocation {
         files: &dyn SourceFiles,
         cfg: &cfg::Options,
         mut write_unit: impl FnMut(names::Program, &names::LibraryIdentity) -> Result<(), Failure>,
-        mut census: Option<&mut names::TargetIntrinsicCensus>,
+        mut observer: Observer<'_>,
     ) -> Result<Built, Failure> {
         let mut artifacts = names::SourceArtifacts::default();
         let core = self
@@ -604,12 +635,21 @@ impl Invocation {
             if read.is_some() {
                 reads = read;
             }
-            if let Some(census) = census.as_deref_mut() {
-                census
-                    .record(&graph)
-                    .map_err(|error| Failure::SourceUnit(unit.name.into(), error))?;
-                if !unit.library {
-                    return Ok(());
+            match &mut observer {
+                Observer::Compile => {}
+                Observer::Census(census) => {
+                    census
+                        .record(&graph)
+                        .map_err(|error| Failure::SourceUnit(unit.name.into(), error))?;
+                    if !unit.library {
+                        return Ok(());
+                    }
+                }
+                Observer::Expand(expanded) => {
+                    if !unit.library {
+                        **expanded = Some(graph);
+                        return Ok(());
+                    }
                 }
             }
             allocator
@@ -617,7 +657,7 @@ impl Invocation {
                 .map_err(|error| Failure::SourceUnit(unit.name.into(), error))?;
             let (program, metadata, native) =
                 unit.compile(graph, collect_links, links.links_libc())?;
-            if census.is_none()
+            if matches!(observer, Observer::Compile)
                 && let Some(program) = program
             {
                 write_unit(program, unit.identity)?;
@@ -699,6 +739,16 @@ impl Invocation {
         }
         Ok(Built { links, reads })
     }
+}
+
+/// What a session does with its units besides compiling them.
+enum Observer<'a> {
+    /// Write each unit's program.
+    Compile,
+    /// Record each unit's target intrinsics and write no program.
+    Census(&'a mut names::TargetIntrinsicCensus),
+    /// Write no program, and keep the final guest expanded, unchecked.
+    Expand(&'a mut Option<names::Graph>),
 }
 
 struct SourceUnit<'a> {

@@ -35,7 +35,9 @@ Compile the original `proc_macro` library from the pinned sources. Compile a
 procedural-macro crate and its dependencies into one host executable:
 
 - Generate the entry table that rustc's proc-macro harness generates, in
-  source order.
+  source order. Like rustc, collect the entries after expansion: an entry
+  that a `macro_rules!` expansion at the crate root defines is one, in the
+  expansion's place.
 - Link the bridge's server half that your compiler supplies.
 - Record an interface: each entry's name, kind, derive helpers and
   definition location, and the identity of the executable.

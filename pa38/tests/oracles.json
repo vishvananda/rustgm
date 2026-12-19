@@ -11,6 +11,7 @@
     "tests/oracles/expansion/echo-spacing.out": "1aa7e22149b08f6591cee47248fa47c2c08575c578a7385f615b0afe573eb364",
     "tests/oracles/expansion/environment.out": "e095890b5ce8917f497b5e955aaa822ee43f87b23fe1af30398bcb30f14e4e81",
     "tests/oracles/expansion/from-str.out": "c3432ef001f8fe9d1b1aa010220389d70205b31ddb8f589ebae1fe117cdba6fb",
+    "tests/oracles/expansion/generated-entries.out": "829671ee7d46e05958d994cdf0d96a57e421e5fc6f662129047abed9b7ca9199",
     "tests/oracles/expansion/groups.out": "623c3a8cd9cbf9120df59c5cf0ab2436c78b9ddf89bfcbe78925e73a525d5be1",
     "tests/oracles/expansion/literals.out": "21c445ced62853e76d8b8c92d474f93a7c25588cedbbe2758dd0677f79ede2e7",
     "tests/oracles/expansion/nested.out": "9611dbcd5461b69515f3700b74f71c5f7e57eca312fc2aaa1167d86b7e15ffe3",
@@ -32,5 +33,5 @@
     "tests/oracles/scripts/proc-macro2.json": "e2b252cbbb351cd104b468b85cd11f0d21bf9f6768378a483317c7c37b65e142",
     "tests/oracles/scripts/quote.json": "64960201f27d0caf1e9a8a0253888a222eb82a5fda2fc7ce5f7dfafbb5cdc1ac"
   },
-  "outcomes_sha256": "4370722425a67cc33a6152359529c389db52228592b0bb1e574e9c59178faa06"
+  "outcomes_sha256": "0c94e4c6be2c866c5c80f80e34ce9aead84cca561c72be3c25e1dc0f366316df"
 }

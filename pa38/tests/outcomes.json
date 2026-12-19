@@ -23,7 +23,8 @@
     {"name": "introspect", "package": "tests/macros/introspect", "edition": "2021"},
     {"name": "isolation", "package": "tests/macros/isolation", "edition": "2021"},
     {"name": "hygiene", "package": "tests/macros/hygiene", "edition": "2021"},
-    {"name": "course", "package": "tests/macros/course", "edition": "2021", "dependencies": ["unicode_ident", "proc_macro2", "quote"]}
+    {"name": "course", "package": "tests/macros/course", "edition": "2021", "dependencies": ["unicode_ident", "proc_macro2", "quote"]},
+    {"name": "generator", "package": "tests/macros/generator", "edition": "2021"}
   ],
   "expansions": [
     {"name": "spacing", "macros": ["introspect"], "status": 0},
@@ -56,7 +57,10 @@
     {"name": "missing-host", "macros": ["introspect"], "host": {"introspect": "missing"}, "status": 1, "rustc_status": null, "stderr_contains": ["cannot start host"]},
     {"name": "other-host", "macros": ["introspect"], "host": {"introspect": "isolation"}, "status": 1, "rustc_status": null, "stderr_contains": ["the host and the interface describe different builds"]},
     {"name": "hygiene-mixed", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]},
-    {"name": "hygiene-def", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]}
+    {"name": "hygiene-def", "macros": ["hygiene"], "status": 1, "rustc_status": 1, "mode": "--emit-lowir", "stderr_contains": ["unresolved value name"]},
+    {"name": "generated-entries", "macros": ["generator"], "status": 0},
+    {"name": "generated-inactive", "macros": ["generator"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]},
+    {"name": "generated-uninvoked", "macros": ["generator"], "status": 1, "rustc_status": 1, "stderr_contains": ["unresolved macro"]}
   ],
   "programs": [
     {"name": "introspection", "macros": ["introspect"], "status": 0},

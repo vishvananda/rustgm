@@ -3118,16 +3118,21 @@ A procedural-macro crate becomes a host executable in two sessions over the
 same graph.
 
 1. **Interface.** `--emit-expanded-crate` with
-   `--proc-macro-interface-output PATH` expands the std graph, the original
-   `proc_macro` and its dependency, the macro crate's dependencies and the
-   macro crate, which is the session's final guest. It runs no later phase
-   and renders no view.
+   `--proc-macro-interface-output PATH` reads the macro crate, the session's
+   final guest after the std graph, the original `proc_macro` and its
+   dependency and the macro crate's dependencies. It renders no view.
    - `--proc-macro-crate NAME` makes guest NAME a procedural-macro crate: the
      compiler-controlled `proc_macro` cfg holds for it alone, and only its
      root may carry `#[proc_macro]`, `#[proc_macro_attribute]` and
      `#[proc_macro_derive]`.
    - After expansion, RustGM collects those functions in definition order.
      Each must be a `pub fn` in the crate root, as rustc requires.
+   - Only an item macro at the crate root can define an entry there. A root
+     that invokes none is read as parsed, and no other guest is compiled.
+     A root that invokes one, such as a `macro_rules!` macro that defines
+     entries, is expanded over the graph: the session compiles every other
+     guest, as the host session does, and expands the macro crate. The
+     expanded items stand in the invocation's place.
    - `--proc-macro-interface-output PATH` receives the interface artifact.
    - `--proc-macro-harness-output PATH` receives the harness crate.
    - `--proc-macro-identity KEY` gives the identity key that both record.
@@ -3140,8 +3145,8 @@ The harness crate is the table rustc's harness generates
 `proc_macro::bridge::client::Client` per entry, built by `Client::expand1` or
 `Client::expand2`, in the interface's order. Its `main` passes the table and
 the identity key to the server crate's `serve`, and returns `serve`'s exit
-code. Expanding the graph costs a small part of compiling it, so the first
-session adds little to the host build.
+code. A crate whose root is read as parsed adds almost nothing to the host
+build.
 
 The server crate is the bridge's server half. It plays the part
 `rustc_expand/src/proc_macro_server.rs` plays inside rustc. It is course

@@ -539,7 +539,28 @@ struct SourceInherentMembers {
     primitives: Box<[metadata::primitive_inherent::Entry]>,
 }
 
+/// The crate root's file after expansion, for a tool that reads the expanded
+/// items themselves, as the procedural-macro interface does. An item macro
+/// there has become an `Expansion` node that lists its items.
+pub(crate) struct RootSyntax<'a> {
+    pub(crate) source: &'a crate::source::Source,
+    pub(crate) arena: &'a crate::syntax::Arena,
+    pub(crate) configuration: &'a crate::syntax::configuration::Configuration,
+    pub(crate) items: crate::syntax::Children,
+}
+
 impl Graph {
+    pub(crate) fn root_syntax(&self) -> RootSyntax<'_> {
+        let root = self.modules.get(ROOT);
+        let file = self.modules.file(root.file);
+        RootSyntax {
+            source: &file.source,
+            arena: &file.arena,
+            configuration: &file.configuration,
+            items: root.items,
+        }
+    }
+
     pub(crate) fn retain_source_async_drop_bodies(&mut self) {
         if self.syntax_features.async_signatures && self.requests_feature("async_drop") {
             self.source_options.bodies.generated = true;

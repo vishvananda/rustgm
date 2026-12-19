@@ -4,10 +4,11 @@ use std::io::{self, Write};
 use crate::driver::Failure;
 use crate::interner::{NameId, Names};
 use crate::lexer::Kind as Token;
+use crate::names::RootSyntax;
 use crate::source::{Diagnostic, Offset, Span};
 use crate::syntax::configuration::NameAttribute;
 use crate::syntax::items::{ItemKind, Visibility};
-use crate::syntax::{Arena, Syntax};
+use crate::syntax::{Arena, Children, NodeId, Syntax};
 use crate::token_tree::{Delimiter, Siblings, TreeKind};
 use crate::{cfg, names, parser};
 
@@ -28,6 +29,7 @@ pub(in crate::driver) fn write_interface(
     cfg: &cfg::Options,
     crate_name: &str,
     options: &Options,
+    expand: impl FnOnce() -> Result<names::Graph, Failure>,
 ) -> Result<(), Failure> {
     let (Some(identity), Some(harness_path), Some(interface_path)) = (
         options.identity.as_deref(),
@@ -38,8 +40,35 @@ pub(in crate::driver) fn write_interface(
             "procedural macro interface requires identity and both output paths",
         ));
     };
+    let (arena, root, configuration) =
+        parser::parse_named_crate(&input.source, cfg).map_err(Failure::Diagnostic)?;
+    let root = configuration
+        .active_node(&arena, root)
+        .ok_or_else(|| diagnostic(0, "inactive procedural macro crate"))?;
+    let Syntax::Crate(items) = arena.node(root).kind else {
+        return Err(diagnostic(0, "expected a procedural macro crate"));
+    };
+    let parsed = RootSyntax {
+        source: &input.source,
+        arena: &arena,
+        configuration: &configuration,
+        items,
+    };
+    // rustc collects the entries after expansion (`proc_macro_harness`).
+    // Only an item macro at the crate root can add an entry there, so a
+    // root without one is read as parsed, and a root with one is expanded
+    // over the session's graph.
+    let expanded = if invokes_item_macros(&parsed) {
+        Some(expand()?)
+    } else {
+        None
+    };
+    let syntax = match &expanded {
+        Some(graph) => graph.root_syntax(),
+        None => parsed,
+    };
     let mut names = Names::default();
-    let entries = collect_entries(&input.source, cfg, &mut names)?;
+    let entries = collect_entries(&syntax, &mut names)?;
     let io_error = |error| Failure::Write("procedural macro host", error);
     let mut harness = Vec::new();
     write_harness(&mut harness, identity, crate_name, &entries).map_err(io_error)?;
@@ -52,19 +81,51 @@ pub(in crate::driver) fn write_interface(
     Ok(())
 }
 
+fn invokes_item_macros(syntax: &RootSyntax<'_>) -> bool {
+    syntax.arena.children(syntax.items).any(|item| {
+        syntax
+            .configuration
+            .active_node(syntax.arena, item)
+            .is_some_and(|node| {
+                matches!(syntax.arena.node(node).kind, Syntax::Item(id, _)
+                if matches!(
+                    syntax.arena.items.records[id.0 as usize].kind,
+                    ItemKind::MacroInvocation(_)
+                ))
+            })
+    })
+}
+
+/// The active items of the crate root in order, each item macro's expanded
+/// items in its place. An unexpanded invocation contributes none.
+fn root_items(syntax: &RootSyntax<'_>, items: Children, out: &mut Vec<NodeId>) {
+    for item in syntax.arena.children(items) {
+        let Some(node) = syntax.configuration.active_node(syntax.arena, item) else {
+            continue;
+        };
+        if let Syntax::Item(id, _) = syntax.arena.node(node).kind
+            && let ItemKind::MacroInvocation(invocation) =
+                syntax.arena.items.records[id.0 as usize].kind
+        {
+            if let Syntax::Expansion(expanded, _) = syntax.arena.node(invocation).kind {
+                root_items(syntax, expanded, out);
+            }
+            continue;
+        }
+        out.push(node);
+    }
+}
+
 fn collect_entries<'a>(
-    source: &'a crate::source::Source,
-    cfg: &cfg::Options,
+    syntax: &RootSyntax<'a>,
     names: &mut Names,
 ) -> Result<Vec<Entry<'a>>, Failure> {
-    let (arena, root, configuration) =
-        parser::parse_named_crate(source, cfg).map_err(Failure::Diagnostic)?;
-    let root = configuration
-        .active_node(&arena, root)
-        .ok_or_else(|| diagnostic(0, "inactive procedural macro crate"))?;
-    let Syntax::Crate(items) = arena.node(root).kind else {
-        return Err(diagnostic(0, "expected a procedural macro crate"));
-    };
+    let &RootSyntax {
+        source,
+        arena,
+        configuration,
+        ..
+    } = syntax;
     let mut attributes = HashMap::default();
     for &(owner, attribute) in &configuration.name_attributes {
         let NameAttribute::ProcMacro {
@@ -76,7 +137,7 @@ fn collect_entries<'a>(
         else {
             continue;
         };
-        let Some(owner) = configuration.active_node(&arena, owner) else {
+        let Some(owner) = configuration.active_node(arena, owner) else {
             continue;
         };
         if !valid {
@@ -87,12 +148,10 @@ fn collect_entries<'a>(
         }
     }
     let mut entries = Vec::with_capacity(attributes.len());
-
+    let mut items = Vec::new();
+    root_items(syntax, syntax.items, &mut items);
     let mut exports = HashSet::default();
-    for owner in arena.children(items) {
-        let Some(node) = configuration.active_node(&arena, owner) else {
-            continue;
-        };
+    for node in items {
         let Some((offset, kind, group)) = attributes.remove(&node) else {
             continue;
         };
@@ -123,7 +182,7 @@ fn collect_entries<'a>(
         let span = item.name.ok_or_else(invalid)?;
         let function = source.spelling(span);
         let (export, helpers) = match group {
-            Some(group) => derive(source, &arena, arena.forest.group_contents(group), names)
+            Some(group) => derive(source, arena, arena.forest.group_contents(group), names)
                 .ok_or_else(|| diagnostic(offset, "invalid procedural macro derive signature"))?,
             None => (names.intern(function), Vec::new()),
         };
