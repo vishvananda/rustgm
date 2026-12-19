@@ -1,0 +1,26 @@
+{
+  "provider": "provider.rs",
+  "inputs": [
+    "imported-field.rs",
+    "local-field.rs",
+    "unbounded-field.rs",
+    "unflagged-use.rs"
+  ],
+  "accepted": {
+    "imported-field.rs": "base proved Equal<T>'s field Names<T> from T: Flags, whose supertrait Base requires 'static; the client only uses Equal<T> under T: Flags.",
+    "local-field.rs": "The client's own Mine<T: Flags> holds Names<T>; the imported supertrait Base: 'static gives T: 'static."
+  },
+  "rejected": [
+    {
+      "path": "unbounded-field.rs",
+      "rustc": "E0310",
+      "reason": "The client's Mine<T> holds Names<T> without any bound that gives T: 'static."
+    },
+    {
+      "path": "unflagged-use.rs",
+      "rustc": "E0277",
+      "reason": "Equal<T> requires T: Flags; T: Base alone does not satisfy it."
+    }
+  ],
+  "provider_contract": "Base: 'static and Flags: Base; Names<B: 'static> holds &'static [B]; Equal<T: Flags> holds Names<T>; u8 implements both traits."
+}

@@ -16,7 +16,7 @@ while remaining unpublished until integration:
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 174 cases, 110 native
+- `generic-transport` (`units/generic-transport.json`, 208 cases, 131 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
@@ -53,6 +53,10 @@ while remaining unpublished until integration:
   `#[fundamental]` trait. A fresh client's blanket impl over the trait stays
   disjoint from its impls for `u8` and `&u8`, which the provider cannot later
   implement it for.
+  `spec/imported-field-outlives/` checks an imported `Equal<T: Flags>` whose
+  field needs the `T: 'static` that `Flags`'s supertrait implies. A fresh
+  client uses it without proving its fields again, and its own type holding
+  the field relies on the imported supertrait.
 
 The [student test plan](../../docs/pa29-student-test-plan.md) covers the
 ordinary provider, const and lifetime binders, trait dispatch, same-name

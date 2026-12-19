@@ -113,7 +113,8 @@ impl Checker<'_> {
             else {
                 unreachable!();
             };
-            if generic == List::EMPTY && bounded.is_empty() {
+            // The crate that declares an imported nominal proved its fields.
+            if generic == List::EMPTY && bounded.is_empty() || self.graph.def(def).site.is_none() {
                 continue;
             }
             let source = nominal.source;
@@ -158,14 +159,21 @@ impl Checker<'_> {
                 self.static_field_type(&bounded, &mut proof, &mut pending, (ty, site, depth))?;
             }
             proof.collect_projection_demands(&mut projection_demands);
-            if !projection_demands.is_empty() {
+            // A trait bound implies the outlives bounds of the trait's
+            // supertraits, such as `T: 'static` from `T: Flags` where
+            // `Flags: 'static`, which a field's own bounds may require.
+            let supertrait_outlives = proof.requirement_count() > 0
+                && self.generics.nominals_with_trait_bounds.contains_key(&def);
+            if supertrait_outlives || !projection_demands.is_empty() {
                 assumptions.clear();
                 assumptions.extend(self, def, source)?;
-                assumptions.extend_storage_projection_contracts(
-                    self,
-                    source,
-                    projection_demands.iter().copied(),
-                )?;
+                if !projection_demands.is_empty() {
+                    assumptions.extend_storage_projection_contracts(
+                        self,
+                        source,
+                        projection_demands.iter().copied(),
+                    )?;
+                }
                 for &premise in &assumptions.derived {
                     if matches!(premise, Predicate::Type(..) | Predicate::Region(..)) {
                         proof.predicate(&self.typed, premise, true, source);

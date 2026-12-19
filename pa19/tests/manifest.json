@@ -14580,6 +14580,45 @@
       "maintainer_origin": "dev/tests/trait_bounds.rs"
     },
     {
+      "path": "tests/spec/trait-bounds/trait-super-outlives-field.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/trait-bounds/trait-super-outlives-field-missing.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
+      "path": "tests/spec/trait-bounds/trait-super-outlives-field-short.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      }
+    },
+    {
       "path": "tests/spec/trait-bounds/trait-super-placeholder-argument.rs",
       "exit_status": 1,
       "features": [
