@@ -33,7 +33,10 @@ existing LowIR backend contract.
   without a written impl. For example, `impl<T: ?Sized + Read> Read for &mut T`
   conflicts with an impl for `&mut dyn Child` if `Child: Read`. A distinct
   trait with the same name supplies no such evidence. Check whether any
-  implementation could apply to the object before ruling out overlap
+  implementation could apply to the object before ruling out overlap.
+  Even when `A` is open, `dyn Read<A>` is unsized. An impl for `&T` with
+  the implicit `T: Sized` cannot match `&dyn Read<A>`. With `T: ?Sized`
+  instead, the two impls can overlap
   (`tests/spec/members/object-coherence/`).
 - Permit nominal struct-tail reference `as` casts through the existing object
   coercion proof and selected terminal conversion. Preserve single evaluation,

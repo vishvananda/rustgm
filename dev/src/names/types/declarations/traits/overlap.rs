@@ -23,6 +23,8 @@ fn has_definite_unsized_tail(
             Some(Shape::Slice(_) | Shape::Primitive(Primitive::Str) | Shape::Object(..)) => {
                 return Ok(true);
             }
+            // An object stays unsized while its generic arguments are open.
+            None if terms.is_deferred_object(ty) => return Ok(true),
             Some(Shape::Tuple(fields)) => {
                 let Some(last) = terms.list_len(types, ty, fields).checked_sub(1) else {
                     return Ok(false);

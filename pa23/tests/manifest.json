@@ -6825,6 +6825,40 @@
       "features": [
         "pa23.members"
       ]
+    },
+    {
+      "path": "tests/spec/members/object-coherence/generic-object.rs",
+      "source_sha256": "68a4933a2e671a6d1d7dae8b3ce62656a6c361cae1454b49d0e0b5f9863f66d7",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/members/object-coherence/unsized-overlap.rs",
+      "source_sha256": "7574a79309c9100bfae92499bb385133297d65ad800801f518819c848bb1f4af",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.members"
+      ]
     }
   ]
 }
