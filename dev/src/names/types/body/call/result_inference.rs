@@ -215,17 +215,29 @@ impl Body<'_, '_> {
         actual: Term,
         expected: Term,
     ) -> Result<()> {
-        if !self.checker.graph.has_source_sysroot() {
-            return Ok(());
-        }
         let Some(actual) = self.scratch.terms.root(actual).concrete() else {
             return Ok(());
         };
         let expected = self.scratch.terms.root(expected);
         let types = &self.checker.typed.types;
-        if !types.has_regions(actual)
+        if self.scratch.terms.variable_class(expected) != Some(Class::Any)
+            || !types.has_regions(actual)
+        {
+            return Ok(());
+        }
+        // An earlier operand can determine the lifetime in C::Input once
+        // the impl is selected. Coerce a shared borrow to that lifetime
+        // without equating it with the lifetime supplied by the caller.
+        if position != 0
+            && matches!(types.get(actual), Shape::Reference(false, ..))
+            && let Some(&formal) = types.lists.get(template.parameters).get(position)
+            && matches!(types.get(formal), Shape::Projection(..))
+        {
+            let view = self.fresh_operand_regions(source, actual)?;
+            return self.unify(expected, view.into(), source);
+        }
+        if !self.checker.graph.has_source_sysroot()
             || !matches!(types.get(actual), Shape::Aggregate(..))
-            || self.scratch.terms.variable_class(expected) != Some(Class::Any)
         {
             return Ok(());
         }

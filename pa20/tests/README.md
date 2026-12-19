@@ -1,10 +1,13 @@
 # PA20 fixture ownership
 
-The manifest registers 1,792 exact text-oracle cases. The semantic lane has
-537 accepted and 97 rejected cases. The LowIR lane has 713 accepted and
-445 rejected programs. Two semantic-positive fixtures retain a lifetime
+The manifest registers 1,798 exact text-oracle cases. The semantic lane has
+540 accepted and 97 rejected cases. The LowIR lane has 715 accepted and
+446 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
+In `selection/projected-input/`, a projected argument can use a shorter
+borrow with either a temporary or a named receiver. A receiver whose
+implementation fixes the input to `'static` rejects a short borrow.
 
 Fixture families:
 

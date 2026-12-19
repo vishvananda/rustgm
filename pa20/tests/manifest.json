@@ -29562,6 +29562,102 @@
         "pa20.constants"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/selection/projected-input/semantics/temporary.rs",
+      "source_sha256": "17a9505c66e8df827c28f5c169c4ab1205aa5c8e655f5b7d5da83c2602392d1c",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/selection/projected-input/semantics/binding.rs",
+      "source_sha256": "ae00bc3a65debd40e084da3ee8c8963d2d53cbd9bacd36360a93541fb54a717e",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/selection/projected-input/semantics/static-input.rs",
+      "source_sha256": "fe44bd850f3d682fc3bf6644b7b612fe9afff68802fc99a389e45078c31f1827",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj",
+        "reason": "Trait inspection retains the projected lifetime obligation. LowIR and rustc reject the argument because a short borrow cannot supply a static input."
+      }
+    },
+    {
+      "path": "tests/spec/selection/projected-input/lowir/temporary.rs",
+      "source_sha256": "17a9505c66e8df827c28f5c169c4ab1205aa5c8e655f5b7d5da83c2602392d1c",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/selection/projected-input/lowir/binding.rs",
+      "source_sha256": "ae00bc3a65debd40e084da3ee8c8963d2d53cbd9bacd36360a93541fb54a717e",
+      "exit_status": 0,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/selection/projected-input/lowir/static-input.rs",
+      "source_sha256": "fe44bd850f3d682fc3bf6644b7b612fe9afff68802fc99a389e45078c31f1827",
+      "exit_status": 1,
+      "features": [
+        "pa20.selection"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

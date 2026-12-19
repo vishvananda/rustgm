@@ -212,6 +212,12 @@ the other fields. If the method returns a tuple, a reference in its result
 must still satisfy the caller's lifetime requirements
 ([tuple receivers](tests/spec/selection/tuple-receiver/)).
 
+When a call takes `&mut C` and `C::Input`, the selected impl can give
+`Input` a lifetime from `C`. A shared reference passed for that input can
+borrow for the shorter lifetime. If the impl requires `'static`, the
+argument must meet that requirement
+([projected inputs](tests/spec/selection/projected-input/)).
+
 An environment's premises hold at their normal form under its own associated
 equalities. With `I: Iter<Item = A>`, the premise `I::Item: Dup` proves `A: Dup`
 for calls, methods, nominal bounds and an associated type's declared bounds.
