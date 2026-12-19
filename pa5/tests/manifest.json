@@ -1617,6 +1617,50 @@
       }
     },
     {
+      "path": "tests/spec/reject/external-type-generics.rs",
+      "exit_status": 1,
+      "features": [
+        "pa5.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/reject/external-type-bounds.rs",
+      "exit_status": 1,
+      "features": [
+        "pa5.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/reject/external-type-where.rs",
+      "exit_status": 1,
+      "features": [
+        "pa5.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/reject/external-type-definition.rs",
+      "exit_status": 1,
+      "features": [
+        "pa5.reject"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
       "path": "tests/spec/reject/external-initializer.rs",
       "exit_status": 1,
       "features": [
@@ -2653,6 +2697,17 @@
     },
     {
       "path": "tests/spec/attributes/disabled-missing-definitions.rs",
+      "exit_status": 0,
+      "features": [
+        "pa5.attributes"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/attributes/disabled-external-type-generics.rs",
       "exit_status": 0,
       "features": [
         "pa5.attributes"

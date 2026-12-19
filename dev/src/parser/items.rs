@@ -524,28 +524,34 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             "type" => {
                 let keyword = self.take()?;
                 name = Some(self.identifier()?);
+                generics = self.generic_parameters()?;
+                let bounds = if self.eat(":")? {
+                    self.bounds()?
+                } else {
+                    Children::default()
+                };
+                let where_start = self.scratch.len();
+                self.where_predicates()?;
+                let ty = if self.eat("=")? {
+                    let ty = self.ty()?.0;
+                    self.where_predicates()?;
+                    Some(ty)
+                } else {
+                    None
+                };
+                where_clause = self.list(where_start);
+                self.expect(";")?;
+                self.check_definition(owner, ty.is_some())?;
                 if owner == Owner::External {
-                    self.expect(";")?;
+                    // rustc parses the whole alias grammar here and rejects
+                    // the rest only in an item that configuration keeps.
+                    self.check_foreign_type(
+                        !bounds.is_empty(),
+                        !generics.is_empty(),
+                        !where_clause.is_empty(),
+                    )?;
                     ItemKind::ForeignType(keyword)
                 } else {
-                    generics = self.generic_parameters()?;
-                    let bounds = if self.eat(":")? {
-                        self.bounds()?
-                    } else {
-                        Children::default()
-                    };
-                    let where_start = self.scratch.len();
-                    self.where_predicates()?;
-                    let ty = if self.eat("=")? {
-                        let ty = self.ty()?.0;
-                        self.where_predicates()?;
-                        Some(ty)
-                    } else {
-                        None
-                    };
-                    where_clause = self.list(where_start);
-                    self.expect(";")?;
-                    self.check_definition(owner, ty.is_some())?;
                     ItemKind::TypeAlias(bounds, ty)
                 }
             }
@@ -791,6 +797,27 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             (Owner::External, true) => "external item cannot have a definition",
             _ => return Ok(()),
         };
+        self.defer_item_error(message)
+    }
+
+    /// rustc's checks of an external `type`, after its body: bounds,
+    /// generic parameters, then a `where` clause.
+    fn check_foreign_type(&mut self, bounds: bool, generics: bool, clause: bool) -> Result<()> {
+        let message = if bounds {
+            "bounds on `type`s in `extern` blocks have no effect"
+        } else if generics {
+            "`type`s inside `extern` blocks cannot have generic parameters"
+        } else if clause {
+            "`type`s inside `extern` blocks cannot have `where` clauses"
+        } else {
+            return Ok(());
+        };
+        self.defer_item_error(message)
+    }
+
+    /// Report `message` at the item about to be pushed, once configuration
+    /// keeps it.
+    fn defer_item_error(&mut self, message: &'static str) -> Result<()> {
         let diagnostic = self.error(message)?;
         let node = NodeId::new(self.arena.len());
         match &mut self.definitions {

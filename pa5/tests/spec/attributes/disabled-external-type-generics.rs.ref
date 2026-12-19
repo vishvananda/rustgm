@@ -1,0 +1,57 @@
+configured 3 false
+attribute-effect 3 0 0 root cfg=false
+configured 7 false
+attribute-effect 7 1 1 root cfg=false
+configured 16 false
+attribute-effect 16 2 2 root cfg=false
+configured 20 false
+attribute-effect 20 3 3 root cfg=false
+configured 26 false
+attribute-effect 26 4 4 root cfg=false
+active [0,21,27,28,29]
+node 0 14 17 literal 0
+value 0 string 14 17 1 "C"
+node 1 53 55 generic Lifetime "'a" - [] -
+node 2 42 57 item 0
+item 0 "Hooks" private [1] [] foreign-type
+node 3 24 57 attributed 0 1 2
+node 4 93 95 generic Lifetime "'a" - [] -
+node 5 97 98 generic Type "T" - [] -
+node 6 80 100 item 1
+item 1 "Session" private [4,5] [] foreign-type
+node 7 62 100 attributed 1 2 6
+node 8 136 138 generic Lifetime "'a" - [] -
+node 9 141 145 name "Send"
+node 10 141 145 bound false [] 9
+node 11 164 168 name "Self"
+node 12 170 172 name "'a"
+node 13 170 172 bound false [] 12
+node 14 164 172 where [] 11 [13]
+node 15 123 173 item 2
+item 2 "Bounded" private [8] [14] foreign-type
+node 16 105 173 attributed 2 3 15
+node 17 209 210 generic Type "T" - [] -
+node 18 214 215 name "T"
+node 19 196 216 item 3
+item 3 "Defined" private [17] [] foreign-type
+node 20 178 216 attributed 3 4 19
+node 21 0 218 item 4
+item 4 - private [] [] extern-block true 0 [3,7,16,20]
+node 22 247 250 deferred-literal string "\"C\""
+node 23 269 271 generic Lifetime "'a" - [] -
+node 24 257 273 item 5
+item 5 "Opaque" private [23] [] foreign-type
+node 25 233 275 item 6
+item 6 - private [] [] extern-block true 22 [24]
+node 26 219 275 attributed 4 5 25
+node 27 286 288 block Plain [] -
+node 28 276 288 item 7
+item 7 "main" private [] [] function false false false false - [] - 27
+node 29 0 288 crate [21,26,28]
+attribute-capture 0 outer 24 37 "#[cfg(false)]"
+attribute-capture 1 outer 62 75 "#[cfg(false)]"
+attribute-capture 2 outer 105 118 "#[cfg(false)]"
+attribute-capture 3 outer 178 191 "#[cfg(false)]"
+attribute-capture 4 outer 219 232 "#[cfg(false)]"
+root 29
+eof 289
