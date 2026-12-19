@@ -1115,6 +1115,26 @@ impl TypedCrate {
             .insert(def);
     }
 
+    /// Record that `def`'s imported body wraps where this crate's arithmetic
+    /// would be checked: its own crate wraps, and the function does not
+    /// inherit the overflow checks of the crate instantiating it.
+    pub(super) fn set_body_wraps(&mut self, def: DefId) {
+        self.wrapping_bodies
+            .get_or_insert_with(Box::default)
+            .insert(def);
+    }
+
+    /// Whether this crate exports `def`'s body as wrapping: its arithmetic
+    /// wraps and the function or closure does not inherit a dependent's
+    /// checks.
+    pub(super) fn exports_wrapping_body(&self, graph: &Graph, def: DefId) -> bool {
+        graph.source_options.arithmetic == crate::names::Arithmetic::Wrapping
+            && !self.inherit_overflow_checks.as_ref().is_some_and(|sites| {
+                self.function_body(def)
+                    .is_some_and(|function| sites.contains(&function.source))
+            })
+    }
+
     pub(super) fn inherit_caller_tracking(&mut self) {
         if let Some(tracked) = &mut self.caller_tracking {
             for method in &self.traits.methods {

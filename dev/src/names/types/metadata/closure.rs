@@ -133,6 +133,7 @@ pub(super) fn publish_children(
                 flavor.const_ |= const_;
             })
             .or_insert(BodyFlavor {
+                wraps: false,
                 generic: code,
                 const_,
                 owner: crate::names::metadata::BodyOwner::Closure,

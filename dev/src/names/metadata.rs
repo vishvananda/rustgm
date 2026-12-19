@@ -169,7 +169,14 @@ pub(super) struct BodyFlavor {
     pub(super) generic: bool,
     pub(super) const_: bool,
     pub(super) owner: BodyOwner,
+    // The body's arithmetic wraps (`WRAPPING_BODY`). The exporter sets the
+    // bit when it writes the row; the reader records it here.
+    pub(super) wraps: bool,
 }
+
+/// A body flavor bit for a generic body: the exporting crate's arithmetic
+/// wraps and the function does not inherit a dependent's overflow checks.
+pub(super) const WRAPPING_BODY: u8 = 0x40;
 
 impl BodyFlavor {
     pub(super) fn closure(self) -> bool {

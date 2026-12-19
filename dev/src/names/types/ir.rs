@@ -105,6 +105,8 @@ pub(crate) struct BodyCrate {
     target_features:
         Option<Box<crate::fasthash::HashMap<DefId, super::x86_features::TargetFeatures>>>,
     overflow_checks: bool,
+    arithmetic: crate::names::Arithmetic,
+    wrapping_bodies: Option<Box<crate::fasthash::HashSet<DefId>>>,
     validity_panic: Option<(DefId, TypeId)>,
     poll_ready: Option<u32>,
     caller_tracking: Option<Box<crate::fasthash::HashSet<DefId>>>,
@@ -124,6 +126,20 @@ pub(crate) struct BodyCrate {
 }
 
 impl BodyCrate {
+    /// Whether integer overflow in `symbol`'s body panics: this crate's
+    /// arithmetic is checked, and the body is not one imported from a crate
+    /// whose arithmetic wraps (`TypedCrate::set_body_wraps`).
+    fn checks_overflow(&self, symbol: DefId) -> bool {
+        self.arithmetic == crate::names::Arithmetic::Checked
+            && !self.wrapping_bodies.as_ref().is_some_and(|bodies| {
+                let definition = self
+                    .instance_names
+                    .get(&symbol)
+                    .map_or(symbol, |&(def, _)| def);
+                bodies.contains(&definition)
+            })
+    }
+
     fn tracks_caller(&self, symbol: DefId) -> bool {
         self.caller_layout.is_some()
             && self.caller_tracking.as_ref().is_some_and(|tracked| {

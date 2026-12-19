@@ -259,12 +259,14 @@ dependency's interface digest is unchanged, even when Cargo reruns the unit.
 6. Programs and build scripts, done: a whole-graph session, the backend
    object, and a `cc` link with the native-link plan and the unwind
    personality. `-o`, `--out-dir`, `-C extra-filename`, `-C panic`,
-   `-C opt-level`, `-C linker`, `-C link-arg(s)` and debug assertions behave
-   as rustc's; a build script links and runs. Still to do:
-   - Overflow checks off. RustGM's lowering checks every integer operation,
-     so `-C overflow-checks=off` and `-O` panic where rustc wraps. The
-     setting must reach lowering per crate, with
-     `#[rustc_inherit_overflow_checks]` taking the final crate's.
+   `-C opt-level`, `-C linker`, `-C link-arg(s)`, debug assertions and
+   overflow checks behave as rustc's; a build script links and runs. Each
+   crate's arithmetic follows its own `-C overflow-checks`, the sysroot's
+   wraps as rustc's dist build does, and a generic body keeps its crate's
+   setting where it is instantiated, except that
+   `#[rustc_inherit_overflow_checks]` functions and closures follow the
+   instantiating crate. PA46's `options/` family needs cases for
+   `-C overflow-checks` and `-O`. Still to do:
    - One object per session, so the final unit's opt-level applies to the
      whole graph.
    - The hosted std lacks std's `backtrace` feature, so a panic omits

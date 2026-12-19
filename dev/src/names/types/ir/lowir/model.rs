@@ -654,6 +654,8 @@ pub(super) struct Builder {
     pub(super) drop_handlers: Vec<super::unwind::DropHandler>,
     pub(super) scalar_panics: [Option<super::unwind::RuntimeCall>; 2],
     pub(super) unwind_protected: bool,
+    // Integer `+`, `-`, `*`, shifts and negation wrap instead of panicking.
+    pub(super) wrapping: bool,
     next_block: usize,
     next_temp: u32,
     next_object: u32,
@@ -674,6 +676,7 @@ impl Builder {
             drop_handlers: Vec::new(),
             scalar_panics: [None; 2],
             unwind_protected: false,
+            wrapping: false,
             next_block: reserved_blocks,
             next_temp: 0,
             next_object: 0,

@@ -104,11 +104,25 @@ pub(crate) struct SourceOptions {
     pub(crate) lint_cap: Option<crate::syntax::configuration::Level>,
     pub(crate) lint_levels: Box<[(Box<str>, crate::syntax::configuration::Level)]>,
     pub(crate) overflow_checks: bool,
+    pub(crate) arithmetic: Arithmetic,
     pub(crate) unwind: bool,
     pub(crate) bodies: SourceBodies,
     pub(crate) layout: SourceLayout,
     pub(crate) contract_limits: SourceContractLimits,
     pub(crate) channel: ReleaseChannel,
+}
+
+/// What the crate's own integer arithmetic does on overflow: rustc's
+/// `-C overflow-checks`. Course modes check unless told otherwise.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Arithmetic {
+    /// `+`, `-`, `*`, shifts and negation panic on overflow.
+    #[default]
+    Checked,
+    /// They wrap, and a shift masks its amount, except in functions with
+    /// `#[rustc_inherit_overflow_checks]`, which follow the crate they are
+    /// instantiated into.
+    Wrapping,
 }
 
 /// The release channel a crate is compiled on.

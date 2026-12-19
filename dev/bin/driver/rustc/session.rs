@@ -245,10 +245,11 @@ impl Plan<'_> {
         if self.library {
             arguments.source_graph.set_final_library();
         }
-        Ok((
-            Invocation::configure(arguments).map_err(Error::Compile)?,
-            key,
-        ))
+        let mut invocation = Invocation::configure(arguments).map_err(Error::Compile)?;
+        // rustc's sysroot is built without overflow checks; every unit's
+        // crate takes its own setting from its profile.
+        invocation.source_options.arithmetic = crate::names::Arithmetic::Wrapping;
+        Ok((invocation, key))
     }
 }
 

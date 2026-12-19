@@ -58,6 +58,9 @@ pub(crate) enum BodyAttributeKind {
     TrackCaller {
         word: bool,
     },
+    // `#[rustc_inherit_overflow_checks]`: the function's arithmetic follows
+    // the overflow checks of the crate it is instantiated into.
+    InheritOverflowChecks,
     Naked {
         word: bool,
     },
@@ -103,8 +106,9 @@ impl BodyAttribute {
         record: &Attribute,
     ) -> Option<Self> {
         use BodyAttributeKind::{
-            Bench, DiagnosticDirective, Documentation, Inline, Linkage, Lint, MustUse, Naked,
-            PrimitiveDocumentation, Test, TestCase, TrackCaller, TraitDiagnostic, WordPath,
+            Bench, DiagnosticDirective, Documentation, InheritOverflowChecks, Inline, Linkage,
+            Lint, MustUse, Naked, PrimitiveDocumentation, Test, TestCase, TrackCaller,
+            TraitDiagnostic, WordPath,
         };
 
         let Syntax::Meta { path, input } = &record.syntax else {
@@ -160,6 +164,9 @@ impl BodyAttribute {
                 "track_caller" => TrackCaller {
                     word: matches!(input, Input::Word),
                 },
+                "rustc_inherit_overflow_checks" if matches!(input, Input::Word) => {
+                    InheritOverflowChecks
+                }
                 "no_mangle" => Linkage(LinkageAttribute::NoMangle, None),
                 "rustc_std_internal_symbol" if matches!(input, Input::Word) => {
                     Linkage(LinkageAttribute::StdInternalSymbol, None)

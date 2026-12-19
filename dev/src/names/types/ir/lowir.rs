@@ -1238,6 +1238,7 @@ impl Lower<'_> {
         let mut build = Builder::new(blocks.len());
         // Bootstrap programs retain their specified aggregate copy form.
         build.vector_copies = self.vector_copies;
+        build.wrapping = !self.source.checks_overflow(body.def);
         self.frame_saved = frame;
         let mut generator = frame
             .map(|frame| resumable::GeneratorDispatch::new(self, &mut build, body, order, frame))

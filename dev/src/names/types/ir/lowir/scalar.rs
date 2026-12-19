@@ -108,7 +108,7 @@ impl Builder {
             UnaryOp::Negate => {
                 // Inference selected the literal magnitude in the context of
                 // its minus, including the one spelling of the signed minimum.
-                if !literal && !ty.is_float() {
+                if !literal && !ty.is_float() && !self.wrapping {
                     let min = self.int(signed_min(ty));
                     let failure = self.cmp(Cmp::Eq, ty, value, min);
                     self.guard_with_runtime(failure, self.scalar_panics[0], []);
@@ -159,6 +159,9 @@ impl Builder {
     }
 
     fn add_sub(&mut self, add: bool, ty: Ty, signed: bool, a: Operand, b: Operand) -> Operand {
+        if self.wrapping {
+            return self.binary(if add { Binary::Add } else { Binary::Sub }, ty, a, b);
+        }
         let (result, failure) = self.overflowing_add_sub((add, ty, signed), a, b);
         self.guard_with_runtime(failure, self.scalar_panics[0], []);
         result
@@ -188,6 +191,9 @@ impl Builder {
     }
 
     fn multiply(&mut self, ty: Ty, signed: bool, a: Operand, b: Operand) -> Operand {
+        if self.wrapping {
+            return self.binary(Binary::Mul, ty, a, b);
+        }
         if ty == Ty::I128 {
             return self.multiply_128(signed, a, b);
         }
@@ -334,6 +340,12 @@ impl Builder {
         a: Operand,
         b: Operand,
     ) -> Operand {
+        if self.wrapping {
+            // rustc's unchecked shift masks the amount to the width.
+            let mask = self.int(u128::from(ty.width() - 1));
+            let amount = self.binary(Binary::And, right, b, mask);
+            return self.integer_shift((left, ty, signed, right), a, amount);
+        }
         // Negative amounts also fail this unsigned comparison at the original
         // width. Check before any conversion can discard upper bits.
         let width = self.int(u128::from(ty.width()));

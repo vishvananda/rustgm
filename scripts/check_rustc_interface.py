@@ -14,8 +14,9 @@ before either compiler runs; both must meet it.
 - Lints and names: deny-by-default lints, `--cap-lints warn` over `deny`
   and `forbid`, and `#![crate_name]` naming a library's outputs.
 - Programs: `rustgm main.rs` and its output options, `#![crate_name]`,
-  opt-level, the panic strategy, checked overflow, debug assertions, and a
-  library used through `--extern`. Each program is compiled by both compilers and run: the
+  opt-level, the panic strategy, overflow checks on and off (with std's
+  inherited checks and a generic body from a library that wraps), debug
+  assertions, and a library used through `--extern`. Each program is compiled by both compilers and run: the
   compile status, the files left, and the program's exit status, standard
   output and standard error must be identical. Standard error is compared
   without thread ids, and without the `RUST_BACKTRACE` note, which the
@@ -113,6 +114,23 @@ PROGRAM_SOURCES = {
                    '    println!("after");\n'
                    '}\n'),
     'exit': 'fn main() {\n    println!("leaving");\n    std::process::exit(3);\n}\n',
+    # Each operation wraps, a shift masks its amount, and std's
+    # `#[rustc_inherit_overflow_checks]` sum follows the program's setting.
+    'wrapping': ('use std::hint::black_box;\n'
+                 'fn main() {\n'
+                 '    println!("{}", black_box(250u8) + black_box(9));\n'
+                 '    println!("{}", black_box(3u8) - black_box(5));\n'
+                 '    println!("{}", black_box(200u8) * black_box(2));\n'
+                 '    println!("{}", -black_box(i8::MIN));\n'
+                 '    println!("{}", black_box(1u32) << black_box(33u32));\n'
+                 '    println!("{}", black_box(-8i64) >> black_box(65u32));\n'
+                 '    println!("{}", black_box(i128::MAX) * black_box(3));\n'
+                 '    println!("{}", [255u8, 2].iter().sum::<u8>());\n'
+                 '}\n'),
+    'inherited': ('fn main() {\n'
+                  '    let x: u8 = std::hint::black_box(255);\n'
+                  '    println!("{}", std::ops::Add::add(x, 1));\n'
+                  '}\n'),
     'named': ('#![crate_name = "declared"]\n'
               'fn main() {\n    println!("{}", module_path!());\n}\n'),
 }
@@ -124,6 +142,12 @@ PROGRAMS = [
     ('overflow-checked', 'overflow', ['overflow.rs'], 0, 'overflow', 101),
     ('overflow-forced', 'overflow', ['-O', '-C', 'overflow-checks=on', 'overflow.rs'], 0,
      'overflow', 101),
+    ('overflow-optimized', 'overflow', ['-O', 'overflow.rs'], 0, 'overflow', 0),
+    ('overflow-off', 'overflow', ['-C', 'overflow-checks=off', 'overflow.rs'], 0, 'overflow', 0),
+    ('overflow-wrapping', 'wrapping', ['-C', 'overflow-checks=off', 'wrapping.rs'], 0,
+     'wrapping', 0),
+    ('overflow-inherited', 'inherited', ['inherited.rs'], 0, 'inherited', 101),
+    ('overflow-inherited-off', 'inherited', ['-O', 'inherited.rs'], 0, 'inherited', 0),
     ('panic-unwind', 'panics', ['panics.rs'], 0, 'panics', 101),
     ('panic-abort', 'panics', ['-C', 'panic=abort', 'panics.rs'], 0, 'panics', -6),
     ('assertions-on', 'assertions', ['assertions.rs'], 0, 'assertions', 101),
@@ -137,6 +161,11 @@ PROGRAMS = [
 
 LIBRARY = 'pub fn greeting(name: &str) -> String {\n    format!("hello {name}")\n}\n'
 LIBRARY_USER = 'fn main() {\n    println!("{}", greet::greeting("extern"));\n}\n'
+# A generic body takes its own crate's overflow checks into a program whose
+# arithmetic is checked: wrapping in the library, it wraps in the program.
+COUNTER = ('pub fn bump<T: Copy + Into<u64>>(base: u8, _unused: T) -> u8 {\n'
+           '    base + std::hint::black_box(10)\n}\n')
+COUNTER_USER = 'fn main() {\n    println!("{}", greet::bump(250, 1u8));\n}\n'
 
 PROBE_SOURCES = {
     'overflowing': 'pub fn byte() -> u8 {\n    256\n}\n',
@@ -389,17 +418,23 @@ def check_programs(rustgm, folder, failures):
         if (set(statuses.values()) != {expected} or set(ran.values()) != {status}
                 or outcomes['rustc'] != outcomes['rustgm']):
             failures.append(f'program {name}: expected {expected} then {status}, got {outcomes}')
-    outcomes = {}
-    for compiler_name, compiler in compilers.items():
-        case = fresh(folder / f'program-extern-{compiler_name}')
-        (case / 'greet.rs').write_text(LIBRARY)
-        (case / 'main.rs').write_text(LIBRARY_USER)
-        library = run([str(compiler), '--crate-type', 'lib', '--edition', '2021', 'greet.rs'], case)
-        outcomes[compiler_name] = (library.returncode, *program_outcome(
-            compiler, case, ['main.rs', '--extern', 'greet=libgreet.rlib'], 'main'))
-    if outcomes['rustc'] != outcomes['rustgm'] or outcomes['rustc'][:2] != (0, 0):
-        failures.append(f'program with an --extern library: {outcomes}')
-    return len(PROGRAMS) + 1
+    externs = [('extern', LIBRARY, LIBRARY_USER, []),
+               ('extern-wrapping', COUNTER, COUNTER_USER, ['-C', 'overflow-checks=off'])]
+    for name, library_source, user, settings in externs:
+        outcomes = {}
+        for compiler_name, compiler in compilers.items():
+            case = fresh(folder / f'program-{name}-{compiler_name}')
+            (case / 'greet.rs').write_text(library_source)
+            (case / 'main.rs').write_text(user)
+            library = run([str(compiler), '--crate-type', 'lib', '--edition', '2021', *settings,
+                           'greet.rs'], case)
+            outcomes[compiler_name] = (library.returncode, *program_outcome(
+                compiler, case, ['main.rs', '--extern', 'greet=libgreet.rlib'], 'main'))
+        ran = outcomes['rustc'][3]
+        if (outcomes['rustc'] != outcomes['rustgm'] or outcomes['rustc'][:2] != (0, 0)
+                or ran is None or ran[0] != 0):
+            failures.append(f'program {name} with an --extern library: {outcomes}')
+    return len(PROGRAMS) + len(externs)
 
 
 def write_workspace(folder, overrides=(), files=None):

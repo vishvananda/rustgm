@@ -722,6 +722,11 @@ impl SourceUnit<'_> {
         }
         if let Some(overflow_checks) = self.profile.overflow_checks {
             options.overflow_checks = overflow_checks;
+            options.arithmetic = if overflow_checks {
+                names::Arithmetic::Checked
+            } else {
+                names::Arithmetic::Wrapping
+            };
         }
         let graph = names::expand(
             input,

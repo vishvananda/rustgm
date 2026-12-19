@@ -187,6 +187,7 @@ pub(super) struct Attributes {
     functions: HashMap<Site, FunctionAttributes>,
     zero_bindings: Option<Box<HashMap<usize, u64>>>,
     pub(super) caller_tracking: HashMap<Site, Offset>,
+    pub(super) inherit_overflow_checks: Option<Box<crate::fasthash::HashSet<Site>>>,
     pub(super) naked: Option<Box<crate::fasthash::HashSet<Site>>>,
     type_marks: HashMap<Site, String>,
     has_trait_marks: bool,
@@ -752,8 +753,8 @@ impl Attributes {
         attr: BodyAttribute,
     ) -> Result<()> {
         use BodyAttributeKind::{
-            Bench, DiagnosticDirective, Documentation, Inline, MustUse, Naked, Test, TestCase,
-            TrackCaller, TraitDiagnostic,
+            Bench, DiagnosticDirective, Documentation, InheritOverflowChecks, Inline, MustUse,
+            Naked, Test, TestCase, TrackCaller, TraitDiagnostic,
         };
 
         let fail = |message| Self::diagnostic(graph, site.file, attr.offset, message);
@@ -802,6 +803,13 @@ impl Attributes {
                     return Err(fail("track_caller requires a function"));
                 }
                 self.caller_tracking.entry(site).or_insert(attr.offset);
+                Ok(())
+            }
+            InheritOverflowChecks => {
+                // On a function or a closure expression.
+                self.inherit_overflow_checks
+                    .get_or_insert_with(Box::default)
+                    .insert(site);
                 Ok(())
             }
             Inline(_) if attr.unsafe_wrapped => {

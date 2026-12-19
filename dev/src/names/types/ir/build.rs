@@ -437,6 +437,8 @@ impl TypedCrate {
             intrinsics: Vec::new(),
             target_features: self.target_features,
             overflow_checks: false,
+            arithmetic: graph.source_options.arithmetic,
+            wrapping_bodies: self.wrapping_bodies,
             validity_panic: None,
             caller_tracking: self.caller_tracking,
             caller_layout: self.caller_layout,

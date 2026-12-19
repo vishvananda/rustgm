@@ -691,6 +691,12 @@ pub(crate) struct TypedCrate {
     imported_foreign_unwind: Option<Box<HashSet<DefId>>>,
     imported_specialization_names: HashMap<DefId, Box<str>>,
     caller_tracking: Option<Box<HashSet<DefId>>>,
+    // The functions and closures with `#[rustc_inherit_overflow_checks]`,
+    // recorded only in a crate whose own arithmetic wraps.
+    inherit_overflow_checks: Option<Box<HashSet<Site>>>,
+    // Imported bodies whose arithmetic wraps: their crate's did, and they
+    // do not inherit the overflow checks of this one.
+    wrapping_bodies: Option<Box<HashSet<DefId>>>,
     target_features: Option<Box<HashMap<DefId, x86_features::TargetFeatures>>>,
     caller_layout: Option<Box<caller::LocationLayout>>,
     const_methods: Option<Box<HashSet<DefId>>>,
@@ -1578,6 +1584,12 @@ impl Graph {
         };
         checker.typed.types.portable_objects = checker.for_lowir
             && (self.metadata.is_some() || library.is_some_and(|library| library.publish_metadata));
+        if self.source_options.arithmetic == super::Arithmetic::Wrapping {
+            checker.typed.inherit_overflow_checks = checker
+                .attributes
+                .as_ref()
+                .and_then(|attributes| attributes.inherit_overflow_checks.clone());
+        }
         if metadata_self_check {
             checker.import_metadata()?;
             checker.verify_metadata()?;
@@ -1690,6 +1702,8 @@ impl Graph {
             imported_foreign_unwind: None,
             imported_specialization_names: HashMap::default(),
             caller_tracking: None,
+            inherit_overflow_checks: None,
+            wrapping_bodies: None,
             target_features: None,
             caller_layout: None,
             const_methods: None,

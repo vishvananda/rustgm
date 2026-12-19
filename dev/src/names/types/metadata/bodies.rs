@@ -320,6 +320,7 @@ impl TypedCrate {
                         bodies.insert(
                             def,
                             BodyFlavor {
+                                wraps: false,
                                 generic: false,
                                 const_: false,
                                 owner: BodyOwner::Initializer,
@@ -455,6 +456,7 @@ impl TypedCrate {
                     .is_some_and(crate::names::source_bindings::SourceIntrinsic::direct)
             })
             .map(|function| BodyFlavor {
+                wraps: false,
                 generic: async_fn
                     || self.templates.contains_key(&def)
                     || concrete_overrides.contains(&def)

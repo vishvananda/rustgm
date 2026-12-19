@@ -54,6 +54,7 @@ impl GeneratedBlockExports {
             bodies.insert(
                 def,
                 BodyFlavor {
+                    wraps: false,
                     generic: true,
                     const_: false,
                     owner: BodyOwner::GeneratedBlock,

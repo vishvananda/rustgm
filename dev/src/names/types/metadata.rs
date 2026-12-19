@@ -34,7 +34,7 @@ use super::{
     ir, layout, linkage, regions, site_key, store, terms,
 };
 use crate::names::Kind;
-use crate::names::metadata::{Exports, MetadataOutput, Reader, WireResult, Writer};
+use crate::names::metadata::{Exports, MetadataOutput, Reader, WRAPPING_BODY, WireResult, Writer};
 pub(super) use associated::{read_constant_operand, write_constant_operand};
 pub(super) use import::{DeclarationReader, ImportWork};
 pub(super) use inline::{ImportedInline, InlinePayload, InlinePublication};
@@ -104,7 +104,8 @@ impl<'a> MetadataWriter<'a> {
         let ordinal = self.plan.exports.reference(graph, def).ordinal;
         let result = self.bodies.row(|row| {
             row.word(ordinal);
-            row.byte(flavor.flags());
+            let wraps = flavor.generic && typed.exports_wrapping_body(graph, def);
+            row.byte(flavor.flags() | if wraps { WRAPPING_BODY } else { 0 });
             if !flavor.initializer() {
                 bodies::write_links(
                     graph,
@@ -937,6 +938,9 @@ impl<'g> Checker<'g> {
         };
         if !flavor.has_code() {
             return Err("metadata closure is missing a callable body");
+        }
+        if flavor.wraps {
+            self.typed.set_body_wraps(def);
         }
         let mut reader = DeclarationReader {
             row,

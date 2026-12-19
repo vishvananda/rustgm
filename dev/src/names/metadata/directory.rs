@@ -80,12 +80,16 @@ impl BodyRow {
         bytes: Range<u32>,
         generated: bool,
     ) -> WireResult<Self> {
+        let wraps = flags & super::WRAPPING_BODY != 0;
+        let flags = flags & !super::WRAPPING_BODY;
         if !(matches!(flags, 1..=8) || generated && matches!(flags, 17 | 33))
             || flags == 4 && !bytes.is_empty()
+            || wraps && flags & 1 == 0
         {
             return Err("invalid metadata body flavor");
         }
         let flavor = BodyFlavor {
+            wraps,
             generic: flags & 1 != 0,
             const_: flags & 2 != 0,
             owner: match flags {
