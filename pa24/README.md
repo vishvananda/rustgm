@@ -198,6 +198,12 @@ LowIR instances.
   closure or function item's signature. Prove the bounds on `K` and the
   callable's receiver and lifetime requirements before erasing its type
   (`tests/spec/callable-object-inference/`).
+  In a record literal, earlier fields can determine the inputs of a
+  closure stored in a later generic field. Use the record's bound
+  `F: FnMut(&D, &mut T)` to check `|&n, target| **target = n as u16`
+  when the earlier fields supply `D = u8` and `T = &mut u16`. Assigning
+  the byte directly still fails the type check
+  ([record callbacks](tests/spec/record-callbacks/)).
   A closure that returns another closure inside a struct must preserve
   its captured borrows even when the caller supplies the inner input
   type later. A returned predicate can borrow a local of its creator,

@@ -17697,6 +17697,40 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/record-callbacks/record-handler.rs",
+      "source_sha256": "32e98f5263e9a12052304c8940d14c7d20731ce7a23b4968457c842022fbf8e2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/record-callbacks/record-wrong.rs",
+      "source_sha256": "2a69f73534e99d82ab5b78fde8eef66d4a5fa4e454ff8ab25bf1cb02206b147f",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

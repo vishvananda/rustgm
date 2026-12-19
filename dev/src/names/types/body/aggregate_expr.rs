@@ -1509,7 +1509,24 @@ impl Body<'_, '_> {
         {
             self.enclosing_record = Some((self.transparent(operand), ty));
         }
+        // Earlier fields can determine the inputs of a closure stored in
+        // a generic field. Use the record's own bounds while checking that
+        // initializer, then restore the surrounding call's context.
+        let previous_context = self.aggregate_callable_context;
+        if previous_context.is_none()
+            && self.checker.for_lowir
+            && matches!(
+                self.checker.typed.types.get(field_ty.ty),
+                Shape::Parameter(..)
+            )
+            && self
+                .closure_expression(self.reborrow_source(operand))
+                .is_some()
+        {
+            self.aggregate_callable_context = self.record_callable_context(field, ty);
+        }
         let value = self.expect(operand, field_type, operand, reachable);
+        self.aggregate_callable_context = previous_context;
         self.enclosing_record = previous_record;
         self.deferred.field_borrow = defer;
         let value = value?;

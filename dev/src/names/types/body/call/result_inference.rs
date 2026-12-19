@@ -247,6 +247,25 @@ impl Body<'_, '_> {
         self.instantiate_callable_hint(callee, template, false, |_, parameter| parameter == formal)
     }
 
+    pub(in crate::names::types::body) fn record_callable_context(
+        &mut self,
+        field: Site,
+        record: Term,
+    ) -> Option<(Site, CallTemplate)> {
+        let (item, Some(Shape::Aggregate(owner, _, _, arguments))) = self.shape(record) else {
+            return None;
+        };
+        Some((
+            field,
+            CallTemplate {
+                item,
+                owner,
+                arguments,
+                parameters: store::List::EMPTY,
+            },
+        ))
+    }
+
     pub(in crate::names::types::body) fn aggregate_closure_hint(
         &mut self,
         hint: Term,

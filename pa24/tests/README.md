@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 938 source files, with 638 accepted
-and 300 rejected. Every source outcome was independently checked with pinned
+The manifest covers 940 source files, with 639 accepted
+and 301 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 537 runtime comparisons, five
+The accepted native classifications comprise 538 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -21,6 +21,8 @@ The inventory covers these families:
 - Environment Copy/Clone/auto-trait obligations, partial moves and destruction.
 - Fn/FnMut/FnOnce selection, generic and nested reference receivers, call
   permissions and noncapturing function-pointer conversion.
+- A closure in a record initializer gets its argument types from the
+  record's callable bound and earlier fields (`spec/record-callbacks/`).
 - Borrowed callable objects, projected and quantified inputs, distinct signature
   slots, captured input conditions and returned references.
 - Function pointers returned in a closure result, with a trait object's
