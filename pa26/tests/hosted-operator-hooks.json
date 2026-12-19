@@ -4,6 +4,6 @@
   "edition": "2024",
   "panic_strategy": "abort",
   "source": "spec/hosted-operator-hooks/main.rs",
-  "source_sha256": "b159f82a4ebc25f9a8ca10e32ac043e465c64d472182a796d3c045594ce9cb76",
+  "source_sha256": "7462e428e7f080c03aa8eb8471922d7c667d1f5895135f43965b39b0870be871",
   "stdout": "42 77 6 96\n"
 }

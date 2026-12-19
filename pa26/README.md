@@ -19,7 +19,11 @@ arguments, associated output, and ordinary method requirements.
 - Use the selected `Neg`, `Not`, arithmetic, bitwise, and shift operations.
   Overloaded operands evaluate in source order and pass through the normal
   call, move, and cleanup rules. Selected primitive methods retain PA11's
-  checked arithmetic and use the correct scalar widths. The operand of `-`
+  checked arithmetic and use the correct scalar widths. A primitive shift
+  takes its result type from the left operand. A borrowed shift count can
+  have a different width, even when the surrounding expression determines
+  the left operand's type ([example](tests/spec/borrowed-shifts/mask.rs)).
+  The operand of `-`
   or `!` takes the whole expression's expected type, which may still be an
   inference variable, such as an unannotated local's. A block, `if`,
   `match`, or `loop` operand coerces its result to it, so it can fix the

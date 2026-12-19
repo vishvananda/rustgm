@@ -43,6 +43,11 @@ fn main() {
     let bits = (!&false, -&7i16, &3u32 << &5u8);
     assert_eq!(bits, (true, -7, 96));
 
+    let index = &3usize;
+    let word = 42u32;
+    assert_eq!(word & (1 << index), 8);
+    assert_eq!(word + (64 >> index), 50);
+
     let mut buffer = Buffer(Box::new([1, 2, 3, 4, 5, 6]));
     buffer[2..=4].copy_from_slice(&[30, 40, 50]);
     assert_eq!(&buffer[..=2], &[1, 2, 30]);

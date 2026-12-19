@@ -117,7 +117,8 @@ impl Body<'_, '_> {
             input,
             reachable && !diverges,
         )?;
-        if source.is_some()
+        let shift = matches!(operator, Operator::Binary(BinaryOp::Shl | BinaryOp::Shr));
+        let same_width = source.is_some()
             && matches!(
                 operator,
                 Operator::Binary(
@@ -130,17 +131,20 @@ impl Body<'_, '_> {
                         | BinaryOp::BitOr
                         | BinaryOp::BitXor
                 )
-            )
+            );
+        if (shift || same_width)
             && self.shape(result).1.is_none()
             && let Some(rhs) = input
             && let Some(left) = self.numeric_operator_operand(subject.term)
             && let Some(right) = self.numeric_operator_operand(rhs)
         {
-            // Core forwards these operations through a single reference to
-            // the same-width primitive implementation. Share the width
-            // with the result before a callback exports its signature.
-            // The operator call still requires the selected source impl.
-            self.unify(left, right, site)?;
+            // Core forwards an operation on a shared reference to its
+            // primitive implementation. A shift returns the width of its
+            // left operand, independently of the shift count's type.
+            // The operator call still requires the selected implementation.
+            if same_width {
+                self.unify(left, right, site)?;
+            }
             self.unify(result, left, site)?;
         }
         self.scratch.operations.push((

@@ -241,7 +241,8 @@
   "tests/spec/sequence-equality/unpaid-lifetime.rs",
   "tests/spec/sequence-equality/zero-sized-elements.rs",
   "tests/spec/sequence-ordering",
-  "tests/spec/slice-length"
+  "tests/spec/slice-length",
+  "tests/spec/borrowed-shifts"
  ],
  "cases": [
   {
@@ -15369,6 +15370,28 @@
    ],
    "source_sha256": "47a3093df1f4289e17de1aee9aa743cb779737eff3c8c37b623451a7d54162c0",
    "input": "file",
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/borrowed-shifts/mask.rs",
+   "source_sha256": "692f201bd1311b870f8ee9d20f0b580621ad15fce038992145ade72258f5d18b",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.primitive-value-binary"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
    "native": {
     "kind": "execute",
     "outcome": "pass"
