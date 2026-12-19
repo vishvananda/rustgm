@@ -1447,26 +1447,26 @@ impl Scope {
         let (term, shape) = body.shape(term);
         let Some(ty) = term.concrete() else {
             // An open result can acquire lexical or contextual lifetimes
-            // in the child. Constrain the caller with the exported result,
-            // so a body-local region never fills the caller's type hole.
+            // in the child, which numbers its regions afresh: a borrow it
+            // stored in the caller's type hole would name an unrelated
+            // caller region or none at all. Constrain the caller with the
+            // exported result instead, so a body-local region never fills
+            // the caller's type hole.
+            let hole = body.scratch.terms.variable_class(term) == Some(Class::Any);
             let lexical_result = (self.lexical != 0 || self.consuming)
                 && body.checker.for_lowir
                 && body.checker.graph.has_source_sysroot();
-            if lexical_result || !self.origins.is_empty() {
-                if shape.is_none() {
-                    return (
-                        body.scratch.terms.variable(Class::Any),
-                        Some(term),
-                        Vec::new(),
-                    );
-                }
-                if body.checker.for_lowir
-                    && body.checker.graph.has_source_sysroot()
-                    && let Some(Shape::Aggregate(def, nominal, List::EMPTY, arguments)) = shape
-                    && let Some(local) = body.isolate_nominal_result(def, nominal, arguments)
-                {
-                    return (local, Some(term), Vec::new());
-                }
+            if shape.is_none() && (hole || lexical_result || !self.origins.is_empty()) {
+                return (
+                    body.scratch.terms.variable(Class::Any),
+                    Some(term),
+                    Vec::new(),
+                );
+            }
+            if let Some(Shape::Aggregate(def, nominal, List::EMPTY, arguments)) = shape
+                && let Some(local) = body.isolate_nominal_result(def, nominal, arguments)
+            {
+                return (local, Some(term), Vec::new());
             }
             return (term, None, Vec::new());
         };

@@ -76,7 +76,12 @@ LowIR instances.
   When only the creator's later inference settles a closure's result, check
   the closure body with that result in the body's own lifetime frame. The
   creator proves what the body requires between the creator's lifetimes
-  (`tests/spec/settled-closure-results/`).
+  (`tests/spec/settled-closure-results/`). A result that fills an open type
+  of the expected callable, such as `U` in `F: FnMut(T) -> U` or in an
+  expected `Slot<U>`, reaches the creator only with the lifetimes the closure
+  exports, such as a static's, a capture's or one free through a raw
+  pointer, never with a lifetime of the body's own frame
+  (`tests/spec/open-closure-results/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

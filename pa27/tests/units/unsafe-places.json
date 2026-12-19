@@ -5910,6 +5910,86 @@
     "status": 1,
     "emit": "obj"
    }
+  },
+  {
+   "path": "tests/spec/capture-native/raw-result-caller-borrow.rs",
+   "source_sha256": "5f31be9ea43de53ab135fc7951980e2f0580aa4572472434b41fce7f2d575059",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/capture-native/raw-result-static.rs",
+   "source_sha256": "d73a134266c2f3060d1a187c55082a84623bf0c387cffa9f34977e7eebd0c87f",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/capture-native/raw-result-shapes.rs",
+   "source_sha256": "5fd9506f161eb08ff3457cc53979d8617103a47746f3c629686da7247ab0eafe",
+   "exit_status": 0,
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "prelude": "tests/prelude/check.rs"
+  },
+  {
+   "path": "tests/spec/capture-precision/raw-result-referent.rs",
+   "source_sha256": "4a4a39cb011893e561f6d08ecb1dbcad5325ef11107580da6a7db14df0d1786f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa27.capture-precision"
+   ],
+   "work_units": [
+    "unsafe-places"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
   }
  ]
 }
