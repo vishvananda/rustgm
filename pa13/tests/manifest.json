@@ -3698,6 +3698,20 @@
       "mode": "--emit-patterns"
     },
     {
+      "path": "tests/spec/coverage/reject-after-byte-literals.rs",
+      "exit_status": 1,
+      "features": [
+        "pa13.coverage",
+        "pa13.text"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-patterns"
+    },
+    {
       "path": "tests/spec/floats/f32-0-adjacent-normal.rs",
       "exit_status": 0,
       "features": [
@@ -11084,6 +11098,20 @@
       "rustc": {
         "kind": "program",
         "status": 1,
+        "default_lints": true
+      },
+      "mode": "--emit-patterns"
+    },
+    {
+      "path": "tests/spec/text/accept-byte-literal-classes.rs",
+      "exit_status": 0,
+      "features": [
+        "pa13.text",
+        "pa13.slices"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
         "default_lints": true
       },
       "mode": "--emit-patterns"

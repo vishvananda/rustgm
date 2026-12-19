@@ -6670,7 +6670,9 @@ Equality compares exact bytes; identifier Unicode
 normalization must never affect text values. Share repeated text subpatterns
 within a constant use while preserving each selected place. Byte-string patterns
 translate to ordinary fixed-array or exact-slice decisions under the existing
-preallocation work budget. String coverage partitions only the current query's
+preallocation work budget. A query whose slice patterns of one integer element
+type are all exact literals ranks them as classes instead, so coverage stays
+linear in the number of arms; witnesses still use element decisions. String coverage partitions only the current query's
 observed values plus one class for every other string. Do not scan unrelated
 bodies or enumerate a string domain. Matching a value constant compares type
 structure without equating its storage lifetime to the input lifetime; ordinary

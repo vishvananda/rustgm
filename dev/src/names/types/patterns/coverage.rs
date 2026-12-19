@@ -2,7 +2,7 @@ use crate::fasthash::{HashMap, HashSet};
 use std::collections::BTreeMap;
 
 use super::super::inhabitation::Inhabitation;
-use super::super::store::{Primitive, Shape, array_length};
+use super::super::store::{Primitive, Shape, Types, array_length};
 use super::{
     Checker, DefId, Edges, Field, Kind, Member, Missing, PatternId, Patterns, Result, Syntax,
     TypeId, ranks,
@@ -195,6 +195,7 @@ struct Coverage<'a, 'g> {
     variant_domain: VariantCoverage,
     arm_variants: Option<(TypeId, VariantRanks)>,
     recent_tag: Option<([u32; 2], CachedRange)>,
+    literal_classes: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -253,6 +254,7 @@ struct Decisions {
     text_ranks: HashMap<u32, u32>,
     strings: Vec<u32>,
     text_ranges: Vec<CachedRange>,
+    literal_slices: LiteralSlices,
     projected_ranks: Option<ProjectedRanks>,
     referent_tags: HashMap<TypeId, u32>,
     lengths: HashMap<TypeId, Edges>,
@@ -497,6 +499,34 @@ impl CachedRange {
     }
 }
 
+// Exact slice patterns whose elements are all integer literals, such as
+// byte strings. When every slice pattern of a type in the query is one,
+// each distinct literal is a class and all other values of the type form
+// one more class, as for text. Matching then tests one rank per place
+// instead of a length and a rank for every element.
+#[derive(Default)]
+struct LiteralSlices {
+    enabled: bool,
+    candidates: Vec<(TypeId, PatternId, Edges)>,
+    mixed: HashSet<TypeId>,
+    ranks: HashMap<PatternId, u32>,
+    classes: HashMap<TypeId, u32>,
+}
+
+impl LiteralSlices {
+    fn clear(&mut self) {
+        self.candidates.clear();
+        self.mixed.clear();
+        self.ranks.clear();
+        self.classes.clear();
+    }
+
+    fn rank(&self, id: PatternId, ty: TypeId) -> Option<(u32, u32)> {
+        let &rank = self.ranks.get(&id)?;
+        Some((rank, *self.classes.get(&ty)?))
+    }
+}
+
 struct ProjectedRanks {
     ty: TypeId,
     maximum: u128,
@@ -516,6 +546,22 @@ enum Apply {
     Join((Op, u32, u32), Bit),
 }
 
+// Whether this field of an exact slice pattern selects the element at its
+// own position and constrains it to one integer value.
+fn literal_element(patterns: &Patterns, types: &Types, position: usize, field: &Field) -> bool {
+    let child = &patterns.nodes[field.pattern.index()];
+    let Kind::Range(range) = child.kind else {
+        return false;
+    };
+    let value = patterns.ranges[range as usize];
+    value.low == value.high
+        && matches!(field.member, Member::Index(index) if array_length(index) == position as u64)
+        && matches!(
+            types.get(child.input),
+            Shape::Primitive(Primitive::Integer(_))
+        )
+}
+
 impl Decisions {
     fn reset(&mut self) -> Query<()> {
         self.reset_decision_tables();
@@ -524,6 +570,7 @@ impl Decisions {
         self.text_ranks.clear();
         self.strings.clear();
         self.text_ranges.clear();
+        self.literal_slices.clear();
         self.projected_ranks = None;
         self.referent_tags.clear();
         self.lengths.clear();
@@ -566,7 +613,7 @@ impl Decisions {
 
     fn specialize(
         &mut self,
-        patterns: &Patterns,
+        (patterns, types): (&Patterns, &Types),
         roots: impl Iterator<Item = PatternId>,
         arm_count: usize,
         budget: &mut Budget,
@@ -635,12 +682,14 @@ impl Decisions {
                         );
                     }
                 }
-                Kind::Slice { fields, .. } => {
+                Kind::Slice { exact, fields, .. } => {
                     budget.charge_many(fields.indices().len())?;
                     let positions = self.positions.entry(node.input).or_default();
-                    for field in &patterns.fields[fields.indices()] {
+                    let mut literal = exact;
+                    for (position, field) in patterns.fields[fields.indices()].iter().enumerate() {
                         budget.charge()?;
                         let child = &patterns.nodes[field.pattern.index()];
+                        literal = literal && literal_element(patterns, types, position, field);
                         if child.specializes {
                             self.collect.push(field.pattern);
                         }
@@ -652,6 +701,13 @@ impl Decisions {
                             Member::FromEnd(offset) => positions.insert(offset.into(), true),
                             _ => {}
                         }
+                    }
+                    if literal {
+                        self.literal_slices
+                            .candidates
+                            .push((node.input, root, fields));
+                    } else {
+                        self.literal_slices.mixed.insert(node.input);
                     }
                 }
                 Kind::Or(edges) => {
@@ -667,6 +723,7 @@ impl Decisions {
             }
         }
         self.rank_text_classes(patterns, budget)?;
+        self.rank_literal_slices(patterns, budget)?;
         let mut distinct = HashSet::default();
         for (ty, mut positions) in self.positions.drain() {
             let Some((start, end)) = positions.aliases() else {
@@ -756,6 +813,54 @@ impl Decisions {
                 .text_ranks
                 .get_mut(&id)
                 .ok_or(Missing("pattern text rank"))? = table_index(rank)?;
+        }
+        Ok(())
+    }
+
+    fn rank_literal_slices(&mut self, patterns: &Patterns, budget: &mut Budget) -> Query<()> {
+        let literals = &mut self.literal_slices;
+        let mixed = &literals.mixed;
+        literals
+            .candidates
+            .retain(|(ty, ..)| literals.enabled && !mixed.contains(ty));
+        if literals.candidates.is_empty() {
+            return Ok(());
+        }
+        // Sort the literals by type and then by element ranks, as text sorts
+        // its classes. Each type ranks its distinct literals from zero.
+        budget.charge()?;
+        let elements = |fields: Edges| {
+            patterns.fields[fields.indices()]
+                .iter()
+                .filter_map(|field| match patterns.nodes[field.pattern.index()].kind {
+                    Kind::Range(range) => Some(patterns.ranges[range as usize].low),
+                    _ => None,
+                })
+        };
+        literals
+            .candidates
+            .sort_unstable_by(|&(a_ty, _, a), &(b_ty, _, b)| {
+                a_ty.ordinal()
+                    .cmp(&b_ty.ordinal())
+                    .then_with(|| elements(a).cmp(elements(b)))
+            });
+        budget.charge_many(2 * literals.candidates.len() + 1)?;
+        let mut previous: Option<(TypeId, Edges)> = None;
+        for &(ty, id, fields) in &literals.candidates {
+            let classes = literals.classes.entry(ty).or_default();
+            if let Some((other_ty, other)) = previous
+                && other_ty == ty
+                && !elements(other).eq(elements(fields))
+            {
+                *classes += 1;
+            }
+            literals.ranks.insert(id, *classes);
+            previous = Some((ty, fields));
+        }
+        // Each type's count so far is its last literal's rank. The next
+        // rank is the class of every other value.
+        for classes in literals.classes.values_mut() {
+            *classes += 1;
         }
         Ok(())
     }
@@ -1323,6 +1428,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
             variant_domain: VariantCoverage::Inhabited,
             arm_variants: None,
             recent_tag: None,
+            literal_classes: true,
         }
     }
 
@@ -1394,7 +1500,14 @@ impl<'a, 'g> Coverage<'a, 'g> {
         let missing = if uninhabited {
             None
         } else {
-            let missing = self.combine(Op::Difference, FULL, covered)?;
+            let mut missing = self.combine(Op::Difference, FULL, covered)?;
+            if missing != EMPTY && !self.graph.literal_slices.ranks.is_empty() {
+                // Literal classes decide coverage exactly but name no
+                // element. Describe the gap with the element encoding.
+                self.literal_classes = false;
+                let covered = self.compile_arms(domain, arms.clone(), None)?;
+                missing = self.combine(Op::Difference, FULL, covered)?;
+            }
             (missing != EMPTY)
                 .then(|| self.witness(ty, invalid, missing))
                 .transpose()?
@@ -1436,6 +1549,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
     ) -> Query<u32> {
         let patterns = &self.checker.typed.patterns;
         self.graph.reset()?;
+        self.graph.literal_slices.enabled = self.literal_classes;
         self.recent_tag = None;
         if patterns.specialization {
             let arm_count = arms.len();
@@ -1445,7 +1559,7 @@ impl<'a, 'g> Coverage<'a, 'g> {
                 .filter(|root| patterns.nodes[root.index()].specializes);
             if let Some(first) = roots.next() {
                 self.graph.specialize(
-                    patterns,
+                    (patterns, &self.checker.typed.types),
                     std::iter::once(first).chain(roots),
                     arm_count,
                     &mut self.budget,
@@ -1941,11 +2055,30 @@ impl<'a, 'g> Coverage<'a, 'g> {
                     }
                 }
             }
+            Kind::Slice { .. }
+                if let Some((rank, classes)) = self.graph.literal_slices.rank(root, node.input) =>
+            {
+                // Resolve the class, select the type's literal domain and
+                // form the singleton range, as for a text class.
+                self.budget.charge_many(3)?;
+                self.graph.range(
+                    path,
+                    rank.into(),
+                    rank.into(),
+                    classes.into(),
+                    &mut self.budget,
+                )?
+            }
             Kind::Slice {
                 minimum,
                 exact,
                 fields,
             } => {
+                if self.graph.literal_slices.classes.contains_key(&node.input) {
+                    // Specialization ranks every slice pattern of a literal
+                    // type. Mixing encodings at one place would be unsound.
+                    return Err(Missing("literal slice class").into());
+                }
                 let minimum = u64::from(minimum);
                 self.budget.charge()?;
                 let length_path = self.graph.path(path, Step::Length)?.0;

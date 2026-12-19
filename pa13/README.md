@@ -101,7 +101,10 @@ pending for PA15/PA16.
 String coverage uses the current query's distinct observed strings and one
 remaining class for every other string. Byte strings use ordinary byte ranges,
 array products and exact slice lengths, so they compose with written slice
-prefixes/suffixes. Finite string cases require an unconstrained case for
+prefixes/suffixes. When every slice pattern of one integer slice type in a query
+is an exact literal, as in a visitor with hundreds of byte-string arms, coverage
+ranks those literals as classes like strings; a missing witness still names
+elements. Finite string cases require an unconstrained case for
 exhaustiveness. Coverage includes strings in supported tuples, arrays and borrowed
 slices. Nominal fields containing `&str` or `&[T]` still encounter PA22's unsized
 pointer layout boundary; nominal fields containing sized byte-array references

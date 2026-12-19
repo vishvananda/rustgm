@@ -1,0 +1,3 @@
+warning[unreachable_patterns]: file 0: 377: unreachable pattern
+warning[unreachable_patterns]: file 0: 504: unreachable pattern
+warning[unreachable_patterns]: file 0: 637: unreachable pattern
