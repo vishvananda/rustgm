@@ -2619,6 +2619,64 @@
    }
   },
   {
+   "path": "tests/spec/const-machine/selected/type-level-path-call.rs",
+   "source_sha256": "07923bc7d24be375f2d1802851aadd38efb615d77670160890de775010d673b9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-path-call-value.rs",
+   "source_sha256": "d410d5764182ada26a90c4ac8da978cbb7ab37ff1b34b0f390f0a9f398396a07",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-nonconst-path-call.rs",
+   "source_sha256": "d19e886230a427c2fed16c7f7b09fbccfd02e5d0e44c7c7fe5ec2d754593339d",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,

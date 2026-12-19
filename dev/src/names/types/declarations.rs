@@ -471,14 +471,16 @@ impl Checker<'_> {
 
     pub(super) fn require_const_function(&mut self, def: DefId, site: Site) -> Result<()> {
         let definition = self.graph.def(def);
-        if self.typed.definitions[def.index()].is_some()
-            || self
-                .graph
-                .scope(definition.scope)
-                .flags
-                .has(crate::names::ScopeFlags::ASSOCIATED)
-        {
+        if self.typed.definitions[def.index()].is_some() {
             return Ok(());
+        }
+        if self
+            .graph
+            .scope(definition.scope)
+            .flags
+            .has(crate::names::ScopeFlags::ASSOCIATED)
+        {
+            return self.require_early_method(site, def);
         }
         let Some(source) = definition.site else {
             return Ok(());

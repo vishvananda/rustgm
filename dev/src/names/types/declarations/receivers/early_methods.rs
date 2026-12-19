@@ -14,6 +14,7 @@ struct Candidate {
 #[derive(Default)]
 pub(in crate::names::types) struct EarlyMethods {
     pending: HashMap<Key, Vec<Candidate>>,
+    keys: HashMap<DefId, Key>,
     headers: HashMap<u32, (Owner, Header)>,
     published: Vec<Key>,
     active: HashSet<Key>,
@@ -56,6 +57,7 @@ impl Associated {
             work.headers
                 .entry(slot)
                 .or_insert_with(|| (owner, header.clone()));
+            work.keys.insert(DefId::new(index), (head, def.name));
             work.pending
                 .entry((head, def.name))
                 .or_default()
@@ -90,6 +92,23 @@ impl Checker<'_> {
         def: DefId,
     ) -> Option<(TypeId, u32)> {
         self.early_inherent.as_ref()?.members.get(&def)?.receiver
+    }
+
+    /// A path such as `Self::new` names an inherent function directly.
+    /// Declare it with the other methods of its name.
+    pub(in crate::names::types) fn require_early_method(
+        &mut self,
+        site: Site,
+        def: DefId,
+    ) -> Result<()> {
+        let Some(key) = self
+            .early_inherent
+            .as_ref()
+            .and_then(|work| work.keys.get(&def).copied())
+        else {
+            return Ok(());
+        };
+        self.require_early_methods(site, key)
     }
 
     pub(in crate::names::types) fn require_early_methods(
