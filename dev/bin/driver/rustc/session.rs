@@ -197,12 +197,12 @@ impl Plan<'_> {
                     );
                     continue;
                 }
-                let canonical = recipe::canonical(path)?;
+                let identity = recipe::identity(path)?;
                 let position = self
                     .closure
                     .libraries
                     .iter()
-                    .position(|(seen, _)| *seen == canonical)
+                    .position(|(seen, _)| *seen == identity)
                     .ok_or_else(|| {
                         Error::usage(format!("{} is not in the session", path.display()))
                     })?;

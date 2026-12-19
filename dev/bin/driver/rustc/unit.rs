@@ -27,9 +27,6 @@ use crate::fasthash::HashSet;
 use crate::names;
 use crate::syntax::configuration::Level;
 
-/// The crates every guest reaches by name, as rustc's sysroot provides them.
-const SYSROOT_CRATES: &[&str] = &["core", "alloc", "std", "proc_macro"];
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Library,
@@ -211,21 +208,20 @@ fn root(command: &Command) -> Result<(PathBuf, Option<Vec<u8>>), Error> {
 /// The unit's own recipe, before its session reads the environment.
 fn describe(command: &Command, kind: Kind, root: PathBuf) -> Result<Recipe, Error> {
     let crate_name = command.crate_name()?;
-    let mut externs = Vec::new();
-    for (alias, path) in &command.externs {
-        match path {
-            Some(path) => externs.push((
+    // rustc looks a crate without a path up only when the crate is used.
+    // The sysroot's are the session's own; any other is left out, so that
+    // using it fails as an unknown crate.
+    let externs = command
+        .externs
+        .iter()
+        .filter_map(|(alias, path)| {
+            let path = path.as_ref()?;
+            Some((
                 alias.clone(),
                 std::path::absolute(path).unwrap_or_else(|_| path.clone()),
-            )),
-            None if SYSROOT_CRATES.contains(&alias.as_str()) => {}
-            None => {
-                return Err(Error::usage(format!(
-                    "can't find crate for `{alias}`: an --extern without a path names a sysroot crate"
-                )));
-            }
-        }
-    }
+            ))
+        })
+        .collect();
     let cfgs = command
         .cfgs
         .iter()

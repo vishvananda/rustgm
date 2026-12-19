@@ -238,7 +238,7 @@ impl Recipe {
 /// The recipes a crate's externs reach: the libraries a session compiles
 /// again, each after its dependencies and once, and the macro crates whose
 /// hosts expand their users. A macro crate's own dependencies belong to its
-/// host, so the walk stops there. Both are keyed by canonical path.
+/// host, so the walk stops there. Both are keyed by [`identity`].
 #[derive(Default)]
 pub(super) struct Closure {
     pub(super) libraries: Vec<(PathBuf, Recipe)>,
@@ -256,15 +256,16 @@ impl Closure {
 
     fn visit(&mut self, path: &Path, active: &mut Vec<PathBuf>) -> Result<(), Error> {
         let canonical = canonical(path)?;
+        let identity = unit_identity(&canonical);
         if self
             .libraries
             .iter()
             .chain(&self.macros)
-            .any(|(seen, _)| *seen == canonical)
+            .any(|(seen, _)| *seen == identity)
         {
             return Ok(());
         }
-        if active.contains(&canonical) {
+        if active.contains(&identity) {
             return Err(Error::usage(format!(
                 "the library recipes at {} depend on each other",
                 path.display()
@@ -278,26 +279,40 @@ impl Closure {
                     path.display()
                 )));
             }
-            self.macros.push((canonical, recipe));
+            self.macros.push((identity, recipe));
             return Ok(());
         }
-        active.push(canonical.clone());
+        active.push(identity.clone());
         for (_, dependency) in &recipe.externs {
             self.visit(dependency, active)?;
         }
         active.pop();
-        self.libraries.push((canonical, recipe));
+        self.libraries.push((identity, recipe));
         Ok(())
     }
 
     /// The macro crate at `path`, if it is one of this closure's.
     pub(super) fn macro_host(&self, path: &Path) -> Result<Option<&MacroHost>, Error> {
-        let canonical = canonical(path)?;
+        let identity = identity(path)?;
         Ok(self
             .macros
             .iter()
-            .find(|(seen, _)| *seen == canonical)
+            .find(|(seen, _)| *seen == identity)
             .and_then(|(_, recipe)| recipe.host.as_ref()))
+    }
+}
+
+/// The unit a library file belongs to: its canonical path without `.rlib`
+/// or `.rmeta`. Cargo hands one dependent a unit's metadata and another its
+/// archive, and both hold the same recipe, so a diamond reaches one crate.
+pub(super) fn identity(path: &Path) -> Result<PathBuf, Error> {
+    canonical(path).map(|canonical| unit_identity(&canonical))
+}
+
+fn unit_identity(canonical: &Path) -> PathBuf {
+    match canonical.extension().and_then(std::ffi::OsStr::to_str) {
+        Some("rlib" | "rmeta") => canonical.with_extension(""),
+        _ => canonical.to_path_buf(),
     }
 }
 
