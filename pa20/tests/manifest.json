@@ -8000,6 +8000,38 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/contracts/associated-type-declarations/lowir/local-receiver-contract.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/associated-type-declarations/lowir/local-receiver-unbounded.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/contracts/associated-type-declarations/lowir/relaxed-parameter.rs",
       "exit_status": 0,
       "features": [
@@ -8622,6 +8654,32 @@
     },
     {
       "path": "tests/spec/contracts/associated-type-declarations/semantics/projected-receiver-unproven.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/associated-type-declarations/semantics/local-receiver-contract.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/associated-type-declarations/semantics/local-receiver-unbounded.rs",
       "exit_status": 1,
       "features": [
         "pa20.contracts"

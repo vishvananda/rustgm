@@ -30,6 +30,10 @@ Fixture families:
   receiver's declared bound proves its parent application, which supplies the
   outer member's bound and item. Item-mismatch, unbounded-member and
   unproven-receiver opponents reject as rustc does (E0271, E0277).
+  `local-receiver-contract` binds `source.into_iter()` to an unannotated local
+  and calls `next` on it in every mode; the member's declared `Iter` bound
+  supplies the method and its item equality the result.
+  `local-receiver-unbounded` drops that bound and rejects as rustc does (E0599).
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,

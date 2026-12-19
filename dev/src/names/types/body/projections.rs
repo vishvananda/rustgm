@@ -1184,21 +1184,20 @@ impl Body<'_, '_> {
         ty: TypeId,
         member: DefId,
     ) -> Result<()> {
-        if self.checker.for_lowir
-            && self
-                .checker
-                .typed
-                .traits
-                .results
-                .as_ref()
-                .is_some_and(|results| {
-                    results
-                        .written_contract(member)
-                        .iter()
-                        .any(|&(_, predicate)| {
-                            matches!(predicate, Predicate::Trait(_) | Predicate::ForAll(_))
-                        })
-                })
+        if self
+            .checker
+            .typed
+            .traits
+            .results
+            .as_ref()
+            .is_some_and(|results| {
+                results
+                    .written_contract(member)
+                    .iter()
+                    .any(|&(_, predicate)| {
+                        matches!(predicate, Predicate::Trait(_) | Predicate::ForAll(_))
+                    })
+            })
         {
             // An unnamed receiver can carry the same result contract as
             // a written annotation. Lookup and result inference both use it.
