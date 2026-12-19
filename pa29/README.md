@@ -91,6 +91,13 @@ impl must restore what that inference needs, even though the provider already
 proved the impl well formed
 ([tests](tests/spec/projected-inherent-parameters/README.md)).
 
+Coherence treats an imported `#[fundamental]` trait like a local one. Its
+provider cannot add an implementation for an existing type without a breaking
+change, so a missing `u8: Marker` or `&u8: Marker` separates a client's impl
+headers even though the client owns neither the type nor the trait; core's
+`Fn` traits are fundamental in the same way. An ordinary imported trait makes
+no such promise ([tests](tests/spec/fundamental-absence/README.md)).
+
 Start with small crate graphs that combine features already implemented in
 earlier assignments. Check a generic call at multiple concrete types, a
 provided trait method and an imported const call. Link and run the runtime

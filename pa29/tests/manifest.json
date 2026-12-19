@@ -274,7 +274,12 @@
   "tests/spec/anonymous-reexports/relay-client.rs",
   "tests/spec/anonymous-reexports/crate-limited.rs",
   "tests/spec/anonymous-reexports/private-limited.rs",
-  "tests/spec/anonymous-reexports/module-path.rs"
+  "tests/spec/anonymous-reexports/module-path.rs",
+  "tests/spec/fundamental-absence/provider.rs",
+  "tests/spec/fundamental-absence/foreign-self.rs",
+  "tests/spec/fundamental-absence/foreign-reference.rs",
+  "tests/spec/fundamental-absence/plain-foreign-self.rs",
+  "tests/spec/fundamental-absence/implemented-self.rs"
  ],
  "cases": [
   {
@@ -11156,6 +11161,150 @@
    ],
    "externs": {
     "narrow": "narrow"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/fundamental-absence/foreign-self.rs",
+   "exit_status": 0,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport",
+    "pa20.coherence"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/spec/fundamental-absence/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "fundamental_absence",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/fundamental-absence/foreign-reference.rs",
+   "exit_status": 0,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport",
+    "pa20.coherence"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/spec/fundamental-absence/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "fundamental_absence",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/fundamental-absence/plain-foreign-self.rs",
+   "exit_status": 1,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport",
+    "pa20.coherence"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/spec/fundamental-absence/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "fundamental_absence",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/fundamental-absence/implemented-self.rs",
+   "exit_status": 1,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport",
+    "pa20.coherence"
+   ],
+   "environment": {
+    "RUSTC_BOOTSTRAP": "1"
+   },
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/spec/fundamental-absence/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "fundamental_absence",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
    },
    "rustc": {
     "kind": "program",

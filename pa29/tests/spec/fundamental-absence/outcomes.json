@@ -1,0 +1,26 @@
+{
+  "provider": "provider.rs",
+  "inputs": [
+    "foreign-self.rs",
+    "foreign-reference.rs",
+    "plain-foreign-self.rs",
+    "implemented-self.rs"
+  ],
+  "accepted": {
+    "foreign-self.rs": "u8: Marker has no implementation and Marker is fundamental, so the blanket impl is disjoint from impl Score for u8.",
+    "foreign-reference.rs": "&u8: Marker is knowable absent for the same reason."
+  },
+  "rejected": [
+    {
+      "path": "plain-foreign-self.rs",
+      "rustc": "E0119",
+      "reason": "Plain is not fundamental, so base may later implement it for u8."
+    },
+    {
+      "path": "implemented-self.rs",
+      "rustc": "E0119",
+      "reason": "Tag implements Marker, so both headers apply to Tag."
+    }
+  ],
+  "provider_contract": "Marker is a #[fundamental] trait and Plain an ordinary one; Tag implements both."
+}

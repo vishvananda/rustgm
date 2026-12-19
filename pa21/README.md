@@ -33,6 +33,14 @@ and the call still proves the clause for every lifetime. A caller premise whose
 result names the bound lifetime, as `Out = &'a u8`, supplies no single `X` and
 rejects (`tests/spec/binders/equality-arguments/`).
 
+Coherence reads a quantified premise the same way. A type satisfies
+`F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
+lifetimes never separate impl headers, so a type with no possible
+`Callable<(&'static T,)>` implementation refutes the premise and that blanket
+header stays disjoint from the type's own impl. An instance that another crate
+could still implement, as `Callable<&'a Local>` for a downstream `Local`, does
+not refute it (`tests/spec/binders/quantified-coherence/`).
+
 A type formed inside a binder owes no outlives requirement to the binder's own
 lifetimes. In `for<'a> &'a R: Reader<Item = <&'a L as Reader>::Item>`, the
 projection's input `&'a L` does not require `L: 'a`; each application that

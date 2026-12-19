@@ -43,6 +43,13 @@ LowIR instances.
   loan it holds, such as `&mut *cursor` for a uniquely borrowed `cursor`.
   Otherwise the closure is `FnMut` and may not, even if it is later passed
   to an `FnOnce` parameter (`tests/spec/consuming-capture-loans/`).
+- The call traits stand for core's `#[fundamental]` `Fn`, `FnMut` and
+  `FnOnce`, which no crate implements explicitly. Coherence may therefore rely
+  on a type being uncallable: `impl<T, F: FnMut(&T, &T) -> bool> P<T> for F`
+  is disjoint from `impl P<u8> for Local` and, for `P`, from `impl P for u8`.
+  `&F` is callable only through `F: Fn` and `&mut F` through `F: FnMut`.
+  Function pointers and callable objects remain possible implementers
+  (`tests/spec/callable-coherence/`).
 - Coerce noncapturing closures to compatible function pointers through the
   existing calling convention. Check inputs, result and callable safety. A
   captured closure must not silently discard its environment during coercion.

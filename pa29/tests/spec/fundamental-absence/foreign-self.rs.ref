@@ -1,0 +1,84 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  u8 5
+}
+global @rg.data.1 : obj<1x1> [storage=readonly] = {
+  zero 1
+}
+function @rg.39() -> void {
+  block ^b0:
+    %t0 = addr @rg.data.0
+    %t1 = call u8 @rg.36(%t0)
+    %t2 = cmp eq u8 %t1, 5
+    %t3 = convert trunc i1 i64 %t2
+    call void @rg.30(%t3)
+    %t4 = addr @rg.data.1
+    %t5 = call u8 @rg.38.i4(%t4)
+    %t6 = cmp eq u8 %t5, 42
+    %t7 = convert trunc i1 i64 %t6
+    call void @rg.30(%t7)
+    return void
+}
+function @rg.36(%p0 : ptr) -> u8 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u8 %t0
+    return u8 %t1
+}
+function @rg.30(%p0 : i1) -> void {
+  slot $s0 : i1
+  block ^b0:
+    store i1 %p0, $s0
+    %t0 = load i1 $s0
+    %t1 = unary not i1 %t0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t2 = call u8 @rg.31(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.38.i4(%p0 : ptr) -> u8 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = call u8 @rgc$4_62617365$19_66756e64616d656e74616c5f616273656e6365$b$0$d$10.i5(%t0)
+    %t2 = binary add u8 %t1, 2
+    %t3 = cmp ult u8 %t2, %t1
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.31(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rgc$4_62617365$19_66756e64616d656e74616c5f616273656e6365$b$0$d$10.i5(%p0 : ptr) -> u8 [binding=internal] {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    return u8 40
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.39()
+    return i64 0
+}

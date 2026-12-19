@@ -15797,6 +15797,93 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/callable-coherence/local-predicate.rs",
+      "source_sha256": "010b7edc1564b350652ef247de136995d4c109e8e1bbb9bda4599fd39ada515a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/foreign-predicate.rs",
+      "source_sha256": "2829c5706e53bfb0117d7ec409b829a8c7fe3e1a319fde249070985d1c9f83bf",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/forwarded-references.rs",
+      "source_sha256": "3c691581494cb311efa0e5860a4f53d24e0540472a137b3545edf02f96a3bb09",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/callable-coherence/function-pointer-overlap.rs",
+      "source_sha256": "9fb0d44c4c5afe95d20818792b817f6c680fffd04b828b9e4c06521ba4b0af8c",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/callable-coherence/reference-overlap.rs",
+      "source_sha256": "b9ea66687283976cb1e23a02e96d341bde2272ff6310779f0a4ef44f8e4adf81",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
     }
   ]
 }

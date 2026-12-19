@@ -6,6 +6,7 @@ use super::{
     Term, Terms, Types, proof, regions, selection,
 };
 use crate::names::Kind;
+use crate::names::external::CallTrait;
 use crate::names::types::terms::{Failure, Relation};
 
 fn has_definite_unsized_tail(
@@ -144,6 +145,7 @@ pub(super) struct OverlapProof {
     negative: Option<Box<proof::TraitProof>>,
     comparison: Option<Box<proof::TraitProof>>,
     projections: Option<Box<proof::TraitProof>>,
+    binders: regions::substitute::Substituter,
     work: usize,
     depth: usize,
 }
@@ -413,6 +415,9 @@ impl OverlapProof {
                     )?;
                     self.impossible_trait(checker, source, terms, &goal)?
                 }
+                Predicate::ForAll(id) => {
+                    self.impossible_quantified_trait(checker, source, terms, owner, arguments, id)?
+                }
                 _ => false,
             };
             if impossible {
@@ -420,6 +425,44 @@ impl OverlapProof {
             }
         }
         Ok(false)
+    }
+
+    /// A quantified trait premise, such as the `for<'a, 'b>` premise of
+    /// `F: FnMut(&T, &T) -> bool`, holds only if every instance of its
+    /// binder holds. Lifetimes never separate impl headers, so an instance
+    /// with no possible implementation refutes the whole premise.
+    fn impossible_quantified_trait(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        owner: DefId,
+        arguments: &[Argument],
+        id: regions::quantified::Id,
+    ) -> Result<bool> {
+        let clause = checker.typed.quantified(id);
+        let Predicate::Trait(application) = clause.predicate else {
+            return Ok(false);
+        };
+        if application.contains_projection(&checker.typed.types) {
+            return Ok(false);
+        }
+        let lifetimes = vec![Region::Static; clause.regions as usize];
+        let Predicate::Trait(instance) =
+            clause.open(&mut checker.typed.types, &mut self.binders, &lifetimes)
+        else {
+            return Ok(false);
+        };
+        let goal = proof::instantiate(
+            checker,
+            source,
+            terms,
+            instance,
+            Some(owner),
+            (&[], arguments),
+            None,
+        )?;
+        self.impossible_trait(checker, source, terms, &goal)
     }
 
     fn impossible_trait(
@@ -453,6 +496,9 @@ impl OverlapProof {
         ) && checker.graph.source_call_trait(goal.definition)
         {
             return Ok(false);
+        }
+        if let Some(kind) = checker.graph.call_trait(goal.definition) {
+            return Ok(lacks_builtin_call(checker, terms, root, kind));
         }
         let imported = checker.graph.def(goal.definition).site.is_none();
         // Compiler-provided traits can have evidence outside the impl index.
@@ -511,7 +557,13 @@ impl OverlapProof {
             // Load all headers for the known subject head before refuting it.
             let root = terms.root(root);
             let shape = terms.shape(&checker.typed.types, root);
-            if !has_local_impl_input(checker, terms, goal) {
+            // No crate can add an implementation of a `#[fundamental]`
+            // trait upstream without a breaking change, so the known
+            // headers also refute foreign inputs (`&str: !FnMut`).
+            let fundamental = checker
+                .graph
+                .policy_flag(goal.definition, crate::names::api_policy::FUNDAMENTAL);
+            if !fundamental && !has_local_impl_input(checker, terms, goal) {
                 if checker.graph.requests_feature("with_negative_coherence")
                     && let Some(shape) = shape
                 {
@@ -774,6 +826,44 @@ fn universal_slice_negative(
         && checker.owner_predicates(implementation.owner).iter().all(|&(_, predicate)| {
             matches!(predicate, Predicate::Capability(ty, regions::Capability::Sized, _) if ty == element)
         })
+}
+
+/// Whether no type of `subject`'s shape can implement the builtin call trait
+/// `kind`. The builtin `Fn`, `FnMut` and `FnOnce` stand for core's
+/// `#[fundamental]` traits, which no crate implements explicitly: only
+/// callable values, callable objects and references that forward to them
+/// can satisfy one. A still-open subject remains possible.
+fn lacks_builtin_call(
+    checker: &Checker<'_>,
+    terms: &mut Terms,
+    mut subject: Term,
+    mut kind: CallTrait,
+) -> bool {
+    loop {
+        subject = terms.root(subject);
+        match terms.shape(&checker.typed.types, subject) {
+            Some(Shape::Reference(mutable, _, referent)) => {
+                // `&F` forwards each call trait to `F: Fn`; `&mut F` forwards
+                // `FnMut` and `FnOnce` to `F: FnMut` and never implements `Fn`.
+                let Some(forwarded) = kind.forwarded(mutable) else {
+                    return true;
+                };
+                kind = forwarded;
+                subject = referent;
+            }
+            None
+            | Some(
+                Shape::Parameter(..)
+                | Shape::Projection(..)
+                | Shape::Opaque(..)
+                | Shape::Object(..)
+                | Shape::Function { .. }
+                | Shape::Item(..)
+                | Shape::Closure(..),
+            ) => return false,
+            Some(_) => return true,
+        }
+    }
 }
 
 fn has_local_impl_input(checker: &Checker<'_>, terms: &mut Terms, goal: &Goal) -> bool {

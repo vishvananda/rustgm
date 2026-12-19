@@ -49,6 +49,10 @@ while remaining unpublished until integration:
   re-exports, as in num_conv's prelude. A client's glob of the module, of a
   provider module that globs it, or of a relay crate's glob brings the traits
   into scope; crate-visible and private unnamed imports do not.
+  `spec/fundamental-absence/` checks coherence against an imported
+  `#[fundamental]` trait. A fresh client's blanket impl over the trait stays
+  disjoint from its impls for `u8` and `&u8`, which the provider cannot later
+  implement it for.
 
 The [student test plan](../../docs/pa29-student-test-plan.md) covers the
 ordinary provider, const and lifetime binders, trait dispatch, same-name
