@@ -29,7 +29,9 @@ associated result does not imply the same requirement on its inputs.
 A callee type parameter that only an associated equality determines, as `U` in
 `fn record<M, U>(m: &M) where M: Measure<Unit = U>`, is inferred at each call
 from the normal form of `<M as Measure>::Unit`, through the caller's premise or
-the selected implementation, even when the call's result is already known. The
+the selected implementation, even when the call's result is already known. A
+parameter inside a structured result, as `E` in `Item = &'a Pair<E>`, `[E; 2]`
+or `(E, u8)`, is fixed by unifying that structure with the normal form. The
 inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).

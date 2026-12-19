@@ -28,6 +28,40 @@ fn quantified_equation(
     }
 }
 
+/// Whether an associated equality's result `right` names an open callee
+/// parameter that the operand's settled result fixes: the parameter itself,
+/// perhaps behind one reference, a projection of its inputs, or a structured
+/// result naming it, as in `Item = &'a [E]`, which rustc unifies.
+fn fixes_open_parameter(
+    types: &crate::names::types::Types,
+    right: TypeId,
+    open_parameter: &impl Fn(DefId) -> bool,
+) -> bool {
+    let (target, reference) = match types.get(right) {
+        Shape::Reference(_, _, pointee) => (pointee, true),
+        _ => (right, false),
+    };
+    match types.get(target) {
+        Shape::Parameter(destination, _) => open_parameter(destination),
+        Shape::Projection(..) if !reference && !types.has_regions(right) => {
+            types.generic_inputs(right).into_iter().any(open_parameter)
+        }
+        Shape::Aggregate(..)
+        | Shape::Tuple(..)
+        | Shape::Array(..)
+        | Shape::DependentArray(..)
+        | Shape::Slice(_) => {
+            !types.has_regions(target)
+                && !types.contains_projection(target)
+                && types
+                    .type_parameters(target)
+                    .into_iter()
+                    .any(open_parameter)
+        }
+        _ => false,
+    }
+}
+
 /// Replaces each argument term that inference has settled by its type.
 fn finish_known_arguments(
     (terms, types): (&mut terms::Terms, &mut crate::names::types::Types),
@@ -1012,14 +1046,8 @@ impl Body<'_, '_> {
                     Shape::Reference(_, _, pointee) => (types.get(pointee), true),
                     shape => (shape, false),
                 };
-                let infer_destination = infer_arguments
-                    && match destination {
-                        Shape::Parameter(destination, _) => open_parameter(destination),
-                        Shape::Projection(..) if !reference && !types.has_regions(right) => {
-                            types.generic_inputs(right).into_iter().any(open_parameter)
-                        }
-                        _ => false,
-                    };
+                let infer_destination =
+                    infer_arguments && fixes_open_parameter(types, right, &open_parameter);
                 let fixed_inputs = || {
                     types.arguments.family_arguments(arguments)
                         == (store::List::EMPTY, store::List::EMPTY)
@@ -1054,7 +1082,6 @@ impl Body<'_, '_> {
                 if infer_arguments
                     && lifetimes == store::List::EMPTY
                     && match destination {
-                        Shape::Parameter(..) | Shape::Projection(..) => infer_destination,
                         Shape::Aggregate(..)
                         | Shape::Tuple(..)
                         | Shape::Array(..)
@@ -1067,7 +1094,9 @@ impl Body<'_, '_> {
                         {
                             types.type_parameters(right).into_iter().any(open_parameter)
                         }
-                        _ => false,
+                        // A parameter, a projection or a structured result
+                        // the operand's settled result can fix.
+                        _ => infer_destination,
                     }
                     && match types.get(subject) {
                         Shape::Parameter(parent, _) => settled_parameter(parent),
