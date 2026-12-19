@@ -3,7 +3,7 @@ use super::{
     Application, Argument, Assumptions, BodyProjections, Checker, Class, DefId, Evidence, Failure,
     Goal, HashMap, List, LocalProjections, MISSING_VALIDATED_IMPLEMENTATION, Missing, NonZeroU32,
     Outcome, Predicate, ProjectionProof, Region, RegionFact, RegionOrigin, RegionUnit, Relation,
-    Result, Site, Syntax, Term, Terms, TraitProof, TypeId, TypedCrate, regions, table_slot,
+    Result, Shape, Site, Syntax, Term, Terms, TraitProof, TypeId, TypedCrate, regions, table_slot,
 };
 use crate::names::types::FactResult;
 use crate::names::types::declarations::generics::substitute::DeferredFamily;
@@ -223,6 +223,30 @@ impl LocalProjections {
         }
         self.families = Some(work);
         Ok(())
+    }
+
+    /// A family application's declared bounds prove its trait goals on
+    /// demand, outside this body's premises. Like a premise, they take
+    /// precedence over impl headers: a blanket header must not claim a
+    /// family application that its own bound already implements.
+    pub(super) fn family_receiver(
+        checker: &Checker<'_>,
+        terms: &Terms,
+        goal: &Goal,
+    ) -> Result<bool> {
+        let Some(subject) = terms.find_root(goal.subject).concrete() else {
+            return Ok(false);
+        };
+        let Shape::Projection(member, ..) = checker.typed.types.get(subject) else {
+            return Ok(false);
+        };
+        Ok(checker.family(member).is_some()
+            && !checker
+                .typed
+                .traits
+                .results()?
+                .written_contract(member)
+                .is_empty())
     }
 
     pub(super) fn take_family_proofs(&mut self) -> Vec<ProjectionProof> {

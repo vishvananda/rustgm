@@ -117,6 +117,13 @@ the outer receiver's parent application, which supplies the outer member's bound
 and its item `T`. `family-receiver-item-mismatch` declares `u8` for every `T`
 and rejects as rustc 1.98.0 does with E0271. Both programs use both modes; the
 accepted one declares native execution.
+`family-receiver-alias-bound` adds a blanket `impl<I: Iter> IntoIter for I`
+whose header also matches the family application. The family's own `IntoIter`
+bound wins, so `<U::ArrayType<T> as IntoIter>::IntoIter` stays rigid in a body
+annotation; a family bounded only by `Iter` still takes `Self` from the blanket
+impl. `family-receiver-alias-mismatch` expects the blanket result where the
+family's bound applies and rejects as rustc 1.98.0 does with E0308. Both use
+both modes; the accepted one declares native execution.
 
 `spec/binders/universal-inherent/` freezes nine independently checked PA21
 generic-semantic outcomes for closed universal inherent calls: static-only bounds

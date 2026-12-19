@@ -60,9 +60,13 @@ projection, such as `<<N as Divide<M>>::Output as Size>::Storage<T>`.
 Normalize each demanded family application with its own complete substitutions
 and proof environment. Repeated applications may share structural work; a result
 from one family argument or caller must not authorize another. Associated outputs
-remain non-injective. An unused generic definition still has to establish its
-result contract. Associated type defaults and inherent associated types remain
-outside the pinned stable profile. See
+remain non-injective. A family application's declared bounds hold wherever its
+application requirements do, without becoming premises of the scope. Like
+premises, they take precedence over impl headers: a blanket impl whose header
+also matches the rigid application does not normalize the outputs of a trait
+those bounds already implement. An unused generic definition still has to
+establish its result contract. Associated type defaults and inherent associated
+types remain outside the pinned stable profile. See
 [associated types](../doc/rust-reference/src/items/associated-items.md#associated-types).
 
 ### Opaque types and capture
