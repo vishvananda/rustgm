@@ -3,6 +3,7 @@ mod crate_options;
 mod graph_stdout;
 mod metadata_options;
 mod procedural;
+mod rustc;
 mod source_graph;
 mod target_census;
 
@@ -1033,52 +1034,86 @@ impl names::ExpansionProvider for FileSystem<'_> {
     }
 }
 
-/// Write rustc's Makefile dep-info for one crate: a rule for `target` over
-/// its root and every file its expansion read, an empty rule per file, and
-/// an `env-dep` line per variable it read.
-fn write_dep_info(target: &Path, root: &Path, reads: Reads) -> io::Result<()> {
-    fn file(path: &Path) -> String {
-        path.to_string_lossy().replace(' ', "\\ ")
+/// Where one crate's dep-info goes, and the outputs it names as targets.
+struct DepInfo {
+    path: PathBuf,
+    targets: Vec<PathBuf>,
+    // Files under this folder are named relative to it, as rustc names the
+    // files of a crate whose root it was given as a relative path.
+    relative_to: Option<PathBuf>,
+}
+
+/// Write rustc's Makefile dep-info for one crate: a rule for each target
+/// over its root and every file its expansion read, an empty rule per file,
+/// and an `env-dep` line per variable it read, sorted as rustc sorts them.
+fn write_dep_info(dep_info: &DepInfo, root: &Path, reads: Reads) -> io::Result<()> {
+    fn escape(text: &str) -> String {
+        text.replace('\\', "\\\\")
+            .replace('\n', "\\n")
+            .replace('\r', "\\r")
     }
+    let file = |path: &Path| -> String {
+        let path = dep_info
+            .relative_to
+            .as_deref()
+            .and_then(|base| path.strip_prefix(base).ok())
+            .unwrap_or(path);
+        path.to_string_lossy().replace(' ', "\\ ")
+    };
     let mut files = vec![root.to_owned()];
     files.extend(reads.files.into_iter().filter(|path| path != root));
-    let mut out = file(target);
-    out.push(':');
-    for path in &files {
-        out.push(' ');
-        out.push_str(&file(path));
+    let mut out = String::new();
+    for target in &dep_info.targets {
+        out.push_str(&target.to_string_lossy().replace(' ', "\\ "));
+        out.push(':');
+        for path in &files {
+            out.push(' ');
+            out.push_str(&file(path));
+        }
+        out.push_str("\n\n");
     }
-    out.push_str("\n\n");
     for path in &files {
         out.push_str(&file(path));
         out.push_str(":\n");
     }
     let mut seen = HashSet::default();
-    for (name, value) in reads.variables {
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        out.push_str("\n# env-dep:");
+    let mut variables: Vec<(String, Option<String>)> = reads
+        .variables
+        .into_iter()
+        .filter(|(name, _)| seen.insert(name.clone()))
+        .map(|(name, value)| (escape(&name), value.as_deref().map(escape)))
+        .collect();
+    variables.sort_unstable();
+    if !variables.is_empty() {
+        out.push('\n');
+    }
+    for (name, value) in variables {
+        out.push_str("# env-dep:");
         out.push_str(&name);
         if let Some(value) = value {
             out.push('=');
-            out.push_str(
-                &value
-                    .replace('\\', "\\\\")
-                    .replace('\n', "\\n")
-                    .replace('\r', "\\r"),
-            );
+            out.push_str(&value);
         }
+        out.push('\n');
     }
-    out.push('\n');
-    fs::write(target, out)
+    fs::write(&dep_info.path, out)
 }
 
 /// Compile one request. The arguments omit the executable name. The backend is
 /// opened only when the request actually needs a native object.
+///
+/// A course mode (`--emit-MODE` or `--count-MODE`) selects the course
+/// interface; every other command line is rustc's.
 #[must_use]
 pub fn run(args: impl Iterator<Item = OsString>, open: crate::backend::Open) -> ExitCode {
-    report(Invocation::parse(args).and_then(|request| {
+    let args: Vec<OsString> = args.collect();
+    if !args.iter().any(|arg| {
+        let bytes = arg.as_encoded_bytes();
+        bytes.starts_with(b"--emit-") || bytes.starts_with(b"--count-")
+    }) {
+        return rustc::run(args, &LocalFiles(open));
+    }
+    report(Invocation::parse(args.into_iter()).and_then(|request| {
         request.run(&LocalFiles(open), |mut writer, level, path| {
             let object = writer.finish(level)?;
             match path {

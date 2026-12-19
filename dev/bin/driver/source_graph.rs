@@ -2,8 +2,8 @@ use crate::fasthash::{HashMap, HashSet};
 use std::os::unix::ffi::OsStrExt;
 
 use super::{
-    Edition, Failure, File, FileSystem, Invocation, Mode, OsStr, OsString, Path, SourceFiles,
-    Write, cfg, io, names, parse_edition, procedural, read_input, target_census,
+    DepInfo, Edition, Failure, File, FileSystem, Invocation, LintSetting, Mode, OsStr, OsString,
+    Path, SourceFiles, Write, cfg, io, names, parse_edition, procedural, read_input, target_census,
 };
 
 #[derive(Default)]
@@ -14,8 +14,27 @@ pub(super) struct Guests {
     macros: HashMap<String, procedural::Selection>,
     crate_names: HashMap<String, String>,
     externs: HashMap<String, Vec<(String, String)>>,
-    dep_infos: HashMap<String, std::path::PathBuf>,
+    dep_infos: HashMap<String, DepInfo>,
     stable: HashSet<String>,
+    profiles: HashMap<String, Profile>,
+    // The final guest is a library, as when rustc checks a library crate.
+    final_library: bool,
+}
+
+/// What rustc's interface gives one guest beyond the course options: its
+/// own `-C debug-assertions` and its own lint levels in place of the
+/// session's.
+#[derive(Default)]
+pub(super) struct Profile {
+    pub(super) debug_assertions: bool,
+    pub(super) lints: Option<Lints>,
+}
+
+/// A guest's lint levels: whether they are capped at `allow`, and the
+/// command line's levels in order.
+pub(super) struct Lints {
+    pub(super) capped: bool,
+    pub(super) levels: Box<[LintSetting]>,
 }
 
 struct Guest {
@@ -27,8 +46,9 @@ struct Guest {
     path: OsString,
     cfg: Option<cfg::Options>,
     externs: Option<Vec<(String, String)>>,
-    dep_info: Option<std::path::PathBuf>,
+    dep_info: Option<DepInfo>,
     stable: bool,
+    profile: Profile,
 }
 
 impl Guest {
@@ -62,6 +82,22 @@ impl Guests {
             || !self.externs.is_empty()
             || !self.dep_infos.is_empty()
             || !self.stable.is_empty()
+            || !self.profiles.is_empty()
+    }
+
+    /// Give `guest` rustc's settings that the course options do not spell.
+    pub(super) fn set_profile(&mut self, guest: &str, profile: Profile) {
+        self.profiles.insert(guest.into(), profile);
+    }
+
+    /// Write `guest`'s dep-info with a rule for each of `targets`.
+    pub(super) fn set_dep_info(&mut self, guest: &str, dep_info: DepInfo) {
+        self.dep_infos.insert(guest.into(), dep_info);
+    }
+
+    /// Compile the final guest as a library rather than the program.
+    pub(super) fn set_final_library(&mut self) {
+        self.final_library = true;
     }
 
     pub(super) fn parse(
@@ -93,6 +129,7 @@ impl Guests {
                     externs: None,
                     dep_info: None,
                     stable: false,
+                    profile: Profile::default(),
                 });
             }
             b"--source-guest-stable" => {
@@ -111,8 +148,14 @@ impl Guests {
                     Failure::Usage("--source-guest-dep-info requires GUEST=PATH");
                 let value = args.next().ok_or(EXPECTED)?;
                 let (guest, path) = split_value(&value)?;
-                let path = path.filter(|path| !path.is_empty()).ok_or(EXPECTED)?;
-                if self.dep_infos.insert(guest.into(), path.into()).is_some() {
+                let path: std::path::PathBuf =
+                    path.filter(|path| !path.is_empty()).ok_or(EXPECTED)?.into();
+                let dep_info = DepInfo {
+                    targets: vec![path.clone()],
+                    path,
+                    relative_to: None,
+                };
+                if self.dep_infos.insert(guest.into(), dep_info).is_some() {
                     return Err(Failure::Usage("repeated source guest dep-info"));
                 }
             }
@@ -196,6 +239,7 @@ impl Guests {
             guest.crate_name = self.crate_names.remove(&guest.name);
             guest.dep_info = self.dep_infos.remove(&guest.name);
             guest.stable = self.stable.remove(&guest.name);
+            guest.profile = self.profiles.remove(&guest.name).unwrap_or_default();
             if let Some(externs) = self.externs.remove(&guest.name) {
                 for (alias, target) in &externs {
                     if names::LibraryIdentity::new(alias, "source").is_none() {
@@ -223,6 +267,7 @@ impl Guests {
                 cfg.enable_body_attributes();
                 cfg.overflow_checks = overflow_checks;
                 cfg.unwind = unwind;
+                cfg.build.debug_assertions = guest.profile.debug_assertions;
                 for setting in settings {
                     cfg.define_expansion(setting, guest.edition.unwrap_or(edition))
                         .map_err(Failure::Usage)?;
@@ -243,6 +288,7 @@ impl Guests {
             || !self.externs.is_empty()
             || !self.dep_infos.is_empty()
             || !self.stable.is_empty()
+            || !self.profiles.is_empty()
         {
             return Err(Failure::Usage(
                 "a crate name, extern, dep-info or stable channel names no earlier --source-guest",
@@ -446,6 +492,31 @@ impl Invocation {
         Ok(links)
     }
 
+    /// Check the graph as rustc checks its final crate: every unit expands,
+    /// checks and lowers, and nothing is written. Returns the final guest's
+    /// program and identity.
+    pub(super) fn check_source_graph(
+        &self,
+        files: &dyn SourceFiles,
+    ) -> Result<Option<(names::Program, names::LibraryIdentity)>, Failure> {
+        let Mode::LowIr(cfg) = &self.mode else {
+            return Err(Failure::Usage("source graphs require LowIR"));
+        };
+        self.validate_roots(files)?;
+        let mut last = None;
+        self.build_source_graph(
+            files,
+            cfg,
+            |program, _| {
+                last = Some(program);
+                Ok(())
+            },
+            None,
+        )?;
+        let identity = self.source_graph.units.last().and_then(Guest::identity);
+        Ok(last.zip(identity))
+    }
+
     fn build_source_graph(
         &self,
         files: &dyn SourceFiles,
@@ -513,6 +584,7 @@ impl Invocation {
             externs: None,
             dep_info: None,
             stable: false,
+            lints: None,
             edition: self.edition,
             path: self.source.as_deref(),
             cfg,
@@ -532,7 +604,7 @@ impl Invocation {
                 .identity()
                 .ok_or(Failure::Usage("invalid source guest name"))?;
             options.identity = Some(Box::new(identity.crate_identity().clone()));
-            let library = guests.peek().is_some();
+            let library = guests.peek().is_some() || self.source_graph.final_library;
             let macros = self
                 .source_graph
                 .macros
@@ -552,8 +624,9 @@ impl Invocation {
                 identity: &identity,
                 cfg: guest.cfg.as_ref().unwrap_or(cfg),
                 environment: self.source_graph.environments.get(&guest.name),
-                dep_info: guest.dep_info.as_deref(),
+                dep_info: guest.dep_info.as_ref(),
                 stable: guest.stable,
+                lints: guest.profile.lints.as_ref(),
                 macros: Some(&selection).filter(|selection| !selection.is_empty()),
                 options: &options,
                 provider: false,
@@ -566,8 +639,9 @@ impl Invocation {
 
 struct SourceUnit<'a> {
     key: &'a str,
-    dep_info: Option<&'a Path>,
+    dep_info: Option<&'a DepInfo>,
     stable: bool,
+    lints: Option<&'a Lints>,
     name: &'a str,
     externs: Option<&'a [(String, String)]>,
     edition: Edition,
@@ -605,6 +679,10 @@ impl SourceUnit<'_> {
         if self.stable {
             options.channel = names::ReleaseChannel::Stable;
         }
+        if let Some(lints) = self.lints {
+            options.cap_lints = lints.capped;
+            options.lint_levels.clone_from(&lints.levels);
+        }
         let graph = names::expand(
             input,
             &mut provider,
@@ -614,8 +692,8 @@ impl SourceUnit<'_> {
             options,
         )
         .map_err(|error| Failure::SourceUnit(self.name.into(), error))?;
-        if let (Some(target), Some(root), Some(reads)) = (self.dep_info, root, provider.reads) {
-            super::write_dep_info(target, &root, reads)
+        if let (Some(dep_info), Some(root), Some(reads)) = (self.dep_info, root, provider.reads) {
+            super::write_dep_info(dep_info, &root, reads)
                 .map_err(|error| Failure::Write("dep-info", error))?;
         }
         Ok(graph)

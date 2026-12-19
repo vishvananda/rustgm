@@ -89,6 +89,15 @@ pub(crate) struct Options {
     pub(crate) parsing: ParseOptions,
     pub(crate) overflow_checks: bool,
     pub(crate) unwind: bool,
+    pub(crate) build: BuildCfgs,
+}
+
+/// The cfgs that rustc's `-C debug-assertions` and the `proc-macro` crate
+/// type set. The course profile keeps both off.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct BuildCfgs {
+    pub(crate) debug_assertions: bool,
+    pub(crate) proc_macro: bool,
 }
 
 #[derive(Clone, Default)]
@@ -193,6 +202,12 @@ impl Options {
         }
         if name == "overflow_checks" {
             return value.is_none() && self.overflow_checks;
+        }
+        if name == "debug_assertions" {
+            return value.is_none() && self.build.debug_assertions;
+        }
+        if name == "proc_macro" {
+            return value.is_none() && self.build.proc_macro;
         }
         if name == "panic" {
             let strategy: &[u8] = if self.unwind { b"unwind" } else { b"abort" };
@@ -545,39 +560,179 @@ fn controlled(name: &str) -> bool {
         )
 }
 
-// Baseline x86_64-unknown-linux-gnu course profile. Supported atomic widths
-// have their natural alignment, and all support loads and stores.
+/// One fixed cfg of the target table. `gated` marks a name that stable rustc
+/// hides from `--print cfg` behind a feature gate.
+struct TargetCfg {
+    name: &'static str,
+    value: Option<&'static str>,
+    gated: bool,
+}
+
+const fn stable(name: &'static str, value: &'static str) -> TargetCfg {
+    TargetCfg {
+        name,
+        value: Some(value),
+        gated: false,
+    }
+}
+
+const fn gated(name: &'static str, value: Option<&'static str>) -> TargetCfg {
+    TargetCfg {
+        name,
+        value,
+        gated: true,
+    }
+}
+
+// Baseline x86_64-unknown-linux-gnu course profile: every fixed cfg that
+// evaluation holds true, which `--print cfg` also lists. Supported atomic
+// widths have their natural alignment, and all support loads and stores.
+const TARGET: &[TargetCfg] = &[
+    TargetCfg {
+        name: "unix",
+        value: None,
+        gated: false,
+    },
+    stable("target_abi", ""),
+    stable("target_arch", "x86_64"),
+    stable("target_endian", "little"),
+    stable("target_env", "gnu"),
+    stable("target_family", "unix"),
+    stable("target_feature", "fxsr"),
+    stable("target_feature", "sse"),
+    stable("target_feature", "sse2"),
+    gated("target_has_atomic", None),
+    stable("target_has_atomic", "8"),
+    stable("target_has_atomic", "16"),
+    stable("target_has_atomic", "32"),
+    stable("target_has_atomic", "64"),
+    stable("target_has_atomic", "ptr"),
+    gated("target_has_atomic_load_store", None),
+    gated("target_has_atomic_load_store", Some("8")),
+    gated("target_has_atomic_load_store", Some("16")),
+    gated("target_has_atomic_load_store", Some("32")),
+    gated("target_has_atomic_load_store", Some("64")),
+    gated("target_has_atomic_load_store", Some("ptr")),
+    stable("target_has_atomic_primitive_alignment", "8"),
+    stable("target_has_atomic_primitive_alignment", "16"),
+    stable("target_has_atomic_primitive_alignment", "32"),
+    stable("target_has_atomic_primitive_alignment", "64"),
+    stable("target_has_atomic_primitive_alignment", "ptr"),
+    stable("target_os", "linux"),
+    stable("target_pointer_width", "64"),
+    stable("target_vendor", "unknown"),
+];
+
 pub(crate) fn baseline_target_feature(value: &[u8]) -> bool {
-    matches!(value, b"fxsr" | b"sse" | b"sse2")
+    fixed_option("target_feature", Some(value))
 }
 
 fn fixed_option(name: &str, value: Option<&[u8]>) -> bool {
-    const POINTER_WIDTH: &[u8] = b"64";
-    const FAMILY: &[u8] = b"unix";
-    const ATOMIC_WIDTHS: &[&[u8]] = &[b"8", b"16", b"32", b"64"];
+    TARGET
+        .iter()
+        .any(|cfg| cfg.name == name && cfg.value.map(str::as_bytes) == value)
+}
 
-    match (name, value) {
-        ("unix" | "windows", None) => name.as_bytes() == FAMILY,
-        ("target_arch", Some(value)) => value == b"x86_64",
-        ("target_os", Some(value)) => value == b"linux",
-        ("target_env", Some(value)) => value == b"gnu",
-        ("target_vendor", Some(value)) => value == b"unknown",
-        ("target_endian", Some(value)) => value == b"little",
-        ("target_pointer_width", Some(value)) => value == POINTER_WIDTH,
-        ("target_abi", Some(value)) => value.is_empty(),
-        ("target_family", Some(value)) => value == FAMILY,
-        ("target_feature", Some(value)) => baseline_target_feature(value),
-        ("target_has_atomic" | "target_has_atomic_load_store", None) => !ATOMIC_WIDTHS.is_empty(),
-        (
-            "target_has_atomic"
-            | "target_has_atomic_load_store"
-            | "target_has_atomic_primitive_alignment",
-            Some(value),
-        ) => ATOMIC_WIDTHS.contains(&if value == b"ptr" {
-            POINTER_WIDTH
-        } else {
-            value
-        }),
-        _ => false,
+impl Options {
+    /// Every cfg this configuration evaluates as true, as rustc's
+    /// `--print cfg` lists them: `name` or `name="value"`, sorted. Without
+    /// `nightly`, the names stable rustc gates are left out.
+    pub(crate) fn printed(&self, nightly: bool) -> Vec<String> {
+        let mut lines = Vec::new();
+        let panic = if self.unwind { "unwind" } else { "abort" };
+        lines.push(format!("panic=\"{panic}\""));
+        for (name, on) in [
+            ("debug_assertions", self.build.debug_assertions),
+            ("proc_macro", self.build.proc_macro),
+            ("test", self.test),
+            ("overflow_checks", self.overflow_checks && nightly),
+        ] {
+            if on {
+                lines.push(name.into());
+            }
+        }
+        for cfg in TARGET.iter().filter(|cfg| nightly || !cfg.gated) {
+            lines.push(match cfg.value {
+                Some(value) => format!("{}=\"{value}\"", cfg.name),
+                None => cfg.name.into(),
+            });
+        }
+        for (name, option) in &self.custom {
+            if option.flag {
+                lines.push(name.to_string());
+            }
+            for value in &option.values {
+                lines.push(format!("{name}=\"{}\"", String::from_utf8_lossy(value)));
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+}
+
+#[cfg(test)]
+mod target_table_tests {
+    use super::{BuildCfgs, Options, TARGET};
+
+    fn split(line: &str) -> (&str, Option<&[u8]>) {
+        match line.split_once('=') {
+            Some((name, value)) => (name, Some(value.trim_matches('"').as_bytes())),
+            None => (line, None),
+        }
+    }
+
+    #[test]
+    fn printed_cfgs_are_exactly_the_evaluated_ones() {
+        let mut options = Options {
+            build: BuildCfgs {
+                debug_assertions: true,
+                proc_macro: false,
+            },
+            unwind: true,
+            ..Options::default()
+        };
+        options
+            .custom
+            .entry("feature".into())
+            .or_default()
+            .values
+            .insert(b"extra".as_slice().into());
+        for nightly in [false, true] {
+            let printed = options.printed(nightly);
+            for line in &printed {
+                let (name, value) = split(line);
+                assert!(options.has(name, value), "{line} is printed but false");
+            }
+            for cfg in TARGET {
+                let value = cfg.value.map(str::as_bytes);
+                assert!(options.has(cfg.name, value));
+                let line = match cfg.value {
+                    Some(value) => format!("{}=\"{value}\"", cfg.name),
+                    None => cfg.name.to_owned(),
+                };
+                assert_eq!(printed.contains(&line), nightly || !cfg.gated, "{line}");
+            }
+        }
+        // Names the table leaves out evaluate as false and are not printed.
+        for (name, value) in [
+            ("windows", None),
+            ("target_os", Some(b"macos".as_slice())),
+            ("target_feature", Some(b"avx2")),
+            ("target_feature", Some(b"x87")),
+            ("target_has_atomic", Some(b"128")),
+            ("target_has_atomic_equal_alignment", Some(b"64")),
+            ("target_thread_local", None),
+            ("ub_checks", None),
+            ("proc_macro", None),
+        ] {
+            assert!(!options.has(name, value), "{name}");
+        }
+        assert!(
+            !options
+                .printed(true)
+                .iter()
+                .any(|line| line.starts_with("proc_macro"))
+        );
     }
 }

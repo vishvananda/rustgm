@@ -1,0 +1,59 @@
+//! The `RustGM` sysroot, laid out as rustc's by `make toolchain`
+//! (`scripts/rustgm_toolchain.py`).
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+use super::codegen::Panic;
+use super::{Error, TARGET};
+
+pub(super) struct Sysroot {
+    root: PathBuf,
+}
+
+impl Sysroot {
+    /// `--sysroot`, else the parent of the folder that holds the compiler,
+    /// as rustc finds its own.
+    pub(super) fn find(explicit: Option<&Path>) -> Result<Self, Error> {
+        if let Some(root) = explicit {
+            return Ok(Self {
+                root: root.to_owned(),
+            });
+        }
+        let executable =
+            std::env::current_exe().map_err(|error| Error::io("locating the compiler", &error))?;
+        let root = executable
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| Error::usage("the compiler has no sysroot above its folder"))?;
+        Ok(Self {
+            root: root.to_owned(),
+        })
+    }
+
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(super) fn target_libdir(&self) -> PathBuf {
+        self.root.join("lib/rustlib").join(TARGET).join("lib")
+    }
+
+    /// The hosted configuration for `panic`: the course's source-core and
+    /// source-guest options, one argument per line.
+    pub(super) fn hosted(&self, panic: Panic) -> Result<Vec<OsString>, Error> {
+        let name = match panic {
+            Panic::Abort => "hosted-abort.args",
+            Panic::Unwind => "hosted-unwind.args",
+        };
+        let path = self.root.join("lib/rustlib/rustgm").join(name);
+        let text = std::fs::read_to_string(&path).map_err(|error| {
+            Error::usage(format!(
+                "no RustGM sysroot at {}: cannot read {}: {error}; run `make toolchain` or pass \
+                 --sysroot",
+                self.root.display(),
+                path.display()
+            ))
+        })?;
+        Ok(text.lines().map(OsString::from).collect())
+    }
+}
