@@ -113,9 +113,11 @@ behavior under bound reordering, nested impl conditions and const arguments;
 A header that would give an open trait argument a type naming one of the impl's
 own lifetimes, as `impl<'a, T: Copy> Ext<&'a T>` for `Ext<_>`, still competes:
 its conditions can rule it out, so another candidate settles the argument. A
-borrowed call argument whose referent can dereference coerces to an open input
-only after the pending goals have had the chance to settle it, so `&&u8`
-dereferences to a selected `&u8`.
+borrowed call argument whose referent can dereference coerces to an open input,
+or to a reference with an open referent, only after the pending goals have had
+the chance to settle it, so `&&u8` dereferences to a selected `&u8`. With the
+reflexive `impl<T> Lend<T> for T` as the only candidate, `A: Lend<K>` settles
+`K = A` before `&&A` coerces to `&K`.
 
 Keep candidate equations isolated. Failed candidates cannot publish types,
 lifetimes or permissions into the caller. Successful evidence retains directed

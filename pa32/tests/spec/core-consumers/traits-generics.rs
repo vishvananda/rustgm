@@ -489,6 +489,50 @@ impl BlockCore for Steps {
     }
 }
 
+/// im 15.1's `HashSet::retain` lookup. `A: Borrow<BK>` has one candidate,
+/// the reflexive impl, so `BK = A` is settled before `&Keyed<A>` coerces
+/// through `Deref` to `&BK`.
+struct Keyed<A>(A);
+
+impl<A> core::ops::Deref for Keyed<A> {
+    type Target = A;
+    fn deref(&self) -> &A {
+        &self.0
+    }
+}
+
+trait KeyOf {
+    type Key: Eq;
+    fn key_of(&self) -> &Self::Key;
+}
+
+impl<A: Eq> KeyOf for Keyed<A> {
+    type Key = A;
+    fn key_of(&self) -> &A {
+        &self.0
+    }
+}
+
+struct Slots<V> {
+    items: [V; 3],
+}
+
+impl<V: KeyOf> Slots<V> {
+    fn position<BK>(&self, key: &BK) -> Option<usize>
+    where
+        BK: Eq + ?Sized,
+        V::Key: core::borrow::Borrow<BK>,
+    {
+        self.items
+            .iter()
+            .position(|item| core::borrow::Borrow::borrow(item.key_of()) == key)
+    }
+}
+
+fn find_keyed<A: Eq>(slots: &Slots<Keyed<A>>, value: &Keyed<A>) -> Option<usize> {
+    slots.position(value)
+}
+
 trait Animal {
     fn sound(&self) -> &'static str;
 }
@@ -682,5 +726,7 @@ fn run(out: &mut Out) -> fmt::Result {
         write!(out, " {}", block.next_word())?;
     }
     writeln!(out)?;
+    let slots = Slots { items: [Keyed(5u8), Keyed(7), Keyed(9)] };
+    writeln!(out, "settled keys {:?} {:?} {:?}", find_keyed(&slots, &Keyed(9)), slots.position(&Keyed(7)), find_keyed(&slots, &Keyed(1)))?;
     Ok(())
 }

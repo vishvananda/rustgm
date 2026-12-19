@@ -220,10 +220,11 @@
         "method lookup on tuple, Option and literal receivers whose types still hold integer literals",
         "borrowed function items and stored closures that give a callable bound's result",
         "forwarded callable bounds whose inputs name the callee's own lifetime",
-        "premises on a projection used at its normal form under the same environment's associated equality"
+        "premises on a projection used at its normal form under the same environment's associated equality",
+        "a borrowed argument that dereferences to an open referent only after its one candidate settles it"
       ],
-      "source_sha256": "d48d01c4aa10b52219ee5d80bc2889e2a0355565ae7402f749a665e1806a41e8",
-      "stdout_sha256": "9c429aca80b8410a02ebb9e893c978c384d56c8d53e7a26ffbdc4b852f7de111"
+      "source_sha256": "6b58bc5ff4a8ac120cf79f338ddeb666229e1b117182050d71b1fddaf7e65acf",
+      "stdout_sha256": "7b44a0b660dec57260a9f01b2ee675d8c31f9821ad53a899bf94db1103e0d706"
     },
     {
       "name": "cells-mem",
