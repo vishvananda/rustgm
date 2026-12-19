@@ -14766,6 +14766,40 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/families/receiver-bounds/cases/lowir/family-receiver-zip-mismatch.rs",
+      "source_sha256": "5725abc10051402c758c2f697b485817209184e2312f48b21c6db40fdd01403d",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/receiver-bounds/cases/lowir/family-receiver-zip.rs",
+      "source_sha256": "10cd286619e731036fc7848ca3fc21af1a69555f5ce68771255255f5f750dbf0",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/families/receiver-bounds/cases/semantics/family-receiver-bound.rs",
       "source_sha256": "8355532a3409a881cb339a260f1fed4380c8e7938eb29f36e814c8cbbee0f63a",
       "exit_status": 0,

@@ -131,6 +131,12 @@ on the local `counter` that a second family's `Source` bound supplies.
 does not declare, which only a concrete impl implements, and rejects as rustc
 1.98.0 does with E0599. Both use both modes; the accepted one declares native
 execution.
+`lowir/family-receiver-zip` zips `<U::ArrayType<T> as IntoIter>::IntoIter`,
+whose parent only the family's declared bound proves, with an adapter whose
+element is still open; that bound's item gives the zipped item `T` before the
+inherent call fixes the element, and the program executes.
+`lowir/family-receiver-zip-mismatch` promises a different element and rejects
+as rustc 1.98.0 does with E0308.
 
 `spec/binders/universal-inherent/` freezes nine independently checked PA21
 generic-semantic outcomes for closed universal inherent calls: static-only bounds

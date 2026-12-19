@@ -8236,6 +8236,38 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/contracts/associated-type-declarations/lowir/zipped-receiver-item.rs",
+      "exit_status": 0,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/associated-type-declarations/lowir/zipped-receiver-mismatch.rs",
+      "exit_status": 1,
+      "features": [
+        "pa20.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
       "path": "tests/spec/contracts/associated-type-declarations/semantics/alias-erased-impl-lifetime.rs",
       "exit_status": 0,
       "features": [

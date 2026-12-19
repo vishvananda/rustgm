@@ -4,6 +4,7 @@ use super::{
     LocalProjections, ProjectionHeader, Relation, Result, SelectedImpl, Shape, Site, Term, Terms,
     TraitProof, TypeId, Types,
 };
+use std::num::NonZeroU32;
 
 impl LocalProjections {
     pub(super) fn preview_inferred_result(
@@ -200,14 +201,17 @@ impl LocalProjections {
             let caller_candidate = assumptions.is_some_and(|assumptions| {
                 assumptions.matching(goal.definition).iter().any(|premise| {
                     // A rigid caller receiver cannot match a nominal
-                    // adapter even when its type arguments are open.
-                    !matches!(
-                        (subject, types.get(premise.subject)),
-                        (
-                            Some(Shape::Aggregate(..)),
-                            Shape::Opaque(..) | Shape::Parameter(..)
-                        )
-                    )
+                    // adapter even when its type arguments are open. A
+                    // projection is rigid unless an equation gives its
+                    // normal form, as for a projected local's contract.
+                    !matches!(subject, Some(Shape::Aggregate(..)))
+                        || match types.get(premise.subject) {
+                            Shape::Opaque(..) | Shape::Parameter(..) => false,
+                            Shape::Projection(..) => assumptions
+                                .equation_result(types, premise.subject)
+                                .is_some(),
+                            _ => true,
+                        }
                 })
             });
             let projected_receiver = matches!(subject, Some(Shape::Projection(..)));
@@ -337,30 +341,60 @@ impl LocalProjections {
                 .find_shape(shape)
                 .and_then(|ty| assumptions.equation_result(types, ty))
         };
-        if assumptions.contains(application) {
-            return Ok(lookup(assumptions, &checker.typed.types));
-        }
-        if !matches!(
+        let projected = matches!(
             checker.typed.types.get(application.subject),
             Shape::Projection(..)
-        ) {
-            return Ok(None);
-        }
-        // A projected receiver can have an exact declared result contract
-        // even if the caller did not spell that receiver's own bounds.
-        let Some(facts) = assumptions
-            .projection_result_facts(checker, source, application.subject)?
-            .filter(|facts| {
-                facts.contains(application) && !facts.has_quantified_trait(goal.definition)
-            })
-        else {
-            return Ok(None);
+        );
+        let result = if assumptions.contains(application) {
+            lookup(assumptions, &checker.typed.types)
+        } else if projected {
+            // A projected receiver can have an exact declared result contract
+            // even if the caller did not spell that receiver's own bounds.
+            assumptions
+                .projection_result_facts(checker, source, application.subject)?
+                .filter(|facts| {
+                    facts.contains(application) && !facts.has_quantified_trait(goal.definition)
+                })
+                .and_then(|facts| lookup(&facts, &checker.typed.types))
+        } else {
+            None
         };
-        let Some(result) = lookup(&facts, &checker.typed.types) else {
+        if result.is_none() && projected {
+            return Self::proven_receiver_result(checker, (source, nesting), assumptions, shape);
+        }
+        // A contract's equation can name another projection of the caller,
+        // as `Iter<Item = Self::Item>` does. Its own equation completes it.
+        let Some(result) = result else {
             return Ok(None);
         };
         let mut roots = [result];
         assumptions.normalize_equations(checker, source, &mut roots, nesting)?;
         Ok(Some(roots[0]))
+    }
+
+    // A projected receiver's parent can follow from that receiver's own
+    // contract or from a family's declared bounds rather than a premise.
+    // The completed request normalizes its fully known application with
+    // those proofs; the shape preview uses the same normal form. A scratch
+    // proof keeps its obligations out of the request, which still owns
+    // them, so only a result without lifetimes is a usable shape.
+    fn proven_receiver_result(
+        checker: &mut Checker<'_>,
+        (source, nesting): (Site, u32),
+        assumptions: &Assumptions,
+        shape: Shape<TypeId>,
+    ) -> Result<Option<TypeId>> {
+        let original = checker.typed.types.intern(shape);
+        let mut proof = TraitProof::default();
+        let result = proof.under_binders(nesting, |proof| {
+            proof.normalize_required_type(
+                checker,
+                source,
+                assumptions,
+                original,
+                (NonZeroU32::MIN, None, nesting),
+            )
+        })?;
+        Ok((result != original && !checker.typed.types.has_regions(result)).then_some(result))
     }
 }

@@ -34,6 +34,12 @@ Fixture families:
   and calls `next` on it in every mode; the member's declared `Iter` bound
   supplies the method and its item equality the result.
   `local-receiver-unbounded` drops that bound and rejects as rustc does (E0599).
+  `lowir/zipped-receiver-item` zips that rigid receiver with an adapter whose
+  element is still open; the member's bound, a premise about the rigid
+  projection, cannot claim the nominal adapter, so the zipped item's shape and
+  its nested `<<I as IntoIter>::IntoIter as Iter>::Item` normal form reach the
+  inherent call that fixes the element. `lowir/zipped-receiver-mismatch`
+  promises a different element and rejects as rustc does (E0308).
 - `constants`: required/default/overridden values, inherent values, generic
   instantiation, selected identity, type errors, invalid values and dependency cycles;
   selected patterns/ranges, structural equality, coverage, unused owner parameters,
