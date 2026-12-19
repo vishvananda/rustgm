@@ -2735,7 +2735,7 @@ impl LocalProjections {
                         first.site,
                         "associated type requires an unambiguous validated implementation",
                     ),
-                    (false, _) => sites.unresolved(checker, regions.root, UNRESOLVED),
+                    (false, _) => sites.unresolved(checker, first.site, UNRESOLVED),
                 });
             }
             defaulted = true;
