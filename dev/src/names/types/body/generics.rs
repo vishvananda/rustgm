@@ -1441,7 +1441,15 @@ impl Body<'_, '_> {
             });
         let mut scopes = retain_scopes.then(|| self.take_signature_scopes());
         let generics = &self.checker.generics;
-        let projected = self.scratch.trait_work.projected_result(site);
+        // Checking a method's callback bounds also specializes signatures
+        // at this site. Only the method returns the projected result. A
+        // callback such as FnMut(usize) -> T still returns T.
+        let projected = self.scratch.trait_work.projected_result(site).filter(|projection| {
+            let types = &self.checker.typed.types;
+            matches!(types.get(signature), Shape::Function { result, .. }
+                if matches!(types.get(result), Shape::Parameter(member, _) | Shape::Projection(member, ..)
+                    if member == projection.declaration))
+        });
         let argument = |parameter| {
             if let Some(result) = projected
                 && result.declaration == parameter

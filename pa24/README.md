@@ -202,6 +202,11 @@ LowIR instances.
   closure or function item's signature. Prove the bounds on `K` and the
   callable's receiver and lifetime requirements before erasing its type
   (`tests/spec/callable-object-inference/`).
+  When a method returns `Self::Values` and takes `F: FnMut(usize) -> T`,
+  the generator closure returns one `T`. The method returns the selected
+  container type. Check both signatures independently for a method
+  invoked as `Self::generate` or `<Self as Sequence<T>>::generate`
+  ([generator methods](tests/spec/projected-generators/)).
   In a record literal, earlier fields can determine the inputs of a
   closure stored in a later generic field. Use the record's bound
   `F: FnMut(&D, &mut T)` to check `|&n, target| **target = n as u16`
