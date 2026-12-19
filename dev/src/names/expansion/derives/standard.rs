@@ -1,6 +1,6 @@
 use super::{
     Case, Derives, Field, HashSet, Implementation, Item, Missing, RenderError, RenderResult, Role,
-    Site, Subject, Syntax, Write, load,
+    Site, Span, Subject, Syntax, Write, load,
 };
 use crate::syntax::items::Shape;
 
@@ -44,13 +44,23 @@ impl Standard {
         }
     }
 
-    fn trait_ref(self, out: &mut Implementation, subject: &str) {
+    // The comparison subject is copied item text, or `Self` when absent.
+    fn trait_ref(
+        self,
+        out: &mut Implementation,
+        file: &load::File,
+        subject: Option<Span>,
+    ) -> RenderResult {
         out.library(self.path());
         if matches!(self, Self::PartialEq | Self::PartialOrd) {
             out.text.push('<');
-            out.text.push_str(subject);
+            match subject {
+                Some(span) => out.copy(file, span)?,
+                None => out.text.push_str("Self"),
+            }
             out.text.push('>');
         }
+        Ok(())
     }
 
     pub(super) fn implementation(
@@ -76,8 +86,12 @@ impl Standard {
                     out.library("cmp::Eq");
                     out.text.push_str(" + ");
                     out.role(Role::ConstParamTy);
+                    Ok(())
                 },
-                |out| out.role(Role::ConstParamTy),
+                |out| {
+                    out.role(Role::ConstParamTy);
+                    Ok(())
+                },
                 (true, false),
                 subject,
             )?;
@@ -88,8 +102,11 @@ impl Standard {
             output.header(
                 file,
                 item,
-                |out, subject| self.trait_ref(out, subject),
-                |out| out.role(Role::StructuralPartialEq),
+                |out, subject| self.trait_ref(out, file, Some(subject)),
+                |out| {
+                    out.role(Role::StructuralPartialEq);
+                    Ok(())
+                },
                 (true, false),
                 subject,
             )?;
@@ -103,13 +120,14 @@ impl Standard {
                 if constant {
                     out.text.push_str("[const] ");
                 }
-                self.trait_ref(out, parameter);
+                self.trait_ref(out, file, Some(parameter))?;
                 if subject.packed && self != Self::Default {
                     out.text.push_str(" + ");
                     out.role(Role::Copy);
                 }
+                Ok(())
             },
-            |out| self.trait_ref(out, "Self"),
+            |out| self.trait_ref(out, file, None),
             (!default_variant, constant),
             subject,
         )?;
@@ -331,11 +349,15 @@ impl Body<'_> {
             .push_str("#[inline] fn assert_fields_are_eq(&self) {");
         let mut seen = HashSet::default();
         for field in &self.subject.fields {
-            let ty = self.file.source.spelling(self.file.span(field.ty));
-            if seen.insert(ty) {
+            let span = self.file.span(field.ty);
+            let ty = self.file.source.spelling(span);
+            // The same spelling of `$crate` can name different crates.
+            if ty.contains("$crate") || seen.insert(ty) {
                 self.output.text.push_str("let _: ");
                 self.output.library("cmp::AssertParamIsEq");
-                write!(self.output.text, "<{ty}>;")?;
+                self.output.text.push('<');
+                self.output.copy(self.file, span)?;
+                self.output.text.push_str(">;");
             }
         }
         self.output.text.push('}');

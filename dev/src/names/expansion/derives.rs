@@ -2,16 +2,17 @@ use crate::source::Missing;
 use std::fmt::Write;
 use std::ops::Range;
 
-use crate::lexer::Lexer;
+use crate::lexer::{Lexed, Lexer};
+use crate::source::{Diagnostic, Source};
 use crate::syntax::items::{GenericKind, Item};
 use crate::token_tree::TreeId;
 
 use super::source_builtins::SourceBuiltin;
 use super::{
-    Context, Event, ExpandResult, Graph, HashMap, HashSet, Invocation, ItemKind, Location, MacroId,
-    MacroKind, MacroSite, ModuleId, NameAttribute, NameId, Names, NodeId, NonZeroU32, Offset,
-    Origin, OutputMarks, Session, Site, Snapshot, Span, Syntax, Task, TokenKind, Work, load,
-    parser,
+    Context, Event, ExpandResult, Expanded, FileId, Graph, HashMap, HashSet, Invocation, ItemKind,
+    Location, MacroId, MacroKind, MacroSite, ModuleId, NameAttribute, NameId, Names, NodeId,
+    NonZeroU32, Offset, Origin, OutputMarks, Session, Site, Snapshot, Span, Syntax, Task,
+    TokenKind, Work, load, parser,
 };
 
 mod projection_bounds;
@@ -546,16 +547,29 @@ impl Session<'_> {
         let file = self.graph.modules.file(site.file);
         let mut lexer = Lexer::from_offset(&file.source, span.start);
         let mut roots = generated.roots.into_iter().peekable();
+        let mut copied = generated.copied_roots.into_iter().peekable();
+        let mut copied_roots = Vec::new();
         self.tokens.clear();
         while let Some(mut token) = lexer
             .next_significant()
             .map_err(|error| self.diagnostic(site.file, error, Some(context)))?
         {
-            if roots
-                .next_if_eq(&((token.token.span.start - span.start) as usize))
-                .is_some()
-            {
+            let relative = (token.token.span.start - span.start) as usize;
+            if roots.next_if_eq(&relative).is_some() {
                 token.token.kind = TokenKind::CrateRoot;
+            }
+            // Entries before this token spelled `$crate` inside a literal.
+            while let Some((output, source)) = copied.next_if(|&(output, _)| output <= relative) {
+                if output == relative {
+                    join_copied_root(
+                        self.expansion,
+                        (site.file, &file.source),
+                        (&mut lexer, &mut token),
+                        source,
+                        &mut copied_roots,
+                    )
+                    .map_err(|error| self.diagnostic(site.file, error, Some(context)))?;
+                }
             }
             if generated.private_names
                 && token.token.kind == TokenKind::Punctuation
@@ -604,7 +618,10 @@ impl Session<'_> {
         self.graph.modules.files[site.file.index()].intern_appended(
             &mut self.graph.names,
             |_| false,
-            |span| expansion.imported_root(site.file, span),
+            |span| match copied_roots.binary_search_by_key(&span.start, |&(start, _)| start) {
+                Ok(index) => copied_roots[index].1,
+                Err(_) => expansion.imported_root(site.file, span),
+            },
         );
         self.index_attributes(site.file, marks.name_attributes)?;
         for event in events.into_iter().rev() {
@@ -622,6 +639,54 @@ impl Session<'_> {
         self.modules = previous;
         result
     }
+}
+
+/// Item text copied into a derive spells `$crate` as `$` then `crate`. When
+/// the copy came from a macro's output, join them into one root token and
+/// record the crate that root names: the macro's crate, or `None` for this one.
+fn join_copied_root(
+    expansion: &Expanded,
+    (file, text): (FileId, &Source),
+    (lexer, token): (&mut Lexer, &mut Lexed),
+    source: Offset,
+    roots: &mut Vec<(Offset, Option<NameId>)>,
+) -> Result<(), Diagnostic> {
+    if token.token.kind != TokenKind::Punctuation
+        || text.spelling(token.token.span) != "$"
+        || expansion
+            .physical(Location {
+                file,
+                offset: source,
+            })
+            .1
+            == 0
+    {
+        return Ok(());
+    }
+    let mut next = lexer.clone();
+    let Some(name) = next.next_significant()? else {
+        return Ok(());
+    };
+    if name.token.kind != TokenKind::Identifier
+        || name.token.span.start != token.token.span.end
+        || text.spelling(name.token.span) != "crate"
+    {
+        return Ok(());
+    }
+    *lexer = next;
+    let span = Span {
+        start: token.token.span.start,
+        end: name.token.span.end,
+    };
+    token.token.kind = TokenKind::CrateRoot;
+    token.token.span = span;
+    token.suffix_start = name.suffix_start;
+    let original = Span {
+        start: source,
+        end: source + (span.end - span.start),
+    };
+    roots.push((span.start, expansion.imported_root(file, original)));
+    Ok(())
 }
 
 pub(super) fn derive_paths(
@@ -664,6 +729,9 @@ pub(super) struct Implementation {
     text: String,
     roles: Vec<(usize, Role)>,
     roots: Vec<usize>,
+    // Where copied item text spells `$crate`, paired with the source offset
+    // it was copied from: the root keeps the crate of the macro that wrote it.
+    copied_roots: Vec<(usize, Offset)>,
     private_names: bool,
 }
 
@@ -681,8 +749,20 @@ impl Implementation {
             text: String::new(),
             roles: Vec::new(),
             roots: Vec::new(),
+            copied_roots: Vec::new(),
             private_names: false,
         }
+    }
+
+    fn copy(&mut self, file: &load::File, span: Span) -> RenderResult {
+        let text = file.source.spelling(span);
+        for (index, _) in text.match_indices("$crate") {
+            let offset = Offset::try_from(index).map_err(|_| Missing("copied crate root"))?;
+            self.copied_roots
+                .push((self.text.len() + index, span.start + offset));
+        }
+        self.text.push_str(text);
+        Ok(())
     }
 
     fn library(&mut self, path: &str) {
@@ -727,8 +807,12 @@ fn implementation(
                 output.text.push_str(" + ");
                 output.role(Role::Copy);
             }
+            Ok(())
         },
-        |output| output.role(role),
+        |output| {
+            output.role(role);
+            Ok(())
+        },
         (true, constant),
         subject,
     )?;
@@ -815,8 +899,8 @@ impl Implementation {
         &mut self,
         file: &load::File,
         item: &Item,
-        extra_bounds: impl Fn(&mut Self, &str),
-        trait_name: impl Fn(&mut Self),
+        extra_bounds: impl Fn(&mut Self, Span) -> RenderResult,
+        trait_name: impl Fn(&mut Self) -> RenderResult,
         (bound_types, constant): (bool, bool),
         subject: &Subject,
     ) -> RenderResult {
@@ -835,29 +919,26 @@ impl Implementation {
         });
         let mut arguments = String::new();
         for parameter in generics {
-            let text = &mut self.text;
             let identifier = file.source.spelling(parameter.name);
-            text.push(if arguments.is_empty() { '<' } else { ',' });
+            self.text.push(if arguments.is_empty() { '<' } else { ',' });
             if matches!(parameter.kind, GenericKind::Const) {
-                write!(
-                    text,
-                    "const {identifier}:{}",
-                    file.source
-                        .spelling(file.span(parameter.ty.ok_or(Missing("const parameter type"))?))
-                )?;
+                write!(self.text, "const {identifier}:")?;
+                let ty = parameter.ty.ok_or(Missing("const parameter type"))?;
+                self.copy(file, file.span(ty))?;
             } else {
                 let mut bounds = arena.children(parameter.bounds).peekable();
-                text.push_str(identifier);
+                self.text.push_str(identifier);
                 let requires_derive = bound_types && matches!(parameter.kind, GenericKind::Type);
                 if requires_derive || bounds.peek().is_some() {
-                    text.push(':');
+                    self.text.push(':');
                     for bound in bounds {
-                        write!(text, "{} + ", file.source.spelling(file.span(bound)))?;
+                        self.copy(file, file.span(bound))?;
+                        self.text.push_str(" + ");
                     }
                     if requires_derive {
-                        extra_bounds(self, identifier);
+                        extra_bounds(self, parameter.name)?;
                     } else {
-                        text.truncate(text.len() - 3);
+                        self.text.truncate(self.text.len() - 3);
                     }
                 }
             }
@@ -869,20 +950,19 @@ impl Implementation {
             self.text.push('>');
         }
         self.text.push(' ');
-        trait_name(self);
-        let text = &mut self.text;
-        write!(text, " for {name}{arguments}")?;
+        trait_name(self)?;
+        write!(self.text, " for {name}{arguments}")?;
         for (index, node) in arena.children(item.where_clause).enumerate() {
-            text.push_str(if index == 0 { " where " } else { "," });
-            text.push_str(file.source.spelling(file.span(node)));
+            self.text.push_str(if index == 0 { " where " } else { "," });
+            self.copy(file, file.span(node))?;
         }
         if bound_types {
             let mut first = arena.children(item.where_clause).len() == 0;
             for &projection in &subject.projections {
                 self.text.push_str(if first { " where " } else { "," });
-                let subject = file.source.spelling(projection);
-                write!(self.text, "{subject}:")?;
-                extra_bounds(self, subject);
+                self.copy(file, projection)?;
+                self.text.push(':');
+                extra_bounds(self, projection)?;
                 first = false;
             }
         }

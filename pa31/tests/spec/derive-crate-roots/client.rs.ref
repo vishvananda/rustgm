@@ -1,0 +1,91 @@
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$f$4_73616d65$(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr $s1
+    %t2 = call i1 @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.72(%t0, %t1)
+    return i1 %t2
+}
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$f$5_657175616c$(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    %t1 = load ptr $s1
+    %t2 = call i1 @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.79(%t0, %t1)
+    return i1 %t2
+}
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.72(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    store ptr %t0, $s2
+    %t1 = load ptr $s2
+    %t2 = load ptr $s1
+    store ptr %t2, $s3
+    %t3 = load ptr $s3
+    %t4 = call i1 @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.63(%t1, %t3)
+    return i1 %t4
+}
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.79(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    store ptr %t0, $s2
+    %t1 = load ptr $s2
+    %t2 = load ptr $s1
+    store ptr %t2, $s3
+    %t3 = load ptr $s3
+    %t4 = call i1 @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.42.i11(%t1, %t3)
+    return i1 %t4
+}
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.63(%p0 : ptr, %p1 : ptr) -> i1 {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    store ptr %t0, $s2
+    %t1 = load ptr $s2
+    %t2 = load ptr $s1
+    store ptr %t2, $s3
+    %t3 = load ptr $s3
+    %t4 = call i1 @rgc$4_62617365$17_706133315f6465726976655f726f6f7473$internal$d32(%t1, %t3)
+    return i1 %t4
+}
+function @rgc$6_636c69656e74$24_706133315f6465726976655f726f6f74735f636c69656e74$internal$rg.42.i11(%p0 : ptr, %p1 : ptr) -> i1 [binding=internal] {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    store ptr %p1, $s1
+    %t0 = load ptr $s0
+    store ptr %t0, $s2
+    %t1 = load ptr $s2
+    %t2 = load ptr $s1
+    store ptr %t2, $s3
+    %t3 = load ptr $s3
+    %t4 = call i1 @rgc$4_62617365$17_706133315f6465726976655f726f6f7473$internal$d32(%t1, %t3)
+    return i1 %t4
+}
+declare function @rgc$4_62617365$17_706133315f6465726976655f726f6f7473$internal$d32(%p0 : ptr, %p1 : ptr) -> i1

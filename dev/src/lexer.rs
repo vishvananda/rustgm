@@ -52,6 +52,7 @@ pub(crate) struct Lexed {
     pub(crate) suffix_start: Offset,
 }
 
+#[derive(Clone)]
 pub(crate) struct Lexer<'source> {
     text: &'source str,
     offset: Offset,

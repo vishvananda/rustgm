@@ -1,0 +1,2 @@
+ERROR: file 0: 315: trait obligation requires an unambiguous matching assumption or implementation
+  in macro Eq at file 0: 314; from crate metadata 0

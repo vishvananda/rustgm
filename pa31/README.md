@@ -14,7 +14,10 @@ the source bodies that use those declarations.
 - Establish explicit source sysroot and crate identities. Bind language items,
   diagnostic items, builtin macros and derives, and intrinsic declarations by
   validated source identity. Check the actual owner, signature, parameter
-  kinds, feature permission, and duplicate or missing bindings. Transport
+  kinds, feature permission, and duplicate or missing bindings. A builtin
+  derive copies the item's field types, bounds and where clauses into its
+  impls. A `$crate` in that text still names the crate of the macro that
+  wrote it, not the crate that defines the derive. Transport
   the diagnostic-owned unwind-safety traits by their actual declarations so
   fresh clients retain the auto-trait roles.
 - Expand each active `rustc_diagnostic_item` value in the declaring module.
