@@ -498,6 +498,12 @@ impl Body<'_, '_> {
     ) -> Result<Option<(Term, Term)>> {
         let roots = operands.map(|(_, value)| self.scratch.terms.root(value.term));
         let mut originals = roots.map(Term::concrete);
+        // A library collection can compare with a borrowed array of
+        // elements. The impl relates their element types even though the
+        // two containers have different heads.
+        let array_rhs = builtin.is_none()
+            && matches!(self.shape(roots[1]).1, Some(Shape::Array(..)))
+            && matches!(self.shape(roots[0]).1, Some(Shape::Aggregate(..)));
         if roots[0] != roots[1] && originals.contains(&None) {
             // An inferred constructor can have a known nominal head before
             // its arguments are interned. Complete same-owner operands before
@@ -515,6 +521,7 @@ impl Body<'_, '_> {
                     {
                         break;
                     }
+                    _ if array_rhs => break,
                     _ => return Ok(None),
                 }
             }
@@ -534,6 +541,11 @@ impl Body<'_, '_> {
         let types = &self.checker.typed.types;
         if left == right || !types.has_regions(left) || !types.has_regions(right) {
             return Ok(None);
+        }
+        if array_rhs {
+            return self
+                .borrow_comparison_views(site, operands, [left, right], true)
+                .map(Some);
         }
         let (mut a, mut b) = (left, right);
         loop {
@@ -580,6 +592,17 @@ impl Body<'_, '_> {
             }
             Err(_) => return Ok(None),
         }
+        self.borrow_comparison_views(site, operands, [left, right], authored)
+            .map(Some)
+    }
+
+    fn borrow_comparison_views(
+        &mut self,
+        site: Site,
+        operands: [(Site, Value); 2],
+        [left, right]: [super::TypeId; 2],
+        authored: bool,
+    ) -> Result<(Term, Term)> {
         // Operators borrow both places. Give their referents independent
         // views so the selected impl can choose which lifetimes to equate.
         let view = self.fresh_operand_regions(site, left)?;
@@ -597,6 +620,6 @@ impl Body<'_, '_> {
                 RegionCoercion::SameShape,
             ));
         }
-        Ok(Some((views[0].into(), views[1].into())))
+        Ok((views[0].into(), views[1].into()))
     }
 }

@@ -68,7 +68,19 @@ fn lookup(entries: &[(u16, i32)]) -> Option<i32> {
     value(6)
 }
 
+// The vector is used again after each temporary Program drops.
+#[derive(PartialEq)]
+struct Program(Vec<u32>);
+
+fn matches_program(values: Vec<Option<&Program>>) -> bool {
+    let first = values == [Some(&Program(vec![3]))];
+    let second = values == [Some(&Program(vec![5]))];
+    first || second
+}
+
 fn main() {
+    assert!(matches_program(vec![Some(&Program(vec![5]))]));
+    assert!(!matches_program(vec![None]));
     let a = Table(vec![("key".to_string(), 42)]);
     let b = Table(vec![("key".to_string(), 17)]);
     assert_eq!(mismatch(&a, &b), Some(17));
