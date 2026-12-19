@@ -478,7 +478,7 @@ Assignments closed at a finite contract grade the union of their released units.
 | `target-features` | 42 | 40 | 1 compiler-wide feature control | [record](docs/pa42-target-features-release.md) |
 | `assembly` | 42 | 8 | Broader forms in `target-closure` | [record](docs/pa42-assembly-release.md) |
 | `core-artifact` | 32 | 18 consumers + 2 lints | 0 | [record](docs/pa32-core-bootstrap-release.md) |
-| `alloc-artifact` | 33 | 12 consumers | 0 | [record](docs/pa33-alloc-bootstrap-release.md) |
+| `alloc-artifact` | 33 | 14 consumers | 0 | [record](docs/pa33-alloc-bootstrap-release.md) |
 | `build-editions` | 34 | 48 + build-driver | 0 | [record](docs/pa34-build-editions-release.md) |
 | `unicode-crates` | 35 | 4 consumers | 0 | [record](docs/pa35-unicode-crates-release.md) |
 | `std-artifact` | 36 | 14 consumers | 0 | [record](docs/pa36-std-bootstrap-release.md) |
