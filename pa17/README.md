@@ -130,6 +130,10 @@ promptly. Bodies with no runtime cleanup retain no execution event tape.
 A block's join state covers the owned values it can hold, not every owned
 local of its body, so a match whose hundreds of arms each bind and move owned
 values plans within that cap.
+When several returns see the same initialized fields of a local, they can
+share a cleanup plan. Each return still runs its own cleanup. After another
+field moves, only the fields that remain initialized may drop there
+([shared cleanups](tests/spec/field-moves/shared-cleanups/)).
 
 ## Run the tests
 

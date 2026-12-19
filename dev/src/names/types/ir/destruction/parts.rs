@@ -15,6 +15,7 @@ type VariantSlots = (Range<usize>, Range<usize>);
 
 #[derive(Clone, Copy)]
 pub(in crate::names::types::ir) struct PartialDrop {
+    pub(super) uses: u32,
     pub(in crate::names::types::ir) place: Place,
     pub(in crate::names::types::ir) access: Place,
     pub(in crate::names::types::ir) ty: TypeId,
@@ -105,6 +106,7 @@ struct Entry {
 
 #[derive(Clone, Default)]
 struct Split {
+    last_drop: Option<u32>,
     pieces: Range<usize>,
     slots: Range<usize>,
     effects: Range<usize>,
@@ -137,6 +139,8 @@ struct ProjectionParts {
 pub(super) struct Parts {
     divided: HashMap<u32, Range<u32>>,
     roots: HashMap<LocalId, Split>,
+    /// Per-slot state used by the last whole-local cleanup of each split.
+    selected: Vec<u8>,
     nodes: Vec<Entry>,
     effects: Vec<(u32, usize)>,
     projections: HashMap<ProjectionId, ProjectionParts>,
@@ -154,6 +158,7 @@ impl Parts {
     pub(super) fn reset(&mut self) {
         self.divided.clear();
         self.roots.clear();
+        self.selected.clear();
         self.nodes.clear();
         self.effects.clear();
         self.projections.clear();
@@ -251,9 +256,11 @@ impl Parts {
             self.boxed_roots.insert(local);
         }
         self.effects[effects..].sort_unstable();
+        self.selected.resize(self.count, 0);
         self.roots.insert(
             local,
             Split {
+                last_drop: None,
                 pieces: pieces..self.nodes.len(),
                 slots: slots..self.count,
                 effects: effects..self.effects.len(),
@@ -445,6 +452,7 @@ impl Parts {
 
     fn storage(&self) -> usize {
         self.nodes.capacity() * size_of::<Entry>()
+            + self.selected.capacity()
             + self.effects.capacity() * size_of::<(u32, usize)>()
             + self.pending.capacity() * size_of::<Expand>()
             + self.markers.capacity() * size_of::<usize>()
@@ -650,7 +658,7 @@ impl Parts {
         reason = "local destruction reads the incoming path and flag tables while appending to separate statement and work buffers"
     )]
     pub(super) fn select(
-        &self,
+        &mut self,
         emitter: &mut Emitter<'_>,
         current: &[u8],
         flags: &[Option<NonZeroU32>],
@@ -660,6 +668,23 @@ impl Parts {
         statements: &mut Vec<Statement>,
         work: &mut usize,
     ) -> Result<(), &'static str> {
+        // The type, piece tree and flag identities are fixed for this local
+        // during rewriting. Many exits see exactly the same live pieces.
+        // Share their plan, retaining a statement at each exit's own site.
+        let split = &self.roots[&local];
+        let slots = split.slots.clone();
+        if let Some(id) = split.last_drop
+            && current[slots.clone()] == self.selected[slots.clone()]
+        {
+            *work = work.checked_sub(slots.len()).ok_or(BUDGET)?;
+            emitter.partials[id as usize].uses += 1;
+            statements.push(Statement {
+                source,
+                kind: Instruction::DestroyParts(id),
+            });
+            return Ok(());
+        }
+        let first = emitter.partials.len();
         self.emit(
             emitter,
             current,
@@ -667,12 +692,19 @@ impl Parts {
             local,
             Place::Local(local),
             None,
-            self.roots[&local].pieces.clone(),
+            split.pieces.clone(),
             ty,
             source,
             statements,
             work,
-        )
+        )?;
+        if first != emitter.partials.len() {
+            self.selected[slots.clone()].copy_from_slice(&current[slots]);
+            if let Some(split) = self.roots.get_mut(&local) {
+                split.last_drop = Some(table_index(first)?);
+            }
+        }
+        Ok(())
     }
 
     #[expect(
@@ -765,6 +797,7 @@ impl Parts {
         if emitter.steps.len() != start as usize {
             let id = table_index(emitter.partials.len())?;
             emitter.partials.push(PartialDrop {
+                uses: 1,
                 place: Place::Local(local),
                 access,
                 ty,

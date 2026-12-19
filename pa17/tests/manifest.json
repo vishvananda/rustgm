@@ -3101,6 +3101,42 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/field-moves/shared-cleanups/count-drops.rs",
+      "source_sha256": "ca8dd954c8349eff1509c3e0bba2d32fb842b868367079358d951d1f33d5b8f5",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/field-moves/shared-cleanups/many-returns.rs",
+      "source_sha256": "4f96248a3732887ef75367717eaeae7ed827c5783e88e73db0916331971715fd",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

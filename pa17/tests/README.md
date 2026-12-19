@@ -9,6 +9,10 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `field-moves/`, `loans/`, `replacement-loans/` and `temporaries/`: ownership,
   destructor-induced liveness and storage/temporary validity, including unused
   bodies that still require proof.
+  In `field-moves/shared-cleanups/`, `many-returns` checks the storage bound
+  with 96 partially moved rows and 400 returns. `count-drops` takes four
+  exits with two different sets of remaining fields, checking one drop per
+  field on each path.
 - `counters/`: observable cleanup counts and state assertions in unchanged source.
 - `order/`: declared callback order, independently observed by rustc and by a
   test-only native LowIR observer after successful frontend compilation.
@@ -16,7 +20,7 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `boundaries/`: the general inherent-method capability owned by PA19.
   The type-generic destructor source has moved unchanged to PA18.
 
-There are 206 cases: 135 accepted native programs (133 pass, two panics) and 71
+There are 213 cases, with 141 accepted native programs (139 pass, two panics) and 72
 rejections. One documented boundary rejection is accepted by rustc. The order
 fixtures' no-op observer stays unchanged in course text/native checks; the
 separate maintainer native suite checks all 33 exact callback sequences. The
