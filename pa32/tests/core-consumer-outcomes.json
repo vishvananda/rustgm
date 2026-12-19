@@ -218,10 +218,11 @@
         "test attribute removal through a core prelude import alias",
         "generic arrays and tuples of a derived Copy struct copied by value",
         "method lookup on tuple, Option and literal receivers whose types still hold integer literals",
-        "borrowed function items and stored closures that give a callable bound's result"
+        "borrowed function items and stored closures that give a callable bound's result",
+        "forwarded callable bounds whose inputs name the callee's own lifetime"
       ],
-      "source_sha256": "e083dc7b565d9213c3b87e38f170bd669b081a3e58b0868bc520110d1a8a2270",
-      "stdout_sha256": "3727970d34ceee0fd92f442d2ea2e5a37a97ba74fa34fa65032ad5cac6654474"
+      "source_sha256": "3c85fb91fd77083b188945ab7aa5aa42e634556523e84a8bd214f2e39b0fadb1",
+      "stdout_sha256": "660fd900bca944b958666cc776739a4247bbd4f8b0032b06dd1b4eda552db275"
     },
     {
       "name": "cells-mem",

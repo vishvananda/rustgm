@@ -333,6 +333,40 @@ fn first<T: Copy>(pair: &(T, T)) -> T {
     pair.0
 }
 
+/// A slice view that forwards key checks to the slice's own methods.
+struct Ledger<'s>(&'s [Vec2]);
+
+impl Ledger<'_> {
+    // `T` occurs only in the callable bound, whose input names the method's
+    // own lifetime `'a`, as in `<[T]>::is_sorted_by_key`. The caller's bound,
+    // matched at the call's lifetime, fixes `T` before `T: PartialOrd` is
+    // proved.
+    fn is_sorted_by_key<'a, F, T>(&'a self, key: F) -> bool
+    where
+        F: FnMut(&'a Vec2) -> T,
+        T: PartialOrd,
+    {
+        self.0.is_sorted_by_key(key)
+    }
+}
+
+fn stable_key<'a, F, T>(item: &'a Vec2, mut key: F) -> bool
+where
+    F: FnMut(&'a Vec2) -> T,
+    T: Clone + PartialEq,
+{
+    let once = key(item);
+    once.clone() == key(item)
+}
+
+fn forward_key<'a, F, T>(item: &'a Vec2, key: F) -> bool
+where
+    F: FnMut(&'a Vec2) -> T,
+    T: Clone + PartialEq,
+{
+    stable_key(item, key)
+}
+
 trait Animal {
     fn sound(&self) -> &'static str;
 }
@@ -511,5 +545,12 @@ fn run(out: &mut Out) -> fmt::Result {
     let pairs = [(2u8, 9u8), (7, 1)];
     let heaviest = keys_of(&points, &weight).into_iter().max();
     writeln!(out, "borrowed keys {:?} {:?} {}", heaviest, largest_by(&pairs, &first), keys_of(&pairs, &first).into_iter().sum::<u8>())?;
+    let ledger = Ledger(&points);
+    let mut calls = 0;
+    let counted = forward_key(&points[1], |v| {
+        calls += 1;
+        v.x * 2
+    });
+    writeln!(out, "forwarded keys {} {} {} {}", ledger.is_sorted_by_key(|v| v.x), ledger.is_sorted_by_key(|v| v.y), counted, calls)?;
     Ok(())
 }

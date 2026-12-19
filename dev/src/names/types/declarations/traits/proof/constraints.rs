@@ -2765,8 +2765,6 @@ impl TraitProof {
         if let Outcome::Proven(Evidence::Assumed(matched)) = outcome
             && matched != application
             && family.is_none()
-            && assumptions.source_body
-            && checker.graph.callable_output_member() == Some(member)
             && (!matches!(mode, Normalization::FormedPredicates)
                 || self.formed_region_requirements(
                     &checker.typed,
@@ -2774,8 +2772,12 @@ impl TraitProof {
                     (requirements, equalities),
                 ))
         {
-            // Matching may have normalized the premise's argument tuple.
-            // Its output equation is still keyed by the written premise.
+            // The premise that proves the parent states the member's result
+            // for every application it matches: `F: Call<&'b T, Out = X>`
+            // gives `<F as Call<&'c T>>::Out` as `X`, where matching has
+            // equated 'c with 'b. Matching may also have normalized the
+            // premise's argument tuple. The equation is keyed by the written
+            // premise.
             let original = checker.typed.types.intern(matched.projection(member));
             if let Some(result) = assumptions.equation_result(&checker.typed.types, original) {
                 return Ok(Some(result));

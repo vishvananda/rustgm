@@ -32,6 +32,11 @@ from the normal form of `<M as Measure>::Unit`, through the caller's premise or
 the selected implementation, even when the call's result is already known. A
 parameter inside a structured result, as `E` in `Item = &'a Pair<E>`, `[E; 2]`
 or `(E, u8)`, is fixed by unifying that structure with the normal form. The
+projection's inputs may name the call's own lifetime arguments, as `'b` in
+`F: Call<&'b u8, Out = X>`, or another projection, as in
+`F: Call<Self::Output, Out = X>`. A caller premise normalizes every application
+whose parent trait it proves: matching it equates the call's lifetimes with the
+premise's, and those equalities remain region obligations of the call. The
 inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).

@@ -62,6 +62,31 @@ fn fixes_open_parameter(
     }
 }
 
+/// A plain associated equality that the structural match leaves to
+/// normalization: its projection names lifetimes, such as the call's own in
+/// `F: Call<&'b T, Out = X>`, or, outside a callable output, another
+/// projection, as in `F: Call<*const Self::Output, Out = X>`. Only the call's
+/// instantiated predicates carry its lifetime arguments; a written predicate
+/// still names the callee's lifetime parameters.
+fn normalized_equation(
+    types: &crate::names::types::Types,
+    (callable_output, specialized): (Option<DefId>, bool),
+    left: TypeId,
+) -> bool {
+    let Shape::Projection(member, _, lifetimes, arguments) = types.get(left) else {
+        return false;
+    };
+    let regions = lifetimes != store::List::EMPTY || types.has_regions(left);
+    types.arguments.family_arguments(arguments) == (store::List::EMPTY, store::List::EMPTY)
+        && (regions && specialized
+            || !regions
+                && callable_output != Some(member)
+                && types.arguments.get(arguments).iter().any(|&argument| {
+                    matches!(argument, Argument::Type(ty)
+                        if ty.concrete().is_some_and(|ty| types.contains_projection(ty)))
+                }))
+}
+
 /// Replaces each argument term that inference has settled by its type.
 fn finish_known_arguments(
     (terms, types): (&mut terms::Terms, &mut crate::names::types::Types),
@@ -1157,10 +1182,8 @@ impl Body<'_, '_> {
             })
             .collect();
         if infer_arguments {
-            let quantified: Vec<_> = predicates()
-                .filter_map(|predicate| quantified_equation(&self.checker.typed, predicate))
-                .collect();
-            self.infer_quantified_call_equations(source, def, (item, arguments), &quantified)?;
+            let predicates: Vec<_> = predicates().collect();
+            self.infer_normalized_call_equations(source, def, (item, arguments), &predicates)?;
         }
         if equations.is_empty() {
             if projected_result_premise {
@@ -1202,41 +1225,67 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    /// A quantified associated equality, such as the callable output in
-    /// `F: Fn(&T) -> X`, determines an open type argument as a plain one does
-    /// once its projection's inputs are known. Normalize the projection under
-    /// its binder, through the caller's premises or an implementation; a
-    /// result that does not mention the binder's lifetimes is the argument.
-    /// The call still proves the whole clause under fresh lifetimes.
-    fn infer_quantified_call_equations(
+    /// An associated equality determines an open type argument once its
+    /// projection's inputs are known, even when the structural match above
+    /// cannot read them: a plain equality whose inputs name the call's
+    /// lifetimes, as in `F: Call<&'b T, Out = X>`, or another projection, as
+    /// in `F: Call<*const Self::Output, Out = X>`, and a quantified one, such
+    /// as the callable output in `F: Fn(&T) -> X`. Normalize the projection,
+    /// under its binder if it has one, through the caller's premises or an
+    /// implementation; a result that does not mention the binder's lifetimes
+    /// is the argument. Normalizing through a premise equates the call's
+    /// lifetime arguments with the premise's, as rustc's unification does.
+    /// The call still proves each whole clause afterwards.
+    fn infer_normalized_call_equations(
         &mut self,
         source: Site,
         def: DefId,
         (item, arguments): (Term, store::List),
-        quantified: &[QuantifierId],
+        predicates: &[Predicate],
     ) -> Result<()> {
         let trait_method = self.checker.typed.traits.method_traits.get(&def).copied();
         let implementation = self.checker.inherent.methods.get(&def).copied();
+        let callable_output = self.checker.graph.callable_output_member();
+        let specialized = self.scratch.generic_predicates.contains_key(&(source, def));
         let mut settled: Option<Vec<Argument>> = None;
-        for &id in quantified {
-            let clause = self.checker.typed.quantified(id);
-            let Predicate::ProjectionEq(left, right) = clause.predicate else {
-                continue;
+        for &predicate in predicates {
+            let crate_data = &self.checker.typed;
+            let (left, right, binder) = match predicate {
+                Predicate::ProjectionEq(left, right)
+                    if normalized_equation(
+                        &crate_data.types,
+                        (callable_output, specialized),
+                        left,
+                    ) =>
+                {
+                    (left, right, None)
+                }
+                _ => {
+                    let Some(id) = quantified_equation(crate_data, predicate) else {
+                        continue;
+                    };
+                    let clause = crate_data.quantified(id);
+                    let Predicate::ProjectionEq(left, right) = clause.predicate else {
+                        continue;
+                    };
+                    (left, right, Some(clause.regions))
+                }
             };
             let types = &self.checker.typed.types;
             let Shape::Parameter(formal, _) = types.get(right) else {
                 continue;
             };
-            if clause.regions == 0
-                || self
-                    .scratch
-                    .region_types
-                    .any_free_region(&self.checker.typed, left, |region| {
-                        !matches!(region, Region::Bound { depth: 0, .. })
-                    })
-            {
+            if binder.is_some_and(|regions| {
+                regions == 0
+                    || self.scratch.region_types.any_free_region(
+                        &self.checker.typed,
+                        left,
+                        |region| !matches!(region, Region::Bound { depth: 0, .. }),
+                    )
+            }) {
                 continue;
             }
+            let depth = u32::from(binder.is_some());
             if settled.is_none() {
                 let terms = &mut self.scratch.terms;
                 let types = &mut self.checker.typed.types;
@@ -1272,17 +1321,17 @@ impl Body<'_, '_> {
             let Some(projection) =
                 Substitute::new(types, terms, self.checker.graph, source, argument)
                     .reuse(&mut self.scratch.call_substitution, |substitute| {
-                        substitute.apply_at_depth(left, 1)
+                        substitute.apply_at_depth(left, depth)
                     })?
                     .concrete()
             else {
                 continue;
             };
-            let normal = self.normalize_scoped_requirement(source, projection, (None, 1))?;
+            let normal = self.normalize_scoped_requirement(source, projection, (None, depth))?;
             let types = &mut self.checker.typed.types;
             if !types.contains_projection(normal)
                 && let Some([normal]) =
-                    rebase_callable_types(types, &mut self.scratch.substitutions, [normal], 1)
+                    rebase_callable_types(types, &mut self.scratch.substitutions, [normal], depth)
             {
                 self.relate(result, normal.into(), Relation::Equal, source)?;
             }
