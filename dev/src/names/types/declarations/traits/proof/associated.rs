@@ -23,8 +23,9 @@ enum ProjectionDeduction<'a> {
 }
 
 impl TraitProof {
-    // A captured type can depend on the impl selected for the closure.
-    // Match the callable signature without needing the environment first.
+    // A generic item or closure can need the impl's inputs to settle
+    // its signature. Relate the open signatures before requiring a
+    // concrete result or capture environment.
     // The selected impl still has to prove the quantified condition.
     pub(super) fn infer_quantified_callback(
         (checker, source, terms): ProofContext<'_, '_>,
@@ -47,17 +48,10 @@ impl TraitProof {
         else {
             return Ok(());
         };
-        let signature = match terms.shape(types, terms.find_root(callback)) {
-            // A generic item can still be inferring its own type arguments
-            // from these inputs even as its result constrains the impl.
-            Some(Shape::Item(_, signature, ..)) => signature,
-            Some(Shape::Closure(_, signature, ..)) => {
-                let Some(signature) = terms.find_root(signature).concrete() else {
-                    return Ok(());
-                };
-                signature.into()
-            }
-            _ => return Ok(()),
+        let Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) =
+            terms.shape(types, terms.find_root(callback))
+        else {
+            return Ok(());
         };
         let [Argument::Type(tuple)] = types.arguments.get(inputs) else {
             return Ok(());

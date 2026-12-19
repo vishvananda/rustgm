@@ -25,6 +25,9 @@ second component is a generic function item. `hosted-callable-pair-wrong-error.j
 requires rejection when the second component returns a different error type.
 `hosted-borrowed-try.json` checks success and early return for a callback
 that borrows a temporary C string or UTF-8 string after `?`.
+`hosted-parser-closure.json` checks a parser closure whose two branches
+infer their common error type from the call. The `wrong_error` variant
+fixes the error type to `bool`, incompatible with the generic caller.
 `hosted-inherited-copy.json` and its `owned` variant compare a pointer and
 a box inherited from a borrowed record through struct update syntax.
 
