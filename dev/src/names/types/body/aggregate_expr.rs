@@ -196,9 +196,7 @@ impl Body<'_, '_> {
         let mut infer_storage = expected.is_none()
             && (self.checker.for_lowir
                 || self.checker.flow.regions && children.size_hint().1.is_some_and(|n| n > 1));
-        let product_join = infer_storage
-            && self.checker.graph.has_source_sysroot()
-            && children.size_hint().1.is_some_and(|count| count > 1);
+        let product_join = infer_storage && children.size_hint().1.is_some_and(|count| count > 1);
         let mark = self.scratch.join_operands.len();
         let mut common = None;
         let mut widened = false;
@@ -235,7 +233,7 @@ impl Body<'_, '_> {
                         let expected = self.fresh_reference_join(source, reference);
                         self.infer_local_input(source, element, value, expected, false)?;
                     } else if product_join
-                        && let Some(storage) = self.fresh_tuple_storage(source, value.term)?
+                        && let Some(storage) = self.array_element_storage(source, value.term)?
                     {
                         self.infer_local_input(source, element, value, storage, false)?;
                     } else {
@@ -262,6 +260,23 @@ impl Body<'_, '_> {
         }
         self.scratch.join_operands.truncate(mark);
         Ok(self.array_value(element, count, diverges, hint))
+    }
+
+    fn array_element_storage(&mut self, site: Site, element: Term) -> Result<Option<Term>> {
+        // A common array element can borrow for less time than the first
+        // input. This includes nested references such as Option<&T>.
+        let (element, shape) = self.shape(element);
+        if let Some(Shape::Aggregate(..)) = shape
+            && let Some(ty) = element.concrete()
+            && self.checker.typed.types.has_regions(ty)
+        {
+            let view = self.fresh_operand_regions(site, ty)?;
+            return Ok((view != ty).then_some(view.into()));
+        }
+        if self.checker.graph.has_source_sysroot() && matches!(shape, Some(Shape::Tuple(_))) {
+            return self.fresh_tuple_storage(site, element);
+        }
+        Ok(None)
     }
 
     pub(super) fn joins_tuple_storage(&self, term: Term, shape: Option<Shape<Term>>) -> bool {

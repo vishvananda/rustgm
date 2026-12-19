@@ -41,6 +41,11 @@ the borrow lasts through each use. An explicit lifetime annotation, an
 invariant field, or returning that record can rule out the assignment
 (`tests/spec/contracts/tuple-storage/`).
 
+An inferred array can hold records or enum values whose references have
+different lifetimes. Choose a common element type that each input can
+coerce to. Respect invariant fields and reject any return that would extend
+a borrow ([array elements](tests/spec/contracts/array-elements/)).
+
 A coercion is a directed requirement. Never repair an invalid return by merging
 independent universal parameters or by adding the required relationship to the
 assumptions. Instantiate higher-ranked source binders with fresh variables and
