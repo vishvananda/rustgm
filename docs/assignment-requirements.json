@@ -275,11 +275,12 @@
       "id": "26.1",
       "contract": "Canonical operators/indexing/assignment and ordinary method proof",
       "implementation": "implemented_component",
-      "implemented": "Bounded canonical Neg/Not/binary/Index/IndexMut/ten assignment families, receiver/evaluation/loan rules. The retained source and bootstrap suite checks exact operator precedence, reference operators, checked indexing and derived equality.",
+      "implemented": "Bounded canonical Neg/Not/binary/Index/IndexMut/ten assignment families, receiver/evaluation/loan rules. The retained source and bootstrap suite checks exact operator precedence, reference operators, checked indexing and derived equality. The operand of `-` and `!` takes the expression's expectation, so a block, `if`, `match`, `loop` or question-mark operand fixes its type before the operator is selected; a call operand does not.",
       "remaining": "None in the released operator and source-hook contract.",
       "source": [
         "dev/src/names/types/body/call/operators.rs",
-        "dev/src/names/external/operators.rs"
+        "dev/src/names/external/operators.rs",
+        "dev/src/names/types/body/unary.rs"
       ],
       "tests": [
         "pa26/tests/assignment-outcomes.json",
@@ -287,7 +288,9 @@
         "pa26/tests/spec/primitive-binary/local-sub.rs",
         "pa26/tests/spec/primitive-add/projected-lifetime.rs",
         "pa26/tests/units/operator-kernel.json",
-        "pa26/tests/units/hook-closure.json"
+        "pa26/tests/units/hook-closure.json",
+        "pa26/tests/spec/operators/unary-expected-operand.rs",
+        "pa26/tests/hosted-unary-expected-operand.json"
       ],
       "evidence": [
         "docs/pa26-assignment-checkpoint.md",

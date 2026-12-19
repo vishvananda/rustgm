@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-unary-expected-operand/main.rs",
+  "source_sha256": "0e059248d8c2cbbc4739f58e519c3e38e3672b3c51c064d3ffec41eb7d0087d9",
+  "stdout": "Ok(Level(-7)) Err(\"bad x: invalid digit found in string\") Ok(Level(0)) -5 240 -3 -9\n"
+}

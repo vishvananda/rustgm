@@ -1,6 +1,6 @@
 use super::{
-    Body, CallOperand, Missing, Operation, PendingOp, Reference, RegionOrigin, Result, Shape, Site,
-    Syntax, Term, UnaryOp, UnsafeContext, Value, closure,
+    BlockFlavor, Body, CallOperand, Missing, Operation, PendingOp, Reference, RegionOrigin, Result,
+    Shape, Site, Syntax, Term, UnaryOp, UnsafeContext, Value, closure,
 };
 
 impl Body<'_, '_> {
@@ -210,7 +210,19 @@ impl Body<'_, '_> {
         if negative {
             self.negated_operand = Some(leaf);
         }
-        let value = self.expression(operand, None, reachable);
+        // As in rustc, the operand of `-` and `!` takes the expectation of
+        // the whole expression. Only an operand that coerces its result to
+        // the expected type, a block, `if`, `match` (and so `?`) or `loop`,
+        // uses it to select its type before the operator is chosen. A call
+        // or path operand gets no type from it.
+        let coerces = matches!(
+            self.checker.syntax(leaf),
+            Syntax::Block(BlockFlavor::Plain | BlockFlavor::Unsafe, ..)
+                | Syntax::If(..)
+                | Syntax::Match(..)
+                | Syntax::Loop(..)
+        );
+        let value = self.expression(operand, expected.filter(|_| coerces), reachable);
         self.negated_operand = previous;
         let value = value?;
         if let Some(call) = self.operator_call(

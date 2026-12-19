@@ -83,6 +83,11 @@ type inference for an unsuffixed assignment. An ordinary inherent method
 with the same name takes precedence over the method on the dereferenced
 slice.
 
+The [hosted unary operand fixture](tests/hosted-unary-expected-operand.json)
+negates a question-mark operand whose parsed type comes only from the
+assignment's expected type, as enum-ordinalize-derive 4.3.2 does, and
+checks block, `match`, `loop` and `if` operands of `-` and `!`.
+
 The retained [derived equality](tests/hosted-retained-derive.json),
 [unsized reference bound](tests/hosted-retained-unsized.json) and
 [range metadata](tests/hosted-retained-range.json) sources also run without

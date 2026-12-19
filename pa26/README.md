@@ -19,7 +19,11 @@ arguments, associated output, and ordinary method requirements.
 - Use the selected `Neg`, `Not`, arithmetic, bitwise, and shift operations.
   Overloaded operands evaluate in source order and pass through the normal
   call, move, and cleanup rules. Selected primitive methods retain PA11's
-  checked arithmetic and use the correct scalar widths.
+  checked arithmetic and use the correct scalar widths. The operand of `-`
+  or `!` takes the whole expression's expected type. A block, `if`,
+  `match`, or `loop` operand coerces its result to it and so can fix the
+  operand's type before the operator is selected; a call or path operand
+  gets no type from it.
 - For shared indexing, borrow the receiver, evaluate the index, and dereference
   the selected `Index` call's returned reference as a place. Use `IndexMut`
   for writes and mutable borrows, with the same `Index::Output` and the
