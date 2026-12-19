@@ -1141,6 +1141,62 @@ impl Proof {
         Ok(())
     }
 
+    // The call may spell a projection with a fresh lifetime while its
+    // caller spells it with a universal. Equating the trait inputs makes
+    // the two projections the same type. The solver must still prove every
+    // region requirement that supplied the equality.
+    fn equate_projection_applications(
+        &mut self,
+        typed: &TypedCrate,
+        graph: &Graph,
+        source: Site,
+    ) -> Result<bool> {
+        let Some(nodes) = self.type_projections.as_ref().filter(|map| map.len() > 1) else {
+            return Ok(false);
+        };
+        let mut classes = None;
+        let mut applications = HashMap::default();
+        let mut aliases = Vec::new();
+        let mut work = LIMIT;
+        for (&ty, &node) in nodes.iter() {
+            let Shape::Projection(member, subject, lifetimes, arguments) = typed.types.get(ty)
+            else {
+                continue;
+            };
+            if lifetimes == store::List::EMPTY {
+                continue;
+            }
+            let inputs = typed.types.region_lists.get(lifetimes);
+            work = work
+                .checked_sub(inputs.len())
+                .ok_or_else(|| graph.type_diagnostic(source, BUDGET))?;
+            let classes = classes.get_or_insert_with(|| {
+                solve::equivalent_regions(self.nodes.len(), &self.assumptions, &self.requirements)
+            });
+            let Some(regions) = inputs
+                .iter()
+                .map(|&region| {
+                    let id = self.resolve(region)?;
+                    (region != Region::Erased).then_some(classes[id as usize])
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
+                continue;
+            };
+            let first = *applications
+                .entry((member, subject, arguments, regions))
+                .or_insert(node);
+            if node != first {
+                aliases.push((node, first));
+            }
+        }
+        for &(left, right) in &aliases {
+            self.relate_rigid(left, right, true, source);
+            self.relate_rigid(right, left, true, source);
+        }
+        Ok(!aliases.is_empty())
+    }
+
     // A projection bound can also follow from all the inputs of its
     // application. Query the rejected demands together, so no demand can
     // serve as a premise for another in the same round.
@@ -1824,11 +1880,18 @@ impl Proof {
         // Each round assumes only the bounds whose inputs the earlier premises
         // prove. A projection whose subject is itself a projection can use
         // the subject's bound from an earlier round.
+        let mut first = true;
         while let Err(solve::Failure::Edge(_)) = result
             && !rejected.is_empty()
             && let Some(typed) = projections
-            && self.prove_rejected_projections(typed, graph, source, &rejected)?
         {
+            // Only a failed proof needs to compare projection inputs, and
+            // their lifetime equivalence is fixed across the proof rounds.
+            let equated = first && self.equate_projection_applications(typed, graph, source)?;
+            first = false;
+            if !equated && !self.prove_rejected_projections(typed, graph, source, &rejected)? {
+                break;
+            }
             if self.overflow {
                 return Err(graph.type_diagnostic(source, BUDGET));
             }

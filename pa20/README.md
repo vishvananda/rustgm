@@ -43,6 +43,12 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+An associated constructor can name a projection with a freshly inferred
+trait lifetime. Once that lifetime and the caller's lifetime must outlive
+each other, both uses of the same projection share its outlives bounds.
+The source borrow must still last as long as the value stores it
+(`tests/spec/projections/constructor-lifetimes/`).
+
 Definition-time bound classification also examines the associated equality's
 result. A nested nonempty function-pointer lifetime binder defers satisfaction
 of that equality until use, even if no lifetime escapes the callable. Such a

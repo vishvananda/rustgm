@@ -25,6 +25,10 @@ Support the following storage tails and conversions.
   A type argument such as `[T::Out; N]`, where `Out: ?Sized`, is well-formed
   only where the signature, field or body that writes it bounds
   `T::Out: Sized`; prove it there, not at the generic nominal's own field.
+- Apply PA20's projection lifetime rule to borrowed unsized results as well.
+  A constructor storing `&'a T::Source` can take a slice through that
+  projection when the borrow lasts for `'a`
+  (`tests/spec/projections/constructor-lifetimes/`).
 - Carry slice element counts and `str` byte counts through wide references
   and raw pointers, including nested tail projections and reborrows. An empty
   or zero-sized-element slice still has its original element count.

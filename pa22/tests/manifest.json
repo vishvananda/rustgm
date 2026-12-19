@@ -6459,6 +6459,36 @@
       "features": [
         "pa22.pointers"
       ]
+    },
+    {
+      "path": "tests/spec/projections/constructor-lifetimes/slice.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/constructor-lifetimes/slice-short-input.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.projections"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
