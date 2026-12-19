@@ -97,15 +97,25 @@ impl Body<'_, '_> {
             self.checker.demand_imported_declaration(definition, site)?;
         }
         self.checker.require_trait_environment(definition)?;
-        let Some(expected) = self.infer_operator_input(site, definition, lhs)? else {
+        let Some(mut expected) = self.infer_operator_input(site, definition, lhs)? else {
             return Ok(None);
         };
+        if !matches!(self.shape(expected).1, Some(Shape::Aggregate(_, id, ..)) if id == nominal) {
+            return Ok(None);
+        }
         // Pass the selected RHS type into the constructor so its arguments
-        // can coerce before the aggregate type is fixed.
-        Ok(
-            matches!(self.shape(expected).1, Some(Shape::Aggregate(_, id, ..)) if id == nominal)
-                .then_some(expected),
-        )
+        // can coerce before the aggregate type is fixed. The operator borrows
+        // the left operand through a supertype, so the hint takes fresh
+        // regions instead of the left operand's own.
+        let known = self
+            .scratch
+            .terms
+            .finish_known(&mut self.checker.typed.types, expected)
+            .map_err(|failure| self.checker.error(site, failure.message()))?;
+        if let Some(ty) = known {
+            expected = self.fresh_operand_regions(site, ty)?.into();
+        }
+        Ok(Some(expected))
     }
 
     pub(super) fn comparison_call(
@@ -190,7 +200,14 @@ impl Body<'_, '_> {
         };
         let (subject, other) = if source.is_none() && method.owner() == ComparisonTrait::PartialOrd
         {
-            self.common_comparison_view(site, operands, true)?
+            match self.nominal_comparison_views(
+                site,
+                operands,
+                Some((definition, method.owner())),
+            )? {
+                Some(views) => views,
+                None => self.common_comparison_view(site, operands, true)?,
+            }
         } else if source.is_some()
             && matches!(
                 (left_shape, right_shape),
@@ -208,7 +225,7 @@ impl Body<'_, '_> {
             }
         } else if method.owner() == ComparisonTrait::PartialEq {
             self.infer_derived_comparison_input(site, definition, [left, right])?;
-            self.nominal_comparison_views(site, operands, Some(definition))?
+            self.nominal_comparison_views(site, operands, Some((definition, method.owner())))?
                 .unwrap_or((lhs.term, rhs.term))
         } else {
             (lhs.term, rhs.term)
@@ -429,7 +446,7 @@ impl Body<'_, '_> {
         &mut self,
         site: Site,
         operands: [(Site, Value); 2],
-        builtin: Option<DefId>,
+        builtin: Option<(DefId, ComparisonTrait)>,
     ) -> Result<Option<(Term, Term)>> {
         let roots = operands.map(|(_, value)| self.scratch.terms.root(value.term));
         let mut originals = roots.map(Term::concrete);
@@ -484,18 +501,23 @@ impl Body<'_, '_> {
                 _ => return Ok(None),
             }
         }
-        if let Some(definition) = builtin {
+        // A derived or library product compares two values of one type, so
+        // both operands share one view. An authored implementation chooses
+        // its own right-hand type, as a source trait does.
+        let authored = builtin.is_none_or(|(definition, _)| {
+            [left, a].into_iter().any(|ty| {
+                self.checker
+                    .has_comparison_source_candidates(definition, ty)
+            })
+        });
+        if !authored {
             let derived = self
                 .checker
                 .derived_equality(ComparisonTrait::PartialEq, a, Some(a))
                 .is_some();
             let library = matches!(types.get(a), Shape::Aggregate(def, ..) if self.checker.library_equality_product(def));
-            if !(derived || library)
-                || [left, a].into_iter().any(|ty| {
-                    self.checker
-                        .has_comparison_source_candidates(definition, ty)
-                })
-            {
+            let equality = builtin.is_some_and(|(_, owner)| owner == ComparisonTrait::PartialEq);
+            if !(equality && (derived || library)) {
                 return Ok(None);
             }
         }
@@ -512,13 +534,13 @@ impl Body<'_, '_> {
         }
         // Operators borrow both places. Give their referents independent
         // views so the selected impl can choose which lifetimes to equate.
-        let shared = self.fresh_operand_regions(site, left)?;
-        let right = if builtin.is_some() {
-            shared
-        } else {
+        let view = self.fresh_operand_regions(site, left)?;
+        let right = if authored {
             self.fresh_operand_regions(site, right)?
+        } else {
+            view
         };
-        let views = [shared, right];
+        let views = [view, right];
         for ((operand, value), view) in operands.into_iter().zip(views) {
             self.scratch.region_coercions.push((
                 operand,

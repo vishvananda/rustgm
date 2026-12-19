@@ -53,11 +53,15 @@ arguments, associated output, and ordinary method requirements.
 ## Comparisons and library values
 
 Support the graded `PartialEq`, `Eq`, `PartialOrd`, and `Ord` cases.
-Both comparison operands are borrowed in source order. Honor selected
-overrides and prove default bodies under their own assumptions. Keep floating
-NaN behavior and the canonical comparison `Ordering` distinct from atomic
-ordering. Reference and sequence implementations use the selected element
-or referent comparison with the ordinary borrow and lifetime rules.
+Both comparison operands are borrowed in source order. Each borrow views its
+operand through a supertype, so `Option<&'static str>` compares with
+`Option<&'a str>` without requiring `'a: 'static`. An invariant operand type
+or an implementation for a named lifetime still constrains the operands.
+Honor selected overrides and prove default bodies under their own
+assumptions. Keep floating NaN behavior and the canonical comparison
+`Ordering` distinct from atomic ordering. Reference and sequence
+implementations use the selected element or referent comparison with the
+ordinary borrow and lifetime rules.
 `Ord::min` returns the first equal input and `Ord::max` returns the second.
 `clamp` with invalid bounds aborts. A comparison is the primitive operator
 once both operands are the same primitive, even when inference settles the

@@ -88,6 +88,11 @@ negates a question-mark operand whose parsed type comes only from the
 assignment's expected type, as enum-ordinalize-derive 4.3.2 does, and
 checks block, `match`, `loop` and `if` operands of `-` and `!`.
 
+The [static operand fixture](tests/hosted-static-operand.json) compares the
+original `Option<&'static str>` with `Some` of a borrowed local through `==`,
+`!=`, `<` and a match guard. The selected right-hand type passed to the
+constructor takes fresh regions, so the local borrow need not be `'static`.
+
 The retained [derived equality](tests/hosted-retained-derive.json),
 [unsized reference bound](tests/hosted-retained-unsized.json) and
 [range metadata](tests/hosted-retained-range.json) sources also run without

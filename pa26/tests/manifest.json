@@ -59,6 +59,11 @@
   "tests/spec/comparison/shadow-dot.rs",
   "tests/spec/comparison/shadow.rs",
   "tests/spec/comparison/signed.rs",
+  "tests/spec/comparison/static-operand-eq.rs",
+  "tests/spec/comparison/static-operand-guard.rs",
+  "tests/spec/comparison/static-operand-invariant.rs",
+  "tests/spec/comparison/static-operand-order.rs",
+  "tests/spec/comparison/static-operand-stored.rs",
   "tests/spec/comparison/unknown-competing-nominal.rs",
   "tests/spec/comparison/unsigned.rs",
   "tests/spec/comparison/unsized-rhs.rs",
@@ -5680,6 +5685,103 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/comparison/static-operand-eq.rs",
+   "source_sha256": "946867274c6235ec7eb5edafafc3a014575009b106d73ab8e46b1a120c72ef53",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/comparison/static-operand-guard.rs",
+   "source_sha256": "46df22836513985c4cf095d18a6090166983b7bf2478a492b645483845c95c09",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/comparison/static-operand-invariant.rs",
+   "source_sha256": "90a4650efd6db2985e2013b4629f394c9b863bf4f79f13ab47de7408136ffe8f",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/comparison/static-operand-order.rs",
+   "source_sha256": "66d25a01635ab54facdf124333f2a90f141549234b7559233141699ca9e35688",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/comparison/static-operand-stored.rs",
+   "source_sha256": "f258bded937b06863a93d70f0962651242660a53b057bbc29b429b056e75b768",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
    }
   },
   {
