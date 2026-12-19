@@ -2001,6 +2001,15 @@ impl Body<'_, '_> {
         }
     }
 
+    /// Whether ordinary proof progress has a goal it could select now.
+    pub(super) fn has_open_callable_traits(&self) -> bool {
+        let work = &self.scratch.trait_work;
+        !work.pending.is_empty()
+            || work.readiness.is_some()
+            || self.checker.has_trait_predicates()
+                && work.gathered_items < self.scratch.generic_items.len()
+    }
+
     // A consumer of an inferred type can request ordinary proof progress
     // before the body is complete. Keep unsettled goals for body completion:
     // later equations may still select an impl or determine a numeric input.

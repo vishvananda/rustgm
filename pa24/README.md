@@ -108,6 +108,12 @@ LowIR instances.
   local that dies first, a result of an unrelated lifetime and an annotated
   input stored in a capture stay rejected
   (`tests/spec/contextual-closure-requirements/`).
+  An implementation the body selects can equate a result's lifetime with an
+  input's, as `impl<'a> Conv<&'a u8> for &'a [u8]` ties a converted element
+  to its slice. Before naming the result's lifetimes, select every goal the
+  body already determines, as rustc does. The result then carries the input's
+  lifetime, while a conversion of a body local stays rejected
+  (`tests/spec/impl-proved-results/`).
   Cache completed results only after caller terms are settled.
 - Settle a generic call's actual callable-output constraints before consuming
   its result as a tuple, nominal, array or callable. Retain complete argument,

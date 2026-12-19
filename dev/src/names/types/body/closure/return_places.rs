@@ -1294,12 +1294,21 @@ impl Body<'_, '_> {
         borrows: &HashMap<Region, ResultBorrow>,
         targets: &[Region],
     ) -> Result<Option<OutputSources>> {
+        let pending_target = targets
+            .iter()
+            .any(|region| matches!(region, Region::Pending(_)));
+        if pending_target && self.has_open_callable_traits() {
+            // An implementation header can equate a lifetime of the result
+            // with one of its sources, as `impl<'a> Conv<&'a u8> for &'a [u8]`
+            // does. Select the goals the body already determines, as rustc
+            // does before it reads a closure's region constraints.
+            self.prepare_trait_assumptions()?;
+            self.advance_callable_traits()?;
+        }
         if self.checker.for_lowir
             && !self.checker.inspect_traits
             && self.checker.graph.has_source_sysroot()
-            && targets
-                .iter()
-                .any(|region| matches!(region, Region::Pending(_)))
+            && pending_target
         {
             self.settle_output_projection_equations(targets)?;
         }
