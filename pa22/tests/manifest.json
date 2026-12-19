@@ -3437,6 +3437,24 @@
       }
     },
     {
+      "path": "tests/spec/integration/slice-bound-pattern.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.receiver-bounds",
+        "pa22.integration"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/integration/tail-drop-panic.rs",
       "exit_status": 0,
       "features": [

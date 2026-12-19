@@ -993,7 +993,14 @@ impl<'g> Body<'_, 'g> {
         {
             non_reference = false;
         }
-        let (input, shape) = self.shape(input);
+        let (mut input, mut shape) = self.shape(input);
+        if shape.is_none() && matches!(syntax, Syntax::Pattern(PatternFlavor::Slice, ..)) {
+            // A slice pattern structurally resolves its input first. A
+            // pending obligation, such as the bound selected for a method
+            // call, can still determine an array, slice or reference.
+            self.advance_callable_traits()?;
+            (input, shape) = self.shape(input);
+        }
         let kind = if let Some((literal, kind, len)) = text {
             self.text_pattern(id, site, input, literal, kind, len)?
         } else if non_reference

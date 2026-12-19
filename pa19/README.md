@@ -188,8 +188,12 @@ premises.
 
 Resolve written paths before requesting library declarations. Renaming a
 local trait from `Sub` to `Add` should leave its role unchanged. Use a slice
-pattern to inspect a returned slice here. Associated results arrive in PA20,
-callable bounds in PA24 and the library slice length method in PA26.
+pattern to inspect a returned slice here. A slice pattern reads its input's
+shape, so first make the trait progress that can still determine a call's
+result: a selected bound or a unique implementation fixes `value.pick()`'s
+open trait argument, while two candidate bounds leave it ambiguous. Associated
+results arrive in PA20, callable bounds in PA24 and the library slice length
+method in PA26.
 
 ## Static dispatch and execution
 

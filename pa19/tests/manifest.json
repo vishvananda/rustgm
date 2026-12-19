@@ -11717,6 +11717,70 @@
       "mode": "--emit-lowir"
     },
     {
+      "path": "tests/spec/receiver-bounds/bound-argument-slice-pattern-annotated.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.receiver-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/receiver-bounds/bound-argument-slice-pattern-two-bounds.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-bounds/bound-argument-slice-pattern-unbounded.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.receiver-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/receiver-bounds/bound-argument-slice-pattern.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.receiver-bounds"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
       "path": "tests/spec/receiver-bounds/bound-argument-supertrait-dot-accept.rs",
       "exit_status": 0,
       "features": [
@@ -15452,6 +15516,38 @@
         "default_lints": true
       },
       "maintainer_origin": "dev/tests/trait_bounds/inference.rs"
+    },
+    {
+      "path": "tests/spec/trait-inference/slice-pattern-result-ambiguous.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/slice-pattern-result.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     },
     {
       "path": "tests/spec/trait-inference/subject-only-inference.rs",
