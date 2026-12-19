@@ -2468,6 +2468,82 @@
    "mode": "--emit-lowir"
   },
   {
+   "path": "tests/spec/const-machine/selected/type-level-method.rs",
+   "source_sha256": "e2a17dc742091c485143666fa0800a0ae114f683d0a865fdd783def01a005740",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-method-value.rs",
+   "source_sha256": "d4b38f78a890eb372e36ddae96bef59974d64e1f552339251a6e212d18b877e7",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-nonconst-method.rs",
+   "source_sha256": "457651a71420de008d6e201ccd4124d601cb9a8ee14c40652b4dc4515da013f9",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/const-machine/selected/type-level-method-cycle.rs",
+   "source_sha256": "a840ed6be9be1016328778928a4a81a563496f76af6a1b44643f3f7bf0364910",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,

@@ -22,14 +22,16 @@ pub(in crate::names::types) struct EarlyMethods {
 }
 
 impl Associated {
+    // A type-level constant of any crate can call an inherent const method
+    // before the associated tables are finished, as in
+    // `Range<{ Date::MIN.day() }>`. Reserve the methods whenever those
+    // constants are formed during declaration.
     pub(in crate::names::types::declarations) fn reserve_early_methods(
         &self,
         checker: &mut Checker<'_>,
+        const_formation: bool,
     ) {
-        if !checker.for_lowir
-            || !checker.graph.source_provider()
-            || !checker.graph.type_level_const_queries
-        {
+        if !checker.for_lowir || !const_formation {
             return;
         }
         let mut work = EarlyMethods::default();
