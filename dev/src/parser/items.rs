@@ -12,7 +12,7 @@ use crate::syntax::{Arena, Children, NodeId, Syntax};
 use crate::token_tree::Style;
 
 use super::attributes::{Attributes, OwnerStart};
-use super::{ItemOwner, MacroEvent, MacroSite, Parser, Result};
+use super::{ItemError, ItemOwner, MacroEvent, MacroSite, Parser, Result};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Owner {
@@ -793,8 +793,8 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     /// the item is kept; the next node lies inside the item.
     fn check_definition(&mut self, owner: Owner, definition: bool) -> Result<()> {
         let message = match (owner, definition) {
-            (Owner::Free | Owner::Impl, false) => "item requires a definition",
-            (Owner::External, true) => "external item cannot have a definition",
+            (Owner::Free | Owner::Impl, false) => ItemError::MissingDefinition,
+            (Owner::External, true) => ItemError::ExternalDefinition,
             _ => return Ok(()),
         };
         self.defer_item_error(message)
@@ -804,11 +804,11 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     /// generic parameters, then a `where` clause.
     fn check_foreign_type(&mut self, bounds: bool, generics: bool, clause: bool) -> Result<()> {
         let message = if bounds {
-            "bounds on `type`s in `extern` blocks have no effect"
+            ItemError::ExternalBounds
         } else if generics {
-            "`type`s inside `extern` blocks cannot have generic parameters"
+            ItemError::ExternalGenerics
         } else if clause {
-            "`type`s inside `extern` blocks cannot have `where` clauses"
+            ItemError::ExternalWhere
         } else {
             return Ok(());
         };
@@ -817,9 +817,15 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
 
     /// Report `message` at the item about to be pushed, once configuration
     /// keeps it.
-    fn defer_item_error(&mut self, message: &'static str) -> Result<()> {
-        let diagnostic = self.error(message)?;
+    fn defer_item_error(&mut self, message: ItemError) -> Result<()> {
+        let diagnostic = self.error(message.text())?;
         let node = NodeId::new(self.arena.len());
+        // An attribute can replace the enclosing item, including its
+        // children. Its event stream then skips their checks as well.
+        if self.procedural_items && self.macro_events.is_some() {
+            self.macro_event(MacroEvent::InvalidItem(node, diagnostic.offset, message));
+            return Ok(());
+        }
         match &mut self.definitions {
             Some(pending) => {
                 pending.push((node, diagnostic));

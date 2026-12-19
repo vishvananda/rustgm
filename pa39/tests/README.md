@@ -29,6 +29,8 @@ checked against their locked SHA-256s.
   gone, and a `cfg_attr` may select an attribute macro.
 - `attribute-groups`: a `macro_rules!` fragment reaches the host as an invisible
   group, in the item and in the arguments.
+- `replaced-extern` and `retained-extern` check a generic foreign type
+  inside an attribute macro's input. Only the returned declaration is an error.
 - `nested-host`: `herald!` reports the constants `probe`'s derive and
   attribute added to `herald`'s own crate, and the value of the function the
   attribute kept.

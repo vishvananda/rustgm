@@ -267,6 +267,27 @@
       "stderr_contains": [
         "a course crate derives only Copy, Clone, PartialEq and Eq"
       ]
+    },
+    {
+      "name": "replaced-extern",
+      "macros": [
+        "probe"
+      ],
+      "status": 0,
+      "constants": [
+        "REPLACED_UNNAMED"
+      ]
+    },
+    {
+      "name": "retained-extern",
+      "macros": [
+        "probe"
+      ],
+      "status": 1,
+      "rustc_status": 1,
+      "stderr_contains": [
+        "`type`s inside `extern` blocks cannot have generic parameters"
+      ]
     }
   ],
   "programs": [

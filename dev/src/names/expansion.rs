@@ -1299,6 +1299,9 @@ impl Session<'_> {
                     };
                     self.expand_attributed_item(task)?;
                 }
+                MacroEvent::InvalidItem(node, offset, error) if active(node) => {
+                    return Err(self.error(file, offset, error.text(), Some(context)));
+                }
                 MacroEvent::CheckAttributes(node) => {
                     self.check_non_item_attributes(Task {
                         site: Site { file, node },

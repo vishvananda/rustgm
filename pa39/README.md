@@ -17,6 +17,10 @@ jointness across host token conversions.
   in the same item list and expands next, so a later attribute reaches the
   output only if the macro returns it. Each entry is an outer attribute on an
   item: an inner attribute, a statement or an expression is an error.
+  Check definition requirements on the items that survive replacement.
+  For example, an attribute can consume an `extern` block containing
+  `type Handle<T>;`. Reject that generic foreign type if the macro
+  returns the block unchanged.
 - **Derives.** A procedural derive keeps its item and appends each member's
   output after it, in list order. The derive sees the item configured: a field
   or variant whose `cfg` fails is gone with its comma, and nested `cfg_attr`s

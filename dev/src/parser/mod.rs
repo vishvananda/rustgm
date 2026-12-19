@@ -23,7 +23,29 @@ pub(crate) use items::{
 };
 
 #[derive(Clone, Copy)]
+pub(crate) enum ItemError {
+    MissingDefinition,
+    ExternalDefinition,
+    ExternalBounds,
+    ExternalGenerics,
+    ExternalWhere,
+}
+
+impl ItemError {
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Self::MissingDefinition => "item requires a definition",
+            Self::ExternalDefinition => "external item cannot have a definition",
+            Self::ExternalBounds => "bounds on `type`s in `extern` blocks have no effect",
+            Self::ExternalGenerics => "`type`s inside `extern` blocks cannot have generic parameters",
+            Self::ExternalWhere => "`type`s inside `extern` blocks cannot have `where` clauses",
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub(crate) enum MacroEvent {
+    InvalidItem(NodeId, Offset, ItemError),
     EnterAttributed(NodeId, ItemOwner),
     ExitAttributed(NodeId),
     CheckAttributes(NodeId),
@@ -43,6 +65,7 @@ impl MacroEvent {
         match self {
             Self::EnterAttributed(owner, grammar) => Self::EnterAttributed(node(owner), grammar),
             Self::ExitAttributed(first) => Self::ExitAttributed(node(first)),
+            Self::InvalidItem(id, offset, error) => Self::InvalidItem(node(id), offset, error),
             Self::CheckAttributes(id) => Self::CheckAttributes(node(id)),
             Self::EnterFunction(id) => Self::EnterFunction(node(id)),
             Self::EnterModule(id) => Self::EnterModule(node(id)),
