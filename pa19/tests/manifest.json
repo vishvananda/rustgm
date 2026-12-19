@@ -19480,6 +19480,38 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/qualified-methods/omitted-owner-instance.rs",
+      "exit_status": 0,
+      "features": [
+        "pa19.qualified-methods"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/qualified-methods/omitted-owner-type-path.rs",
+      "exit_status": 1,
+      "features": [
+        "pa19.qualified-methods"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -1615,6 +1615,24 @@ impl Body<'_, '_> {
             && !projected
             && self.checker.owner_predicates(owner).is_empty()
         {
+            if actual.concrete().is_none() {
+                // A value path opens the owner's omitted arguments, as in
+                // `Oid::MAX` for `struct Oid<const N: usize = 3>`. The
+                // selected impl's closed Self type decides them; defaults
+                // apply only to a type path.
+                self.relate(target.into(), actual, Relation::TraitEqual, site)?;
+                let root = self.regions.root;
+                let region_source = context.region_source(site, root, self.checker.inspect_traits);
+                self.checker.typed.regions.extend(
+                    self.scratch
+                        .terms
+                        .region_pairs
+                        .iter()
+                        .map(|&(left, right)| {
+                            RegionFact::equality(root, region_source, left, right)
+                        }),
+                );
+            }
             let use_ = ConstantUse {
                 declaration: def,
                 lifetimes: List::EMPTY,

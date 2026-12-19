@@ -96,6 +96,15 @@ As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope
 (`tests/spec/constants/constant/lowir/elided-static.rs`).
 
+As for PA19's inherent functions, a value path to an inherent constant leaves
+its owner's omitted arguments open even where they have defaults, also in a
+const argument such as `Encoder<{ Oid::MAX }>`. The one inherent impl with that
+constant fixes them: for `struct Oid<const N: usize = 3>` and only
+`impl Oid<4> { const MAX: usize = 4; }`, `Oid::MAX` is 4. Two applicable impls
+are ambiguous, and a generic impl leaves the argument undetermined. A type
+path, such as `<Oid>::MAX` or an alias `type A = Oid;`, applies the defaults
+(`tests/spec/constants/omitted-owner-arguments/`).
+
 Try using an associated constant as an array length before calling any
 function in its crate. Compare a type that inherits the default with an
 implementation that overrides it. The selected value must already be

@@ -38,6 +38,13 @@ an unimported homonym does not compete. Six negatives reject two traits in
 scope, no trait in scope, an inherent-only function, a bound whose trait is not
 in scope, an undecided Self and an unimplemented Self.
 
+`qualified-methods/omitted-owner-instance.rs` calls `Oid::max()`, `Oid::wide()`
+and a function value for `struct Oid<const N: usize = 3>`: the one inherent
+impl with each function fixes `N`, as 3 or as the non-default 4.
+`omitted-owner-type-path.rs` rejects `<Oid>::wide()`, whose type path is
+`Oid<3>` (rustc E0599). PA20's `constants/omitted-owner-arguments/` applies the
+same rule to inherent constants.
+
 `receiver-subtyping/` instantiates the selected impl afresh for each call. A
 by-value `Res<Cow<'de>, u8>` receiver, or the same argument to `Res::map` or a
 free function, is a subtype of the instance, so a mapper whose impl requires

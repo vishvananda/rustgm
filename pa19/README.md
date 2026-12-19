@@ -135,6 +135,13 @@ such as `<T as Trait<U>>::method`. Preserve the written Self and explicit trait
 arguments. Unwritten trait arguments are inferred without applying type-path
 defaults. Enum variants retain their preceding lookup and constant behavior.
 
+A value path such as `Oid::max()` likewise leaves its owner's omitted arguments
+open even where they have defaults. The one inherent impl with that function
+fixes them, even a non-default instance, and two such impls are ambiguous. A
+type path, such as `<Oid>::max()` or an alias `type A = Oid;`, applies the
+defaults (`tests/spec/qualified-methods/omitted-owner-*.rs`,
+`tests/spec/method-selection/alias-default-*.rs`).
+
 An applicable inherent method precedes trait fallback for a type-qualified path.
 Parameter-bound trait methods precede lexical candidates. Consume resolved trait
 bindings, including aliases, anonymous imports, globs and macro call-site scopes.

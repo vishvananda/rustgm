@@ -51,6 +51,12 @@ Fixture families:
   `constant/lowir/implied-*` names `&'a` over a parameter in an initializer,
   proved by a bound's `'static` supertrait or a member's declared `'static`
   bound; each rejection drops that bound, as rustc does with E0309.
+  `omitted-owner-arguments/lowir` names `Oid::MAX` for a defaulted owner in a
+  field's const argument, a repeat length and an expression: the one inherent
+  impl with the member fixes the omitted const or type argument, even a
+  non-default instance. Two applicable impls (E0034), a generic impl (E0284),
+  a type path or alias that applies the default (E0599, E0107) and an inferred
+  length that does not fit (E0308) reject as rustc does.
 - `selection`: caller assumptions, partial inference, result/argument context,
   unrelated opaque alternatives, ambiguous methods and distinct caller scopes.
   `inferred-parents/lowir` includes 26 qualified-path controls for retained parent
