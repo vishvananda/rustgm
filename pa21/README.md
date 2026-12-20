@@ -57,6 +57,13 @@ matching this result, even if the receiver is a nested associated
 type. Without the result equality, the second call needs separate
 evidence that the first result supports it.
 
+In [a default method](tests/spec/contracts/projected-static-methods/),
+the call `Self::Base::read()` can rely on bounds inherited through
+`Base`. If `Base: Entry` and `Entry: Reader`, the associated type
+meets `Reader`'s requirements, including equalities that hold for
+every input lifetime. Check the same requirements at the selected
+implementation of `Entry`.
+
 Coherence reads a quantified premise the same way. A type satisfies
 `F: for<'a> Callable<(&'a T,)>` only if it satisfies every instance, and
 lifetimes never separate impl headers, so a type with no possible

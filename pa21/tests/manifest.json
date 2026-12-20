@@ -16218,6 +16218,118 @@
         "pa21.contracts"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-nominal.rs",
+      "source_sha256": "04fb961cad030e67fb088064ea4d3864bd057388a05ad6151753e6d1ddd256dd",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-pair.rs",
+      "source_sha256": "4f9e557d74b8109cea9ed0d7f80909177bfcd85807bf3251a636d96268cd013d",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-qualified.rs",
+      "source_sha256": "1a8a2b7f904418641e37888f1d1605b32ac06a775bebe053e994ad1d6ccb3270",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-linked.rs",
+      "source_sha256": "0ea2a2e47eaca88fc788dc13ffe74c199584db23a989e1f877b2807be18d6f52",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-no-bound.rs",
+      "source_sha256": "411805241038c00f6a24b7c3e2d6dac30badb757e0f3e94ba9f029e2764a7fa7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/contracts/projected-static-methods/default-wrong.rs",
+      "source_sha256": "74f6257e605baaf0c1b13b636e1c5ac7c5f3d90cc252355d472452f70a6abc9f",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.contracts"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

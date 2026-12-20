@@ -40,6 +40,11 @@ impl Body<'_, '_> {
         self.prepare_trait_assumptions()?;
         self.prepare_opaque_contract(site, subject)?;
         self.prepare_object_contract(subject);
+        // A static path such as T::Item::get() relies on the same
+        // inherited requirements as a dot call on a value of T::Item.
+        if let Shape::Projection(member, ..) = self.checker.typed.types.get(subject) {
+            self.prepare_local_result_contract(site, subject, member)?;
+        }
         let visible = self.projected_method_traits(site, subject, name)?;
         let mut found = None;
         for (application, fixed) in self.bound_receiver_applications(subject) {
