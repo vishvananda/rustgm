@@ -967,6 +967,7 @@ impl TraitProof {
         } else {
             (signature, Vec::new())
         };
+        let original = signature;
         let signature = if binders != 0
             && matches!(
                 terms.shape(&checker.typed.types, required),
@@ -1010,7 +1011,23 @@ impl TraitProof {
             Relation::TraitEqual
         };
         let mut checkpoint = terms.checkpoint();
-        let compared = terms.relate(&checker.typed.types, signature, required, relation, true);
+        // Applicability probes have no witness slots. A result inferred
+        // here can become the input of a second projection. Preserve
+        // the caller's borrow before comparing the erased signature.
+        let infer =
+            binders != 0 && witness_base.is_none() && !self.selecting_instance && checker.for_lowir;
+        let compare = |types: &mut store::Types, terms: &mut Terms, actual, expected| {
+            if infer
+                && let Some(Shape::Function {
+                    binders: 0, result, ..
+                }) = terms.shape(types, expected)
+                && terms.variable_class(terms.find_root(result)).is_some()
+            {
+                terms.infer_callback_result(types, original, expected)?;
+            }
+            terms.relate(types, actual, expected, relation, true)
+        };
+        let compared = compare(&mut checker.typed.types, terms, signature, required);
         let mut normalization = None;
         // Two spellings of one associated type can differ before
         // normalization: `<&'a mut T as It>::Item` in the requirement and the
@@ -1054,7 +1071,7 @@ impl TraitProof {
                     (signature, CallIo::Selected),
                 )?;
                 Ok(if expected != required || actual != signature {
-                    terms.relate(&checker.typed.types, actual, expected, relation, true)
+                    compare(&mut checker.typed.types, terms, actual, expected)
                 } else {
                     compared
                 })

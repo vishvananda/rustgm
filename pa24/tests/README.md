@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1347 source files, with 879 accepted
-and 468 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1357 source files, with 887 accepted
+and 470 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 778 runtime comparisons, five
+The accepted native classifications comprise 786 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -81,6 +81,10 @@ The inventory covers these families:
   The [mutable argument](spec/captured-slot/mutable-index.rs) passes
   the same slot to a helper on two calls. The second write determines
   the value read later. A read after its array expires must fail.
+  Follow the [borrowed result](spec/callback-projection-borrow/inner.rs)
+  of a callback through a second associated type. Compare a function
+  pointer, an explicit lifetime and an attempt to [keep the result](spec/callback-projection-borrow/returned.rs)
+  for longer than the input lives.
   The [borrowed input](spec/borrowed-callback-input/later.rs) of a
   callback can contain a value inferred by a subsequent insertion.
   Compare a [named lifetime](spec/borrowed-callback-input/named.rs),

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-flatten-unrelated/main.rs",
+  "source_sha256": "82e47c46c16aeedf20d432681c0f35de7c30451e415d6e706d9c7d6fa22e5d8d",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

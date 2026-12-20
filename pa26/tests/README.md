@@ -345,6 +345,11 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-mapped-flatten-*.json` follows a borrow through a mapping
+function and two iterator adapters. Compare the item, pointer and
+closure versions, a cloned iterator, a collected result and an invalid
+static return. The mapped value can be an option, array, result or slice.
+For two zipped inputs, check which borrow the callback returns.
 `hosted-borrowed-option-array-*.json` checks an inferred array beginning
 with `Some(first)` and a second independent borrow. Compare consuming
 and shared iteration, nested options, a vector and a static annotation.

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-flatten-specific/main.rs",
+  "source_sha256": "cb5589e7cbfe19a0c0b41ad133743f652acf475550b5fc28b09bbff91172f2fc",
+  "stdout": ""
+}

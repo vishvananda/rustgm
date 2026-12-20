@@ -712,6 +712,16 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+A [mapping function](tests/spec/hosted-mapped-flatten-item/main.rs)
+may return an option containing its borrowed input. After `flatten()`,
+the item still borrows from the original slice. Check the same lifetime
+when the callback is a [function pointer](tests/spec/hosted-mapped-flatten-pointer/main.rs)
+or the mapping is [cloned](tests/spec/hosted-mapped-flatten-cloned/main.rs)
+before iteration. The item cannot be [returned as static](tests/spec/hosted-mapped-flatten-longer/main.rs)
+unless the slice lives that long. With [two zipped slices](tests/spec/hosted-mapped-flatten-paired/main.rs),
+the callback can return the [second element](tests/spec/hosted-mapped-flatten-second/main.rs).
+Its borrow belongs to that slice.
+
 An array such as `[Some(first), second]` can combine two independently
 borrowed arguments before [flattening the options](tests/spec/hosted-borrowed-option-array-flatten/main.rs).
 The array can hold both borrows for the duration of the iteration

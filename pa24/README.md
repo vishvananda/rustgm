@@ -141,6 +141,11 @@ LowIR instances.
   may read its previous value and store another one. The lifetime
   inside the slot must agree in both directions. Check this even
   when a closure supplies the value by indexing a captured array.
+  A callback can [return its input](tests/spec/callback-projection-borrow/inner.rs)
+  inside another value. If this result determines an associated type,
+  preserve the input lifetime through each projection. Returning
+  [a longer borrow](tests/spec/callback-projection-borrow/longer.rs)
+  still needs an outlives proof.
   A [callback on a borrowed slot](tests/spec/borrowed-callback-input/later.rs)
   can write an empty variant before a later argument supplies the
   element type. For `F: FnOnce(&mut T)`, keep the call's borrow of `T`
