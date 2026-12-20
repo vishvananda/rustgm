@@ -153,6 +153,13 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+A [boxed iterator](tests/spec/hosted-inferred-iterator/main.rs) can
+infer its `Item` binding from the concrete iterator in an `as` cast.
+Carry the borrow from a callback's input through the boxed result.
+When a [mapped array](tests/spec/hosted-array-callback/main.rs)
+fills a field, its expected elements constrain the callback result even
+if the array length still needs inference. Check that length separately.
+
 In [`iter().find(predicate)`](tests/spec/hosted-tuple-predicate/main.rs),
 a forwarded predicate can constrain a numeric literal inside a tuple.
 Use its declared input before defaulting integers or floats. The call

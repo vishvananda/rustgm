@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-iterator/main.rs",
+  "source_sha256": "b58ab9c5371b2c67c38d536c090b2436916872f6b6bb0609a2950082b142e33f",
+  "stdout": "42\n"
+}

@@ -140,6 +140,13 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-inferred-iterator.json` casts a borrowed iterator to
+`Box<dyn Iterator<Item = _> + Send + Sync>` inside a callback.
+Its `-wrong` case changes the yielded element.
+`hosted-array-callback.json` infers both the type of a pair and the
+array length through two `map` calls. Its `-wrong` case supplies an
+array of the wrong length.
+
 `hosted-tuple-predicate.json` forwards a predicate on a double reference
 to a tuple. The integer and float fields take their types from that
 predicate. Its `-wrong` case gives the integer a conflicting explicit type.
