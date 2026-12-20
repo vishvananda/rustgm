@@ -280,7 +280,10 @@ impl Proof {
             return false;
         }
         let file = graph.modules.file(body.file);
-        if cause == result
+        // A resumed closure reports the same result requirement from
+        // the closure expression that an immediate call reports from
+        // the invocation. Both constrain the enclosing return type.
+        if (cause == result || matches!(graph.syntax(cause), Syntax::Closure { .. }))
             && let Syntax::Call(callee, arguments) = graph.syntax(result)
             && !file
                 .arena
@@ -293,12 +296,13 @@ impl Proof {
                         && let Some(closure) = facts.typed.closure_body(id.symbol())
                     {
                         let returned = tail(graph, closure.body);
-                        matches!(
-                            graph.syntax(returned),
-                            Syntax::Block(BlockFlavor::Const, ..)
-                        )
+                        (cause == result || cause == closure.source)
+                            && matches!(
+                                graph.syntax(returned),
+                                Syntax::Block(BlockFlavor::Const, ..)
+                            )
                     } else {
-                        facts.callable_parameter(graph, ty)
+                        cause == result && facts.callable_parameter(graph, ty)
                     }
                 })
         {
