@@ -1,8 +1,8 @@
-use super::super::closure::CallableHint;
+use super::super::closure::{CallableHint, ContextualCallable};
 use super::super::generics::function_argument;
 use super::{
-    Argument, Body, CallTemplate, Class, DefId, Missing, Predicate, Region, RegionOrigin, Relation,
-    Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
+    Argument, Body, CallTemplate, CallTrait, Class, DefId, Missing, Predicate, Region,
+    RegionOrigin, Relation, Result, Shape, Site, Syntax, Term, TypeId, declarations, store, terms,
 };
 use crate::names::source_bindings::Role;
 use crate::names::types::regions::quantified::Id as QuantifierId;
@@ -751,7 +751,7 @@ impl Body<'_, '_> {
         let actual = match shape {
             Some(Shape::Item(_, signature, ..) | Shape::Closure(_, signature, ..)) => signature,
             Some(Shape::Opaque(id, _, regions, arguments)) => {
-                let Some(signature) = self.infer_opaque_operand_signature(
+                let Some((signature, _)) = self.infer_opaque_operand_signature(
                     source,
                     id,
                     regions,
@@ -1130,14 +1130,14 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    fn infer_opaque_operand_signature(
+    pub(super) fn infer_opaque_operand_signature(
         &mut self,
         source: Site,
         id: store::OpaqueId,
         regions: store::List,
         arguments: store::List,
         closed: bool,
-    ) -> Result<Option<Term>> {
+    ) -> Result<Option<(Term, CallTrait)>> {
         let typed = &self.checker.typed;
         let declaration = typed
             .opaque_returns
@@ -1161,6 +1161,9 @@ impl Body<'_, '_> {
         );
         let Some((signature, binders)) = selected else {
             return Ok(None);
+        };
+        let kind = match signature {
+            ContextualCallable::Function(_, kind) | ContextualCallable::Source { kind, .. } => kind,
         };
         let signature = self.contextual_callable_type(signature, binders);
         let typed = &mut self.checker.typed;
@@ -1191,7 +1194,7 @@ impl Body<'_, '_> {
         .collect_projections(&mut pending)
         .apply_callable(signature, false, &mut self.scratch.call_substitution)?;
         self.resolve_call_projections(source, actual, pending, false, ProjectionInputs::Fixed)
-            .map(Some)
+            .map(|signature| Some((signature, kind)))
     }
 
     // A closure can return an opaque value with a still-unknown capture.

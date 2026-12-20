@@ -73,6 +73,7 @@ enum CalleeDemand {
     None,
     DereferencedItem(Term),
     Bound(TypeId),
+    OpenBound(u32),
     Closure(Term),
 }
 
@@ -1872,6 +1873,11 @@ impl Body<'_, '_> {
                 {
                     (operand, shape) = self.shape(subject.into());
                     self.prepare_opaque_contract(site, subject)?;
+                } else if let Some(signature) =
+                    self.open_opaque_operand(site, operand, &mut adjustment)?
+                {
+                    (operand, shape) = self.shape(signature);
+                    break;
                 }
             }
             if matches!(shape, Some(Shape::Object(..)))
@@ -2136,7 +2142,10 @@ impl Body<'_, '_> {
         self.remember_assumed_call(site, signature, adjustment, borrows)?;
         let bound = executes
             && self.retain_dependencies
-            && matches!(adjustment.demand, CalleeDemand::Bound(_));
+            && matches!(
+                adjustment.demand,
+                CalleeDemand::Bound(_) | CalleeDemand::OpenBound(_)
+            );
         if executes {
             match adjustment.demand {
                 CalleeDemand::Closure(closure) => self.demand_closure(site, closure, true, false),
@@ -2153,28 +2162,9 @@ impl Body<'_, '_> {
                         self.record_callable(site, item);
                     }
                 }
-                CalleeDemand::Bound(subject) => {
+                CalleeDemand::Bound(_) | CalleeDemand::OpenBound(_) => {
                     if self.retain_dependencies {
-                        if self.scratch.retain_template
-                            && self.checker.typed.types.has_parameters(subject)
-                        {
-                            // The subject can be an interior reference layer.
-                            // Its identity is a separate input to instance discovery.
-                            self.scratch.template_types.push(subject);
-                        }
-                        self.checker
-                            .typed
-                            .links
-                            .push((site, NodeLink::BoundCallable(subject)));
-                        if self.checker.graph.source_options.bodies.generated
-                            && let Some((frame, _)) = self.suspension.block_capture()
-                        {
-                            self.checker
-                                .typed
-                                .generated_bound_calls
-                                .get_or_insert_with(Box::default)
-                                .insert(site, frame);
-                        }
+                        self.retain_bound_call(site, &adjustment.demand)?;
                     }
                 }
                 CalleeDemand::None => {

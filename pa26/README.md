@@ -167,6 +167,9 @@ determined by the chain's associated equality.
 In a [parser pair](tests/spec/hosted-opaque-operand/main.rs) the second
 operand supplies the output type through its own opaque bound. This
 inference also applies when callable types implement the parsing trait.
+When a [parser factory](tests/spec/hosted-opaque-invocation/main.rs)
+returns `impl Fn`, invoking it can determine the input type. Use
+the result of `and_then` to determine the remaining output and error types.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's

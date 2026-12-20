@@ -1,7 +1,7 @@
 use super::{
     Argument, Body, CallTrait, CalleeAdjustment, CalleeDemand, Children, HashMap, Missing,
-    NonZeroU32, Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape, Site, Term,
-    TypeId, Types, Value, declarations, store,
+    NodeLink, NonZeroU32, Predicate, Region, RegionFact, RegionOrigin, Relation, Result, Shape,
+    Site, Term, TypeId, Types, Value, declarations, store,
 };
 use crate::names::types::FactResult;
 use crate::names::types::regions::quantified::Clause;
@@ -12,6 +12,7 @@ use declarations::traits::{Application, EquationMatchWork, Goal, Outcome};
 pub(in crate::names::types::body) struct BoundCallWork {
     equation: EquationMatchWork,
     invocations: Vec<Invocation>,
+    opaque: Vec<OpaqueCall>,
     inputs: Vec<Term>,
     alias_source: Option<Site>,
     comparing: bool,
@@ -21,6 +22,7 @@ pub(in crate::names::types::body) struct BoundCallWork {
 impl BoundCallWork {
     pub(in crate::names::types::body) fn clear(&mut self) {
         self.invocations.clear();
+        self.opaque.clear();
         self.alias_source = None;
         self.comparing = false;
         self.object_signatures.clear();
@@ -40,6 +42,14 @@ pub(super) struct BoundCallable {
 pub(super) struct Opening {
     clause: Clause,
     input: store::List,
+}
+
+struct OpaqueCall {
+    source: Site,
+    subject: Term,
+    signature: Term,
+    kind: CallTrait,
+    retained: bool,
 }
 
 struct Invocation {
@@ -345,6 +355,133 @@ impl Body<'_, '_> {
             })
     }
 
+    // A call to an opaque producer can leave its captures open until
+    // this invocation supplies an input or an expected output. Use only
+    // the public synchronous signature, preserving the normal receiver
+    // adjustments. Recheck the bound on the completed subject below.
+    pub(super) fn open_opaque_operand(
+        &mut self,
+        site: Site,
+        subject: Term,
+        adjustment: &mut CalleeAdjustment,
+    ) -> Result<Option<Term>> {
+        let (subject, Some(Shape::Opaque(id, _, regions, arguments))) = self.shape(subject) else {
+            return Ok(None);
+        };
+        let typed = &self.checker.typed;
+        let graph = self.checker.graph;
+        let synchronous = |&(_, predicate): &(Site, Predicate)| {
+            let Predicate::Trait(bound) = predicate else {
+                return false;
+            };
+            (graph.call_trait(bound.definition).is_some()
+                || graph.source_call_trait(bound.definition))
+                && matches!(typed.types.get(bound.subject), Shape::Opaque(owner, ..) if owner == id)
+        };
+        if subject.concrete().is_some() || !typed.opaque_by_id(id).bounds.iter().any(synchronous) {
+            return Ok(None);
+        }
+        let Some((signature, kind)) =
+            self.infer_opaque_operand_signature(site, id, regions, arguments, false)?
+        else {
+            return Ok(None);
+        };
+        if kind != CallTrait::Once && (self.checker.flow.loans || self.checker.inspect_generics) {
+            adjustment.borrow =
+                Some(self.borrow_call_operand(site, subject, kind == CallTrait::Mutable));
+        }
+        let calls = &mut self
+            .scratch
+            .bound_calls
+            .get_or_insert_with(Box::default)
+            .opaque;
+        adjustment.demand = CalleeDemand::OpenBound(u32::try_from(calls.len())?);
+        calls.push(OpaqueCall {
+            source: site,
+            subject,
+            signature,
+            kind,
+            retained: false,
+        });
+        Ok(Some(signature))
+    }
+
+    fn publish_bound_call(&mut self, site: Site, subject: TypeId) {
+        if self.scratch.retain_template && self.checker.typed.types.has_parameters(subject) {
+            // The subject can be an interior reference layer. Its identity
+            // is a separate input to instance discovery.
+            self.scratch.template_types.push(subject);
+        }
+        self.checker
+            .typed
+            .links
+            .push((site, NodeLink::BoundCallable(subject)));
+    }
+
+    pub(super) fn retain_bound_call(
+        &mut self,
+        site: Site,
+        demand: &CalleeDemand,
+    ) -> FactResult<()> {
+        match *demand {
+            CalleeDemand::Bound(subject) => self.publish_bound_call(site, subject),
+            CalleeDemand::OpenBound(index) => {
+                self.scratch
+                    .bound_calls
+                    .as_mut()
+                    .ok_or(Missing("bound calls"))?
+                    .opaque[index as usize]
+                    .retained = true;
+            }
+            _ => unreachable!(),
+        }
+        if self.checker.graph.source_options.bodies.generated
+            && let Some((frame, _)) = self.suspension.block_capture()
+        {
+            self.checker
+                .typed
+                .generated_bound_calls
+                .get_or_insert_with(Box::default)
+                .insert(site, frame);
+        }
+        Ok(())
+    }
+
+    fn finish_open_opaque_calls(&mut self) -> Result<()> {
+        let Some(work) = self.scratch.bound_calls.as_mut() else {
+            return Ok(());
+        };
+        if work.opaque.is_empty() {
+            return Ok(());
+        }
+        let mut calls = std::mem::take(&mut work.opaque);
+        for call in calls.drain(..) {
+            let subject = self.finish_term(call.subject)?;
+            let signature = self.finish_term(call.signature)?;
+            self.prepare_opaque_contract(call.source, subject)?;
+            let candidates = self.bound_call_signatures(call.source, subject)?;
+            if !candidates.is_some_and(|choices| {
+                choices.others.is_empty()
+                    && choices.first.rank.is_none()
+                    && choices.first.kind == call.kind
+                    && choices.first.signature == self.checker.typed.types.get(signature)
+            }) {
+                return Err(self
+                    .checker
+                    .error(call.source, "call requires a known function signature"));
+            }
+            if call.retained {
+                self.publish_bound_call(call.source, subject);
+            }
+        }
+        self.scratch
+            .bound_calls
+            .as_mut()
+            .ok_or(Missing("bound calls"))?
+            .opaque = calls;
+        Ok(())
+    }
+
     pub(super) fn open_bound_call(
         &mut self,
         site: Site,
@@ -639,6 +776,7 @@ impl Body<'_, '_> {
     }
 
     pub(in crate::names::types::body) fn prepare_assumed_call_comparisons(&mut self) -> Result<()> {
+        self.finish_open_opaque_calls()?;
         if self
             .scratch
             .bound_calls

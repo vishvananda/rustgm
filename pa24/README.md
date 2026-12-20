@@ -111,6 +111,10 @@ LowIR instances.
   use `H: Parser<I, Error = Self::Error>` to infer the new parser's
   error type from the first parser. Both parsers must expose the required
   associated type through their public bounds.
+  A [returned closure](tests/spec/opaque-invocations/result.rs) can take
+  its input type from the next call and its remaining type arguments
+  from the expected result. Check the public `Fn`, `FnMut` or `FnOnce`
+  signature and enforce the corresponding borrow or move of the receiver.
   A closure can take a function pointer with an elided object
   lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
   binds two lifetimes. The `dyn Query` object inherits its reference's

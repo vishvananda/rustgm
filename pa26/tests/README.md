@@ -32,6 +32,8 @@ function item and extended by a closure through the same associated family.
 determine the type of a `PhantomData` field in the next parser.
 `hosted-opaque-operand.json` checks a parser pair with an opaque
 second argument and a blanket implementation for callbacks.
+`hosted-opaque-invocation.json` invokes a parser that returns a
+`Result` and checks the parsed value in an `and_then` closure.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.
