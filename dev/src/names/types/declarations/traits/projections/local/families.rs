@@ -229,6 +229,8 @@ impl LocalProjections {
                 &mut work.completed,
             )? {
                 work.waiting[index] = None;
+            } else if checker.for_lowir {
+                self.preview_family_result(checker, terms, assumptions, request)?;
             }
         }
         // Keep older pending indices stable and reuse completed tail slots.
@@ -592,6 +594,88 @@ impl LocalProjections {
             }
         }
         Ok(true)
+    }
+
+    // The receiver can still contain an untyped literal when a field or
+    // method needs the shape of its borrowed result. Preview a unique
+    // implementation without binding any of the receiver's inputs. The
+    // pending request still checks the implementation and all its bounds.
+    // A result that already has an annotation can in turn determine the
+    // receiver's arguments through this implementation's template.
+    fn preview_family_result(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        request: &Pending,
+    ) -> Result<()> {
+        use super::ProjectionHeader;
+        use crate::names::types::declarations::generics::substitute::Substitute;
+        let demand = &request.demand;
+        let site = demand.site;
+        let goal = &demand.goal;
+        if demand.nesting != 0
+            || demand.template.is_none()
+            || !demand.family.arguments.is_empty()
+            || !matches!(
+                terms.shape(&checker.typed.types, terms.find_root(goal.subject)),
+                Some(Shape::Aggregate(..))
+            )
+        {
+            return Ok(());
+        }
+        let Some(implementation) = Self::compatible_implementation(
+            (
+                &mut self.proof,
+                self.resolve_unbound_impls,
+                Some(assumptions),
+            ),
+            checker,
+            terms,
+            (site, 0),
+            goal,
+            &mut false,
+        )?
+        else {
+            return Ok(());
+        };
+        let Ok(mut matched) = self.proof.projection_header(
+            checker,
+            site,
+            terms,
+            goal,
+            implementation,
+            ProjectionHeader {
+                commit: true,
+                shape_only: true,
+                assumptions: Some(assumptions),
+                ..ProjectionHeader::default()
+            },
+        )?
+        else {
+            return Ok(());
+        };
+        let owner = implementation.owner;
+        let (_, template) = checker.selected_family_template(site, owner, demand.member)?;
+        let types = &mut checker.typed.types;
+        if !matches!(types.get(template), Shape::Aggregate(..))
+            || types.contains_projection(template)
+        {
+            return Ok(());
+        }
+        matched
+            .lifetimes
+            .extend_from_slice(types.region_lists.get(demand.family.regions));
+        let generics = &checker.generics;
+        let part = Substitute::new(types, terms, checker.graph, site, |def| {
+            generics.argument(owner, &matched.arguments, def)
+        })
+        .with_family_lifetimes(&matched.lifetimes)
+        .apply(template)?;
+        terms
+            .relate(types, part, request.result, Relation::Equal, true)
+            .map_err(|failure| checker.error(site, failure.message()))?;
+        Ok(())
     }
 
     // Match a family against its caller's premise outside the callback

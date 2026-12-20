@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 1,031 cases with committed stdout, stderr and status
+The manifest registers 1,036 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 670 LowIR checks.
-The 389 accepted LowIR programs declare native execution (385 pass, four destructor panics).
+There are 361 semantic inspections and 675 LowIR checks.
+The 391 accepted LowIR programs declare native execution (387 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -149,6 +149,12 @@ as rustc 1.98.0 does with E0309 or E0276. Both accepted programs declare native
 execution and both modes. `family-field-outlives` names the same nominal behind
 `&'a` in an associated constant's initializer, whose header implies `T: 'a`;
 `family-field-unrelated` drops `T` from the header and rejects with E0309.
+
+The [borrowed result cases](spec/families/borrowed-results/) call a
+method or read a field before choosing between two numeric types. A
+later use fixes the header type. The negative cases give inconsistent
+types, omit a required implementation or require a static borrow of
+a local directory.
 
 `spec/families/receiver-bounds/` defines an associated type as
 `<U::ArrayType<T> as IntoIter>::IntoIter`. The family's declared bound proves

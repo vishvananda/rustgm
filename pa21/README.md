@@ -133,6 +133,14 @@ the same abstract family and parent. A different parent cannot supply
 that argument, and a concrete implementation whose output is always `()`
 leaves the input unknown
 ([examples](tests/spec/families/rigid-inputs/cases/lowir/)).
+
+[Borrowed results](tests/spec/families/borrowed-results/) can be used
+before all the inputs to a family are known. A method call or field
+access can rely on the record type of a uniquely matching implementation
+while a later annotation still determines a numeric parameter. Check the
+implementation's bounds after inference and keep the receiver's lifetime
+on the result.
+
 A family application's declared bounds hold wherever its
 application requirements do, without becoming premises of the scope. Like
 premises, they take precedence over impl headers: a blanket impl whose header

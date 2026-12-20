@@ -16794,6 +16794,89 @@
         "pa21.opaque-results"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/borrowed-results/call-before-annotation.rs",
+      "source_sha256": "0440f34ce0f55948eb3133c2f95d2dafc5ae404e41760a023c5993ec0931c283",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/borrowed-results/field-before-annotation.rs",
+      "source_sha256": "818891e85e0bb6eba8199485c9a73eec6e10a7d5c38306e8ca36641e16971548",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/borrowed-results/inconsistent-type.rs",
+      "source_sha256": "00b027abfaff0595dd98d1e85b8baa66a0f539ea0113710a62c13f132c11ff74",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/borrowed-results/missing-bound.rs",
+      "source_sha256": "263e14e9eff76f32144d74bace8b2cdff0745b0fab0a370113ccb76c3ab940a8",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/borrowed-results/short-directory.rs",
+      "source_sha256": "23836b96f3c4fe22aed84e9d8ddf47cb082dce7368734a6bab63e61169e71898",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }
