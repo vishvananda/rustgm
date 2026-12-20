@@ -62,6 +62,9 @@ parser whose public output determines the arithmetic type.
 `hosted-writer-item.json` sends filtered fields to a generic writer
 through a method item. `hosted-writer-static.json` rejects the same
 call with a method that requires static field contents.
+`hosted-step-size.json` checks the size bounds of two stepped iterators
+before consuming them, after one element and after exhaustion.
+
 `hosted-mapped-object.json` formats a boxed reference obtained by
 mapping an optional string. `hosted-mapped-long.json` requests a
 `'static` object from the same local borrow and must fail.

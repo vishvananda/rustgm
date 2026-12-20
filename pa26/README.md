@@ -265,6 +265,11 @@ a method to a consumer of filtered fields. The writer's mutable
 borrow is fresh for each call. The fields borrow from the input,
 so [requiring static fields](tests/spec/hosted-writer-static/main.rs) fails.
 
+A [boxed iterator](tests/spec/hosted-step-size/main.rs) can call
+`size_hint` on `step_by` before and after its first element. Test
+both the lower and upper bounds and the values yielded by the iterator.
+The adapter passes each bound to a closure that captures the step.
+
 A [mapped optional string](tests/spec/hosted-mapped-object/main.rs)
 can become a boxed `Display` object without cloning the string.
 The caller must keep the original string alive for as long as it

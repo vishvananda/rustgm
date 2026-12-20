@@ -15,7 +15,7 @@ released components also own their manifests and reference sidecars.
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 219 cases, 137 native
+- `generic-transport` (`units/generic-transport.json`, 220 cases, 138 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
@@ -29,6 +29,9 @@ released components also own their manifests and reference sidecars.
   `spec/static-initializer-closure/` checks an imported function-local
   static whose closure is linked from the provider, the allocation's address
   identity, and a constant initializer with a local binding.
+  [Opaque callable arguments](spec/opaque-call-arguments/) instantiates
+  a generic provider twice. Its closures take zero, one or two written
+  arguments. The result checks each capture and the order of the operands.
   `spec/template-storage/` checks two evaluations of a tree of imported
   constant functions. Each function has its own typed body. Both evaluations
   demand the same set of bodies.

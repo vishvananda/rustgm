@@ -160,6 +160,14 @@ provided method with a provider-side override. Call both clients through
 distinct exported entry points and check each result. A successful link
 alone can hide an accidental choice of the other client's specialization.
 
+A [generic function](tests/spec/opaque-call-arguments/provider.rs)
+can call a closure returned as `impl Fn` by one of its private helpers.
+The closure's captured environment adds a receiver at specialization.
+Keep the argument list and the signature in agreement when you publish
+and read the body. In particular, the receiver must never displace the
+last written argument. The [client](tests/spec/opaque-call-arguments/client.rs)
+checks two instances with different captures and arguments.
+
 ## Build and run a crate graph
 
 The [scalar client](tests/spec/scalar/client.rs) links two providers named

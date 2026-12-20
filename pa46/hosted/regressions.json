@@ -165,6 +165,7 @@
     "pa26/tests/hosted-static-operand-invariant.json",
     "pa26/tests/hosted-static-operand-stored.json",
     "pa26/tests/hosted-static-operand.json",
+    "pa26/tests/hosted-step-size.json",
     "pa26/tests/hosted-stored-map-open.json",
     "pa26/tests/hosted-stored-map.json",
     "pa26/tests/hosted-stored-result-error.json",

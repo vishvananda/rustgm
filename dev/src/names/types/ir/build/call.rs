@@ -223,9 +223,19 @@ impl Builder<'_> {
         let start = output_index(self.model.arguments.len())?;
         let callee_ty = self.model.value(&self.body, callee).ty;
         let types = &self.typed.types;
+        // A generic template can already see the closure behind an
+        // opaque callable. Its bound call still has the written signature.
+        // Specialization adds the receiver to both the signature and
+        // operands. Inserting it here would displace the last argument
+        // when a client decodes the template using its parameter count.
         let captured = adapted_receiver
             || (self.typed.closure_environments.is_some() || self.typed.opaque_returns.is_some())
-                && types.captured_callable(callee_ty);
+                && types.captured_callable(callee_ty)
+                && !self
+                    .typed
+                    .bound_call_receivers
+                    .as_ref()
+                    .is_some_and(|calls| calls.contains_key(&self.body.source.child(source)));
         if captured {
             self.model.arguments.push(callee);
         }

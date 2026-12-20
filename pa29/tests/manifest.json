@@ -302,7 +302,9 @@
   "tests/spec/dyn-inherent/dispatch.rs",
   "tests/spec/dyn-inherent/missing.rs",
   "tests/spec/dyn-inherent/wrong.rs",
-  "tests/spec/dyn-inherent/foreign.rs"
+  "tests/spec/dyn-inherent/foreign.rs",
+  "tests/spec/opaque-call-arguments/provider.rs",
+  "tests/spec/opaque-call-arguments/client.rs"
  ],
  "cases": [
   {
@@ -12186,6 +12188,41 @@
     "kind": "program",
     "status": 1,
     "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/opaque-call-arguments/client.rs",
+   "exit_status": 0,
+   "input": "file",
+   "work_units": [
+    "generic-transport"
+   ],
+   "features": [
+    "pa29.generic-transport",
+    "pa24.closures"
+   ],
+   "crates": [
+    {
+     "name": "base",
+     "path": "tests/spec/opaque-call-arguments/provider.rs",
+     "crate_name": "base",
+     "disambiguator": "opaque_inputs",
+     "externs": {},
+     "source_profile": "bootstrap-bodies-v15",
+     "cap_lints": "allow"
+    }
+   ],
+   "externs": {
+    "base": "base"
+   },
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   }
  ]
