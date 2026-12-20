@@ -1216,8 +1216,11 @@ impl Body<'_, '_> {
         let nested = self.closure_lexical.as_ref().is_some_and(|lexical| {
             lexical.enclosing.is_some() && (scope.lexical() != 0 || captures.has_imports())
         });
-        let forward = !unfinished
-            && (nested || scope.has_contextual_regions() || captures.has_inferred_origins());
+        // A nested closure can still have an open result when a call in
+        // its body requires two inherited lifetimes to agree. Forward those
+        // requirements while the creator's proof is still available.
+        let forward = nested
+            || !unfinished && (scope.has_contextual_regions() || captures.has_inferred_origins());
         let source = self.regions.root;
         let typed = &self.checker.typed;
         let uses = self.scratch.capture_uses.as_deref();

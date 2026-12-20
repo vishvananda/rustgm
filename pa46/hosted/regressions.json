@@ -262,6 +262,7 @@
     "pa26/tests/hosted-stored-view-operand.json",
     "pa26/tests/hosted-stored-view-static.json",
     "pa26/tests/hosted-stored-view.json",
+    "pa26/tests/hosted-transaction-callback.json",
     "pa26/tests/hosted-tuple-outputs.json",
     "pa26/tests/hosted-tuple-predicate-wrong.json",
     "pa26/tests/hosted-tuple-predicate.json",

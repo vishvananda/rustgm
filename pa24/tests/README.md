@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1263 source files, with 827 accepted
-and 436 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1268 source files, with 830 accepted
+and 438 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 726 runtime comparisons, five
+The accepted native classifications comprise 729 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -24,6 +24,10 @@ The inventory covers these families:
   The [wrapped results](spec/wrapped-output/) use a trait's associated
   type to relay a callback result. Captures may be shared, exclusive or
   moved. The controls include invalid result types and escaping references.
+  In a [nested transaction](spec/deferred-transaction/), an immediately
+  invoked closure borrows a mutable context and returns an enum. Compare
+  inferred and written result types and a second nested invocation.
+  Reject longer borrows and unrelated context lifetimes.
   The [inherited callback bounds](spec/inherited-callback-lifetimes/)
   apply inside immediate, stored and nested closures. Reading the second
   argument first must preserve the association between each mutable

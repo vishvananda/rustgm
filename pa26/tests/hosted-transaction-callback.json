@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-transaction-callback/main.rs",
+  "source_sha256": "56a0f436a5bf6267fd0b309410e34a71c9c3349826ed17a1dbfa3fed01c4c5a8",
+  "stdout": ""
+}

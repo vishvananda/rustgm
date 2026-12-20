@@ -135,6 +135,8 @@ configurations break the captured lifetime and the result separately.
 `hosted-stored-result.json` infers the error conversion of a named
 closure when it is passed by mutable reference. The `wrong_error`
 configuration fixes the error to an incompatible byte.
+`hosted-transaction-callback.json` checks a nested mutable callback whose
+result uses `?`. The outer closure must restore its context on either path.
 `hosted-forwarded-try.json` passes a borrowed generic callback by value,
 checks both paths of `?` and then reuses the callback. Its paired rejection
 requires an incompatible error type in the callee's signature.

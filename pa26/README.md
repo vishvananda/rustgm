@@ -469,6 +469,12 @@ Infer the item's input and both parsers' common error type before checking a
 callback on that error. The bound must still hold for every input lifetime.
 The `wrong_error` case gives the second parser a fixed, incompatible error type.
 
+A [transaction callback](tests/spec/hosted-transaction-callback/main.rs)
+can call another function that borrows the same mutable context.
+An intervening closure that propagates errors with `?` must preserve
+the caller's lifetime requirements. The caller restores the context
+after success and failure.
+
 Passing `&mut f` to a parameter of type `impl FnMut(&T) -> Result<R, E>`
 can determine both `R` and `E` from the caller's bound on `f`. Use those
 types when checking [a fallible call inside a closure](tests/spec/hosted-forwarded-try/main.rs).

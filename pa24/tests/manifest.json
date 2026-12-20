@@ -23387,6 +23387,93 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/deferred-transaction/deferred.rs",
+      "source_sha256": "e64fd7ac853b816952fb4dbfad08de47c0daa56d898adb9ed73a6051d91f7f67",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/deferred-transaction/nested.rs",
+      "source_sha256": "5147e04bfd70f3daf2bcf14fcb58413e1d9349eb0cf56787fa3dc72ba72f358b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/deferred-transaction/written.rs",
+      "source_sha256": "7cd318509ac107240dd53c7f2bcdc84df3541c673fd45cd2b68e0d80d2548f74",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/deferred-transaction/short.rs",
+      "source_sha256": "0ee13eca01af37e995ea5f70e8a2845b2ac7ef2c8c5112c0eb430020e41d4c59",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/deferred-transaction/unrelated.rs",
+      "source_sha256": "99658279188ea0aff0768d62dc707ac9ca31fbba728cc4e20d0200c9bf742837",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

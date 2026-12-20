@@ -185,6 +185,11 @@ LowIR instances.
   `<&mut T as Cursor>::Item` through `impl Cursor for &mut I`, is normalized
   before it is compared with a closure, function pointer or callable premise
   that takes `T::Item` (`tests/spec/borrowed-receiver-projections/`).
+  In a [nested transaction](tests/spec/deferred-transaction/deferred.rs),
+  the surrounding function may determine the error type of a closure's
+  result after it runs. The calls inside the closure still constrain the
+  lifetime of the mutable context. Check these constraints in the scope
+  that supplied the context, including across [two nested calls](tests/spec/deferred-transaction/nested.rs).
   In a [nested call](tests/spec/inherited-callback-lifetimes/nested-pair.rs),
   a bound like `FnOnce(&mut Context<'a>, &mut Context<'b>)` keeps the
   enclosing function's `'a` and `'b` even if the closure captures the
