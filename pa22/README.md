@@ -44,6 +44,12 @@ Support the following storage tails and conversions.
   its element count, including empty and zero-sized tails. Independently prove
   prefix/element compatibility, mutability and lifetimes. Nested reference casts
   and the reverse slice-to-array conversion remain invalid.
+- In an inferred [array of slices](tests/spec/integration/slice-array/),
+  each element may reborrow its input for the common storage lifetime.
+  Preserve both the pointer and the element count, including for the
+  first element or a singleton. A later `&local as &[u8]` can replace
+  an element when its borrow covers all uses of that element. Reject an
+  escaping replacement or one that violates a written `'static` bound.
 - Cover shared/mutable references and const/mutable raw pointers. Creating or
   coercing a raw pointer is safe; dereferencing it still needs the unsafe
   semantics owned by PA27. Do not infer nested coercions through arbitrary

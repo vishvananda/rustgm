@@ -6595,6 +6595,66 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/integration/slice-array/pair.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.integration"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/integration/slice-array/single.rs",
+      "exit_status": 0,
+      "features": [
+        "pa22.integration"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/integration/slice-array/escape.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.integration"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/integration/slice-array/explicit.rs",
+      "exit_status": 1,
+      "features": [
+        "pa22.integration"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }
