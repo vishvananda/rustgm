@@ -253,6 +253,13 @@ LowIR instances.
   local that dies first, a result of an unrelated lifetime and an annotated
   input stored in a capture stay rejected
   (`tests/spec/contextual-closure-requirements/`).
+  A [scoped callback](tests/spec/scoped-callables/) can receive
+  `&'scope Scope<'scope, 'env>` for any `'scope` that `'env` outlives.
+  If the callback uses a generic value or produces a generic result
+  required to live for all of `'scope`, check that type against `'env`
+  in the body that creates the callback. That body may infer a short
+  enough environment. When another argument fixes `'env`, the types
+  must satisfy the bound at that lifetime.
   An implementation the body selects can equate a result's lifetime with an
   input's, as `impl<'a> Conv<&'a u8> for &'a [u8]` ties a converted element
   to its slice. Before naming the result's lifetimes, select every goal the

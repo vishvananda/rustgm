@@ -201,8 +201,10 @@ impl OutputSources {
 
     pub(in crate::names::types) fn visit_input_bounds(
         &mut self,
+        typed: &TypedCrate,
         inputs: std::ops::Range<u32>,
-        mut visit: impl FnMut(&mut Self, Region, Region) -> bool,
+        mut parameter: impl FnMut(TypeId, Region),
+        mut visit: impl FnMut(Region, Region, Region) -> bool,
     ) -> bool {
         if self.proof.overflow {
             return false;
@@ -211,12 +213,24 @@ impl OutputSources {
             return true;
         }
         let first = inputs.start + 2;
+        let parameters: HashMap<_, _> = self
+            .proof
+            .type_parameters
+            .iter()
+            .filter_map(|(&def, &node)| {
+                let ty = typed.definitions[def.index()]?;
+                matches!(typed.types.get(ty), Shape::Parameter(id, _) if id == def)
+                    .then_some((node, ty))
+            })
+            .collect();
+        let mut implied = crate::fasthash::HashSet::default();
         let mut premises = solve::Predecessors::default();
         premises.load(self.proof.nodes.len(), &self.proof.assumptions);
         for target in inputs.map(|slot| slot + 2) {
             if !self.predecessors.has_incoming(target) || !premises.has_incoming(target) {
                 continue;
             }
+            implied.clear();
             let mut upper_bound = None;
             let mut ambiguous = false;
             if premises
@@ -224,6 +238,9 @@ impl OutputSources {
                     if (2..first).contains(&node) {
                         ambiguous |= upper_bound.replace(node).is_some();
                         return false;
+                    }
+                    if parameters.contains_key(&node) {
+                        implied.insert(node);
                     }
                     node != 0
                 })
@@ -236,7 +253,21 @@ impl OutputSources {
                     depth: 0,
                     index: node - 2,
                 };
-                if !visit(self, bound(target), bound(upper_bound)) {
+                let (formal, upper) = (bound(target), bound(upper_bound));
+                if !self.visit_sources(
+                    formal,
+                    |region| visit(formal, upper, region),
+                    |node| {
+                        // A generic parameter used across the entire input
+                        // lifetime must outlive its caller-selected upper bound.
+                        // Input formation can already imply this local debt.
+                        if let Some(&ty) = parameters.get(&node)
+                            && !implied.contains(&node)
+                        {
+                            parameter(ty, upper);
+                        }
+                    },
+                ) {
                     return false;
                 }
             }
@@ -282,7 +313,16 @@ impl OutputSources {
     pub(in crate::names::types) fn visit_while(
         &mut self,
         target: Region,
+        expand: impl FnMut(Region) -> bool,
+    ) -> bool {
+        self.visit_sources(target, expand, |_| {})
+    }
+
+    fn visit_sources(
+        &mut self,
+        target: Region,
         mut expand: impl FnMut(Region) -> bool,
+        mut rigid: impl FnMut(u32),
     ) -> bool {
         let Some(target) = self.proof.resolve(target) else {
             return true;
@@ -304,6 +344,7 @@ impl OutputSources {
                         NonZeroU32::new(node - binders - 1)
                             .is_some_and(|slot| expand(Region::Pending(slot)))
                     } else {
+                        rigid(node);
                         true
                     }
                 })

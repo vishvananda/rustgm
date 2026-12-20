@@ -67,12 +67,18 @@ pub(in crate::names::types) fn is_shared_input(id: NonZeroU32) -> bool {
 
 type JoinedInput = (Region, Option<NonZeroU32>, Vec<Region>);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OutlivesSource {
+    Region(Region),
+    Parameter(TypeId),
+}
+
 #[derive(Default)]
 pub(super) struct CapturedRegions {
     first: Cell<u32>,
     imports: RefCell<Option<Imports>>,
     joined: RefCell<Vec<JoinedInput>>,
-    writes: RefCell<Vec<(Region, Region, Site)>>,
+    writes: RefCell<Vec<(OutlivesSource, Region, Site)>>,
 }
 
 #[derive(Default)]
@@ -175,10 +181,19 @@ impl CapturedRegions {
     }
 
     pub(super) fn storage_write(&self, origin: Region, target: Region, site: Site) {
-        self.writes.borrow_mut().push((origin, target, site));
+        self.writes
+            .borrow_mut()
+            .push((OutlivesSource::Region(origin), target, site));
+    }
+
+    pub(super) fn parameter_bound(&self, ty: TypeId, target: Region, site: Site) {
+        self.writes
+            .borrow_mut()
+            .push((OutlivesSource::Parameter(ty), target, site));
     }
 
     fn storage_write_once(&self, origin: Region, target: Region, site: Site) {
+        let origin = OutlivesSource::Region(origin);
         let mut writes = self.writes.borrow_mut();
         if !writes
             .iter()
@@ -290,10 +305,23 @@ impl CapturedRegions {
             self.bind_borrow(slot, result)?;
         }
         for (origin, target, site) in self.writes.take() {
-            let local = scope.capture_origin(origin, 0, self);
             let storage = scope.capture_origin(target, 0, self);
-            body.require_predicate(source, Predicate::Region(local, storage));
-            body.require_capture_storage(storage, source);
+            let (required, assumed) = match origin {
+                OutlivesSource::Region(region) => {
+                    let local = scope.capture_origin(region, 0, self);
+                    body.require_capture_storage(storage, source);
+                    (
+                        Predicate::Region(local, storage),
+                        Predicate::Region(region, target),
+                    )
+                }
+                // Rigid parameters belong to the enclosing generic body.
+                // Only the target lifetime changes between the two scopes.
+                OutlivesSource::Parameter(ty) => {
+                    (Predicate::Type(ty, storage), Predicate::Type(ty, target))
+                }
+            };
+            body.require_predicate(source, required);
             body.checker
                 .typed
                 .contracts
@@ -301,7 +329,7 @@ impl CapturedRegions {
                 .entry(id.symbol())
                 .or_default()
                 .predicates
-                .push((site, Predicate::Region(origin, target)));
+                .push((site, assumed));
         }
         Ok(())
     }

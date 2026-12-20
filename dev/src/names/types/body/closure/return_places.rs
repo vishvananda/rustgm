@@ -923,7 +923,6 @@ impl Body<'_, '_> {
         if slots.start == 0
             || slots.is_empty()
             || !self.checker.for_lowir
-            || !self.checker.graph.has_source_sysroot()
             || self.scratch.capture_uses.is_none()
         {
             return Ok(signature);
@@ -933,10 +932,15 @@ impl Body<'_, '_> {
             .capture_uses
             .as_ref()
             .ok_or(Missing("closure capture uses"))?;
-        if uses.borrows.is_none() && !captures.has_imports() && scope.lexical() == 0 {
+        let source = self.regions.root;
+        let typed = &self.checker.typed;
+        let borrows = self.checker.graph.has_source_sysroot()
+            && (uses.borrows.is_some() || captures.has_imports() || scope.lexical() != 0);
+        if !borrows && !typed.contracts.uses[start.uses..].iter().any(|&(owner, _, predicate)| {
+            owner == source && matches!(predicate, Predicate::Type(ty, _) if typed.types.has_parameters(ty))
+        }) {
             return Ok(signature);
         }
-        let source = self.regions.root;
         let (
             root,
             Some(Shape::Function {
@@ -992,10 +996,16 @@ impl Body<'_, '_> {
         // The local lifetime is chosen by the caller of this closure. An
         // input's implied upper bound supplies an enclosing lifetime against
         // which the forming body can prove the captured borrow.
-        let complete = flow.visit_input_bounds(slots, |flow, formal, upper_bound| {
-            flow.visit_while(formal, |region| {
+        let complete = flow.visit_input_bounds(
+            &self.checker.typed,
+            slots,
+            |ty, upper_bound| captures.parameter_bound(ty, upper_bound, source),
+            |formal, upper_bound, region| {
                 if region == formal {
                     return true;
+                }
+                if !borrows {
+                    return matches!(region, Region::Pending(_));
                 }
                 if matches!(region, Region::Static | Region::Erased) {
                     return false;
@@ -1020,8 +1030,8 @@ impl Body<'_, '_> {
                     return false;
                 }
                 matches!(region, Region::Pending(_))
-            })
-        });
+            },
+        );
         if !complete {
             return Err(self
                 .checker
