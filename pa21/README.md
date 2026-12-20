@@ -300,6 +300,11 @@ initialization, conditional cleanup, borrow validity and destruction order from
 earlier stages. Check outlives requirements in the actual caller environment,
 including for inputs erased by normalization.
 
+When a [temporary receiver](tests/spec/dropck/temporary-receivers/tail.rs)
+produces an opaque value, run the value's destructor before ending
+its borrow of that receiver. A value stored beyond the statement
+still needs a valid borrow for its entire lifetime.
+
 Library hooks such as PhantomData and UnsafeCell, unstable `may_dangle` promises,
 unsafe operations and trait-object destruction are separate responsibilities.
 Do not require them implicitly in the first safe generic controls. The existing

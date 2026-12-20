@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 1,069 cases with committed stdout, stderr and status
+The manifest registers 1,077 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 708 LowIR checks.
-The 412 accepted LowIR programs declare native execution (408 pass, four destructor panics).
+There are 361 semantic inspections and 716 LowIR checks.
+The 417 accepted LowIR programs declare native execution (413 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -83,6 +83,9 @@ The seven families are:
 - `dropck`: owned projected/opaque storage, retained input debts, copy versus
   possible destruction, unused generic declarations, live borrows, initialization
   and conditional drop order.
+  [Temporary receivers](spec/dropck/temporary-receivers/) cover
+  an opaque result dropped at the end of a statement or a block.
+  Keeping it longer needs a suitable lifetime bound or a named receiver.
 - `integration`: full source-to-native programs combining the preceding features
   with earlier macros, method dispatch, constants, fields and borrowing.
 

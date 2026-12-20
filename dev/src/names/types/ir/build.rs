@@ -2492,15 +2492,18 @@ impl<'a> Builder<'a> {
                 self.extend_temporary_places(value, pattern);
             }
         }
-        if self.model.plan_destruction {
-            self.push(Task::EndShortDrops(source, self.scratch.short_drops.len()));
-        }
         if self.typed.loan_profile {
             self.push(Task::EndCallTemporaries(
                 self.scratch.call_temporaries.len(),
                 self.block_tail,
             ));
             self.block_tail = block_tail;
+        }
+        // Tasks run in reverse. A short-lived destructor can read
+        // an operand it borrowed while evaluating this expression.
+        // Retire these borrows only after the short drops have run.
+        if self.model.plan_destruction {
+            self.push(Task::EndShortDrops(source, self.scratch.short_drops.len()));
         }
         self.eval_scoped_value_at(source, scope_source, discarded);
     }

@@ -17489,6 +17489,146 @@
         "pa21.opaque-results"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/tail.rs",
+      "source_sha256": "f8227fb1da3ac9a2763785229c012410fd97b4f7cb9f57ca5ccde3f35c9a4c8e",
+      "exit_status": 0,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/elided.rs",
+      "source_sha256": "7ab7412d88843fc2d3283e34a5cdf1b27b0d5c1373dd5be09bca7e4e36b02462",
+      "exit_status": 0,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/statement.rs",
+      "source_sha256": "c6872dfad917d8fbb5d2272413bcf2b4eb75a3ea11e6f7151549e61f42325626",
+      "exit_status": 0,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/named.rs",
+      "source_sha256": "b5d7d2c48f98540f5f63c823c8d7bd4fe913a3bbd0d1dd3f03394884ca73148a",
+      "exit_status": 0,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/promised.rs",
+      "source_sha256": "c02179ac43afb36416bedb4fbc41c2a15a23a4b7f8d5cbf229a456218bf1466c",
+      "exit_status": 0,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/expired.rs",
+      "source_sha256": "72ab35626ff9b7bdc2a2c84af5b5eec3fb19e308374efc4e5033a4f43edbbe06",
+      "exit_status": 1,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/retained.rs",
+      "source_sha256": "df2fe5a797d297a9e3484b681c1d5ac2c2b1d81ff5adb2a9f9cc160aca5ffb36",
+      "exit_status": 1,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/dropck/temporary-receivers/short.rs",
+      "source_sha256": "b65062000937d62551b430b056973a37bfa3239653c4e2a800de5c06f174cd80",
+      "exit_status": 1,
+      "features": [
+        "pa21.dropck"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

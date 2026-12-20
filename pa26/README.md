@@ -500,6 +500,10 @@ make an ordinary collection iterator callable. Keep an impl in the set of
 candidates when a callable bound or a matching impl can supply that ability
 ([hosted adapter example](tests/spec/hosted-source-adapters/main.rs)).
 
+An [iterator borrowing a temporary](tests/spec/hosted-temporary-filter/main.rs)
+can feed `filter_map` and `any` in the same expression. The receiver
+must remain valid through cleanup of the resulting iterator chain.
+
 In a [stateful mapping adapter](tests/spec/hosted-producer-consumer/map-released.rs),
 dropping an opaque callback releases its borrow of the adapter's field.
 Moving the adapter while the callback still holds the borrow is an error.

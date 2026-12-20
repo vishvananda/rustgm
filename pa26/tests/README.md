@@ -40,6 +40,9 @@ borrowed generic field and rejects a bound requiring a longer borrow.
 function item and extended by a closure through the same associated family.
 `hosted-opaque-capture.json` uses the first parser's error type to
 determine the type of a `PhantomData` field in the next parser.
+`hosted-temporary-filter.json` checks destruction of an iterator
+returned by an opaque method on a temporary view.
+
 `hosted-producer-consumer-*.json` checks the borrows of an opaque
 callback up to its explicit or implicit drop, borrowed slices, window
 lengths and the fields of pairs collected into a vector.
