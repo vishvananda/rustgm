@@ -43,14 +43,24 @@ impl Points {
             self.straight_line
                 .extend((0..blocks.len()).map(|index| (BlockId::new(index), 0)));
             for &id in &self.order {
-                let (Terminator::Invoke(_, normal, _)
-                | Terminator::CheckBounds(_, normal, _)
-                | Terminator::DropScope(normal, _)) = blocks[id.index()].terminator
-                else {
-                    continue;
+                let normal = match blocks[id.index()].terminator {
+                    Terminator::Invoke(_, normal, _)
+                    | Terminator::CheckBounds(_, normal, _)
+                    | Terminator::DropScope(normal, _) => normal,
+                    // A replacement enters a separate drop scope after
+                    // evaluating its destination. The jump into that scope
+                    // preserves the reaching definition of the reference.
+                    Terminator::Jump(start)
+                        if matches!(
+                            blocks[start.index()].terminator,
+                            Terminator::DropScope(..)
+                        ) =>
+                    {
+                        start
+                    }
+                    _ => continue,
                 };
-                // The normal continuation of a fallible operation preserves
-                // straight-line provenance when there is no alternate entry.
+                // No alternate path may enter the continuation.
                 if self.predecessors.get(normal) == [id] && normal.index() != 0 {
                     let (head, rank) = self.straight_line[id.index()];
                     self.straight_line[normal.index()] = (head, rank + 1);

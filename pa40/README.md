@@ -14,6 +14,12 @@ according to the selected runtime. Keep the existing abort behavior
 available.
 
 Use the declared runtime, personality, and cleanup representation.
+A replacement that can unwind evaluates its destination before dropping
+the old value. Preserve the selected reference across the jump into its
+[drop scope](tests/spec/native-unwind/drop-branch.rs). A reborrow on
+the other branch cannot conflict with that path. Overwriting the owner
+while the selected reference is still needed remains an error.
+
 Implement `C-unwind` interoperability and enforce the selected caller
 and callee's unwind boundary. Extend [PA32's `ffi_unwind_calls` check](../pa32/README.md#diagnostics-used-by-core)
 to foreign calls that can propagate an unwind through their enclosing

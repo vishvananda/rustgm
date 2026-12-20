@@ -221,6 +221,68 @@
         "crate_name": "pa40_unwind",
         "disambiguator": "pa40_unwind"
       }
+    },
+    {
+      "path": "tests/spec/native-unwind/drop-branch.rs",
+      "source_sha256": "7bcad3bf472e8768ff4249007e2e5b04bdbecf3e92da1b1e6c36bd1546757160",
+      "exit_status": 0,
+      "mode": "--emit-lowir",
+      "input": "file",
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "library",
+        "status": 0
+      },
+      "native": {
+        "kind": "object",
+        "reason": "The PA40 host observer checks both paths and the replacement drop order."
+      },
+      "auxiliary": [
+        "tests/spec/native-unwind/drop-branch.cc"
+      ],
+      "unwind_execution": [
+        {
+          "case": "direct",
+          "status": 0,
+          "trace": "AB"
+        },
+        {
+          "case": "reborrow",
+          "status": 0,
+          "trace": "AB"
+        }
+      ],
+      "object_unit": true,
+      "library": {
+        "crate_name": "pa40_replace",
+        "disambiguator": "pa40_replace"
+      }
+    },
+    {
+      "path": "tests/spec/native-unwind/drop-branch-conflict.rs",
+      "source_sha256": "3ec53a82108b06762d353e06336fae3497abe0b86bcaa8e607e61a807e7d175d",
+      "exit_status": 1,
+      "mode": "--emit-lowir",
+      "input": "file",
+      "panic_strategy": "unwind",
+      "features": [
+        "pa40.unwind"
+      ],
+      "work_units": [
+        "unwind"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ],
   "additional_modes": [

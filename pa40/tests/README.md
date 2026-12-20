@@ -12,6 +12,10 @@ foreign unwinding.
   bounds and overflow guards, normal destruction, compound and array
   cleanup, interrupted expression results, replacing an owned value and
   double panic.
+- `drop-branch` replaces a value through a branch-selected reference on each
+  path. Its C++ observer sees the original row drop before the replacement.
+  `drop-branch-conflict` overwrites the owner before that reference's
+  last use and must fail.
 - The macro fixture catches its own typed panic and then returns a token
   stream through the original `proc_macro` bridge.
 - The dependency workload builds a library guest whose bodies panic only
