@@ -195,8 +195,7 @@ impl Body<'_, '_> {
         let element = expected.unwrap_or_else(|| self.scratch.terms.variable(Class::Any));
         let mut infer_storage = expected
             .is_none_or(|hint| self.checker.for_lowir && self.shape(hint).1.is_none())
-            && (self.checker.for_lowir
-                || self.checker.flow.regions && children.size_hint().1.is_some_and(|n| n > 1));
+            && (self.checker.for_lowir || self.checker.flow.regions);
         let product_join = infer_storage && children.size_hint().1.is_some_and(|count| count > 1);
         let mark = self.scratch.join_operands.len();
         let mut common = None;
@@ -254,6 +253,15 @@ impl Body<'_, '_> {
         }
         let element = if widened {
             common.ok_or(Missing("common type"))?
+        } else if let Some(reference) =
+            common.and_then(|term| Reference::from_shape(self.shape(term).1))
+        {
+            // Even when all candidates have the same reference type, the
+            // array may store shorter borrows than the inputs. Use the same
+            // lifetime as an inferred element that needed no widening search.
+            let storage = self.fresh_reference_join(site, reference);
+            self.unify(element, storage, site)?;
+            storage
         } else {
             element
         };

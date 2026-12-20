@@ -162,6 +162,10 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+An [array passed to `Vec::extend`](tests/spec/hosted-extended-references/main.rs)
+can contain static references even when the vector already borrows a
+local value. The extension preserves the original borrow's lifetime.
+
 A [matched argument](tests/spec/hosted-matched-argument/main.rs)
 such as `Some("value")` can determine the result of a generic lookup.
 The associated type equality lets the result borrow the receiver

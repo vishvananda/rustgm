@@ -2875,6 +2875,97 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/single.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/pair.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/aggregate.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/static.rs",
+      "exit_status": 0,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/escape.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/local.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/contracts/reference-arrays/return.rs",
+      "exit_status": 1,
+      "features": [
+        "pa15.contracts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

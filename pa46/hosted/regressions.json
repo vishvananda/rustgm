@@ -99,6 +99,8 @@
     "pa26/tests/hosted-deferred-parser-residual.json",
     "pa26/tests/hosted-deferred-parser.json",
     "pa26/tests/hosted-destructor-field-bounds.json",
+    "pa26/tests/hosted-extended-references-escape.json",
+    "pa26/tests/hosted-extended-references.json",
     "pa26/tests/hosted-fallible-groups.json",
     "pa26/tests/hosted-fallible-map-wrong.json",
     "pa26/tests/hosted-fallible-map.json",

@@ -188,6 +188,10 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-extended-references.json` extends a vector of references
+first with chained iterators and then with an array. The `-escape`
+case tries to extract a static reference to the original input.
+
 `hosted-matched-argument.json` extracts an optional string from an
 owned argument and uses a literal pattern to test its value. The
 `-escape` case asks for a static reference to the local string.
