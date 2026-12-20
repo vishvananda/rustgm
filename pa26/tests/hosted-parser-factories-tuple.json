@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-factories/tuple.rs",
+  "source_sha256": "31006f31601bb24f7e892865b424c2e0b1de5e2e7484000137953cd7bed76b5d",
+  "stdout": ""
+}

@@ -398,6 +398,11 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [factory](tests/spec/parser-factories/map.rs) can return a parser
+  whose callback takes a reference into the input. Infer the lifetime
+  from the eventual input even when the callback is [another closure](tests/spec/parser-factories/closure.rs).
+  The caller must still satisfy a [static requirement](tests/spec/parser-factories/static-reject.rs).
+  A returned reference cannot [outlive the input](tests/spec/parser-factories/local-reject.rs).
   A callback can receive [a pair](tests/spec/projected-pairs/map.rs)
   whose first field is known before the input stream fixes the second.
   Check the first field using the function's return type. The eventual

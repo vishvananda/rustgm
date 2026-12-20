@@ -541,13 +541,18 @@ impl Body<'_, '_> {
                 .or_else(|| creator.origins.get(slot as usize).copied().flatten())
         };
         let mut edges = Vec::new();
-        for slot in 0..binders {
-            let Some(shorter) = origin(slot) else {
-                continue;
-            };
-            let target = Region::Bound {
-                depth: 0,
-                index: slot,
+        // A callback can require a settled input to outlive 'static.
+        // Only the creator knows whether the actual input satisfies it.
+        flow.visit_enclosing_targets(|flow, target| {
+            let shorter = match target {
+                Region::Static => Region::Static,
+                Region::Bound { depth: 0, index } => {
+                    let Some(shorter) = origin(index) else {
+                        return Ok(());
+                    };
+                    shorter
+                }
+                _ => return Ok(()),
             };
             let target_settled = settled.names(target);
             // Stop at the first universal on each path. Its own edges are
@@ -557,13 +562,13 @@ impl Body<'_, '_> {
                     if let Some(longer) = origin(index)
                         && (target_settled || settled.names(region))
                         && longer != shorter
-                        && !edges.contains(&(index, slot, longer, shorter))
+                        && !edges.contains(&(region, target, longer, shorter))
                     {
-                        edges.push((index, slot, longer, shorter));
+                        edges.push((region, target, longer, shorter));
                     }
                     false
                 }
-                Region::Static => false,
+                Region::Static => region == target,
                 _ => true,
             });
             if !complete {
@@ -571,7 +576,8 @@ impl Body<'_, '_> {
                     .checker
                     .error(root, "closure result region work budget exhausted"));
             }
-        }
+            Ok(())
+        })?;
         let typed = &mut self.checker.typed;
         for (from, to, longer, shorter) in edges {
             typed.regions.push(RegionFact::ClosureRequirement {
@@ -582,14 +588,13 @@ impl Body<'_, '_> {
                     RegionFact::pack_region(shorter),
                 ],
             });
-            let bound = |index| Region::Bound { depth: 0, index };
             typed
                 .contracts
                 .signatures
                 .entry(id.symbol())
                 .or_default()
                 .predicates
-                .push((source, Predicate::Region(bound(from), bound(to))));
+                .push((source, Predicate::Region(from, to)));
         }
         Ok(())
     }

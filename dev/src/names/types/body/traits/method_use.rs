@@ -35,7 +35,14 @@ impl Body<'_, '_> {
         }
         let region = match region {
             None | Some(super::Region::Bound { .. }) => {
-                self.region_var(site, RegionOrigin::Inference)
+                // A factory may return the adapter before the caller
+                // chooses the lifetime of this callback argument.
+                let origin = if self.scratch.closure_body && self.checker.for_lowir {
+                    RegionOrigin::ResultArgument
+                } else {
+                    RegionOrigin::Inference
+                };
+                self.region_var(site, origin)
             }
             Some(region) => region,
         };

@@ -823,6 +823,11 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+A [parser factory](tests/spec/hosted-parser-factories/pass.rs) can
+return an adapter that passes a borrowed value through a callback.
+The input lifetime applies to the returned value, including when
+the caller determines the input type after checking the factory.
+
 A [method on a parser result](tests/spec/hosted-parser-projections/rest.rs)
 needs the associated type of the input stream before method lookup.
 A [function used as a callback](tests/spec/hosted-parser-projections/clone.rs)

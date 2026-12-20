@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-parser-factories/local-factory-reject.rs",
+  "source_sha256": "f4873cfa76fd00e00b6fb6cf6810d9c877916ef179a4a4341a484b89cc82e8c0",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0373]",
+    "rustgm": "closure signature has an unresolved lifetime"
+  }
+}

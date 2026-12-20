@@ -1,8 +1,9 @@
 use super::{
     Application, Argument, Assumptions, CallTrait, Checker, Class, Conditions, DefId,
-    DispatchEquation, Evidence, Failure, Goal, HashMap, HeaderMatch, List, Missing, NonZeroU32,
-    Outcome, Predicate, Region, Relation, Result, Shape, Site, Substitute, Term, Terms, TraitProof,
-    TypeId, WitnessMode, cap_holds, has_previewable_result, regions, store, table_slot,
+    DispatchEquation, Evidence, Failure, Goal, GoalOrigin, HashMap, HeaderMatch, List, Missing,
+    NonZeroU32, Outcome, Predicate, Region, RegionOrigin, RegionUnit, Relation, Result, Shape,
+    Site, Substitute, Term, Terms, TraitProof, TypeId, WitnessMode, cap_holds,
+    has_previewable_result, regions, store, table_slot,
 };
 
 use crate::names::types::declarations::traits::ProofContext;
@@ -26,6 +27,35 @@ enum CallIo {
 }
 
 impl TraitProof {
+    pub(in crate::names::types) fn publish_goal_witnesses(
+        &mut self,
+        (checker, site, terms): ProofContext<'_, '_>,
+        goal: &Goal,
+        unit: &mut RegionUnit,
+        closure: bool,
+    ) {
+        let origin = if matches!(goal.origin, Some(GoalOrigin::Quantified { .. })) {
+            RegionOrigin::QuantifiedProof
+        } else if closure
+            && checker.for_lowir
+            && self.opened_witnesses(unit.next)
+            && (checker.graph.call_trait(goal.definition).is_some()
+                || checker.graph.source_call_trait(goal.definition))
+            && matches!(
+                terms.shape(&checker.typed.types, terms.find_root(goal.subject)),
+                Some(Shape::Item(..) | Shape::Closure(..) | Shape::Function { .. })
+            )
+        {
+            // Opening a callback can infer a borrowed type argument of
+            // the enclosing closure's result. Its caller can choose that
+            // lifetime if the proof finds no borrow supplying it locally.
+            RegionOrigin::ResultArgument
+        } else {
+            RegionOrigin::Inference
+        };
+        self.publish_witness_facts(site, unit, &mut checker.typed.regions, origin);
+    }
+
     pub(super) fn check_callable_lookup_condition(
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,

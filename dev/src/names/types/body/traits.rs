@@ -2552,16 +2552,12 @@ impl Body<'_, '_> {
                 &mut self.regions,
             )?;
         }
-        if matches!(goal.origin, Some(GoalOrigin::Quantified { .. })) {
-            work.proof.publish_quantified_witnesses(
-                site,
-                &mut self.regions,
-                &mut self.checker.typed.regions,
-            );
-        } else {
-            work.proof
-                .publish_witnesses(site, &mut self.regions, &mut self.checker.typed.regions);
-        }
+        work.proof.publish_goal_witnesses(
+            (self.checker, site, terms),
+            goal,
+            &mut self.regions,
+            self.scratch.closure_body,
+        );
         if let Outcome::Proven(_) = outcome {
             self.publish_proven_trait(
                 site,

@@ -1237,25 +1237,24 @@ impl Body<'_, '_> {
                 (parameter_end, captures.public_end() - scope.imported()),
                 &mut deferred.owned_inputs,
             );
-            // The caller can settle an opaque result's arguments or a
-            // fallback's open result after checking this closure. Both
-            // may acquire borrows even without lexical parameters.
-            let deferred_result = self.checker.for_lowir
-                && match self.shape(signature).1 {
-                    Some(Shape::Function { result, .. }) => match self.shape(result).1 {
-                        Some(Shape::Opaque(..)) => true,
-                        None => hint.is_some(),
-                        _ => false,
-                    },
-                    _ => false,
-                };
-            // A factory can return an adapter containing a function
-            // item whose projected result depends on the caller's input.
-            // Export both holes even when the factory has no inputs.
-            let projected_result = self.checker.for_lowir
-                && matches!(self.shape(signature).1,
-                    Some(Shape::Function { parameters: List::EMPTY, result, .. })
-                    if matches!(self.shape(result).1, Some(Shape::Aggregate(..))))
+            // A caller may supply a borrowed type argument after
+            // checking a factory, even without lexical parameters.
+            // Track open fields in contextual results as well as holes
+            // shared with a pending associated type.
+            let (factory, deferred_result) = match self.shape(signature).1 {
+                Some(Shape::Function {
+                    parameters, result, ..
+                }) if self.checker.for_lowir => match self.shape(result).1 {
+                    Some(Shape::Aggregate(..) | Shape::Tuple(..)) if parameters == List::EMPTY => {
+                        (true, hint.is_some())
+                    }
+                    Some(Shape::Opaque(..)) => (false, true),
+                    None => (false, hint.is_some()),
+                    _ => (false, false),
+                },
+                _ => (false, false),
+            };
+            let projected_result = factory
                 && deferred
                     .scratch
                     .full()

@@ -411,6 +411,10 @@ reference to static storage or write the wrong element type.
 on a function, a closure and an enum with an inferred element. The
 `Copy` and `Clone` cases have a competing method that really does apply.
 
+`hosted-parser-factories-*.json` checks borrowed callback arguments in
+a returned adapter, including a tuple, nested calls and a captured offset.
+The negative cases check escape, callback lifetime and result constraints.
+
 `hosted-parser-projections-*.json` checks a projected result used for
 slice methods and the element type of a collection built through a callback.
 
