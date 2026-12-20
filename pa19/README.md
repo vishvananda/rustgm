@@ -247,7 +247,11 @@ open referent of `flag.view()` to `str` before the pending goal selects
 `View<str>`. A byte-string literal first reads its input's shape like a slice
 pattern, and an input with no shape needs an annotation. Its referent is `[u8]`
 only when the input already names a slice; otherwise it is `[u8; N]`
-(`tests/spec/trait-inference/text-pattern-*.rs`). Associated results arrive in
+(`tests/spec/trait-inference/text-pattern-*.rs`).
+The [matched reference](tests/spec/trait-inference/string-inputs/pattern.rs)
+may borrow from a local receiver. When a string pattern determines the
+whole input type, infer that reference's lifetime from the call.
+Associated results arrive in
 PA20, callable bounds in PA24 and the library slice length method in PA26.
 
 ## Static dispatch and execution

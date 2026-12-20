@@ -161,6 +161,11 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+A [matched argument](tests/spec/hosted-matched-argument/main.rs)
+such as `Some("value")` can determine the result of a generic lookup.
+The associated type equality lets the result borrow the receiver
+for that call. The literal itself has static storage.
+
 The [template builder](tests/spec/hosted-borrowed-template/main.rs)
 borrows two strings through different smart pointers while its
 closure writes `Result<_, E>`. The [state builder](tests/spec/hosted-borrowed-state/main.rs)

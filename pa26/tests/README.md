@@ -180,6 +180,10 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-matched-argument.json` extracts an optional string from an
+owned argument and uses a literal pattern to test its value. The
+`-escape` case asks for a static reference to the local string.
+
 `hosted-borrowed-template.json` constructs a view of an `Arc<str>` and
 a `Box<str>` with a captured configuration. `hosted-borrowed-state.json`
 returns a state borrowing the input beside an owned string. Their

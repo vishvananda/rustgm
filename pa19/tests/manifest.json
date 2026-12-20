@@ -20049,6 +20049,146 @@
         "emit": "obj"
       },
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/pattern.rs",
+      "source_sha256": "3c29d3d4d0e501e81527936cd3cc1c665d0134bbc9679959197712d26b5a0308",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/ref.rs",
+      "source_sha256": "f0e9804c08c97da3640054871adb0ece359cf987a79aa3067c3b502c32bb5eab",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/local.rs",
+      "source_sha256": "2fc94798c87128a7cad566a9662b43384609db52c3458a865728b88405883d9e",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/option.rs",
+      "source_sha256": "6a5d399d3db10d6c38c0e1767d381883255fbf6ee068c0ff09a6a957afcd41ff",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/typed.rs",
+      "source_sha256": "3bf31b98c73033eef0573f78306d10c67dce602bc7b6177b018b9fc2ab879f39",
+      "exit_status": 0,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/static.rs",
+      "source_sha256": "16a4c911a90903393b937de230c50ed1f3e37ada46ded0012aadfdff78add8c3",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/escape.rs",
+      "source_sha256": "03a1ad92dee0c0e4aec0c94e83de9a79fc173a6f4dc3a6b87c80b4a0595225bb",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/trait-inference/string-inputs/wrong.rs",
+      "source_sha256": "b228be20d200d7cb7c1af212e6759ff8ef72b89226c33d8d1854833a90cb1c9a",
+      "exit_status": 1,
+      "features": [
+        "pa19.trait-inference"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

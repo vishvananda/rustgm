@@ -1796,6 +1796,19 @@ impl<'g> Body<'_, 'g> {
                     return Err(self.checker.error(source, "type annotations needed"));
                 }
             } else {
+                // A string pattern determines the input's referent.
+                // The scrutinee can still borrow from a local receiver
+                // for less than the literal's static lifetime.
+                let expected = if self.checker.flow.regions {
+                    let input = self.region_var(source, RegionOrigin::PatternInput);
+                    self.checker.typed.types.intern(Shape::Reference(
+                        false,
+                        input,
+                        literal_referent,
+                    ))
+                } else {
+                    expected
+                };
                 self.unify(input, expected.into(), source)?;
             }
         }

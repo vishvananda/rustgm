@@ -143,6 +143,8 @@
     "pa26/tests/hosted-mapped-opaque-receiver.json",
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
+    "pa26/tests/hosted-matched-argument-escape.json",
+    "pa26/tests/hosted-matched-argument.json",
     "pa26/tests/hosted-nested-object-result-escape.json",
     "pa26/tests/hosted-nested-object-result.json",
     "pa26/tests/hosted-numbered-rows-wrong.json",
