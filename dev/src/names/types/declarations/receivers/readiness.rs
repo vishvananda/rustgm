@@ -884,7 +884,7 @@ impl Checker<'_> {
         let owner = entry.owner;
         let def = owner.self_def;
         let source = self.graph.def(def).source_site()?;
-        let State::Application(application, inputs) =
+        let State::Application(application, mut inputs) =
             std::mem::replace(&mut entry.state, State::ApplicationActive)
         else {
             return Err(self.error(source, "cycle in implementation header dependencies"));
@@ -902,7 +902,7 @@ impl Checker<'_> {
                 def,
                 written,
                 &predicates,
-                (inputs, header.binder.next),
+                (&mut inputs, header.binder.next),
             )?;
             if application != written {
                 header.target = application.subject;

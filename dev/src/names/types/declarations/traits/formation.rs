@@ -144,7 +144,7 @@ impl Checker<'_> {
         owner: DefId,
         application: Application,
         predicates: &[(Site, Predicate)],
-        (inputs, binders): (List, u32),
+        (inputs, binders): (&mut List, u32),
     ) -> Result<Application> {
         if !application.contains_projection(&self.typed.types) {
             return Ok(application);
@@ -179,7 +179,7 @@ impl Checker<'_> {
             target,
             &work.assumptions,
             &mut subject,
-            (owner, binders, inputs),
+            (owner, binders, *inputs),
             &mut work.shapes.graph,
         )?;
         if self.inspect_traits && subject[0] != application.subject {
@@ -207,14 +207,32 @@ impl Checker<'_> {
             source.child(path),
             &work.assumptions,
             &mut work.shapes.roots,
-            (owner, binders, inputs),
+            (owner, binders, *inputs),
             &mut work.shapes.graph,
         )?;
         let mut roots = work.shapes.roots.iter().copied();
+        // A written borrow of a projection implies the same outlives
+        // bound on its normalized referent. Keep both input forms,
+        // but never infer a new borrow from an erased projection.
+        let types = &self.typed.types;
+        let mut borrowed = None;
+        let mut keep_borrow = |written, normalized| {
+            if written != normalized && matches!(types.get(written), Shape::Reference(..)) {
+                borrowed
+                    .get_or_insert_with(|| types.lists.get(*inputs).to_vec())
+                    .push(normalized);
+            }
+        };
+        keep_borrow(application.subject, subject[0]);
         for argument in &mut work.shapes.arguments {
             if let Argument::Type(ty) = argument {
-                *ty = roots.next().ok_or(Missing("root expression"))?.into();
+                let normalized = roots.next().ok_or(Missing("root expression"))?;
+                keep_borrow(ty.resolved_type()?, normalized);
+                *ty = normalized.into();
             }
+        }
+        if let Some(forms) = borrowed {
+            *inputs = self.typed.types.lists.intern(&forms);
         }
         let arguments = self.typed.types.arguments.intern(&work.shapes.arguments);
         self.header_readiness

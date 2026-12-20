@@ -1,5 +1,11 @@
 # PA20 fixture ownership
 
+The [borrowed headers](spec/projections/borrowed-header/) put the
+borrow on either side of a trait application. They exercise explicit
+and elided lifetimes, a supertrait and a tuple result. Controls check
+that the borrow cannot escape, change type or prove an unrelated
+lifetime requirement.
+
 The [overlap tests](spec/projections/overlap-projections/) distinguish
 shared from mutable references inside generic impl headers. A projected
 default argument can depend on that same reference. A blanket impl or
@@ -17,9 +23,9 @@ both an annotated variable and a returned value, generic owners and
 explicit trait qualification. Three controls reject a wrong result type,
 generic arguments on a constant and use of the constant as a function.
 
-The manifest registers 1,895 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 772 accepted and
-484 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,909 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 781 accepted and
+489 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter

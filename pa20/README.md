@@ -81,6 +81,12 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+Keep the lifetime bounds implied by [borrowed types in impl headers](tests/spec/projections/borrowed-header/)
+when normalizing projections. Suppose the default argument for
+`Row<S>` is `S::Item`. If `S: Storage<Item = A>`, an input
+`&'a Row<S>` implies `A: 'a`. This holds for both the receiver type
+and a trait argument. A different lifetime still needs its own proof.
+
 A default argument can be a projection in the impl's
 [receiver type](tests/spec/projections/default-receivers/). For
 `struct Bucket<S, A = <S as Storage>::Item>`, the bound
