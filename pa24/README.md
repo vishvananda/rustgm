@@ -64,6 +64,11 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  A [string literal pattern](tests/spec/pattern-policies/string-return.rs)
+  can determine that an unannotated closure parameter has type `&str`.
+  The input may borrow a local string. When one arm returns the input
+  and another returns static text, the caller may keep the result only
+  as long as the input permits.
   When a closure [destructures a captured slice](tests/spec/captured-slice-patterns/),
   it may read through the original shared reference. A local `let`
   pattern can borrow the elements for a shorter time. Returning a
