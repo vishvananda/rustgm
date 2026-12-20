@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 483 course-authored LowIR fixtures. Of these, 309 accept and 174 reject.
+The manifest owns 489 course-authored LowIR fixtures. Of these, 313 accept and 176 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 124 native execution controls and 185 explicit
+oracles. Accepted inputs include 128 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -14,10 +14,15 @@ claiming to execute those bodies.
 | markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 42 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
+| lifetimes | 48 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+The `lifetimes/wrapped-result` cases compare inferred and explicit
+conversion targets when a wrapper contains a trait object. The
+outer return can shorten a result, but selecting a producer with
+an explicit type still requires the exact implementation.
 
 The `conversions/borrowed-result` tests distinguish selecting
 `AsRef<dyn Value>` by the result type from widening a concrete

@@ -2228,6 +2228,33 @@ impl Body<'_, '_> {
             )
         } else if self.checker.for_lowir
             && result_shape.is_none()
+            && let Some(Shape::Aggregate(_, _, _, arguments)) = hint_shape
+            && let Some(ty) = self.scratch.terms.root(hint).concrete()
+            && self.checker.typed.types.has_regions(ty)
+            && self.checker.typed.types.has_object_types()
+            && self
+                .checker
+                .typed
+                .types
+                .arguments
+                .get(arguments)
+                .iter()
+                .any(|&arg| {
+                    let Argument::Type(input) = arg else {
+                        return false;
+                    };
+                    matches!(
+                        self.checker.typed.types.get(input.canonical_type()),
+                        Shape::Object(Region::Bound { .. }, _)
+                    )
+                })
+        {
+            // An expected wrapper can choose the object type without
+            // requiring its lifetime in the producer's implementation.
+            // Let the enclosing coercion shorten the selected result.
+            self.fresh_operand_regions(site, ty)?.into()
+        } else if self.checker.for_lowir
+            && result_shape.is_none()
             && matches!(hint_shape, Some(Shape::Array(_, [0, 0])))
         {
             // Select the empty array's element shape before checking the

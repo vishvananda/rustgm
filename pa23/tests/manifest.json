@@ -7624,6 +7624,112 @@
       "features": [
         "pa23.conversions"
       ]
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-short.rs",
+      "source_sha256": "a9a9ca81a41e489998b3cb2588bd4b5bc2bcf226b21f0c1cacb897dd5d6f297a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-named.rs",
+      "source_sha256": "ffa6c76afead3006100fc89abe6ef42465acf0a9a9901c7306e4dc2386e1d493",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-explicit.rs",
+      "source_sha256": "bfe705e71c318e6a2ccdcae4534f48186793d66535b5041f7ab2f06167052c7a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-static.rs",
+      "source_sha256": "6f4eafae169c64b33d1fa679b25d9d89ece581463d165d1f88f9c57332a2e97e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-self.rs",
+      "source_sha256": "a6c148c5c7b99790630b59e68c88dd6ec77b81392fc02561a0f77cbaed0a54f7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/wrapped-result/text-invariant.rs",
+      "source_sha256": "a1ce97094ed594148229c16d277cf299ab6d95020594523ef8e5c74965d80a9d",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
     }
   ]
 }

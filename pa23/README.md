@@ -24,6 +24,11 @@ existing LowIR backend contract.
   required where its type is written and implied by a signature that names it.
   The trait's own where-clauses are neither; see
   `tests/spec/lifetimes/supertrait-bindings/`.
+- A [conversion to `Holder<dyn View + 'a>`](tests/spec/lifetimes/wrapped-result/)
+  can select a producer of `Holder<dyn View + 'static>` when the
+  wrapper is covariant. Determine the producer's type first and
+  check that its output can shorten to the required lifetime.
+  A written trait receiver still has to match an implementation.
 - If a [method returns `&T`](tests/spec/conversions/borrowed-result/),
   and a single implementation determines `T`, its result can coerce
   to a borrowed object. If several implementations remain, the
