@@ -260,8 +260,8 @@
     "diagnostic": "source declaration kind is outside the initial source profile"
   },
   "backend": {
-    "lock_sha256": "453b69fa70ab0b8208e8e15adf9a12a8ade3e6ea83d31d0239d03eb1176c6115",
-    "object_sha256": "b4af1ae2da901ae6a8adc5a7710d76b2b17cb8ac223fcbc5c81d710c68acf222",
+    "lock_sha256": "b91845b4a87c9ec4ffd6cabe2a247e30657c362d39f0237f262245057abcea45",
+    "object_sha256": "76f956d6100591553dc11318f0968a4087a1ff22965f60744abda3b359ae323e",
     "prebuilt_only": true
   },
   "native_driver": {

@@ -1,53 +1,40 @@
 # RustGM handoff · 2026-12-20
 
-Resume on **`real-crate-fixes`**. At recovery, `65c2bf02e` was 480 commits
-ahead of remote `main` (`8119c23d1`), with none behind. The five projects in
-[step 10](docs/cargo-builds-plan.md#steps) have all reached real Cargo.
-The compiler now installs the sysroot and reuses compiled dependencies
-(`33fe7ce01`). The backend is now urustc v0.15.1, ABI 6. PA46 is still
-a draft.
+Resume on **`real-crate-fixes`**. PA46 is still a draft. RustGM installs
+compiled sysroot artifacts and reuses dependency objects. The backend pin
+is urustc v0.15.2, ABI 6. This includes the optimized Ironsmith fix from
+v0.15.1 and the EVEX instructions used by tract-linalg in Cantrip.
 
 The local restart guide is `obj/parallel/recovery-20261220/README.md`.
-It points to the captured Cargo invocations, reducers, outstanding changes
-and a source comparison with v1sol. Check `git worktree list` and each
-tree's status before integrating. Several trees were still in use.
+Read its adjacent `progress.md` for the latest reruns, reducers and
+remaining work, and `v1sol.md` for the comparison since `00b4b4f4`.
+Check each worktree's status before integrating anything from it.
 
 ## Resume in this order
 
-1. **Keep the corrected lifetime cases in the regression set.**
-   The integration branch now includes the scoped call and implicit drop
-   checks in `de1468f41`. See PA24's `scoped-captures`, `opaque-drop` and
-   `producer-consumer` and PA26's hosted producer and consumer cases.
-   The older dangling captures live in `context-hole-lifetimes`.
-   Keep the tracing experiments in the detached `~/rustgm-integrate`
-   tree separate from production changes.
-2. **Check the next failures in the real projects.** Reduce each issue
-   against pinned Rust, add positive and negative fixtures in the earliest
-   owning assignment and check the original unit after the fix. Inspect
-   the existing branches first. Their histories include copies of changes
-   already on the integration branch.
-
-   | Project | Where to resume |
-   | --- | --- |
-   | Cantrip | The Rayon and tract-data fixes are in, along with temporary cleanup and macro alignment (`515670fdd`, `e88621931`). Check the indexed move in tract-linalg and the next run in `~/rustgm-cantrip-dec19`. |
-   | Ironsmith | The reader and fold fixes (`9835ebbea`, `bd9b126fd`) reach `effects/chain_splitting/recognition/core.rs`. Check the nested factory with an explicit input lifetime and the negative case returning an input as static. |
-   | Vizier | The fallback lifetime and callable dependency fixes (`8f9d88fe4`, `9a7ca88ad`) are in. Check the snapshot `43dd8649cb` test run in `~/rustgm-coherence-dec19`, then verify the current checkout separately. |
-   | Ironspark and Oracle Grammar | Both passed on earlier compilers. Include both in the clean rerun. |
-
-3. **Run all five on one compiler.** Use `make toolchain` and guarded
-   `scripts/cargo_acceptance.py --compare-rustc` with fresh target names.
-   Preserve project files, lockfiles and local edits. A replay of a single
-   unit cannot establish workspace or test success.
-4. **Compare v1sol** in `~/work/v1sol` from the import cutoff
-   `00b4b4f4`. Review source changes separately from urustc backend work.
-   Measure the missing optimizations on frozen inputs and repeat acceptance
-   after integrating them.
-5. **Qualify PA46 and publish only after the gates pass.** Rework the
-   held release draft `39a99c3dc` against the actual candidate. Its 109-row
-   inventory, backend version and whole-graph description are obsolete.
-   Include the current grader, hosted regressions, student export,
-   consumers, self-hosting and independent checks. Run
-   `make integration-check` on the final tree before publishing to main.
+1. Run Cantrip with the new pin. Verify the current Vizier checkout after
+   the cardpack fix. For any new compiler failure, reduce the original unit,
+   check positive and negative cases with pinned Rust and add fixtures in
+   the earliest owning assignment. Check the original unit again.
+2. Ironsmith now builds its test programs, including integration tests
+   whose package enables a feature through a dependency on itself
+   (`4dfaaad37`). At `63a6297fb`, the checked-in schema descriptor
+   disagrees with the source files. Pinned rustc reproduces the same
+   assertion in `ironsmith-compiled-artifact`. Keep the checkout and the
+   expected hashes intact. Report performance and compiler differences
+   separately from a failure shared with the reference toolchain.
+3. Measure the v1sol metadata and substitution changes (`87663d952`)
+   on the frozen inputs. Verify further code generation changes on
+   separately compiled libraries as well as complete source graphs.
+4. Run all five projects on one committed release build. Use
+   `make toolchain` and guarded `scripts/cargo_acceptance.py --compare-rustc`
+   with fresh targets, including Ironspark and Oracle Grammar. Preserve
+   lockfiles and local edits.
+5. Qualify PA46 and update the held draft `39a99c3dc` for separate
+   compilation and the current suite. Check hosted regressions,
+   consumers, self-hosting, independent suites and the student export.
+   Include PA46 in the publishing workflow. Run `make integration-check`
+   on the final tree before publishing to main.
 
 <details>
 <summary>Historical handoff from 2026-12-19, including earlier worktree and reducer locations</summary>

@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "repository": "https://github.com/urustc/urustc",
-  "release": "v0.15.1",
-  "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
+  "release": "v0.15.2",
+  "commit": "f5550e724633a4955336fdbf60f1b9ceed27fc5e",
   "target": "x86_64-linux",
   "sha256": {
-    "lowir": "3e7179aa1e53c08ff60888a4309363097bf3401c297b8738d149ac7b2e5bab57",
-    "lowir2native": "ffdb0ea8310aa1f0c3aee253dc49a8e442581b1eac3f44347570ba737c339289"
+    "lowir": "12633c27406bc9ca8a7cb20b9458efe6813a4261e4a9e986774c50a4cf745399",
+    "lowir2native": "543e2546c4194df67f67511e5ac150f85fbfa33fc407e10962a50d02583521c0"
   },
   "optional": {
     "object": {
-      "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
+      "commit": "f5550e724633a4955336fdbf60f1b9ceed27fc5e",
       "target": "x86_64-linux",
       "object_format": "elf64-x86-64",
       "capabilities": [
@@ -18,11 +18,11 @@
         "assembly"
       ],
       "sha256": {
-        "cppgm": "b4af1ae2da901ae6a8adc5a7710d76b2b17cb8ac223fcbc5c81d710c68acf222"
+        "cppgm": "76f956d6100591553dc11318f0968a4087a1ff22965f60744abda3b359ae323e"
       }
     },
     "library": {
-      "commit": "d108bbbd621fc5c84179950cbcf1fe19645076b3",
+      "commit": "f5550e724633a4955336fdbf60f1b9ceed27fc5e",
       "target": "x86_64-linux",
       "abi_version": 6,
       "sha256": {
@@ -33,8 +33,8 @@
         "lowir_local_model.h": "c86e297feb696a680fb5a71cd660a616dbdcd35f2240b7940aa24b51ab76fa0b",
         "lowir_model.h": "6b837fee4b987ad3a5eed88f191e12805bcda89db7cc51d3c19166c5230ba467",
         "lowir_records.h": "2510c117cadadaec532c0e6265c41296377e1811d85e8b7e889aafdcfcd543a0",
-        "liburc_c_api.a": "b07447467f4347a5ea2b960bd4aedb52d3a7598261ae37fa995ed56afc666267",
-        "liburc_c_api.so": "fb219fea6a8b18e857fe90d7e261f393cb605f912957dbfc9e646aa93d17b1f9"
+        "liburc_c_api.a": "d7473b8cff980f28ccfe65888ff40e53b0ac414fe8514d24210c6d7d9589228c",
+        "liburc_c_api.so": "308271bb6e717740a93df7294b47baf76037c1cfe0aae9024c94414ed9077c21"
       }
     }
   }
