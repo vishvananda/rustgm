@@ -2959,7 +2959,9 @@ impl TraitProof {
                         application.subject,
                         (requirements, equalities),
                     )
-                    || assumptions.source_body
+                    // A projected input of a method can be implied by
+                    // the well-formed receiver in either library profile.
+                    || checker.for_lowir
                         && self.bound_requirements_hold(
                             checker,
                             source,

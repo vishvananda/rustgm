@@ -1427,12 +1427,24 @@ impl Assumptions {
         }
         let types = &checker.typed.types;
         let mut subjects = Vec::new();
-        for goal in self.normalized.pending.iter().chain(&self.normalized.rigid) {
-            if let Shape::Projection(_, receiver, ..) = types.get(goal.subject)
+        let mut collect = |ty| {
+            if let Shape::Projection(_, receiver, ..) = types.get(ty)
                 && matches!(types.get(receiver), Shape::Aggregate(..))
-                && subjects.last() != Some(&goal.subject)
+                && subjects.last() != Some(&ty)
             {
-                subjects.push(goal.subject);
+                subjects.push(ty);
+            }
+        };
+        for goal in self.normalized.pending.iter().chain(&self.normalized.rigid) {
+            collect(goal.subject);
+            // A method can also promise C: Sink<Self::Item>. A call
+            // requesting C: Sink<T> must see the same selected Item.
+            for arg in types.arguments.get(goal.arguments) {
+                if let Argument::Type(term) = *arg
+                    && let Some(ty) = term.concrete()
+                {
+                    collect(ty);
+                }
             }
         }
         if subjects.is_empty() {

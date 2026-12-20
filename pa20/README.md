@@ -43,6 +43,14 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+A method bound can contain a projection in a trait argument.
+In the [drain example](tests/spec/projections/method-inputs/drain.rs),
+the implementation sets `Self::Item = T`. The bound
+`C: Consumer<Self::Item>` therefore supplies `C: Consumer<T>` when
+the method calls `bridge`. Use the same implementation to determine
+`C::Result`. A consumer for a different input type cannot satisfy
+the call, even if it has the same result type.
+
 When [a projected type in an impl header](tests/spec/projections/header-results/associated.rs)
 depends on another equality, use all the information from the match.
 For example, `F: Transform<T, Output = U>` determines `U`. That lets
