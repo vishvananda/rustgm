@@ -216,6 +216,12 @@ method that takes a captured value by value on each iteration when
 the captured type inherits `Copy` from a supertrait. The closure can
 then satisfy the `FnMut` requirement of `filter`.
 
+A [wrapper around a pointer](tests/spec/hosted-captured-pointer/main.rs)
+can be `Copy` even when the pointee is an associated type with no
+`Copy` bound. A move closure that consumes a copy of this wrapper
+on each call can satisfy `Fn`. Removing the wrapper's `Copy`
+implementation makes this closure callable only once.
+
 A [method that returns `Result<Mapped<F>, E>`](tests/spec/hosted-mapped-callback/main.rs)
 can forward `F` through a `Result::map` closure to a method taking
 `F: FnMut(&Row<'_>) -> Result<B, E>`. Infer `B` from the forwarded

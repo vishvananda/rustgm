@@ -1582,7 +1582,7 @@ impl Body<'_, '_> {
             .copied()
     }
 
-    fn captured_value_is_copy(&mut self, ty: TypeId) -> Result<bool> {
+    fn captured_value_is_copy(&mut self, site: Site, ty: TypeId) -> Result<bool> {
         if self.checker.copy_property_for_use(ty)? {
             return Ok(true);
         }
@@ -1591,15 +1591,16 @@ impl Body<'_, '_> {
         // for the next invocation.
         if self.trait_owner.is_some()
             && self.checker.for_lowir
-            && matches!(
-                self.checker.typed.types.get(ty),
-                Shape::Parameter(..) | Shape::Projection(..)
-            )
+            && let shape @ (Shape::Parameter(..) | Shape::Projection(..) | Shape::Aggregate(..)) =
+                self.checker.typed.types.get(ty)
             && let Some(definition) = self
                 .checker
                 .graph
                 .role(crate::names::source_bindings::Role::Copy)
         {
+            if matches!(shape, Shape::Aggregate(..)) {
+                return self.copied_nominal_capture(site, definition, ty);
+            }
             self.prepare_trait_assumptions()?;
             return Ok(self.scratch.trait_work.assumptions.contains(
                 declarations::traits::Application {
@@ -1616,7 +1617,7 @@ impl Body<'_, '_> {
     fn capture_copy_status(&mut self, site: Site, ty: Term) -> Result<Option<bool>> {
         let (ty, shape) = self.shape(ty);
         if let Some(ty) = ty.concrete() {
-            return self.captured_value_is_copy(ty).map(Some);
+            return self.captured_value_is_copy(site, ty).map(Some);
         }
         match shape {
             Some(Shape::Reference(mutable, ..)) => return Ok(Some(!mutable)),
@@ -1658,7 +1659,9 @@ impl Body<'_, '_> {
             .terms
             .finish_known(types, ty)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
-        known.map(|ty| self.captured_value_is_copy(ty)).transpose()
+        known
+            .map(|ty| self.captured_value_is_copy(site, ty))
+            .transpose()
     }
 
     fn capture_is_copy(&mut self, site: Site, ty: Term) -> Result<bool> {

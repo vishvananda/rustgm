@@ -1,4 +1,6 @@
-use super::{Body, Missing, Predicate, Result, Shape, Terms, declarations, store};
+use super::{
+    Body, DefId, Missing, Predicate, Result, Shape, Site, Terms, TypeId, declarations, store,
+};
 use crate::fasthash::HashSet;
 use declarations::traits::{Application, Goal, Outcome, UNSATISFIED};
 
@@ -243,36 +245,24 @@ impl Body<'_, '_> {
                 continue;
             }
             if !matches!(types.get(ty), Shape::Aggregate(..))
-                || types.is_copy(ty)
-                || !types.has_parameters(ty) && !types.has_regions(ty)
+                || !open_compound(types, ty)
                 || !seen.insert(ty)
-                || !self.checker.has_copy_candidate(site, definition, ty)?
             {
                 continue;
             }
-            self.prepare_trait_assumptions()?;
-            let work = &mut self.scratch.trait_work;
-            let terms = terms.get_or_insert_with(Terms::default);
-            terms.reset();
-            let goal = Goal {
-                definition,
-                subject: ty.into(),
-                arguments: Vec::new(),
-                lifetimes: store::List::EMPTY,
-                assumption_only: false,
-                origin: None,
-            };
-            let outcome =
-                work.proof
-                    .prove(self.checker, site, terms, &work.assumptions, &goal, None)?;
-            if matches!(outcome, Outcome::Proven(_))
-                && self
-                    .checker
-                    .copy_requirements_are_formed(ty, &work.proof, true)
+            if self
+                .scratch
+                .copy_captures
+                .get()
+                .is_some_and(|copies| copies.contains(&ty))
             {
-                let regions: Box<[_]> = work
-                    .proof
-                    .requirements
+                proved.push(ty);
+                continue;
+            }
+            if let Some(requirements) =
+                self.body_copy_requirements(site, definition, ty, &mut terms)?
+            {
+                let regions: Box<[_]> = requirements
                     .iter()
                     .copied()
                     .filter(|predicate| {
@@ -303,6 +293,72 @@ impl Body<'_, '_> {
                 .insert(self.regions.root, conditional.into_boxed_slice());
         }
         Ok(())
+    }
+
+    // Global Copy bits exclude applications containing associated types.
+    // A move closure can still read such a field by value if its body's
+    // premises suffice without additional lifetime requirements.
+    pub(super) fn copied_nominal_capture(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        ty: TypeId,
+    ) -> Result<bool> {
+        if !open_compound(&self.checker.typed.types, ty) {
+            return Ok(false);
+        }
+        if self
+            .scratch
+            .copy_captures
+            .get()
+            .is_some_and(|copies| copies.contains(&ty))
+        {
+            return Ok(true);
+        }
+        let Some(requirements) = self.body_copy_requirements(site, definition, ty, &mut None)?
+        else {
+            return Ok(false);
+        };
+        if requirements
+            .iter()
+            .any(|p| matches!(p, Predicate::Type(..) | Predicate::Region(..)))
+        {
+            return Ok(false);
+        }
+        self.scratch.copy_captures.ensure().insert(ty);
+        Ok(true)
+    }
+
+    fn body_copy_requirements(
+        &mut self,
+        site: Site,
+        definition: DefId,
+        ty: TypeId,
+        terms: &mut Option<Terms>,
+    ) -> Result<Option<&[Predicate]>> {
+        if !self.checker.has_copy_candidate(site, definition, ty)? {
+            return Ok(None);
+        }
+        self.prepare_trait_assumptions()?;
+        let work = &mut self.scratch.trait_work;
+        let terms = terms.get_or_insert_with(Terms::default);
+        terms.reset();
+        let goal = Goal {
+            definition,
+            subject: ty.into(),
+            arguments: Vec::new(),
+            lifetimes: store::List::EMPTY,
+            assumption_only: false,
+            origin: None,
+        };
+        let outcome =
+            work.proof
+                .prove(self.checker, site, terms, &work.assumptions, &goal, None)?;
+        Ok((matches!(outcome, Outcome::Proven(_))
+            && self
+                .checker
+                .copy_requirements_are_formed(ty, &work.proof, true))
+        .then_some(&work.proof.requirements))
     }
 }
 

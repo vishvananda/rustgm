@@ -218,6 +218,7 @@ pub(super) struct BodyScratch {
     record_field_storage: Option<Box<projections::RecordFieldStorage>>,
     method_calls: Vec<methods::PendingMethodCall>,
     inherited_fields: OnDemand<Vec<(Site, u32)>>,
+    copy_captures: OnDemand<HashSet<TypeId>>,
     opaque_lookups: OnDemand<Vec<methods::OpaqueLookup>>,
     local_storage_views: OnDemand<Vec<select::LocalStorageView>>,
     inherent_path_equalities: OnDemand<Vec<RegionFact>>,
@@ -496,6 +497,9 @@ impl<'a, 'g> Body<'a, 'g> {
         }
         if let Some(lookups) = scratch.opaque_lookups.get_mut() {
             lookups.clear();
+        }
+        if let Some(copies) = scratch.copy_captures.get_mut() {
+            copies.clear();
         }
         if let Some(fields) = scratch.inherited_fields.get_mut() {
             fields.clear();

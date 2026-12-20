@@ -100,6 +100,9 @@ Its `-wrong` case returns an error without the required conversion.
 `hosted-captured-pool.json` visits two entries using the same captured
 pool. Its `-wrong` case restricts copying to sources with an extra trait.
 
+`hosted-captured-pointer.json` calls a by-value method twice on a
+pointer wrapper whose pointee is an associated type. The `-noncopy`
+case removes the wrapper's derive.
 `hosted-captured-projection.json` copies a format's associated type
 in a predicate. Its `-wrong` case removes the `Copy` supertrait while
 keeping the same concrete format.
