@@ -1634,6 +1634,31 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // An unsuffixed literal may be the hidden type itself. Select its
+    // direct bounds before numeric fallback, including bounds with early
+    // lifetime arguments. Final checking still proves every bound.
+    fn infer_numeric_opaque_result(&mut self, id: OpaqueId, subject: Term) -> Result<()> {
+        let count = self.checker.typed.opaque_declaration(id)?.bounds.len();
+        for row in 0..count {
+            let typed = &self.checker.typed;
+            let declaration = typed.opaque_by_id(id);
+            let Predicate::Trait(bound) = declaration.bounds[row].1 else {
+                continue;
+            };
+            if bound.subject != declaration.application {
+                continue;
+            }
+            let source = declaration.source;
+            let mut goal = Goal::from_application(&typed.types, bound);
+            goal.subject = subject;
+            self.prove_body_trait(source, &goal)?;
+            if self.scratch.terms.find_root(subject).concrete().is_some() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn infer_opaque_output_equalities(&mut self) -> Result<()> {
         let Some((owner, _)) = self.opaque_return else {
             return Ok(());
@@ -1643,7 +1668,16 @@ impl Body<'_, '_> {
             let (index, term) = self.scratch.opaque_results[position];
             let id = OpaqueId { owner, index };
             let (subject, shape) = self.shape(term);
-            if subject.concrete().is_some() || shape.is_none() {
+            if subject.concrete().is_some() {
+                continue;
+            }
+            if shape.is_none() {
+                if matches!(
+                    self.scratch.terms.variable_class(subject),
+                    Some(Class::Integer | Class::Float)
+                ) {
+                    self.infer_numeric_opaque_result(id, subject)?;
+                }
                 continue;
             }
             if matches!(shape, Some(Shape::Opaque(_, _, List::EMPTY, _))) {

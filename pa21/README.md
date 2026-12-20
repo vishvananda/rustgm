@@ -152,6 +152,12 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+An [unsuffixed literal](tests/spec/opaque/numeric-results/) can be
+the hidden type. For example, if only `u16` implements `Number`,
+returning `31` from `fn sample() -> impl Number` selects `u16`.
+Apply the declared bounds before numeric fallback. When several integer
+types remain possible, the default `i32` must satisfy every bound.
+
 Compare [anonymous method inputs](tests/spec/opaque/method-equalities/)
 under the trait's associated equalities. When an implementation repeats
 `impl Feed<Item = Self::Part>`, the selected definition of `Part` also

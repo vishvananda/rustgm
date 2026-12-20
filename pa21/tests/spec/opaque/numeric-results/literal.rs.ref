@@ -1,0 +1,36 @@
+function @rg.19() -> void {
+  slot $s0 : i64
+  block ^b0:
+    %t0 = call i64 @rg.18.i1()
+    %t1 = call i64 @rg.17.i2(%t0)
+    store i64 %t1, $s0
+    %t2 = load i64 $s0
+    %t3 = cmp eq i64 %t2, 21
+    %t4 = convert trunc i1 i64 %t3
+    %t5 = copy u8 %t4
+    %t6 = cmp eq u8 %t5, 0
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    %t7 = binary udiv u8 1, %t5
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.18.i1() -> i64 {
+  block ^b0:
+    return i64 21
+}
+function @rg.17.i2(%p0 : i64) -> i64 {
+  slot $s0 : i64
+  block ^b0:
+    store i64 %p0, $s0
+    %t0 = load i64 $s0
+    return i64 %t0
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.19()
+    return i64 0
+}
