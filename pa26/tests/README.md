@@ -42,6 +42,9 @@ output, including a blanket implementation for `FnMut`.
 nested tuple parsers and mapped outputs.
 `hosted-forwarded-equations.json` checks a forwarded opaque numeric
 parser whose public output determines the arithmetic type.
+`hosted-mapped-object.json` formats a boxed reference obtained by
+mapping an optional string. `hosted-mapped-long.json` requests a
+`'static` object from the same local borrow and must fail.
 `hosted-mapped-entry.json` checks both sides of a mapped pair
 when the caller fixes the common error type through a projection.
 `hosted-mapped-opaque-receiver.json` checks that a parser can change

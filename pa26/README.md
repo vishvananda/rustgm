@@ -199,6 +199,12 @@ A [numeric parser](tests/spec/hosted-forwarded-equations/main.rs)
 can infer its integer type from the enclosing function's public
 `Output` equality. Check that the integer satisfies the producer's
 shift, addition and conversion bounds.
+
+A [mapped optional string](tests/spec/hosted-mapped-object/main.rs)
+can become a boxed `Display` object without cloning the string.
+The caller must keep the original string alive for as long as it
+uses the object. Reject a [longer object lifetime](tests/spec/hosted-mapped-long/main.rs).
+
 An [iterator adapter](tests/spec/hosted-mapped-entry/main.rs)
 can require a common error type for both halves of a mapped pair.
 When the surrounding call fixes that type, apply it to both

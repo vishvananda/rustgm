@@ -77,6 +77,8 @@
     "pa26/tests/hosted-mapped-entry.json",
     "pa26/tests/hosted-mapped-field-wrong.json",
     "pa26/tests/hosted-mapped-field.json",
+    "pa26/tests/hosted-mapped-long.json",
+    "pa26/tests/hosted-mapped-object.json",
     "pa26/tests/hosted-mapped-opaque-receiver.json",
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
