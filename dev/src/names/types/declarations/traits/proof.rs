@@ -1614,38 +1614,21 @@ impl TraitProof {
             indexed.into()
         };
         let arguments = key.map(|key| key.arguments).or(early_arguments);
-        let (first, second, rejected) = {
-            let traits = &checker.typed.traits;
-            let types = &checker.typed.types;
-            let mut rejected = 0;
-            let mut first = None;
-            let mut second = None;
-            let mut probe = |index: u32| {
-                let candidate = traits.implementations[index as usize].application;
-                if !compatible_arguments(
-                    types,
-                    terms,
-                    candidate.arguments,
-                    arguments,
-                    &goal.arguments,
-                ) {
-                    rejected += 1;
-                    return false;
-                }
-                if first.is_none() {
-                    first = Some(index);
-                    return false;
-                }
-                second = Some(index);
-                true
-            };
+        let mut scan = selection::HeaderScan::default();
+        {
+            let typed = &checker.typed;
+            let mut probe =
+                |index| scan.consider(typed, terms, root, arguments, &goal.arguments, index);
             if let Some(index) = exact {
                 probe(index);
             }
             // Only the first two compatible candidates affect this branch.
             // Leave the full, ordered proof search to the loop below.
             'scan: for head in buckets.clone() {
-                for group in traits.proof_candidates((goal.definition, Some(head)), closed, filter)
+                for group in
+                    typed
+                        .traits
+                        .proof_candidates((goal.definition, Some(head)), closed, filter)
                 {
                     for &index in group {
                         if probe(index) {
@@ -1654,15 +1637,14 @@ impl TraitProof {
                     }
                 }
             }
-            (first, second, rejected)
-        };
-        if second.is_none() && rejected != 0 {
-            checker.charge_trait_work(source, rejected)?;
         }
-        let Some(first) = first else {
+        if !scan.multiple && scan.rejected != 0 {
+            checker.charge_trait_work(source, scan.rejected)?;
+        }
+        let Some(first) = scan.first else {
             return Ok(Outcome::Missing);
         };
-        if second.is_none() {
+        if !scan.multiple {
             let implementation = checker.typed.traits.implementations[first as usize];
             let candidate = Candidate::Implementation(implementation);
             if checker.typed.traits.coherent

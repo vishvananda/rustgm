@@ -194,13 +194,88 @@ enum RigidArgument {
 
 impl RigidArgument {
     fn of(types: &Types, argument: Argument) -> Option<Self> {
-        if let Argument::Type(ty) = argument
-            && let Some(ty) = ty.concrete()
-            && let Shape::Aggregate(definition, ..) = types.get(ty)
-        {
+        if let Some(definition) = nominal_head(types, argument) {
             return Some(Self::Nominal(definition));
         }
         exact_argument(types, argument).then_some(Self::Exact(argument))
+    }
+}
+
+fn nominal_head(types: &Types, argument: Argument) -> Option<DefId> {
+    if let Argument::Type(ty) = argument
+        && let Shape::Aggregate(definition, ..) = types.get(ty.concrete()?)
+    {
+        return Some(definition);
+    }
+    None
+}
+
+// W<W<T>> has no exact argument key but cannot match W<P> for another
+// nominal P. Keep parameters, projections and all other open inputs.
+fn compatible_nominal_arguments(types: &Types, pattern: TypeId, actual: List) -> bool {
+    let Shape::Aggregate(_, _, _, expected) = types.get(pattern) else {
+        return true;
+    };
+    types
+        .arguments
+        .get(expected)
+        .iter()
+        .zip(types.arguments.get(actual))
+        .all(|(&left, &right)| {
+            nominal_head(types, left)
+                .zip(nominal_head(types, right))
+                .is_none_or(|(a, b)| a == b)
+        })
+}
+
+#[derive(Default)]
+pub(super) struct HeaderScan {
+    pub(super) first: Option<u32>,
+    pub(super) multiple: bool,
+    pub(super) rejected: usize,
+}
+
+impl HeaderScan {
+    /// Stop at two possible headers. Only competing candidates need the
+    /// nominal preview. A lone impl still gets one committed match.
+    pub(super) fn consider(
+        &mut self,
+        program: &TypedCrate,
+        terms: &mut Terms,
+        receiver: Term,
+        arguments: Option<List>,
+        actual: &[Argument],
+        index: u32,
+    ) -> bool {
+        let types = &program.types;
+        let headers = &program.traits.implementations;
+        let candidate = headers[index as usize].application;
+        if !super::proof::compatible_arguments(types, terms, candidate.arguments, arguments, actual)
+        {
+            self.rejected += 1;
+            return false;
+        }
+        let Some(previous) = self.first else {
+            self.first = Some(index);
+            return false;
+        };
+        if let Some(subject) = receiver.concrete()
+            && let Shape::Aggregate(_, _, _, inputs) = types.get(subject)
+            && inputs != List::EMPTY
+        {
+            if !compatible_nominal_arguments(types, candidate.subject, inputs) {
+                self.rejected += 1;
+                return false;
+            }
+            let earlier = headers[previous as usize].application;
+            if !compatible_nominal_arguments(types, earlier.subject, inputs) {
+                self.rejected += 1;
+                self.first = Some(index);
+                return false;
+            }
+        }
+        self.multiple = true;
+        true
     }
 }
 

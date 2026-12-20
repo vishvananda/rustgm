@@ -1,13 +1,17 @@
 # PA20 fixture ownership
 
-The manifest registers 1,809 exact text-oracle cases. The semantic lane has
-540 accepted and 97 rejected cases. The LowIR lane has 722 accepted and
-450 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,813 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 723 accepted and
+451 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
 borrow with either a temporary or a named receiver. A receiver whose
 implementation fixes the input to `'static` rejects a short borrow.
+
+The `selection/recursive-walk/` cases use 32 nested wrappers with four
+possible base implementations. The generic function needs a bound on the
+innermost wrapper even though its caller supplies a concrete type.
 
 The `selection/reference-members/` cases pass a projected method parameter
 into a generic constructor. The selected slice preserves the receiver's
@@ -130,7 +134,7 @@ features. Register every input in `manifest.json`; no undiscovered fixtures.
 
 All sources are original RustGM controls; `maintainer_origin` records promoted
 tests. Positive programs have separate semantic and LowIR identities so each
-mode has its own exact text oracle. The native suite executes 686 programs
+mode has its own exact text oracle. The native suite executes 696 programs
 and checks code generation for 27 cases with unused bodies. Three unused-fault fixtures explicitly allow
 `unconditional_panic`, preserving their original maintainer wrapper policy while
 keeping other default lints enabled. Two originally identically named selection
@@ -150,9 +154,9 @@ appears in every family named by its manifest features.
 | impl-lifetimes | 0 | 1 | 0 |
 | integration | 41 | 57 | 39 |
 | late-method-properties | 0 | 4 | 0 |
-| projections | 106 | 278 | 158 |
+| projections | 106 | 283 | 161 |
 | recursion | 27 | 44 | 25 |
-| selection | 107 | 236 | 155 |
+| selection | 112 | 247 | 162 |
 
 The maintainer invariants additionally exercise solver budgets, completed proof
 reuse, failure-cache isolation, suspended-query ownership and linear work/storage

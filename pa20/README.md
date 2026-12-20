@@ -213,6 +213,11 @@ a lookup error: later call arguments or expected return types cannot choose betw
 different applicable methods. Selected lifetime equations remain obligations of
 the caller's ordinary region proof.
 
+When a generic receiver has nested wrappers, use the known wrapper types
+to rule out incompatible implementations. A recursive implementation must
+still prove its innermost bound, as in the
+[recursive method calls](tests/spec/selection/recursive-walk/lowir/).
+
 A trait method comparing two tuples can use a common, shorter lifetime
 for independent reference fields. Preserve any unsolved integer types in
 the other fields. If the method returns a tuple, a reference in its result
