@@ -61,6 +61,11 @@ retained initializer, including within unused functions. Public visibility does
 not give an unnamed constant an export name; its semantic lint is
 `unused_visibilities`.
 
+In a [foreign declaration](tests/spec/names/parameter-names/foreign.rs)
+or a trait method with no body, separate parameters may use the same
+name. Resolve each declared type. A function or closure with a body
+still needs distinct bindings throughout its parameter list.
+
 An opaque external type contributes an ordinary type-namespace declaration,
 with its actual extern-block owner, visibility and source identity. Reexports
 retain that identity; duplicates and private uses follow the ordinary rules.

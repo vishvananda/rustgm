@@ -37,6 +37,11 @@ impl Resolver {
         self.nodes(file, parameters, scope, Role::Type);
         if self.phase == Phase::Resolve {
             let mut scratch = std::mem::take(&mut self.pattern_scratch);
+            let declaration = matches!(self.graph.syntax(site), Syntax::Item(id, _)
+            if matches!(
+                self.graph.modules.file(file).arena.items.records[id.0 as usize].kind,
+                crate::syntax::items::ItemKind::Function { body: None, .. }
+            ));
             let tracks_ordinals = self.tracks_parameter_ordinals();
             let prefix = self.pending_bindings.len() - self.skipped_parameter_bindings;
             for queued in (first..self.work.len()).rev() {
@@ -47,6 +52,12 @@ impl Resolver {
                     continue;
                 };
                 if let Syntax::Parameter(pattern, ty) = self.graph.syntax(site) {
+                    // A declaration has no body in which two parameter
+                    // names could collide. Keep their individual records
+                    // while checking duplicates inside each pattern.
+                    if declaration {
+                        scratch.modes.clear();
+                    }
                     if tracks_ordinals && ty.is_some() {
                         // Definitions synthesized by this input's type follow
                         // the bindings of the preceding inputs only.

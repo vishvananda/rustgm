@@ -6,6 +6,11 @@ exercises namespaces, lexical scopes, imports, privacy and normalization;
 auxiliary module files. Only primary inputs have text sidecars. Auxiliary files
 are discovery-checked and included in reference receipts.
 
+The [parameter names](spec/names/parameter-names/) cases distinguish
+foreign and required trait declarations from functions, methods and
+closures with bodies. They also check duplicate items, unresolved types
+and repeated names within a pattern.
+
 Run `make -C pa6 test` for exact text/stdout/stderr/status comparison and
 `python3 scripts/check_syntax.py pa6` for the independent pinned-rustc checks.
 The variant-as-type fixture explicitly separates name resolution from PA9 type
