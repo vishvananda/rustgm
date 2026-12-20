@@ -117,6 +117,11 @@ impl Checker<'_> {
                 .insert(id, self.typed.functions.len());
         }
         self.typed.functions.push(Function {
+            hints: self
+                .attributes
+                .as_ref()
+                .map(|a| a.codegen_hints(source))
+                .unwrap_or_default(),
             def: id,
             source,
             signature,

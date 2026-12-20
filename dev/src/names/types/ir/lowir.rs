@@ -29,6 +29,7 @@ mod output;
 mod pointers;
 mod references;
 mod remainder;
+mod result_places;
 mod scalar;
 mod unsized_place;
 mod unwind;
@@ -68,7 +69,6 @@ type ScalarType = (Ty, bool);
 type LowerResult<T> = std::result::Result<T, Missing>;
 
 pub(in crate::names::types) struct Prepared {
-    source_sysroot: bool,
     order: Orders,
     native: Vec<Option<ScalarType>>,
     layouts: Layouts,
@@ -260,7 +260,6 @@ impl BodyCrate {
         let intrinsic_operands = self.check_intrinsic_operands(graph)?;
         self.target_features = None;
         Ok(Prepared {
-            source_sysroot: graph.has_source_sysroot(),
             intrinsic_operands,
             order,
             native: native.0,
@@ -522,7 +521,6 @@ impl BodyCrate {
             float_runtime: None,
             abort: None,
             unwind_resume: None,
-            source_sysroot: prepared.source_sysroot,
             memory_runtime: [None; 4],
             drop_signature: None,
             dynamic_drop_signatures: [None; 2],
@@ -542,6 +540,7 @@ impl BodyCrate {
             guard_values: HashMap::default(),
             values: Vec::new(),
             objects: HashMap::default(),
+            result_places: Vec::new(),
             inline_results: None,
             unsized_operands: None,
             vtables: None,
@@ -578,6 +577,13 @@ impl BodyCrate {
             },
             lowering: None,
             missing_demand: None,
+        };
+        lower.program.linkage.mode = if graph.compact_layout() {
+            model::CodegenMode::Hosted
+        } else if graph.has_source_sysroot() {
+            model::CodegenMode::Standalone
+        } else {
+            model::CodegenMode::Bootstrap
         };
         match lower.run(&prepared.order, entries, (main, startup)) {
             Ok(()) => Ok(lower.program),
@@ -895,7 +901,6 @@ struct Lower<'a> {
     float_runtime: Option<Box<HashMap<float::Runtime, SignatureId>>>,
     abort: Option<SignatureId>,
     unwind_resume: Option<SignatureId>,
-    source_sysroot: bool,
     memory_runtime: [Option<SignatureId>; 4],
     drop_signature: Option<SignatureId>,
     dynamic_drop_signatures: [Option<SignatureId>; 2],
@@ -916,6 +921,7 @@ struct Lower<'a> {
     guard_values: HashMap<super::LocalId, Slot>,
     values: Vec<Option<Operand>>,
     objects: HashMap<ValueId, Slot>,
+    result_places: Vec<result_places::Destination>,
     inline_results: Option<Box<inline_assembly::Results>>,
     unsized_operands: Option<Box<unsized_place::Operands>>,
     vtables: Option<Box<object::Vtables>>,
@@ -1169,6 +1175,29 @@ impl Lower<'_> {
         Ok(id)
     }
 
+    fn prepare_procedure_storage(&mut self, body: &Body, order: &[BlockId]) -> Result<()> {
+        self.values.clear();
+        self.values.resize(body.values.indices().len(), None);
+        self.slots.clear();
+        self.guard_values.clear();
+        self.objects.clear();
+        self.result_places.clear();
+        if let Some(results) = &mut self.inline_results {
+            results.clear();
+        }
+        if let Some(operands) = &mut self.unsized_operands {
+            operands.clear();
+        }
+        self.prepare_spills(body);
+        self.record_drop_backing(body, order);
+        self.projections.clear();
+        self.projections
+            .resize(body.projections.indices().len(), None);
+        self.demand_projections(body, order)?;
+        self.prepare_selections(body)?;
+        Ok(())
+    }
+
     fn procedure(
         &mut self,
         index: usize,
@@ -1217,27 +1246,13 @@ impl Lower<'_> {
             .filter(|ty| ty.wide_float());
         let blocks = model.blocks(body);
 
-        self.values.clear();
-        self.values.resize(body.values.indices().len(), None);
-        self.slots.clear();
-        self.guard_values.clear();
-        self.objects.clear();
-        if let Some(results) = &mut self.inline_results {
-            results.clear();
-        }
-        if let Some(operands) = &mut self.unsized_operands {
-            operands.clear();
-        }
-        self.prepare_spills(body);
-        self.record_drop_backing(body, order);
-        self.projections.clear();
-        self.projections
-            .resize(body.projections.indices().len(), None);
-        self.demand_projections(body, order)?;
-        self.prepare_selections(body)?;
+        self.prepare_procedure_storage(body, order)?;
         let mut build = Builder::new(blocks.len());
-        // Bootstrap programs retain their specified aggregate copy form.
-        build.vector_copies = self.source_sysroot;
+        // Bootstrap programs retain their specified copy and index forms.
+        build.mode = self.program.linkage.mode;
+        if self.program.hosted() {
+            build.body.hints = body.hints;
+        }
         build.wrapping = !self.source.checks_overflow(body.def);
         self.frame_saved = frame;
         let mut generator = frame
@@ -1531,7 +1546,9 @@ impl Lower<'_> {
         Ok(Procedure {
             symbol: Symbol::Rust(body.def),
             signature,
-            body: Some(build.finish_procedure(self.source_sysroot && frame.is_none())),
+            body: Some(build.finish_procedure(
+                self.program.linkage.mode != model::CodegenMode::Bootstrap && frame.is_none(),
+            )),
         })
     }
 

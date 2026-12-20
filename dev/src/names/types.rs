@@ -126,6 +126,7 @@ impl Graph {
 
 #[derive(Clone, Copy)]
 struct Function {
+    hints: store::CodegenHints,
     def: DefId,
     source: Site,
     signature: TypeId,
@@ -1205,6 +1206,8 @@ impl Graph {
             .into());
         }
         program.linkage.native_exports = library.native_exports;
+        // Library discovery visits function definitions in DefId order.
+        program.linkage.external_functions = library.exports;
         library.names.extend(specialization_names);
         program.set_linkage_symbols(prefix, library.names);
         program.reconcile_exact_symbols(&mut symbol_collision_sites)?;

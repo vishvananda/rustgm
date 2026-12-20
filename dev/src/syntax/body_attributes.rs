@@ -54,6 +54,7 @@ pub(crate) enum BodyAttributeKind {
     Bench,
     TestCase,
     Inline(Inline),
+    Cold,
     MustUse(MustUse),
     TrackCaller {
         word: bool,
@@ -138,6 +139,7 @@ impl BodyAttribute {
                 }
                 "bench" => Bench,
                 "test_case" => TestCase,
+                "cold" if matches!(input, Input::Word) => BodyAttributeKind::Cold,
                 "inline" => Inline(match input {
                     Input::Word => self::Inline::Hint,
                     Input::Group(group) if paren(arena, *group) => {

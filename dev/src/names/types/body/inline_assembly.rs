@@ -38,6 +38,7 @@ impl Checker<'_> {
                     .global_assembly
                     .iter()
                     .map(|&(def, site)| Function {
+                        hints: crate::names::types::store::CodegenHints::default(),
                         def,
                         source: site,
                         signature,

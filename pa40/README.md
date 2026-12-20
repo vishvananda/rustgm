@@ -25,6 +25,10 @@ keep earlier borrows and partially initialized fields live across the
 call that supplies its second field. If that call unwinds, drop the
 first field and the preceding locals in cleanup order.
 
+When a [record construction fails](tests/spec/hosted-partial-record/main.rs),
+clean up only the fields whose initialization completed. When the call
+on the right of an assignment unwinds, the old value must still be usable.
+
 Implement `C-unwind` interoperability and enforce the selected caller
 and callee's unwind boundary. Extend [PA32's `ffi_unwind_calls` check](../pa32/README.md#diagnostics-used-by-core)
 to foreign calls that can propagate an unwind through their enclosing

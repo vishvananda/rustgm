@@ -78,6 +78,11 @@ actual source signatures and selected bodies.
   (`Sized`/`MetaSized`/`PointeeSized`), and compiler-synthesized shims
   (tuple/closure/function `Clone`, `FnPtr`, and drop glue) through the same
   role and intrinsic lookup whether the declaration is local or imported.
+- When [dropping a record with an unsized last field](tests/spec/hosted-record-tail-drop/main.rs),
+  pass the slice length or vtable to the record's own destructor. Preserve
+  that metadata even for a slice of trivial elements. Use the tail's
+  actual alignment to locate the field before running its destructor.
+
 - Bind the actual callable traits, tuple elements, and associated result
   before implementing dependent callable intrinsics. Preserve tuple
   spreading and the selected normal or const invocation path. Pass

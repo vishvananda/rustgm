@@ -1,5 +1,10 @@
 # PA31 fixture ownership
 
+- When [dropping a record with an unsized last field](spec/hosted-record-tail-drop/main.rs),
+  pass the slice length or vtable to the record's own destructor. Preserve
+  that metadata even for a slice of trivial elements. Use the tail's
+  actual alignment to locate the field before running its destructor.
+
 The active finite contract composes 54 `source-declarations` cases and 23
 `source-runtime` cases. The declaration cases cover 15 local declarations,
 one capped lint case and 38 separate-compilation cases. The two negative

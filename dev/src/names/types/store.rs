@@ -10,6 +10,19 @@ use crate::arena_index::ArenaIndex;
 use super::declarations::generics::Argument;
 use crate::numeric::{FloatType, IntType};
 
+// A body carries one inline choice and an independent cold bit. Keep
+// the encoding shared by local, instantiated and imported bodies.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CodegenHints(pub(super) u8);
+
+impl CodegenHints {
+    pub(super) const INLINE: u8 = 1;
+    pub(super) const ALWAYS: u8 = 2;
+    pub(super) const NEVER: u8 = 3;
+    pub(super) const INLINE_MASK: u8 = 3;
+    pub(super) const COLD: u8 = 4;
+}
+
 type TypeDigests = HashMap<TypeId, [u64; 2]>;
 
 pub(super) fn declaration_number(def: super::DefId, parameters: &[super::DefId]) -> usize {

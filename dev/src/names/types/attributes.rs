@@ -4,7 +4,7 @@ use crate::syntax::items::ItemKind;
 use std::sync::Arc;
 
 use super::declarations::traits::Assumptions;
-use super::store::{OpaqueId, Shape, array_length};
+use super::store::{CodegenHints, OpaqueId, Shape, array_length};
 use crate::names::ModuleId;
 
 use super::{
@@ -193,6 +193,7 @@ const CLOSURE_MARK: u8 = 8;
 #[derive(Default)]
 struct FunctionAttributes {
     inline: Option<(Inline, Offset)>,
+    cold: bool,
     must_use: Option<Arc<str>>,
 }
 
@@ -273,6 +274,19 @@ impl Attributes {
             levels,
             message,
         )
+    }
+
+    pub(super) fn codegen_hints(&self, source: Site) -> CodegenHints {
+        let Some(attributes) = self.functions.get(&source) else {
+            return CodegenHints::default();
+        };
+        let inline = match attributes.inline {
+            Some((Inline::Hint, _)) => CodegenHints::INLINE,
+            Some((Inline::Always, _)) => CodegenHints::ALWAYS,
+            Some((Inline::Never, _)) => CodegenHints::NEVER,
+            _ => 0,
+        };
+        CodegenHints(inline | (u8::from(attributes.cold) * CodegenHints::COLD))
     }
 
     pub(super) fn always_inline(&self, source: Site) -> Option<Offset> {
@@ -831,17 +845,27 @@ impl Attributes {
                     .insert(site);
                 Ok(())
             }
+            BodyAttributeKind::Cold => {
+                if !attr.unsafe_wrapped
+                    && (function || matches!(graph.syntax(site), Syntax::Closure { .. }))
+                {
+                    self.functions.entry(site).or_default().cold = true;
+                }
+                Ok(())
+            }
             Inline(_) if attr.unsafe_wrapped => {
                 Err(fail("inline attribute cannot use an unsafe wrapper"))
             }
             Inline(self::Inline::Invalid) => {
                 Err(fail("inline attribute requires exactly always or never"))
             }
-            Inline(_) if !function => lint(
-                self,
-                LintKind::UnusedAttributes,
-                "inline attribute requires a function body",
-            ),
+            Inline(_) if !function && !matches!(graph.syntax(site), Syntax::Closure { .. }) => {
+                lint(
+                    self,
+                    LintKind::UnusedAttributes,
+                    "inline attribute requires a function body",
+                )
+            }
             Inline(_) if matches!(item, Some(ItemKind::Function { body: None, .. })) => lint(
                 self,
                 LintKind::UnusedAttributes,

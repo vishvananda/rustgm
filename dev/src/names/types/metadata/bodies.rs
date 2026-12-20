@@ -1,5 +1,7 @@
+use super::store::List;
 use crate::fasthash::HashSet;
 use crate::names::metadata::wire_index;
+use crate::names::source_bindings::Role;
 use crate::names::types::FactResult;
 use crate::on_demand::OnDemand;
 use crate::source::output_index;
@@ -110,6 +112,28 @@ impl ExportPlan {
         if !graph.source_options.bodies.portable || !graph.source_options.layout.pointer_abi {
             return;
         }
+        let ordering = graph.role(Role::OrderingEnum);
+        // Clients can inline a concrete iterator step only if its cursor
+        // helpers travel with it. Match the receiver by type so methods
+        // such as len and next_unchecked stay available across impls.
+        let mut iterators = HashSet::default();
+        if graph.compact_layout()
+            && let Some(iterator) = graph.role(Role::Iterator)
+        {
+            for implementation in &typed.traits.implementations {
+                // Specializing borrowed iterators (notably str) duplicates
+                // decoding work in each client. Keep their native entries.
+                let subject = implementation.application.subject;
+                if implementation.application.definition == iterator
+                    && matches!(
+                        typed.types.get(subject),
+                        Shape::Aggregate(_, _, List::EMPTY, List::EMPTY)
+                    )
+                {
+                    iterators.insert(subject);
+                }
+            }
+        }
         for &def in entries {
             let Some(body) = self.bodies.get_mut(&def) else {
                 continue;
@@ -151,6 +175,113 @@ impl ExportPlan {
                 || typed.types.contains_projection(function.signature)
             {
                 continue;
+            }
+            if graph.compact_layout() {
+                // An out-of-line assume hides the bound of an unchecked read.
+                // Keep its checked body and the native entry for function values.
+                if graph.source_intrinsic(def)
+                    == Some(crate::names::source_bindings::SourceIntrinsic::Assume)
+                {
+                    continue;
+                }
+                if function.hints.0 == store::CodegenHints::INLINE
+                && let Shape::Function { parameters, result, .. } = typed.types.get(function.signature)
+                && let [receiver] = typed.types.lists.get(parameters)
+                && let Shape::Reference(mutable, _, target) = typed.types.get(*receiver)
+                // Const evaluation already needs these bodies. A direct call can
+                // then use a scalar receiver or the length word of a string
+                // without spilling the receiver to form an argument.
+                && (iterators.contains(&target)
+                    || body.const_
+                        && !mutable
+                        && match typed.types.get(result) {
+                            Shape::Primitive(store::Primitive::Bool) => {
+                                super::is_scalar_value(&typed.types, target)
+                            }
+                            Shape::Primitive(store::Primitive::Integer(
+                                crate::literal::number::IntType::Usize,
+                            )) => target == store::Primitive::Str.ty(),
+                            Shape::Reference(false, _, inner) => {
+                                target == store::Primitive::Str.ty()
+                                    && matches!(typed.types.get(inner), Shape::Slice(_))
+                            }
+                            _ => false,
+                        })
+                {
+                    continue;
+                }
+                // Keep the scalar comparison and its Ordering accessors together.
+                // Otherwise a client must materialize Option<Ordering> between
+                // two native calls just to compare discriminants.
+                if function.hints.0 == store::CodegenHints::INLINE
+                    && let Some(ordering) = ordering
+                    && let Shape::Function {
+                        parameters, result, ..
+                    } = typed.types.get(function.signature)
+                {
+                    let is_ordering = |ty| matches!(typed.types.get(ty), Shape::Aggregate(owner, ..) if owner == ordering);
+                    let args = typed.types.lists.get(parameters);
+                    if let [receiver] = args
+                        && body.const_
+                        && is_ordering(*receiver)
+                        && super::is_scalar_value(&typed.types, result)
+                    {
+                        continue;
+                    }
+                    if let [lhs, rhs] = args
+                        && let Shape::Reference(false, _, a) = typed.types.get(*lhs)
+                        && let Shape::Reference(false, _, b) = typed.types.get(*rhs)
+                        && a == b
+                    {
+                        // A partition_point client can fold the Ordering equality
+                        // into the predicate instead of spilling both arguments.
+                        if is_ordering(a) && result == store::Primitive::Bool.ty() {
+                            continue;
+                        }
+                        if super::is_scalar_value(&typed.types, a)
+                            && let Shape::Aggregate(owner, _, _, arguments) =
+                                typed.types.get(result)
+                        {
+                            if owner == ordering {
+                                continue;
+                            }
+                            if Some(owner) == graph.role(Role::Option)
+                                && let [declarations::generics::Argument::Type(arg)] =
+                                    typed.types.arguments.get(arguments)
+                                && arg.concrete().is_some_and(is_ordering)
+                            {
+                                continue;
+                            }
+                        }
+                    }
+                }
+                // Keep private parameterless inline helpers portable. This lets
+                // clients fold configuration checks and their const_eval_select
+                // callbacks without assuming that const and runtime agree.
+                if function.parameters.0 == function.parameters.1
+                    && function.hints.0 == store::CodegenHints::INLINE
+                    && graph.def(def).access != Access::PUBLIC
+                {
+                    continue;
+                }
+                // These bodies already travel for CTFE. Let direct calls use
+                // the template too, so checked arithmetic and its cold-path
+                // hint can disappear together in the client. Reified pointers
+                // still use the provider's native entry.
+                if body.const_
+                    && (graph.source_intrinsic(def)
+                        == Some(crate::names::source_bindings::SourceIntrinsic::ColdPath)
+                        || function.hints.0 == store::CodegenHints::INLINE
+                            && matches!(
+                                typed.types.get(function.signature),
+                                Shape::Function { parameters, .. }
+                                    if parameters != List::EMPTY
+                                        && typed.types.lists.get(parameters).iter()
+                                            .all(|&ty| matches!(typed.types.get(ty), Shape::Primitive(_)))
+                            ))
+                {
+                    continue;
+                }
             }
             // Publish a const-only body when CTFE needs it. Runtime calls,
             // pointers and vtables then use the same ordinary external item.

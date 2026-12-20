@@ -124,6 +124,9 @@ impl ObjectWriter {
                     let params = program.params(&program.signatures[procedure.signature.index()]);
                     Unit::module_assembly(index, Some((symbol, abi::count(params.len())?)))?;
                 } else if let Some(body) = body {
+                    for (key, _) in body.hints() {
+                        self.context.fact(symbol, key, 1)?;
+                    }
                     unit.write_body(symbol, procedure.signature, body)
                         .map_err(|error| {
                             io::Error::other(format!(

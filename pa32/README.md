@@ -74,6 +74,12 @@ the layout view, emitted loads and imported metadata before applying a more
 compact layout. A special representation for one enum can break ordinary
 enums if applied globally.
 
+Check [nested optional values](tests/spec/hosted-record-niches/main.rs)
+through a constant, a function call and a match. If a payload field
+supplies the tag, use its actual position and width. An impossible
+variant needs no separate tag value. An empty slice is distinct from
+a missing slice. The example leaves ordinary Rust field order open.
+
 Start with a client that imports core and calls one method. Grow the number
 of unused methods in a small provider, then vary the number of calls on a
 fixed receiver. Compare the bodies actually loaded and the work per call.

@@ -41,6 +41,9 @@ impl Unit<'_> {
                 if program.is_weak_definition(def) {
                     binding = 3;
                 }
+            } else if program.linkage.joined && storage == 1 {
+                // Unnamed immutable literals belong to their defining object.
+                binding = 1;
             }
             data.clear();
             self.constant(object, &mut walk, &mut data)?;

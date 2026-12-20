@@ -699,6 +699,11 @@ impl Invocation {
             if matches!(observer, Observer::Compile)
                 && let Some(mut program) = program
             {
+                // The same writers also build rlibs and installed sysroots.
+                // Consumers in other objects need their Rust definitions.
+                if matches!(libraries.export, Export::None) {
+                    program.localize_rust_functions();
+                }
                 if libraries.lowir && unit.track_reads {
                     let mut bytes = Vec::new();
                     let mut writer = names::UnitWriter::new(&mut bytes);

@@ -38,8 +38,17 @@ pub(super) fn shim_ordinal(def: DefId, count: usize) -> Option<usize> {
 }
 
 impl Lower<'_> {
+    // An imported template may also have a native provider. Direct calls
+    // can use the template. Reified pointers and vtables need one address.
+    pub(super) fn address_owner(&self, def: DefId) -> DefId {
+        match self.source.instance_names.get(&def) {
+            Some(&(owner, _)) if self.imports.contains_key(&owner) => owner,
+            _ => def,
+        }
+    }
+
     pub(super) fn addressable_callable(&mut self, def: DefId) -> LowerResult<DefId> {
-        let target = self.demand_rust(def)?;
+        let target = self.demand_rust(self.address_owner(def))?;
         if !self.source.tracks_caller(target) {
             return Ok(target);
         }

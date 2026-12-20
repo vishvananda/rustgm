@@ -516,6 +516,7 @@ impl TypedCrate {
             BodyKind::Function(signature),
             Some(function.facts),
         )?;
+        builder.body.hints = function.hints;
         builder.instance = instance;
         if let Some((frame, _)) = self.async_function(function.def) {
             builder.finish_future_constructor(
@@ -784,6 +785,7 @@ impl<'a> Builder<'a> {
             result,
             kind,
             flags: 0,
+            hints: super::super::store::CodegenHints::default(),
             deferred_locals: false,
             portable_reborrows: graph.source_provider() && graph.source_options.bodies.portable,
             guard_index: None,

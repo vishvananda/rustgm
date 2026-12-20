@@ -1,5 +1,10 @@
 # PA27 fixture ownership
 
+A [returned record](spec/hosted-result-places/main.rs) can initialize
+a new field directly when its storage has the required alignment. A packed
+field can have weaker alignment. An assignment to an existing value must
+allow the call to read the old value before replacing it.
+
 The [unsafe places](units/unsafe-places.json) and
 [raw pointer validity](units/raw-validity.json) units own the reference
 files. The [unsafe places release record](../../docs/pa27-unsafe-places-release.md)

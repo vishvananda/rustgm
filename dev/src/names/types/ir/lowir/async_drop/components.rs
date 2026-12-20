@@ -160,8 +160,7 @@ impl Lower<'_> {
             if let Some(landing) = sequence.landing {
                 build.body.insts.push(Inst::EhCleanup(landing));
             }
-            let signature = self.drop_signature()?;
-            self.drop_method(build, recipe, owner, signature)?;
+            self.drop_method(build, recipe, owner, root.metadata)?;
             if sequence.landing.is_some() {
                 build.end_unwind_region();
             }
@@ -429,9 +428,8 @@ impl Lower<'_> {
         let more = build.cmp(Cmp::ULt, Ty::I64, index, length);
         build.end(End::Branch(more, each, normal));
         build.current = each;
-        let element_size = build.int(stride.into());
-        let offset = build.binary(model::Binary::Mul, Ty::I64, index, element_size);
-        let address = sequence.root.indexed(build, offset, stride);
+        let offset = build.element_index(index, stride);
+        let address = sequence.root.indexed(build, offset);
         self.emit_drop_component(build, sequence, field, address, suffix)?;
         let index = build.load_memory(Ty::I64, cursor.memory);
         let next = build.binary(model::Binary::Add, Ty::I64, index, one);

@@ -159,6 +159,15 @@ impl Display for SymbolName<'_> {
     }
 }
 
+impl Display for super::model::IndexType {
+    fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Scalar(ty) => Display::fmt(ty, out),
+            Self::Object { size, align } => write!(out, "obj<{size}x{align}>"),
+        }
+    }
+}
+
 impl Display for Slot {
     fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
         write!(out, "$s{}", self.index())
@@ -427,15 +436,26 @@ impl Program {
             }
             write!(out, "function {}", SymbolName(self, procedure.symbol))?;
             self.write_procedure_signature(out, procedure)?;
-            match procedure.symbol {
-                Symbol::Entry => write!(out, " [role=entry]")?,
+            let binding = match procedure.symbol {
+                Symbol::Entry => Some("role=entry"),
                 Symbol::Rust(def) if self.is_weak_definition(def) => {
-                    write!(out, " [binding=weak, replaceable=yes]")?;
+                    Some("binding=weak, replaceable=yes")
                 }
                 symbol if self.internal_procedure(symbol, body.is_some()) => {
-                    write!(out, " [binding=internal]")?;
+                    Some("binding=internal")
                 }
-                _ => {}
+                _ => None,
+            };
+            let hints = body
+                .into_iter()
+                .flat_map(|body| body.hints().map(|(_, name)| name));
+            let mut attributes = binding.into_iter().chain(hints);
+            if let Some(first) = attributes.next() {
+                write!(out, " [{first}")?;
+                for next in attributes {
+                    write!(out, ", {next}")?;
+                }
+                write!(out, "]")?;
             }
             if let Some(body) = body {
                 writeln!(out, " {{")?;
@@ -473,6 +493,24 @@ impl Program {
 
     pub(super) fn internal_procedure(&self, symbol: Symbol, defined: bool) -> bool {
         match symbol {
+            // Weak bindings take precedence in both writers.
+            Symbol::Rust(def) if defined && self.local_rust_symbols() => {
+                self.linkage.external_functions.binary_search(&def).is_err()
+            }
+            Symbol::Drop(_) | Symbol::RemF32 | Symbol::RemF64 => {
+                defined && self.local_rust_symbols()
+            }
+            Symbol::Rust(def)
+                if defined
+                    && self.hosted()
+                    && self.linkage.has_dependency_metadata
+                    && self.library_prefix.is_some()
+                    && !self.instance_names.contains_key(&def)
+                    && !self.linkage_symbols.contains_key(&def)
+                    && self.linkage.native_exports.binary_search(&def).is_err() =>
+            {
+                true
+            }
             Symbol::ReadSliceCursor | Symbol::X86Immediate(_) => true,
             Symbol::Rust(def) => {
                 self.intrinsic_ordinals.contains_key(&def)
@@ -561,7 +599,11 @@ impl Program {
         } else {
             write!(out, " : obj<{}x{}>", object.size, object.align)?;
             if !object.needs_fixup && !object.mutable {
-                write!(out, " [storage=readonly]")?;
+                if self.linkage.joined && !self.named_globals.contains_key(&index) {
+                    write!(out, " [storage=readonly, binding=internal]")?;
+                } else {
+                    write!(out, " [storage=readonly]")?;
+                }
             }
         }
         if let Some(&(def, imported)) = self.named_globals.get(&index) {

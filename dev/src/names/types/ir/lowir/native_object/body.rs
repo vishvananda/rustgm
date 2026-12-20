@@ -239,7 +239,7 @@ impl Body<'_> {
         let instruction = match *inst {
             Inst::Load(result, ty, memory) => {
                 let address = self.memory(unit, memory)?;
-                self.define(Load, ty, result, [address])?
+                self.define(Load.instruction(ty), result, [address])?
             }
             Inst::Store(ty, value, memory) => {
                 let mut inst = Store.instruction(ty);
@@ -249,7 +249,7 @@ impl Body<'_> {
             }
             Inst::VolatileLoad(result, ty, address) => {
                 let address = self.value(address)?;
-                let mut inst = self.define(Load, ty, result, [address])?;
+                let mut inst = self.define(Load.instruction(ty), result, [address])?;
                 inst.flags = VOLATILE;
                 inst
             }
@@ -260,9 +260,11 @@ impl Body<'_> {
                 inst.ops[1] = self.value(address)?;
                 inst
             }
-            Inst::SlotAddr(result, slot) | Inst::IndirectAddr(result, slot) => {
-                self.define(Addr, Ty::Ptr, result, [abi::value(2, slot.index())])?
-            }
+            Inst::SlotAddr(result, slot) | Inst::IndirectAddr(result, slot) => self.define(
+                Addr.instruction(Ty::Ptr),
+                result,
+                [abi::value(2, slot.index())],
+            )?,
             Inst::GlobalAddr(result, index) => {
                 self.address(unit, result, GeneratedSymbol::Data(index))?
             }
@@ -273,7 +275,14 @@ impl Body<'_> {
                 self.address(unit, result, GeneratedSymbol::Procedure(Symbol::Rust(def)))?
             }
             Inst::Index(result, ty, base, offset) => {
-                self.operation(Index, 0, ty, result, [base, offset])?
+                let element = match ty {
+                    model::IndexType::Scalar(ty) => scalar(ty),
+                    model::IndexType::Object { size, align } => {
+                        object_type(u64::from(size), u32::from(align))
+                    }
+                };
+                let operands = self.values([base, offset])?;
+                self.define(abi::instruction(Index as u8, element), result, operands)?
             }
             Inst::VaArg(result, ty, cursor) => self.operation(VaArg, 0, ty, result, [cursor])?,
             Inst::Copy(result, ty, value) => self.operation(Copy, 0, ty, result, [value])?,
@@ -327,7 +336,7 @@ impl Body<'_> {
                 inst
             }
             Inst::Call(result, index) => self.call(unit, result, index as usize)?,
-            Inst::Exception(result) => self.define(Exception, Ty::Ptr, result, [])?,
+            Inst::Exception(result) => self.define(Exception.instruction(Ty::Ptr), result, [])?,
             Inst::EhTry(block) => self.handler(EhTry, block),
             Inst::EhCleanup(block) => self.handler(EhCleanup, block),
             Inst::EhEnd => EhEnd.instruction(Ty::Void),
@@ -455,17 +464,15 @@ impl Body<'_> {
         symbol: GeneratedSymbol,
     ) -> io::Result<abi::Instruction> {
         let symbol = abi::value(3, unit.symbol(symbol)?);
-        self.define(Opcode::Addr, Ty::Ptr, result, [symbol])
+        self.define(Opcode::Addr.instruction(Ty::Ptr), result, [symbol])
     }
 
     fn define<const N: usize>(
         &mut self,
-        op: Opcode,
-        ty: Ty,
+        mut inst: abi::Instruction,
         result: Operand,
         operands: [abi::Value; N],
     ) -> io::Result<abi::Instruction> {
-        let mut inst = op.instruction(ty);
         inst.result = self.value(result)?.index;
         inst.ops[..N].copy_from_slice(&operands);
         Ok(inst)
@@ -480,7 +487,7 @@ impl Body<'_> {
         operands: [Operand; N],
     ) -> io::Result<abi::Instruction> {
         let operands = self.values(operands)?;
-        let mut inst = self.define(op, ty, result, operands)?;
+        let mut inst = self.define(op.instruction(ty), result, operands)?;
         inst.sub = sub;
         Ok(inst)
     }

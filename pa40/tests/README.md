@@ -1,5 +1,9 @@
 # PA40 fixture ownership
 
+When a [record construction fails](spec/hosted-partial-record/main.rs),
+clean up only the fields whose initialization completed. When the call
+on the right of an assignment unwinds, the old value must still be usable.
+
 The [assignment manifest](manifest.json) and [unwind unit](units/unwind.json)
 cover panic-profile selection, scoped `ffi_unwind_calls` diagnostics and native
 foreign unwinding.

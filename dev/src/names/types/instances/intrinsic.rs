@@ -436,13 +436,7 @@ impl Selection {
         if result != UNIT {
             return Err(checker.error(site, "drop_glue must return unit"));
         }
-        let recipe = if types.storage_needs_drop(target) {
-            self.cleanups
-                .get_or_insert_with(|| Box::new(ir::CleanupDemand::new(&checker.typed, true)));
-            self.callable_storage_recipe(checker, site, target, false)?
-        } else {
-            None
-        };
+        let recipe = self.callable_storage_recipe(checker, site, target, false)?;
         self.select_intrinsic(
             def,
             item,

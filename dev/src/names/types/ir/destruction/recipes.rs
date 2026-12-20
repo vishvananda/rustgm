@@ -61,7 +61,9 @@ pub(in crate::names::types::ir) struct Recipe {
 pub(in crate::names::types::ir) enum Kind {
     Deferred(TypeId),
     Future(TypeId, Range<u32>),
-    Product(Range<u32>),
+    // An unsized tail supplies the owner's metadata even when the tail
+    // itself needs no drop glue.
+    Product(Range<u32>, Option<TypeId>),
     Sum(TypeId, Range<u32>),
     Array(RecipeId, u64),
     Slice(Option<RecipeId>),
@@ -166,7 +168,7 @@ impl Recipes {
 
     pub(in crate::names::types::ir) fn children(&self, id: RecipeId, work: &mut Vec<RecipeId>) {
         match &self.get(id).kind {
-            Kind::Product(fields) => {
+            Kind::Product(fields, _) => {
                 work.extend(self.steps(fields.clone()).iter().map(|field| field.recipe));
             }
             Kind::Future(frame, _) if let Some(parts) = self.frame_parts(*frame) => {
@@ -374,6 +376,11 @@ impl Recipes {
                         .align(),
                 ),
                 Shape::Object(..) => Layout::template(),
+                Shape::Aggregate(..) | Shape::Tuple(_) if !typed.types.sized(ty) => Layout::scalar(
+                    layouts
+                        .unsized_alignment(ty)
+                        .ok_or("missing unsized prefix layout")?,
+                ),
                 _ => layouts
                     .get(ty)
                     .ok_or("owned destruction requires a sized type")?,
@@ -391,6 +398,16 @@ impl Recipes {
                 .types
                 .storage_needs_drop(child)
                 .then(|| self.choices[&typed.aggregates.destruction_type(&typed.types, child)])
+        };
+        let wide = !abstract_layout && !typed.types.thin_pointee(ty);
+        let mut tail = None;
+        let mut field_offset = |child, offset| {
+            if wide && !typed.types.sized(child) {
+                tail = Some(child);
+                layouts.object_prefix_size(ty, offset)
+            } else {
+                offset
+            }
         };
         let kind = match typed.types.get(storage) {
             // A rigid owner can require destruction. Its selected plan is
@@ -437,11 +454,13 @@ impl Recipes {
                     }
                     Kind::Array(child, length)
                 } else {
-                    Kind::Product(first..first)
+                    Kind::Product(first..first, None)
                 }
             }
             Shape::DependentArray(child, _) => element_recipe(child)
-                .map_or(Kind::Product(first..first), |child| Kind::Array(child, 1)),
+                .map_or(Kind::Product(first..first, None), |child| {
+                    Kind::Array(child, 1)
+                }),
             // An explicit drop_in_place can require an entry point for a
             // trivial slice. Preserve its length argument even with no child glue.
             Shape::Slice(child) => Kind::Slice(element_recipe(child)),
@@ -451,11 +470,11 @@ impl Recipes {
                     let offset = if abstract_layout {
                         0
                     } else {
-                        layouts.tuple_offset(ty, table_index(index)?)
+                        field_offset(child, layouts.tuple_offset(ty, table_index(index)?))
                     };
                     self.field(typed, child, offset);
                 }
-                Kind::Product(first..table_index(self.steps.len())?)
+                Kind::Product(first..table_index(self.steps.len())?, tail)
             }
             Shape::Aggregate(_, aggregate, _, _) => {
                 let nominal = &typed.aggregates.nominals[aggregate as usize];
@@ -471,12 +490,13 @@ impl Recipes {
                 for variant in nominal.variants.clone().filter(|_| !nominal.is_union) {
                     let first = table_index(self.steps.len())?;
                     for field in typed.aggregates.variants[variant as usize].fields.clone() {
+                        let child = typed.aggregates.field_type(ty, field);
                         let offset = if abstract_layout {
                             0
                         } else {
-                            layouts.field_offset(ty, field)
+                            field_offset(child, layouts.field_offset(ty, field))
                         };
-                        self.field(typed, typed.aggregates.field_type(ty, field), offset);
+                        self.field(typed, child, offset);
                     }
                     if nominal.is_enum {
                         self.variants
@@ -487,7 +507,7 @@ impl Recipes {
                     Kind::Sum(ty, start..table_index(self.variants.len())?)
                 } else {
                     self.variants.truncate(start as usize);
-                    Kind::Product(first..table_index(self.steps.len())?)
+                    Kind::Product(first..table_index(self.steps.len())?, tail)
                 }
             }
             _ => unreachable!("only owning types need destruction"),

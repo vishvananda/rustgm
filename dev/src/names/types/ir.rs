@@ -273,6 +273,7 @@ enum PromotedTemporary {
 
 #[derive(Clone)]
 struct Body {
+    hints: super::store::CodegenHints,
     def: DefId,
     source: Site,
     result: TypeId,

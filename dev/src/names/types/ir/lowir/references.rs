@@ -962,9 +962,8 @@ impl Lower<'_> {
             SliceProjection::FromEnd(count, _) => {
                 let count = build.int(count.into());
                 let index = build.binary(Binary::Sub, Ty::I64, length, count);
-                let width = build.int(stride.into());
-                let offset = build.binary(Binary::Mul, Ty::I64, index, width);
-                base.indexed(build, offset, stride)
+                let offset = build.element_index(index, stride);
+                base.indexed(build, offset)
             }
             SliceProjection::Subslice(prefix, suffix) => {
                 let excluded = build.int(u128::from(prefix) + u128::from(suffix));
@@ -984,9 +983,8 @@ impl Lower<'_> {
                 let mut address = if stride == 0 {
                     base
                 } else {
-                    let width = build.int(stride.into());
-                    let offset = build.binary(Binary::Mul, Ty::I64, start, width);
-                    base.indexed(build, offset, stride)
+                    let offset = build.element_index(start, stride);
+                    base.indexed(build, offset)
                 };
                 address.metadata = Some(length);
                 address

@@ -1,5 +1,4 @@
 use super::super::destruction::RecipeId;
-use super::destruction::drop_metadata;
 use super::model::{Cmp, Inst};
 use super::{
     Address, BlockId, BodyCrate, Builder, Callee, DefId, End, Lower, Memory, Operand, Procedure,
@@ -168,7 +167,7 @@ impl Lower<'_> {
             let field = frame.offset(&mut build, self.layouts.tuple_offset(storage, 1));
             let target = build.load_memory(Ty::Ptr, field.memory);
             let plan = self.source.recipes.get(recipe);
-            let metadata = drop_metadata(&plan.kind).map(|ty| {
+            let metadata = self.drop_metadata(&plan.kind).map(|ty| {
                 let metadata = field.offset(&mut build, 8);
                 build.load_memory(ty, metadata.memory)
             });

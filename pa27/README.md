@@ -66,6 +66,11 @@ For a raw pointer returned through a shared index, distinguish modifying
 the [pointee](tests/spec/operators/index-mut/raw-deref-shared.rs) from
 modifying the indexed slot. Only the latter needs mutable indexing.
 
+A [returned record](tests/spec/hosted-result-places/main.rs) can initialize
+a new field directly when its storage has the required alignment. A packed
+field can have weaker alignment. An assignment to an existing value must
+allow the call to read the old value before replacing it.
+
 ## Unions
 
 Lay out each union field at offset zero. Initialize exactly the selected field

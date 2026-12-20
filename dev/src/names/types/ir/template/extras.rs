@@ -4,10 +4,13 @@ use super::{
     Rvalue, TemplateProof, TemplateStart, TemporaryEnd, ValueId, WireResult, Writer,
 };
 use crate::names::metadata::INLINE_PROMOTION;
+use crate::names::types::store::CodegenHints;
 
 const GUARDS: u8 = 1;
 const PROMOTIONS: u8 = 2;
 const CALLER_SITES: u8 = 4;
+const HINT_SHIFT: u32 = 3;
+const HINTS: u8 = (CodegenHints::INLINE_MASK | CodegenHints::COLD) << HINT_SHIFT;
 
 impl TemplateProof<'_> {
     pub(super) fn tag(&self) -> u8 {
@@ -33,7 +36,8 @@ impl Model {
         let calls = self.portable_call_sites(body, start, wire)?;
         let flags = (u8::from(guards.is_some()) * GUARDS)
             | (u8::from(promotions) * PROMOTIONS)
-            | (u8::from(!calls.is_empty()) * CALLER_SITES);
+            | (u8::from(!calls.is_empty()) * CALLER_SITES)
+            | (body.hints.0 << HINT_SHIFT);
         if flags == 0 {
             return Ok(());
         }
@@ -119,13 +123,13 @@ impl Decode<'_, '_, '_> {
         &mut self,
         model: &mut Model,
         kind: BodyKind,
-    ) -> WireResult<Option<NonZeroU32>> {
+    ) -> WireResult<(Option<NonZeroU32>, CodegenHints)> {
         let flags = if self.input.row.finished() {
             0
         } else {
             self.input.row.byte()?
         };
-        if flags & !(GUARDS | PROMOTIONS | CALLER_SITES) != 0 {
+        if flags & !(GUARDS | PROMOTIONS | CALLER_SITES | HINTS) != 0 {
             return Err("invalid metadata body extension flags");
         }
         let guard = if flags & GUARDS != 0 {
@@ -167,7 +171,7 @@ impl Decode<'_, '_, '_> {
         if flags & CALLER_SITES != 0 {
             self.read_caller_sites(model, kind)?;
         }
-        Ok(guard)
+        Ok((guard, CodegenHints(flags >> HINT_SHIFT)))
     }
 
     pub(super) fn read_proof(

@@ -3,6 +3,12 @@
   "stage": "pa40",
   "suites": [
     {
+      "id": "hosted-partial-record",
+      "files": {
+        "tests/spec/hosted-partial-record/main.rs": "76a333c919a96e7ae29392ff0cf25cf0c9aece331e5dea11044b63a72461dda4"
+      }
+    },
+    {
       "id": "hosted-stack-cleanup",
       "files": {
         "tests/spec/hosted-stack-cleanup/main.rs": "6d6a8824f90a2d166382c878363f8d4d26346dcf5e533b009b86fa89de618c17"

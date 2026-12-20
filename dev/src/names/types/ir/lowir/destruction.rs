@@ -263,7 +263,7 @@ impl Lower<'_> {
         mut address: Address,
     ) -> LowerResult<()> {
         let plan = self.source.recipes.get(recipe);
-        if let Some(ty) = drop_metadata(&plan.kind) {
+        if let Some(ty) = self.drop_metadata(&plan.kind) {
             self.demand_drop(recipe);
             let pointer = build.memory_address(address.memory);
             let metadata = address
@@ -320,7 +320,7 @@ impl Lower<'_> {
         if let Some(recipe) = recipe {
             let plan = self.source.recipes.get(recipe);
             let input = Operand::parameter(0);
-            let (pointer, metadata) = if let Some(metadata) = drop_metadata(&plan.kind) {
+            let (pointer, metadata) = if let Some(metadata) = self.drop_metadata(&plan.kind) {
                 let pair = Address {
                     memory: Memory::Pointer(input),
                     align: 8,
@@ -349,7 +349,7 @@ impl Lower<'_> {
 
     pub(super) fn drop_procedure(&mut self, id: RecipeId) -> LowerResult<Procedure> {
         let recipe = self.source.recipes.get(id);
-        let metadata = drop_metadata(&recipe.kind);
+        let metadata = self.drop_metadata(&recipe.kind);
         let signature = match metadata {
             Some(metadata) => self.dynamic_drop_signature(metadata)?,
             None => self.drop_signature()?,
@@ -363,8 +363,8 @@ impl Lower<'_> {
         };
         if self.unwind
             && (recipe.method.is_some()
-                && !matches!(&recipe.kind, Kind::Product(fields) if fields.is_empty())
-                || matches!(&recipe.kind, Kind::Product(fields) if fields.len() > 1)
+                && !matches!(&recipe.kind, Kind::Product(fields, _) if fields.is_empty())
+                || matches!(&recipe.kind, Kind::Product(fields, _) if fields.len() > 1)
                 || matches!(&recipe.kind, Kind::Future(frame, states)
                     if self.source.recipes.frame_parts(*frame).is_some()
                         || self.source.recipes.variants(states.clone()).iter().any(|(_, fields)| fields.len() > 1))
@@ -375,7 +375,7 @@ impl Lower<'_> {
         {
             build.begin_drop_sequence(true);
         }
-        self.drop_method(&mut build, id, pointer, signature)?;
+        self.drop_method(&mut build, id, pointer, address.metadata)?;
         self.drop_contents(&mut build, &recipe.kind, address)?;
         if let Some((exception, pending)) = build.end_drop_sequence()? {
             let resume = build.allocate_block();
@@ -400,14 +400,25 @@ impl Lower<'_> {
         build: &mut Builder,
         recipe: RecipeId,
         pointer: Operand,
-        signature: SignatureId,
+        metadata: Option<Operand>,
     ) -> LowerResult<()> {
         let recipe = self.source.recipes.get(recipe);
         if let Some(mut method) = recipe.method {
             if let Some(owner) = recipe.method_type {
                 method = self.source.drop_methods[&(method, owner)];
             }
+            // Glue splits a wide pointer into its address and metadata.
+            // A user's Drop method instead takes an ordinary &mut Self.
+            let pointer = if let Some(ty) = self.drop_metadata(&recipe.kind) {
+                let value = metadata.ok_or(Missing("wide destructor receiver metadata"))?;
+                let slot = build.object(16, 8);
+                super::references::store_wide_with(slot, pointer, value, ty, build);
+                build.memory_address(Memory::Slot(slot))
+            } else {
+                pointer
+            };
             let method = self.addressable_callable(method)?;
+            let signature = self.drop_signature()?;
             Self::drop_call(
                 build,
                 Callee::Direct(Symbol::Rust(method)),
@@ -427,7 +438,22 @@ impl Lower<'_> {
         match kind {
             Kind::Deferred(_) | Kind::Slice(None) => {}
             Kind::Future(ty, states) => self.drop_future(build, address, *ty, states.clone())?,
-            Kind::Product(fields) => self.drop_fields(build, address, fields.clone())?,
+            Kind::Product(fields, Some(tail))
+                if self.object_storage_tail(*tail).is_some()
+                    && self.source.types.storage_needs_drop(*tail) =>
+            {
+                // The erased field starts after the prefix rounded up to
+                // the alignment in the concrete object's vtable.
+                let last = fields
+                    .clone()
+                    .next_back()
+                    .ok_or(Missing("dynamic tail drop field"))?;
+                self.drop_fields(build, address, fields.start..last)?;
+                let step = self.source.recipes.steps(last..fields.end)[0];
+                let field = self.dynamic_tail_address(address, *tail, step.offset, build)?;
+                self.call_drop(build, step.recipe, field)?;
+            }
+            Kind::Product(fields, _) => self.drop_fields(build, address, fields.clone())?,
             Kind::Sum(ty, variants) => self.drop_variants(build, address, *ty, variants.clone())?,
             &Kind::Array(element, 1) => self.call_drop(build, element, address)?,
             &Kind::Array(element, length) => {
@@ -587,7 +613,6 @@ impl Lower<'_> {
         end: Operand,
     ) -> LowerResult<()> {
         let stride = self.source.recipes.get(element).layout.size;
-        let stride_value = build.int(stride.into());
         let counter = build.slot(Ty::I64);
         let one = build.int(1);
         let header = build.allocate_block();
@@ -600,8 +625,8 @@ impl Lower<'_> {
         let more = build.cmp(Cmp::ULt, Ty::I64, index, end);
         build.end(End::Branch(more, each, exit));
         build.current = each;
-        let offset = build.binary(Binary::Mul, Ty::I64, index, stride_value);
-        let element_address = address.indexed(build, offset, stride);
+        let offset = build.element_index(index, stride);
+        let element_address = address.indexed(build, offset);
         self.call_drop(build, element, element_address)?;
         let next = build.binary(Binary::Add, Ty::I64, index, one);
         build.store(Ty::I64, next, counter);
@@ -609,12 +634,13 @@ impl Lower<'_> {
         build.current = exit;
         Ok(())
     }
-}
 
-pub(super) fn drop_metadata(kind: &Kind) -> Option<Ty> {
-    match kind {
-        Kind::Slice(_) => Some(Ty::I64),
-        Kind::Object => Some(Ty::Ptr),
-        _ => None,
+    pub(super) fn drop_metadata(&self, kind: &Kind) -> Option<Ty> {
+        match kind {
+            Kind::Slice(_) => Some(Ty::I64),
+            Kind::Object => Some(Ty::Ptr),
+            Kind::Product(_, Some(tail)) => Some(self.unsized_metadata_type(*tail)),
+            _ => None,
+        }
     }
 }

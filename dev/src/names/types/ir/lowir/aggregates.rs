@@ -3,7 +3,7 @@ use crate::names::types::ir::lowir::LowerResult;
 use crate::syntax::BinaryOp;
 
 use super::super::{AggregateOp, ProjectionId, ProjectionKind};
-use super::model::{Binary, Cmp};
+use super::model::{Binary, Cmp, ElementIndex};
 use super::{
     Body, Builder, Cast, End, IntType, LocalRole, Lower, Memory, Operand, Place, Primitive,
     ScalarType, Shape, Slot, Ty, TypeId, ValueId,
@@ -55,11 +55,11 @@ impl Address {
         }
     }
 
-    pub(super) fn indexed(self, build: &mut Builder, offset: Operand, stride: u64) -> Self {
+    pub(super) fn indexed(self, build: &mut Builder, index: ElementIndex) -> Self {
         let base = build.memory_address(self.memory);
-        let align = self.align.min(1 << stride.trailing_zeros().min(31));
+        let align = self.align.min(1 << index.stride.trailing_zeros().min(31));
         Self {
-            memory: Memory::Pointer(build.byte_index(base, offset)),
+            memory: Memory::Pointer(build.element_pointer(base, index, align)),
             align,
             metadata: None,
         }
@@ -301,9 +301,8 @@ impl Lower<'_> {
                                 .ok_or(Missing("saved array index"))?;
                             let index =
                                 self.values[index.index()].ok_or(Missing("array index operand"))?;
-                            let scale = build.int(stride.into());
-                            let offset = build.binary(Binary::Mul, Ty::I64, index, scale);
-                            address.indexed(build, offset, stride.max(1))
+                            let offset = build.element_index(index, stride);
+                            address.indexed(build, offset)
                         }
                         _ => {
                             let offset = self
@@ -527,8 +526,7 @@ impl Lower<'_> {
             }
             return Ok(());
         }
-        let stride_operand = build.int(stride.into());
-        let offset = build.binary(Binary::Mul, Ty::I64, index, stride_operand);
+        let offset = build.element_index(index, stride);
         // When the whole allocation is zero-sized, the success edge can never
         // run. Give its typed continuation a fresh, nonaliasing backing slot.
         let address = match slice.or(early_address) {
@@ -539,7 +537,7 @@ impl Lower<'_> {
         .unwrap_or_else(|| {
             Address::slot(build.object(layout.size, layout.align()), layout.align())
         });
-        self.projections[id.index()] = Some(address.indexed(build, offset, stride));
+        self.projections[id.index()] = Some(address.indexed(build, offset));
 
         Ok(())
     }
@@ -606,6 +604,12 @@ impl Lower<'_> {
         target: Address,
     ) {
         if let Some(layout) = self.object_layout(ty) {
+            if matches!(
+                self.result_places.get(value.index()),
+                Some(super::result_places::Destination::Written)
+            ) {
+                return;
+            }
             let source = Memory::Slot(self.objects[&value]);
             build.copy_object(
                 layout.size,
@@ -638,9 +642,11 @@ impl Lower<'_> {
             Vec::new()
         };
         let mut wide_fields = wide_fields.into_iter().peekable();
-        let slot = build.object(layout.size, layout.align());
+        let slot = *self
+            .objects
+            .entry(id)
+            .or_insert_with(|| build.object(layout.size, layout.align()));
         let target = Address::slot(slot, layout.align());
-        self.objects.insert(id, slot);
         if let Some(storage) = self.source.types.frame_storage(ty) {
             let captures = fields
                 .iter()
@@ -932,7 +938,6 @@ impl Lower<'_> {
             .get(element)
             .ok_or(Missing("array element layout"))?
             .size;
-        let bytes = build.int(stride.into());
         let counter = build.slot(Ty::I64);
         let zero = build.int(0);
         let one = build.int(1);
@@ -946,8 +951,8 @@ impl Lower<'_> {
         let more = build.cmp(Cmp::ULt, Ty::I64, index, length);
         build.end(End::Branch(more, each, exit));
         build.current = each;
-        let offset = build.binary(Binary::Mul, Ty::I64, index, bytes);
-        let target = target.indexed(build, offset, stride);
+        let offset = build.element_index(index, stride);
+        let target = target.indexed(build, offset);
         self.store_value(build, element, input, target);
         let next = build.binary(Binary::Add, Ty::I64, index, one);
         build.store(Ty::I64, next, counter);

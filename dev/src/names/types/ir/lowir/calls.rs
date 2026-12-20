@@ -127,10 +127,23 @@ impl Lower<'_> {
         }
         self.call_args.clear();
         let slot = if let Some(layout) = result {
-            let slot = build.object(layout.size, layout.align());
-            self.objects.insert(id, slot);
+            let destination = if !c_abi && abi == Ty::Void && target.is_some() {
+                self.result_place(body, id, layout, build)
+            } else {
+                None
+            };
+            let (slot, offset) = destination.unwrap_or_else(|| {
+                let slot = build.object(layout.size, layout.align());
+                self.objects.insert(id, slot);
+                (slot, 0)
+            });
             if abi == Ty::Void {
-                self.call_args.push(build.argument_address(slot, !c_abi));
+                let mut pointer = build.argument_address(slot, !c_abi);
+                if offset != 0 {
+                    let bytes = build.int(u128::from(offset));
+                    pointer = build.byte_index(pointer, bytes);
+                }
+                self.call_args.push(pointer);
             }
             Some(slot)
         } else {

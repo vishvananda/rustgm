@@ -676,6 +676,9 @@ impl Selection {
         concrete: TypeId,
         table: bool,
     ) -> Result<Option<ir::RecipeId>> {
+        // Specializing drop glue can introduce a record whose fields
+        // (including an unsized tail) have not acquired drop properties yet.
+        checker.prepare_applications()?;
         if !checker.typed.types.storage_needs_drop(concrete) {
             return Ok(None);
         }

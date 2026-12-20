@@ -1,5 +1,11 @@
 # PA32 fixture ownership
 
+Check [nested optional values](spec/hosted-record-niches/main.rs)
+through a constant, a function call and a match. If a payload field
+supplies the tag, use its actual position and width. An impossible
+variant needs no separate tag value. An empty slice is distinct from
+a missing slice. The example leaves ordinary Rust field order open.
+
 Active consumer grading suite (`suite_kind: "consumers"`, `core-artifact`
 released). [suite.json](suite.json) is run by
 `scripts/grade_consumers.py pa32` (or `make -C pa32 test`): it compiles

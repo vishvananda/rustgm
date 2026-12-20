@@ -2174,6 +2174,11 @@ impl Checker<'_> {
         }
         let signature = self.typed.closure_body_signature(id, signature);
         self.typed.closures.push(Function {
+            hints: self
+                .attributes
+                .as_ref()
+                .map(|a| a.codegen_hints(source))
+                .unwrap_or_default(),
             def: id.symbol(),
             source,
             body: root,

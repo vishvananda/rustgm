@@ -118,9 +118,29 @@ const _: () = assert!(std::mem::size_of::<ObjectAbi>() == 16);
 #[cfg(test)]
 const _: () = assert!(std::mem::size_of::<(u32, ObjectClasses)>() == 8);
 
+/// Hosted clients and providers share a compact layout. Standalone
+/// source libraries retain their declared ABI and course lowering.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum CodegenMode {
+    #[default]
+    Bootstrap,
+    Standalone,
+    Hosted,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum RustSymbols {
+    #[default]
+    Shared,
+    Local,
+}
+
 #[derive(Default)]
 pub(in crate::names::types) struct Linkage {
     pub(super) joined: bool,
+    pub(super) mode: CodegenMode,
+    rust_symbols: RustSymbols,
+    pub(in crate::names::types) external_functions: Vec<DefId>,
     pub(in crate::names::types) native_exports: Vec<DefId>,
     pub(in crate::names::types) alloc_runtime: bool,
     pub(in crate::names::types) has_dependency_metadata: bool,
@@ -217,6 +237,20 @@ impl Program {
             return base + (ordinal - first_local);
         }
         ordinal
+    }
+
+    /// All Rust calls to these definitions originate in this object.
+    /// Exact symbol names, including runtime entry points, can have C callers.
+    pub(crate) fn localize_rust_functions(&mut self) {
+        self.linkage.rust_symbols = RustSymbols::Local;
+    }
+
+    pub(super) fn hosted(&self) -> bool {
+        self.linkage.mode == CodegenMode::Hosted
+    }
+
+    pub(super) fn local_rust_symbols(&self) -> bool {
+        self.linkage.rust_symbols == RustSymbols::Local
     }
 
     /// Exact exported definitions in object spelling, including names for
@@ -584,6 +618,19 @@ pub(super) struct Atomic {
     pub(super) kind: AtomicKind,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum IndexType {
+    Scalar(Ty),
+    Object { size: u16, align: u8 },
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ElementIndex {
+    coordinate: Operand,
+    pub(super) stride: u64,
+    size: Option<u16>,
+}
+
 pub(super) enum Inst {
     Load(Operand, Ty, Memory),
     VaArg(Operand, Ty, Operand),
@@ -596,7 +643,7 @@ pub(super) enum Inst {
     IndirectAddr(Operand, Slot),
     GlobalAddr(Operand, u32),
     VtableAddr(Operand, u32),
-    Index(Operand, Ty, Operand, Operand),
+    Index(Operand, IndexType, Operand, Operand),
     CopyObj(u32),
     Atomic(u32),
     AtomicFence { order: u8, signal: bool },
@@ -649,6 +696,7 @@ pub(super) struct TargetInstructions {
 
 #[derive(Default)]
 pub(super) struct Function {
+    pub(super) hints: crate::names::types::store::CodegenHints,
     pub(super) slots: Vec<Ty>,
     pub(super) objects: Vec<(u64, u32)>,
     pub(super) copies: Vec<ObjectCopy>,
@@ -661,9 +709,25 @@ pub(super) struct Function {
     pub(super) literals: Vec<Literal>,
 }
 
+impl Function {
+    // CPPGM metadata keys and their text spellings. Both writers publish
+    // the same hints for a locally lowered or imported function body.
+    pub(super) fn hints(&self) -> impl Iterator<Item = (u32, &'static str)> {
+        use crate::names::types::store::CodegenHints;
+        let inline = match self.hints.0 & CodegenHints::INLINE_MASK {
+            CodegenHints::ALWAYS => Some((18, "force_inline=yes")),
+            CodegenHints::INLINE => Some((19, "inline_hint=yes")),
+            CodegenHints::NEVER => Some((20, "no_inline=yes")),
+            _ => None,
+        };
+        let cold = (self.hints.0 & CodegenHints::COLD != 0).then_some((22, "cold=yes"));
+        inline.into_iter().chain(cold)
+    }
+}
+
 pub(super) struct Builder {
     pub(super) body: Function,
-    pub(super) vector_copies: bool,
+    pub(super) mode: CodegenMode,
     pub(super) current: BlockId,
     pub(super) panic: Option<BlockId>,
     pub(super) float_bridge: Option<Slot>,
@@ -685,7 +749,7 @@ impl Builder {
     pub(super) fn new(reserved_blocks: usize) -> Self {
         Self {
             body: Function::default(),
-            vector_copies: false,
+            mode: CodegenMode::Bootstrap,
             current: BlockId::new(0),
             panic: None,
             float_bridge: None,
@@ -796,13 +860,49 @@ impl Builder {
     }
 
     pub(super) fn index(&mut self, ty: Ty, base: Operand, offset: Operand) -> Operand {
-        self.define(|out| Inst::Index(out, ty, base, offset))
+        self.define(|out| Inst::Index(out, IndexType::Scalar(ty), base, offset))
+    }
+
+    // Form the coordinate before projecting the base. Standalone text
+    // keeps the byte multiplication here even for a one-byte element.
+    // A rare large stride need not widen every instruction.
+    pub(super) fn element_index(&mut self, index: Operand, stride: u64) -> ElementIndex {
+        let size = u16::try_from(stride)
+            .ok()
+            .filter(|_| self.mode == CodegenMode::Hosted);
+        let coordinate = match size {
+            Some(0) => self.int(0),
+            Some(_) => index,
+            None => {
+                let scale = self.int(u128::from(stride));
+                self.binary(Binary::Mul, Ty::I64, index, scale)
+            }
+        };
+        ElementIndex {
+            coordinate,
+            stride,
+            size,
+        }
+    }
+
+    pub(super) fn element_pointer(
+        &mut self,
+        base: Operand,
+        index: ElementIndex,
+        align: u32,
+    ) -> Operand {
+        let Some(size @ 2..) = index.size else {
+            return self.byte_index(base, index.coordinate);
+        };
+        let align = u8::try_from(align).unwrap_or(128);
+        let ty = IndexType::Object { size, align };
+        self.define(|out| Inst::Index(out, ty, base, index.coordinate))
     }
 
     pub(super) fn copy_object(&mut self, size: u64, align: u32, source: Memory, target: Memory) {
         // Vector temporaries must stay full-width through intermediate
         // assignments. Splitting the stores stalls a following vector load.
-        if self.vector_copies && size == 16 && align == 16 {
+        if self.mode != CodegenMode::Bootstrap && size == 16 && align == 16 {
             let value = self.load_memory(Ty::V128, source);
             self.store_memory(Ty::V128, value, target);
             return;
