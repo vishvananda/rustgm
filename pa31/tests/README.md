@@ -1,5 +1,11 @@
 # PA31 fixture ownership
 
+- An [implementation for a boxed trait object](spec/hosted-forward-object-header/main.rs)
+  can appear before its principal trait. Resolve the trait and its bounds
+  before checking the implementation. If a box has two `AsRef` implementations,
+  a cast to `&dyn Read` can select the one returning that exact reference.
+  An unconstrained call remains ambiguous.
+
 - For [a borrowed collection passed to an `AsRef<[T]>` parameter](spec/hosted-forwarded-slices/main.rs),
   the implementation for a reference requires its referent to implement
   the same trait. Use that requirement to infer `T`. Check the sizing

@@ -35,7 +35,13 @@ impl Body<'_, '_> {
         // Two applications of the same struct can differ only in
         // their lifetimes. The ordinary reborrow checks those nested
         // regions, including invariance through a mutable reference.
-        if !same_referent && !relation.unsize && !relation.nested_regions {
+        // Relating an open referent to the cast target can determine the
+        // source of a generic conversion. An identity needs no adjustment.
+        if !same_referent
+            && !relation.unsize
+            && !relation.nested_regions
+            && self.scratch.terms.find_root(left) != self.scratch.terms.find_root(right)
+        {
             return Err(self.checker.error(site, "incompatible types"));
         }
         self.record_reborrow(

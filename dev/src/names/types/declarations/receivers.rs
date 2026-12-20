@@ -807,7 +807,10 @@ impl Associated {
             || checker.inspect_source_types() && checker.inspect_traits
             || checker.typed.source_constant_ids.is_some()
             || (checker.for_lowir || checker.inspect_traits)
-                && (!self.type_members.is_empty() || !self.constant_members.is_empty());
+                // A dyn type in an impl header needs the principal trait's
+                // Self and supertraits, even if that trait is declared later.
+                && (checker.graph.syntax_features.trait_objects
+                    || !self.type_members.is_empty() || !self.constant_members.is_empty());
         if needs_readiness && !self.type_members.is_empty() {
             super::traits::results::AssociatedResults::reserve(checker, &self.type_members)?;
         }

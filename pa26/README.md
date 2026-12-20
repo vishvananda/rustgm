@@ -361,6 +361,10 @@ keep that input connected to the object's methods. A call through
 even when the calling module has no import of `Process`. Later calls
 must agree on `T` and respect the declared borrow.
 
+When [one branch already returns a boxed trait object](tests/spec/hosted-box-branch-result/main.rs),
+its type can serve as the result of the entire `if`. The other branch
+must support the conversion even when it appears first.
+
 For a [cast inside an `if` branch](tests/spec/hosted-box-branch-cast/main.rs),
 the expected type of the whole expression can determine the target of
 `as _`. Check each branch against that target, including the required

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-forward-object-header/main.rs",
+  "source_sha256": "b0b556d031134c48c8120a420bd44ecd3c438a5d5e91c8bc2ed015c033ceb3b0",
+  "cfg": [
+    "ambiguous"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0282]",
+    "rustgm": "no applicable method for this receiver"
+  }
+}

@@ -2342,7 +2342,10 @@ impl<'a, 'g> Body<'a, 'g> {
         } else if self.checker.for_lowir
             && hint.is_none_or(|hint| self.shape(hint).1.is_none())
             && left != right
-            && self.nominal_branch_accepts_static((left, lshape), (right, rshape))
+            // The second branch can already have the unsized pointee
+            // that the first one needs, even without an outer hint.
+            && (self.nominal_branch_accepts_static((left, lshape), (right, rshape))
+                || self.unsizing_result_hint(site, left, right)?)
         {
             self.coerce(left, right, then, site)?;
             right

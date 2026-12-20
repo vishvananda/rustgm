@@ -1,5 +1,9 @@
 # PA26 fixture development
 
+When [one branch already returns a boxed trait object](spec/hosted-box-branch-result/main.rs),
+its type can serve as the result of the entire `if`. The other branch
+must support the conversion even when it appears first.
+
 When a factory returns [a trait object with an inferred input](spec/hosted-object-method-input/main.rs),
 keep that input connected to the object's methods. A call through
 `Arc<dyn Process<T>>` can determine `T` from a mutable slice argument
