@@ -253,6 +253,12 @@ a reference for a fresh lifetime on each call. Use its declared
 an inferred integer type. Check the completed signature, mutable access
 to the callback and the type of every argument.
 
+An [optional function pointer](tests/spec/hosted-optional-function/main.rs)
+can use a null pointer to represent `None`, including when the pointer
+is the sole field of a wrapper. Storing that value requires the width
+of the pointer. A call still needs its checked signature and argument
+and result layouts.
+
 When [boxing a generic function](tests/spec/hosted-box-callable/main.rs),
 use the expected `dyn Fn` signature to infer the function's type arguments.
 Check both its own bounds and the object's marker bounds. For example,

@@ -112,7 +112,12 @@ impl Lower<'_> {
     }
 
     pub(super) fn carrier_type(&self, ty: TypeId) -> Ty {
-        if matches!(self.source.types.get(ty), Shape::Reference(..)) {
+        // A function pointer's null niche needs only its storage. Its
+        // argument and result layouts can remain undemanded until a call.
+        if matches!(
+            self.source.types.get(ty),
+            Shape::Reference(..) | Shape::Function { .. }
+        ) {
             Ty::Ptr
         } else {
             self.ty(ty).0

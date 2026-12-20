@@ -38,6 +38,11 @@ a string argument and a callback that accepts any input lifetime.
 function with generic iterator inputs. The `wrong_item` configuration
 requires a callback whose input violates the iterator item equality.
 
+The [optional function pointers](hosted-optional-function.json) appear
+in one-field wrappers with Rust and C calling conventions. Check absent
+values for unused inputs and outputs, then call a present reader. The
+`wrong_result` configuration rejects an incompatible reader.
+
 `hosted-box-markers.json` erases a twenty-level value and checks
 its concrete identity. `hosted-box-markers-raw.json` changes the leaf
 to a raw pointer, which fails the required marker bounds.
