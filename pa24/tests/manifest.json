@@ -20229,6 +20229,108 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/inferred-captures/consume.rs",
+      "source_sha256": "aee56bfb2070267193ed2df47e0caf2c74e962e678d1877204650e6fefd28305",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-captures/use-after-move.rs",
+      "source_sha256": "709fe31adf813095a2ecf4d3501f2140bc52fd0070fca7892717cc815ccfdb59",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/inferred-captures/shared-output.rs",
+      "source_sha256": "2c8ede35395eb8453ced507356141dc313b0ae81509e29326ad6383829d7a54e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-captures/outlives.rs",
+      "source_sha256": "8657e653ed53e1e7266a0551cf1bf1c3b726fada53f50091578ec4b14312ca05",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/inferred-captures/missing-bound.rs",
+      "source_sha256": "008a585590fd17076c59472ba77889131263e71ef0208878c77c9a006563263f",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/inferred-captures/local-result.rs",
+      "source_sha256": "91a8b3c4db0f9f063974acb4b4ebf77e1a5029e1bb1bc67e385c76997019e866",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1081 source files, with 720 accepted
-and 361 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1087 source files, with 723 accepted
+and 364 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 619 runtime comparisons, five
+The accepted native classifications comprise 622 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -13,6 +13,11 @@ rule rather than an unrelated unsupported-feature diagnostic.
 The inventory covers these families:
 
 - Anonymous identity, contextual inference, generic inputs and nested closures.
+  The [inferred captures](spec/inferred-captures/) consume a generic
+  wrapper with an inferred pointee, then reuse the pointee. Reusing the
+  wrapper is an error. A second group returns a record whose fields
+  borrow a capture and a closure parameter. Returning it from the
+  enclosing function requires both borrows to reach the caller.
   The [mapped object borrows](spec/mapped-object-borrows/) test a cast
   of a borrowed value through one or two generic adapters. A local
   reference cannot supply a `'static` object bound.

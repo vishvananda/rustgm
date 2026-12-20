@@ -54,6 +54,12 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  In the [inferred capture cases](tests/spec/inferred-captures/),
+  consuming a wrapper can move it into the closure before the
+  type of its borrowed integer is known. Keep the loan in the
+  environment until the call consumes that environment. If a
+  returned record shares a lifetime between a captured reference
+  and a parameter, choose a lifetime that both can supply.
   A [captured input](tests/spec/copied-inputs/) can be passed by
   value on every invocation when its type has a `Copy` bound.
   This also works when a supertrait of the parameter or associated
