@@ -998,6 +998,16 @@ impl Checker<'_> {
         let mut expected =
             [self.apply_trait_constant_type(source, ty, goal, Some((owner, None)))?];
         self.normalize_owned_signature_results(source, owner, &mut expected, false)?;
+        // Selecting Self::Input can leave an ordinary projection on its
+        // now concrete type, such as <Provider as Source>::Item.
+        if self.typed.types.contains_projection(expected[0]) {
+            self.normalize_closed_result_graph(
+                source,
+                &mut expected,
+                None,
+                super::projections::MISSING_IMPLEMENTATION,
+            )?;
+        }
         Ok(expected[0])
     }
 
@@ -1223,6 +1233,7 @@ impl ConstantFormation {
     }
 
     pub(in crate::names::types) fn check(&mut self, checker: &mut Checker<'_>) -> Result<()> {
+        const LIFETIME: &str = "associated constant type has an unsatisfied lifetime requirement: required lifetime does not outlive its target";
         let early_results = checker
             .typed
             .traits
@@ -1274,7 +1285,32 @@ impl ConstantFormation {
             }
             self.proof
                 .prove_capabilities(&checker.typed, checker.graph, source, [])?;
-            self.proof.check_outlives(checker.graph, source, "associated constant type has an unsatisfied lifetime requirement: required lifetime does not outlive its target")?;
+            // A projected element in a borrowed constant can outlive
+            // the borrow through the projection's inputs. Demand the
+            // member's own outlives clauses only if those inputs fail.
+            let outlives = self.proof.check_formation_outlives_with(
+                &checker.typed,
+                checker.graph,
+                source,
+                |_, _| LIFETIME,
+            );
+            if outlives.is_err()
+                && super::results::ProjectionOutlives::default().add_premises(
+                    checker,
+                    source,
+                    &self.assumptions,
+                    &mut self.proof,
+                )?
+            {
+                self.proof.check_formation_outlives_with(
+                    &checker.typed,
+                    checker.graph,
+                    source,
+                    |_, _| LIFETIME,
+                )?;
+            } else {
+                outlives?;
+            }
         }
         Ok(())
     }

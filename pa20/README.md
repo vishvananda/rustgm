@@ -193,6 +193,13 @@ As in a free constant, an elided reference lifetime in an associated constant's
 type is `'static` when its trait or impl has no lifetime in scope
 (`tests/spec/constants/constant/lowir/elided-static.rs`).
 
+A [static slice constant](tests/spec/constants/projected-slices/) of
+type `&'static [<Self::Input as Source>::Item]` needs a static item type.
+A bound on `Item`, including one inherited through a supertrait, can
+prove this. When each projection has just one input, a static
+`Self::Input` or a static `Self` also suffices. Check the override's
+element type against the selected input's item type.
+
 As for PA19's inherent functions, a value path to an inherent constant leaves
 its owner's omitted arguments open even where they have defaults, also in a
 const argument such as `Encoder<{ Oid::MAX }>`. The one inherent impl with that

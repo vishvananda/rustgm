@@ -30174,6 +30174,118 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/root.rs",
+      "source_sha256": "50814ad03ee81ea5baf29c228a8127020197a047b7c63132ce6d0c1b7a7117df",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/inner.rs",
+      "source_sha256": "df0c1c984d10ec30c13a64737c5123ce1d8d7f9793a0f8d30350966ae436724c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/member.rs",
+      "source_sha256": "2fad99e1d513a056d4b19d6e19cb97b5bf4ce0d70bb39382111645a634f0993e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/selected.rs",
+      "source_sha256": "b161fab50e113d1b67b98c8bb8287e06fa48a349da62a1d4c12492d14009eac1",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/open.rs",
+      "source_sha256": "2947059e0a2a59216003ac96eb55eb8f1c5bcd0c0b12fbe1217762506216c3c8",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/constants/projected-slices/wrong.rs",
+      "source_sha256": "e9ac1ff7c424247f92f559403cf80a9c9b654c7ad6fc7efb290147d253be1aa5",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.constants"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,827 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 731 accepted and
-457 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,833 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 735 accepted and
+459 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -19,6 +19,10 @@ lifetime and referent type.
 
 Fixture families:
 
+- `constants/projected-slices` checks a static slice whose element
+  is the item of an associated input. Compare guarantees on the
+  enclosing trait, its input and the item itself. A missing bound and
+  an override with the wrong element type both fail.
 - `constants/omitted-owner-arguments` covers type and const inference from
   the expected array type of an associated constant, including an omitted
   owner argument that cannot be inferred from the result.
