@@ -161,6 +161,11 @@ LowIR instances.
   of the stored value. This also holds when an inner closure writes the
   value, when the creator reads it through another inferred type, or when
   a `move` closure stores a copy of a reference.
+  A closure can read a container before the first insertion determines
+  its element type. For example, `|| bin.empty()` can check a bin that
+  later holds a reference. Use the lifetime inferred by the caller when
+  checking the read. The caller must still keep each stored value alive
+  through the last use ([examples](tests/spec/pending-callback-inputs/observed/)).
   When a later call supplies the type of an outer closure parameter,
   use the same lifetime for that parameter in nested captures. Keep a
   reference stored through a nested closure live for every subsequent use

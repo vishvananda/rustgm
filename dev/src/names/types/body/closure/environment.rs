@@ -165,6 +165,11 @@ impl<T> Field<T> {
     }
 }
 
+pub(super) struct CaptureInputs {
+    id: ClosureId,
+    fields: Vec<usize>,
+}
+
 struct PendingEnvironment {
     source: Site,
     id: ClosureId,
@@ -2174,6 +2179,91 @@ impl Body<'_, '_> {
                 .insert(def, environment);
         }
         self.scratch.pending_environments = Some(environments);
+        Ok(())
+    }
+
+    // A shared read of a local can precede the use that supplies a
+    // generic field's type. The closure cannot have chosen the missing
+    // regions if those holes are still variables at formation. Import
+    // their final values on resumption under the same proof as an open
+    // result, leaving the stored environment in its owner's frame.
+    pub(super) fn deferred_input_capture(
+        &mut self,
+        id: ClosureId,
+        state: &mut super::State,
+    ) -> Result<Option<CaptureInputs>> {
+        let super::State::Deferred(child) = state else {
+            return Ok(None);
+        };
+        let Some(env) = self
+            .scratch
+            .pending_environments
+            .as_mut()
+            .and_then(|pending| pending.formed.last_mut())
+        else {
+            return Ok(None);
+        };
+        if env.id != id
+            || env.unmapped.is_empty()
+            || env.creator.is_some()
+            || !child.open_components.is_empty()
+            || !child.owned_inputs.is_empty()
+            || !child.body_holes.is_empty()
+            || env
+                .unmapped
+                .iter()
+                .any(|&term| self.scratch.terms.variable_class(term) != Some(Class::Any))
+        {
+            return Ok(None);
+        }
+        let mut fields = Vec::new();
+        for (index, field) in env.environment.fields.iter().enumerate() {
+            if field.proof_ty.concrete().is_some() {
+                continue;
+            }
+            // An already imported borrow has child indices. Keep those
+            // distinct from the creator's late names.
+            let types = &self.checker.typed.types;
+            if field.owned
+                || !field.path.is_empty()
+                || !self.scratch.locals.contains_key(&field.root)
+                || !matches!(
+                    self.scratch.terms.shape(types, field.storage),
+                    Some(Shape::Reference(false, ..))
+                )
+                || self
+                    .scratch
+                    .terms
+                    .has_free_bound_regions(types, field.proof_ty)
+                    .map_err(|failure| self.checker.error(env.source, failure.message()))?
+            {
+                return Ok(None);
+            }
+            fields.push(index);
+        }
+        child.open_components = std::mem::take(&mut env.unmapped);
+        Ok(Some(CaptureInputs { id, fields }))
+    }
+
+    pub(super) fn import_capture_proofs(
+        &mut self,
+        capture: &CaptureInputs,
+        map: &impl Fn(Region, u32) -> Region,
+    ) -> Result<()> {
+        let typed = &mut self.checker.typed;
+        let env = typed
+            .closure_environments
+            .as_mut()
+            .and_then(|envs| envs.get_mut(&capture.id))
+            .ok_or(Missing("settled capture environment"))?;
+        self.scratch.substitutions.reset();
+        for &index in &capture.fields {
+            let field = &mut env.fields[index];
+            field.proof_ty =
+                self.scratch
+                    .substitutions
+                    .rewrite(&mut typed.types, field.proof_ty, 0, map);
+        }
         Ok(())
     }
 

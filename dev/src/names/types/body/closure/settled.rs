@@ -1,8 +1,9 @@
-//! A parked closure resumes after its creator settled a shared output hole.
+//! A parked closure resumes after its creator settled a shared output or capture hole.
 //!
-//! The creator writes the hole in the public frame of the closure signature:
-//! its own universals sit one binder outside the signature and its inference
-//! regions are free. The resumed body reads the hole in the body's frame,
+//! The creator writes an output hole in the public frame of the closure
+//! signature, one binder inside the creator's universals. A captured local
+//! already belongs to the creator's frame. Inference regions are free in
+//! both. The resumed body reads the hole in the body's frame,
 //! where those universals are the leading lexical slots and imported regions
 //! have their own slots. The hole is translated before the body finishes, and
 //! each creator region without a slot gets a new universal of the closure.
@@ -14,24 +15,26 @@
 //! regions of its own frame.
 use super::signature::{CapturedRegions, Scope};
 use super::{
-    Body, BodyScratch, ClosureId, HashMap, NonZeroU32, Predicate, Region, RegionFact, Result,
-    Shape, Site, State, Term, TypeId, TypedCrate, is_shared_input, terms,
+    Body, BodyScratch, ClosureId, HashMap, Predicate, Region, RegionFact, Result, Shape, Site,
+    State, Term, TypeId, TypedCrate, is_shared_input, terms,
 };
 use crate::names::types::regions::capture::OutputSources;
 use crate::names::types::regions::substitute::SignatureOrder;
 
-/// The creator of a parked closure with open output holes.
+/// The creator of a parked closure with open holes.
 pub(super) struct Creator {
     body: Site,
     /// The creator region of each universal slot of the closure, if any.
     origins: Box<[Option<Region>]>,
+    captured: Option<super::environment::CaptureInputs>,
 }
 
-/// Remember the creator of a closure parked with open output holes.
+/// Remember the creator of a closure parked with open holes.
 pub(super) fn record_creator(
     state: &mut State,
     body: Site,
     (scope, captures): (&Scope, &CapturedRegions),
+    captured: Option<super::environment::CaptureInputs>,
 ) {
     let State::Deferred(deferred) = state else {
         return;
@@ -46,7 +49,11 @@ pub(super) fn record_creator(
             (index < scope.lexical() || origin != slot).then_some(origin)
         })
         .collect();
-    deferred.creator = Some(Box::new(Creator { body, origins }));
+    deferred.creator = Some(Box::new(Creator {
+        body,
+        origins,
+        captured,
+    }));
 }
 
 /// Holes translated into a resumed body's frame.
@@ -107,7 +114,7 @@ impl Body<'_, '_> {
         creator: &Creator,
         (lexical, binders): (u32, u32),
     ) -> Result<Option<Settled>> {
-        let mut pending: HashMap<NonZeroU32, u32> = HashMap::default();
+        let mut pending: HashMap<Region, u32> = HashMap::default();
         let mut slots = Vec::new();
         let mut added = 0;
         let mut found = Vec::new();
@@ -130,12 +137,17 @@ impl Body<'_, '_> {
                 let slot = match region {
                     Region::Static | Region::Erased => continue,
                     Region::Pending(id) if is_shared_input(id) => continue,
-                    Region::Bound { depth: 1, index } if index < lexical => index,
-                    Region::Pending(id) => {
-                        if let Some(&slot) = pending.get(&id) {
-                            slot
-                        } else {
-                            let slot = creator
+                    Region::Bound { depth, index }
+                        if depth == u32::from(creator.captured.is_none()) && index < lexical =>
+                    {
+                        index
+                    }
+                    Region::Bound { depth: 0, .. } if creator.captured.is_none() => {
+                        return Ok(None);
+                    }
+                    Region::Pending(_) | Region::Bound { depth: 0, .. } => {
+                        *pending.entry(region).or_insert_with(|| {
+                            creator
                                 .origins
                                 .iter()
                                 .position(|&origin| origin == Some(region))
@@ -145,10 +157,8 @@ impl Body<'_, '_> {
                                         binders + added - 1
                                     },
                                     crate::arena_index::offset,
-                                );
-                            pending.insert(id, slot);
-                            slot
-                        }
+                                )
+                        })
                     }
                     Region::Bound { .. } => return Ok(None),
                 };
@@ -168,8 +178,6 @@ impl Body<'_, '_> {
         if found.is_empty() {
             return Ok(None);
         }
-        let mut pending: Vec<_> = pending.into_iter().collect();
-        pending.sort_unstable();
         let mut settled = Settled {
             holes: Vec::new(),
             types: HashMap::default(),
@@ -177,27 +185,37 @@ impl Body<'_, '_> {
             binders,
             added,
         };
+        let translate = |region, nesting| match region {
+            Region::Bound { depth, index }
+                if creator.captured.is_none() && depth == nesting + 1 =>
+            {
+                Region::Bound {
+                    depth: nesting,
+                    index,
+                }
+            }
+            Region::Bound { depth, index } if creator.captured.is_some() && depth == nesting => {
+                pending
+                    .get(&Region::Bound { depth: 0, index })
+                    .map_or(region, |&index| Region::Bound { depth, index })
+            }
+            Region::Pending(_) => pending.get(&region).map_or(region, |&index| Region::Bound {
+                depth: nesting,
+                index,
+            }),
+            _ => region,
+        };
+        if let Some(capture) = &creator.captured {
+            self.import_capture_proofs(capture, &translate)?;
+        }
+        self.scratch.substitutions.reset();
         for (component, ty) in found {
-            self.scratch.substitutions.reset();
-            let translated =
-                self.scratch.substitutions.rewrite(
-                    &mut self.checker.typed.types,
-                    ty,
-                    0,
-                    &|region, nesting| match region {
-                        Region::Bound { depth, index } if depth == nesting + 1 => Region::Bound {
-                            depth: nesting,
-                            index,
-                        },
-                        Region::Pending(id) => pending
-                            .binary_search_by_key(&id, |&(id, _)| id)
-                            .map_or(region, |found| Region::Bound {
-                                depth: nesting,
-                                index: pending[found].1,
-                            }),
-                        _ => region,
-                    },
-                );
+            let translated = self.scratch.substitutions.rewrite(
+                &mut self.checker.typed.types,
+                ty,
+                0,
+                &translate,
+            );
             settled.types.insert(component, translated);
             settled
                 .holes

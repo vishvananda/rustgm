@@ -991,7 +991,13 @@ impl Body<'_, '_> {
             &mut state,
             &facts,
         )?;
-        settled::record_creator(&mut state, self.regions.root, (&scope, &capture_regions));
+        let captured = self.deferred_input_capture(id, &mut state)?;
+        settled::record_creator(
+            &mut state,
+            self.regions.root,
+            (&scope, &capture_regions),
+            captured,
+        );
         self.scratch.pending_closures.push(Pending {
             id,
             source,

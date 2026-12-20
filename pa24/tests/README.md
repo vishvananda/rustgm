@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 955 source files, with 648 accepted
-and 307 rejected. Every source outcome was independently checked with pinned
+The manifest covers 961 source files, with 652 accepted
+and 309 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 547 runtime comparisons, five
+The accepted native classifications comprise 551 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -33,6 +33,9 @@ The inventory covers these families:
   lifetime argument fixed by the chosen function. By-value method calls
   in nested callbacks preserve input lifetimes alongside inferred arguments
   (`spec/open-closure-results/`).
+- [Shared reads](spec/pending-callback-inputs/observed/) of an empty
+  container before a later write determines the element's type and
+  lifetime. A reference to a local still cannot outlive that local.
 - [Nested calls](spec/open-closure-results/nested-borrow.rs) to a closure
   whose result already has a borrowed field and still needs a type for
   another field. The escaping variant requires an invalid static borrow.
