@@ -16,11 +16,15 @@ foreign unwinding.
   path. Its C++ observer sees the original row drop before the replacement.
   `drop-branch-conflict` overwrites the owner before that reference's
   last use and must fail.
-- `hosted-stack-cleanup.json` builds a pair across a call that can
+- [The stack cleanup program](spec/hosted-stack-cleanup/main.rs)
+  builds a pair across a call that can
   unwind. It checks a live borrow across two partial moves and uses
   each destructor to check its own payload and record the drop order.
-  The [companion inventory](companion-inventory.json) records its
-  source for the installed-library checks in PA46.
+  The normal path records `4321`. When the second field panics before
+  initialization, the cleanup path records `321`. A second drop or a
+  missing drop changes the trace. The [companion inventory](companion-inventory.json)
+  links its [fixture](hosted-stack-cleanup.json) to PA46's
+  [installed-library checks](../../pa46/README.md).
 - The macro fixture catches its own typed panic and then returns a token
   stream through the original `proc_macro` bridge.
 - The dependency workload builds a library guest whose bodies panic only
