@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1161 source files, with 765 accepted
-and 396 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1165 source files, with 767 accepted
+and 398 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 664 runtime comparisons, five
+The accepted native classifications comprise 666 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -28,6 +28,9 @@ The inventory covers these families:
   The [captured slot](spec/captured-slot/) starts empty. Each pair
   stores a borrow through a mutable method, then reads the value
   outside the closure. Only the source array moves between scopes.
+  The [mutable argument](spec/captured-slot/mutable-index.rs) passes
+  the same slot to a helper on two calls. The second write determines
+  the value read later. A read after its array expires must fail.
   The [inferred selector](spec/captured-slot/projected-inferred.rs)
   leaves the parameter type open until the first call. The associated
   result must preserve the lifetime of the borrowed slice in both cases.

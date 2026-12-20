@@ -83,6 +83,10 @@ LowIR instances.
   inserted borrow remains valid even if it comes from an inferred
   argument or a method result. Reading the slot after the closure
   returns is valid only while the borrowed value is still alive.
+  A [helper taking a mutable slot](tests/spec/captured-slot/mutable.rs)
+  may read its previous value and store another one. The lifetime
+  inside the slot must agree in both directions. Check this even
+  when a closure supplies the value by indexing a captured array.
   If an [inferred parameter](tests/spec/captured-slot/projected-inferred.rs)
   selects an associated type, the first call can determine the slot's
   element type. Preserve the lifetime of the selected value when the

@@ -21609,6 +21609,74 @@
       "features": [
         "pa24.closures"
       ]
+    },
+    {
+      "path": "tests/spec/captured-slot/mutable-escape.rs",
+      "source_sha256": "53005438ebe5ce7afa9bf165619e87e7b01adb86b1be6069397f3d752bc6d940",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/captured-slot/mutable-index-escape.rs",
+      "source_sha256": "430e2eb6f014cc89aeed3e7e5f2f6aa0dd0143ddbefc485cd0219bdbc5794bf7",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ]
+    },
+    {
+      "path": "tests/spec/captured-slot/mutable-index.rs",
+      "source_sha256": "015661bfa96c5c72da5d1d3f1a973d733f19d894898ae94a6bfcb15a91f83844",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captured-slot/mutable.rs",
+      "source_sha256": "1d03412e4b69126af60345f7bd8bd900762fb3419286269b2ff12eabf45a55de",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closures"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

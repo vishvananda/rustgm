@@ -77,6 +77,7 @@ enum MoveCheck {
 
 #[derive(Clone, Copy)]
 enum StorageDirection {
+    Mutable,
     Read,
     Write,
 }
@@ -1429,6 +1430,7 @@ impl Body<'_, '_> {
         site: Site,
         storage: Term,
         expected: Term,
+        mutable: bool,
     ) -> Result<()> {
         use declarations::generics::Argument;
         let Some(view) = self
@@ -1493,7 +1495,11 @@ impl Body<'_, '_> {
                 ty,
                 slot,
                 regions,
-                StorageDirection::Read,
+                if mutable {
+                    StorageDirection::Mutable
+                } else {
+                    StorageDirection::Read
+                },
             )?;
         }
         Ok(())
@@ -1552,6 +1558,10 @@ impl Body<'_, '_> {
                 // A write must keep the stored loan valid. A read instead
                 // needs the stored reference to outlive the consumer.
                 let (long, short) = match direction {
+                    StorageDirection::Mutable => {
+                        self.require_predicate(site, Predicate::Region(region, local));
+                        (local, region)
+                    }
                     StorageDirection::Read => (local, region),
                     StorageDirection::Write => (region, local),
                 };
