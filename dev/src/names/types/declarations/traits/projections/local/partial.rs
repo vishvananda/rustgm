@@ -8,21 +8,22 @@ use crate::names::types::terms::Class;
 use std::num::NonZeroU32;
 
 impl LocalProjections {
-    pub(super) fn has_borrowed_callback(
+    pub(super) fn has_closure_argument(
         types: &Types,
         terms: &Terms,
         applied: &HeaderMatch,
     ) -> bool {
-        // A borrowed callback may still be waiting for an error
-        // type from the caller's collection. Keep a link to its
-        // original output variable while the proof is pending.
+        // The caller's collection can determine a callback's error
+        // type whether the iterator takes the closure by value or by
+        // reference. Stay linked to its output while proof is pending.
         applied.arguments.iter().any(|arg| {
             let Argument::Type(ty) = *arg else {
                 return false;
             };
-            let Some(Shape::Reference(_, _, referent)) = terms.shape(types, terms.find_root(ty))
-            else {
-                return false;
+            let referent = match terms.shape(types, terms.find_root(ty)) {
+                Some(Shape::Reference(_, _, referent)) => referent,
+                Some(Shape::Closure(..)) => return true,
+                _ => return false,
             };
             matches!(
                 terms.shape(types, terms.find_root(referent)),

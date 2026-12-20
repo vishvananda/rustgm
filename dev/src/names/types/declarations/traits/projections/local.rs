@@ -2521,15 +2521,15 @@ impl LocalProjections {
                 )
                 && let Some(Selected::Implemented(selected)) = &request.selected
             {
-                let borrowed_callback =
-                    Self::has_borrowed_callback(&checker.typed.types, terms, &selected.applied);
+                let closure_argument =
+                    Self::has_closure_argument(&checker.typed.types, terms, &selected.applied);
                 Self::preview_inferred_result(
                     checker,
                     terms,
                     assumptions,
                     (request.site, request.nesting),
                     (selected.owner, &selected.applied),
-                    (request.result, borrowed_callback),
+                    (request.result, closure_argument),
                 )?;
             }
             if known_inputs

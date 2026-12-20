@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-collected-member/main.rs",
+  "source_sha256": "517eebc5d0d180e8c729958502f32ce3f5f488540b5d3fb232b6346ba95bc7f6",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0609",
+    "rustgm": "unknown aggregate field"
+  }
+}

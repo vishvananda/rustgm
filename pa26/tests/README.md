@@ -205,6 +205,9 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-collected-fields.json` sorts and deduplicates records after a
+fallible collection. `hosted-collected-member.json` rejects an unknown
+field and `hosted-collected-mismatch.json` checks error conversion.
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

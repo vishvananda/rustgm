@@ -481,6 +481,11 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+When a mapper returns `Ok(Request { ... })`, infer the element type
+of `collect::<Result<Vec<_>, _>>()?` early enough to
+[sort and deduplicate by a field](tests/spec/hosted-collected-fields/main.rs).
+Reject unknown fields and incompatible error types.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.
