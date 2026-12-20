@@ -49,6 +49,10 @@ failing case keeps its folders for diagnosis.
     a closure for two element types. It copies the payload through a
     temporary box, checks both returned pointers and observes one guard
     destructor per invocation.
+  - `compiled-boxed-tree` drops a generic tree returned by a trait
+    object. The client reads a counter from the library after filtering
+    out one value and after mapping another. Each caption must be
+    destroyed once.
   - `compiled-tokens` removes the parser library source, reads two
     borrowed tokens in a client and checks the exhausted stream.
   - `compiled-token-method` uses the same library without annotating the

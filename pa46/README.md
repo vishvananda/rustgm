@@ -61,6 +61,11 @@ dependency's source again at every step would check *n(n + 1)/2* crates.
    in a generic closure. Its type may first appear behind a pointer
    in a field. When a client instantiates the closure, copying the
    payload to a method still leaves the allocation to be freed.
+   When the client instantiates a [recursive tree](tests/direct/compiled/boxed_tree.rs),
+   determine whether the value inside each box needs destruction.
+   The client may first encounter the type through a field of an
+   imported generic record. Dropping that record must visit all owned
+   children exactly once.
    Preserve lifetimes when a client supplies the input type of a generic
    function. In the [token reader](tests/direct/compiled/read_tokens.rs),
    the library defines `Stream::Token` for a slice as a borrow from the

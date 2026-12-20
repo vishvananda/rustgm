@@ -52,6 +52,7 @@
     "pa26/tests/hosted-box-callable.json",
     "pa26/tests/hosted-box-markers-raw.json",
     "pa26/tests/hosted-box-markers.json",
+    "pa26/tests/hosted-boxed-cleanup.json",
     "pa26/tests/hosted-boxed-output.json",
     "pa26/tests/hosted-boxed-text-self.json",
     "pa26/tests/hosted-boxed-text.json",

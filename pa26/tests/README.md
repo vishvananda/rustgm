@@ -34,6 +34,9 @@ determine the type of a `PhantomData` field in the next parser.
 borrowed strings. The negative configurations require mutable access,
 a string argument and a callback that accepts any input lifetime.
 
+`hosted-boxed-cleanup.json` counts the drops of a leaf reached through
+the boxed field of a generic record. Reading only the record's status
+code must still drop the leaf once.
 `hosted-box-callable.json` boxes an associated function and a free
 function with generic iterator inputs. The `wrong_item` configuration
 requires a callback whose input violates the iterator item equality.

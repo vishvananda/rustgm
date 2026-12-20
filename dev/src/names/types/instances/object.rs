@@ -700,8 +700,7 @@ impl Selection {
             .get_or_insert_with(|| Box::new(ir::CleanupDemand::new(&checker.typed, true)));
         let start = self.methods.len();
         let recipe = cleanups.callable_storage_recipe(
-            &checker.typed,
-            checker.graph,
+            checker,
             source,
             concrete,
             table,

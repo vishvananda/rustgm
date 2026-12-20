@@ -108,6 +108,11 @@ transparent layout of `T` while suppressing automatic destruction of that
 field. Distinguish actual constructors from calls such as
 `ManuallyDrop::new` when deciding whether storage can be promoted.
 
+When a [generic record contains a box](tests/spec/hosted-boxed-cleanup/main.rs),
+its layout needs only the box pointer. Cleanup also needs the type
+inside the box. Follow owned boxes through a recursive enum and run the
+leaf destructor once, even when the function reads only a scalar field.
+
 A const function can [match a borrowed enum](tests/spec/hosted-const-box-role/main.rs)
 and read a field through a `Box` in one arm. A constant initializer can
 select an arm with no box, while a runtime call reads the boxed field.

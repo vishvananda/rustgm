@@ -1162,11 +1162,64 @@ impl LayoutWork {
         Ok(())
     }
 
+    pub(super) fn prepare_instance_destruction(
+        &mut self,
+        checker: &mut Checker<'_>,
+        source: Site,
+        roots: impl Iterator<Item = TypeId>,
+    ) -> Result<()> {
+        let mut pending = Vec::new();
+        let roots = roots.filter(|&ty| checker.typed.types.storage_needs_drop(ty));
+        self.visit_destruction_roots(&checker.typed, checker.graph, roots, |payload| {
+            pending.push((payload, 0));
+        })?;
+        while let Some((payload, depth)) = pending.pop() {
+            if depth == 128 {
+                return Err(
+                    checker.error(source, "aggregate field substitution work budget exhausted")
+                );
+            }
+            // A concrete Box payload can be interned while specializing a
+            // field, outside the by-value application walk. Its initial
+            // no-drop bit is provisional until its fields are complete.
+            let types = &checker.typed.types;
+            let element = match types.get(payload) {
+                Shape::Slice(element) => element,
+                _ => payload,
+            };
+            checker.with_demanded_storage(|checker| {
+                checker.require_storage_properties(source, element)
+            })?;
+            if payload != element {
+                checker.typed.types.refresh_properties(payload);
+            }
+            if checker.typed.types.storage_needs_drop(payload) {
+                self.visit_destruction_roots(
+                    &checker.typed,
+                    checker.graph,
+                    std::iter::once(payload),
+                    |child| pending.push((child, depth + 1)),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare_destruction_roots(
         &mut self,
         crate_data: &TypedCrate,
         graph: &Graph,
         roots: impl Iterator<Item = TypeId>,
+    ) -> Result<()> {
+        self.visit_destruction_roots(crate_data, graph, roots, |_| {})
+    }
+
+    fn visit_destruction_roots(
+        &mut self,
+        crate_data: &TypedCrate,
+        graph: &Graph,
+        roots: impl Iterator<Item = TypeId>,
+        mut deferred: impl FnMut(TypeId),
     ) -> Result<()> {
         let types = &crate_data.types;
         let aggregates = &crate_data.aggregates;
@@ -1191,13 +1244,23 @@ impl LayoutWork {
                     // Recipes keep a separate canonical owner for all lifetime applications.
                     self.drop_pending.push(owner);
                 }
-                if let Some((_, payload)) = aggregates.box_storage(types, ty)
-                    && types.storage_needs_drop(payload)
-                {
+                if let Some((_, payload)) = aggregates.box_storage(types, ty) {
                     // Allocation contents need their own layout. Following
                     // the edge inside the physical layout walk would make
                     // recursive owning types appear infinitely sized.
-                    self.drop_pending.push(payload);
+                    if types.storage_needs_drop(payload) {
+                        self.drop_pending.push(payload);
+                    } else if !types.has_parameters(payload)
+                        && matches!(
+                            types.get(payload),
+                            Shape::Aggregate(..)
+                                | Shape::Array(..)
+                                | Shape::Slice(_)
+                                | Shape::Tuple(_)
+                        )
+                    {
+                        deferred(payload);
+                    }
                 }
                 if !aggregates.is_union(types, ty) {
                     self.drop_pending.extend(

@@ -188,7 +188,6 @@ impl CleanupDemand {
         let body = model.current_body()?;
         let source = body.source;
         let destroys = body.has(Body::DESTRUCTION);
-        let types = &crate_data.types;
         let layout = if destroys {
             let owned = model
                 .locals(body)
@@ -205,15 +204,12 @@ impl CleanupDemand {
                         .map(|p| p.ty),
                 );
             let work = self.layout.get_or_insert_with(Box::default);
-            work.prepare_destruction_roots(
-                crate_data,
-                graph,
-                owned.filter(|&ty| types.storage_needs_drop(ty)),
-            )?;
+            work.prepare_instance_destruction(checker, source, owned)?;
             Some(&work.layouts)
         } else {
             None
         };
+        let crate_data = &checker.typed;
         let mut checks =
             Checks::new(graph, crate_data, layout).reuse(std::mem::take(&mut self.checks));
         checks.enable_borrow_checks();
@@ -263,15 +259,16 @@ impl CleanupDemand {
 
     pub(in crate::names::types) fn callable_storage_recipe(
         &mut self,
-        typed: &TypedCrate,
-        graph: &Graph,
+        checker: &mut Checker<'_>,
         source: Site,
         concrete: TypeId,
         table: bool,
         methods: &mut Vec<(DefId, Option<TypeId>)>,
     ) -> Result<RecipeId> {
         let work = self.layout.get_or_insert_with(Box::default);
-        work.prepare_destruction_roots(typed, graph, [concrete].into_iter())?;
+        work.prepare_instance_destruction(checker, source, std::iter::once(concrete))?;
+        let typed = &checker.typed;
+        let graph = checker.graph;
         let recipes = &mut self.prepared.recipes;
         recipes.start_table();
         let recipe = if table

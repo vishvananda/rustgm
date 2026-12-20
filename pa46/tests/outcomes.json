@@ -2176,6 +2176,44 @@
       ]
     },
     {
+      "name": "compiled-boxed-tree",
+      "files": [
+        "compiled/boxed_tree.rs",
+        "compiled/use_boxed_tree.rs"
+      ],
+      "steps": [
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/boxed_tree.rs",
+            "--crate-type=lib",
+            "-Cpanic=unwind"
+          ],
+          "status": 0
+        },
+        {
+          "args": [
+            "--edition=2024",
+            "compiled/use_boxed_tree.rs",
+            "--extern",
+            "boxed_tree=libboxed_tree.rlib",
+            "-Cpanic=unwind"
+          ],
+          "status": 0,
+          "remove": [
+            "compiled/boxed_tree.rs"
+          ]
+        }
+      ],
+      "installed_only": true,
+      "runs": [
+        {
+          "program": "use_boxed_tree",
+          "status": 0
+        }
+      ]
+    },
+    {
       "name": "compiled-tokens",
       "files": [
         "compiled/tokens.rs",
