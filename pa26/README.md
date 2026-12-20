@@ -668,6 +668,17 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+A [retention predicate](tests/spec/hosted-retained-reference-set/main.rs)
+can insert copied string references into a captured set. Preserve the
+lifetime of the copied element. A borrow of the callback argument itself
+cannot escape the predicate.
+
+A closure can return a [mapped iterator](tests/spec/hosted-nested-map-chain/main.rs)
+whose `move` callback captures an outer parameter. Infer the parameter
+from calls before proving the callback implements `FnMut`. An
+[iterator chain](tests/spec/hosted-nested-map-group/main.rs) can also
+supply the element type of a collection returned by that callback.
+
 In a [fallible map](tests/spec/hosted-projected-error-collect/main.rs),
 a conversion callback returns `Result<Item, _>`. Its caller can infer
 the error from `collect::<Result<Vec<_>, _>>()?`. A projection such as

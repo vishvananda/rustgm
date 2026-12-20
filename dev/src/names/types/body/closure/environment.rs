@@ -194,8 +194,9 @@ struct PendingEnvironment {
 
 #[derive(Default)]
 pub(in crate::names::types::body) struct PendingEnvironments {
-    // Only closures whose first call can expose a stored projection.
-    pub(super) projected: Option<Box<HashMap<ClosureId, usize>>>,
+    // The first call can settle a stored projection or the access mode
+    // of a nested closure capturing one of the supplied arguments.
+    pub(super) calls: Option<Box<HashMap<ClosureId, usize>>>,
     formed: Vec<PendingEnvironment>,
     late: Vec<(usize, Vec<LateField>)>,
     resumables: Vec<(Site, DefId, Environment<Term>)>,
@@ -1336,8 +1337,15 @@ impl Body<'_, '_> {
         projected: Option<&[Region]>,
     ) -> Result<()> {
         let next = self.regions.next;
+        // An inserted static reference can be shortened by a later use.
+        // Give the shared view a name before ordinary argument coercion.
+        let top_static = matches!(
+            self.shape(actual).1,
+            Some(Shape::Reference(false, Region::Static, _))
+        );
         let mut regions = self.signature_regions(actual, |region| {
             matches!(region, Region::Bound { depth: 0, .. })
+                || top_static && region == Region::Static
                 || matches!(region, Region::Pending(id) if id < next)
         });
         if let Some(stored) = projected {
@@ -1830,6 +1838,42 @@ impl Body<'_, '_> {
         Ok(true)
     }
 
+    pub(super) fn has_pending_formations(scratch: &super::BodyScratch) -> bool {
+        scratch
+            .pending_environments
+            .as_ref()
+            .is_some_and(|pending| !pending.late.is_empty())
+    }
+
+    // A nested closure can capture an untyped input to its creator.
+    // Once a call supplies that input, the environment and its callable
+    // kind can participate in the caller's projection proof.
+    pub(super) fn advance_capture_formations(&mut self) -> Result<()> {
+        let Some(work) = self.scratch.pending_environments.as_ref() else {
+            return Ok(());
+        };
+        if work.late.is_empty() {
+            return Ok(());
+        }
+        let terms = &self.scratch.terms;
+        for (index, fields) in &work.late {
+            let pending = &work.formed[*index];
+            for field in fields {
+                let ty = terms.find_root(pending.environment.fields[field.slot].proof_ty);
+                if !matches!(
+                    terms.variable_class(ty),
+                    Some(Class::Integer | Class::Float)
+                ) && ty
+                    .concrete()
+                    .is_none_or(|ty| self.checker.typed.types.has_regions(ty))
+                {
+                    return Ok(());
+                }
+            }
+        }
+        self.finish_capture_formations()
+    }
+
     pub(in crate::names::types::body) fn finish_capture_formations(&mut self) -> Result<()> {
         if self
             .scratch
@@ -1904,6 +1948,27 @@ impl Body<'_, '_> {
     }
 
     pub(super) fn form_environment(
+        &mut self,
+        source: Site,
+        id: ClosureId,
+        uses: Option<Box<Uses>>,
+        scopes: (&Scope, &CapturedRegions),
+    ) -> Result<Term> {
+        if self.callback_kind == Some((source, CallTrait::Mutable)) {
+            self.checker
+                .typed
+                .mutable_callbacks
+                .get_or_insert_with(Box::default)
+                .insert(id);
+        }
+        let env = match uses {
+            Some(uses) => self.form_capture_fields(source, id, *uses, scopes)?,
+            None => UNIT.into(),
+        };
+        Ok(env)
+    }
+
+    fn form_capture_fields(
         &mut self,
         source: Site,
         id: ClosureId,
@@ -2248,7 +2313,7 @@ impl Body<'_, '_> {
             return Ok(());
         };
         debug_assert!(environments.late.is_empty());
-        environments.projected = None;
+        environments.calls = None;
         for pending in environments.formed.drain(..) {
             self.checker
                 .typed
@@ -2353,7 +2418,7 @@ impl Body<'_, '_> {
         }
         if signature != 0 {
             pending
-                .projected
+                .calls
                 .get_or_insert_with(Box::default)
                 .insert(id, self.scratch.pending_closures.len());
             child.open_components.append(&mut env.unmapped);
@@ -2849,6 +2914,23 @@ impl TypedCrate {
     }
 
     pub(in crate::names::types) fn known_closure_kind(&self, id: ClosureId) -> Option<CallTrait> {
+        let kind = self.capture_kind(id)?;
+        // A contextual FnMut requirement applies even to a captureless
+        // callback. Its body can still use a shared receiver behind the
+        // ordinary FnMut adapter.
+        if kind == CallTrait::Shared
+            && self
+                .mutable_callbacks
+                .as_ref()
+                .is_some_and(|callbacks| callbacks.contains(&id))
+        {
+            Some(CallTrait::Mutable)
+        } else {
+            Some(kind)
+        }
+    }
+
+    fn capture_kind(&self, id: ClosureId) -> Option<CallTrait> {
         if let Some(kind) = self
             .pending_closure_kinds
             .as_ref()
@@ -2865,7 +2947,7 @@ impl TypedCrate {
     }
 
     pub(in crate::names::types) fn closure_kind(&self, id: ClosureId) -> FactResult<CallTrait> {
-        self.known_closure_kind(id)
+        self.capture_kind(id)
             .ok_or(Missing("resolved closure capture access"))
     }
 

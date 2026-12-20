@@ -62,15 +62,10 @@ impl ContextualCallable {
         }
     }
 
-    pub(in crate::names::types) fn consumes_callback(self) -> bool {
-        matches!(
-            self,
-            Self::Function(_, CallTrait::Once)
-                | Self::Source {
-                    kind: CallTrait::Once,
-                    ..
-                }
-        )
+    pub(in crate::names::types) fn kind(self) -> CallTrait {
+        match self {
+            Self::Function(_, kind) | Self::Source { kind, .. } => kind,
+        }
     }
 }
 

@@ -31,6 +31,7 @@ pub(super) use wildcard::Lexical;
 pub(in crate::names::types) use wildcard::WildcardCaptures;
 
 use crate::fasthash::HashSet;
+use crate::names::external::CallTrait;
 
 struct ClosureInputViews<'a> {
     input_views: Option<&'a [Option<TypeId>]>,
@@ -47,7 +48,7 @@ pub(super) use declarations::traits::ContextualCallable;
 
 pub(super) struct CallableHint {
     pub(super) signature: Term,
-    pub(super) consuming: bool,
+    pub(super) kind: CallTrait,
 }
 
 #[derive(Clone, Copy)]
@@ -549,7 +550,7 @@ impl Body<'_, '_> {
     ) -> Result<(Option<Term>, bool)> {
         match selected {
             Some((signature, binders)) => {
-                let consuming = signature.consumes_callback();
+                let consuming = signature.kind() == CallTrait::Once;
                 let signature = self.contextual_callable_type(signature, binders);
                 self.normalize_callable_type(source, signature.into(), false)
                     .map(|ty| (Some(ty), consuming))
@@ -688,12 +689,12 @@ impl Body<'_, '_> {
                 .error(source, "closure requires a supported body owner"));
         }
         let (mut hint, mut consuming) = self.closure_result_hint(source, hint)?;
-        consuming |= self.consuming_callback == Some(source);
+        consuming |= self.callback_kind == Some((source, CallTrait::Once));
         if let Some(current) = hint
             && let Some(callback) = self.aggregate_closure_hint(current)?
         {
             hint = Some(callback.signature);
-            consuming = callback.consuming;
+            consuming = callback.kind == CallTrait::Once;
         }
         // A nested callback can use a region imported by an enclosing
         // capture before the enclosing closure has finished its signature.
@@ -866,10 +867,7 @@ impl Body<'_, '_> {
                 },
             })
         };
-        let env = match capture_uses {
-            Some(uses) => self.form_environment(source, id, *uses, (&scope, &capture_regions))?,
-            None => UNIT.into(),
-        };
+        let env = self.form_environment(source, id, capture_uses, (&scope, &capture_regions))?;
         // Forming the environment may finish an aggregate that contains a
         // newly settled element. Include that binding before leaving the frame.
         self.scratch
@@ -1333,58 +1331,70 @@ impl Body<'_, '_> {
     // Prove its ready bounds in the child's own environment. The caller
     // and child share type variables, but have separate trait observers.
     pub(super) fn advance_child_calls(&mut self) -> Result<()> {
-        for pending in &mut self.scratch.pending_closures {
-            let State::Deferred(child) = &mut pending.state else {
-                continue;
-            };
-            let DeferredScratch::Full(scratch) = &mut child.scratch else {
-                continue;
-            };
-            // Leave terms that require a binder translation for full
-            // closure resumption, where their original names are restored.
-            let output = self.scratch.terms.find_root(child.output);
-            if output.concrete().is_some()
-                || !child.body_holes.is_empty()
-                || !matches!(
-                    self.scratch.terms.shape(&self.checker.typed.types, output),
-                    Some(Shape::Aggregate(..))
-                )
-            {
-                continue;
-            }
-            if child.creator.is_some()
-                && self
-                    .scratch
-                    .terms
-                    .needs_region_translation(&self.checker.typed.types, &child.open_components)
-                    .map_err(|failure| self.checker.error(pending.source, failure.message()))?
-            {
-                continue;
-            }
-            let regions = std::mem::replace(&mut child.regions, RegionUnit::new(pending.root));
-            let mut body = Body::with_regions(
-                self.checker,
-                scratch,
-                regions,
-                child.module,
-                Some(child.output),
-                child.binder.take(),
-            );
-            body.trait_owner = child.trait_owner;
-            body.universal_slots = child.universal_slots;
-            body.scoped_self = child.scoped_self;
-            std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
-            body.scratch.terms.enter_observer_scope();
-            let result = body
-                .prepare_trait_assumptions()
-                .and_then(|()| body.advance_callable_traits());
-            body.pause_closure_traits();
-            std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
-            child.binder = body.binder;
-            child.regions = body.regions;
-            result?;
+        for index in 0..self.scratch.pending_closures.len() {
+            self.advance_deferred_child(index, true)?;
         }
         Ok(())
+    }
+
+    fn advance_deferred_child(&mut self, index: usize, projections: bool) -> Result<()> {
+        let pending = &mut self.scratch.pending_closures[index];
+        let State::Deferred(child) = &mut pending.state else {
+            return Ok(());
+        };
+        let DeferredScratch::Full(scratch) = &mut child.scratch else {
+            return Ok(());
+        };
+        // Leave terms that require a binder translation for full
+        // closure resumption, where their original names are restored.
+        let output = self.scratch.terms.find_root(child.output);
+        let stalled = projections
+            && output.concrete().is_none()
+            && matches!(
+                self.scratch.terms.shape(&self.checker.typed.types, output),
+                Some(Shape::Aggregate(..))
+            );
+        if !child.body_holes.is_empty() || !stalled && !Self::has_pending_formations(scratch) {
+            return Ok(());
+        }
+        if child.creator.is_some()
+            && self
+                .scratch
+                .terms
+                .needs_region_translation(&self.checker.typed.types, &child.open_components)
+                .map_err(|failure| self.checker.error(pending.source, failure.message()))?
+        {
+            return Ok(());
+        }
+        let regions = std::mem::replace(&mut child.regions, RegionUnit::new(pending.root));
+        let mut body = Body::with_regions(
+            self.checker,
+            scratch,
+            regions,
+            child.module,
+            Some(child.output),
+            child.binder.take(),
+        );
+        body.trait_owner = child.trait_owner;
+        body.universal_slots = child.universal_slots;
+        body.scoped_self = child.scoped_self;
+        std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
+        body.scratch.terms.enter_observer_scope();
+        let result = body
+            .prepare_trait_assumptions()
+            .and_then(|()| body.advance_capture_formations())
+            .and_then(|()| {
+                if stalled {
+                    body.advance_callable_traits()
+                } else {
+                    Ok(())
+                }
+            });
+        body.pause_closure_traits();
+        std::mem::swap(&mut body.scratch.terms, &mut self.scratch.terms);
+        child.binder = body.binder;
+        child.regions = body.regions;
+        result
     }
 
     pub(super) fn unresolved_child_dispatch(

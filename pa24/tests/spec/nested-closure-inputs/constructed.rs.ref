@@ -1,0 +1,173 @@
+function @rg.16() -> void {
+  slot $s0 : obj<1x1>
+  slot $s1 : obj<4x4>
+  slot $s2 : obj<4x4>
+  slot $s3 : obj<8x4>
+  slot $s4 : obj<8x4>
+  slot $s5 : i1
+  slot $s6 : i1
+  slot $s7 : obj<4x4>
+  slot $s8 : obj<4x4>
+  slot $s9 : obj<4x4>
+  slot $s10 : obj<8x4>
+  slot $s11 : obj<4x4>
+  slot $s12 : obj<8x4>
+  block ^b0:
+    %t0 = addr $s0
+    %t1 = addr $s7
+    call void @rg.closure.0(%t1, 4)
+    %t2 = addr $s7
+    %t3 = addr $s1
+    copyobj 4x4 %t2, %t3
+    %t4 = addr $s0
+    %t5 = addr $s8
+    call void @rg.closure.0(%t5, 5)
+    %t6 = addr $s8
+    %t7 = addr $s2
+    copyobj 4x4 %t6, %t7
+    %t8 = addr $s1
+    %t9 = addr $s9
+    copyobj 4x4 %t8, %t9
+    %t10 = addr $s10
+    %t11 = addr $s9
+    call void @rg.15.i3(%t10, %t11)
+    %t12 = addr $s10
+    %t13 = addr $s3
+    copyobj 8x4 %t12, %t13
+    %t14 = addr $s2
+    %t15 = addr $s11
+    copyobj 4x4 %t14, %t15
+    %t16 = addr $s12
+    %t17 = addr $s11
+    call void @rg.15.i3(%t16, %t17)
+    %t18 = addr $s12
+    %t19 = addr $s4
+    copyobj 8x4 %t18, %t19
+    %t20 = load u32 $s3
+    %t21 = cmp eq u32 %t20, 4
+    %t22 = convert trunc i1 i64 %t21
+    branch %t22, ^b4, ^b5
+  block ^b5:
+    store i1 %t22, $s6
+    jump ^b6
+  block ^b4:
+    %t23 = addr $s3
+    %t24 = index u8 %t23, 4
+    %t25 = load u32 %t24
+    %t26 = cmp eq u32 %t25, 10
+    %t27 = convert trunc i1 i64 %t26
+    store i1 %t27, $s6
+    jump ^b6
+  block ^b6:
+    %t28 = load i1 $s6
+    branch %t28, ^b1, ^b2
+  block ^b2:
+    store i1 %t28, $s5
+    jump ^b3
+  block ^b1:
+    %t29 = load u32 $s4
+    %t30 = cmp eq u32 %t29, 5
+    %t31 = convert trunc i1 i64 %t30
+    store i1 %t31, $s5
+    jump ^b3
+  block ^b3:
+    %t32 = load i1 $s5
+    %t33 = convert zext i32 i1 %t32
+    %t34 = cmp eq i32 %t33, 0
+    branch %t34, ^b7, ^b8
+  block ^b8:
+    %t35 = cmp eq i32 1, 2147483648
+    %t36 = cmp eq i32 %t33, 4294967295
+    %t37 = binary and i64 %t35, %t36
+    branch %t37, ^b7, ^b9
+  block ^b9:
+    %t38 = binary div i32 1, %t33
+    return void
+  block ^b7:
+    call void @abort()
+    unreachable
+}
+function @rg.closure.0(%p0 : ptr, %p1 : u32) -> void {
+  slot $s0 : u32
+  slot $s1 : obj<4x4>
+  slot $s2 : obj<4x4>
+  block ^b0:
+    store u32 %p1, $s0
+    %t0 = load u32 $s0
+    store u32 %t0, $s1
+    %t1 = addr $s2
+    %t2 = addr $s1
+    call void @rg.14.i5(%t1, %t2)
+    %t3 = addr $s2
+    copyobj 4x4 %t3, %p0
+    return void
+}
+function @rg.15.i3(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<8x4>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 4x4 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    call void @rg.closure.adapter.FnMut.i4(%t2, %t1, 10)
+    %t3 = addr $s1
+    copyobj 8x4 %t3, %p0
+    return void
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.14.i5(%p0 : ptr, %p1 : ptr) -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<4x4>
+  slot $s2 : obj<4x4>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 4x4 %p1, %t0
+    %t1 = addr $s0
+    %t2 = addr $s1
+    copyobj 4x4 %t1, %t2
+    %t3 = addr $s1
+    %t4 = addr $s2
+    copyobj 4x4 %t3, %t4
+    %t5 = addr $s2
+    copyobj 4x4 %t5, %p0
+    return void
+}
+function @rg.closure.adapter.FnMut.i4(%p0 : ptr, %p1 : ptr, %p2 : u32) -> void {
+  slot $s0 : ptr
+  slot $s1 : u32
+  slot $s2 : obj<8x4>
+  block ^b0:
+    store ptr %p1, $s0
+    store u32 %p2, $s1
+    %t0 = load ptr $s0
+    %t1 = load u32 $s1
+    %t2 = addr $s2
+    call void @rg.closure.1(%t2, %t0, %t1)
+    %t3 = addr $s2
+    copyobj 8x4 %t3, %p0
+    return void
+}
+function @rg.closure.1(%p0 : ptr, %p1 : ptr, %p2 : u32) -> void {
+  slot $s0 : ptr
+  slot $s1 : u32
+  slot $s2 : obj<8x4>
+  block ^b0:
+    store ptr %p1, $s0
+    store u32 %p2, $s1
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    %t2 = load u32 $s1
+    store u32 %t1, $s2
+    %t3 = addr $s2
+    %t4 = index u8 %t3, 4
+    store u32 %t2, %t4
+    %t5 = addr $s2
+    copyobj 8x4 %t5, %p0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.16()
+    return i64 0
+}

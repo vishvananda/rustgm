@@ -32,10 +32,11 @@ pub(super) struct Creator {
 }
 
 impl Body<'_, '_> {
-    // The first call can fix the Self type of an associated result written
+    // A call can now supply an argument captured by a nested closure.
+    // The first call can also fix the Self type of an associated result written
     // into a captured container. Name that result in the creator's frame,
     // leaving the child to prove the store into the translated storage.
-    pub(in crate::names::types::body) fn infer_captured_projections(
+    pub(in crate::names::types::body) fn advance_call_captures(
         &mut self,
         site: Site,
         id: ClosureId,
@@ -44,11 +45,12 @@ impl Body<'_, '_> {
             .scratch
             .pending_environments
             .as_deref()
-            .and_then(|pending| pending.projected.as_deref())
-            .and_then(|projected| projected.get(&id))
+            .and_then(|pending| pending.calls.as_deref())
+            .and_then(|calls| calls.get(&id))
         else {
             return Ok(());
         };
+        self.advance_deferred_child(index, false)?;
         let State::Deferred(child) = &self.scratch.pending_closures[index].state else {
             return Ok(());
         };
@@ -127,6 +129,19 @@ impl Body<'_, '_> {
         let State::Deferred(deferred) = state else {
             return Ok(());
         };
+        if deferred
+            .scratch
+            .full()
+            .is_some_and(Self::has_pending_formations)
+        {
+            let index = self.scratch.pending_closures.len();
+            self.scratch
+                .pending_environments
+                .get_or_insert_with(Box::default)
+                .calls
+                .get_or_insert_with(Box::default)
+                .insert(id, index);
+        }
         if deferred.open_components.is_empty() {
             return Ok(());
         }

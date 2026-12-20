@@ -1101,7 +1101,7 @@ impl Body<'_, '_> {
         )?;
         self.record_quantified_call_inputs(site, source, operand, arity);
         if let Some(Shape::Closure(id, ..)) = operand {
-            self.infer_captured_projections(site, id)?;
+            self.advance_call_captures(site, id)?;
         }
         if let Some(dispatch) = dispatch {
             self.settle_operand_dispatch(dispatch, result)?;
@@ -2986,18 +2986,16 @@ impl Body<'_, '_> {
         };
         let context = self.operand_callable_context(callee, template, expected, callback.is_some());
         let previous_context = std::mem::replace(&mut self.aggregate_callable_context, context);
-        let previous_callback = self.consuming_callback;
-        if let Some((closure, hint)) = &callback
-            && hint.consuming
-        {
-            self.consuming_callback = Some(*closure);
+        let previous_callback = self.callback_kind;
+        if let Some((closure, hint)) = &callback {
+            self.callback_kind = Some((*closure, hint.kind));
         }
         let value = match pretyped {
             Some(value) => Ok(value),
             None => self.call_argument_value(site, hint, reachable, later_input),
         };
         self.aggregate_callable_context = previous_context;
-        self.consuming_callback = previous_callback;
+        self.callback_kind = previous_callback;
         self.call_operand = previous;
         let value = value?;
         // A generic function item keeps its own type inside the box. Use

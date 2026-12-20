@@ -328,6 +328,13 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-retained-reference-*.json` covers a captured ordered set and
+a hash set. The failures try to retain a temporary, a call-local borrow
+or an input with insufficient lifetime.
+`hosted-nested-map-*.json` checks a captured input inferred by a later
+call and an empty set whose element comes from a chained iterator. The
+controls reject moving a string out of a reusable callback and passing
+inconsistent arguments.
 `hosted-projected-error-*.json` checks a mapped callback whose error
 type comes from a caller's lifetime-parameterized trait. Exercise both
 returning the collection directly and using `?`, including a missing

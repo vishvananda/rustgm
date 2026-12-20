@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-map-group/main.rs",
+  "source_sha256": "d39f53b1ce00dfd5eba746d4c19f0a6db892a50bb9977a057d103cc7fe6a18e6",
+  "stdout": ""
+}

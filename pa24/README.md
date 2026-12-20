@@ -114,6 +114,14 @@ LowIR instances.
   may read its previous value and store another one. The lifetime
   inside the slot must agree in both directions. Check this even
   when a closure supplies the value by indexing a captured array.
+  A [closure returning another closure](tests/spec/nested-closure-inputs/wrapped.rs)
+  can capture one of its parameters before the parameter type is known.
+  Once a call supplies the argument, determine how the inner closure
+  uses it. Reading a copyable value is compatible with `FnMut`.
+  Moving a non-copyable field out of its environment requires `FnOnce`.
+  When a function requires `FnMut`, a returned callback may need
+  a [mutable binding](tests/spec/nested-closure-inputs/mutable.rs),
+  even if its fields are copyable.
   A [visitor](tests/spec/captured-slot/associated-item/visitor.rs)
   may infer the slot type through a method bound such as
   `I: Supply<Item = T>`. Use the input lifetime from the visitor's

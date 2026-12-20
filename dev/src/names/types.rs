@@ -663,6 +663,7 @@ pub(crate) struct TypedCrate {
     imported_closure_kinds: Option<Box<HashMap<ClosureId, crate::names::external::CallTrait>>>,
     pending_closure_kinds:
         Option<Box<HashMap<ClosureId, Option<crate::names::external::CallTrait>>>>,
+    mutable_callbacks: Option<Box<HashSet<ClosureId>>>,
     opaque_call_adapters: Option<Box<HashMap<Site, TypeId>>>,
     bound_call_receivers: Option<Box<BoundCallReceivers>>,
     generated_bound_calls: Option<Box<HashMap<Site, DefId>>>,
@@ -1693,6 +1694,7 @@ impl Graph {
             named_closures: None,
             imported_closure_kinds: None,
             pending_closure_kinds: None,
+            mutable_callbacks: None,
             bound_call_receivers: None,
             generated_bound_calls: None,
             opaque_call_adapters: None,

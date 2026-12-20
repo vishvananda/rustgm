@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-map-mismatch/main.rs",
+  "source_sha256": "e595f2a3e5e3c0a876a2573a3b8eeaca07b526719a911a97bebffc66abc0a7af",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

@@ -612,7 +612,7 @@ impl Body<'_, '_> {
             // call's inference worklist. Its operands need no extra preview.
             return Ok(None);
         }
-        let consuming = signature.consumes_callback();
+        let kind = signature.kind();
         let signature = self.contextual_callable_type(signature, binders);
         let types = &self.checker.typed.types;
         if binders == 0
@@ -624,7 +624,7 @@ impl Body<'_, '_> {
             // checks the trait predicate against the actual operand.
             return Ok(Some(CallableHint {
                 signature: signature.into(),
-                consuming,
+                kind,
             }));
         }
         let mut actuals = self
@@ -671,12 +671,7 @@ impl Body<'_, '_> {
             .map_or(instantiated, Into::into);
         let normalized = self.normalize_callable_type(callee, instantiated, false)?;
         self.normalize_callable_context(callee, normalized)
-            .map(|signature| {
-                Some(CallableHint {
-                    signature,
-                    consuming,
-                })
-            })
+            .map(|signature| Some(CallableHint { signature, kind }))
     }
 
     fn advance_closure_input_traits(&mut self, site: Site, signature: Term) -> Result<()> {

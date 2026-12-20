@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-nested-map-consume/main.rs",
+  "source_sha256": "b0c91fe1a1d2a873bdbb194668910cce23e59afe18d5f5a6ebae685e2584d84b",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0507",
+    "rustgm": "no applicable method for this receiver"
+  }
+}
