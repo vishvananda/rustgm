@@ -43,6 +43,13 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+An [implementation header](tests/spec/projections/array-header-arguments/)
+can name the associated type of its parameter. In
+`impl<A: Array> Make<A::Item> for Rows<A>`, a known item can fix the
+element of `Rows<[_; 1]>` when `[T; 1]` implements `Array<Item = T>`.
+Check the resulting implementation and all its bounds. A different
+array length still needs its own implementation.
+
 When the first argument fixes `S` in a [call](tests/spec/projections/borrow-arguments/)
 to `fn accept<S: Values>(&S, &S::Item)`, use that choice to check the
 second argument. A value of type `&&S::Item` can then coerce to

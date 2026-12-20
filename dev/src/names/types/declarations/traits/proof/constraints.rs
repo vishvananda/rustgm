@@ -1518,10 +1518,42 @@ impl TraitProof {
                 lifetimes: request.regions,
                 arguments: request.arguments,
             };
-            let Some(application) = goal
+            let mut application = goal
                 .resolve(&mut checker.typed.types, terms)
-                .map_err(|failure| checker.error(source, failure.message()))?
-            else {
+                .map_err(|failure| checker.error(source, failure.message()))?;
+            if application.is_none()
+                && required
+                && checker.for_lowir
+                && !checker.inspect_traits
+                && request.depth == 0
+                && request.family.is_none()
+                && goal.lifetimes == List::EMPTY
+                && goal.arguments.is_empty()
+                && matches!(
+                    terms.shape(&checker.typed.types, terms.find_root(goal.subject)),
+                    Some(Shape::Array(..))
+                )
+                && let Some(result) = terms
+                    .finish_known(&mut checker.typed.types, request.result)
+                    .map_err(|failure| checker.error(source, failure.message()))?
+            {
+                // An impl such as Collect<A::Item> for Rows<A> can identify
+                // an element of A = [_; N] from the known collected item.
+                // Preview the equation and still prove the full projection
+                // below before this header can match.
+                Self::infer_open_member_equation(
+                    checker,
+                    source,
+                    terms,
+                    assumptions,
+                    goal.subject,
+                    (request.member, List::EMPTY, List::EMPTY, result),
+                )?;
+                application = goal
+                    .resolve(&mut checker.typed.types, terms)
+                    .map_err(|failure| checker.error(source, failure.message()))?;
+            }
+            let Some(application) = application else {
                 if required {
                     return Ok(Err(Failure::Unresolved));
                 }

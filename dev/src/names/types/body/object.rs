@@ -340,13 +340,13 @@ impl Body<'_, '_> {
                 continue;
             }
             self.prepare_trait_assumptions()?;
-            TraitProof::infer_open_object_equation(
+            TraitProof::infer_open_member_equation(
                 self.checker,
                 site,
                 &mut self.scratch.terms,
                 &self.scratch.trait_work.assumptions,
                 subject,
-                (member, inputs, result),
+                (member, inputs.lifetimes, inputs.arguments, result),
             )?;
         }
         if self.scratch.terms.find_root(subject).concrete().is_none() {

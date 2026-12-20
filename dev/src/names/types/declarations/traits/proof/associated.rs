@@ -141,13 +141,13 @@ impl TraitProof {
         result.map(|_| progress)
     }
 
-    pub(in crate::names::types) fn infer_open_object_equation(
+    pub(in crate::names::types) fn infer_open_member_equation(
         checker: &mut Checker<'_>,
         source: Site,
         terms: &mut Terms,
         assumptions: &Assumptions,
         subject: Term,
-        (member, inputs, right): (DefId, store::ObjectInputs, TypeId),
+        (member, lifetimes, arguments, right): (DefId, List, List, TypeId),
     ) -> Result<()> {
         let checkpoint = terms.checkpoint();
         let types = checker.typed.types.checkpoint();
@@ -158,8 +158,8 @@ impl TraitProof {
             original: checker.typed.definition_type(member)?,
             depth: 0,
             subject,
-            regions: inputs.lifetimes,
-            arguments: checker.typed.types.arguments.get(inputs.arguments).to_vec(),
+            regions: lifetimes,
+            arguments: checker.typed.types.arguments.get(arguments).to_vec(),
             result: left,
             family: None,
         };
