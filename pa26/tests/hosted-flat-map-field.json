@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-flat-map-field/main.rs",
+  "source_sha256": "b2506f6c5943f8815ee1eb2986a8f170914fded7748d6fc1af24c0f44e58ecea",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0609",
+    "rustgm": "unknown aggregate field"
+  }
+}

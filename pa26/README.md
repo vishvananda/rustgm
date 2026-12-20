@@ -505,6 +505,11 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+A [flattened iterator](tests/spec/hosted-flat-map-item/main.rs) can yield
+a tuple of a copied rule and a borrowed item. Infer the whole tuple from
+`IntoIterator<Item = T>` before checking a callback that destructures `T`.
+The borrowed item still depends on its source.
+
 When a mapper returns `Ok(Request { ... })`, infer the element type
 of `collect::<Result<Vec<_>, _>>()?` early enough to
 [sort and deduplicate by a field](tests/spec/hosted-collected-fields/main.rs).

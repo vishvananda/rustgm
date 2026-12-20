@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-flat-map-move/main.rs",
+  "source_sha256": "b1b46e9cbbd549fb42053c7c987cd621e66aabdddfd30c251a6170b24c465326",
+  "stdout": ""
+}

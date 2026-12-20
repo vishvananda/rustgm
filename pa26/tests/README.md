@@ -222,6 +222,9 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-flat-map-item.json` and `hosted-flat-map-move.json` pass tuples
+from nested iterators to a callback. The rejection cases check tuple
+fields, element types and the lifetime of the iterated slice.
 `hosted-collected-fields.json` sorts and deduplicates records after a
 fallible collection. `hosted-collected-member.json` rejects an unknown
 field and `hosted-collected-mismatch.json` checks error conversion.
