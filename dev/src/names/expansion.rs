@@ -1251,7 +1251,14 @@ impl Session<'_> {
                         continue;
                     }
                     let file = &mut self.graph.modules.files[task.site.file.index()];
-                    file.intern_generated(&mut self.graph.names);
+                    // Eager argument parsing can append a nested invocation. Its
+                    // `$crate` still belongs to the macro that supplied the token.
+                    let expansion = &*self.expansion;
+                    file.intern_appended(
+                        &mut self.graph.names,
+                        |_| false,
+                        |span| expansion.imported_root(task.site.file, span),
+                    );
                     self.invoke(task)?;
                     continue;
                 }

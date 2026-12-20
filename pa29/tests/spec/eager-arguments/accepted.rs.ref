@@ -1,0 +1,25 @@
+global @rg.data.0 : obj<8x1> [storage=readonly] = {
+  u8 118
+  u8 97
+  u8 108
+  u8 117
+  u8 101
+  u8 61
+  u8 52
+  u8 50
+}
+function @rg.15() -> void {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr @rg.data.0
+    store ptr %t0, $s0
+    %t1 = addr $s0
+    %t2 = index u8 %t1, 8
+    store i64 8, %t2
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

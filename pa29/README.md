@@ -16,6 +16,12 @@ consume the original `core` crate.
   Imports, aliases, and re-exports preserve the original definition identity
   and symbol. An extern alias is a name in the client, not the provider's
   identity.
+- Keep the defining crate of `$crate` when parsing the arguments of an
+  eager builtin in an exported macro. In [this client](tests/spec/eager-arguments/accepted.rs),
+  `concat!` must resolve the nested `$crate::label!()` in the provider
+  even though the client exports its own `label!`. A helper
+  [available only in the client](tests/spec/eager-arguments/reject.rs)
+  cannot satisfy a provider's `$crate` path.
 - Resolve visible declarations through the provider's published namespace.
   Keep public bindings independent of their targets' defining paths. A private
   layout can be required by a public signature without making the private

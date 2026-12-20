@@ -279,7 +279,10 @@
     "tests/spec/opaque-call-arguments/provider.rs",
     "tests/spec/opaque-call-arguments/client.rs",
     "tests/spec/promoted-array/provider.rs",
-    "tests/spec/promoted-array/client.rs"
+    "tests/spec/promoted-array/client.rs",
+    "tests/spec/eager-arguments/provider.rs",
+    "tests/spec/eager-arguments/accepted.rs",
+    "tests/spec/eager-arguments/reject.rs"
   ],
   "cases": [
     {
@@ -9063,6 +9066,70 @@
       "native": {
         "kind": "execute",
         "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/eager-arguments/accepted.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport"
+      ],
+      "crates": [
+        {
+          "name": "origin",
+          "path": "tests/spec/eager-arguments/provider.rs",
+          "crate_name": "host",
+          "disambiguator": "eager",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "package": "origin"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/eager-arguments/reject.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport"
+      ],
+      "crates": [
+        {
+          "name": "origin",
+          "path": "tests/spec/eager-arguments/provider.rs",
+          "crate_name": "host",
+          "disambiguator": "eager",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "package": "origin"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
       }
     }
   ]
