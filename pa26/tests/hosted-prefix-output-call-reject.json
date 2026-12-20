@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-prefix-output/call-reject.rs",
+  "source_sha256": "383830504c3129cc475ac19744f7c217083f16f59e9e7d4dc4c3375e99184a69",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "closure signature has an unresolved lifetime"
+  }
+}

@@ -842,6 +842,13 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+A [prefix parser](tests/spec/hosted-prefix-output/prefix.rs) can
+infer a borrowed output from a closure returning `Result<O, E>`.
+The caller can use methods on `O` immediately after `?`. Distinguish a
+slice borrowed from the original input from a
+[borrow of the parser argument](tests/spec/hosted-prefix-output/call-reject.rs)
+that lasts only for the call. Check the error type as well.
+
 A [reader callback](tests/spec/hosted-borrowed-reader-inputs/capture.rs)
 can use a slice from its environment when reading from a stream over
 the same data. A [write](tests/spec/hosted-borrowed-reader-inputs/store.rs)

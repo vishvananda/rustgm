@@ -415,6 +415,10 @@ reference to static storage or write the wrong element type.
 on a function, a closure and an enum with an inferred element. The
 `Copy` and `Clone` cases have a competing method that really does apply.
 
+`hosted-prefix-output-*.json` checks a reader whose output is
+inferred through `Result` and used by method, field or index lookup.
+The controls vary the callback, lifetime, element and error type.
+
 `hosted-borrowed-reader-inputs-*.json` checks inference behind a
 borrowed closure input. The caller must satisfy lifetime constraints
 on captured slices. Include a higher-ranked reader as a control.

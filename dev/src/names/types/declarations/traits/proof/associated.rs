@@ -271,6 +271,40 @@ impl TraitProof {
         }
         let result = terms.find_root(result);
         let output = terms.find_root(output);
+        // For a known Result<&'s [T], E> matched against Result<O, E>,
+        // infer O in the caller. Comparing the original result again under
+        // the callback binder would treat the rebased 's as a call lifetime.
+        // Keep explicit bound regions on the required side in their scope.
+        let open_arguments = match terms.shape(types, output) {
+            Some(Shape::Aggregate(_, _, List::EMPTY, args)) if output.concrete().is_none() => {
+                terms.item_arguments(types, output, args).iter().all(|arg| {
+                    let Argument::Type(slot) = *arg else {
+                        return true;
+                    };
+                    let slot = terms.find_root(slot);
+                    terms.variable_class(slot).is_some()
+                        || slot.concrete().is_some_and(|ty| !types.has_regions(ty))
+                })
+            }
+            _ => false,
+        };
+        if (terms.variable_class(output).is_some() || open_arguments)
+            && let Some(ty) = terms.finish_known(types, result)?
+            && types.has_regions(ty)
+            && let Some([caller]) =
+                rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
+            && caller != ty
+        {
+            terms.relate(
+                types,
+                signature,
+                expected,
+                Relation::CallableInference { inputs_only: true },
+                true,
+            )?;
+            terms.relate(types, output, caller.into(), Relation::TraitEqual, true)?;
+            return Ok(true);
+        }
         // A partially inferred Result<T, E> can already determine T
         // while E remains open. T has to leave the same binder as a
         // complete output would.
@@ -299,23 +333,6 @@ impl TraitProof {
                     terms.relate(types, slot, caller.into(), Relation::TraitEqual, true)?;
                 }
             }
-        }
-        if terms.variable_class(output).is_some()
-            && let Some(ty) = terms.finish_known(types, result)?
-            && types.has_regions(ty)
-            && let Some([caller]) =
-                rebase_callable_types(types, &mut Substituter::default(), [ty], 1)
-            && caller != ty
-        {
-            terms.relate(
-                types,
-                signature,
-                expected,
-                Relation::CallableInference { inputs_only: true },
-                true,
-            )?;
-            terms.relate(types, output, caller.into(), Relation::TraitEqual, true)?;
-            return Ok(true);
         }
         Ok(false)
     }
