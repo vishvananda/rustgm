@@ -164,6 +164,11 @@ LowIR instances.
   Without an expected type, `if` branches, `match` arms and array elements that
   are distinct noncapturing closures, or such closures with function items or
   pointers, join at a function pointer. A capturing closure does not join.
+- For a [borrowed collection](tests/spec/borrowed-producers/), follow the
+  associated type of the iterator or producer that visits its elements.
+  A callback can assign through a mutable element reference and thereby
+  determine the element type of the original collection. Check the
+  selected trait bounds and the lifetime of any reference it stores.
 - A [wrapper](tests/spec/wrapped-output/) can implement a trait with
   `type Output = R` when its callback implements `FnOnce() -> R`.
   Infer the result before using its fields or methods, including when

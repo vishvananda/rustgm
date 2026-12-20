@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1240 source files, with 814 accepted
-and 426 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1253 source files, with 821 accepted
+and 432 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 713 runtime comparisons, five
+The accepted native classifications comprise 720 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -17,6 +17,10 @@ The inventory covers these families:
   existing borrow and a captured one. The result may be used locally
   or returned for a common shorter lifetime. The rejection cases try
   to keep it past one input or use a fixed result without its bound.
+  A [producer](spec/borrowed-producers/) visits an element of a borrowed
+  collection, alone or alongside other elements. The write in the callback
+  determines the element type. Controls require a mutable reference,
+  a compatible element type, sufficient bounds and a valid lifetime.
   The [wrapped results](spec/wrapped-output/) use a trait's associated
   type to relay a callback result. Captures may be shared, exclusive or
   moved. The controls include invalid result types and escaping references.

@@ -2137,7 +2137,9 @@ impl LocalProjections {
             let subject = terms.find_root(goal.subject);
             checker.for_lowir
                 && !checker.inspect_traits
-                && (checker.graph.has_source_sysroot() && subject.concrete().is_none()
+                && (subject.concrete().is_none()
+                    && (checker.graph.has_source_sysroot()
+                        || terms.is_aggregate_reference(&checker.typed.types, subject))
                     || !goal.arguments.is_empty()
                         && matches!(
                             terms.shape(&checker.typed.types, subject),

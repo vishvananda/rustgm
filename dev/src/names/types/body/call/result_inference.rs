@@ -1834,6 +1834,12 @@ impl Body<'_, '_> {
                 let root = terms.find_root(ty);
                 let structured = match terms.shape(types, root) {
                     Some(Shape::Aggregate(..)) => true,
+                    // A borrowed collection can supply a producer whose
+                    // element is still open. Its callback can then infer
+                    // the element by writing through a projected reference.
+                    Some(Shape::Reference(..)) => {
+                        infer_destination && terms.is_aggregate_reference(types, root)
+                    }
                     // The callback inputs can determine a generic function
                     // item's substitutions before its result is known.
                     Some(Shape::Item(..)) => callable_output == Some(member) && infer_destination,

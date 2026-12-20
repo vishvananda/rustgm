@@ -22990,6 +22990,229 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/single.rs",
+      "source_sha256": "d612ced95c3aee03c47618cb639cbed78af703ac0a6c08d3be090cce908e2f1e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/no-item.rs",
+      "source_sha256": "4e9cf71959b1c059b650bc7c825f119198fc7ea3fa0dbc31e4d4af046eccb16d",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/pair.rs",
+      "source_sha256": "643e2b3a0315dcbb77e19f1e8b2ed7483532bb1ac8e7292c9563e3c85e4350e2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/mutable.rs",
+      "source_sha256": "c5aa79daa6ee146d3d17e298b859d6bdc7a2188a62665b1b48abfa9d13b8318e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/redirect.rs",
+      "source_sha256": "77213b69c1e0ce5da3dd14eabbc7e18b5816451fc9ce52c7c828cb9a6c792df9",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/blanket.rs",
+      "source_sha256": "a703ed4b9afc6986bdb461823bf96ac60c7257e9e1c0482863b271c7e42ad81c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/storage.rs",
+      "source_sha256": "63c16ad07b48c98db1138253ce2c520e386638ed41c7d8e9502f04d7f310ee6f",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/borrowed-producers/bound.rs",
+      "source_sha256": "59617f2dc74191bbc42f6f3c8bc70dd9112aefdd777a4398290d8288fd65e6d4",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-producers/readonly.rs",
+      "source_sha256": "fef0e567b7feb686b91e46a429115d89807e886adb2e953f0acb533205d21ea9",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-producers/wrong-result.rs",
+      "source_sha256": "7725d581456157da1afe118b0b5bdb70caa777f279f17797bdd9eadbc53fd694",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-producers/wrong-update.rs",
+      "source_sha256": "4f8984a0770bc20af681ccd6e39b06d519017aafeb74d3e5dfce3c3d216dc04a",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-producers/escape.rs",
+      "source_sha256": "7e6d4bd1dd16ac9cde14b4880d5634067d9813816e0873c2f39b385cbe09199c",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/borrowed-producers/unconstrained.rs",
+      "source_sha256": "de77333631cf0cb25c5f2c0f59a50d042e1353017dd5e0208ede431eee1da305",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

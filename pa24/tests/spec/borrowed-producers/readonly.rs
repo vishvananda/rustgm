@@ -1,0 +1,44 @@
+struct Array<T> {
+    first: T,
+}
+struct View<T>(T);
+trait Producer {
+    type Item;
+    fn take(self) -> Self::Item;
+}
+impl<T> Producer for View<T> {
+    type Item = T;
+    fn take(self) -> T {
+        self.0
+    }
+}
+trait Feed {
+    type Item;
+    type Output: Producer<Item = Self::Item>;
+    fn open(self) -> Self::Output;
+}
+impl<'a, A: 'a> Feed for &'a Array<A> {
+    type Item = &'a A;
+    type Output = View<&'a A>;
+    fn open(self) -> Self::Output {
+        View(&self.first)
+    }
+}
+struct Pair<P>(P);
+impl<P: Producer> Pair<(P,)> {
+    fn from<F: Feed<Output = P, Item = P::Item>>(source: F) -> Self {
+        Pair((source.open(),))
+    }
+    fn visit<F: FnOnce(P::Item)>(self, f: F) {
+        f(self.0.0.take());
+    }
+}
+fn zeros<A>() -> Array<A> {
+    loop {}
+}
+fn build<A: Copy>(value: A) -> Array<A> {
+    let mut out = zeros();
+    Pair::from(&out).visit(|o| *o = value);
+    out
+}
+fn main() {}

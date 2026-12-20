@@ -703,6 +703,11 @@ impl Terms {
         }
     }
 
+    pub(super) fn is_aggregate_reference(&self, types: &Types, root: Term) -> bool {
+        matches!(self.shape(types, root), Some(Shape::Reference(_, _, referent))
+            if matches!(self.shape(types, self.find_root(referent)), Some(Shape::Aggregate(..))))
+    }
+
     pub(super) fn list_len(&self, types: &Types, owner: Term, list: List) -> usize {
         if owner.concrete().is_some() {
             types.lists.get(list).len()
