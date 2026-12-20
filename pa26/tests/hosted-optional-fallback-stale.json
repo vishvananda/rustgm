@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-optional-fallback-stale/main.rs",
+  "source_sha256": "80e7fd26883aeadbf3cba18a790576205b42800860f766c23b5c0352e3a4d820",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0506",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

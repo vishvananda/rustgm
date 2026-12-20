@@ -584,6 +584,12 @@ surrounding result can determine the array length and the reference
 lifetime after the closure is formed. Keep the borrow tied to the
 group that owns the elements. A different length returns an error.
 
+In [`Option::map_or_else`](tests/spec/hosted-optional-fallback/main.rs),
+the fallback may borrow a field of one argument and the mapper may
+return a borrow of another. Infer a common result lifetime. Once the
+borrow's last use has passed, the original option may be replaced.
+An assignment before that use still conflicts with the loan.
+
 When iterating over [optional enum variants](tests/spec/hosted-flatten-variants/main.rs),
 the loop body can supply their type arguments through `push`. Retain
 that connection across `flatten`, including when the vector comes from a

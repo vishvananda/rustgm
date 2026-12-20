@@ -282,6 +282,10 @@ record field. Its `-wrong` case supplies an incompatible signed range.
 `and_then` to an array reference of the requested length. The `-escape`
 case attempts to return that reference for `'static`.
 
+`hosted-optional-fallback*.json` covers borrowed results from
+`map_or_else`, including a tuple containing an owned vector and
+a borrowed field. Replacing the option before using the reference
+or returning a borrow beyond one of the inputs fails.
 `hosted-flatten-variants.json` and `hosted-flatten-entry.json` infer
 arguments of enum variants from their destination vector. Both
 `-wrong` cases supply a conflicting explicit argument.
