@@ -333,8 +333,8 @@ impl Provenance {
         self.values[loan.value.index()]
     }
 
-    // A call can return an aggregate holding a mutable reference. Its
-    // address is opaque, but the field is a new value on each visit.
+    // A field borrowed through a call's mutable result can have an
+    // opaque address. Each visit to the call produces a new value.
     pub(super) fn opaque_call(
         &self,
         cx: &Context<'_>,
@@ -1025,10 +1025,13 @@ impl Provenance {
                         }
                     }
                     if !stacks.is_empty() {
-                        if !query.fields.is_empty() {
-                            // Fields returned by an opaque call can be
-                            // disjoint. Follow the argument for permissions
-                            // while keeping the field's address identity.
+                        if !query.fields.is_empty()
+                            || mutable && matches!(query.suffix.last(), Some(Step::Field(_)))
+                        {
+                            // The result can contain a reference or expose
+                            // fields through one. Keep the result's address
+                            // for those fields and follow the argument for
+                            // permission to reborrow.
                             if query.opaque.is_none() {
                                 let result = places.opaque_result(value);
                                 let field = suffix_path(places, result, &query.fields);

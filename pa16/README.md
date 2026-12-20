@@ -43,6 +43,10 @@ an enum by a method. Follow the reaching writes from each match arm to
 the call that supplied its reference. A new result can replace the old
 one while a borrow of the current child still prevents a write through
 its parent ([cursor methods](tests/spec/loans/cursor-method/)).
+If the method returns a mutable reference to an enum, the cursor can
+also advance to a [field of its variant](tests/spec/loans/cursor-result-fields/).
+Track that field on each result. Access to the parent still conflicts
+with a live exclusive borrow of the child.
 
 In a loop that advances a shared slice by several different offsets,
 retain the origins of the slice across branches and calls. Share searches
