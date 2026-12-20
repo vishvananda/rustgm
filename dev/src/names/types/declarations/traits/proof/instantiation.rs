@@ -138,6 +138,9 @@ pub(in crate::names::types::declarations::traits) fn substitute_condition_type(
         };
         super::regions::substitute::Substituter::default().apply(types, ty, 0, &env)
     };
+    if !types.has_parameters(ty) {
+        return Ok(ty.into());
+    }
     let generics = &checker.generics;
     let mut substitute = Substitute::new(types, terms, checker.graph, source, |def| {
         owner.and_then(|owner| generics.argument(owner, arguments, def))
@@ -145,7 +148,7 @@ pub(in crate::names::types::declarations::traits) fn substitute_condition_type(
     if let Some(projections) = projections {
         substitute = substitute.collect_projections(projections);
     }
-    substitute.apply(ty)
+    substitute.apply_once(ty)
 }
 
 pub(in crate::names::types::declarations::traits) fn complete_projection_arguments(

@@ -78,8 +78,10 @@ impl Writer {
 }
 
 pub(in crate::names) struct Reader<'a> {
+    // Keep the unread suffix so a scalar read needs only one length check.
+    // Framed row ranges still use offsets relative to the original section.
     bytes: &'a [u8],
-    offset: usize,
+    section_len: usize,
     pub(in crate::names) proof_regions: bool,
 }
 
@@ -87,36 +89,33 @@ impl<'a> Reader<'a> {
     pub(in crate::names) fn new(bytes: &'a [u8]) -> Self {
         Self {
             bytes,
-            offset: 0,
+            section_len: bytes.len(),
             proof_regions: false,
         }
     }
 
     pub(in crate::names) fn remaining(&self) -> &'a [u8] {
-        &self.bytes[self.offset..]
+        self.bytes
     }
 
     pub(super) fn take(&mut self, size: usize) -> Result<&'a [u8]> {
-        let end = self
-            .offset
-            .checked_add(size)
-            .ok_or("oversized metadata range")?;
-        let bytes = self
-            .bytes
-            .get(self.offset..end)
-            .ok_or("truncated metadata")?;
-        self.offset = end;
-        Ok(bytes)
-    }
-
-    pub(super) fn fixed<const WIDTH: usize>(&mut self) -> Result<[u8; WIDTH]> {
-        self.take(WIDTH)?
-            .try_into()
-            .map_err(|_| "invalid metadata scalar width")
+        let Some((prefix, rest)) = self.bytes.split_at_checked(size) else {
+            return Err(if self.position().checked_add(size).is_none() {
+                "oversized metadata range"
+            } else {
+                "truncated metadata"
+            });
+        };
+        self.bytes = rest;
+        Ok(prefix)
     }
 
     pub(in crate::names) fn byte(&mut self) -> Result<u8> {
-        Ok(self.take(1)?[0])
+        let Some((&byte, rest)) = self.bytes.split_first() else {
+            return Err("truncated metadata");
+        };
+        self.bytes = rest;
+        Ok(byte)
     }
 
     pub(in crate::names) fn boolean(&mut self) -> Result<bool> {
@@ -127,14 +126,24 @@ impl<'a> Reader<'a> {
         }
     }
 
+    pub(super) fn fixed<const N: usize>(&mut self) -> Result<[u8; N]> {
+        let Some((word, rest)) = self.bytes.split_first_chunk() else {
+            return Err("truncated metadata");
+        };
+        self.bytes = rest;
+        Ok(*word)
+    }
+
     pub(in crate::names) fn word(&mut self) -> Result<u32> {
         Ok(u32::from_le_bytes(self.fixed()?))
     }
 
     pub(in crate::names) fn compact_word(&mut self) -> Result<u32> {
         let mut value = 0;
-        for shift in (0..32).step_by(7) {
+        let mut shift = 0;
+        loop {
             let byte = self.byte()?;
+            // The fifth byte has four usable bits and cannot continue.
             if shift == 28 && byte > 0x0f {
                 return Err("oversized metadata integer");
             }
@@ -142,8 +151,8 @@ impl<'a> Reader<'a> {
             if byte < 0x80 {
                 return Ok(value);
             }
+            shift += 7;
         }
-        Err("oversized metadata integer")
     }
 
     pub(in crate::names) fn wide(&mut self) -> Result<u64> {
@@ -165,7 +174,7 @@ impl<'a> Reader<'a> {
     }
 
     pub(in crate::names) fn bounded_count(&self, count: usize, min_size: usize) -> Result<usize> {
-        if count > (self.bytes.len() - self.offset) / min_size {
+        if count > self.bytes.len() / min_size {
             return Err("metadata table exceeds its section");
         }
         Ok(count)
@@ -203,10 +212,10 @@ impl<'a> Reader<'a> {
         let mut rows = Ok(Vec::with_capacity(count));
         for _ in 0..count {
             let size = self.word()? as usize;
-            let start = self.offset;
+            let start = self.position();
             self.take(size)?;
             if let Ok(previous) = &mut rows {
-                match decode(wire_index(start)?..wire_index(self.offset)?, previous) {
+                match decode(wire_index(start)?..wire_index(self.position())?, previous) {
                     Ok(row) => previous.push(row),
                     // A framing error anywhere in this table takes precedence.
                     Err(error) => rows = Err(error),
@@ -225,10 +234,65 @@ impl<'a> Reader<'a> {
     }
 
     pub(in crate::names) fn finished(&self) -> bool {
-        self.offset == self.bytes.len()
+        self.bytes.is_empty()
     }
 
     pub(super) fn position(&self) -> usize {
-        self.offset
+        self.section_len - self.bytes.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Reader, Writer};
+
+    #[test]
+    fn short_fields_preserve_the_unread_suffix() {
+        let mut reader = Reader::new(&[9, 1, 2, 3]);
+        assert_eq!(reader.take(usize::MAX), Err("truncated metadata"));
+        assert_eq!(reader.byte(), Ok(9));
+        assert_eq!(reader.take(usize::MAX), Err("oversized metadata range"));
+        assert_eq!(reader.word(), Err("truncated metadata"));
+        assert_eq!(reader.wide(), Err("truncated metadata"));
+        assert_eq!(reader.bits(), Err("truncated metadata"));
+        assert_eq!(reader.remaining(), &[1, 2, 3]);
+        assert_eq!(reader.fixed(), Ok([1, 2, 3]));
+        assert_eq!(reader.byte(), Err("truncated metadata"));
+        assert_eq!(reader.position(), 4);
+    }
+
+    #[test]
+    fn compact_word_stops_at_the_fifth_byte() {
+        let mut bytes = Writer::default();
+        let values = [0, 127, 128, 1 << 14, 1 << 21, 1 << 28, u32::MAX];
+        for value in values {
+            bytes.compact_word(value);
+        }
+        let mut reader = Reader::new(&bytes.0);
+        for value in values {
+            assert_eq!(reader.compact_word(), Ok(value));
+        }
+        assert_eq!(reader.finish(), Ok(()));
+        for last in [16, 128, 255] {
+            let encoded = [128, 128, 128, 128, last, 37];
+            let mut reader = Reader::new(&encoded);
+            assert_eq!(reader.compact_word(), Err("oversized metadata integer"));
+            assert_eq!(reader.byte(), Ok(37));
+        }
+        let mut short = Reader::new(&[128; 4]);
+        assert_eq!(short.compact_word(), Err("truncated metadata"));
+        assert_eq!(short.position(), 4);
+    }
+
+    #[test]
+    fn row_ranges_are_section_relative_and_framing_errors_win() {
+        let bytes = [7, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 42, 11];
+        let mut reader = Reader::new(&bytes);
+        assert_eq!(reader.byte(), Ok(7));
+        assert_eq!(reader.rows(), Ok(vec![9..9, 13..14]));
+        assert_eq!(reader.remaining(), &[11]);
+        let mut short = Reader::new(&bytes[1..13]);
+        let decoded = short.decode_rows::<()>(|_, _| Err("invalid row"));
+        assert_eq!(decoded, Err("truncated metadata"));
     }
 }

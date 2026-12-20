@@ -272,6 +272,18 @@ impl<'a, A: Fn(DefId) -> Option<Argument>> Substitute<'a, A> {
         }
     }
 
+    // An isolated parameter at depth zero needs no worklist or result map.
+    // Consume the substitution so a later root cannot reuse the walk.
+    pub(in crate::names::types) fn apply_once(mut self, root: TypeId) -> Result<Term> {
+        if let Shape::Parameter(parameter, _) = self.walk.types.get(root) {
+            return Ok(self
+                .walk
+                .replace_parameter(&self.argument, parameter, 0)?
+                .unwrap_or(root.into()));
+        }
+        self.apply(root)
+    }
+
     pub(in crate::names::types) fn apply(&mut self, root: TypeId) -> Result<Term> {
         self.apply_at_depth(root, 0)
     }
