@@ -150,11 +150,15 @@ impl TraitProof {
                 Predicate::Trait(_) => {}
                 Predicate::ForAll(id) => {
                     if !complete {
-                        if let ConditionSite::Implementation { goal, .. } = condition_site
+                        if let ConditionSite::Implementation { goal, probing, .. } = condition_site
                             && self.impossible_pending_premise(
                                 (checker, source, terms),
                                 assumptions,
-                                (id, matches!(goal.origin, Some(GoalOrigin::MethodProbe))),
+                                (
+                                    id,
+                                    matches!(goal.origin, Some(GoalOrigin::MethodProbe)),
+                                    probing,
+                                ),
                                 environment,
                                 &mut condition_types,
                             )?
@@ -264,7 +268,7 @@ impl TraitProof {
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,
         assumptions: &Assumptions,
-        (id, lookup): (regions::quantified::Id, bool),
+        (id, mut lookup, probing): (regions::quantified::Id, bool, bool),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
         substitute: &mut regions::substitute::Substituter,
     ) -> Result<bool> {
@@ -284,6 +288,10 @@ impl TraitProof {
             && let subject = terms.find_root(subject)
             && let Some(shape) = terms.shape(types, subject)
         {
+            // A reference can implement the call traits through a
+            // forwarding impl. Check that premise before retaining a
+            // competing blanket impl whose other arguments are open.
+            lookup |= probing && matches!(shape, Shape::Reference(..));
             if let Shape::Closure(_, signature, ..) = shape
                 && let signature = terms.find_root(signature)
                 && let Some(Shape::Function { parameters, .. }) = terms.shape(types, signature)

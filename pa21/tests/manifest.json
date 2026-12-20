@@ -17245,6 +17245,118 @@
         "pa21.binders"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/forward.rs",
+      "source_sha256": "ab093e87bf9052e4f7a1e08802a4a3c9f764166fe1cc901531b989607e75f189",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/missing.rs",
+      "source_sha256": "7800648a7a8778f6d12f171080c25c63a17b7e6b956849da7366c054915ac410",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/number.rs",
+      "source_sha256": "c62647ad4904804e8d814905d5763ff95276e9fe7287a1da415a074f301880c2",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/value.rs",
+      "source_sha256": "5b65f316b095d729d4b16e954a69cdd15288db386287febbc761f128cf3aa6e8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/wrapped.rs",
+      "source_sha256": "57a6ae12181a12b19c14cc7215548821cfbba1cde89942e91da1fa9739152564",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/opaque/adapter-inputs/wrong.rs",
+      "source_sha256": "6ad3f1317e6555ff5f0ede1b522aabc85a0abc39853459af80bfdaaaaccf7b53",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa21.opaque-results"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

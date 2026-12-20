@@ -1596,7 +1596,7 @@ impl Body<'_, '_> {
         &mut self,
         id: OpaqueId,
         subject: Term,
-        callable: bool,
+        prove_bound: bool,
     ) -> Result<()> {
         let count = self.checker.typed.opaque_declaration(id)?.bounds.len();
         for row in 0..count {
@@ -1614,10 +1614,10 @@ impl Body<'_, '_> {
             let source = declaration.source;
             let mut goal = Goal::from_application(&typed.types, bound);
             goal.subject = subject;
-            if callable {
-                // A callable premise can constrain an item's or closure's
-                // signature. Infer those arguments before checking the
-                // body's pending requirements.
+            if prove_bound {
+                // A public bound can constrain the signature of a callback
+                // or the type parameters of its adapter. Infer those inputs
+                // before checking the body's pending requirements.
                 self.prove_body_trait(source, &goal)?;
             } else {
                 // A forwarded opaque result exposes its public bounds.
@@ -1680,18 +1680,19 @@ impl Body<'_, '_> {
                 }
                 continue;
             }
-            if matches!(shape, Some(Shape::Opaque(_, _, List::EMPTY, _))) {
+            if matches!(shape, Some(Shape::Opaque(..))) {
                 self.infer_opaque_result_arguments(id, subject, false)?;
             }
             let typed = &self.checker.typed;
             let declaration = typed.opaque_declaration(id)?;
             let source = declaration.source;
-            let callable = matches!(shape, Some(Shape::Item(..) | Shape::Closure(..)));
+            let prove_bound = matches!(shape, Some(Shape::Item(..) | Shape::Closure(..)))
+                || self.checker.for_lowir && matches!(shape, Some(Shape::Aggregate(..)));
             let projection = declaration
                 .bounds
                 .iter()
                 .any(|&(_, predicate)| matches!(predicate, Predicate::ProjectionEq(..)));
-            if !callable && !projection {
+            if !prove_bound && !projection {
                 continue;
             }
             // The body determines the hidden type's shape. Once its
@@ -1710,7 +1711,7 @@ impl Body<'_, '_> {
                 continue;
             }
             let count = declaration.bounds.len();
-            if callable {
+            if prove_bound {
                 self.infer_opaque_result_arguments(id, subject, true)?;
                 if !projection {
                     continue;

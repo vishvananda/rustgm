@@ -179,6 +179,13 @@ hide a chain of pairs. The public item bound still checks the lifetimes
 of both inputs at each step. An unrelated shorter input cannot supply
 the advertised borrow, and a generic input cannot become static.
 
+A [generic constructor](tests/spec/opaque/adapter-inputs/value.rs)
+can supply the hidden type. Use the declared trait bound to infer its
+remaining arguments. For example, `impl Value<u8>` constrains `T` in
+`Producer<T>` when `Producer<T>` implements `Value<T>`. A captured
+lifetime does not prevent a caller from matching a type parameter
+in a direct public bound. Check the complete bound afterwards.
+
 An [unsuffixed literal](tests/spec/opaque/numeric-results/) can be
 the hidden type. For example, if only `u16` implements `Number`,
 returning `31` from `fn sample() -> impl Number` selects `u16`.

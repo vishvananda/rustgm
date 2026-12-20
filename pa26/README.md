@@ -543,6 +543,18 @@ a later element may determine the common target. For example, use
 `&str` for `[&String::from("a"), "b"]`. Apply each required `Deref`
 coercion and check the lifetime of every reference.
 
+A [generic function used as a callback](tests/spec/hosted-inferred-callback-item/main.rs)
+can receive its type argument after the caller has opened the signature.
+If that argument is a slice borrowed from the caller, keep its lifetime
+in the caller's scope. Opening the callback's own binder must preserve it.
+
+A [parser adapter](tests/spec/hosted-opaque-adapter/main.rs) has both
+a direct implementation for text and a blanket implementation restricted
+to callbacks. Check the call requirement before treating the two as
+competing matches. Use the declared result bound to infer the adapter's
+input and error types. A [reader](tests/spec/hosted-reader-inputs/main.rs)
+also keeps the input lifetime when its result discards the character read.
+
 A [forwarding method](tests/spec/hosted-borrowed-argument/main.rs)
 borrows an owned argument and calls another implementation. Match
 the receiver at its declared lifetime. Instantiate the quantified

@@ -135,7 +135,10 @@ impl TraitProof {
     ) -> Result<bool> {
         use super::{Failure, List, Predicate, Relation, Shape};
         let types = &checker.typed.types;
-        let Some(Shape::Opaque(id, _, List::EMPTY, captured)) = terms.shape(types, root) else {
+        // Only direct type parameters are related below. The producer
+        // can also capture lifetimes, which remain on the opaque result
+        // for the complete proof.
+        let Some(Shape::Opaque(id, _, _, captured)) = terms.shape(types, root) else {
             return Ok(false);
         };
         let decl = checker.typed.opaque_by_id(id);

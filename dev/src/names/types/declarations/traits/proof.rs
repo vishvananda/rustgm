@@ -272,6 +272,7 @@ enum ConditionSite<'a> {
     },
     Implementation {
         goal: &'a Goal,
+        probing: bool,
         grouped: bool,
     },
     InherentConstant,
@@ -2134,6 +2135,7 @@ impl TraitProof {
                 implementation.owner,
                 ConditionSite::Implementation {
                     goal,
+                    probing: !commit,
                     grouped: commit
                         && self.body_condition_mode.is_some()
                         && (self.depth == 1

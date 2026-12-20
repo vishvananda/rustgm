@@ -675,12 +675,6 @@ impl TraitProof {
         let Shape::Item(_, signature, ..) = typed.types.get(declaration) else {
             return Ok(None);
         };
-        if !matches!(
-            typed.types.get(signature),
-            Shape::Function { binders: 0, .. }
-        ) {
-            return Ok(None);
-        }
         // Arguments inferred after opening a signature belong to the caller's
         // frame. Reapply them under the declaration's signature binder before
         // projecting the result.
@@ -918,6 +912,17 @@ impl TraitProof {
         if signature == required {
             return Ok(Outcome::Proven(Evidence::Builtin));
         }
+        // A late-inferred item argument may contain a lifetime from
+        // the caller. Reinsert it under the declaration binder before
+        // opening the signature, so it cannot name a callback slot.
+        let signature = if binders != 0 && checker.for_lowir
+            && let Some(Shape::Item(_, _, args, List::EMPTY))=subject_shape
+            && let Some(item)=subject.concrete()
+            && types.arguments.get(args).iter().any(|arg|matches!(arg, Argument::Type(a) if a.concrete().is_some_and(|ty|types.has_regions(ty))))
+        {
+            Self::complete_inferred_item_signature(checker, source, terms, item)?.unwrap_or(signature)
+        }else{signature};
+
         let required = if checker.for_lowir && assumptions.has_equations() {
             self.normalize_call_trait_io(
                 checker,

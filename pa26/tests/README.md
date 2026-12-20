@@ -179,6 +179,12 @@ The `wrong` case mixes references to incompatible integer types.
 The `wrong-slice` case tries to borrow a vector of integers as a slice
 of string references.
 
+`hosted-inferred-callback-item.json` reads a slice with a generic
+function and rejects an attempt to require a static input.
+`hosted-opaque-adapter.json` checks a parser's inferred input and rejects
+a wrong result. `hosted-reader-inputs.json` checks inference through
+an opaque reader and rejects the wrong error type.
+
 `hosted-borrowed-argument.json` passes a local argument by reference.
 The higher-ranked bound permits a short borrow. The `wrong` control
 requires the local to live for the entire receiver lifetime. A
