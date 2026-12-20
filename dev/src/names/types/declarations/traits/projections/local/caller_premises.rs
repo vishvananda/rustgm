@@ -8,23 +8,39 @@ impl LocalProjections {
     // A sole visible implementation cannot fix an unknown receiver until
     // the invocation's operands have had a chance to supply its type.
     pub(super) fn awaits_call_operands(
-        checker: &Checker<'_>,
+        checker: &mut Checker<'_>,
         terms: &Terms,
         (site, declaration, nesting): (Site, DefId, u32),
         goal: &Goal,
         scope: &HeaderScope<'_>,
-    ) -> bool {
+        assumptions: Option<&Assumptions>,
+    ) -> Result<bool> {
         if !checker.for_lowir {
-            return false;
+            return Ok(false);
         }
-        nesting == 0
-            && terms.find_root(goal.subject).concrete().is_none()
-            && Self::has_opaque_result_equation(checker, terms, goal, declaration)
+        // A callback can determine every capture before its enclosing
+        // method publishes the opaque receiver's public bounds. Defer
+        // that receiver, too, before considering a blanket impl.
+        let subject = terms.find_root(goal.subject);
+        if let Some(ty) = subject.concrete() {
+            return Ok(scope.publish.is_some()
+                && matches!(checker.typed.types.get(ty), Shape::Opaque(..))
+                && assumptions.is_some_and(|facts| !facts.has_opaque_contract(ty))
+                && Self::opaque_result_equation(checker, terms, goal, declaration).is_some()
+                && checker.has_blanket_candidate(site, goal.definition)?);
+        }
+        Ok(nesting == 0
+            && Self::opaque_result_equation(checker, terms, goal, declaration).is_some()
             && (scope.publish.is_some()
                 || checker
-                    .public_opaque_result(terms, goal.subject, declaration, &goal.arguments, |_| {
-                        None
-                    })
+                    .public_opaque_result(
+                        terms,
+                        subject,
+                        declaration,
+                        &goal.arguments,
+                        false,
+                        |_| None,
+                    )
                     .is_some())
             || scope.publish.is_some()
                 && matches!(scope.kind, ProjectionScope::Opened)
@@ -34,7 +50,7 @@ impl LocalProjections {
                 )
                 && terms
                     .shape(&checker.typed.types, terms.find_root(goal.subject))
-                    .is_none()
+                    .is_none())
     }
 
     /// A projected method result may name an applied nominal receiver

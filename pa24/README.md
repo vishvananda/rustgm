@@ -247,6 +247,16 @@ LowIR instances.
   the caller, its lifetime stays in the caller's scope. Check this even
   when the callback argument is the first place that determines the
   element type of the collection.
+- A [mapping callback](tests/spec/tuple-callback-input/method.rs)
+  can use a method or field of its first tuple element before the
+  producer's second result type is known. Infer the first element from
+  the public tuple equality. Verify the entire tuple and the producer's
+  trait bounds once both results are known.
+- A [second alternative](tests/spec/open-alternatives/inferred.rs)
+  can return `Value::None` when the first returns `Value::Some(byte)`.
+  Infer the shared output through the producers' public associated
+  equalities, including when each infers its own borrow of the same
+  input. Check both output types and the lifetime of the returned error.
 - A [pair of alternatives](tests/spec/borrowed-alternatives/full.rs)
   can wrap two opaque results whose error values borrow the input.
   Infer the tuple for each mapping closure from the producer's public

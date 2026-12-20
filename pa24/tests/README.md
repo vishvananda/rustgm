@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1407 source files, with 919 accepted
-and 488 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1419 source files, with 926 accepted
+and 493 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 818 runtime comparisons, five
+The accepted native classifications comprise 825 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -42,6 +42,13 @@ The inventory covers these families:
   The [stored borrow](spec/stored-borrows/) can outlive the call if it
   came from the caller. Exercise a typed collection, an inferred element
   type and a moved capture. A local borrow cannot become static.
+  [Tuple callback inputs](spec/tuple-callback-input/) read a method or
+  field of one inferred tuple element. An explicit pattern annotation
+  must agree with that type. Missing fields and methods are errors.
+  [Open alternative results](spec/open-alternatives/) ask a second
+  callback to infer a missing type argument from another's result.
+  Reversing the alternatives and annotating the tuple are both valid.
+  An incompatible element or a promise to return a static borrow fails.
   [Borrowed alternatives](spec/borrowed-alternatives/) cover a projected
   tuple passed to a closure, a shared error type inherited from each
   opaque producer and the input lifetime carried by that error.

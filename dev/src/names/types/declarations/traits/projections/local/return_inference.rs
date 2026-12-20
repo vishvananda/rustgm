@@ -90,27 +90,29 @@ impl LocalProjections {
     // An open receiver can have a blanket implementation and a direct
     // public associated equality. Keep the result available for operand
     // inference before selecting either parent.
-    pub(super) fn has_opaque_result_equation(
+    pub(super) fn opaque_result_equation(
         checker: &Checker<'_>,
         terms: &Terms,
         goal: &Goal,
         member: DefId,
-    ) -> bool {
+    ) -> Option<TypeId> {
         let root = terms.find_root(goal.subject);
         if goal.lifetimes != List::EMPTY {
-            return false;
+            return None;
         }
         let typed = &checker.typed;
         let Some(Shape::Opaque(id, _, List::EMPTY, _)) = terms.shape(&typed.types, root) else {
-            return false;
+            return None;
         };
+        checker.opaque_capture_owner(id)?;
         let declaration = typed.opaque_by_id(id);
-        checker.opaque_capture_owner(id).is_some() && declaration.bounds.iter().any(|&(_, predicate)| {
-            let Predicate::ProjectionEq(projection, _) = predicate else {
-                return false;
+        declaration.bounds.iter().find_map(|&(_, predicate)| {
+            let Predicate::ProjectionEq(projection, result) = predicate else {
+                return None;
             };
             matches!(typed.types.get(projection), Shape::Projection(candidate,owner,List::EMPTY,_)
                 if candidate == member && owner == declaration.application)
+            .then_some(result)
         })
     }
 
@@ -120,13 +122,30 @@ impl LocalProjections {
     pub(super) fn preview_opaque_result(
         checker: &mut Checker<'_>,
         terms: &mut Terms,
-        (source, member): (Site, DefId),
+        (source, member, nesting): (Site, DefId, u32),
         goal: &Goal,
         assumptions: Option<&Assumptions>,
     ) -> Result<Option<Term>> {
+        // A tuple pattern in a mapping callback can read one field
+        // while another output argument is open. Only preview an
+        // explicit tuple equality independent of the enclosing binder.
+        if nesting != 0
+            && !Self::opaque_result_equation(checker, terms, goal, member)
+                .is_some_and(|ty| matches!(checker.typed.types.get(ty), Shape::Tuple(_)))
+        {
+            return Ok(None);
+        }
         let mut nested = Vec::new();
         let result =
             Self::public_result_shape(checker, terms, (source, member), goal, &mut nested)?;
+        if nesting != 0
+            && let Some(result) = result
+            && terms
+                .has_free_bound_regions(&checker.typed.types, result)
+                .map_err(|failure| checker.error(source, failure.message()))?
+        {
+            return Ok(None);
+        }
         if !nested.is_empty() {
             let checkpoint = terms.checkpoint();
             let types = checker.typed.types.checkpoint();
@@ -156,15 +175,14 @@ impl LocalProjections {
         goal: &Goal,
         nested: &mut Vec<super::DeferredProjection>,
     ) -> Result<Option<Term>> {
-        if !Self::has_opaque_result_equation(checker, terms, goal, member) {
+        if Self::opaque_result_equation(checker, terms, goal, member).is_none() {
             return Ok(None);
         }
         let root = terms.find_root(goal.subject);
-        if !goal.arguments.is_empty() {
-            super::TraitProof::infer_opaque_inputs(checker, source, terms, goal, root)?;
-        }
+        let inferred = !goal.arguments.is_empty()
+            && super::TraitProof::infer_opaque_inputs(checker, source, terms, goal, root)?;
         let Some((output, owner, captures)) =
-            checker.public_opaque_result(terms, root, member, &goal.arguments, |_| None)
+            checker.public_opaque_result(terms, root, member, &goal.arguments, inferred, |_| None)
         else {
             return Ok(None);
         };
@@ -298,7 +316,7 @@ impl LocalProjections {
             output = Self::preview_opaque_result(
                 checker,
                 terms,
-                (source, member),
+                (source, member, 0),
                 goal,
                 Some(assumptions),
             )?;

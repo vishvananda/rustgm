@@ -805,11 +805,14 @@ impl LocalProjections {
                 let result = Self::separate_alias_input(terms, scope, &goal, &mut selected, result);
                 (Some(selected), result)
             }
-            None if checker.for_lowir && nesting == 0 => {
+            None if checker.for_lowir
+                && (nesting == 0
+                    || nesting == 1 && matches!(scope, ProjectionScope::Substituted)) =>
+            {
                 let preview = Self::preview_opaque_result(
                     checker,
                     terms,
-                    (site, declaration),
+                    (site, declaration, nesting),
                     &goal,
                     assumptions,
                 )?;
@@ -883,7 +886,8 @@ impl LocalProjections {
         use crate::names::source_bindings::Role;
 
         *escapes_binder = false;
-        if Self::awaits_call_operands(checker, terms, (site, declaration, nesting), goal, &scope)
+        let lookup = (site, declaration, nesting);
+        if Self::awaits_call_operands(checker, terms, lookup, goal, &scope, assumptions)?
             || Self::awaits_caller_receiver(checker, terms, site, goal, assumptions)?
         {
             return Ok(None);

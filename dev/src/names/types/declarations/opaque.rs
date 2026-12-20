@@ -277,7 +277,7 @@ impl Checker<'_> {
         substitute: impl Fn(DefId) -> Option<Argument>,
     ) -> Option<Term> {
         let (output, owner, captures) =
-            self.public_opaque_result(terms, operand, member, inputs, substitute)?;
+            self.public_opaque_result(terms, operand, member, inputs, false, substitute)?;
         let types = &self.typed.types;
         let Shape::Parameter(parameter, _) = types.get(output) else {
             return None;
@@ -295,6 +295,7 @@ impl Checker<'_> {
         operand: Term,
         member: DefId,
         inputs: &[Argument],
+        inferred: bool,
         substitute: impl Fn(DefId) -> Option<Argument>,
     ) -> Option<(TypeId, DefId, List)> {
         let types = &self.typed.types;
@@ -352,7 +353,20 @@ impl Checker<'_> {
         };
         for (&actual, &formal) in inputs.iter().zip(declared) {
             let actual = parameter_of(actual).and_then(&substitute).unwrap_or(actual);
-            let formal = parameter_of(formal).and_then(capture).unwrap_or(formal);
+            let binding = parameter_of(formal).and_then(capture);
+            // In a shape preview, each direct parameter has already
+            // matched this argument with TraitEqual. The two inputs can
+            // still have distinct pending regions. An exact lookup, or
+            // any non-parameter input, still needs the same term.
+            if inferred
+                && matches!(
+                    (binding, actual),
+                    (Some(Argument::Type(_)), Argument::Type(_))
+                )
+            {
+                continue;
+            }
+            let formal = binding.unwrap_or(formal);
             match (actual, formal) {
                 (Argument::Type(a), Argument::Type(b))
                     if terms.find_root(a) == terms.find_root(b) => {}
