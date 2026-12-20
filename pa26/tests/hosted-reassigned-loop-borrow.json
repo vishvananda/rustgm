@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-reassigned-loop-borrow/main.rs",
+  "source_sha256": "43b10b8f78cbbbdb6e7d2ece919ee2c38110fd43bbdd92ed81be05d202b604be",
+  "stdout": "6\n"
+}

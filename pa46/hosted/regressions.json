@@ -637,6 +637,8 @@
     "pa26/tests/hosted-reader-inputs.json",
     "pa26/tests/hosted-reader-tail-escape.json",
     "pa26/tests/hosted-reader-tail.json",
+    "pa26/tests/hosted-reassigned-loop-borrow-overwrite.json",
+    "pa26/tests/hosted-reassigned-loop-borrow.json",
     "pa26/tests/hosted-retained-reference-escape.json",
     "pa26/tests/hosted-retained-reference-hash.json",
     "pa26/tests/hosted-retained-reference-input.json",

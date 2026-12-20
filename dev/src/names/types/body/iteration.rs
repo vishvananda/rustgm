@@ -329,7 +329,7 @@ impl Body<'_, '_> {
         let declarations::generics::Argument::Type(item) = item else {
             unreachable!()
         };
-        let pattern = self.select_binding(site.child(pattern), item, false, None)?;
+        let pattern = self.select_iteration_binding(site.child(pattern), item)?;
         let index = u32::try_from(self.scratch.for_calls.len())?;
         self.scratch.for_calls.push(ForCalls {
             conversion: (conversion, conversion_sig),

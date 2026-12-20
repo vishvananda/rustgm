@@ -1,5 +1,13 @@
 # PA26 fixture development
 
+In `for mut item in items`, the [binding](spec/iteration/loop-binding/scalar.rs)
+can hold a reference to a local created in the current iteration.
+The next iteration takes its item from the iterator again. The local
+borrow cannot [escape the loop](spec/iteration/loop-binding/escape.rs)
+or survive a [write to its referent](spec/iteration/loop-binding/overwrite.rs).
+Apply the same rule when [a method on a cloned record](spec/hosted-reassigned-loop-borrow/main.rs)
+supplies the new reference.
+
 When [a zipped iterator](spec/hosted-nested-zip-pattern/main.rs)
 already fixes the outer pair, the pattern `((a, b), item)` can still
 determine the first iterator's item type. Apply the inner tuple's

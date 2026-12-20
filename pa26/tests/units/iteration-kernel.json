@@ -189,7 +189,10 @@
   "tests/spec/iteration/shared-collections/slice-iter-reified.rs",
   "tests/spec/iteration/shared-collections/slice-iter.rs",
   "tests/spec/iteration/shared-collections/slice-qualified.rs",
-  "tests/spec/iteration/shared-collections/slice-rest-length.rs"
+  "tests/spec/iteration/shared-collections/slice-rest-length.rs",
+  "tests/spec/iteration/loop-binding/escape.rs",
+  "tests/spec/iteration/loop-binding/overwrite.rs",
+  "tests/spec/iteration/loop-binding/scalar.rs"
  ],
  "cases": [
   {
@@ -4100,6 +4103,61 @@
    "native": {
     "kind": "execute",
     "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/iteration/loop-binding/scalar.rs",
+   "source_sha256": "7c5eac7d874b75a8e4f421c63bf09f61b05b9672ad18abfbbd0a8c6e637f1362",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.iteration"
+   ],
+   "work_units": [
+    "iteration-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj"
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/iteration/loop-binding/escape.rs",
+   "source_sha256": "77a88dbcf3410116a93ad1563742aa866e8ee0380fc0274e9f73ed676dc965cc",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.iteration"
+   ],
+   "work_units": [
+    "iteration-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
+   }
+  },
+  {
+   "path": "tests/spec/iteration/loop-binding/overwrite.rs",
+   "source_sha256": "20cabf5eec64197e574177c7354f738c508351209d546a9d6e77acf03b76671b",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.iteration"
+   ],
+   "work_units": [
+    "iteration-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj"
    }
   }
  ]

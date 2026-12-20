@@ -23,6 +23,7 @@ use crate::names::source_bindings::Role;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Value,
+    Iteration,
     Assignee,
     Shared,
     Mutable,
@@ -66,7 +67,7 @@ impl InputFormation {
 
 impl Mode {
     fn by_value(self) -> bool {
-        matches!(self, Self::Value | Self::Assignee)
+        matches!(self, Self::Value | Self::Iteration | Self::Assignee)
     }
 
     fn adjusted(self, mutable: bool) -> Self {
@@ -833,13 +834,26 @@ impl<'g> Body<'_, 'g> {
         subject: Option<Site>,
     ) -> Result<PatternId> {
         let pattern = self.select_pattern(site, input, subject)?;
+        Ok(self.record_binding(site, pattern, invalid))
+    }
+
+    pub(super) fn select_iteration_binding(
+        &mut self,
+        site: Site,
+        input: Term,
+    ) -> Result<PatternId> {
+        let pattern = self.select_with_mode(site, input, Mode::Iteration)?;
+        Ok(self.record_binding(site, pattern, false))
+    }
+
+    fn record_binding(&mut self, site: Site, pattern: PatternId, invalid: bool) -> PatternId {
         self.checker.typed.patterns.bindings.push(Binding {
             source: site,
             pattern,
             module: self.module,
             invalid,
         });
-        Ok(pattern)
+        pattern
     }
 
     pub(super) fn scrutinee_type(&mut self, site: Site, value: Value) -> Result<Term> {
@@ -871,10 +885,6 @@ impl<'g> Body<'_, 'g> {
         input: Term,
         subject: Option<Site>,
     ) -> Result<(PatternId, PatternBorrow)> {
-        self.scratch.selection.bindings.clear();
-        self.scratch.selection.borrow = PatternBorrow::None;
-        let pattern = self.reserve_pattern(site, input);
-        self.checker.typed.patterns.roots.push((site, pattern));
         let mode = if self
             .checker
             .graph
@@ -887,11 +897,20 @@ impl<'g> Body<'_, 'g> {
         } else {
             Mode::Value
         };
-        self.fill_pattern(pattern, site, input, mode)?;
+        let pattern = self.select_with_mode(site, input, mode)?;
         if let Some(subject) = subject {
             self.select_capture_pattern(subject, pattern)?;
         }
         Ok((pattern, self.scratch.selection.borrow))
+    }
+
+    fn select_with_mode(&mut self, site: Site, input: Term, mode: Mode) -> Result<PatternId> {
+        self.scratch.selection.bindings.clear();
+        self.scratch.selection.borrow = PatternBorrow::None;
+        let pattern = self.reserve_pattern(site, input);
+        self.checker.typed.patterns.roots.push((site, pattern));
+        self.fill_pattern(pattern, site, input, mode)?;
+        Ok(pattern)
     }
 
     pub(super) fn settle_pattern_input(&mut self, input: Term) -> Result<()> {
@@ -1158,13 +1177,14 @@ impl<'g> Body<'_, 'g> {
                         };
                     let (local, capture) = if !by_ref && (mode.by_value() || mutable) {
                         let local = if self.checker.flow.regions
-                            && !self.scratch.selection.alternatives.is_empty()
+                            && (mode == Mode::Iteration && mutable
+                                || !self.scratch.selection.alternatives.is_empty())
                             && let Some(Shape::Reference(mutable, origin, referent)) = shape
                         {
-                            // Each alternative supplies the same local, but it
-                            // can read references from independent inputs.
-                            // Shorten the outer lifetime at the binding. The
-                            // referents still have to unify across branches.
+                            // Alternatives can supply independent borrows. A
+                            // mutable loop binding can also be reassigned to a
+                            // borrow valid only for this iteration. Shorten the
+                            // outer lifetime without changing the referent.
                             let region = self.region_var(site, RegionOrigin::PatternInput);
                             self.require_predicate(site, super::Predicate::Region(origin, region));
                             self.scratch.terms.structure(

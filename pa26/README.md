@@ -190,6 +190,14 @@ Lower a `for` loop through separately selected `IntoIterator::into_iter` and
 move, and destruction rules as for explicit calls, including break and
 normal exhaustion.
 
+In `for mut item in items`, the [binding](tests/spec/iteration/loop-binding/scalar.rs)
+can hold a reference to a local created in the current iteration.
+The next iteration takes its item from the iterator again. The local
+borrow cannot [escape the loop](tests/spec/iteration/loop-binding/escape.rs)
+or survive a [write to its referent](tests/spec/iteration/loop-binding/overwrite.rs).
+Apply the same rule when [a method on a cloned record](tests/spec/hosted-reassigned-loop-borrow/main.rs)
+supplies the new reference.
+
 The iterator can be a family such as `B::Pairs<'a>` with an
 [`Item` bound](tests/spec/hosted-family-pairs/main.rs) that fixes the
 shape of each pair. Use the proven equality for both the result of
