@@ -1312,17 +1312,10 @@ impl LocalProjections {
                     let mut equalities = std::mem::take(&mut self.proof.equalities);
                     if let Some(substitute) = &mut captured {
                         use regions::substitute::shift;
-                        substitute.reset();
-                        result[0] = substitute.rewrite(
+                        result[0] = substitute.lift_free_regions(
                             &mut checker.typed.types,
                             result[0],
-                            0,
-                            &|region, depth| match region {
-                                Region::Bound { depth: bound, .. } if bound >= depth => {
-                                    shift(region, nesting)
-                                }
-                                _ => region,
-                            },
+                            nesting,
                         );
                         for (left, right) in &mut equalities {
                             *left = shift(*left, nesting);

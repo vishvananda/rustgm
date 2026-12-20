@@ -107,19 +107,10 @@ impl LocalProjections {
         (subject, output): (TypeId, Term),
         equalities: &mut Vec<(Region, Region)>,
     ) -> Result<()> {
-        use regions::substitute::{Substituter, shift};
-
         let types = &mut checker.typed.types;
         // The independently inferred Self was typed in the enclosing body.
         // Lift only free lifetimes into the projected callable position.
-        let subject = if nesting == 0 {
-            subject
-        } else {
-            Substituter::default().rewrite(types, subject, 0, &|region, inner| match region {
-                Region::Bound { depth, .. } if depth >= inner => shift(region, nesting),
-                _ => region,
-            })
-        };
+        let subject = Substituter::default().lift_free_regions(types, subject, nesting);
         terms
             .relate(types, subject.into(), output, Relation::Equal, true)
             .map_err(|failure| checker.error(site, failure.message()))?;

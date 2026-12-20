@@ -461,6 +461,24 @@ impl Substituter {
         Shape::Projection(def, subject, regions, arguments)
     }
 
+    /// Move a caller type under additional binders. Lifetimes introduced
+    /// by the type's own nested binders keep their local indices.
+    pub(in crate::names::types) fn lift_free_regions(
+        &mut self,
+        types: &mut Types,
+        ty: TypeId,
+        nesting: u32,
+    ) -> TypeId {
+        if nesting == 0 || !types.has_regions(ty) {
+            return ty;
+        }
+        self.reset();
+        self.rewrite(types, ty, 0, &|region, inner| match region {
+            Region::Bound { depth, .. } if depth >= inner => shift(region, nesting),
+            _ => region,
+        })
+    }
+
     pub(in crate::names::types) fn rewrite(
         &mut self,
         types: &mut Types,

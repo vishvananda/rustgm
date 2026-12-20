@@ -594,6 +594,28 @@ impl LocalProjections {
         Ok(true)
     }
 
+    // Match a family against its caller's premise outside the callback
+    // binders. A lifetime introduced by the callback cannot be rebased
+    // and still needs the ordinary proof.
+    fn has_captured_parent(
+        checker: &mut Checker<'_>,
+        assumptions: &Assumptions,
+        application: Application,
+        nesting: u32,
+    ) -> bool {
+        nesting != 0
+            && checker.for_lowir
+            && assumptions.has_trait(application.definition)
+            && application.has_regions(&checker.typed.types)
+            && rebase_callable_goal(
+                &mut checker.typed.types,
+                &mut regions::substitute::Substituter::default(),
+                application,
+                nesting,
+            )
+            .is_some_and(|parent| assumptions.contains(parent))
+    }
+
     fn prove_family(
         &mut self,
         checker: &mut Checker<'_>,
@@ -637,22 +659,7 @@ impl LocalProjections {
             }
             return Ok(Some((result, None)));
         }
-        // A family in a callback can use a parent bound supplied by
-        // the caller. Compare it outside the callback's binders. When
-        // it matches exactly, retain the original application inside
-        // those binders. A lifetime introduced by the callback cannot
-        // rebase and still needs the ordinary proof.
-        let captured_parent = nesting != 0
-            && checker.for_lowir
-            && assumptions.has_trait(application.definition)
-            && application.has_regions(&checker.typed.types)
-            && rebase_callable_goal(
-                &mut checker.typed.types,
-                &mut regions::substitute::Substituter::default(),
-                application,
-                nesting,
-            )
-            .is_some_and(|parent| assumptions.contains(parent));
+        let captured_parent = Self::has_captured_parent(checker, assumptions, application, nesting);
         let (evidence, mut requirements, mut equalities) = if captured_parent {
             (Evidence::Assumed(application), Vec::new(), Vec::new())
         } else {
