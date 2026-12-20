@@ -4,7 +4,7 @@ use super::{
     WitnessMode, formation, regions,
 };
 use crate::names::types::FactResult;
-use crate::names::types::store::TypeCheckpoint;
+use crate::names::types::store::{ObjectBound, TypeCheckpoint};
 
 #[derive(Default)]
 pub(super) struct ClosedSubgoals {
@@ -732,13 +732,13 @@ impl ClosedTypeWalk {
         allow_local: bool,
         work: &mut Vec<(TypeId, u32)>,
     ) -> bool {
-        let local = |region| {
+        let local = |region, depth| {
             region == Region::Static
                 || allow_local
                     && matches!(region, Region::Bound { depth: binder, .. } if binder < depth)
         };
         match types.get(ty) {
-            Shape::Reference(_, region, child) if local(region) => work.push((child, depth)),
+            Shape::Reference(_, region, child) if local(region, depth) => work.push((child, depth)),
             Shape::Pointer(_, child)
             | Shape::Array(child, _)
             | Shape::DependentArray(child, _)
@@ -762,6 +762,41 @@ impl ClosedTypeWalk {
                 work.push((result, depth + 1));
             }
             Shape::Reference(..) | Shape::Function { .. } => return false,
+            // An object with an inferred lifetime must still consider
+            // headers fixing it to 'static, including inside a nominal.
+            Shape::Object(region, bounds) => {
+                if !local(region, depth) {
+                    return false;
+                }
+                for &bound in types.object_bound_list(bounds) {
+                    if matches!(bound, ObjectBound::SelfOutlives(r) if !local(r, depth)) {
+                        return false;
+                    }
+                    let Some(inputs) = bound.inputs() else {
+                        continue;
+                    };
+                    if inputs.binders != 0 && !allow_local {
+                        return false;
+                    }
+                    let nesting = depth + u32::from(inputs.binders != 0);
+                    if types
+                        .region_lists
+                        .get(inputs.lifetimes)
+                        .iter()
+                        .any(|&region| !local(region, nesting))
+                    {
+                        return false;
+                    }
+                    for &argument in types.arguments.get(inputs.arguments) {
+                        if let Argument::Type(ty) = argument {
+                            work.push((ty.canonical_type(), nesting));
+                        }
+                    }
+                    if let Some(result) = bound.result() {
+                        work.push((result, nesting));
+                    }
+                }
+            }
             Shape::Aggregate(_, _, regions, arguments)
             | Shape::Item(_, _, arguments, regions)
             | Shape::Opaque(_, _, regions, arguments) => {
@@ -769,7 +804,7 @@ impl ClosedTypeWalk {
                     .region_lists
                     .get(regions)
                     .iter()
-                    .any(|&region| !local(region))
+                    .any(|&region| !local(region, depth))
                 {
                     return false;
                 }

@@ -1,23 +1,27 @@
 # PA23 fixtures
 
-The manifest owns 459 course-authored LowIR fixtures. Of these, 293 accept and 166 reject.
+The manifest owns 477 course-authored LowIR fixtures. Of these, 305 accept and 172 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 108 native execution controls and 185 explicit
+oracles. Accepted inputs include 120 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
 | Family | Cases | Responsibility |
 | --- | ---: | --- |
 | annotations | 59 | Dyn compatibility, associated bindings, quantified principals and default binding time |
-| conversions | 34 | Concrete implementations, equalities and object coercion proof |
+| conversions | 40 | Concrete implementations, equalities and object coercion proof |
 | members | 61 | Intrinsic object evidence, method selection and scoped requirements |
 | markers | 161 | Structural and explicit builtin markers, object marker sets and proof cycles |
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
-| lifetimes | 28 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
+| lifetimes | 42 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
 | upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
+
+The `lifetimes/impl-selection` cases compare inferred object
+lifetimes with a written `'static` and a shorter named lifetime.
+A different principal does not satisfy the same implementation.
 
 The `markers/shared-statics/recursive/` ring needs both `Send` and `Sync`
 at every link. A raw pointer in either field position breaks the proof.

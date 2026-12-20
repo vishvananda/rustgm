@@ -1159,9 +1159,19 @@ impl Body<'_, '_> {
                 .checker
                 .builtin_comparison_scalar(definition, subject, None);
             if comparison || !has_open && choices.is_empty() {
-                if matches!(shape, Shape::Projection(..)) {
-                    // A projected receiver can acquire the trait from its
-                    // associated type's contract during selection.
+                // An associated type can acquire the trait from its
+                // contract. A nominal with an open lifetime, such as
+                // Wrapper<dyn Trait>, can match a fixed 'static header
+                // even though its interned subject differs.
+                if matches!(shape, Shape::Projection(..))
+                    || !comparison
+                        && self.checker.typed.types.has_regions(subject)
+                        && traits.has_concrete_header(
+                            &self.checker.typed.types,
+                            definition,
+                            subject,
+                        )
+                {
                     return self.probe_lexical(site, definition, declaration, root, None);
                 }
                 let structural = if self.checker.graph.iteration_trait(definition).is_some()

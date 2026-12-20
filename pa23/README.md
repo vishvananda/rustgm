@@ -24,6 +24,11 @@ existing LowIR backend contract.
   required where its type is written and implied by a signature that names it.
   The trait's own where-clauses are neither; see
   `tests/spec/lifetimes/supertrait-bindings/`.
+- In an [associated function call](tests/spec/lifetimes/impl-selection/),
+  a lifetime omitted from `Handle::<dyn Value>` can be inferred from
+  an implementation for `Handle<dyn Value + 'static>`. This also
+  applies through a wrapper. A named lifetime in the caller must
+  still satisfy every constraint imposed by the implementation.
 - Preserve the invariant principal arguments of an object nested in a
   function pointer signature. For `fn(&mut dyn Seed<'de>)`, the lifetime
   of the reference is bound by the pointer. The argument `'de` still has

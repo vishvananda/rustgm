@@ -7412,6 +7412,112 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-input.rs",
+      "source_sha256": "c0d2af67c9f46046134d9b269cc0abe1d87ed57316a88c6413526f567ed54262",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-static.rs",
+      "source_sha256": "7f25a4b336cfa86470f93addcc54c487b5b980ed2e70b67732fe6b0440544a66",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-elided.rs",
+      "source_sha256": "f82c11368d287ba58c4b72509f73e746aa42591face5f85df4b777f863f9bea6",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-outer.rs",
+      "source_sha256": "75c0205fb7aed9ae64f401f51b68a38e51996e698a14da534d82b91f0b2dc8aa",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-other.rs",
+      "source_sha256": "4c99f27b991cbe150b531fce4f9c6ab503470f94f1ccfe9a3a17b0a74a62b509",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
+    },
+    {
+      "path": "tests/spec/lifetimes/impl-selection/object-short.rs",
+      "source_sha256": "957a26c16465bca11124593c200cb0588201afedb0cc67d640b22a025640e1c2",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa23.lifetimes"
+      ]
     }
   ]
 }

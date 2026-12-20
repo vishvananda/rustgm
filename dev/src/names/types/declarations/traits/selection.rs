@@ -746,6 +746,18 @@ impl Head {
 }
 
 impl TraitTable {
+    pub(in crate::names::types) fn has_concrete_header(
+        &self,
+        types: &Types,
+        definition: DefId,
+        subject: TypeId,
+    ) -> bool {
+        Head::known_heads(types, subject)
+            .into_iter()
+            .flatten()
+            .any(|head| self.candidates.contains_key(&(definition, head)))
+    }
+
     pub(in crate::names::types) fn has_open_header(
         &self,
         types: &Types,
