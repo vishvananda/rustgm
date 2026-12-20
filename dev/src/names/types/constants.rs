@@ -1201,10 +1201,13 @@ impl<'a, 'g> Evaluation<'a, 'g> {
                                 self.extension_work = work;
                                 indexed_extensions = true;
                             }
-                            if !matches!(key, Key::Initializer(_))
-                                && context != Some(BodyEvaluation::ExtendedInitializer)
-                                || !self.extending_destructor_borrows.contains(&operand)
-                            {
+                            let extended = (matches!(key, Key::Initializer(_))
+                                || context == Some(BodyEvaluation::ExtendedInitializer))
+                                && self.extending_destructor_borrows.contains(&operand);
+                            // A temporary passed by reference can have a
+                            // drop type with no active destructor, just as
+                            // when the same constructor is promoted.
+                            if !extended && self.promotion_may_drop(base, &mut HashSet::default()) {
                                 return Err(self.destruction_error(base));
                             }
                         }

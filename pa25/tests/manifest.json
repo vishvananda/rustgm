@@ -2923,6 +2923,132 @@
    "mode": "--emit-lowir"
   },
   {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop.rs",
+   "source_sha256": "cb23e7dbb49d4090c28074d46eb8e4c97ae0d966d88559c233db316df17e1475",
+   "exit_status": 0,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop-nested.rs",
+   "source_sha256": "20cf8015f17b95fec3fd8733af234e5774053e0630272fe7683fbc0ba6f8bde3",
+   "exit_status": 0,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop-constant.rs",
+   "source_sha256": "b28f6e3c205fba1fbbd7a667b86c92eeb9539cba7fd83b4777f51af29ff83e0a",
+   "exit_status": 0,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   },
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop-stored.rs",
+   "source_sha256": "f05698dab85fb45f65a1ddf0782e173a8d5a03dfe330dcd2bd5ef28934b5a134",
+   "exit_status": 1,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop-custom.rs",
+   "source_sha256": "6e4503ca67ae9e5f46f3efb79634863b0db84ee8fa620b3df9a847847fa01b04",
+   "exit_status": 1,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "mode": "--emit-lowir"
+  },
+  {
+   "path": "tests/spec/initializer-call-borrows/borrowed-drop-call.rs",
+   "source_sha256": "e4050e2a231c3b5e06972c32c75679c1777562096d7f876c9f9f3146e7b7b802",
+   "exit_status": 1,
+   "input": "file",
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "features": [
+    "pa25.const-machine"
+   ],
+   "work_units": [
+    "const-machine"
+   ],
+   "mode": "--emit-lowir"
+  },
+  {
    "path": "tests/spec/literal-backing/literal-index.rs",
    "source_sha256": "ebfa01efcb6260023c807cc61c35134cae7dbc382b75d33b9dde915a0ffa3e99",
    "exit_status": 0,
