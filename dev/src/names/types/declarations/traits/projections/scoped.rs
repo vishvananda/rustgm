@@ -338,6 +338,19 @@ impl Annotation<'_, '_> {
         let Some(result) = result else {
             return Ok(original);
         };
+        // A concrete implementation may forward its member to another
+        // projection containing a signature lifetime. Resolve that member
+        // before using the selected type as a receiver or ABI input. The
+        // declaration still proves the forwarding lifetime obligations.
+        let result = if checker.for_lowir
+            && written
+            && !family
+            && matches!(checker.typed.types.get(result), Shape::Projection(..))
+        {
+            checker.normalize_projected_storage(source, result)?
+        } else {
+            result
+        };
         if written && checker.inspect_traits {
             checker
                 .typed

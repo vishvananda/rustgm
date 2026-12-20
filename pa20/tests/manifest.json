@@ -29954,6 +29954,78 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/forwarded-inputs/sum.rs",
+      "source_sha256": "4b8ee645648261cc1efc5900b1cd2acd9f77ec504c7b4e6bc5bd236da9b8b6c3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/forwarded-inputs/wrapped.rs",
+      "source_sha256": "6781c25c6cee08664538552165033b764d8b86f4519596ee4a24aa4167f1a37b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projections/forwarded-inputs/static-only.rs",
+      "source_sha256": "5e4ab46a75e2adac75610f68e5bfd654525715fe2df647bf503abe73f8a288fc",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/projections/forwarded-inputs/wrong-value.rs",
+      "source_sha256": "4e0527077194a093b48395f16a9fbef71c2cdc0c426526db3fff7556d091c977",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.projections"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

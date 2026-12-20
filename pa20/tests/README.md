@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,815 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 724 accepted and
-452 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,819 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 726 accepted and
+454 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -50,6 +50,10 @@ Fixture families:
   `T: KeySizeUser` premise keeps it rigid (E0308); an unprovable condition or
   missing premise (E0277), a different member and another subject's key
   (E0308) reject.
+  `forwarded-inputs` normalizes an associated type through a shared
+  slice implementation and a generic wrapper. An implementation for
+  static slices alone cannot satisfy the generic lifetime, and an
+  argument of the wrong integer type is rejected.
   `shared-self` calls a trait method on two references with a common
   inferred lifetime. Returning a value succeeds, while returning the
   borrowed local as a static reference fails.

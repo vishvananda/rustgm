@@ -127,6 +127,13 @@ slice as `&[Cell<T::Word>]`. Prove the implementation's conditions
 and respect an explicit bound on the receiver itself
 ([`structural-normalization`](tests/spec/projections/structural-normalization/)).
 
+When [a function input](tests/spec/projections/forwarded-inputs/)
+projects a member of another associated type, follow forwarding
+definitions through the selected implementations. For example,
+`<&str as Encode>::Output` may forward to `<&[u8] as Encode>::Output`.
+Check the lifetime of each shared input and the resulting argument
+type at the call.
+
 In [a forwarding implementation](tests/spec/projections/shared-self/),
 `Trait::method(self, &local)` may infer a shorter shared reference as
 `Self` when both arguments must have the same type. An associated
