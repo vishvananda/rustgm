@@ -1145,23 +1145,32 @@ impl Body<'_, '_> {
         } else {
             ProjectionSubstitution::Ordinary
         };
-        // An unbound parameter in an item signature still belongs to the
-        // caller. No region could be shifted under the item's binder when
-        // substituting it. Resolve a direct associated type of that parameter
-        // in the same scope as the argument that will supply it. A projection
-        // with its own arguments or a nested binder can mention local regions.
+        // A direct projection of an item parameter can be resolved in the
+        // caller when the substitution contains no bound region yet. This
+        // includes a producer with an open element type. A later argument
+        // can supply a lifetime from the caller, and that lifetime must
+        // not become a new binder of the item.
         if self.checker.for_lowir && !opened && matches!(context, ProjectionSubstitution::Ordinary)
         {
             let types = &self.checker.typed.types;
-            let terms = &self.scratch.terms;
+            let terms = &mut self.scratch.terms;
             for request in &mut pending {
-                if request.depth == 1
-                    && request.family.is_none()
-                    && request.regions == store::List::EMPTY
-                    && request.arguments.is_empty()
-                    && terms.variable_class(terms.find_root(request.subject))
-                        == Some(super::Class::Any)
-                    && matches!(types.get(request.original), Shape::Projection(_,ty,..) if matches!(types.get(ty),Shape::Parameter(..)))
+                if request.depth != 1
+                    || request.family.is_some()
+                    || request.regions != store::List::EMPTY
+                    || !request.arguments.is_empty()
+                    || !matches!(types.get(request.original), Shape::Projection(_, ty, ..)
+                        if matches!(types.get(ty), Shape::Parameter(..)))
+                {
+                    continue;
+                }
+                let root = terms.find_root(request.subject);
+                if terms.variable_class(root) == Some(super::Class::Any)
+                    || root.concrete().is_none()
+                        && matches!(terms.shape(types, root), Some(Shape::Aggregate(..)))
+                        && !terms
+                            .has_free_bound_regions(types, root)
+                            .map_err(|failure| self.checker.error(site, failure.message()))?
                 {
                     request.depth = 0;
                 }

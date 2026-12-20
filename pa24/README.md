@@ -169,6 +169,10 @@ LowIR instances.
   A callback can assign through a mutable element reference and thereby
   determine the element type of the original collection. Check the
   selected trait bounds and the lifetime of any reference it stores.
+  If that [stored reference](tests/spec/stored-borrows/) comes from
+  the caller, its lifetime stays in the caller's scope. Check this even
+  when the callback argument is the first place that determines the
+  element type of the collection.
 - A [wrapper](tests/spec/wrapped-output/) can implement a trait with
   `type Output = R` when its callback implements `FnOnce() -> R`.
   Infer the result before using its fields or methods, including when
