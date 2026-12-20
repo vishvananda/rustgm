@@ -335,6 +335,10 @@ an iterator of labeled elements. Use the declared `Iterator::Item`
 equality when only the outer `Vec<_>` is known. Each label still carries
 the element type selected by the group's `IntoIterator` implementation.
 
+The [numbered rows](tests/spec/hosted-numbered-rows/main.rs) use a
+range as the second input of `zip`. Carry the field's required type
+through the tuple pattern to the range before defaulting integer literals.
+
 A [fallible iterator](tests/spec/hosted-collected-error/main.rs) can
 give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.

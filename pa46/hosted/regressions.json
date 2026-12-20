@@ -52,6 +52,8 @@
     "pa26/tests/hosted-mapped-opaque-receiver.json",
     "pa26/tests/hosted-match-deref-wrong.json",
     "pa26/tests/hosted-match-deref.json",
+    "pa26/tests/hosted-numbered-rows-wrong.json",
+    "pa26/tests/hosted-numbered-rows.json",
     "pa26/tests/hosted-opaque-capture.json",
     "pa26/tests/hosted-opaque-choice.json",
     "pa26/tests/hosted-opaque-invocation.json",

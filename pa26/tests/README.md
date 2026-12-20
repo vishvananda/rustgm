@@ -108,6 +108,9 @@ the converted type.
 an inferred integer type. Its `-wrong` case expects a string
 reference from a label containing an integer.
 
+`hosted-numbered-rows.json` infers a range's item type from a
+record field. Its `-wrong` case supplies an incompatible signed range.
+
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.

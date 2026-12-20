@@ -330,6 +330,12 @@ impl LocalProjections {
                     ProjectionHeader {
                         nesting,
                         commit: true,
+                        // One tuple element can depend on a lifetime
+                        // inferred from an associated equality, as in
+                        // Copied<I> where I::Item is a reference. Match
+                        // under the caller's premises before defaulting
+                        // an unrelated numeric input of the same tuple.
+                        assumptions,
                         shape_only: true,
                         ..ProjectionHeader::default()
                     },
