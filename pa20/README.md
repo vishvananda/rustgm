@@ -108,6 +108,9 @@ through a receiver that an equality determines. For example, if
 `I::Item: IntoValues<Iter = U>` fixes `U`, use that receiver to resolve
 `U::Item` before defaulting a literal. A call requiring `Item = u16`
 can then infer a nested integer's type. Reject an explicit `u32` there.
+This works in either direction. When the first source forwards
+`U::Item`, the second one can determine a type argument missing
+from a fieldless enum variant in the first source.
 
 Use the same rule when the caller supplies a tuple with an open element.
 For example, `impl<O, A: Alignment, S> Invariants for (O, A, S)` may define

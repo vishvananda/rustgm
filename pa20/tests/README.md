@@ -1,8 +1,8 @@
 # PA20 fixture ownership
 
-The manifest registers 1,860 exact text-oracle cases. The semantic lane has
-541 accepted and 98 rejected cases. The LowIR lane has 750 accepted and
-471 rejected programs. Three semantic-positive fixtures retain a lifetime
+The manifest registers 1,864 exact text-oracle cases. The semantic lane has
+541 accepted and 98 rejected cases. The LowIR lane has 753 accepted and
+472 rejected programs. Three semantic-positive fixtures retain a lifetime
 obligation that LowIR and rustc reject. In `selection/tuple-receiver/`,
 the escaping result would require the second input to outlive the first.
 In `selection/projected-input/`, a projected argument can use a shorter
@@ -63,7 +63,8 @@ Fixture families:
   rejects.
   `forwarded-items` checks a receiver inferred through a premise
   before its member fixes a nested integer or float. A conflicting
-  explicit element type fails, including inside an array.
+  explicit element type fails, including inside an array. The reversed
+  order fixes a numeric literal or a generic enum variant in the receiver.
   `tuple-inference` fixes a tuple element through a function's associated
   equality or a later method's receiver bound. An ambiguous choice between
   two tuple impls and a failed element bound both reject.

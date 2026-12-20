@@ -95,6 +95,27 @@ impl LocalProjections {
         selected: &SelectedImpl,
         template: TypeId,
     ) -> Result<Option<Term>> {
+        // A directly selected adapter can also forward U::Item.
+        // Infer the receiver before collecting the input terms the
+        // projected result may reuse. The parent proof is still due.
+        if let Some(assumptions) = assumptions
+            && let Shape::Projection(_, subject, ..) = checker.typed.types.get(template)
+            && let Shape::Parameter(formal, _) = checker.typed.types.get(subject)
+            && let Some(Argument::Type(target)) =
+                checker
+                    .generics
+                    .argument(selected.owner, &selected.applied.arguments, formal)
+            && terms.variable_class(terms.find_root(target)) == Some(Class::Any)
+        {
+            Self::preview_inferred_result(
+                checker,
+                terms,
+                assumptions,
+                (source, nesting),
+                (selected.owner, &selected.applied),
+                (target, false),
+            )?;
+        }
         let mut inputs = Vec::new();
         terms
             .dependencies(
