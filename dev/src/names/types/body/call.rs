@@ -811,26 +811,12 @@ impl Body<'_, '_> {
         let mut preview = call_template.is_some() && signature.concrete().is_none();
         for (index, arg) in args.enumerate() {
             let arg = site.child(arg);
-            if preview
-                && index + 1 < argument_count
-                && self.closure_expression(self.reborrow_source(arg)).is_some()
-            {
-                preview = false;
-                let later = file
-                    .arena
-                    .children(arguments)
-                    .filter(|&arg| file.configuration.is_active(arg))
-                    .zip(offset..fixed_count)
-                    .skip(index + 1);
-                for (later, position) in later {
-                    self.infer_callback_context(
-                        site.child(later),
-                        signature,
-                        parameters,
-                        position,
-                    )?;
-                }
-            }
+            self.preview_callback_inputs(
+                (site, callee_source),
+                (arguments, arg, index),
+                plan,
+                &mut preview,
+            )?;
             if variadic && index + offset >= fixed_count {
                 let value = self.variadic_argument(arg, reachable && !diverges)?;
                 diverges |= value.diverges;
@@ -899,36 +885,6 @@ impl Body<'_, '_> {
             parent_arguments,
             argument_context,
         })
-    }
-
-    // A later &mut local fixes an invariant referent before the callback
-    // body needs it. Read only the existing type here. Evaluate arguments
-    // and form loans in their source order.
-    fn infer_callback_context(
-        &mut self,
-        source: Site,
-        signature: Term,
-        parameters: store::List,
-        position: usize,
-    ) -> Result<()> {
-        if let Syntax::Unary(UnaryOp::BorrowMut, local) = self.checker.syntax(source)
-            && let Some(def) = self.checker.references.get(&source.child(local))
-            && let Some(&actual) = self.scratch.locals.get(def)
-            && self.shape(actual).1.is_some()
-        {
-            let input = self.scratch.terms.list_child(
-                &self.checker.typed.types,
-                signature,
-                parameters,
-                position,
-            );
-            if let Some(Shape::Reference(true, _, ty)) = self.shape(input).1
-                && self.is_open_call_type_argument(ty)
-            {
-                self.unify(ty, actual, source)?;
-            }
-        }
-        Ok(())
     }
 
     fn retain_checked_call_input(

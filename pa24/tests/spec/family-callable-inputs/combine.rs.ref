@@ -1,0 +1,84 @@
+function @rg.36() -> void {
+  block ^b0:
+    %t0 = call u8 @rg.35.i3(20, 22)
+    %t1 = cmp ne u8 %t0, 42
+    %t2 = convert trunc i1 i64 %t1
+    branch %t2, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t3 = call u8 @rg.37(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.35.i3(%p0 : u8, %p1 : u8) -> u8 {
+  slot $s0 : u8
+  slot $s1 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    store u8 %p1, $s1
+    %t0 = load u8 $s0
+    %t1 = load u8 $s1
+    %t2 = call u8 @rg.21.i4(%t0, %t1)
+    return u8 %t2
+}
+function @rg.37(%p0 : u8) -> u8 {
+  slot $s0 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    %t0 = load u8 $s0
+    %t1 = cmp eq u8 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u8 1, %t0
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.21.i4(%p0 : u8, %p1 : u8) -> u8 {
+  slot $s0 : u8
+  slot $s1 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    store u8 %p1, $s1
+    %t0 = load u8 $s0
+    %t1 = load u8 $s1
+    %t2 = call u8 @rg.closure.0.i5(%t0, %t1)
+    return u8 %t2
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.closure.0.i5(%p0 : u8, %p1 : u8) -> u8 {
+  slot $s0 : u8
+  slot $s1 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    store u8 %p1, $s1
+    %t0 = load u8 $s0
+    %t1 = load u8 $s1
+    %t2 = call u8 @rg.33(%t0, %t1)
+    return u8 %t2
+}
+function @rg.33(%p0 : u8, %p1 : u8) -> u8 {
+  slot $s0 : u8
+  slot $s1 : u8
+  block ^b0:
+    store u8 %p0, $s0
+    store u8 %p1, $s1
+    %t0 = load u8 $s0
+    %t1 = load u8 $s1
+    %t2 = binary add u8 %t0, %t1
+    %t3 = cmp ult u8 %t2, %t0
+    branch %t3, ^b1, ^b2
+  block ^b2:
+    return u8 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.36()
+    return i64 0
+}

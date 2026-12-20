@@ -92,7 +92,13 @@ projection, such as `<<N as Divide<M>>::Output as Size>::Storage<T>`.
 Normalize each demanded family application with its own complete substitutions
 and proof environment. Repeated applications may share structural work; a result
 from one family argument or caller must not authorize another. Associated outputs
-remain non-injective. A family application's declared bounds hold wherever its
+remain non-injective. In a generic body, passing `M::Value<E>` to a
+parameter `M::Value<T>` can identify `T` as `E` while both uses retain
+the same abstract family and parent. A different parent cannot supply
+that argument, and a concrete implementation whose output is always `()`
+leaves the input unknown
+([examples](tests/spec/families/rigid-inputs/cases/lowir/)).
+A family application's declared bounds hold wherever its
 application requirements do, without becoming premises of the scope. Like
 premises, they take precedence over impl headers: a blanket impl whose header
 also matches the rigid application does not normalize the outputs of a trait

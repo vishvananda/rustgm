@@ -88,6 +88,11 @@ LowIR instances.
   associated type from that implementation, keep the projection pending
   until the bound can be checked. A callback with the wrong input must
   still fail (`tests/spec/pending-callback-inputs/`).
+  Use earlier arguments with the same abstract family application to type
+  a later callback. The family can belong to a projected type, as in
+  [combining two values](tests/spec/family-callable-inputs/combine.rs).
+  The expected family result can also determine a missing type inside
+  the [closure result](tests/spec/family-callable-inputs/nested-output.rs).
   An opaque result that captures a callback can still expose its
   declared associated item type. Use that type to choose between
   implementations taking owned or borrowed items, even when the

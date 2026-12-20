@@ -15088,6 +15088,55 @@
         "pa21.opaque"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/rigid-inputs/cases/lowir/pass-through.rs",
+      "source_sha256": "af5679a68e2b1808d99ef05f5380c5058396e5371a26bed4ffccc3efdef38850",
+      "exit_status": 0,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/families/rigid-inputs/cases/lowir/constant-output.rs",
+      "source_sha256": "d2c0ea56cf1c0490bc8789b049c0097bd427441bfb4c492f21fa5d2478c0045e",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/families/rigid-inputs/cases/lowir/different-parent.rs",
+      "source_sha256": "ee6993ee4323164e12441bda5293316b24c6f7932c6c6286dd8cc5feff02e8f0",
+      "exit_status": 1,
+      "features": [
+        "pa21.families"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "mode": "--emit-lowir"
     }
   ]
 }

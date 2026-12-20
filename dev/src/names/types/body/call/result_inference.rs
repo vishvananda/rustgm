@@ -111,6 +111,81 @@ fn finish_known_arguments(
 }
 
 impl Body<'_, '_> {
+    // Use both sides of a closure's argument list for contextual types.
+    // Visit a call's open families only when a closure needs those inputs.
+    pub(super) fn preview_callback_inputs(
+        &mut self,
+        (site, callee): (Site, Site),
+        (arguments, arg, index): (super::Children, Site, usize),
+        plan: &super::CallInputPlan,
+        preview: &mut bool,
+    ) -> Result<()> {
+        let earlier = self
+            .scratch
+            .local_projections
+            .pending
+            .as_deref()
+            .filter(|work| index != 0 && work.has_pending_families());
+        let later = *preview && index + 1 < plan.argument_count;
+        if earlier.is_none() && !later
+            || self.closure_expression(self.reborrow_source(arg)).is_none()
+        {
+            return Ok(());
+        }
+        if let Some(work) = earlier {
+            work.infer_family_inputs(self.checker, &mut self.scratch.terms, (site, callee))?;
+        }
+        if later {
+            *preview = false;
+            let file = self.checker.graph.modules.file(site.file);
+            let operands = file
+                .arena
+                .children(arguments)
+                .filter(|&child| file.configuration.is_active(child))
+                .zip(plan.offset..plan.fixed_count)
+                .skip(index + 1);
+            for (operand, position) in operands {
+                self.infer_callback_context(
+                    site.child(operand),
+                    plan.signature,
+                    plan.parameters,
+                    position,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    // A later &mut local fixes an invariant referent before the callback
+    // body needs it. Read only the existing type here. Evaluate arguments
+    // and form loans in their source order.
+    fn infer_callback_context(
+        &mut self,
+        source: Site,
+        signature: Term,
+        parameters: store::List,
+        position: usize,
+    ) -> Result<()> {
+        if let Syntax::Unary(super::UnaryOp::BorrowMut, local) = self.checker.syntax(source)
+            && let Some(def) = self.checker.references.get(&source.child(local))
+            && let Some(&actual) = self.scratch.locals.get(def)
+            && self.shape(actual).1.is_some()
+        {
+            let input = self.scratch.terms.list_child(
+                &self.checker.typed.types,
+                signature,
+                parameters,
+                position,
+            );
+            if let Some(Shape::Reference(true, _, ty)) = self.shape(input).1
+                && self.is_open_call_type_argument(ty)
+            {
+                self.unify(ty, actual, source)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn infer_shared_callback_tuple(
         &mut self,
         source: Site,

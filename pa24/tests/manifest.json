@@ -18098,6 +18098,62 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/combine.rs",
+      "source_sha256": "9a462480e9b245cc2a16c813dead88b14ae4fb8acc7acaf4a3382432e902f90b",
+      "exit_status": 0,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/wrong-input.rs",
+      "source_sha256": "3334f1ed531d5ea37f17ac12d1d19729faf4a2d9e16fc6e2f18155234efebfd8",
+      "exit_status": 1,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/family-callable-inputs/nested-output.rs",
+      "source_sha256": "8bf0d441d919dae8ce4b249fc972349f51cb9ec0e4a50e24d118869978bde4e7",
+      "exit_status": 0,
+      "features": [
+        "pa21.families",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

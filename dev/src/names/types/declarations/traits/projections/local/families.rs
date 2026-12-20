@@ -57,6 +57,7 @@ struct BorrowedMethod {
 pub(super) struct Requests {
     waiting: Vec<Option<Pending>>,
     waiting_sites: HashMap<Site, NonZeroU32>,
+    input_slots: HashMap<Site, std::ops::Range<usize>>,
     ready: Vec<usize>,
     completed: Vec<ProjectionProof>,
     scopes: Vec<binder_scope::Scope>,
@@ -76,6 +77,7 @@ impl Requests {
         self.completed = completed;
         clear(&mut self.completed);
         clear(&mut self.waiting);
+        self.input_slots.clear();
         if self.waiting_sites.capacity() <= 64 {
             self.waiting_sites.clear();
         } else {
@@ -170,6 +172,13 @@ impl LocalProjections {
         } else {
             None
         };
+        if demand.template.is_some() && demand.nesting <= 1 && !demand.family.arguments.is_empty() {
+            let index = work.waiting.len();
+            work.input_slots
+                .entry(demand.site)
+                .or_insert(index..index)
+                .end = index + 1;
+        }
         work.waiting.push(Some(Pending {
             demand,
             result,
@@ -255,7 +264,7 @@ impl LocalProjections {
             .map_or_else(Vec::new, |work| std::mem::take(&mut work.completed))
     }
 
-    pub(super) fn has_pending_families(&self) -> bool {
+    pub(in crate::names::types) fn has_pending_families(&self) -> bool {
         self.families
             .as_ref()
             .is_some_and(|work| !work.waiting.is_empty())
@@ -323,6 +332,7 @@ impl LocalProjections {
             return Ok(false);
         };
         work.waiting_sites.clear();
+        work.input_slots.clear();
         let mut progress = false;
         let mut index = 0;
         while index < work.waiting.len() {
@@ -348,6 +358,93 @@ impl LocalProjections {
         Ok(progress)
     }
 
+    // Earlier arguments can determine a later closure's input types.
+    // Only visit the pending applications from this particular call.
+    pub(in crate::names::types) fn infer_family_inputs(
+        &self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        (site, callee): (Site, Site),
+    ) -> Result<()> {
+        let Some(work) = &self.families else {
+            return Ok(());
+        };
+        for key in [callee, site] {
+            if let Some(indices) = work.input_slots.get(&key) {
+                for index in indices.clone() {
+                    if let Some(Some(request)) = work.waiting.get(index)
+                        && request.demand.site == key
+                    {
+                        Self::infer_open_family_arguments(checker, terms, request)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // A caller may supply an argument whose type is the very same open
+    // family application as a parameter. Reuse its type arguments only
+    // while the parent and member are rigid and identical. A normalized
+    // output cannot determine its inputs, e.g. Value<T> = () for all T.
+    fn infer_open_family_arguments(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        request: &Pending,
+    ) -> Result<()> {
+        let demand = &request.demand;
+        if demand.template.is_none() || demand.nesting > 1 || demand.family.arguments.is_empty() {
+            return Ok(());
+        }
+        let Some(actual) = terms.find_root(request.result).concrete() else {
+            return Ok(());
+        };
+        let Shape::Projection(member, subject, lifetimes, inputs) = checker.typed.types.get(actual)
+        else {
+            return Ok(());
+        };
+        if member != demand.member
+            || !checker.typed.types.has_parameters(subject)
+            || !matches!(
+                checker.typed.types.get(subject),
+                Shape::Parameter(..) | Shape::Projection(..)
+            )
+        {
+            return Ok(());
+        }
+        let Some(parent) = demand
+            .goal
+            .resolve(&mut checker.typed.types, terms)
+            .map_err(|failure| checker.error(demand.site, failure.message()))?
+        else {
+            return Ok(());
+        };
+        let types = &checker.typed.types;
+        let (own, arguments) = types.arguments.family_arguments(inputs);
+        if parent.subject != subject
+            || parent.lifetimes != lifetimes
+            || parent.arguments != types.arguments.trait_arguments(inputs)
+            || own != demand.family.regions
+        {
+            return Ok(());
+        }
+        for (&formal, &provided) in demand
+            .family
+            .arguments
+            .iter()
+            .zip(types.arguments.get(arguments))
+        {
+            if let (Argument::Type(formal), Argument::Type(provided)) = (formal, provided)
+                && terms.find_root(formal).concrete().is_none()
+            {
+                terms
+                    .relate(types, formal, provided, Relation::Equal, true)
+                    .map_err(|failure| checker.error(demand.site, failure.message()))?;
+            }
+        }
+        Ok(())
+    }
+
     fn complete_family_request(
         &mut self,
         checker: &mut Checker<'_>,
@@ -358,6 +455,7 @@ impl LocalProjections {
         completed: &mut Vec<ProjectionProof>,
     ) -> Result<bool> {
         let site = request.demand.site;
+        Self::infer_open_family_arguments(checker, terms, request)?;
         let scope = (checker.inspect_generics && checker.has_region_free_projected_method(site))
             .then(|| regions::scoped_proofs::Position::body(&checker.typed, regions.next.get()))
             .transpose()?;
