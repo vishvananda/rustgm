@@ -283,12 +283,25 @@ impl Body<'_, '_> {
             && let (left, Some(Shape::Aggregate(from, _, _, a))) = self.shape(actual)
             && let (right, Some(Shape::Aggregate(to, _, _, b))) = self.shape(expected)
             && from == to
-            && self.checker.graph.role(Role::OwnedBox) == Some(from)
         {
+            // Before proving CoerceUnsized, infer pending associated
+            // results on the destination from the corresponding pointee.
             let terms = &self.scratch.terms;
             let types = &self.checker.typed.types;
-            if let Some(&Argument::Type(subject)) = terms.item_arguments(types, left, a).first()
-                && let Some(&Argument::Type(target)) = terms.item_arguments(types, right, b).first()
+            let mut candidates = terms
+                .item_arguments(types, left, a)
+                .iter()
+                .zip(terms.item_arguments(types, right, b))
+                .filter_map(|(&from, &to)| match (from, to) {
+                    (Argument::Type(subject), Argument::Type(target))
+                        if terms.is_deferred_object(target) =>
+                    {
+                        Some((subject, target))
+                    }
+                    _ => None,
+                });
+            if let Some((subject, target)) = candidates.next()
+                && candidates.next().is_none()
             {
                 self.infer_object_results(diagnostic, subject, target)?;
             }

@@ -153,6 +153,12 @@ can use a precomputed mask by value on each call. Determine whether the
 mask is `Copy` from the associated type's declared bounds and inherited
 traits, including when its type was inferred at a trait constructor call.
 
+A [boxed iterator](tests/spec/hosted-upcast-iterator/main.rs) returned
+by a callback and an [iterator in an Arc](tests/spec/hosted-upcast-arc/main.rs)
+may drop auto traits with `Item = _` on the destination. Preserve
+the source lifetime and the associated type while checking the
+remaining bounds.
+
 An `if` can return a [boxed iterator](tests/spec/hosted-branch-iterator/main.rs)
 from two different adapters or a [boxed slice](tests/spec/hosted-branch-slice/main.rs)
 from two different array lengths. Coerce both branches independently

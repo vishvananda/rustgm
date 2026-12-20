@@ -157,6 +157,11 @@ borrowed result to be static.
 groups of samples. Its `-noncopy` case removes the inherited `Copy`
 guarantee and keeps the same concrete mask.
 
+`hosted-upcast-iterator.json` drops auto traits when calling a
+generic function with a boxed iterator. The `-escape` variant
+requires a static borrow. `hosted-upcast-arc.json` repeats the
+conversion through `Arc`. Its `-marker` case tries to add `Send`.
+
 `hosted-branch-iterator.json` chooses between a lazy iterator and a
 `take` adapter, and `hosted-branch-slice.json` uses different array
 lengths. Each `-wrong` case changes the item type in just one branch.

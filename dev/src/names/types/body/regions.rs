@@ -2493,6 +2493,12 @@ impl Body<'_, '_> {
             if left == right || right.concrete().is_some() {
                 continue;
             }
+            // An object with an inferred associated result already has
+            // a principal and lifetime. Replacing the whole object with
+            // the operand here would force equality before an upcast.
+            if rs.is_none() && self.scratch.terms.is_deferred_object(right) {
+                continue;
+            }
             let generic =
                 rs.is_none() && (receiver_input || self.scratch.terms.is_generic_argument(right));
             let fresh_input = generic

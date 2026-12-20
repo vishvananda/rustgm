@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-upcast-arc/main.rs",
+  "source_sha256": "bedb06a0d29e8481e304b3e25837538713c256c01dce1658f295a24f3995d0b8",
+  "cfg": [
+    "marker"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0308",
+    "rustgm": "incompatible types"
+  }
+}

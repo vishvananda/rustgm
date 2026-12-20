@@ -1,8 +1,8 @@
 # PA23 fixtures
 
-The manifest owns 499 course-authored LowIR fixtures. Of these, 319 accept and 180 reject.
+The manifest owns 509 course-authored LowIR fixtures. Of these, 325 accept and 184 reject.
 All outcomes were declared and checked with pinned rustc before generating text
-oracles. Accepted inputs include 134 native execution controls and 185 explicit
+oracles. Accepted inputs include 140 native execution controls and 185 explicit
 compile-only controls. The latter check acceptance and unused bodies without
 claiming to execute those bodies.
 
@@ -15,7 +15,7 @@ claiming to execute those bodies.
 | hidden-results | 25 | Defining-body readiness, hidden lifetimes, independent captures and retained proofs |
 | dispatch | 47 | Virtual/default/inherited calls, ABI, conditional method slots and reification |
 | lifetimes | 48 | Container defaults, object extents, erased referent obligations and supertrait binding bounds |
-| upcasts | 19 | Supertrait conversions, raw metadata and inherited associated equalities |
+| upcasts | 29 | Supertrait conversions, raw metadata and inherited associated equalities |
 | storage | 18 | Nested dynamic tails, alignment, constants and promotion |
 | nominal-reference-casts | 5 | Selected object-tail casts, real shared/mutable dispatch and borrowed object extents |
 
@@ -23,6 +23,12 @@ The `lifetimes/wrapped-result` cases compare inferred and explicit
 conversion targets when a wrapper contains a trait object. The
 outer return can shorten a result, but selecting a producer with
 an explicit type still requires the exact implementation.
+
+The [upcast targets](spec/upcasts/inferred-equality/) infer a result
+through a supertrait or after dropping auto traits. Shared, mutable
+and raw pointers all retain the same result. The negative cases try
+to add a marker, require a longer lifetime, reverse the upcast or
+consume the result with the wrong type.
 
 The [inferred equalities](spec/conversions/inferred-equality/) use the
 associated result of a concrete or generic implementor to fill in a local

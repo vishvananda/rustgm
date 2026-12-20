@@ -169,8 +169,9 @@ impl Body<'_, '_> {
     }
 
     /// When forming an object, the pointee determines holes in the
-    /// associated type equalities. The conversion still has to prove
-    /// every bound against that pointee, including its object lifetime.
+    /// associated type equalities. A source object supplies the same
+    /// information through its principal or inherited bindings. The
+    /// conversion still has to prove the full destination contract.
     pub(super) fn infer_object_results(
         &mut self,
         site: Site,
@@ -189,9 +190,6 @@ impl Body<'_, '_> {
             return Ok(());
         };
         let types = &self.checker.typed.types;
-        if matches!(types.get(subject), Shape::Object(..)) {
-            return Ok(());
-        }
         let Some(bounds) = terms.object_bound_terms(types, target) else {
             return Ok(());
         };

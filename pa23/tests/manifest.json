@@ -7904,6 +7904,180 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/inherited.rs",
+      "source_sha256": "9bc3082fae163117ceb194873cc0bfa0fa28e947dc9839791e837ea0588e649d",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/written.rs",
+      "source_sha256": "97ed4bf7ed05507c6d82fcc5b75eefa6a60fb3f69f45805b294158682d73c698",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/cast.rs",
+      "source_sha256": "a09d63066dec0ef9a9b3fb6d179482b6d469c5c9716a50fe50b1b5e8e445bee0",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/mutable.rs",
+      "source_sha256": "6920628670b81ff2f530368af6385c7d3c9b5c63d488fa955b56eb0a189b686b",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/raw.rs",
+      "source_sha256": "5aa527701566c1bc6dbcb120500b856090dcde0c39ec02eee1eecaf7f86b9ec3",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/marker.rs",
+      "source_sha256": "7ddc950c15291df18bf23a743cc5e9a50fdc8232106e01612b57fad2f52e100c",
+      "exit_status": 0,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/add.rs",
+      "source_sha256": "523433bcb2b5647d81224b338f4b56a6338161b1ded88ece242b3cd868efccb4",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/lifetime.rs",
+      "source_sha256": "49420c0d0c955c09d4eda8eac2360edeb53d851405f8a239731c5ec8f04c4de2",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/reverse.rs",
+      "source_sha256": "2d1c5cf20fa7cb3c424178ca3ad85f9ce2a2be4fbf45e32792c6e792b972f5f4",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/upcasts/inferred-equality/wrong.rs",
+      "source_sha256": "da3726e21fa93eea799544cd19c92660e314d5d5d601b6e5c29de98d75fe335e",
+      "exit_status": 1,
+      "input": "file",
+      "features": [
+        "pa23.upcasts"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      }
     }
   ]
 }

@@ -53,6 +53,9 @@ existing LowIR backend contract.
   supertrait evidence; an unrelated implementation for an object is insufficient.
   Dropping markers is permitted, while adding one requires retained principal
   evidence. Preserve full quantified and associated-type obligations.
+  A [local upcast](tests/spec/upcasts/inferred-equality/inherited.rs)
+  may omit the associated result. Infer it from the source object's
+  own or inherited equality before checking the full conversion.
 - A forwarding impl can require `T: Erased<'a>` when its input is
   `&mut T` and `T` is `dyn Erased<'de>`. Use the principal's arguments
   to infer the required lifetime and prove the resulting equality.

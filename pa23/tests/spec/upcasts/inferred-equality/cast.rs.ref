@@ -1,0 +1,131 @@
+global @rg.vtable.0 : obj<40x8> [storage=readonly] = {
+  zero 8
+  i64 4
+  i64 4
+  ptr addr @rg.21
+  ptr addr @rg.vtable.1
+}
+global @rg.vtable.1 : obj<32x8> [storage=readonly] = {
+  zero 8
+  i64 4
+  i64 4
+  ptr addr @rg.21
+}
+function @rg.26() -> void {
+  slot $s0 : obj<4x4>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : obj<4x4>
+  slot $s4 : ptr
+  slot $s5 : obj<16x8>
+  slot $s6 : obj<16x8>
+  slot $s7 : obj<16x8>
+  slot $s8 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s3
+    call void @rg.18(%t0, 42)
+    %t1 = addr $s3
+    %t2 = addr $s0
+    copyobj 4x4 %t1, %t2
+    %t3 = addr $s0
+    store ptr %t3, $s4
+    %t4 = load ptr $s4
+    %t5 = addr @rg.vtable.0
+    store ptr %t4, $s5
+    %t6 = addr $s5
+    %t7 = index u8 %t6, 8
+    store ptr %t5, %t7
+    %t8 = addr $s5
+    %t9 = addr $s1
+    copyobj 16x8 %t8, %t9
+    %t10 = load ptr $s1
+    %t11 = addr $s1
+    %t12 = index u8 %t11, 8
+    %t13 = load ptr %t12
+    store ptr %t10, $s6
+    %t14 = addr $s6
+    %t15 = index u8 %t14, 8
+    store ptr %t13, %t15
+    %t16 = load ptr $s6
+    %t17 = addr $s6
+    %t18 = index u8 %t17, 8
+    %t19 = load ptr %t18
+    %t20 = index u8 %t19, 32
+    %t21 = load ptr %t20
+    store ptr %t16, $s7
+    %t22 = addr $s7
+    %t23 = index u8 %t22, 8
+    store ptr %t21, %t23
+    %t24 = addr $s7
+    %t25 = addr $s2
+    copyobj 16x8 %t24, %t25
+    %t26 = load ptr $s2
+    %t27 = addr $s2
+    %t28 = index u8 %t27, 8
+    %t29 = load ptr %t28
+    store ptr %t26, $s8
+    %t30 = addr $s8
+    %t31 = index u8 %t30, 8
+    store ptr %t29, %t31
+    %t32 = addr $s8
+    %t33 = call u32 @rg.virtual.0.0(%t32)
+    %t34 = cmp ne u32 %t33, 42
+    %t35 = convert trunc i1 i64 %t34
+    branch %t35, ^b1, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b1:
+    %t36 = call u32 @rg.25(0)
+    jump ^b3
+  block ^b3:
+    return void
+}
+function @rg.18(%p0 : ptr, %p1 : u32) -> void {
+  slot $s0 : u32
+  slot $s1 : obj<4x4>
+  block ^b0:
+    store u32 %p1, $s0
+    %t0 = load u32 $s0
+    store u32 %t0, $s1
+    %t1 = addr $s1
+    copyobj 4x4 %t1, %p0
+    return void
+}
+function @rg.virtual.0.0(%p0 : ptr) -> u32 {
+  block ^b0:
+    %t0 = load ptr %p0
+    %t1 = index u8 %p0, 8
+    %t2 = load ptr %t1
+    %t3 = index u8 %t2, 24
+    %t4 = load ptr %t3
+    %t5 = call u32 %t4(%t0) as (%p0 : ptr) -> u32
+    return u32 %t5
+}
+function @rg.25(%p0 : u32) -> u32 {
+  slot $s0 : u32
+  block ^b0:
+    store u32 %p0, $s0
+    %t0 = load u32 $s0
+    %t1 = cmp eq u32 %t0, 0
+    branch %t1, ^b1, ^b2
+  block ^b2:
+    %t2 = binary udiv u32 1, %t0
+    return u32 %t2
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.21(%p0 : ptr) -> u32 {
+  slot $s0 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load u32 %t0
+    return u32 %t1
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.26()
+    return i64 0
+}
