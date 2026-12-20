@@ -817,6 +817,14 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+When a [generic loop](tests/spec/hosted-mapped-loans/push.rs) receives
+an iterator made with `map(String::from)`, the mapper's input borrow
+belongs to the caller. Each push can borrow the destination vector
+again. Check the loop's loans in the generic body, even for an
+[unused function](tests/spec/hosted-mapped-loans/unused.rs). A
+[reference used after the push](tests/spec/hosted-mapped-loans/conflict.rs)
+still conflicts with the mutation.
+
 For an [opaque iterator](tests/spec/hosted-copied-items-array/main.rs)
 of references, check `copied().collect()` with the iterator's published
 `Item` equality. Keep the element type open for a

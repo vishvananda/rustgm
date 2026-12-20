@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-loans/unused.rs",
+  "source_sha256": "53dc10311de11971649086168fdaec08f5f12a90ee123dc6b45aca29c826e0ee",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0502]",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

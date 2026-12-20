@@ -237,7 +237,11 @@ impl CleanupDemand {
             )?;
             Self::selected_roots(model, &mut self.roots)?;
         }
-        if !replayed && generator.is_none() {
+        // Executable construction verifies each generic body in its
+        // own scope. An instance can still carry the caller's lifetime
+        // slots for method selection. Resolving those slots as local
+        // loans would alias unrelated borrows in the template.
+        if instance.is_none() {
             self.loans
                 .body(graph, crate_data, model, &self.proof, None)?;
         }
