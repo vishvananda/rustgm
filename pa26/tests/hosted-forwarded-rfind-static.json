@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-forwarded-rfind-static/main.rs",
+  "source_sha256": "ca670c90a234b74ca4c138a7def77de9078c142b62489775a3663bed666b7a4a",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0277]",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

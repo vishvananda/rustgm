@@ -259,7 +259,7 @@ impl TraitProof {
         Ok(implied.into_iter().all(|holds| holds))
     }
 
-    fn bound_requirements_hold(
+    pub(super) fn bound_requirements_hold(
         &self,
         checker: &mut Checker<'_>,
         source: Site,

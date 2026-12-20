@@ -2770,6 +2770,7 @@ impl TraitProof {
                 || self.formed_region_requirements(
                     &checker.typed,
                     assumptions,
+                    application.subject,
                     (requirements, equalities),
                 ))
         {
@@ -2811,8 +2812,17 @@ impl TraitProof {
                     || self.formed_region_requirements(
                         &checker.typed,
                         assumptions,
+                        application.subject,
                         (requirements, equalities),
-                    ))
+                    )
+                    || assumptions.source_body
+                        && self.bound_requirements_hold(
+                            checker,
+                            source,
+                            requirements,
+                            equalities,
+                            Some(application.subject),
+                        )?)
             {
                 if let Normalization::ConstantResult(parent) = mode
                     && parent != application
@@ -2890,6 +2900,7 @@ impl TraitProof {
         &self,
         typed: &TypedCrate,
         assumptions: &Assumptions,
+        receiver: TypeId,
         (requirements, equalities): (usize, usize),
     ) -> bool {
         if self.trivial_region_requirements(requirements, equalities) {
@@ -2905,7 +2916,11 @@ impl TraitProof {
         let mut walk = regions::types::Walk::default();
         self.requirements[requirements..].iter().all(|&required| {
             matches!(required, Predicate::Region(left, right) if left == right || left == Region::Static)
-                || matches!(required, Predicate::WellFormed(ty) if walk.formation_is_unconditional(typed, ty))
+                // A formed predicate already establishes the receiver's
+                // well-formedness, including its own implied outlives
+                // bounds. A different input still needs independent proof.
+                || matches!(required, Predicate::WellFormed(ty)
+                    if ty == receiver || walk.formation_is_unconditional(typed, ty))
                 || matches!(required, Predicate::Type(..) | Predicate::Region(..))
                     && assumptions.implied.iter().any(|&(_, premise)| premise == required)
         })

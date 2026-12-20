@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-forwarded-rfind/main.rs",
+  "source_sha256": "259b429f545801b2af89f35b169d0b66cbd2105bbef30a8c2ad1a85f1ff13a23",
+  "stdout": ""
+}

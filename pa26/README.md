@@ -195,6 +195,13 @@ method that takes a captured value by value on each iteration when
 the captured type inherits `Copy` from a supertrait. The closure can
 then satisfy the `FnMut` requirement of `filter`.
 
+A [double-ended iterator](tests/spec/hosted-forwarded-rfind/main.rs)
+can forward a predicate on `&Self::Item` to an inner iterator with
+the same item type. Keep the iterator's lifetime separate from the
+fresh borrow of each item, even with an explicit outlives bound on
+the item type. A [predicate restricted to static borrows](tests/spec/hosted-forwarded-rfind-static/main.rs)
+does not satisfy the call.
+
 A [stored iterator adapter](tests/spec/hosted-stored-map/main.rs)
 can get the function pointer type for `map(item as _)` from a later
 record field. Infer the mapped item from that pointer's result.
