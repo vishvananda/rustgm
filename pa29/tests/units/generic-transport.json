@@ -268,7 +268,14 @@
     "tests/spec/imported-field-outlives/unbounded-field.rs",
     "tests/spec/imported-field-outlives/unflagged-use.rs",
     "tests/spec/template-storage/provider.rs",
-    "tests/spec/template-storage/client.rs"
+    "tests/spec/template-storage/client.rs",
+    "tests/spec/dyn-inherent/provider.rs",
+    "tests/spec/dyn-inherent/associated.rs",
+    "tests/spec/dyn-inherent/receiver.rs",
+    "tests/spec/dyn-inherent/dispatch.rs",
+    "tests/spec/dyn-inherent/missing.rs",
+    "tests/spec/dyn-inherent/wrong.rs",
+    "tests/spec/dyn-inherent/foreign.rs"
   ],
   "cases": [
     {
@@ -8779,6 +8786,210 @@
       "native": {
         "kind": "execute",
         "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/associated.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/receiver.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/dispatch.rs",
+      "exit_status": 0,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/missing.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/wrong.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
+      }
+    },
+    {
+      "path": "tests/spec/dyn-inherent/foreign.rs",
+      "exit_status": 1,
+      "input": "file",
+      "work_units": [
+        "generic-transport"
+      ],
+      "features": [
+        "pa29.generic-transport",
+        "pa23.members",
+        "pa23.dispatch"
+      ],
+      "crates": [
+        {
+          "name": "base",
+          "path": "tests/spec/dyn-inherent/provider.rs",
+          "crate_name": "base",
+          "disambiguator": "dyn_inherent",
+          "externs": {},
+          "source_profile": "bootstrap-bodies-v15",
+          "cap_lints": "allow"
+        }
+      ],
+      "externs": {
+        "base": "base"
+      },
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj"
       }
     }
   ]

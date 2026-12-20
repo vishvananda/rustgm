@@ -155,11 +155,19 @@ impl Checker<'_> {
         input: &mut DeclarationReader<'_, '_>,
     ) -> WireResult<()> {
         let ty = input.ty(&mut self.typed)?;
-        if !matches!(self.typed.types.get(ty), Shape::Aggregate(..)) {
+        let target = self.typed.types.get(ty);
+        if !matches!(target, Shape::Aggregate(..)) {
             let artifact = input.work.artifact(input.krate);
-            if !(artifact.is_source_provider() || artifact.has_foreign_inherent_frame()?)
+            // An ordinary library can own an impl on its own trait object
+            // without permission to add inherent methods to foreign types.
+            let local_object = matches!(target, Shape::Object(_, bounds) if artifact.portable_bodies()
+                && self.typed.types.object_principal(bounds)
+                    .is_some_and(|principal| artifact.owns_definition(principal)));
+            if !(local_object
+                || artifact.is_source_provider()
+                || artifact.has_foreign_inherent_frame()?)
                 || !matches!(
-                    self.typed.types.get(ty),
+                    target,
                     Shape::Object(..)
                         | Shape::Slice(_)
                         | Shape::Pointer(..)

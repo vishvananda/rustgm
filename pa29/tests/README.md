@@ -2,9 +2,8 @@
 
 The released `declarations` component publishes `units/declarations.json` and
 the reference sidecars of its 33 cases. See the
-[release record](../../docs/pa29-declarations-release.md). Three additional
-unpublished draft components prepare canonical manifests and verified sidecars
-while remaining unpublished until integration:
+[release record](../../docs/pa29-declarations-release.md). The other three
+released components also own their manifests and reference sidecars.
 
 - `provided-profile` (`units/provided-profile.json`, 9 cases, 3 native
   executables): `provided-contracts-v1` encoded provided-method transport,
@@ -16,7 +15,7 @@ while remaining unpublished until integration:
   documented unsupported `early-bound.rs` and `output-only.rs`), and
   `spec/foreign-value-metadata/` C-ABI callables, aggregates, extern statics,
   variadics, ABI/const-eval rejections, and corrupt version envelope.
-- `generic-transport` (`units/generic-transport.json`, 213 cases, 134 native
+- `generic-transport` (`units/generic-transport.json`, 219 cases, 137 native
   executables, 7 objects): 14 `module-bodies-v13` generic/body/const/nominal/
   callable/macro/guard transport packets (`language-roles`, `associated-results`,
   `callable-roles`, `enum-match`, `inherent-methods`, `const-methods`,
@@ -44,6 +43,11 @@ while remaining unpublished until integration:
   `spec/evaluated-discriminant/` checks a const function that sets an enum
   discriminant. A fresh client reads the exact discriminants through the
   provider's const function.
+  [Inherent methods on a trait object](spec/dyn-inherent/) travel with
+  the principal trait in an ordinary library. The clients check a generic
+  associated function, an inherent receiver method and virtual dispatch.
+  A missing method and an unmet trait bound are errors. A client cannot
+  add its own inherent method to the imported trait object.
   `spec/projected-inherent-parameters/` checks imported inherent impls whose
   parameters only an associated equality of their bound fixes, such as
   `impl<W: Copy, const N: usize, G: Generator<Output = [W; N]>> Blocks<G>`.

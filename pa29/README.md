@@ -30,6 +30,11 @@ consume the original `core` crate.
   ([names](tests/spec/public-names/shared-globs.rs),
   [methods](tests/spec/anonymous-reexports/shared-client.rs),
   [many consumers](tests/spec/public-names/catalog-client.rs)).
+- Publish public methods of [`impl dyn Value`](tests/spec/dyn-inherent/provider.rs)
+  under the trait that identifies the object type. A separate client can
+  [call the generic associated function](tests/spec/dyn-inherent/associated.rs)
+  or [call an inherent method on a reference](tests/spec/dyn-inherent/receiver.rs).
+  Keep the trait's own methods available for virtual dispatch.
 - Export typed signatures, scalar bits, and the required nominal and array
   facts after checking the provider. Reconstruct those facts in a fresh
   consumer. Carry evaluated array lengths and enum discriminants with their

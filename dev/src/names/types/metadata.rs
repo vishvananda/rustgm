@@ -1087,10 +1087,13 @@ impl<'g> Checker<'g> {
         if kind == Kind::TraitAlias {
             return self.read_trait_alias(def, input);
         }
-        let source_provider = input.work.artifact(input.krate).is_source_provider();
         if kind == Kind::Trait {
             self.read_trait(def, input)?;
-            if source_provider && !input.row.finished() {
+            // Portable libraries can publish methods from `impl dyn Trait`
+            // on the principal trait, just as source providers do.
+            if !input.row.finished()
+                && (artifact.is_source_provider() || artifact.portable_bodies())
+            {
                 self.read_inherent_methods(def, input)?;
             }
             return Ok(());

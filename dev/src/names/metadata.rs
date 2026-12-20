@@ -822,6 +822,12 @@ impl Artifact {
         DefId::new(self.base + ordinal)
     }
 
+    pub(super) fn owns_definition(&self, def: DefId) -> bool {
+        def.index()
+            .checked_sub(self.base)
+            .is_some_and(|ordinal| ordinal < self.definitions.len())
+    }
+
     fn body_index(&self, ordinal: u32) -> Option<usize> {
         self.bodies
             .binary_search_by_key(&ordinal, |body| body.owner)

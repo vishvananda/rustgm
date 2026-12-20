@@ -214,6 +214,14 @@ impl Ordinals {
     }
 }
 
+impl super::Artifact {
+    pub(in crate::names) fn portable_bodies(&self) -> bool {
+        self.source_ordinals
+            .as_ref()
+            .is_some_and(|ordinals| ordinals.portable)
+    }
+}
+
 impl Graph {
     fn local_source_pointer_abi(&self) -> bool {
         self.has_source_sysroot()
@@ -241,11 +249,7 @@ impl Graph {
                 .locate(def)
                 .map(|(index, ordinal)| (&metadata.artifacts[index], ordinal))
         }) {
-            return artifact.is_source_provider()
-                && artifact
-                    .source_ordinals
-                    .as_ref()
-                    .is_some_and(|ordinals| ordinals.portable);
+            return artifact.is_source_provider() && artifact.portable_bodies();
         }
         self.source_provider() && self.source_options.bodies.portable
     }
@@ -256,10 +260,7 @@ impl Graph {
             .as_ref()
             .and_then(|metadata| metadata.locate(def).map(|(krate, _)| (metadata, krate)))
         {
-            return metadata.artifacts[krate]
-                .source_ordinals
-                .as_ref()
-                .is_some_and(|ordinals| ordinals.portable);
+            return metadata.artifacts[krate].portable_bodies();
         }
         self.source_options.bodies.portable
     }
