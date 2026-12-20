@@ -35,7 +35,11 @@
     "pa26/tests/hosted-deferred-parser.json",
     "pa26/tests/hosted-destructor-field-bounds.json",
     "pa26/tests/hosted-fallible-groups.json",
+    "pa26/tests/hosted-fallible-map-wrong.json",
+    "pa26/tests/hosted-fallible-map.json",
     "pa26/tests/hosted-family-accumulator.json",
+    "pa26/tests/hosted-fixed-borrow-escape.json",
+    "pa26/tests/hosted-fixed-borrow.json",
     "pa26/tests/hosted-forwarded-equations.json",
     "pa26/tests/hosted-forwarded-rfind-static.json",
     "pa26/tests/hosted-forwarded-rfind.json",
@@ -94,6 +98,10 @@
     "pa27/tests/hosted-static-sync-cell.json",
     "pa27/tests/hosted-static-sync-nested.json",
     "pa27/tests/hosted-static-sync-union.json",
-    "pa27/tests/hosted-static-sync.json"
+    "pa27/tests/hosted-static-sync.json",
+    "pa41/tests/hosted-edition-safety-explicit.json",
+    "pa41/tests/hosted-edition-safety-legacy.json",
+    "pa41/tests/hosted-edition-safety-modern.json",
+    "pa41/tests/hosted-edition-safety-pointer.json"
   ]
 }

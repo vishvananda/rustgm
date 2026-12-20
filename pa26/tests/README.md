@@ -88,6 +88,10 @@ value selected by the caller.
 `hosted-pair-conversions.json` collects pairs of shared strings from
 an opaque `IntoIterator` via `map`. Each key and value has a conversion
 target inferred from the collection.
+`hosted-fallible-map.json` checks a fallible map consumed directly by a
+fold. It covers a missing input both before and after a match. The
+`wrong` control requires the extracted `u32` to be a `u16` without a
+conversion and must fail.
 `hosted-fallible-groups.json` converts a borrowed group through a captured
 lookup. An extra `From` implementation prevents the outer `?` from choosing
 the error type by itself.

@@ -312,6 +312,12 @@ Type-check the client using the declared bounds. When selecting
 executable methods, resolve the iterator's representation from the
 hidden implementation, including when an adapter stores that iterator.
 
+In a [fallible search](tests/spec/hosted-fallible-map/main.rs), the
+`map` closure uses `?` twice. Propagate both operations' input and
+output types before resolving the item received by `try_fold`. The
+fold determines the error type of the mapped result. Its short-circuit
+expression may skip a later error once a match has been found.
+
 When [collecting groups](tests/spec/hosted-fallible-groups/main.rs),
 the outer collection fixes the inner result's container type. Use the
 inner iterator's items to infer its error type even if the caller can

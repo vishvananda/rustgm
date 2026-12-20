@@ -1014,17 +1014,16 @@ impl Body<'_, '_> {
             .capture_uses
             .as_ref()
             .is_some_and(|uses| uses.has_inferred_places(&self.scratch.terms));
-        let pending_method = known.is_none()
-            && !self.scratch.method_calls.is_empty()
-            && self.has_open_callable_traits();
-        if (inferred_places || pending_method)
+        let pending_traits = known.is_none() && self.has_open_callable_traits();
+        if (inferred_places || pending_traits)
             && self.checker.for_lowir
             && !self.checker.inspect_traits
             && self.checker.graph.has_source_sysroot()
         {
-            // A bound on a method inside a closure can constrain its
-            // inputs even when its output is known. Pass those constraints
-            // to the caller before it defaults any shared numeric terms.
+            // A call inside the closure can constrain its inputs even when
+            // its output is known. This includes the trait calls generated
+            // for `?`. Feed them back before the caller solves a projection
+            // that depends on the closure's arguments or result.
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
             inferred_places = self
