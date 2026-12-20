@@ -448,7 +448,7 @@ impl Body<'_, '_> {
         {
             let parameter = parameters.next()?;
             let mut input = None;
-            if matches!(self.checker.syntax(parameter), Syntax::Parameter(_, None)) {
+            if let Syntax::Parameter(_, annotation) = self.checker.syntax(parameter) {
                 let arg = self.transparent(callee.child(arg));
                 if matches!(self.checker.syntax(arg), Syntax::Name | Syntax::Path(..))
                     && let Some(&def) = self.checker.references.get(&arg)
@@ -465,6 +465,8 @@ impl Body<'_, '_> {
                         })
                         .or_else(|| self.checker.typed.definitions[def.index()])
                     && self.checker.typed.types.has_regions(ty)
+                    && (annotation.is_none()
+                        || matches!(self.checker.typed.types.get(ty), Shape::Reference(..)))
                 {
                     input = Some(ty);
                 }
@@ -1528,6 +1530,16 @@ impl Body<'_, '_> {
                         .relate_closure_input_regions(&self.scratch.terms.region_pairs);
                     expected
                 } else {
+                    if written.concrete().is_none()
+                        && let Some(view) = view
+                    {
+                        // The argument of an immediately called closure can
+                        // settle holes in a written input like &Batch<_>.
+                        // Keep its own binder and prove the argument normally.
+                        let actual = scope.input(self, view);
+                        let bindings = self.expected_input_bindings(None, written, actual.into());
+                        self.apply_expected_input(param, written, &bindings)?;
+                    }
                     written
                 }
             } else {
@@ -1545,6 +1557,7 @@ impl Body<'_, '_> {
                     self.scratch.locals.insert(def, input);
                     self.scratch.local_types.push((def, input));
                     if expected.is_none()
+                        && annotation.is_none()
                         && let Some(view) = view
                     {
                         let view = scope.input(self, view);

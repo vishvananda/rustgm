@@ -2321,7 +2321,7 @@ impl Body<'_, '_> {
     /// relates only the two types and leaves the callee's bounds, `Sized`
     /// included, to the call. When it fails, the inputs stay formal and the
     /// enclosing coercion adjusts the result instead.
-    pub(super) fn expected_input_bindings(
+    pub(in crate::names::types::body) fn expected_input_bindings(
         &mut self,
         callable: Option<Term>,
         result: Term,
@@ -2360,7 +2360,7 @@ impl Body<'_, '_> {
     /// slice, `str` or object, as `Box::new`'s `T` expected as a trait
     /// object, is only an rvalue hint in rustc: it stays formal, and the
     /// argument keeps its own sized type.
-    pub(super) fn apply_expected_input(
+    pub(in crate::names::types::body) fn apply_expected_input(
         &mut self,
         site: Site,
         parameter: Term,

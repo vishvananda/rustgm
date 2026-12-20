@@ -14,6 +14,10 @@ LowIR instances.
 
 - Give each closure expression a distinct anonymous identity. Infer its inputs
   and result from annotations, calls and contextual callable requirements.
+  In an [immediate call](tests/spec/immediate-object/inferred.rs), the
+  argument can fill in an omitted type inside a closure's written parameter
+  before a method is selected through one of its fields. Preserve the
+  parameter's own borrow lifetime and check the actual argument.
   A call that builds an array through a [generic callback](tests/spec/array-result-inputs/)
   uses the expected element type when checking the callback's result.
   This can determine an associated input of a trait constructor inside it.
