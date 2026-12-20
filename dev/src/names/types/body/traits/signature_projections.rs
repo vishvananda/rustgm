@@ -89,6 +89,21 @@ impl SignatureProofWork {
 }
 
 impl Body<'_, '_> {
+    /// Normalize the signature before unifying the result of an invocation
+    /// with the callable's ABI. A family bound or higher-ranked equality
+    /// can determine the output even when the parent trait is a premise.
+    pub(super) fn invocation_needs_normalization(&self, evidence: &super::Evidence) -> bool {
+        let super::Evidence::Assumed(application) = evidence else {
+            return matches!(evidence, super::Evidence::Implemented { .. });
+        };
+        let assumptions = &self.scratch.trait_work.assumptions;
+        matches!(self.checker.typed.types.get(application.subject),
+            Shape::Projection(member, ..) if self.checker.family(member).is_some())
+            || self.checker.for_lowir
+                && assumptions.has_quantified_trait(application.definition)
+                && assumptions.has_quantified_equations()
+    }
+
     pub(in crate::names::types::body) fn check_body_result(
         &mut self,
         f: Function,

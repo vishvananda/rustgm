@@ -3007,20 +3007,7 @@ impl Body<'_, '_> {
             });
             (invocation, callable)
         };
-        // A family bound can supply the associated value even when its
-        // parent trait is a premise. Normalize the result before unifying
-        // the callable and the invocation so both use the same ABI.
-        let family_bound = matches!(evidence, Evidence::Assumed(application)
-            if matches!(self.checker.typed.types.get(application.subject),
-                Shape::Projection(member, ..) if self.checker.family(member).is_some()));
-        // An assumed call's output may already be fixed by a
-        // higher-ranked equality. Retaining the unreduced projection
-        // would keep every argument borrow live in the return value.
-        let quantified = self.checker.for_lowir
-            && matches!(evidence, Evidence::Assumed(application)
-                if self.scratch.trait_work.assumptions.has_quantified_trait(application.definition))
-            && self.scratch.trait_work.assumptions.has_quantified_equations();
-        if family_bound || quantified || matches!(key, ProjectedApplicationKey::Implemented(..)) {
+        if self.invocation_needs_normalization(evidence) {
             let normalized = self.normalize_required_type(site, invocation)?;
             if normalized != invocation {
                 invocation = normalized;
