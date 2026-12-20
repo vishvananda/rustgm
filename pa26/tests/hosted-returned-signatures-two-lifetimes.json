@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-returned-signatures/two-lifetimes.rs",
+  "source_sha256": "0d21e72a72ec4479f8caf0c9f9821366afb37ad4072f39a309637c5222fefb08",
+  "stdout": ""
+}

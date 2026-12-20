@@ -1551,6 +1551,21 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    // A nullary factory can return an adapter containing a generic
+    // function. Resolve its associated output before collecting the
+    // borrow sources of the adapter, since it can borrow the input.
+    pub(super) fn advance_factory_projections(&mut self) -> Result<()> {
+        let Some(work) = self.scratch.local_projections.pending.as_deref() else {
+            return Ok(());
+        };
+        let ready = work.ready_factory_projections(&self.scratch.terms);
+        if !ready.is_empty() {
+            self.settle_selected_projections(self.regions.root, ready, true)?;
+            self.advance_callable_traits()?;
+        }
+        Ok(())
+    }
+
     fn settle_selected_projections(
         &mut self,
         site: Site,

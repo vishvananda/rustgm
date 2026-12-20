@@ -363,6 +363,66 @@ impl CallableQuantifiers {
 }
 
 impl Body<'_, '_> {
+    // A factory can supply another callable parameter. Its argument
+    // does not occur at the call site, so the closure expression itself
+    // receives no hint for its result. Use the source FnOnce::Output
+    // equation under the same binder as the corresponding input tuple.
+    pub(super) fn infer_returned_callback(
+        &mut self,
+        site: Site,
+        owner: DefId,
+        item: Term,
+        arguments: store::List,
+    ) -> Result<()> {
+        if !self.checker.for_lowir
+            || self.scratch.pending_closures.is_empty()
+            || !self.checker.graph.has_source_sysroot()
+        {
+            return Ok(());
+        }
+        let mut actuals = None;
+        for index in 0..self.checker.owner_predicates(owner).len() {
+            let Predicate::ForAll(id) = self.checker.owner_predicates(owner)[index].1 else {
+                continue;
+            };
+            let clause = self.checker.typed.quantified(id);
+            let Predicate::ProjectionEq(left, right) = clause.predicate else {
+                continue;
+            };
+            let types = &self.checker.typed.types;
+            let Shape::Projection(member, subject, ..) = types.get(left) else {
+                continue;
+            };
+            if Some(member) != self.checker.graph.callable_output_member() {
+                continue;
+            }
+            let Shape::Parameter(formal, _) = types.get(subject) else {
+                continue;
+            };
+            let terms = &mut self.scratch.terms;
+            let values = terms.item_arguments(types, item, arguments);
+            let Some(Argument::Type(operand)) =
+                self.checker.generics.argument(owner, values, formal)
+            else {
+                continue;
+            };
+            let operand = terms.find_root(operand);
+            if operand.concrete().is_some()
+                || !matches!(terms.shape(types, operand), Some(Shape::Closure(..)))
+            {
+                continue;
+            }
+            let args = actuals.get_or_insert_with(|| values.to_vec());
+            TraitProof::infer_callback_signature(
+                (self.checker, site, terms),
+                (clause.regions, left, right),
+                (owner, &[], args),
+                &self.scratch.trait_work.assumptions,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types::body) fn prove_object_clause(
         &mut self,
         site: Site,

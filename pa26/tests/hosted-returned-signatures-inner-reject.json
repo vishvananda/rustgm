@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-returned-signatures/inner-reject.rs",
+  "source_sha256": "2f0fb1cec753ac222ce2dd85c4e5a103f674aeb9d447f539dc2cb76489077ad6",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

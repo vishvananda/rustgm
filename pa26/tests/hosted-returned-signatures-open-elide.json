@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-returned-signatures/open-elide.rs",
+  "source_sha256": "8a0ceb36f11d85e310a32c3b0d2777f42a89069bedfa877195da3a2d83f4405c",
+  "stdout": ""
+}

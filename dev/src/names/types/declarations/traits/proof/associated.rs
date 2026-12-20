@@ -59,7 +59,7 @@ impl TraitProof {
     // its signature. Relate the open signatures before requiring a
     // concrete result or capture environment.
     // The selected impl still has to prove the complete condition.
-    pub(super) fn infer_callback_signature(
+    pub(in crate::names::types) fn infer_callback_signature(
         (checker, source, terms): ProofContext<'_, '_>,
         (binders, projection, result): (u32, TypeId, TypeId),
         (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),

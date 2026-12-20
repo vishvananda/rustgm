@@ -1949,6 +1949,7 @@ impl Body<'_, '_> {
             let scoped_equations = self.checker.inspect_traits
                 && !self.checker.caller_signature_equations(def).is_empty()
                 && !self.checker.has_projected_signature(def);
+            self.infer_returned_callback(site, def, item, arguments)?;
             if goals.is_empty() && !scoped_equations {
                 continue;
             }

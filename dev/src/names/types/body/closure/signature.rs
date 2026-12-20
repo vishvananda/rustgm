@@ -2169,16 +2169,23 @@ impl Body<'_, '_> {
         {
             return Err(self.checker.error(source, OUTLIVES));
         }
-        let result = if bound
-            .iter()
-            .any(|&region| matches!(region, Region::Bound { depth: 1.., .. }))
+        // A returned closure can name an enclosing lifetime only in
+        // its signature. The storage walk above sees its environment.
+        let result = if matches!(self.shape(result).1, Some(Shape::Closure(..)))
+            || bound
+                .iter()
+                .any(|&region| matches!(region, Region::Bound { depth: 1.., .. }))
         {
             // Relate a type in the caller, outside the callable binder.
             self.scratch.substitutions.reset();
             self.map_closure_component(
                 source,
                 result,
+                0,
                 &|region, nesting| {
+                    if matches!(region, Region::Bound { depth, index } if depth == nesting && index < binders) {
+                        return None;
+                    }
                     Some(match region {
                         Region::Bound { depth, index } if depth > nesting => Region::Bound {
                             depth: depth - 1,
@@ -2187,7 +2194,7 @@ impl Body<'_, '_> {
                         _ => region,
                     })
                 },
-                (&mut Vec::new(), &mut HashMap::default()),
+                &mut ComponentMap::default(),
             )?
         } else {
             result
@@ -2239,6 +2246,22 @@ impl Body<'_, '_> {
         binders: u32,
         map: &impl Fn(Region, u32) -> Option<Region>,
     ) -> Result<(Term, Vec<Term>)> {
+        let mut components = ComponentMap::default();
+        self.scratch.substitutions.reset();
+        let public =
+            self.map_closure_function(source, signature, binders, 0, map, &mut components)?;
+        Ok((public, components.open))
+    }
+
+    fn map_closure_function(
+        &mut self,
+        source: Site,
+        signature: Term,
+        binders: u32,
+        depth: u32,
+        map: &impl Fn(Region, u32) -> Option<Region>,
+        components: &mut ComponentMap,
+    ) -> Result<Term> {
         let (signature, shape) = self.shape(signature);
         let Some(Shape::Function {
             parameters,
@@ -2256,14 +2279,11 @@ impl Body<'_, '_> {
         let mut parameters: Vec<_> = (0..terms.list_len(types, signature, parameters))
             .map(|index| terms.list_child(types, signature, parameters, index))
             .collect();
-        let mut open = Vec::new();
-        let mut mapped = HashMap::default();
-        self.scratch.substitutions.reset();
         for input in &mut parameters {
-            *input = self.map_closure_component(source, *input, map, (&mut open, &mut mapped))?;
+            *input = self.map_closure_component(source, *input, depth, map, components)?;
         }
-        let result = self.map_closure_component(source, result, map, (&mut open, &mut mapped))?;
-        let public = self.scratch.terms.structure(
+        let result = self.map_closure_component(source, result, depth, map, components)?;
+        Ok(self.scratch.terms.structure(
             &mut self.checker.typed.types,
             Shape::Function {
                 binders,
@@ -2274,19 +2294,19 @@ impl Body<'_, '_> {
                 variadic,
             },
             &parameters,
-        );
-        Ok((public, open))
+        ))
     }
 
     fn map_closure_component(
         &mut self,
         source: Site,
         term: Term,
+        depth: u32,
         map: &impl Fn(Region, u32) -> Option<Region>,
-        (open, mapped): (&mut Vec<Term>, &mut HashMap<Term, Term>),
+        components: &mut ComponentMap,
     ) -> Result<Term> {
         let (term, shape) = self.shape(term);
-        if let Some(&ty) = mapped.get(&term) {
+        if let Some(&ty) = components.mapped.get(&(term, depth)) {
             return Ok(ty);
         }
         let known = self
@@ -2303,7 +2323,7 @@ impl Body<'_, '_> {
                 .scratch
                 .region_types
                 .any_free_region(&self.checker.typed, known, |region| {
-                    map(region, 0).is_none()
+                    map(region, depth).is_none()
                 })
             {
                 return Err(unresolved());
@@ -2311,16 +2331,16 @@ impl Body<'_, '_> {
             let ty = self.scratch.substitutions.rewrite(
                 &mut self.checker.typed.types,
                 known,
-                0,
+                depth,
                 &|region, depth| map(region, depth).unwrap_or(region),
             );
-            mapped.insert(term, ty.into());
+            components.mapped.insert((term, depth), ty.into());
             return Ok(ty.into());
         }
         let (shape, children) = match shape {
             Some(Shape::Reference(mutable, region, child)) => {
-                let region = map(region, 0).ok_or_else(unresolved)?;
-                let child = self.map_closure_component(source, child, map, (open, mapped))?;
+                let region = map(region, depth).ok_or_else(unresolved)?;
+                let child = self.map_closure_component(source, child, depth, map, components)?;
                 (Shape::Reference(mutable, region, child), Vec::new())
             }
             Some(Shape::Tuple(list)) => {
@@ -2330,28 +2350,40 @@ impl Body<'_, '_> {
                     .map(|index| terms.list_child(types, term, list, index))
                     .collect();
                 for field in &mut fields {
-                    *field = self.map_closure_component(source, *field, map, (open, mapped))?;
+                    *field = self.map_closure_component(source, *field, depth, map, components)?;
                 }
                 (Shape::Tuple(List::EMPTY), fields)
             }
             Some(Shape::Array(child, length)) => {
-                let child = self.map_closure_component(source, child, map, (open, mapped))?;
+                let child = self.map_closure_component(source, child, depth, map, components)?;
                 (Shape::Array(child, length), Vec::new())
             }
             Some(Shape::Closure(id, signature, arguments, storage)) => {
-                // A returned closure can have a known environment before its
-                // callable signature settles. The environment is part of
-                // this result and must cross its binder now. Invocation
-                // still checks the nested signature in its own scope.
-                let env = self.map_closure_component(source, storage, map, (open, mapped))?;
-                let ty = if storage == env {
+                // The environment belongs to the enclosing result. Enter
+                // one more binder for the returned callable's signature,
+                // including when its result still has an inference hole.
+                let env = self.map_closure_component(source, storage, depth, map, components)?;
+                let nested = if let Some(Shape::Function { binders, .. }) = self.shape(signature).1
+                {
+                    self.map_closure_function(
+                        source,
+                        signature,
+                        binders,
+                        depth + 1,
+                        map,
+                        components,
+                    )?
+                } else {
+                    signature
+                };
+                let ty = if storage == env && nested == signature {
                     term
                 } else {
                     self.scratch
                         .terms
-                        .defer_structure(Shape::Closure(id, signature, arguments, env), &[])
+                        .defer_structure(Shape::Closure(id, nested, arguments, env), &[])
                 };
-                mapped.insert(term, ty);
+                components.mapped.insert((term, depth), ty);
                 return Ok(ty);
             }
             Some(
@@ -2361,24 +2393,24 @@ impl Body<'_, '_> {
                 use declarations::generics::Argument;
                 let mut regions = self.checker.typed.types.region_lists.get(regions).to_vec();
                 for region in &mut regions {
-                    *region = map(*region, 0).ok_or_else(unresolved)?;
+                    *region = map(*region, depth).ok_or_else(unresolved)?;
                 }
                 let mut arguments = self.scratch.terms.deferred_arguments(arguments).to_vec();
                 for argument in &mut arguments {
                     if let Argument::Type(ty) = argument {
-                        *ty = self.map_closure_component(source, *ty, map, (open, mapped))?;
+                        *ty = self.map_closure_component(source, *ty, depth, map, components)?;
                     }
                 }
                 let regions = self.checker.typed.types.region_lists.intern(&regions);
                 let ty = self.rescope_closure_application(result, regions, &arguments);
-                mapped.insert(term, ty);
+                components.mapped.insert((term, depth), ty);
                 return Ok(ty);
             }
             _ => {
                 // Shared holes can settle in the caller. Any region
                 // introduced then needs independent source evidence.
-                open.push(term);
-                mapped.insert(term, term);
+                components.open.push(term);
+                components.mapped.insert((term, depth), term);
                 return Ok(term);
             }
         };
@@ -2386,9 +2418,15 @@ impl Body<'_, '_> {
             .scratch
             .terms
             .structure(&mut self.checker.typed.types, shape, &children);
-        mapped.insert(term, ty);
+        components.mapped.insert((term, depth), ty);
         Ok(ty)
     }
+}
+
+#[derive(Default)]
+struct ComponentMap {
+    open: Vec<Term>,
+    mapped: HashMap<(Term, u32), Term>,
 }
 
 impl Scope {

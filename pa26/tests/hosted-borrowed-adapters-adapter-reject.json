@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-adapters/adapter-reject.rs",
+  "source_sha256": "31c9ce04d6e7d6236a33afffa5990ecd51bf4f13a263022e849d16fb351ff176",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0308]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

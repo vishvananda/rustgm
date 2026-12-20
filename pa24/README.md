@@ -390,6 +390,19 @@ LowIR instances.
   of `I` for each call. Writing the type argument explicitly gives the
   same result. A projected output may borrow the input's contents for
   `'a`, and cannot keep that borrow for `'static` without a bound.
+  When a [factory returns a closure](tests/spec/returned-signatures/open.rs),
+  keep the lifetime of the input data separate from the fresh borrow
+  used to call it. This applies even if the caller still has to infer
+  the error type. An [elided input](tests/spec/returned-signatures/open-elide.rs)
+  can accept the lifetime chosen at each call. A [borrowed result](tests/spec/returned-signatures/open-pass.rs)
+  can live as long as its source. Returning it as
+  [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
+  a static source.
+  A [factory that returns a parser](tests/spec/borrowed-adapters/adapter.rs)
+  can wrap a generic function whose associated output borrows the input.
+  Resolve that output before determining which borrows the parser carries.
+  Discarding the parsed value produces unit. A caller that requires
+  [a boolean](tests/spec/borrowed-adapters/adapter-reject.rs) is invalid.
   A [factory with no inputs](tests/spec/reader-factories/discard.rs)
   can return an adapter holding two function items. When the caller
   chooses the input type, use it to resolve the second reader's

@@ -323,6 +323,9 @@ impl Body<'_, '_> {
         {
             self.prepare_trait_assumptions()?;
             self.advance_callable_traits()?;
+            if inputs.is_empty() {
+                self.advance_factory_projections()?;
+            }
             known = self
                 .scratch
                 .terms

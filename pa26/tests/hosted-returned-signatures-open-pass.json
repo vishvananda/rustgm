@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-returned-signatures/open-pass.rs",
+  "source_sha256": "b3a1b510998bbf6a8869bfae7a73faf248dbad98f82f2058ffb004efa282b1b6",
+  "stdout": ""
+}

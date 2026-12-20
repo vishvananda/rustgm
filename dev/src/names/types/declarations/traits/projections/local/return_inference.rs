@@ -67,6 +67,22 @@ impl BodyProjections {
 }
 
 impl LocalProjections {
+    pub(in crate::names::types) fn ready_factory_projections(&self, terms: &Terms) -> Vec<u32> {
+        self.requests
+            .iter()
+            .enumerate()
+            .filter(|(_, request)| {
+                request.selected.is_none()
+                    && request.nesting == 0
+                    && request.goal.arguments.is_empty()
+                    && request.goal.lifetimes == List::EMPTY
+                    && terms.find_root(request.goal.subject).concrete().is_some()
+                    && terms.variable_class(terms.find_root(request.result)) == Some(Class::Any)
+            })
+            .map(|(index, _)| crate::arena_index::offset(index))
+            .collect()
+    }
+
     pub(in crate::names::types) fn captured_projection(
         &self,
         terms: &Terms,

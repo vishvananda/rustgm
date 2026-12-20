@@ -46,6 +46,13 @@ returned by an opaque method on a temporary view.
 `hosted-collected-fields-*.json` checks a mapping closure that moves a
 vector out of each row. The rejection reads the moved field again.
 
+`hosted-returned-signatures-*.json` checks the PA24 factory cases with
+the source call traits. The negative cases require an unrelated lifetime
+or a static result.
+
+`hosted-borrowed-adapters-*.json` repeats the PA24 borrowed adapter
+cases with the source call traits.
+
 `hosted-reader-inference-*.json` covers pointer signatures, reader
 factories, borrowed outputs and accumulator methods with the source
 definitions of the call traits.

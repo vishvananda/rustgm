@@ -525,6 +525,15 @@ can move one field into a captured vector and return a different field
 for collection. Keep checking which fields are still initialized after
 the move, even when the iterator has already determined the input type.
 
+Apply the source call traits to a
+[returned closure](tests/spec/hosted-returned-signatures/open-pass.rs)
+whose input includes a named borrow. Keep that lifetime when the
+caller supplies the missing type argument in the result.
+
+Resolve the [borrowed output of a parser](tests/spec/hosted-borrowed-adapters/adapter.rs)
+inside the returned adapter using the source call traits. Check the
+output required at the call even when the adapter discards a value.
+
 A [fold over strings](tests/spec/hosted-reader-inference/simple.rs)
 uses the output of `String::new` to select methods on the accumulator.
 Use the source call traits to check function pointers and the items

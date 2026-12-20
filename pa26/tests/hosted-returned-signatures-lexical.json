@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-returned-signatures/lexical.rs",
+  "source_sha256": "1c4d6e658cb3f98e10a95cf51c56a9b06560e8c4b3aeb31863e3381ee82f5d76",
+  "stdout": ""
+}

@@ -1005,14 +1005,14 @@ impl TraitProof {
         } else {
             signature
         };
-        // A function item still instantiates its extra input lifetimes
+        // An item or closure still instantiates its extra input lifetimes
         // when selecting a concrete implementation for the call.
-        let general_item = !tuple
+        let general_callable = !tuple
             && binders != 0
-            && matches!(subject_shape, Some(Shape::Item(..)))
+            && matches!(subject_shape, Some(Shape::Item(..) | Shape::Closure(..)))
             && matches!(terms.shape(&checker.typed.types, required),
                 Some(Shape::Function { binders: needed, .. }) if binders > needed);
-        let relation = if checker.for_lowir && (!self.selecting_instance || general_item) {
+        let relation = if checker.for_lowir && (!self.selecting_instance || general_callable) {
             Relation::CallableProof
         } else {
             Relation::TraitEqual
