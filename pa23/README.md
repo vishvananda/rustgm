@@ -133,7 +133,11 @@ existing LowIR backend contract.
   defining body. Retain the pending proof, finish that body once, and close its
   hidden lifetimes using the actual CFG and borrow proof. Keep private hidden
   types out of ordinary trait/equality permissions. Distinct precise capture
-  lists must retain separate identities. Cyclic defining dependencies diagnose;
+  lists must retain separate identities. When destructuring a
+  [tuple of opaque results](tests/spec/hidden-results/defining-regions/disjoint-captures.rs),
+  keep each binding's loan live through its own drop point. A destructor-free
+  tuple needs no runtime cleanup for the intermediate value.
+  Cyclic defining dependencies diagnose;
   structural coinduction cannot turn an opaque reveal into a completed proof.
 
 The pinned language reference covers [trait objects](../doc/rust-reference/src/types/trait-object.md),

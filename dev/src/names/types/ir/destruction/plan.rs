@@ -544,7 +544,8 @@ impl Planner {
             let borrowed_opaque = body.has(Body::BORROWS)
                 && store.opaque_drop_borrows(local.ty)
                 && !model.scoped_copies.contains(&local.ty);
-            let tracks = (model.storage_needs_drop(store, local.ty) || borrowed_opaque)
+            let tracks = (model.plan_destruction && model.storage_needs_drop(store, local.ty)
+                || borrowed_opaque)
                 && !matches!(local.role, LocalRole::GuardView(_));
             if tracks {
                 count = count.checked_add(1).ok_or(BUDGET)?;
@@ -623,6 +624,12 @@ impl Planner {
         self.projected.clear();
         self.opaque_initializers.clear();
         self.consumed.clear();
+        // With only opaque borrows, construction emits local lifetimes
+        // but no temporary transfers. A tuple of opaque results can
+        // still have a conservative drop flag in its public type.
+        if !model.plan_destruction {
+            return Ok(());
+        }
         self.consumed.resize(body.values.indices().len(), 0);
         let values = &model.values[body.values.indices()];
         for &block in &self.order {
