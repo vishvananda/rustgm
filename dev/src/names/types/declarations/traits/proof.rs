@@ -2118,20 +2118,18 @@ impl TraitProof {
                 ..ProjectionHeader::default()
             },
         )?;
+        let header = implementation.application;
         let HeaderMatch {
             mut arguments,
             lifetimes,
-        } = match self.match_header(
-            (checker, source, terms),
-            goal,
-            implementation.application,
-            input,
-            None,
-        )? {
+        } = match self.match_header((checker, source, terms), goal, header, input, None)? {
             Ok(_) if input.mode == HeaderMode::OpenDeref => {
                 return Ok(input.receiver_outcome(terms, checkpoint));
             }
             Ok(applied) => applied,
+            Err(Failure::Unresolved) if input.infers_argument(checker, terms, goal, header) => {
+                return Ok(Outcome::Partial);
+            }
             Err(failure) => return Ok(Self::header_outcome(failure)),
         };
         let header_equations = self.equalities.len();

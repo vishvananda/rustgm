@@ -407,6 +407,9 @@ compare `<u8>::MIN` on a value with `&<u8>::MIN` on a reference.
 conversion result. The fallback receives the original vector, which can
 contain shared or mutable references. The controls try to extend a
 reference to static storage or write the wrong element type.
+`hosted-projected-pairs-*.json` checks parser results with a projected
+field, including both tuple orders and a borrowed slice.
+
 `hosted-mapped-references-*.json` checks a reference cast after
 `find` or `first` and rejects a borrow that escapes the collection.
 

@@ -817,6 +817,10 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+When a [parser returns a pair](tests/spec/hosted-projected-pairs/map.rs),
+the callback can use the parsed record before the next call determines
+the stream's slice type. The slice still borrows from the original input.
+
 After an [iterator search](tests/spec/hosted-mapped-references/find.rs),
 a cast in `Option::map` can return a reference to the matching record.
 Keep the borrow of the collection separate from the record's borrowed fields.

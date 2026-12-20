@@ -32,6 +32,33 @@ pub(super) struct HeaderInputs<'a> {
 }
 
 impl<'a> HeaderInputs<'a> {
+    // A receiver can determine O in a callback argument (O, I::Part)
+    // before a later call fixes I. Keep the matched header equations for
+    // a single selected implementation, leaving the goal pending until
+    // the projection and all premises are checked. No impl binder or
+    // projected receiver may escape into the caller's inference terms.
+    pub(super) fn infers_argument(
+        self,
+        checker: &Checker<'_>,
+        terms: &Terms,
+        goal: &Goal,
+        header: Application,
+    ) -> bool {
+        use super::{GoalOrigin, Shape};
+        let types = &checker.typed.types;
+        self.mode == HeaderMode::Required
+            && self.universals == 0
+            && checker.for_lowir
+            && !checker.inspect_traits
+            && matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
+            && matches!(
+                terms.shape(types, terms.find_root(goal.subject)),
+                Some(Shape::Aggregate(..))
+            )
+            && !types.contains_projection(header.subject)
+            && header.contains_projection(types)
+    }
+
     pub(super) fn receiver_outcome(
         self,
         terms: &Terms,

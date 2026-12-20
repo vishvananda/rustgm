@@ -96,10 +96,11 @@ pub(super) fn instantiate_header(
 ) -> Result<(Goal, Vec<Argument>)> {
     let owner = implementation.owner;
     let arguments = proof::fresh_arguments(checker, terms, owner);
-    let projected = checker.graph.has_source_sysroot()
-        && implementation
-            .application
-            .contains_projection(&checker.typed.types);
+    // A projected argument can name an impl parameter. Relate the two
+    // headers before trying to resolve it, even in a standalone crate.
+    let projected = implementation
+        .application
+        .contains_projection(&checker.typed.types);
     let goal = proof::instantiate_with_projections(
         checker,
         source,

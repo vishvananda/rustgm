@@ -398,6 +398,11 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A callback can receive [a pair](tests/spec/projected-pairs/map.rs)
+  whose first field is known before the input stream fixes the second.
+  Check the first field using the function's return type. The eventual
+  call still has to prove the [associated type](tests/spec/projected-pairs/part-wrong-reject.rs)
+  and the [stream bound](tests/spec/projected-pairs/missing-reject.rs).
   A [mapping closure](tests/spec/mapped-references/borrow.rs) can cast
   a borrowed record with `as _` when the result fixes its type.
   The borrow still cannot [escape](tests/spec/mapped-references/escape-reject.rs).
@@ -405,7 +410,9 @@ LowIR instances.
   closure whose input comes from the parser's result. Infer that input
   before checking field access or method calls in the closure. Use
   the [public type arguments](tests/spec/parser-callbacks/pair.rs)
-  of an opaque parser. A [borrowed result](tests/spec/parser-callbacks/returned.rs)
+  of an opaque parser. If a [condition uses the wrong field](tests/spec/parser-callbacks/pair-reject.rs),
+  diagnose the incompatible type at the field used as a boolean.
+  A [borrowed result](tests/spec/parser-callbacks/returned.rs)
   can keep the lifetime of the input data through the adapter.
   An [unrelated lifetime](tests/spec/parser-callbacks/unrelated-reject.rs)
   cannot replace it.

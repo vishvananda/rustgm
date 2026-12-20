@@ -458,12 +458,15 @@ impl TraitProof {
                 .map_err(|failure| checker.graph.type_diagnostic(source, failure.message()))?
                 .is_none()
             {
-                if terms.dispatch_borrow.is_none() {
+                if terms.dispatch_borrow.is_none()
+                    && terms.variable_class(terms.find_root(result)).is_none()
+                {
                     return Ok(PremiseInference::Pending);
                 }
-                // The input can be a caller borrow whose referent
-                // is still open. Infer its type under the signature
-                // binders without capturing any of their lifetimes.
+                // An item taking &mut &'a [T] can fix an independent
+                // output before the caller supplies its slice. Infer
+                // under the signature binders, leaving a bound lifetime
+                // in the item until the caller provides a borrow.
                 let checkpoint = terms.checkpoint();
                 let inference = terms.relate(
                     types,

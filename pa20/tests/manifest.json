@@ -33177,6 +33177,134 @@
         "pa20.projections"
       ],
       "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/closed.rs",
+      "source_sha256": "eecda6292bb18d84810a9dc5e58f3624291527079e15541b30f821185602e3d8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/different.rs",
+      "source_sha256": "041ed434423974562f1bf739cc147e13296bf9b54d8ebe5d5a42b2e6a07489ff",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/disjoint.rs",
+      "source_sha256": "306cfa0b52e09c2aae30716b0d2d37afd51c524398c365cbd7c630eaaf4fb5ee",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/tuple.rs",
+      "source_sha256": "f565f881b2704009bc3f9ef4d7ddc350ce7687734e41b77d63b18154a7bd6ae3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/conflict.rs",
+      "source_sha256": "cc25d2fd61555e1ce84da41359cc8fbaeb5017729706ff4f89fd2500b8e5a1ab",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/nested-conflict.rs",
+      "source_sha256": "37c4813f37167cee0fbd6441f8eae2993463a0460281a39b0e54aff61401b3fd",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir"
+    },
+    {
+      "path": "tests/spec/coherence/projected-arguments/open.rs",
+      "source_sha256": "faa3cdd192cc94f245d28eb55b81ed713e37718bee363688627a61d187d22e28",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa20.coherence"
+      ],
+      "mode": "--emit-lowir"
     }
   ]
 }

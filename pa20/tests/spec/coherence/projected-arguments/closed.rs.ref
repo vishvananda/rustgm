@@ -1,0 +1,41 @@
+global @rg.data.0 : obj<1x1> [storage=readonly] = {
+  zero 1
+}
+function @rg.31() -> void {
+  slot $s0 : u8
+  block ^b0:
+    call void @rg.23.i2()
+    %t0 = addr @rg.data.0
+    %t1 = call u8 @rg.28.i3(%t0, 3)
+    store u8 %t1, $s0
+    %t2 = load u8 $s0
+    %t3 = cmp eq u8 %t2, 1
+    %t4 = convert trunc i1 i64 %t3
+    %t5 = copy u8 %t4
+    %t6 = cmp eq u8 %t5, 0
+    branch %t6, ^b1, ^b2
+  block ^b2:
+    %t7 = binary udiv u8 1, %t5
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.23.i2() -> void {
+  block ^b0:
+    return void
+}
+function @rg.28.i3(%p0 : ptr, %p1 : u8) -> u8 {
+  slot $s0 : ptr
+  slot $s1 : u8
+  block ^b0:
+    store ptr %p0, $s0
+    store u8 %p1, $s1
+    return u8 1
+}
+declare function @abort() -> void [return=noreturn]
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.31()
+    return i64 0
+}

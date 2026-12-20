@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-projected-pairs/part-wrong-reject.rs",
+  "source_sha256": "2a81c35180ee70ad12b666c91e3931665d2b4c37f6dfcef914a5c9c5c8898633",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0308]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

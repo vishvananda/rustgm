@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-projected-pairs/misuse-reject.rs",
+  "source_sha256": "4fe0990e8a543937d26c4429b261d4f2f98324d314088ba4f2066b6e7a078031",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0609]",
+    "rustgm": "unknown aggregate field"
+  }
+}

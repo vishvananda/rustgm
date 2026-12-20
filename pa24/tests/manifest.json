@@ -28419,6 +28419,267 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/entry.rs",
+      "source_sha256": "708031d5d1b83e9730c85a310dab63a2e449041ffc42a5e7c890033440bede7c",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/generic.rs",
+      "source_sha256": "d72839ccb5d8d3c74f02f965bd2349e157b16961150ba303dca5bd0c91b10615",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/map.rs",
+      "source_sha256": "b2cacbffa925bb1d1ed7b2c4465f40382469448d061deb69170817131d828b86",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/plain.rs",
+      "source_sha256": "7c07638f618866c1dbee1f43d7110588ab2ae3f410be4e4fbb8311db74ee8c1e",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/reverse.rs",
+      "source_sha256": "0647c331d029b58cca298fc04fd52d37fe3b02c9ae43e69bca3f75a77db8453d",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/same.rs",
+      "source_sha256": "8407a69845597219398dab90eda30f3ec7f74dc4e73fcc67034af7ae5137febc",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/scalar.rs",
+      "source_sha256": "d0129275695eda31ede66e07689f6dad6e8582eab762a8e05e5aa1a56f6159ab",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/typed.rs",
+      "source_sha256": "e2f5ff1a3e80b54b90a6f05d29338bd9b61b8a2fb932f17ee11c90c5fdab5799",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/wrapper.rs",
+      "source_sha256": "55569dd2cdb066c921e314a5c7915a6c507c7b9e574b585e73e01b10ca24326b",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/projected-pairs/escape-reject.rs",
+      "source_sha256": "367dd2a0a34c71f982a14e499a10c4235bbd3f5244bc6eb46788447b2d74b53b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/missing-reject.rs",
+      "source_sha256": "2bbb7c8d1227c4799ef8e27c7ea6d5c76a587525f34a7a0e7c99f6aac3e0ca85",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/misuse-reject.rs",
+      "source_sha256": "4fe0990e8a543937d26c4429b261d4f2f98324d314088ba4f2066b6e7a078031",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/part-bound-reject.rs",
+      "source_sha256": "593828b994ffbab20bdf30d6c9137d18e11796331ddced28cdfc4d174675e8a0",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/part-wrong-reject.rs",
+      "source_sha256": "2a81c35180ee70ad12b666c91e3931665d2b4c37f6dfcef914a5c9c5c8898633",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/projected-pairs/wrong-reject.rs",
+      "source_sha256": "2a81c35180ee70ad12b666c91e3931665d2b4c37f6dfcef914a5c9c5c8898633",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
     }
   ]
 }

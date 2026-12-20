@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-projected-pairs/part-bound-reject.rs",
+  "source_sha256": "593828b994ffbab20bdf30d6c9137d18e11796331ddced28cdfc4d174675e8a0",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0599]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}
