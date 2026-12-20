@@ -32,6 +32,12 @@ across the crate boundary requires `#[macro_export]`. A captured `path`
 can supply the [attribute name](tests/spec/expansion/forwarded-attribute-path.rs)
 or the [macro path](tests/spec/resolution/crate-macro-paths.rs) of an
 item or statement invocation.
+A path that includes trait arguments can supply a
+[qualified call](tests/spec/expansion/trait-path-qualified.rs) such as
+`<Source as $bound>::read(item, 42)` or a
+[trait bound](tests/spec/expansion/trait-path-where.rs). Accept a
+forwarded type in this position when it is a path. Reject a
+[tuple](tests/spec/expansion/trait-path-tuple.rs) or an expression.
 
 Use PA7's typed captures and the ordinary parser for newly generated syntax.
 Forwarded opaque fragments are installed from their typed facts. A capture can

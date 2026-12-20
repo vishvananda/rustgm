@@ -215,11 +215,33 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
         self.path_segments(start, absolute, mode)
     }
 
+    fn trait_path(&mut self) -> Result<NodeId> {
+        if let Some(kind @ (super::FragmentKind::Path | super::FragmentKind::Ty)) =
+            self.opaque_kind()?
+        {
+            let offset = self.offset()?;
+            let path = self.install_opaque_kind(kind, kind)?;
+            // An opaque type can name a trait here only if it is a path.
+            // Unlike module paths, trait paths admit generic arguments.
+            if !matches!(
+                self.arena.node(path).kind,
+                Syntax::Name | Syntax::CrateRoot | Syntax::Path(..) | Syntax::Applied(..)
+            ) {
+                return Err(Diagnostic {
+                    offset,
+                    message: "expected path segment",
+                });
+            }
+            return Ok(path);
+        }
+        self.path_in(PathMode::Type)
+    }
+
     fn qualified_path(&mut self, start: u32, mode: PathMode) -> Result<NodeId> {
         self.take_angle("<")?;
         let ty = self.ty()?.0;
         let trait_path = if self.eat("as")? {
-            Some(self.path_in(PathMode::Type)?)
+            Some(self.trait_path()?)
         } else {
             None
         };
@@ -451,6 +473,12 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             "?" | "for" | "(" | "[" | "const" | "::" | "Self" | "self" | "super" | "crate" | "use"
         ) || self.peek()?.is_some_and(|lexed| {
             matches!(lexed.token.kind, Kind::Lifetime | Kind::RawLifetime)
+                || CLASSIFIED
+                    && lexed.token.kind == Kind::OpaqueFragment
+                    && matches!(
+                        super::FragmentKind::opaque_kind(lexed.suffix_start),
+                        super::FragmentKind::Path | super::FragmentKind::Ty
+                    )
                 || CLASSIFIED && lexed.token.kind == Kind::CrateRoot
                 || self.name(lexed.token)
         }))
@@ -575,7 +603,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             })?;
             Ok(self.arena.push(lifetime, Syntax::Name))
         } else {
-            self.path_in(PathMode::Type)
+            self.trait_path()
         }
     }
 }
