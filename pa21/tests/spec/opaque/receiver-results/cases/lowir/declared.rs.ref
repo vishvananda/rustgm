@@ -1,0 +1,29 @@
+function @rg.27() -> void {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    call void @rg.25.i1(%t0)
+    %t1 = addr $s0
+    call void @rg.26.i2(%t1)
+    return void
+}
+function @rg.25.i1(%p0 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    store i64 0, $s0
+    %t0 = addr $s0
+    copyobj 16x8 %t0, %p0
+    return void
+}
+function @rg.26.i2(%p0 : ptr) -> void {
+  slot $s0 : obj<16x8>
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    return void
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.27()
+    return i64 0
+}

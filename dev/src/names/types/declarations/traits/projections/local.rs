@@ -894,6 +894,10 @@ impl LocalProjections {
 
         *escapes_binder = false;
         if Self::awaits_call_operands(checker, terms, site, goal, &scope)
+            || checker.for_lowir
+                && nesting == 0
+                && scope.publish.is_some()
+                && Self::awaits_opaque_result(checker, terms, goal, declaration)
             || Self::awaits_caller_receiver(checker, terms, site, goal, assumptions)?
         {
             return Ok(None);
@@ -2666,19 +2670,9 @@ impl LocalProjections {
                 if matches!(request.selected, Some(Selected::Published)) {
                     continue;
                 }
-                if checker.graph.has_source_sysroot()
-                    && request.selected.is_none()
-                    && matches!(
-                        terms.shape(&checker.typed.types, terms.find_root(request.goal.subject)),
-                        Some(Shape::Opaque(..))
-                    )
-                    && let Some(subject) = terms
-                        .finish_known(&mut checker.typed.types, request.goal.subject)
-                        .map_err(|failure| checker.error(request.site, failure.message()))?
-                {
-                    // A later operand or result use can settle the captures.
-                    // At that point the projection can use the public bounds.
-                    assumptions.extend_opaque_contract(checker, request.site, subject)?;
+                if checker.for_lowir && request.selected.is_none() {
+                    progress |=
+                        Self::prepare_opaque_projection(checker, terms, assumptions, &request)?;
                 }
                 progress |= self.select_pending_request(
                     checker,

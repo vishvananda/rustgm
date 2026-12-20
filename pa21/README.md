@@ -136,6 +136,12 @@ type argument. In [this pair](tests/spec/opaque/operand-equations/cases/lowir/pa
 Keep bounds for different inputs of the same trait distinct
 ([ambiguous tag](tests/spec/opaque/operand-equations/cases/lowir/ambiguous.rs)).
 
+The [expected method result](tests/spec/opaque/receiver-results/cases/lowir/receiver.rs)
+can determine a type parameter of the opaque receiver through its
+declared associated equality. Match the trait arguments too. A
+[blanket implementation](tests/spec/opaque/receiver-results/cases/lowir/blanket.rs)
+of `Tag<u16>` cannot determine a type exposed only by `Tag<u8>`.
+
 A later method argument can infer the generic argument of the function
 that produced the opaque receiver. Use the public trait bound to connect
 those inputs, even across an [adapter call](tests/spec/opaque/receiver-inputs/chained.rs).

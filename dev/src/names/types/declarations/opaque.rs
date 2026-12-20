@@ -249,6 +249,90 @@ pub(in crate::names::types) struct HiddenSubstitution {
 }
 
 impl Checker<'_> {
+    // Only a direct equality on the corresponding public bound can name
+    // an opaque capture. A blanket implementation for a different input
+    // of the same trait can have an unrelated associated result.
+    pub(in crate::names::types) fn opaque_result_capture(
+        &self,
+        terms: &Terms,
+        operand: Term,
+        member: DefId,
+        inputs: &[Argument],
+        substitute: impl Fn(DefId) -> Option<Argument>,
+    ) -> Option<Term> {
+        let types = &self.typed.types;
+        let root = terms.find_root(operand);
+        let Shape::Opaque(id, _, List::EMPTY, captures) = terms.shape(types, root)? else {
+            return None;
+        };
+        let declaration = self.typed.opaque_by_id(id);
+        if declaration.parent.is_some() {
+            return None;
+        }
+        let parent = types.declaring_trait(member);
+        let mut bound = None;
+        let mut output = None;
+        for &(_, clause) in &declaration.bounds {
+            match clause {
+                Predicate::Trait(goal)
+                    if goal.definition == parent && goal.subject == declaration.application =>
+                {
+                    if bound.is_some() || goal.lifetimes != List::EMPTY {
+                        return None;
+                    }
+                    bound = Some(goal.arguments);
+                }
+                Predicate::ProjectionEq(projection, result)
+                    if let Shape::Projection(candidate, owner, List::EMPTY, arguments) =
+                        types.get(projection)
+                        && candidate == member
+                        && owner == declaration.application =>
+                {
+                    if output.is_some() {
+                        return None;
+                    }
+                    output = Some((arguments, result));
+                }
+                _ => {}
+            }
+        }
+        let (arguments, output) = output?;
+        if arguments != bound? {
+            return None;
+        }
+        let Shape::Parameter(parameter, _) = types.get(output) else {
+            return None;
+        };
+        let declared = types.arguments.get(arguments);
+        if inputs.len() != declared.len() {
+            return None;
+        }
+        let captures = terms.item_arguments(types, root, captures);
+        let capture = |p| self.generics.argument(id.owner, captures, p);
+        let parameter_of = |arg| {
+            let Argument::Type(ty) = arg else {
+                return None;
+            };
+            match types.get(ty.concrete()?) {
+                Shape::Parameter(p, _) => Some(p),
+                _ => None,
+            }
+        };
+        for (&actual, &formal) in inputs.iter().zip(declared) {
+            let actual = parameter_of(actual).and_then(&substitute).unwrap_or(actual);
+            let formal = parameter_of(formal).and_then(capture).unwrap_or(formal);
+            match (actual, formal) {
+                (Argument::Type(a), Argument::Type(b))
+                    if terms.find_root(a) == terms.find_root(b) => {}
+                _ => return None,
+            }
+        }
+        let Argument::Type(capture) = capture(parameter)? else {
+            return None;
+        };
+        Some(capture)
+    }
+
     pub(in crate::names::types) fn instantiate_hidden_type(
         &mut self,
         site: Site,

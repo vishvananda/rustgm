@@ -40,6 +40,7 @@
     "pa26/tests/hosted-opaque-capture.json",
     "pa26/tests/hosted-opaque-invocation.json",
     "pa26/tests/hosted-opaque-operand.json",
+    "pa26/tests/hosted-opaque-receiver.json",
     "pa26/tests/hosted-operator-hooks.json",
     "pa26/tests/hosted-pair-conversions.json",
     "pa26/tests/hosted-parser-closure-wrong.json",

@@ -1,0 +1,55 @@
+trait Input {
+    type Item;
+}
+impl Input for u8 {
+    type Item = u8;
+}
+trait Find<T> {}
+impl Find<u8> for u8 {}
+trait Error<I> {}
+impl<I> Error<I> for () {}
+enum Answer<I, E> {
+    Ok(I),
+    Err(E),
+}
+trait Parser<I> {
+    type Output;
+    type Error;
+    fn process(&mut self, i: I) -> Answer<Self::Output, Self::Error>;
+}
+enum Filter<T, E> {
+    Use(T),
+    Fail(E),
+}
+impl<I, T, E> Parser<I> for Filter<T, E> {
+    type Output = I;
+    type Error = E;
+    fn process(&mut self, i: I) -> Answer<Self::Output, E> {
+        Answer::Ok(i)
+    }
+}
+fn filter<T, I: Input, E: Error<I>>(arr: T) -> impl Parser<I, Output = I>
+where
+    T: Find<I::Item>,
+{
+    Filter::<T, E>::Use(arr)
+}
+fn make<T, I: Input, E: Error<I>>(arr: T) -> impl FnMut(I) -> Answer<I, E>
+where
+    T: Find<I::Item>,
+{
+    let mut parser = filter(arr);
+    move |i: I| parser.process(i)
+}
+fn main() {
+    let mut parser = make::<u8, u8, ()>(0);
+    match parser(42) {
+        Answer::Ok(42) => {}
+        _ => {
+            let _ = fail(0);
+        }
+    }
+}
+fn fail(n: u8) -> u8 {
+    1 / n
+}

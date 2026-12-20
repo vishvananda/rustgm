@@ -1301,55 +1301,16 @@ impl Body<'_, '_> {
             return Ok(false);
         };
         let terms = &self.scratch.terms;
-        let root = terms.find_root(operand);
-        let Some(Shape::Opaque(id, _, store::List::EMPTY, captures)) = terms.shape(types, root)
-        else {
-            return Ok(false);
-        };
-        let declaration = self.checker.typed.opaque_by_id(id);
-        if declaration.parent.is_some()
-            || types.arguments.family_arguments(inputs) != (store::List::EMPTY, store::List::EMPTY)
-        {
+        if types.arguments.family_arguments(inputs) != (store::List::EMPTY, store::List::EMPTY) {
             return Ok(false);
         }
-        let parent = types.declaring_trait(member);
-        let mut output = None;
-        let mut matched = false;
-        for &(_, clause) in &declaration.bounds {
-            match clause {
-                Predicate::Trait(goal)
-                    if goal.definition == parent && goal.subject == declaration.application =>
-                {
-                    if matched {
-                        return Ok(false);
-                    }
-                    matched = true;
-                }
-                Predicate::ProjectionEq(projection, result)
-                    if matches!(types.get(projection),
-                        Shape::Projection(candidate, owner, store::List::EMPTY, _)
-                        if candidate == member && owner == declaration.application) =>
-                {
-                    if output.is_some() {
-                        return Ok(false);
-                    }
-                    output = Some(result);
-                }
-                _ => {}
-            }
-        }
-        let (true, Some(output)) = (matched, output) else {
-            return Ok(false);
-        };
-        let Shape::Parameter(parameter, _) = types.get(output) else {
-            return Ok(false);
-        };
-        let captures = terms.item_arguments(types, root, captures);
-        let Some(Argument::Type(capture)) = self
-            .checker
-            .generics
-            .argument(id.owner, captures, parameter)
-        else {
+        let Some(capture) = self.checker.opaque_result_capture(
+            terms,
+            operand,
+            member,
+            types.arguments.get(inputs),
+            |p| self.function_argument(def, actuals, p),
+        ) else {
             return Ok(false);
         };
         // The operand's known associated result can equally determine

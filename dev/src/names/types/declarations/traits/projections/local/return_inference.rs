@@ -1,6 +1,6 @@
 use super::{
-    Assumptions, BodyProjections, Checker, DefId, Failure, Goal, List, LocalProjections,
-    ProjectionHeader, Relation, Result, Shape, Site, Term, Terms, TypeId,
+    Assumptions, BodyProjections, Checker, DefId, Failure, Goal, List, LocalProjections, Predicate,
+    ProjectionHeader, Relation, Request, Result, Shape, Site, Term, Terms, TypeId,
 };
 use crate::names::types::declarations::generics::substitute::Substitute;
 
@@ -47,6 +47,108 @@ impl BodyProjections {
 }
 
 impl LocalProjections {
+    // An open receiver can have a blanket implementation and a direct
+    // public associated equality. Keep the result available for operand
+    // inference before selecting either parent.
+    pub(super) fn awaits_opaque_result(
+        checker: &Checker<'_>,
+        terms: &Terms,
+        goal: &Goal,
+        member: DefId,
+    ) -> bool {
+        let root = terms.find_root(goal.subject);
+        if root.concrete().is_some() || goal.lifetimes != List::EMPTY {
+            return false;
+        }
+        let typed = &checker.typed;
+        let Some(Shape::Opaque(id, _, List::EMPTY, _)) = terms.shape(&typed.types, root) else {
+            return false;
+        };
+        let declaration = typed.opaque_by_id(id);
+        declaration.parent.is_none() && declaration.bounds.iter().any(|&(_, predicate)| {
+            let Predicate::ProjectionEq(projection, _) = predicate else {
+                return false;
+            };
+            matches!(typed.types.get(projection), Shape::Projection(candidate,owner,List::EMPTY,_)
+                if candidate == member && owner == declaration.application)
+        })
+    }
+
+    // The child shares inference variables with its creator. Its own
+    // projections stay in the child's scope and are checked on resumption.
+    pub(in crate::names::types) fn infer_captured_receivers(
+        &self,
+        checker: &Checker<'_>,
+        terms: &mut Terms,
+    ) -> Result<()> {
+        for request in &self.requests {
+            if request.selected.is_none() {
+                Self::infer_opaque_receiver(checker, terms, request)?;
+            }
+        }
+        Ok(())
+    }
+
+    // A method result can determine a capture of its opaque receiver.
+    // Project only direct public equalities. Leave the requirement
+    // pending until the full projection and parent goal are proven.
+    fn infer_opaque_receiver(
+        checker: &Checker<'_>,
+        terms: &mut Terms,
+        request: &Request,
+    ) -> Result<bool> {
+        let goal = &request.goal;
+        if terms.find_root(goal.subject).concrete().is_none()
+            && goal.lifetimes == List::EMPTY
+            && let Some(actual) = terms.find_root(request.result).concrete()
+            && let Some(capture) = checker.opaque_result_capture(
+                terms,
+                goal.subject,
+                request.declaration,
+                &goal.arguments,
+                |_| None,
+            )
+            && terms.variable_class(terms.find_root(capture)) == Some(super::Class::Any)
+            && !checker.typed.types.has_regions(actual)
+            && !checker.typed.types.contains_projection(actual)
+        {
+            terms
+                .relate(
+                    &checker.typed.types,
+                    capture,
+                    actual.into(),
+                    Relation::Equal,
+                    true,
+                )
+                .map_err(|failure| checker.error(request.site, failure.message()))?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(super) fn prepare_opaque_projection(
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &mut Assumptions,
+        request: &Request,
+    ) -> Result<bool> {
+        let goal = &request.goal;
+        if !matches!(
+            terms.shape(&checker.typed.types, terms.find_root(goal.subject)),
+            Some(Shape::Opaque(..))
+        ) {
+            return Ok(false);
+        }
+        let inferred = Self::infer_opaque_receiver(checker, terms, request)?;
+        if let Some(subject) = terms
+            .finish_known(&mut checker.typed.types, goal.subject)
+            .map_err(|failure| checker.error(request.site, failure.message()))?
+        {
+            assumptions.extend_opaque_contract(checker, request.site, subject)?;
+        }
+        Ok(inferred)
+    }
+
     fn match_opaque_output(
         &mut self,
         checker: &mut Checker<'_>,

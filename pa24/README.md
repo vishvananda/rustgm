@@ -115,6 +115,9 @@ LowIR instances.
   its input type from the next call and its remaining type arguments
   from the expected result. Check the public `Fn`, `FnMut` or `FnOnce`
   signature and enforce the corresponding borrow or move of the receiver.
+  A [captured parser](tests/spec/captured-opaque-receivers/process.rs)
+  can also get its error type from the method result inside a closure.
+  Use the receiver's public equality and check the method's full bounds.
   A closure can take a function pointer with an elided object
   lifetime. In `|f: fn(&dyn Query, &Ask) -> u32| ...`, the pointer
   binds two lifetimes. The `dyn Query` object inherits its reference's

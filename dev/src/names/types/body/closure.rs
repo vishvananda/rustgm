@@ -1138,6 +1138,13 @@ impl Body<'_, '_> {
                 .as_ref()
                 .is_some_and(|uses| uses.has_inferred_places(&self.scratch.terms));
         }
+        if inferred_places
+            && self.checker.for_lowir
+            && self.checker.typed.opaque_returns.is_some()
+            && let Some(work) = self.scratch.local_projections.pending.as_deref()
+        {
+            work.infer_captured_receivers(self.checker, &mut self.scratch.terms)?;
+        }
         let known = if known.is_some() && !inferred_places && signature.late_capture.is_none() {
             Some(self.finish_formed_closure_signature(
                 source,

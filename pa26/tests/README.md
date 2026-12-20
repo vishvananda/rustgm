@@ -34,6 +34,8 @@ determine the type of a `PhantomData` field in the next parser.
 second argument and a blanket implementation for callbacks.
 `hosted-opaque-invocation.json` invokes a parser that returns a
 `Result` and checks the parsed value in an `and_then` closure.
+`hosted-opaque-receiver.json` infers an opaque receiver's error
+type from a method result in a closure.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.

@@ -170,6 +170,9 @@ inference also applies when callable types implement the parsing trait.
 When a [parser factory](tests/spec/hosted-opaque-invocation/main.rs)
 returns `impl Fn`, invoking it can determine the input type. Use
 the result of `and_then` to determine the remaining output and error types.
+A [parser held by a closure](tests/spec/hosted-opaque-receiver/main.rs)
+can get its error type from the closure's expected `Result`, including
+when a method also maps that type through an associated type family.
 
 A closure can capture an `Option` whose element type depends on the
 callback implementation that the compiler selects. Use the closure's

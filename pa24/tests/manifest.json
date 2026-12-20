@@ -18749,6 +18749,78 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/captured-opaque-receivers/receiver.rs",
+      "source_sha256": "10049013697b6853881f9fd9dbaee3af4eee9413acd1fa4689ddb30c1e1488f0",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captured-opaque-receivers/process.rs",
+      "source_sha256": "8e315eb8a9281bcf695a55107c76cd3c625865a0ae1c37165266eea7c27f7455",
+      "exit_status": 0,
+      "features": [
+        "pa21.opaque-results",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file",
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/captured-opaque-receivers/hidden.rs",
+      "source_sha256": "269f7e5fd5e39dc3882a10bfe559a5611ecc9c2ea32fae6aa92b24516e1825c8",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
+    },
+    {
+      "path": "tests/spec/captured-opaque-receivers/wrong-result.rs",
+      "source_sha256": "4451cd40c80856b47b10e3d17bff2ab9696589c6133fa2cb4fd27f75fb089714",
+      "exit_status": 1,
+      "features": [
+        "pa21.opaque-results",
+        "pa24.closures"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "input": "file"
     }
   ]
 }
