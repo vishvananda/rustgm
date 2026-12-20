@@ -2399,7 +2399,7 @@ impl Body<'_, '_> {
             })
     }
 
-    fn finish_known_input(&mut self, site: Site, term: Term) -> Result<Option<TypeId>> {
+    pub(super) fn finish_known_input(&mut self, site: Site, term: Term) -> Result<Option<TypeId>> {
         self.scratch
             .terms
             .finish_known(&mut self.checker.typed.types, term)

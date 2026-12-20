@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-borrowed-option-array-longer/main.rs",
+  "source_sha256": "2bd80c5723d804f55da7d4c3f3f86ec0aeaa92740ff6f1a47ebfeb48ddd9bbc7",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

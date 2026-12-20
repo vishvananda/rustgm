@@ -70,6 +70,10 @@ An inferred array can hold records or enum values whose references have
 different lifetimes. Choose a common element type that each input can
 coerce to. Respect invariant fields and reject any return that would extend
 a borrow ([array elements](tests/spec/contracts/array-elements/)).
+When an array begins with an [enum constructor](tests/spec/contracts/array-elements/join-constructor.rs),
+infer the common lifetime from all its elements. Returning this
+[array](tests/spec/contracts/array-elements/join-outlives.rs) with the first
+argument's lifetime requires the other borrow to outlive it.
 
 The same rule applies to [arrays of references](tests/spec/contracts/reference-arrays/).
 Even when every initial reference is static, an inferred element can

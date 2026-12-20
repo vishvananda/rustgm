@@ -696,6 +696,13 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+An array such as `[Some(first), second]` can combine two independently
+borrowed arguments before [flattening the options](tests/spec/hosted-borrowed-option-array-flatten/main.rs).
+The array can hold both borrows for the duration of the iteration
+without making the arguments share a declared lifetime. A
+[static element type](tests/spec/hosted-borrowed-option-array-longer/main.rs)
+still requires a static borrow.
+
 In a [map of borrowed records](tests/spec/hosted-inferred-entry-tree/main.rs),
 `entry(key).and_modify(|slot| *slot = None).or_insert(Some(value))`
 uses the insertion to infer the value type. A reference in that value

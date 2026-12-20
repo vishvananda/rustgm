@@ -8,8 +8,13 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 258 cases inspect `--emit-regions`
+this assignment's actual contract proof. All 267 cases inspect `--emit-regions`
 and count only toward lifetime checks.
+
+The [constructor cases](spec/contracts/array-elements/join-constructor.rs)
+start an array with an enum constructor. Its payload and a later element
+borrow for different lifetimes. Compare the reversed order and a nested
+constructor, then try returning the array with and without a bound.
 
 The [record updates](spec/contracts/record-update/) replace shared,
 mutable and invariant references. Other cases inherit a borrowed field,

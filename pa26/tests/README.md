@@ -338,6 +338,9 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-borrowed-option-array-*.json` checks an inferred array beginning
+with `Some(first)` and a second independent borrow. Compare consuming
+and shared iteration, nested options, a vector and a static annotation.
 `hosted-inferred-entry-*.json` covers a duplicate key in a map of
 borrowed records. A callback can clear the earlier record before a
 later method in the chain supplies the type. Check a filtered iterator,

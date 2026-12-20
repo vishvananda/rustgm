@@ -288,10 +288,12 @@ impl Body<'_, '_> {
 
     fn array_element_storage(&mut self, site: Site, element: Term) -> Result<Option<Term>> {
         // A common array element can borrow for less time than the first
-        // input. This includes nested references such as Option<&T>.
+        // input. A constructor such as Some(x) can still be an inference
+        // term after its generic arguments are known. Resolve those
+        // arguments before looking for borrows that need a common lifetime.
         let (element, shape) = self.shape(element);
         if let Some(Shape::Aggregate(..)) = shape
-            && let Some(ty) = element.concrete()
+            && let Some(ty) = self.finish_known_input(site, element)?
             && self.checker.typed.types.has_regions(ty)
         {
             let view = self.fresh_operand_regions(site, ty)?;
