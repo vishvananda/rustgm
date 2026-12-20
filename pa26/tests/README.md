@@ -16,6 +16,10 @@ reference receipt of its own; the released units own every sidecar.
 
 `spec/borrowed-keys/` checks direct slice keys, array-to-slice coercion,
 priority of an exact implementation and incompatible element types.
+`spec/inferred-operand/` covers an initially empty enum that is
+compared with a string literal before receiving a borrowed value.
+`hosted-inferred-operand-*.json` also checks loop bodies, ordering,
+iterator input and a method returning a borrowed word.
 `hosted-tuple-comparison-*.json` checks equality and order with borrowed
 strings and unsuffixed numeric fields. The controls change the field type,
 require a longer lifetime, introduce an invariant field or mutate a string

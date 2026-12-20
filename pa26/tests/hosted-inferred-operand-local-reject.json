@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-operand/local-reject.rs",
+  "source_sha256": "6bba20fc5078fbb57e7c993f4c288430167b08d75693e9c70783a7178dbbcf68",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0597]",
+    "rustgm": "access conflicts with a live reference loan"
+  }
+}

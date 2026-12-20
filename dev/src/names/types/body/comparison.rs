@@ -97,7 +97,7 @@ impl Body<'_, '_> {
             self.checker.demand_imported_declaration(definition, site)?;
         }
         self.checker.require_trait_environment(definition)?;
-        let Some(mut expected) = self.infer_operator_input(site, definition, lhs)? else {
+        let Some(expected) = self.infer_operator_input(site, definition, lhs)? else {
             return Ok(None);
         };
         if !matches!(self.shape(expected).1, Some(Shape::Aggregate(_, id, ..)) if id == nominal) {
@@ -112,10 +112,12 @@ impl Body<'_, '_> {
             .terms
             .finish_known(&mut self.checker.typed.types, expected)
             .map_err(|failure| self.checker.error(site, failure.message()))?;
-        if let Some(ty) = known {
-            expected = self.fresh_operand_regions(site, ty)?.into();
-        }
-        Ok(Some(expected))
+        // An open argument would take the lifetime of the constructor's
+        // payload before the comparison has borrowed it.
+        let Some(ty) = known else {
+            return Ok(None);
+        };
+        Ok(Some(self.fresh_operand_regions(site, ty)?.into()))
     }
 
     pub(super) fn comparison_call(
@@ -235,9 +237,12 @@ impl Body<'_, '_> {
                 ),
             }
         } else if method.owner() == ComparisonTrait::PartialEq {
-            self.infer_derived_comparison_input(site, definition, [left, right])?;
-            self.nominal_comparison_views(site, operands, Some((definition, method.owner())))?
-                .unwrap_or((lhs.term, rhs.term))
+            let views = self
+                .nominal_comparison_views(site, operands, Some((definition, method.owner())))?
+                .unwrap_or((lhs.term, rhs.term));
+            let inputs = [self.shape(views.0), self.shape(views.1)];
+            self.infer_derived_comparison_input(site, definition, inputs)?;
+            views
         } else {
             (lhs.term, rhs.term)
         };
@@ -356,7 +361,7 @@ impl Body<'_, '_> {
         definition: DefId,
         [left, right]: [(Term, Option<Shape<Term>>); 2],
     ) -> Result<()> {
-        let (Some(Shape::Aggregate(_, a, ..)), Some(Shape::Aggregate(_, b, ..))) =
+        let (Some(Shape::Aggregate(def, a, ..)), Some(Shape::Aggregate(_, b, ..))) =
             (left.1, right.1)
         else {
             return Ok(());
@@ -367,6 +372,7 @@ impl Body<'_, '_> {
                 .equality
                 & super::super::equality::PARTIAL_EQ
                 == 0
+                && !self.checker.library_equality_product(def)
         {
             return Ok(());
         }
@@ -555,6 +561,26 @@ impl Body<'_, '_> {
             }
         }
         let [Some(left), Some(right)] = originals else {
+            // A comparison can infer an open element from a borrowed
+            // operand, as in `let mut prev = None; prev == Some("x")`.
+            // Infer from the borrow, so storing a shorter-lived reference
+            // in prev later does not require it to be static.
+            let index = usize::from(originals[0].is_none());
+            if !array_rhs
+                && let Some(known) = originals[index]
+                && self.checker.typed.types.has_regions(known)
+            {
+                let (operand, value) = operands[index];
+                let mut views = roots;
+                views[index] = self.fresh_operand_regions(site, known)?.into();
+                self.scratch.region_coercions.push((
+                    operand,
+                    value.term,
+                    views[index],
+                    RegionCoercion::SameShape,
+                ));
+                return Ok(Some((views[0], views[1])));
+            }
             return Ok(None);
         };
         let types = &self.checker.typed.types;

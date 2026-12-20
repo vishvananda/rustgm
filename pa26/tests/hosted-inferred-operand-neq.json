@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-operand/neq.rs",
+  "source_sha256": "f448b78b758be15ad6f47e0bc7d93b17feec6aef795ec4e7f2ba58d143118c10",
+  "stdout": ""
+}

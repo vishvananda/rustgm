@@ -243,7 +243,8 @@
   "tests/spec/sequence-ordering",
   "tests/spec/slice-length",
   "tests/spec/borrowed-shifts",
-  "tests/spec/borrowed-keys"
+  "tests/spec/borrowed-keys",
+  "tests/spec/inferred-operand"
  ],
  "cases": [
   {
@@ -15480,6 +15481,170 @@
     "status": 1,
     "emit": "obj",
     "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/derived.rs",
+   "source_sha256": "7e1fe78db2e1f622e04e14162814e2afb82c578be6fc05e852a3274a9e57edd9",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/escape-reject.rs",
+   "source_sha256": "cc20b78f518edcc7feb56f19205e21e34aa5f0267231acc09c21fa7f705470e4",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/left.rs",
+   "source_sha256": "f2c573a3a0394812d75730e24d64fd55ac4197f3e44ea7339d3e3e9f74492c4f",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/local-reject.rs",
+   "source_sha256": "6bba20fc5078fbb57e7c993f4c288430167b08d75693e9c70783a7178dbbcf68",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/option.rs",
+   "source_sha256": "4773440979af8f5c5b4abb06730eadf34b75767a669b71a94d74d5a0f50c240d",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/right.rs",
+   "source_sha256": "7dc2dbd2a733e8dc2ba1fa6f6fbc08e22d0d28af580b544ebcfda941515c09f0",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/static-reject.rs",
+   "source_sha256": "b4c61d437a98887995c4ca1ca4d2d650f67756996a1d5f64930f7e3c771bede2",
+   "exit_status": 1,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 1,
+    "emit": "obj",
+    "default_lints": true
+   }
+  },
+  {
+   "path": "tests/spec/inferred-operand/typed.rs",
+   "source_sha256": "70c1790580703d259ecfa6442f4c869afc438ed9357d97edbd0daa7de159bb25",
+   "exit_status": 0,
+   "input": "file",
+   "features": [
+    "pa26.comparison-hooks"
+   ],
+   "work_units": [
+    "operator-kernel"
+   ],
+   "rustc": {
+    "kind": "program",
+    "status": 0,
+    "emit": "obj",
+    "default_lints": true
+   },
+   "native": {
+    "kind": "execute",
+    "outcome": "pass"
    }
   }
  ]

@@ -71,6 +71,12 @@ Both comparison operands are borrowed in source order. Each borrow views its
 operand through a supertype, so `Option<&'static str>` compares with
 `Option<&'a str>` without requiring `'a: 'static`. An invariant operand type
 or an implementation for a named lifetime still constrains the operands.
+When a [comparison](tests/spec/inferred-operand/option.rs) determines
+the element type of an empty option, infer its lifetime from the borrow
+for the comparison. A later assignment may supply a shorter borrow,
+including a [word read in a loop](tests/spec/hosted-inferred-operand/loop.rs).
+An explicit [static lifetime](tests/spec/inferred-operand/static-reject.rs)
+still applies to every assignment.
 This also applies to a tuple of options. In
 [`(id, label) == (7, "map")`](tests/spec/hosted-tuple-comparison-literal/main.rs),
 infer the integer from `id` and borrow the two strings for the comparison.

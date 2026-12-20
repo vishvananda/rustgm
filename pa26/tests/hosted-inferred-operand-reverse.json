@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-operand/reverse.rs",
+  "source_sha256": "74b6a1e17d0add2628276c78b787bd366fcdc36bdfa8e4621431c4b34ba38db9",
+  "stdout": ""
+}

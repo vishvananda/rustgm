@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-inferred-operand/elide.rs",
+  "source_sha256": "ac47f97b9d364af2a61289b0576f56a8c6eb45014e6d5dc81f32d45ba8db3092",
+  "stdout": ""
+}
