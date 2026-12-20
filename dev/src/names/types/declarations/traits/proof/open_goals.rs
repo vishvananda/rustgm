@@ -96,6 +96,32 @@ impl ActiveGoals {
 }
 
 impl TraitProof {
+    // A bound specialized for one call of an opaque producer cannot
+    // determine the generic arguments of another call of that producer.
+    pub(super) fn open_opaque_match(
+        checker: &mut Checker<'_>,
+        source: Site,
+        terms: &mut Terms,
+        subject: Term,
+        premise: TypeId,
+    ) -> Result<bool> {
+        use super::Shape;
+        let types = &checker.typed.types;
+        let Shape::Opaque(id, ..) = types.get(premise) else {
+            return Ok(false);
+        };
+        let root = terms.find_root(subject);
+        if root.concrete().is_some()
+            || !matches!(terms.shape(types, root), Some(Shape::Opaque(actual, ..)) if id == actual)
+        {
+            return Ok(false);
+        }
+        Ok(terms
+            .finish_known(&mut checker.typed.types, root)
+            .map_err(|failure| checker.error(source, failure.message()))?
+            .is_none())
+    }
+
     // A producer's direct public bound connects its open type arguments
     // to method arguments before the caller can form the opaque type.
     // The ordinary proof still needs the complete application, including

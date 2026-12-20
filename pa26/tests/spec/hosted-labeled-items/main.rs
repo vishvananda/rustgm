@@ -22,6 +22,9 @@ fn label<T>(mut f: impl FnMut(&u8) -> Option<T>) -> Option<Labeled<T>> {
     f(&2).map(|data| Labeled { tag: 12, data })
 }
 fn main() {
+    let bytes = label(|_| Some(vec![22u8, 80])).unwrap();
+    let parts: Vec<_> = bytes.split().collect();
+    assert_eq!(*parts[0].value(), 22u8);
     let group = label(|_| Some(vec![8, 5, 8])).unwrap();
     let tag = group.tag();
     let entries: Vec<_> = group.split().collect();
@@ -36,5 +39,6 @@ fn main() {
             .collect::<Vec<_>>(),
         [8, 5, 8]
     );
+    let _: &i32 = entries[0].value();
     assert!(entries.iter().all(|item| item.tag() == tag));
 }

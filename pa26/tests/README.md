@@ -104,6 +104,16 @@ the error type by itself.
 checks the intersection. Its `-wrong` case tries to keep the words
 for `'static` regardless of the input lifetime.
 
+`hosted-array-deref.json` joins a borrowed string with a literal,
+a vector with a slice and a user-defined wrapper with its target.
+The `wrong` case mixes references to incompatible integer types.
+The `wrong-slice` case tries to borrow a vector of integers as a slice
+of string references.
+
+`hosted-borrowed-argument.json` passes a local argument by reference.
+The higher-ranked bound permits a short borrow. The `wrong` control
+requires the local to live for the entire receiver lifetime.
+
 `hosted-borrowed-table.json` compares names in a `find` predicate
 with a generic bound on the data source. Its `-wrong` case tries to
 keep a borrow of a local directory for `'static`.
@@ -128,7 +138,7 @@ element's string key. Its `-wrong` case asks for a field missing from
 the converted type.
 
 `hosted-labeled-items.json` collects a method's opaque iterator with
-an inferred integer type. Its `-wrong` case expects a string
+both explicit and inferred integer types. Its `-wrong` case expects a string
 reference from a label containing an integer.
 
 `hosted-numbered-rows.json` infers a range's item type from a

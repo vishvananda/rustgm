@@ -1,6 +1,6 @@
 use super::super::generics::NominalApplications;
 use super::super::projections::{EquationOrigin, ResultEquations};
-use super::quantified::{EquationMatchWork, SignatureEquationProof};
+use super::quantified::{DispatchEquation, EquationMatchWork, SignatureEquationProof};
 use super::{
     Application, Argument, Assumptions, Checker, Conditions, DefId, DeferredProjection, Evidence,
     Failure, Goal, GoalOrigin, HashMap, HashSet, List, Missing, NonZeroU32, Outcome, Predicate,
@@ -2816,6 +2816,30 @@ impl TraitProof {
             && matches!(outcome, Outcome::Partial | Outcome::Deferred)
         {
             pending.set(true);
+        }
+        // Matching a quantified premise can equate the receiver's
+        // inferred borrow with a captured lifetime. Its member equation
+        // applies with those same equalities, which remain obligations
+        // of the selected proof. Only use this call's new evidence.
+        if checker.for_lowir
+            && family.is_none()
+            && self.equalities.len() > equalities
+            && let Outcome::Proven(Evidence::Assumed(matched)) = outcome
+            && matched == application
+            && assumptions.has_quantified_trait(application.definition)
+            && assumptions.has_quantified_equations()
+            && !matches!(mode, Normalization::FormedPredicates)
+        {
+            let projection = checker.typed.types.intern(application.projection(member));
+            if let Some(result) = assumptions.forwarded_output_equation(
+                checker,
+                source,
+                projection,
+                &mut DispatchEquation::default(),
+                &self.equalities[equalities..],
+            )? {
+                return Ok(Some(result));
+            }
         }
         if let Outcome::Proven(Evidence::Assumed(matched)) = outcome
             && matched != application

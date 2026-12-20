@@ -873,8 +873,8 @@ impl Body<'_, '_> {
     /// the one implementation whose input can take the operand, such as
     /// `impl<T> Index<usize> for Chunk<T>` for `c[1]` beside
     /// `Index<Range<usize>>` for `c[1..2]`, fixes its numeric variables.
-    /// With several such inputs the operand stays open. The hosted profile
-    /// selects through the library's own impls and premises.
+    /// With several such inputs the operand stays open. Check the hosted
+    /// library's implementations too, before defaulting the literal.
     fn select_numeric_index_input(
         &mut self,
         site: Site,
@@ -882,7 +882,7 @@ impl Body<'_, '_> {
         input: Term,
     ) -> Result<()> {
         let root = self.scratch.terms.find_root(input);
-        if self.checker.graph.has_source_sysroot() || root.concrete().is_some() {
+        if root.concrete().is_some() {
             return Ok(());
         }
         let types = &self.checker.typed.types;

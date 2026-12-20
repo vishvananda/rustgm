@@ -216,7 +216,7 @@ impl Body<'_, '_> {
                         widened = true;
                     }
                     self.scratch.join_operands.push((source, value.term));
-                } else if self.checker.for_lowir && self.storage_join_candidate(value.term)
+                } else if self.checker.for_lowir && self.array_join_candidate(value.term)
                     || matches!(
                         self.shape(value.term).1,
                         Some(Shape::Item(..) | Shape::Closure(..))
@@ -389,6 +389,17 @@ impl Body<'_, '_> {
         Ok((result != input).then_some(result))
     }
 
+    fn array_join_candidate(&mut self, element: Term) -> bool {
+        if self.storage_join_candidate(element) {
+            return true;
+        }
+        // A nongeneric wrapper may implement Deref. A later element
+        // can supply its target, as in an array of &String and &str.
+        matches!(self.shape(element).1, Some(Shape::Reference(_, _, inner))
+            if matches!(self.shape(inner).1, Some(Shape::Aggregate(..)))
+                && self.checker.graph.role(crate::names::source_bindings::Role::Deref).is_some())
+    }
+
     fn join_array_storage(
         &mut self,
         left: Term,
@@ -407,6 +418,12 @@ impl Body<'_, '_> {
         if let (Some(lhs), Some(rhs)) =
             (Reference::from_shape(lshape), Reference::from_shape(rshape))
         {
+            if let Some(target) = self.deref_branch_target(site, lhs, rhs)? {
+                if widened && target.referent == lhs.referent && target.mutable == lhs.mutable {
+                    return Ok(None);
+                }
+                return Ok(Some(self.fresh_reference_join(site, target)));
+            }
             let thin_to_wide = self.prefers_wide_storage(lhs.referent, rhs.referent, site)?;
             let wide_to_thin = self.prefers_wide_storage(rhs.referent, lhs.referent, site)?;
             // Even when the pointee stays the same, independent borrows

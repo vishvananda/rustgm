@@ -340,6 +340,17 @@ keeps the lifetime of the caller's input. The inner `collect` gets its
 result type from the outer collection. Check that each word lives long
 enough for that result, even when the closure parameter is inferred.
 
+In an [array of borrows](tests/spec/hosted-array-deref/main.rs),
+a later element may determine the common target. For example, use
+`&str` for `[&String::from("a"), "b"]`. Apply each required `Deref`
+coercion and check the lifetime of every reference.
+
+A [forwarding method](tests/spec/hosted-borrowed-argument/main.rs)
+borrows an owned argument and calls another implementation. Match
+the receiver at its declared lifetime. Instantiate the quantified
+argument lifetime at the call and carry its associated output equality
+through the implementation's bounds.
+
 A [directory lookup](tests/spec/hosted-borrowed-table/main.rs) uses
 `find` on an iterator whose items borrow the directory. Keep the
 source's lifetime distinct from the borrow of each item passed to
@@ -375,6 +386,9 @@ A [labeled group](tests/spec/hosted-labeled-items/main.rs) splits into
 an iterator of labeled elements. Use the declared `Iterator::Item`
 equality when only the outer `Vec<_>` is known. Each label still carries
 the element type selected by the group's `IntoIterator` implementation.
+Infer each call independently. An earlier group of bytes must leave
+the next group's unsuffixed integers free to become `i32`. Infer the
+index type from the available `Index` implementations before defaulting.
 
 The [numbered rows](tests/spec/hosted-numbered-rows/main.rs) use a
 range as the second input of `zip`. Carry the field's required type

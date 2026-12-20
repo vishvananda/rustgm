@@ -51,6 +51,20 @@ impl Body<'_, '_> {
         } else {
             None
         };
+        // A slice can constrain unresolved arguments of a nominal
+        // source, for example the element type of a borrowed Vec. Use
+        // the slice as a candidate and let coercion check Deref::Target.
+        if self.checker.graph.has_source_sysroot() {
+            for (from, to) in [(left, right), (right, left)] {
+                if let (subject, Some(Shape::Aggregate(..))) = self.shape(from.referent)
+                    && subject.concrete().is_none()
+                    && matches!(self.shape(to.referent).1, Some(Shape::Slice(..)))
+                    && self.available_deref(site, subject, mutable)?
+                {
+                    return Ok(Some(to));
+                }
+            }
+        }
         // The branches can already fix every argument of a nominal
         // referent that is still represented as a local inference term.
         let Some(left_ty) = self.deref_join_subject(site, left.referent)? else {

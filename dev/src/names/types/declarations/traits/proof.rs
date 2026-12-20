@@ -2247,6 +2247,11 @@ impl TraitProof {
         } else {
             application
         };
+        if checker.for_lowir
+            && Self::open_opaque_match(checker, source, terms, goal.subject, scoped.subject)?
+        {
+            return Ok(Outcome::Deferred);
+        }
         let applied = self.open_call_trait_assumption(checker, source, terms, goal, scoped)?;
         let source_callable =
             assumptions.source_body && checker.graph.source_call_kind(goal.definition).is_some();
