@@ -1059,20 +1059,14 @@ impl Body<'_, '_> {
         Ok(())
     }
 
-    pub(super) fn forward_finished_contextual_requirements(
-        &mut self,
+    fn forward_finished_contextual_requirements(
+        &self,
         scope: &Scope,
         captures: &CapturedRegions,
         start: &FactStart,
+        flow: &mut OutputSources,
+        nested: bool,
     ) -> Result<()> {
-        let nested = self.closure_lexical.as_ref().is_some_and(|lexical| {
-            lexical.enclosing.is_some() && (scope.lexical() != 0 || captures.has_imports())
-        });
-        if !self.checker.for_lowir
-            || !nested && !scope.has_contextual_regions() && !captures.has_inferred_origins()
-        {
-            return Ok(());
-        }
         let source = self.regions.root;
         let typed = &self.checker.typed;
         // A callback argument can name a family chosen by its caller.
@@ -1087,18 +1081,7 @@ impl Body<'_, '_> {
                 captures.parameter_bound(ty, region, site);
             }
         }
-        // Include type bounds here. An object conversion such as
-        // Box<&'a T> to Box<dyn Display> requires the stored reference
-        // to outlive the object, even if no borrow appears in the cast.
-        let mut flow = OutputSources::new(
-            typed,
-            (source, captures.end()),
-            &typed.regions[start.regions..],
-            &typed.contracts.uses[start.uses..],
-            true,
-        );
-        flow.index();
-        if captures.forward_finished_requirements(&mut flow, scope, source, nested) {
+        if captures.forward_finished_requirements(flow, scope, source, nested) {
             Ok(())
         } else {
             Err(self
@@ -1107,78 +1090,61 @@ impl Body<'_, '_> {
         }
     }
 
-    pub(super) fn anchor_quantified_inputs(
+    // A shared capture can be lent for an enclosing lifetime even when
+    // the callback is invoked repeatedly. A child closure passed to a
+    // scoped call carries this requirement in its environment type. Use
+    // the loan at formation, leaving owned and exclusive captures subject
+    // to the body's receiver and place checks.
+    fn anchor_shared_captures(
         &mut self,
-        signature: Term,
+        flow: &mut OutputSources,
         scope: &Scope,
         captures: &CapturedRegions,
-        start: &FactStart,
-        unfinished: bool,
-    ) -> Result<Term> {
-        let slots = scope.imported()..captures.public_end();
-        if slots.start == 0
-            || slots.is_empty()
-            || !self.checker.for_lowir
-            || self.scratch.capture_uses.is_none()
-        {
-            return Ok(signature);
-        }
+    ) -> Result<()> {
+        let source = self.regions.root;
         let uses = self
             .scratch
             .capture_uses
-            .as_ref()
+            .as_mut()
             .ok_or(Missing("closure capture uses"))?;
-        let source = self.regions.root;
-        let typed = &self.checker.typed;
-        let borrows = self.checker.graph.has_source_sysroot()
-            && (uses.borrows.is_some() || captures.has_imports() || scope.lexical() != 0);
-        if !borrows && !typed.contracts.uses[start.uses..].iter().any(|&(owner, _, predicate)| {
-            owner == source && matches!(predicate, Predicate::Type(ty, _) if typed.types.has_parameters(ty))
-        }) {
-            return Ok(signature);
-        }
-        let (
-            root,
-            Some(Shape::Function {
-                binders,
-                parameters,
-                result,
-                abi,
-                unsafe_,
-                variadic,
-            }),
-        ) = self.shape(signature)
-        else {
-            unreachable!()
-        };
-        let crate_data = &mut self.checker.typed;
-        let terms = &mut self.scratch.terms;
-        let mut flow = OutputSources::new(
-            crate_data,
-            (source, binders),
-            &crate_data.regions[start.regions..],
-            &crate_data.contracts.uses[start.uses..],
-            true,
-        );
-        for index in 0..terms.list_len(&crate_data.types, root, parameters) {
-            let input = terms.list_child(&crate_data.types, root, parameters, index);
-            if let Some(input) =
-                terms
-                    .finish_known(&mut crate_data.types, input)
-                    .map_err(|failure| {
-                        self.checker
-                            .graph
-                            .type_diagnostic(source, failure.message())
-                    })?
-            {
-                flow.assume_input(crate_data, input, source);
+        flow.visit_enclosing_targets(|flow, target| {
+            if !matches!(target, Region::Bound { depth: 0, index } if index < scope.lexical()) {
+                return Ok(());
             }
-        }
-        if unfinished {
-            self.add_pending_capture_bounds(&mut flow);
-            self.add_pending_region_coercions(&mut flow)?;
-        }
-        flow.index();
+            if !flow.visit_while(target, |region| {
+                if region == target {
+                    return true;
+                }
+                if let Some(&path) = uses.borrows.as_ref().and_then(|b| b.origins.get(&region))
+                    && uses.shared_capture(path)
+                    && let Some(borrows) = &mut uses.borrows
+                {
+                    let anchor = *borrows
+                        .anchors
+                        .entry(path)
+                        .or_insert_with(|| captures.reserve_borrow());
+                    captures.storage_write(anchor, target, source);
+                    return false;
+                }
+                matches!(region, Region::Pending(_))
+            }) {
+                return Err(self
+                    .checker
+                    .error(source, "closure input region work budget exhausted"));
+            }
+            Ok(())
+        })
+    }
+
+    fn anchor_input_borrows(
+        &mut self,
+        flow: &mut OutputSources,
+        scope: &Scope,
+        captures: &CapturedRegions,
+        borrows: bool,
+    ) -> Result<()> {
+        let source = self.regions.root;
+        let slots = scope.imported()..captures.public_end();
         let uses = self
             .scratch
             .capture_uses
@@ -1232,6 +1198,106 @@ impl Body<'_, '_> {
             return Err(self
                 .checker
                 .error(source, "closure input region work budget exhausted"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn anchor_closure_inputs(
+        &mut self,
+        signature: Term,
+        scope: &Scope,
+        captures: &CapturedRegions,
+        start: &FactStart,
+        unfinished: bool,
+    ) -> Result<Term> {
+        if !self.checker.for_lowir {
+            return Ok(signature);
+        }
+        let nested = self.closure_lexical.as_ref().is_some_and(|lexical| {
+            lexical.enclosing.is_some() && (scope.lexical() != 0 || captures.has_imports())
+        });
+        let forward = !unfinished
+            && (nested || scope.has_contextual_regions() || captures.has_inferred_origins());
+        let source = self.regions.root;
+        let typed = &self.checker.typed;
+        let uses = self.scratch.capture_uses.as_deref();
+        let shared = nested
+            && scope.lexical() != 0
+            && uses.is_some_and(|uses| {
+                !uses.moving
+                    && uses
+                        .borrows
+                        .as_ref()
+                        .is_some_and(|borrows| !borrows.origins.is_empty())
+            });
+        let slots = scope.imported()..captures.public_end();
+        let borrows = uses.is_some_and(|uses| uses.borrows.is_some())
+            || captures.has_imports()
+            || scope.lexical() != 0;
+        let quantified = slots.start != 0 && !slots.is_empty() && uses.is_some()
+            && (borrows || typed.contracts.uses[start.uses..].iter().any(|&(owner, _, predicate)| {
+                owner == source && matches!(predicate, Predicate::Type(ty, _) if typed.types.has_parameters(ty))
+            }));
+        if !forward && !shared && !quantified {
+            return Ok(signature);
+        }
+        let (
+            root,
+            Some(Shape::Function {
+                binders,
+                parameters,
+                result,
+                abi,
+                unsafe_,
+                variadic,
+            }),
+        ) = self.shape(signature)
+        else {
+            unreachable!()
+        };
+        let crate_data = &mut self.checker.typed;
+        let terms = &mut self.scratch.terms;
+        // Build the predecessor index once. Type bounds can require a
+        // captured field to outlive a scope even without a borrow in the
+        // result, as when passing a closure or casting to a trait object.
+        let mut flow = OutputSources::new(
+            crate_data,
+            (source, binders),
+            &crate_data.regions[start.regions..],
+            &crate_data.contracts.uses[start.uses..],
+            true,
+        );
+        if quantified {
+            for index in 0..terms.list_len(&crate_data.types, root, parameters) {
+                let input = terms.list_child(&crate_data.types, root, parameters, index);
+                if let Some(input) =
+                    terms
+                        .finish_known(&mut crate_data.types, input)
+                        .map_err(|failure| {
+                            self.checker
+                                .graph
+                                .type_diagnostic(source, failure.message())
+                        })?
+                {
+                    flow.assume_input(crate_data, input, source);
+                }
+            }
+        }
+        if unfinished {
+            self.add_pending_capture_bounds(&mut flow);
+            self.add_pending_region_coercions(&mut flow)?;
+        }
+        flow.index();
+        if shared {
+            self.anchor_shared_captures(&mut flow, scope, captures)?;
+        }
+        if quantified {
+            self.anchor_input_borrows(&mut flow, scope, captures, borrows)?;
+        }
+        if forward {
+            self.forward_finished_contextual_requirements(
+                scope, captures, start, &mut flow, nested,
+            )?;
         }
         let end = captures.end();
         if end == binders {

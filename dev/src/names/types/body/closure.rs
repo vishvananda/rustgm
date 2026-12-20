@@ -1048,13 +1048,8 @@ impl Body<'_, '_> {
                 (scope, capture_regions, starts),
             )?)
         } else {
-            signature.term = self.anchor_quantified_inputs(
-                signature.term,
-                scope,
-                capture_regions,
-                starts,
-                true,
-            )?;
+            signature.term =
+                self.anchor_closure_inputs(signature.term, scope, capture_regions, starts, true)?;
             None
         };
         Ok((signature, known))
@@ -1102,9 +1097,8 @@ impl Body<'_, '_> {
         self.finish()?;
         let ty = self.finish_term(signature.term)?;
         let ty = self
-            .anchor_quantified_inputs(ty.into(), scope, captures, start, false)?
+            .anchor_closure_inputs(ty.into(), scope, captures, start, false)?
             .resolved_type()?;
-        self.forward_finished_contextual_requirements(scope, captures, start)?;
         let (ty, caller_slots) = self.bind_inferred_closure_inputs(
             ty,
             source,

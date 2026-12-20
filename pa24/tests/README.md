@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1185 source files, with 781 accepted
-and 404 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1196 source files, with 787 accepted
+and 409 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 680 runtime comparisons, five
+The accepted native classifications comprise 686 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -65,6 +65,10 @@ The inventory covers these families:
   The [scoped callables](spec/scoped-callables/) require the captured
   callback and its result to outlive a lifetime chosen at each call.
   Fixing the environment lifetime tests each missing bound separately.
+  The [nested callbacks](spec/scoped-callables/nested.rs) share a
+  callable across repeated invocations while each inner closure takes
+  ownership of its task. Check explicit and implicit loans, disjoint
+  fields and attempts to lend a short-lived or exclusive capture.
   The [deferred callbacks](spec/deferred-callbacks/) cover a borrowed mapper
   with an inferred result and callback inputs fixed by an associated equality.
   Paired rejections check escaping storage and an incompatible field type.

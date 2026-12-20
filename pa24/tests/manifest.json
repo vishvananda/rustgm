@@ -22033,6 +22033,195 @@
       "features": [
         "pa24.closure-captures-and-calls"
       ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested.rs",
+      "source_sha256": "440f8e2323aa4701ecfc55ea046c83ae1e907d1f1269bc86fcc9faa3eed0653a",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-explicit.rs",
+      "source_sha256": "25d8b3da5fb748b03a07e463725d76069ca88970f4e24892f8b78a0bfc1457e3",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-outer.rs",
+      "source_sha256": "3936bd26d6f7e454312ee39d5c6f9b9ae5043c83f5c19f5d7aa3a7f628a9bfb8",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-direct.rs",
+      "source_sha256": "0b48e7616e79fae432e1ab16682a6386861a0c38301e33fa79c1a029d1ade1c1",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-task-borrow.rs",
+      "source_sha256": "a8d4c2a6b0937af8847fa37cb8873075f042097ed9bffbb44572f68a490ade2b",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-exclusive.rs",
+      "source_sha256": "ca80128d7d28ccdc8c9ad8b9467aaff76506ac0e8c62089bc62213cb25f09a85",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-move.rs",
+      "source_sha256": "524205a7271e573f6224968ed5e1f02c549df7cd45c3870e3d9af451927de3dd",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-fields.rs",
+      "source_sha256": "b8a32f12aacacc41fe56fef302552186a2c8754650769a0fbe3d94fa56904201",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-overlap.rs",
+      "source_sha256": "82c2d9298c9dbe031983979a3bf998c3f471b5a443adcebaebc4bb6b2d95f213",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-fixed.rs",
+      "source_sha256": "4212fe1c2864ea030a9f9318382ed6cb66d9d14b838359d08eb6f28df0960079",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ]
+    },
+    {
+      "path": "tests/spec/scoped-callables/nested-twice.rs",
+      "source_sha256": "8427e70ae3a9af560de6db5660b3a5339e151d33f9ce4437ab7707aeab8f1f57",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa24.closure-captures-and-calls"
+      ],
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }

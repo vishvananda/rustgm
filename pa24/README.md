@@ -337,6 +337,12 @@ LowIR instances.
   in the body that creates the callback. That body may infer a short
   enough environment. When another argument fixes `'env`, the types
   must satisfy the bound at that lifetime.
+  In a [nested callback](tests/spec/scoped-callables/nested.rs),
+  a function called repeatedly can lend a shared capture to a closure
+  that lives for the entire scope. Check that loan where the shared
+  capture originates. A task owned by the current call must move into
+  the inner closure if a borrow of it would outlive the call. A
+  repeatable callback cannot lend an exclusive capture for the scope.
   An implementation the body selects can equate a result's lifetime with an
   input's, as `impl<'a> Conv<&'a u8> for &'a [u8]` ties a converted element
   to its slice. Before naming the result's lifetimes, select every goal the

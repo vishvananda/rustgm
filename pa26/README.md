@@ -280,6 +280,12 @@ type. Repeated fields of one type share the same obligations, even
 when a coercion triggers the search. A raw pointer in a nested field
 still prevents the conversion.
 
+A [scoped worker](tests/spec/hosted-scoped-tasks/main.rs) can own
+each task while borrowing a shared function from outside the scope.
+A callback that starts workers may return before a worker finishes.
+Check both a named borrow and one inferred from the worker body.
+Reject a worker that borrows the callback's local task.
+
 Keep stack use bounded when many branches construct the same large
 result. The [record example](tests/spec/hosted-branch-records/main.rs)
 returns a tagged 32 KiB array on a thread with a 2 MiB stack.

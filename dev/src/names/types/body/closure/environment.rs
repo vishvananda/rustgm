@@ -392,6 +392,13 @@ impl Uses {
         }
     }
 
+    pub(super) fn shared_capture(&self, path: u32) -> bool {
+        let capture = self.paths[path as usize].capture;
+        self.paths[capture as usize]
+            .access
+            .is_some_and(|(access, _)| access == Access::Read)
+    }
+
     pub(super) fn has_reborrow(&self) -> bool {
         !self.moving
             && self

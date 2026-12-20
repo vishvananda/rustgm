@@ -42,6 +42,11 @@ requires a callback whose input violates the iterator item equality.
 its concrete identity. `hosted-box-markers-raw.json` changes the leaf
 to a raw pointer, which fails the required marker bounds.
 
+`hosted-scoped-tasks.json` starts two scoped threads through a reusable
+callback. The `explicit` configuration names the shared borrow before
+moving it into the thread. The `borrow_task` configuration tries to
+lend a task that the callback drops before the thread has to finish.
+
 `hosted-branch-records.json` chooses among 24 arms on a thread with
 a 2 MiB stack. It checks the tag and payload at the first, middle and
 last selected arms and checks the error case. It also parses through
