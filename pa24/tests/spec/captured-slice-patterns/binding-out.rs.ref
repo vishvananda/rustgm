@@ -1,0 +1,132 @@
+function @rg.15() -> void {
+  slot $s0 : obj<6x2>
+  slot $s1 : obj<2x2>
+  slot $s2 : obj<2x2>
+  slot $s3 : obj<2x2>
+  slot $s4 : obj<6x2>
+  slot $s5 : ptr
+  slot $s6 : obj<16x8>
+  slot $s7 : ptr
+  block ^b0:
+    store u16 7, $s1
+    store u16 11, $s2
+    store u16 13, $s3
+    %t0 = addr $s1
+    %t1 = addr $s4
+    copyobj 2x2 %t0, %t1
+    %t2 = addr $s4
+    %t3 = index u8 %t2, 2
+    %t4 = addr $s2
+    copyobj 2x2 %t4, %t3
+    %t5 = addr $s4
+    %t6 = index u8 %t5, 4
+    %t7 = addr $s3
+    copyobj 2x2 %t7, %t6
+    %t8 = addr $s4
+    %t9 = addr $s0
+    copyobj 6x2 %t8, %t9
+    %t10 = addr $s0
+    store ptr %t10, $s5
+    %t11 = load ptr $s5
+    store ptr %t11, $s6
+    %t12 = addr $s6
+    %t13 = index u8 %t12, 8
+    store i64 3, %t13
+    %t14 = addr $s6
+    %t15 = call ptr @rg.14(%t14)
+    store ptr %t15, $s7
+    %t16 = load ptr $s7
+    %t17 = load u16 %t16
+    %t18 = cmp eq u16 %t17, 11
+    %t19 = convert trunc i1 i64 %t18
+    %t20 = convert zext i32 i1 %t19
+    %t21 = cmp eq i32 %t20, 0
+    branch %t21, ^b1, ^b2
+  block ^b2:
+    %t22 = cmp eq i32 1, 2147483648
+    %t23 = cmp eq i32 %t20, 4294967295
+    %t24 = binary and i64 %t22, %t23
+    branch %t24, ^b1, ^b3
+  block ^b3:
+    %t25 = binary div i32 1, %t20
+    return void
+  block ^b1:
+    call void @abort()
+    unreachable
+}
+function @rg.14(%p0 : ptr) -> ptr {
+  slot $s0 : obj<16x8>
+  slot $s1 : obj<16x8>
+  slot $s2 : obj<16x8>
+  slot $s3 : ptr
+  block ^b0:
+    %t0 = addr $s0
+    copyobj 16x8 %p0, %t0
+    %t1 = load ptr $s0
+    %t2 = addr $s0
+    %t3 = index u8 %t2, 8
+    %t4 = load i64 %t3
+    store ptr %t1, $s1
+    %t5 = addr $s1
+    %t6 = index u8 %t5, 8
+    store i64 %t4, %t6
+    %t7 = addr $s1
+    %t8 = addr $s2
+    copyobj 16x8 %t7, %t8
+    %t9 = addr $s2
+    %t10 = call ptr @rg.closure.0(%t9)
+    store ptr %t10, $s3
+    %t11 = load ptr $s3
+    return ptr %t11
+}
+declare function @abort() -> void [return=noreturn]
+function @rg.closure.0(%p0 : ptr) -> ptr {
+  slot $s0 : ptr
+  slot $s1 : ptr
+  slot $s2 : ptr
+  slot $s3 : ptr
+  block ^b0:
+    store ptr %p0, $s0
+    %t0 = load ptr $s0
+    %t1 = load ptr %t0
+    %t2 = index u8 %t0, 8
+    %t3 = load i64 %t2
+    %t4 = cmp eq i64 %t3, 3
+    %t5 = convert trunc i1 i64 %t4
+    branch %t5, ^b5, ^b2
+  block ^b2:
+    jump ^b3
+  block ^b3:
+    %t6 = cmp uge i64 0, %t3
+    branch %t6, ^b8, ^b9
+  block ^b9:
+    %t7 = binary mul i64 0, 2
+    %t8 = index u8 %t1, %t7
+    store ptr %t8, $s2
+    %t9 = load ptr $s2
+    return ptr %t9
+  block ^b5:
+    jump ^b6
+  block ^b6:
+    %t10 = index u8 %t1, 2
+    jump ^b7
+  block ^b7:
+    jump ^b1
+  block ^b1:
+    %t11 = index u8 %t1, 2
+    store ptr %t11, $s1
+    jump ^b4
+  block ^b4:
+    %t12 = load ptr $s1
+    store ptr %t12, $s3
+    %t13 = load ptr $s3
+    return ptr %t13
+  block ^b8:
+    call void @abort()
+    unreachable
+}
+function @main() -> i64 [role=entry] {
+  block ^b0:
+    call void @rg.15()
+    return i64 0
+}

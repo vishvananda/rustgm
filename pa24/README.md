@@ -64,6 +64,10 @@ LowIR instances.
   hierarchy, complete argument tuples and Output, generic bounds, method
   selection and shared/mutable/consuming receiver adapters. A shared receiver
   does not authorize mutation or consumption of its referent.
+  When a closure [destructures a captured slice](tests/spec/captured-slice-patterns/),
+  it may read through the original shared reference. A local `let`
+  pattern can borrow the elements for a shorter time. Returning a
+  borrowed field requires the original input to live long enough.
   Two [callbacks returning the same type](tests/spec/shared-callback-output/)
   may borrow different inputs. Infer a common lifetime that both can
   supply, including for a reference inside a tuple. Reject returning

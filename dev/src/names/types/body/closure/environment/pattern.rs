@@ -159,11 +159,23 @@ impl Body<'_, '_> {
                     else {
                         unreachable!();
                     };
+                    // A let pattern can shorten the input reference in
+                    // the closure's body. The capture borrows the original
+                    // shared place, before that local coercion.
+                    let origin = if mutable {
+                        None
+                    } else {
+                        let place = self.capture_uses().paths[view.path as usize].ty;
+                        match self.shape(place).1 {
+                            Some(Shape::Reference(false, origin, _)) => Some(origin),
+                            _ => Some(region),
+                        }
+                    };
                     next.path = self.capture_uses().project(
                         view.path,
                         Projection::Dereference,
                         ty,
-                        (!mutable).then_some(region),
+                        origin,
                     )?;
                 }
                 self.capture_selected_pattern(child, next)
