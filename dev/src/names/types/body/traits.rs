@@ -447,13 +447,6 @@ impl TraitWork {
         Some(self.projected_results.as_ref()?.pending.get(&site)?.result)
     }
 
-    fn pending_projection(&self, site: Site, definition: DefId) -> bool {
-        self.projected_results
-            .as_ref()
-            .and_then(|results| results.pending.get(&site))
-            .is_some_and(|pending| pending.trait_definition == definition)
-    }
-
     fn take_projected_result(
         &mut self,
         site: Site,
@@ -2364,17 +2357,7 @@ impl Body<'_, '_> {
         {
             self.prepare_object_contract(subject);
         }
-        if matches!(goal.origin, Some(GoalOrigin::Dispatch { .. }))
-            && self
-                .scratch
-                .trait_work
-                .pending_projection(site, goal.definition)
-            && let Some(subject) = self.scratch.terms.root(goal.subject).concrete()
-        {
-            // Dispatch and its result normalization consume the same
-            // published premises, including when an operand inferred Self.
-            self.prepare_opaque_contract(site, subject)?;
-        }
+        let projected = self.prepare_projected_dispatch(site, goal)?;
         let closure_inputs = if self.checker.for_lowir
             && matches!(goal.origin, None | Some(GoalOrigin::Callable { .. }))
             && (self.checker.graph.call_trait(goal.definition).is_some()
@@ -2384,7 +2367,14 @@ impl Body<'_, '_> {
         } else {
             None
         };
-        let outcome = self.prove_trait(site, goal, None, None, None)?;
+        let mut outcome = self.prove_trait(site, goal, None, None, None)?;
+        if !matches!(outcome, Outcome::Proven(_))
+            && let Some(result) = projected
+            && !goal.arguments.is_empty()
+            && self.infer_projected_method_input(site, goal, result)?
+        {
+            outcome = self.prove_trait(site, goal, None, None, None)?;
+        }
         if let Outcome::Proven(_) = outcome
             && let Some((closure, inputs)) = closure_inputs
         {

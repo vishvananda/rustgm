@@ -81,6 +81,13 @@ holding `&mut U`. An associated type in a default argument can
 remain unknown when the rest of the header proves the two disjoint.
 Reject duplicate methods if the headers can still overlap.
 
+The expected type of a [method call](tests/spec/projections/method-outputs/)
+can determine a trait argument. For example, suppose `View<A>` has a
+single implementation of `Change<B>` and it defines `Output = View<B>`.
+If the caller expects `View<u8>` from `change()`, infer `B = u8`.
+The call still needs to satisfy the impl's bounds. When different
+impls are possible, the associated output alone cannot choose one.
+
 Use a [method’s bounds](tests/spec/projections/method-premises/)
 in its body after resolving projections. Suppose `Holder<T>` implements
 `Storage` with `Item = T`. A method that requires `Self::Item: Duplicate`

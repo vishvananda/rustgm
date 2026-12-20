@@ -26,23 +26,43 @@ impl BodyProjections {
             lifetimes,
             arguments: checker.typed.types.arguments.get(inputs).to_vec(),
         };
-        let checkpoint = terms.checkpoint();
-        let types = checker.typed.types.checkpoint();
-        let revision = checker.type_publication_revision();
-        let inference = self.pending().match_opaque_output(
+        self.infer_projected_output(
             checker,
             terms,
             assumptions,
             source,
             &goal,
             (member, inputs, expected),
+        )
+        .map(|matched| matched.then_some(goal))
+    }
+
+    pub(in crate::names::types) fn infer_projected_output(
+        &mut self,
+        checker: &mut Checker<'_>,
+        terms: &mut Terms,
+        assumptions: &Assumptions,
+        source: Site,
+        goal: &Goal,
+        result: (DefId, List, TypeId),
+    ) -> Result<bool> {
+        let checkpoint = terms.checkpoint();
+        let types = checker.typed.types.checkpoint();
+        let revision = checker.type_publication_revision();
+        let inference = self.pending().match_projected_output(
+            checker,
+            terms,
+            assumptions,
+            source,
+            goal,
+            result,
         );
         let retain = matches!(inference, Ok(true));
         terms.resolve_checkpoint(checkpoint, retain);
         if !retain && revision == checker.type_publication_revision() {
             checker.typed.types.rewind(types);
         }
-        inference.map(|matched| matched.then_some(goal))
+        inference
     }
 }
 
@@ -257,7 +277,7 @@ impl LocalProjections {
         Ok(inferred)
     }
 
-    fn match_opaque_output(
+    fn match_projected_output(
         &mut self,
         checker: &mut Checker<'_>,
         terms: &mut Terms,

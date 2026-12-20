@@ -311,6 +311,71 @@ impl Body<'_, '_> {
         }
     }
 
+    pub(super) fn prepare_projected_dispatch(
+        &mut self,
+        site: Site,
+        goal: &Goal,
+    ) -> Result<Option<ProjectedResult>> {
+        if !matches!(goal.origin, Some(GoalOrigin::Dispatch { .. })) {
+            return Ok(None);
+        }
+        let projected = self
+            .scratch
+            .trait_work
+            .projected_results
+            .as_ref()
+            .and_then(|results| results.pending.get(&site))
+            .filter(|pending| pending.trait_definition == goal.definition)
+            .map(|pending| pending.result);
+        if projected.is_some()
+            && let Some(subject) = self.scratch.terms.root(goal.subject).concrete()
+        {
+            // Dispatch and its result normalization consume the same
+            // published premises, including when an operand inferred Self.
+            self.prepare_opaque_contract(site, subject)?;
+        }
+        Ok(projected)
+    }
+
+    // A dispatch that stalled on an inferred trait argument may still
+    // have a known result from the call's context. Match the associated
+    // definition only for a unique candidate. The caller must then prove
+    // the dispatch and check its result normally, including all premises.
+    pub(super) fn infer_projected_method_input(
+        &mut self,
+        site: Site,
+        goal: &Goal,
+        result: ProjectedResult,
+    ) -> Result<bool> {
+        let work = &self.scratch.trait_work;
+        let terms = &mut self.scratch.terms;
+        if goal.assumption_only
+            || terms.find_root(goal.subject).concrete().is_none()
+            || !goal.arguments.iter().any(|argument| {
+                matches!(argument, Argument::Type(ty) if terms.find_root(*ty).concrete().is_none())
+            })
+            || !work.assumptions.matching(goal.definition).is_empty()
+            || work.assumptions.has_quantified_trait(goal.definition)
+        {
+            return Ok(false);
+        }
+        let Some(expected) = terms
+            .finish_known(&mut self.checker.typed.types, result.invocation)
+            .map_err(|failure| self.checker.error(site, failure.message()))?
+            .filter(|&ty| !self.checker.typed.types.contains_projection(ty))
+        else {
+            return Ok(false);
+        };
+        self.scratch.local_projections.infer_projected_output(
+            self.checker,
+            terms,
+            &work.assumptions,
+            site,
+            goal,
+            (result.declaration, store::List::EMPTY, expected),
+        )
+    }
+
     fn prepare_reference_self_dispatch(
         &mut self,
         site: Site,
