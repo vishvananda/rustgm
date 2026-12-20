@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-tuple-fields/tuple-reject.rs",
+  "source_sha256": "8d0d0777e48851307a8b4fd9a18afbfc43d361f3eab38428d4429950105e874c",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "lifetime may not live long enough",
+    "rustgm": "required lifetime does not outlive its target"
+  }
+}

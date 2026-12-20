@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-tuple-fields/tuple-field-reject.rs",
+  "source_sha256": "5fd4dfa97168c4abc96a2e64d54b20ba7651364961e18f66965571c7b0b8c4d3",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0609]",
+    "rustgm": "tuple field index is out of range"
+  }
+}

@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1593 source files, with 1035 accepted
-and 558 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1613 source files, with 1050 accepted
+and 563 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 934 runtime comparisons, five
+The accepted native classifications comprise 949 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -16,6 +16,8 @@ The inventory covers these families:
   The [returned signatures](spec/returned-signatures/) keep named
   input lifetimes distinct from each invocation's borrow. They include
   an inferred error type, captured data and invalid lifetime extensions.
+  [Mapped tuples](spec/mapped-tuple-fields/) carry a borrowed field
+  into a new record. The mapper can destructure or index its input.
   [Nested parsers](spec/nested-parser-inputs/) infer a mutable input
   through a second parser and keep references tied to its data.
   [Parser factories](spec/parser-factories/) check a closure that builds a

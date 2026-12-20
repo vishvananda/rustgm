@@ -398,6 +398,13 @@ LowIR instances.
   can live as long as its source. Returning it as
   [static](tests/spec/returned-signatures/open-escape-reject.rs) needs
   a static source.
+  A [mapper](tests/spec/mapped-tuple-fields/map.rs) can store a
+  borrowed tuple field in a result. Infer the [tuple fields](tests/spec/mapped-tuple-fields/tuple.rs)
+  even when their lifetimes are still open. A lifetime inferred while
+  checking the mapper constrains its caller, just as one inferred
+  before checking the mapper does. The mapper cannot
+  [return the field as static](tests/spec/mapped-tuple-fields/tuple-reject.rs)
+  unless its input permits that.
   A [nested callback](tests/spec/nested-parser-inputs/closure.rs)
   can determine the referent of an outer `&mut _` parameter. The data
   may [outlive the call](tests/spec/nested-parser-inputs/output.rs).

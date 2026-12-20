@@ -415,6 +415,10 @@ reference to static storage or write the wrong element type.
 on a function, a closure and an enum with an inferred element. The
 `Copy` and `Clone` cases have a competing method that really does apply.
 
+`hosted-mapped-tuple-fields-*.json` checks the lifetime of a
+tuple field returned through a mapping closure and parser alternatives.
+The rejections cover lifetime extension, field type and field index.
+
 `hosted-nested-parser-inputs-*.json` checks a nested parser that
 determines the input of its caller. The fallible cases exercise both
 branches of a parser with an inferred or explicit error type.

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-mapped-tuple-fields/let.rs",
+  "source_sha256": "64c11f71215f427a6f731e0b9dd2a454796002beb12f795ce89470b6cb281b09",
+  "stdout": ""
+}

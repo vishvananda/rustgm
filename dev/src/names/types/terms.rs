@@ -1462,15 +1462,31 @@ impl Terms {
                         && var == self.find_root(input)
                         && alpha.depth(depth) == 1
                         && !alpha.callable_lifetime_mismatch()
-                        && let Some(Shape::Reference(mode, Region::Bound { depth: 0, .. }, _)) =
-                            self.shape(types, value)
-                        && (!mode || mutable)
                     {
-                        let referent = self.variable(Class::Any);
-                        let borrow =
-                            self.defer_structure(Shape::Reference(mode, region, referent), &[]);
-                        self.set_entry(var, Entry::Link(borrow));
-                        self.pairs.push((value, borrow, scope));
+                        let view = match self.shape(types, value) {
+                            Some(Shape::Reference(mode, Region::Bound { depth: 0, .. }, _))
+                                if !mode || mutable =>
+                            {
+                                let referent = self.variable(Class::Any);
+                                self.defer_structure(Shape::Reference(mode, region, referent), &[])
+                            }
+                            // A mapper can inspect a field before its caller
+                            // supplies the input lifetime. Share the tuple
+                            // shape and relate each element under the binder.
+                            // No caller variable takes a bound region.
+                            Some(Shape::Tuple(fields)) => {
+                                let count = self.list_len(types, value, fields);
+                                let mut elements = Vec::new();
+                                for _ in 0..count {
+                                    self.spend()?;
+                                    elements.push(self.variable(Class::Any));
+                                }
+                                self.defer_structure(Shape::Tuple(List::EMPTY), &elements)
+                            }
+                            _ => return Ok(true),
+                        };
+                        self.set_entry(var, Entry::Link(view));
+                        self.pairs.push((value, view, scope));
                     }
                     return Ok(true);
                 }

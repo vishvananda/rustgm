@@ -2464,7 +2464,7 @@ impl Scope {
 
     /// The caller's name for a region of the body's frame at `nesting`, or
     /// `None` for a lifetime the caller cannot name.
-    fn caller_region(
+    pub(super) fn caller_region(
         &self,
         region: Region,
         nesting: u32,

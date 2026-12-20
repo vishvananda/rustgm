@@ -842,6 +842,11 @@ passed to `unwrap_or_else` can panic. Its argument still owns the vector
 of borrowed elements on failure. The successful conversion preserves
 those borrows and [cannot make them static](tests/spec/hosted-array-recovery-escape/main.rs).
 
+A [choice of parsers](tests/spec/hosted-mapped-tuple-fields/alt.rs)
+can include a function that maps a borrowed slice and a number to
+an enum variant. The slice still borrows the original input, including
+when the [mapper names its input type](tests/spec/hosted-mapped-tuple-fields/input.rs).
+
 A [fallible parser](tests/spec/hosted-nested-parser-inputs/fallible-result.rs)
 can specify the lifetime of its successful result before the caller
 determines the error type. Both branches must respect the lifetime

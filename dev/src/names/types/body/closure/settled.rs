@@ -540,6 +540,47 @@ impl Body<'_, '_> {
                 .map(|&(_, origin)| origin)
                 .or_else(|| creator.origins.get(slot as usize).copied().flatten())
         };
+        self.forward_input_requirements(
+            (id, source, root),
+            &mut flow,
+            &settled.slots,
+            origin,
+            Some(creator.body),
+        )
+    }
+
+    pub(super) fn forward_formed_requirements(
+        &mut self,
+        (id, source, root): (ClosureId, Site, Site),
+        signature: TypeId,
+        slots: &[(u32, Region)],
+        (scope, captures): (&Scope, &CapturedRegions),
+        facts: &super::TraversalFacts,
+    ) -> Result<()> {
+        let typed = &self.checker.typed;
+        let Shape::Function { binders, .. } = typed.types.get(signature) else {
+            unreachable!()
+        };
+        let mut flow =
+            OutputSources::new(typed, (root, binders), &facts.regions, &facts.uses, false);
+        flow.index();
+        let origin =
+            |index| scope.caller_region(Region::Bound { depth: 0, index }, 0, captures, slots);
+        self.forward_input_requirements((id, source, root), &mut flow, slots, origin, None)
+    }
+
+    fn forward_input_requirements(
+        &mut self,
+        (id, source, root): (ClosureId, Site, Site),
+        flow: &mut OutputSources,
+        slots: &[(u32, Region)],
+        origin: impl Fn(u32) -> Option<Region>,
+        deferred_creator: Option<Site>,
+    ) -> Result<()> {
+        let names = |region| {
+            matches!(region, Region::Bound { depth: 0, index }
+            if slots.iter().any(|&(slot, _)| slot == index))
+        };
         let mut edges = Vec::new();
         // A callback can require a settled input to outlive 'static.
         // Only the creator knows whether the actual input satisfies it.
@@ -554,13 +595,13 @@ impl Body<'_, '_> {
                 }
                 _ => return Ok(()),
             };
-            let target_settled = settled.names(target);
+            let target_settled = names(target);
             // Stop at the first universal on each path. Its own edges are
             // visited from that universal.
             let complete = flow.visit_while(target, |region| match region {
                 Region::Bound { depth: 0, index } if region != target => {
                     if let Some(longer) = origin(index)
-                        && (target_settled || settled.names(region))
+                        && (target_settled || names(region))
                         && longer != shorter
                         && !edges.contains(&(region, target, longer, shorter))
                     {
@@ -578,17 +619,24 @@ impl Body<'_, '_> {
             }
             Ok(())
         })?;
-        let typed = &mut self.checker.typed;
         for (from, to, longer, shorter) in edges {
-            typed.regions.push(RegionFact::ClosureRequirement {
-                body: root,
-                enclosing: creator.body,
-                regions: [
-                    RegionFact::pack_region(longer),
-                    RegionFact::pack_region(shorter),
-                ],
-            });
-            typed
+            if let Some(enclosing) = deferred_creator {
+                self.checker
+                    .typed
+                    .regions
+                    .push(RegionFact::ClosureRequirement {
+                        body: root,
+                        enclosing,
+                        regions: [
+                            RegionFact::pack_region(longer),
+                            RegionFact::pack_region(shorter),
+                        ],
+                    });
+            } else {
+                self.require_predicate(source, Predicate::Region(longer, shorter));
+            }
+            self.checker
+                .typed
                 .contracts
                 .signatures
                 .entry(id.symbol())

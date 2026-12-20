@@ -901,7 +901,7 @@ impl Body<'_, '_> {
         );
         let needs_caller_inference = known.is_none();
         let public = self.publish_closure_signature(
-            (source, id),
+            (source, root, id),
             (&signature, known),
             (&scope, &capture_regions),
             &mut state,
@@ -940,7 +940,7 @@ impl Body<'_, '_> {
 
     fn publish_closure_signature(
         &mut self,
-        (source, id): (Site, ClosureId),
+        (source, root, id): (Site, Site, ClosureId),
         (signature, known): (&Signature, Option<(TypeId, Vec<u32>)>),
         captures: (&Scope, &CapturedRegions),
         state: &mut State,
@@ -948,9 +948,33 @@ impl Body<'_, '_> {
     ) -> Result<Term> {
         let (public, shared) = if let Some(output) = signature.inline_output {
             (self.export_inline_closure_output(source, id, output), false)
+        } else if let Some((ty, slots)) = known {
+            let (scope, captures) = captures;
+            let slots: Vec<_> = slots
+                .into_iter()
+                .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
+                .collect();
+            // A contextual input may have settled while checking the
+            // closure. Its new lifetime slots were not yet available
+            // when the body forwarded requirements on captured regions.
+            if !slots.is_empty() && !signature.context_holes.is_empty() {
+                self.forward_formed_requirements(
+                    (id, source, root),
+                    ty,
+                    &slots,
+                    (scope, captures),
+                    facts,
+                )?;
+            }
+            let public = scope.export(self, ty, captures, &slots)?;
+            self.translate_context_holes(&signature.context_holes, (scope, captures, &slots), None);
+            (
+                public.into(),
+                scope.imported() != 0 || captures.has_imports() || !slots.is_empty(),
+            )
         } else {
             self.export_closure_signature(
-                (source, signature.term, known, signature.output_hint),
+                (source, signature.term, signature.output_hint),
                 (captures, &signature.context_holes),
                 state,
                 (
@@ -1211,21 +1235,12 @@ impl Body<'_, '_> {
 
     fn export_closure_signature(
         &mut self,
-        (source, signature, known, hint): (Site, Term, Option<KnownClosureSignature>, Option<Term>),
+        (source, signature, hint): (Site, Term, Option<Term>),
         ((scope, captures), holes): ((&Scope, &CapturedRegions), &[Term]),
         state: &mut State,
         (facts, parameter_end): (&[RegionFact], usize),
     ) -> Result<(Term, bool)> {
         let shared = scope.imported() != 0 || captures.has_imports();
-        if let Some((ty, slots)) = known {
-            let slots: Vec<_> = slots
-                .into_iter()
-                .map(|slot| (slot, self.region_var(source, RegionOrigin::Inference)))
-                .collect();
-            let public = scope.export(self, ty, captures, &slots)?;
-            self.translate_context_holes(holes, (scope, captures, &slots), None);
-            return Ok((public.into(), shared || !slots.is_empty()));
-        }
         let State::Deferred(deferred) = state else {
             unreachable!()
         };
