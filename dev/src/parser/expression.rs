@@ -291,6 +291,15 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
     }
 
     fn atom(&mut self, context: Context, lexed: Lexed, spelling: &str) -> Result<NodeId> {
+        if CLASSIFIED
+            && lexed.token.kind == Kind::OpaqueFragment
+            && super::FragmentKind::opaque_kind(lexed.suffix_start) == super::FragmentKind::Path
+            && self.next_text()? == "!"
+        {
+            let path = self.simple_path()?;
+            self.take()?;
+            return self.macro_invocation(path, MacroSite::Expression);
+        }
         if let Some(node) = self.install_opaque(super::FragmentKind::Expr)? {
             return Ok(node);
         }

@@ -1,0 +1,184 @@
+expanded-crate 1
+macro 0 name=1 module=1 context=0 introduction=0 source=0:0 rules=1 local-inner=false
+macro 1 name=2 module=1 context=0 introduction=0 source=0:1 rules=1 local-inner=false
+macro 2 name=3 module=0 context=0 introduction=0 source=0:11 rules=1 local-inner=false
+invocation 0 context=1 parent=0 macro=2 source=0:13 original=273:296 generated=341:362 rule=0 parser-calls=1
+invocation 1 context=2 parent=0 macro=0 source=0:24 original=341:361 generated=363:382 rule=0 parser-calls=0
+invocation 2 context=3 parent=0 macro=2 source=0:16 original=315:336 generated=383:402 rule=0 parser-calls=1
+invocation 3 context=4 parent=0 macro=1 source=0:32 original=383:401 generated=403:424 rule=0 parser-calls=0
+file 0
+active [0,1,2,3,4,5,6,7,8,9,10,11,13,14,16,17,18,19,20,24,25,27,32,34,35,36]
+node 0 16 81 item 0
+item 0 "declare" private [] [] macro-rules 0
+node 1 86 151 item 1
+item 1 "visit" private [] [] macro-rules 1
+node 2 160 165 name "crate"
+node 3 171 178 name "declare"
+node 4 171 178 use-tree 3 [] false -
+node 5 156 179 item 2
+item 2 - restricted:2 [] [] use 4
+node 6 188 193 name "crate"
+node 7 199 204 name "visit"
+node 8 199 204 use-tree 7 [] false -
+node 9 184 205 item 3
+item 3 - restricted:6 [] [] use 8
+node 10 0 207 item 4
+item 4 "table" private [] [] module [0,1,5,9]
+node 11 209 271 item 5
+item 5 "invoke" private [] [] macro-rules 2
+node 12 273 279 name "invoke"
+node 13 341 361 expansion [25] tail=-
+node 14 273 297 item 6
+item 6 - private [] [] macro-invocation 13
+node 15 315 321 name "invoke"
+node 16 383 401 expansion [] tail=32
+node 17 315 337 statement 16
+node 18 309 339 block Plain [17] -
+node 19 299 339 item 7
+item 7 "main" private [] [] function false false false false - [] - 18
+node 20 0 339 crate [10,11,14,19]
+node 21 341 346 name "table"
+node 22 348 355 name "declare"
+node 23 341 355 path false [21,22]
+node 24 363 381 expansion [27] tail=-
+node 25 341 361 item 8
+item 8 - private [] [] macro-invocation 24
+node 26 341 361 expansion [25] tail=-
+node 27 363 381 item 9
+item 9 "Entry" public [] [] struct Unit []
+node 28 363 381 expansion [27] tail=-
+node 29 383 388 name "table"
+node 30 390 395 name "visit"
+node 31 383 395 path false [29,30]
+node 32 403 423 expansion [36] tail=-
+node 33 383 401 expansion [] tail=32
+node 34 407 413 binding false false "_entry" -
+node 35 416 421 name "Entry"
+node 36 403 423 let 34 - 35 -
+node 37 403 423 expansion [36] tail=-
+capture 0 37 81 9 "{\n        () => { pub struct Entry; };\n    }"
+capture 1 105 151 10 "{\n        () => { let _entry = Entry; };\n    }"
+capture 2 229 271 13 "{\n    ($caller:path) => { $caller! {} };\n}"
+capture 3 280 296 4 "(table::declare)"
+capture 4 322 336 4 "(table::visit)"
+capture 5 358 361 1 "{ }"
+capture 6 398 401 1 "{ }"
+root 20
+eof 424
+origin 341:355 source=0:281:295 context=inherit
+origin 356:357 source=0:262:263 context=1
+origin 358:359 source=0:264:265 context=1
+origin 360:361 source=0:265:266 context=1
+origin 363:366 source=0:55:58 context=2
+origin 367:373 source=0:59:65 context=2
+origin 374:379 source=0:66:71 context=2
+origin 380:381 source=0:71:72 context=2
+origin 383:395 source=0:323:335 context=inherit
+origin 396:397 source=0:262:263 context=3
+origin 398:399 source=0:264:265 context=3
+origin 400:401 source=0:265:266 context=3
+origin 403:406 source=0:123:126 context=4
+origin 407:413 source=0:127:133 context=4
+origin 414:415 source=0:134:135 context=4
+origin 416:421 source=0:136:141 context=4
+origin 422:423 source=0:141:142 context=4
+end-file 0
+name 0 "crate"
+name 1 "declare"
+name 2 "visit"
+name 3 "invoke"
+name 4 "cfg"
+name 5 "line"
+name 6 "column"
+name 7 "file"
+name 8 "module_path"
+name 9 "stringify"
+name 10 "concat"
+name 11 "compile_error"
+name 12 "env"
+name 13 "include_str"
+name 14 "include_bytes"
+name 15 "include"
+name 16 "caller"
+name 17 "table"
+name 18 "pub"
+name 19 "struct"
+name 20 "Entry"
+name 21 "let"
+name 22 "_entry"
+name 23 "main"
+name 24 "bool"
+name 25 "char"
+name 26 "str"
+name 27 "i8"
+name 28 "i16"
+name 29 "i32"
+name 30 "i64"
+name 31 "i128"
+name 32 "isize"
+name 33 "u8"
+name 34 "u16"
+name 35 "u32"
+name 36 "u64"
+name 37 "u128"
+name 38 "usize"
+name 39 "f32"
+name 40 "f64"
+name 41 "f16"
+name 42 "f128"
+module 0 name=0 file=0 scope=0 parent=root
+module 1 name=17 file=0 scope=1 parent=0
+scope 0 module=0 barrier=true parent=root
+scope 1 module=1 barrier=true parent=root
+scope 2 module=0 barrier=true parent=0
+scope 3 module=0 barrier=false parent=2
+scope 4 module=0 barrier=true parent=0
+def 0 type module name=0 scope=0 access=public members=0
+def 1 macro builtin-macro name=4 scope=0 access=public
+def 2 macro builtin-macro name=5 scope=0 access=public
+def 3 macro builtin-macro name=6 scope=0 access=public
+def 4 macro builtin-macro name=7 scope=0 access=public
+def 5 macro builtin-macro name=8 scope=0 access=public
+def 6 macro builtin-macro name=9 scope=0 access=public
+def 7 macro builtin-macro name=10 scope=0 access=public
+def 8 macro builtin-macro name=11 scope=0 access=public
+def 9 macro builtin-macro name=12 scope=0 access=public
+def 10 macro builtin-macro name=13 scope=0 access=public
+def 11 macro builtin-macro name=14 scope=0 access=public
+def 12 macro builtin-macro name=15 scope=0 access=public
+def 13 type module name=17 scope=0 access=module:0 source=0:10 members=1
+def 14 macro macro name=1 scope=1 access=module:1 source=0:0
+def 15 macro macro name=2 scope=1 access=module:1 source=0:1
+def 16 macro macro name=3 scope=0 access=module:0 source=0:11
+def 17 value function name=23 scope=0 access=module:0 source=0:19
+def 18 type struct name=20 scope=0 access=public source=0:27 members=4
+def 19 value constructor name=20 scope=0 access=public source=0:27
+def 20 type primitive name=24 scope=0 access=public
+def 21 type primitive name=25 scope=0 access=public
+def 22 type primitive name=26 scope=0 access=public
+def 23 type primitive name=27 scope=0 access=public
+def 24 type primitive name=28 scope=0 access=public
+def 25 type primitive name=29 scope=0 access=public
+def 26 type primitive name=30 scope=0 access=public
+def 27 type primitive name=31 scope=0 access=public
+def 28 type primitive name=32 scope=0 access=public
+def 29 type primitive name=33 scope=0 access=public
+def 30 type primitive name=34 scope=0 access=public
+def 31 type primitive name=35 scope=0 access=public
+def 32 type primitive name=36 scope=0 access=public
+def 33 type primitive name=37 scope=0 access=public
+def 34 type primitive name=38 scope=0 access=public
+def 35 type primitive name=39 scope=0 access=public
+def 36 type primitive name=40 scope=0 access=public
+def 37 type primitive name=41 scope=0 access=public
+def 38 type primitive name=42 scope=0 access=public
+def 39 value local name=22 scope=3 access=module:0 source=0:34
+binding scope=0 type name=17 def=13 Direct ambiguous=false access=module:0
+binding scope=0 value name=23 def=17 Direct ambiguous=false access=module:0
+binding scope=0 type name=20 def=18 Direct ambiguous=false access=public
+binding scope=0 value name=20 def=19 Direct ambiguous=false access=public
+binding scope=1 macro name=1 def=14 Import(0) ambiguous=false access=module:0
+binding scope=1 macro name=2 def=15 Import(1) ambiguous=false access=module:0
+ref 0:35 scope=3 value def=19
+eof files=1 modules=2 definitions=40 references=1
+end-expanded-crate files 1 modules 2 macros 3 invocations 4 captures 2 definitions 40 references 1

@@ -102,13 +102,17 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
                             } else {
                                 self.cursor.take()?
                             };
-                            // A forwarded meta fragment is opaque to a macro matcher.
-                            // An installed attribute needs its original path and input tokens.
+                            // The attribute parser needs the original tokens
+                            // of a forwarded meta item or its path. Keep path
+                            // fragments in macro arguments opaque.
                             if CLASSIFIED
                                 && let Some(token) = token
                                 && token.token.kind == Kind::OpaqueFragment
                                 && (FragmentKind::opaque_kind(token.suffix_start)
                                     == FragmentKind::Meta
+                                    || attribute.at_path
+                                        && FragmentKind::opaque_kind(token.suffix_start)
+                                            == FragmentKind::Path
                                     || attribute.inside.is_some()
                                         && FragmentKind::opaque_kind(token.suffix_start)
                                             == FragmentKind::Literal)
@@ -202,6 +206,7 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
 
 #[derive(Default)]
 struct AttributeTokens {
+    at_path: bool,
     depth: u32,
     inside: Option<u32>,
     before_literal_group: bool,
@@ -227,6 +232,7 @@ impl AttributeTokens {
                 _ => {}
             }
         }
+        self.at_path = token.kind == Kind::Punctuation && text == "[" && self.depth == 0;
         self.before_literal_group = matches!(token.kind, Kind::Identifier | Kind::RawIdentifier)
             && matches!(
                 text.strip_prefix("r#").unwrap_or(text),

@@ -1,6 +1,6 @@
 # PA8 fixtures
 
-The manifest declares 143 complete-program cases and every auxiliary source or
+The manifest declares 162 complete-program cases and every auxiliary source or
 resource. `expansion/` covers generated syntax and worklist completion;
 `hygiene/` covers definition/call-site identity; `resolution/` covers macro scopes,
 exports and imports; `builtins/` covers typed and eager builtin values;

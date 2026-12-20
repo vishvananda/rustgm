@@ -2030,6 +2030,50 @@
         "kind": "program",
         "status": 1
       }
+    },
+    {
+      "path": "tests/spec/expansion/forwarded-attribute-path.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.expansion"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/resolution/crate-macro-paths.rs",
+      "exit_status": 0,
+      "features": [
+        "pa8.resolution"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0
+      }
+    },
+    {
+      "path": "tests/spec/resolution/crate-macro-visibility.rs",
+      "exit_status": 1,
+      "features": [
+        "pa8.resolution"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
+    },
+    {
+      "path": "tests/spec/resolution/private-macro-path.rs",
+      "exit_status": 1,
+      "features": [
+        "pa8.resolution"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 1
+      }
     }
   ]
 }

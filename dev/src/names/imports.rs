@@ -796,12 +796,11 @@ impl Resolver {
                             let declared = self.graph.def(def).access;
                             // A lexical macro can gain a path anywhere in its crate.
                             // Only a macro_export declaration can cross the crate boundary.
-                            let access =
-                                if declared != Access::PUBLIC && self.graph.has_source_sysroot() {
-                                    Access::local(ROOT)
-                                } else {
-                                    declared
-                                };
+                            let access = if declared == Access::PUBLIC {
+                                declared
+                            } else {
+                                Access::local(ROOT)
+                            };
                             Ok(Found::Binding(Binding {
                                 access,
                                 ..Self::fallback(def)

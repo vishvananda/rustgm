@@ -26,6 +26,13 @@ crate identity. Honor macro exports, aliases, `macro_use`, local-inner rewriting
 shadowing and scope restoration. Diagnose unresolved calls, ambiguity, invalid
 output syntax and recursion limits without repeatedly scanning the whole crate.
 
+A module can expose a local `macro_rules!` definition within the crate
+using `pub(crate) use`. A private alias stays private. A public re-export
+across the crate boundary requires `#[macro_export]`. A captured `path`
+can supply the [attribute name](tests/spec/expansion/forwarded-attribute-path.rs)
+or the [macro path](tests/spec/resolution/crate-macro-paths.rs) of an
+item or statement invocation.
+
 Use PA7's typed captures and the ordinary parser for newly generated syntax.
 Forwarded opaque fragments are installed from their typed facts. A capture can
 begin at a forwarded fragment wherever Rust's grammar lets that fragment begin

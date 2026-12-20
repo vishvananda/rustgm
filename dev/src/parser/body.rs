@@ -227,7 +227,13 @@ impl<const CRATE_MODE: bool, const CLASSIFIED: bool> Parser<'_, CRATE_MODE, CLAS
             let owner = self.owner_start();
             let attrs = self.attributes(Style::Outer)?;
             let spelling = self.text()?;
-            let opaque = CLASSIFIED && self.opaque_kind()?.is_some();
+            // A path can be the head of a new macro invocation. Unlike
+            // a captured expression, the invocation belongs to this
+            // block and can expand to statements.
+            let opaque = CLASSIFIED
+                && self
+                    .opaque_kind()?
+                    .is_some_and(|kind| kind != super::FragmentKind::Path);
             let statement = match spelling {
                 ";" => {
                     let span = self.take()?;
