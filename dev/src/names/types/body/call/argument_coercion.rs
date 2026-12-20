@@ -204,7 +204,12 @@ impl Body<'_, '_> {
         else {
             return Ok(());
         };
-        if !self.scratch.terms.is_deferred_object(to) {
+        // The object may already be fixed while the closure still needs
+        // its input type, for example a visitor pushing into a new Vec.
+        let open_source = self.checker.for_lowir
+            && matches!(self.shape(to).1, Some(Shape::Object(..)))
+            && self.shape(from).0.concrete().is_none();
+        if !open_source && !self.scratch.terms.is_deferred_object(to) {
             return Ok(());
         }
         let (actual, relation) = match self.shape(from).1 {

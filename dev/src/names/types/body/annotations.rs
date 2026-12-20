@@ -102,6 +102,18 @@ impl Body<'_, '_> {
         if let Some(qualifiers) = &mut self.scratch.constant_qualifiers {
             qualifiers.annotations.clear();
         }
+        // A nominal type in a cast can impose an associated output
+        // equality. Check it with this body's bounds before reusing the
+        // projection queue for another function.
+        if !self
+            .scratch
+            .local_projections
+            .equations
+            .as_slice()
+            .is_empty()
+        {
+            self.finish_projection_equalities()?;
+        }
         Ok(())
     }
 

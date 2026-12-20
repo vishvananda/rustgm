@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-dyn-visitor/main.rs",
+  "source_sha256": "adcd41ea204d1fe7a240ec056506db08271b0d40b70e3f3b8ad5fc285c2a2a02",
+  "cfg": [
+    "wrong_input"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0631]",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

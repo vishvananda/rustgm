@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-job-result/main.rs",
+  "source_sha256": "daf66fa5a8661621fd5227f78245e6205410afa3de0748aad45137db7ef03a57",
+  "cfg": [
+    "wrong_result"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "error[E0271]",
+    "rustgm": "incompatible types"
+  }
+}

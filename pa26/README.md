@@ -253,6 +253,22 @@ use the expected `dyn Fn` signature to infer the function's type arguments.
 Check both its own bounds and the object's marker bounds. For example,
 `Vec<Score>` satisfies `IntoIterator<Item = Score>` and `Vec<u32>` fails it.
 
+Use the same information when a [visitor](tests/spec/hosted-dyn-visitor/main.rs)
+is passed by mutable reference. A parameter of type `&mut dyn FnMut(u32)`
+can determine the element type of a vector captured by the visitor.
+Reject a visitor whose vector requires `u16`.
+
+The [job's result type](tests/spec/hosted-job-result/main.rs) must match
+the output of its callback. Check this equality even when the job type
+appears in a pointer cast. Use the bounds of the function containing the
+cast, regardless of which function is checked next.
+
+In a [chain of iterator adapters](tests/spec/hosted-borrowed-chain/main.rs),
+track the lifetimes in the closure signature and captures. The iterator
+may return references to table entries while the table is borrowed.
+Copying the entries into a vector is valid. Returning the references
+as `'static` would let them outlive the table.
+
 When [erasing a boxed value](tests/spec/hosted-box-markers/main.rs)
 to `Box<dyn Any + Send + Sync>`, prove both markers for the concrete
 type. Repeated fields of one type share the same obligations, even

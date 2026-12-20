@@ -825,6 +825,19 @@ impl ClosedTypeWalk {
                     }
                 }
             }
+            // A nominal adapter may have no lifetime arguments of its own.
+            // Its closure can still return a borrow or capture one from the
+            // current body. Such a proof belongs to the caller's region scope.
+            Shape::Closure(_, signature, arguments, environment) => {
+                work.extend([(signature, depth), (environment, depth)]);
+                for &argument in types.arguments.get(arguments) {
+                    if let Argument::Type(ty) = argument
+                        && let Some(ty) = ty.concrete()
+                    {
+                        work.push((ty, depth));
+                    }
+                }
+            }
             Shape::Aggregate(_, _, regions, arguments)
             | Shape::Item(_, _, arguments, regions)
             | Shape::Opaque(_, _, regions, arguments) => {
