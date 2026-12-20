@@ -10,6 +10,7 @@
     "pa26/tests/hosted-callable-pair-wrong-error.json",
     "pa26/tests/hosted-callable-pair.json",
     "pa26/tests/hosted-callback-inputs.json",
+    "pa26/tests/hosted-captured-fallback.json",
     "pa26/tests/hosted-captured-storage-short.json",
     "pa26/tests/hosted-captured-storage.json",
     "pa26/tests/hosted-collected-error-wrong.json",

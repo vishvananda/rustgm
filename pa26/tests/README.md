@@ -69,6 +69,9 @@ the error type by itself.
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.
+`hosted-captured-fallback.json` passes a borrowed empty collection to
+`unwrap_or` after mapping a function pointer over an option. The
+inner closure infers the collection's callable element type.
 `hosted-match-deref.json` checks a string default and a three-arm
 mutable reference match. The `wrong_target` case requires rejection of
 a wrapper with an incompatible dereference target.

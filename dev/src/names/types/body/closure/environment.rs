@@ -1379,6 +1379,84 @@ impl Body<'_, '_> {
         Some(lexical.body)
     }
 
+    // The referent of a shared borrow can still be missing an element
+    // type. If the argument supplies it, name its regions in the captured
+    // place's owner, leaving the borrow itself in the consumer.
+    pub(in crate::names::types::body) fn infer_borrowed_capture_storage(
+        &mut self,
+        site: Site,
+        storage: Term,
+        expected: Term,
+    ) -> Result<()> {
+        use declarations::generics::Argument;
+        let Some(view) = self
+            .capture_view(self.transparent(site))
+            .filter(|view| view.exact)
+        else {
+            return Ok(());
+        };
+        let terms = &self.scratch.terms;
+        let types = &self.checker.typed.types;
+        let storage = terms.find_root(storage);
+        let expected = terms.find_root(expected);
+        if storage.concrete().is_some() {
+            return Ok(());
+        }
+        let (
+            Some(Shape::Aggregate(def, _, _, elements)),
+            Some(Shape::Aggregate(target, _, _, arguments)),
+        ) = (terms.shape(types, storage), terms.shape(types, expected))
+        else {
+            return Ok(());
+        };
+        let Some(uses) = self.scratch.capture_uses.as_ref() else {
+            return Ok(());
+        };
+        if def != target
+            || uses.moving
+            || terms.find_root(uses.paths[view.path as usize].ty) != storage
+        {
+            return Ok(());
+        }
+        let Some(owner) = self.capture_storage_owner(uses.paths[view.path as usize].root) else {
+            return Ok(());
+        };
+        let mut inferred = Vec::new();
+        for (&element, &arg) in terms
+            .deferred_arguments(elements)
+            .iter()
+            .zip(terms.item_arguments(types, expected, arguments))
+        {
+            let (Argument::Type(slot), Argument::Type(ty)) = (element, arg) else {
+                continue;
+            };
+            if terms.variable_class(terms.find_root(slot)) == Some(Class::Any)
+                && terms
+                    .find_root(ty)
+                    .concrete()
+                    .is_some_and(|ty| types.has_regions(ty))
+            {
+                inferred.push((slot, ty));
+            }
+        }
+        let next = self.regions.next;
+        for (slot, ty) in inferred {
+            let regions = self.signature_regions(ty, |region| {
+                matches!(region, Region::Bound { depth: 0, .. })
+                    || matches!(region, Region::Pending(id) if id < next)
+            });
+            self.infer_captured_storage_type(
+                owner,
+                site,
+                ty,
+                slot,
+                regions,
+                StorageDirection::Read,
+            )?;
+        }
+        Ok(())
+    }
+
     pub(in crate::names::types::body) fn infer_captured_value_storage(
         &mut self,
         site: Site,

@@ -273,6 +273,12 @@ give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.
 An explicitly different error type still needs a conversion.
 
+A [borrowed fallback](tests/spec/hosted-captured-fallback/main.rs)
+can capture an empty vector by shared reference. When a callback
+uses the fallback, its expected input can determine the vector's
+element type, including a lifetime on a callable object. Keep the
+vector in its owner's lifetime scope.
+
 In a [match on a borrowed option](tests/spec/hosted-match-deref/main.rs),
 `Some(name) => name` can produce `&Arc<str>` while `None => "none"` gives
 `&str`. Choose a common target and coerce each arm to it. For a mutable

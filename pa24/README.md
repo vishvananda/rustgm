@@ -118,6 +118,10 @@ LowIR instances.
   ([callback example](tests/spec/object-pointer-inputs/elided.rs)).
   A function item can satisfy an abstract callable input when its full
   signature matches that input. Required callable goals may wait for inference.
+  An [opaque parser](tests/spec/opaque-callables/inferred.rs) returned in
+  a record can use a generic function item. Apply the parser's callable
+  bound to infer the item's input and output types. Two fields may use
+  the same function at different types. Check each instance's bounds.
   A blanket implementation whose condition is a quantified callable bound
   normalizes its members for a closure whose result is still being inferred,
   keeping that condition's binders below the projection's own scope. A member
@@ -225,6 +229,10 @@ LowIR instances.
   a callback's result. Use the inner call's bounds to infer the remaining
   arguments, including the error type. An incompatible element or error
   type must fail ([nested collection](tests/spec/pending-callback-inputs/gather/)).
+  A closure may [borrow an empty slot](tests/spec/borrowed-fallback/borrow.rs)
+  before its element type is known. If a call inside the closure determines
+  that type, check its lifetime in the body that owns the slot. The borrow
+  of the slot itself can be shorter.
   In nested callbacks, check a requirement on a captured input in the body
   that chose its lifetime. A callback passed a row of string literals can
   give its elements to a function requiring `&'static str`. A row holding

@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 973 source files, with 658 accepted
-and 315 rejected. Every source outcome was independently checked with pinned
+The manifest covers 980 source files, with 662 accepted
+and 318 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 557 runtime comparisons, five
+The accepted native classifications comprise 561 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -29,12 +29,18 @@ The inventory covers these families:
   projected container type (`spec/projected-generators/`).
 - A closure in a record initializer gets its argument types from the
   record's callable bound and earlier fields (`spec/record-callbacks/`).
+- Two [opaque parser fields](spec/opaque-callables/) hold different
+  instances of the same generic function. The declared output of each
+  parser determines the type for that field.
 - Borrowed callable objects, projected and quantified inputs, distinct signature
   slots, captured input conditions and returned references.
 - Function pointers returned in a closure result, with a trait object's
   lifetime argument fixed by the chosen function. By-value method calls
   in nested callbacks preserve input lifetimes alongside inferred arguments
   (`spec/open-closure-results/`).
+- A [shared borrow](spec/borrowed-fallback/) can infer the missing type
+  of an empty slot from the expected argument. The lifetime of the
+  borrowed element still has to satisfy the consumer.
 - [Shared reads](spec/pending-callback-inputs/observed/) of an empty
   container before a later write determines the element's type and
   lifetime. A reference to a local still cannot outlive that local.

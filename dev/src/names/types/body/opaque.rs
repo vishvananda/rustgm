@@ -1592,6 +1592,48 @@ impl Body<'_, '_> {
         }
     }
 
+    fn infer_opaque_result_arguments(
+        &mut self,
+        id: OpaqueId,
+        subject: Term,
+        function_item: bool,
+    ) -> Result<()> {
+        let count = self.checker.typed.opaque_declaration(id)?.bounds.len();
+        for row in 0..count {
+            let typed = &self.checker.typed;
+            let declaration = typed.opaque_by_id(id);
+            let Predicate::Trait(bound) = declaration.bounds[row].1 else {
+                continue;
+            };
+            if bound.subject != declaration.application
+                || bound.arguments == List::EMPTY
+                || bound.lifetimes != List::EMPTY
+            {
+                continue;
+            }
+            let source = declaration.source;
+            let mut goal = Goal::from_application(&typed.types, bound);
+            goal.subject = subject;
+            if function_item {
+                // An implementation can constrain the item's signature
+                // through a callable premise. Infer those inputs before
+                // checking the generic function's own requirements.
+                self.prove_body_trait(source, &goal)?;
+            } else {
+                // A forwarded opaque result exposes its public bounds.
+                // Final return checking still proves each complete bound.
+                declarations::traits::TraitProof::infer_opaque_inputs(
+                    self.checker,
+                    source,
+                    &mut self.scratch.terms,
+                    &goal,
+                    subject,
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn infer_opaque_output_equalities(&mut self) -> Result<()> {
         let Some((owner, _)) = self.opaque_return else {
             return Ok(());
@@ -1604,41 +1646,18 @@ impl Body<'_, '_> {
             if subject.concrete().is_some() || shape.is_none() {
                 continue;
             }
-            let typed = &self.checker.typed;
-            let declaration = typed
-                .opaque_returns
-                .as_ref()
-                .ok_or(Missing("opaque return table"))?
-                .get(id);
-            let source = declaration.source;
             if matches!(shape, Some(Shape::Opaque(_, _, List::EMPTY, _))) {
-                // The returned call can have its own public opaque bound.
-                // Match its open arguments against the caller's declared
-                // result before proving the call's pending requirements.
-                // Final return checking still proves every public bound.
-                for &(_, predicate) in &declaration.bounds {
-                    if let Predicate::Trait(bound) = predicate
-                        && bound.subject == declaration.application
-                        && bound.arguments != List::EMPTY
-                        && bound.lifetimes == List::EMPTY
-                    {
-                        let mut goal = Goal::from_application(&typed.types, bound);
-                        goal.subject = subject;
-                        declarations::traits::TraitProof::infer_opaque_inputs(
-                            self.checker,
-                            source,
-                            &mut self.scratch.terms,
-                            &goal,
-                            subject,
-                        )?;
-                    }
-                }
+                self.infer_opaque_result_arguments(id, subject, false)?;
             }
-            if !declaration
+            let typed = &self.checker.typed;
+            let declaration = typed.opaque_declaration(id)?;
+            let source = declaration.source;
+            let function_item = matches!(shape, Some(Shape::Item(..)));
+            let projection = declaration
                 .bounds
                 .iter()
-                .any(|&(_, predicate)| matches!(predicate, Predicate::ProjectionEq(..)))
-            {
+                .any(|&(_, predicate)| matches!(predicate, Predicate::ProjectionEq(..)));
+            if !function_item && !projection {
                 continue;
             }
             // The body determines the hidden type's shape. Once its
@@ -1657,6 +1676,12 @@ impl Body<'_, '_> {
                 continue;
             }
             let count = declaration.bounds.len();
+            if function_item {
+                self.infer_opaque_result_arguments(id, subject, true)?;
+                if !projection {
+                    continue;
+                }
+            }
             self.prepare_trait_assumptions()?;
             for row in 0..count {
                 let typed = &self.checker.typed;

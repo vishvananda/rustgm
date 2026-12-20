@@ -585,6 +585,17 @@ impl Body<'_, '_> {
         (actual, from): (Term, Option<Shape<Term>>),
         (expected, to): (Term, Option<Shape<Term>>),
     ) -> Result<()> {
+        if self.scratch.capture_uses.is_some()
+            && actual.concrete().is_none()
+            && let (
+                Some(Shape::Reference(false, _, storage)),
+                Some(Shape::Reference(false, _, target)),
+            ) = (from, to)
+            && let borrow = self.reborrow_source(source)
+            && let Syntax::Unary(UnaryOp::Borrow, operand) = self.checker.syntax(borrow)
+        {
+            self.infer_borrowed_capture_storage(borrow.child(operand), storage, target)?;
+        }
         if from.is_none()
             && to.is_some()
             && self.scratch.capture_uses.is_some()

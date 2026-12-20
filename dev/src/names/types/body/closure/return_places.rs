@@ -668,6 +668,21 @@ impl Body<'_, '_> {
                 // its invocations. Export the capture's outlives requirement
                 // to the same region in the enclosing body.
                 let bound = captures.join_input(Some(input), std::mem::take(&mut incoming));
+                if storage && let Some(flow) = &mut flow {
+                    // A consumer can require a static element in the
+                    // inferred storage. The forming body must prove it
+                    // for the shared slot, including any later writes.
+                    let mut required = false;
+                    if !flow.visit(Region::Static, |region| required |= region == target) {
+                        return Err(self.checker.error(
+                            self.regions.root,
+                            "closure result region work budget exhausted",
+                        ));
+                    }
+                    if required {
+                        captures.storage_write(bound, Region::Static, witness);
+                    }
+                }
                 self.require_predicate(witness, Predicate::Region(target, bound));
                 has_storage |= storage;
                 shared_bounds.insert(target, bound);
