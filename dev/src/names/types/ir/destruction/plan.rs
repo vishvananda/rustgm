@@ -223,6 +223,10 @@ impl Selected {
             let mut cost = 4;
             for step in &self.steps[part.start as usize..part.end as usize] {
                 cost += match step {
+                    // A moved field can keep its nonzero byte offset in the
+                    // plan. Without a recipe or a flag, lowering only forms
+                    // the base address and indexes it by that offset.
+                    Step::Field(_, None, None) => 4,
                     Step::Field(..) => 16,
                     Step::Interval(..) => 32,
                     Step::Switch(..) => 10,

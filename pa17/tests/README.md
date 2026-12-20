@@ -12,7 +12,9 @@ for accepted programs, native outcomes. These are original RustGM tests;
   In `field-moves/shared-cleanups/`, `many-returns` checks the storage bound
   with 96 partially moved rows and 400 returns. `count-drops` takes four
   exits with two different sets of remaining fields, checking one drop per
-  field on each path. `successive-bodies` checks three unused functions. Two
+  field on each path. `moved-offsets` transfers both middle fields to a pair
+  and checks the separate drop counts on both exits.
+  `successive-bodies` checks three unused functions. Two
   move alternating fields of a wide row and need distinct cleanup plans.
   The middle function needs many conditional drops across early returns.
 - `counters/`: observable cleanup counts and state assertions in unchanged source.
@@ -22,7 +24,7 @@ for accepted programs, native outcomes. These are original RustGM tests;
 - `boundaries/`: the general inherent-method capability owned by PA19.
   The type-generic destructor source has moved unchanged to PA18.
 
-There are 214 cases, with 142 accepted native programs (140 pass, two panics) and 72
+There are 215 cases, with 143 accepted native programs (141 pass, two panics) and 72
 rejections. One documented boundary rejection is accepted by rustc. The order
 fixtures' no-op observer stays unchanged in course text/native checks; the
 separate maintainer native suite checks all 33 exact callback sequences. The

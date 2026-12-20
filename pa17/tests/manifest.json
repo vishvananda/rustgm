@@ -3155,6 +3155,24 @@
         "kind": "execute",
         "outcome": "pass"
       }
+    },
+    {
+      "path": "tests/spec/field-moves/shared-cleanups/moved-offsets.rs",
+      "source_sha256": "b59ea87801225ca9c4a1ff1834ac5edbbd2f8b1612b8deee8ac7ff954fe60382",
+      "exit_status": 0,
+      "features": [
+        "pa17.field-moves"
+      ],
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "default_lints": true,
+        "emit": "obj"
+      },
+      "native": {
+        "kind": "execute",
+        "outcome": "pass"
+      }
     }
   ]
 }
