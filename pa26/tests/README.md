@@ -56,6 +56,9 @@ of a trait-object lifetime through a `RefCell` tail.
 `hosted-callback-inputs.json` selects callbacks accepting no arguments,
 a generic value or a reference. The first two infer a shared slot's
 element type through the call.
+`hosted-stored-result.json` infers the error conversion of a named
+closure when it is passed by mutable reference. The `wrong_error`
+configuration fixes the error to an incompatible byte.
 `hosted-forwarded-try.json` passes a borrowed generic callback by value,
 checks both paths of `?` and then reuses the callback. Its paired rejection
 requires an incompatible error type in the callee's signature.

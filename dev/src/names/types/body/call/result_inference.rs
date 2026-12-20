@@ -622,11 +622,13 @@ impl Body<'_, '_> {
         };
         // A borrow of a stored closure does not type a closure expression at
         // this call. Feed the same contextual signature to its shared terms
-        // before generic completion. The call still owes the quantified proof.
+        // before generic completion. Even an unquantified output can bind an
+        // open result inside the closure before its owner is finalized.
+        // The call still owes the full callable proof.
         let Some(CallableHint {
             signature: expected,
             ..
-        }) = self.instantiate_callable_hint(callee, template, true, |_, parameter| {
+        }) = self.instantiate_callable_hint(callee, template, false, |_, parameter| {
             parameter == formal
         })?
         else {

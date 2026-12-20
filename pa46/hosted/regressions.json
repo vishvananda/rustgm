@@ -89,6 +89,8 @@
     "pa26/tests/hosted-static-operand.json",
     "pa26/tests/hosted-stored-map-open.json",
     "pa26/tests/hosted-stored-map.json",
+    "pa26/tests/hosted-stored-result-error.json",
+    "pa26/tests/hosted-stored-result.json",
     "pa26/tests/hosted-tuple-outputs.json",
     "pa26/tests/hosted-unary-expected-operand.json",
     "pa27/tests/hosted-raw-slice-length-index.json",

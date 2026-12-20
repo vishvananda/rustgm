@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-stored-result/main.rs",
+  "source_sha256": "a1746aadf81cd2c6b9b531371cecdd74e1534da1f83dd41a767bf5ef96a3b2a8",
+  "cfg": [
+    "wrong_error"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "couldn't convert the error to",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

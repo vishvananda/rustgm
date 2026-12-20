@@ -284,6 +284,12 @@ types when checking [a fallible call inside a closure](tests/spec/hosted-forward
 The reference still has to meet the full callable bound, including any
 explicit error type.
 
+A [stored closure](tests/spec/hosted-stored-result/main.rs) can acquire
+its error type from a later parameter of type
+`&mut impl FnMut() -> Result<u32, String>`. Use that output to check
+`.into()` and `?` inside the closure, including when the bound has no
+lifetime parameters. An explicit incompatible error type still fails.
+
 A [parser closure](tests/spec/hosted-parser-closure/main.rs) can still
 be inferring the error type of its `Result` when you select an impl with
 a `FnMut(&mut I) -> Result<O, E>` bound. Match the signature with the
