@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-map-series/main.rs",
+  "source_sha256": "36b689e9cdc8caf44093d79b7a3a0abe2e76c4a499ad5bf345c6e7e7beeca868",
+  "cfg": [
+    "wrong_item"
+  ],
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0271",
+    "rustgm": "incompatible types"
+  }
+}

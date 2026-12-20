@@ -1,7 +1,7 @@
 use super::{
-    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet, Missing,
-    NonZeroU32, Outcome, Predicate, Region, Result, Shape, Site, Terms, TraitProof, TypeId, Types,
-    WitnessMode, formation, regions,
+    Application, Argument, Assumptions, Checker, DefId, Evidence, Goal, HashMap, HashSet,
+    Implementation, List, Missing, NonZeroU32, Outcome, Predicate, Region, Result, Shape, Site,
+    Terms, TraitProof, TypeId, Types, WitnessMode, formation, regions,
 };
 use crate::names::types::FactResult;
 use crate::names::types::store::{ObjectBound, TypeCheckpoint};
@@ -37,6 +37,10 @@ type SelectionKey = (Application, Option<NonZeroU32>, WitnessMode);
 
 #[derive(Default)]
 struct RegionSelections {
+    // A probe may discard its argument list while all the types in
+    // that list survive. Re-intern these arguments on a cache hit.
+    instantiations: HashMap<SelectionKey, (Implementation, std::ops::Range<usize>)>,
+    arguments: Vec<Argument>,
     entries: HashMap<SelectionKey, RegionSelection>,
     witnessed: HashMap<Application, (WitnessRange, RegionSelection)>,
     requirements: Vec<Predicate>,
@@ -85,10 +89,19 @@ impl RegionSelections {
     fn clear(&mut self) {
         self.entries.clear();
         self.witnessed.clear();
+        self.instantiations.clear();
+        self.arguments.clear();
         self.requirements.clear();
         self.equalities.clear();
         self.repeated.clear();
         self.repeated_requirements.clear();
+    }
+
+    fn has_capacity(&self, count: usize) -> bool {
+        self.entries.len() + self.witnessed.len() + self.instantiations.len() < SELECTION_LIMIT
+            && count <= EFFECTS_PER_SELECTION
+            && self.requirements.len() + self.equalities.len() + self.arguments.len() + count
+                <= EFFECTS_LIMIT
     }
 
     fn retain(
@@ -102,10 +115,7 @@ impl RegionSelections {
         let first_required = self.requirements.len();
         let first_equal = self.equalities.len();
         let count = requirements.len() + equalities.len();
-        if self.entries.len() + self.witnessed.len() >= SELECTION_LIMIT
-            || count > EFFECTS_PER_SELECTION
-            || first_required + first_equal + count > EFFECTS_LIMIT
-        {
+        if !self.has_capacity(count) {
             return;
         }
         self.requirements.extend_from_slice(requirements);
@@ -425,10 +435,7 @@ impl TraitProof {
             stable: checker.typed.types.checkpoint(),
             assumptions: std::ptr::from_ref(assumptions).addr(),
             discharge_static_regions,
-            selection_site: (!discharge_static_regions
-                && checker.for_lowir
-                && !checker.listing.semantics)
-                .then_some(source),
+            selection_site: (checker.for_lowir && !checker.listing.semantics).then_some(source),
         });
         memo.revision = checker.type_publication_revision();
         true
@@ -537,7 +544,13 @@ impl TraitProof {
             && scope
                 .stable
                 .retains_application(key.subject, key.lifetimes, key.arguments)
-            && key.has_regions(types)
+            && if key.has_regions(types) {
+                !scope.discharge_static_regions
+            } else {
+                self.depth != 0
+                    && matches!(types.get(key.subject),
+                        Shape::Aggregate(_, _, _, arguments) if arguments != List::EMPTY)
+            }
             && !key.contains_projection(types)
             && !self.active.contains_key(&key)
             && checker.closed_trait_inputs_with(key, |ty| !types.has_parameters(ty))
@@ -589,14 +602,26 @@ impl TraitProof {
         // The same inputs may be checked both with and without a supply of
         // witnesses. Reuse only within this exact supply and opening mode.
         let selection = (key, self.next_witness, self.witness_mode);
-        if let Some(selections) = &memo.selections
-            && let Some(proof) = selections.entries.get(&selection)
-        {
-            self.requirements
-                .extend_from_slice(&selections.requirements[proof.requirements.clone()]);
-            self.equalities
-                .extend_from_slice(&selections.equalities[proof.equalities.clone()]);
-            return Ok(Outcome::Proven(proof.evidence));
+        if let Some(selections) = &memo.selections {
+            if let Some(proof) = selections.entries.get(&selection) {
+                self.requirements
+                    .extend_from_slice(&selections.requirements[proof.requirements.clone()]);
+                self.equalities
+                    .extend_from_slice(&selections.equalities[proof.equalities.clone()]);
+                return Ok(Outcome::Proven(proof.evidence));
+            }
+            if let Some((implementation, range)) = selections.instantiations.get(&selection) {
+                let arguments = checker
+                    .typed
+                    .types
+                    .arguments
+                    .intern(&selections.arguments[range.clone()]);
+                return Ok(Outcome::Proven(Evidence::Implemented {
+                    implementation: *implementation,
+                    arguments,
+                    lifetimes: List::EMPTY,
+                }));
+            }
         }
         let effects = (self.requirements.len(), self.equalities.len());
         let mut state = self.scoped_selection_state();
@@ -617,7 +642,7 @@ impl TraitProof {
             evidence @ Evidence::Implemented {
                 arguments,
                 lifetimes,
-                ..
+                implementation,
             },
         ) = result
             && revision == checker.type_publication_revision()
@@ -627,7 +652,16 @@ impl TraitProof {
                 .closed_subgoals
                 .as_mut()
                 .ok_or(Missing("closed subgoals"))?;
-            let stable = &memo.scope.as_ref().ok_or(Missing("active scope"))?.stable;
+            let scope = memo.scope.as_ref().ok_or(Missing("active scope"))?;
+            // Closed projections can discharge static obligations locally.
+            // Keep that decision with their caller.
+            if scope.discharge_static_regions
+                && (witnesses.is_some()
+                    || effects != (self.requirements.len(), self.equalities.len()))
+            {
+                return Ok(result);
+            }
+            let stable = &scope.stable;
             let requirements = &self.requirements[effects.0..];
             // The caller still checks the original obligations. Replays
             // must not refer to types a candidate may roll back.
@@ -658,6 +692,31 @@ impl TraitProof {
                     &self.requirements[effects.0..],
                     &self.equalities[effects.1..],
                 );
+            } else if witnesses.is_none()
+                && lifetimes == List::EMPTY
+                && requirements.is_empty()
+                && self.equalities.len() == effects.1
+            {
+                // A generic iterator can prove the same input trait for
+                // both the adapter and its projected item. Keep only type
+                // arguments that predate this proof, with no new obligations.
+                let items = checker.typed.types.arguments.get(arguments);
+                let selections = memo.selections.get_or_insert_with(Box::default);
+                if selections.has_capacity(items.len())
+                    && items.iter().all(|&item| match item {
+                        Argument::Type(ty) => {
+                            ty.concrete().is_some_and(|id| stable.retains_type(id))
+                        }
+                        Argument::Const(_) => false,
+                    })
+                {
+                    let start = selections.arguments.len();
+                    selections.arguments.extend_from_slice(items);
+                    let range = start..selections.arguments.len();
+                    selections
+                        .instantiations
+                        .insert(selection, (implementation, range));
+                }
             }
         }
         Ok(result)

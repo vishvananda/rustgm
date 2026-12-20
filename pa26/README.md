@@ -833,6 +833,12 @@ the loop body can supply their type arguments through `push`. Retain
 that connection across `flatten`, including when the vector comes from a
 [map entry](tests/spec/hosted-flatten-entry/main.rs).
 
+A [series of maps](tests/spec/hosted-map-series/main.rs) alternates
+closures and function items. Each adapter's item type depends on the
+previous iterator. Reuse completed projections within the same proof
+when the inputs and result are settled and no lifetime constraints
+need to be replayed. Check the final item against the consumer's bound.
+
 When [chaining iterators](tests/spec/hosted-chain-flatten/main.rs),
 use the first iterator's `u16` item type for unsuffixed integers in
 `flag.then_some([0, 1]).into_iter().flatten()`. The same inference

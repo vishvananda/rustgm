@@ -397,6 +397,11 @@ Copied and cloned entries can outlive the visitor's temporary iterator.
 `&String` or `&str` in a callback and rejects borrowed text from local
 storage or a claim that input text is static. The `literal` cases add
 a fixed label to a borrowed iterator and check both lifetime constraints.
+`hosted-map-series.json` runs twelve consecutive maps with a mix of
+function items and closures that borrow the step size, then repeats a
+function item alone to check a closed projection. The `-wrong`
+case changes the last item to `u16` before a consumer requires `u32`.
+
 `hosted-chain-*.json` counts items from repeated iterator pairs and
 mixed adapters. It rejects a final item with a different integer type
 and a static lifetime on a borrowed item.

@@ -211,6 +211,8 @@
     "pa26/tests/hosted-labeled-items-wrong.json",
     "pa26/tests/hosted-labeled-items.json",
     "pa26/tests/hosted-literal-parser.json",
+    "pa26/tests/hosted-map-series-wrong.json",
+    "pa26/tests/hosted-map-series.json",
     "pa26/tests/hosted-mapped-callback.json",
     "pa26/tests/hosted-mapped-entry-wrong.json",
     "pa26/tests/hosted-mapped-entry.json",
