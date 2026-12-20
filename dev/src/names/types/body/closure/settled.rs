@@ -29,31 +29,36 @@ pub(super) struct Creator {
     captured: Option<super::environment::CaptureInputs>,
 }
 
-/// Remember the creator of a closure parked with open holes.
-pub(super) fn record_creator(
-    state: &mut State,
-    body: Site,
-    (scope, captures): (&Scope, &CapturedRegions),
-    captured: Option<super::environment::CaptureInputs>,
-) {
-    let State::Deferred(deferred) = state else {
-        return;
-    };
-    if deferred.open_components.is_empty() {
-        return;
+impl Body<'_, '_> {
+    /// Remember the creator of a closure parked with open holes.
+    pub(super) fn record_creator(
+        &mut self,
+        id: ClosureId,
+        state: &mut State,
+        scope: &Scope,
+        regions: &CapturedRegions,
+    ) -> Result<()> {
+        let captured = self.deferred_input_capture(id, state)?;
+        let State::Deferred(deferred) = state else {
+            return Ok(());
+        };
+        if deferred.open_components.is_empty() {
+            return Ok(());
+        }
+        let origins = (0..deferred.universal_slots)
+            .map(|index| {
+                let slot = Region::Bound { depth: 0, index };
+                let origin = scope.capture_origin(slot, 0, regions);
+                (index < scope.lexical() || origin != slot).then_some(origin)
+            })
+            .collect();
+        deferred.creator = Some(Box::new(Creator {
+            body: self.regions.root,
+            origins,
+            captured,
+        }));
+        Ok(())
     }
-    let origins = (0..deferred.universal_slots)
-        .map(|index| {
-            let slot = Region::Bound { depth: 0, index };
-            let origin = scope.capture_origin(slot, 0, captures);
-            (index < scope.lexical() || origin != slot).then_some(origin)
-        })
-        .collect();
-    deferred.creator = Some(Box::new(Creator {
-        body,
-        origins,
-        captured,
-    }));
 }
 
 /// Holes translated into a resumed body's frame.
