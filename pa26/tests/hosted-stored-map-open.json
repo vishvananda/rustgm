@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-stored-map-open/main.rs",
+  "source_sha256": "f9f2b4f13615fca0fd07e4b3c0ccae318d6b1f3ebfb21f2b60fd00f0c44d28e9",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "type annotations needed",
+    "rustgm": "trait obligation requires an unambiguous matching assumption or implementation"
+  }
+}

@@ -682,6 +682,28 @@ impl Body<'_, '_> {
     ) -> Result<()> {
         let (operand, shape) = self.shape(operand);
         let source_sysroot = self.checker.graph.has_source_sysroot();
+        if source_sysroot
+            && shape.is_none()
+            && let Some(formal) = formal
+            && let Syntax::Cast(_, annotation) = self.checker.syntax(source)
+            && matches!(
+                self.checker.syntax(source.child(annotation)),
+                Syntax::InferType
+            )
+            && let Some(CallableHint { signature, .. }) =
+                self.instantiate_callable_hint(callee, template, false, |_, parameter| {
+                    parameter == formal
+                })?
+        {
+            // A stored adapter can acquire the target of `item as _` from
+            // a later use. Its pointer result can then determine an open
+            // call argument, as for the mapped item of Iterator::map.
+            self.scratch
+                .deferred_callable_inference
+                .ensure()
+                .push((source, operand, signature));
+            return Ok(());
+        }
         let infer_closure = source_sysroot && matches!(shape, Some(Shape::Closure(..)));
         // Even a fully determined opaque operand can constrain an open
         // consumer through the argument and result types of its public bound.
@@ -933,6 +955,10 @@ impl Body<'_, '_> {
             return Ok(());
         };
         for (source, actual, expected) in *pending {
+            // A callable bound alone cannot select the cast target.
+            if self.shape(actual).1.is_none() {
+                continue;
+            }
             match self.relate_callable_operand(
                 (actual, expected),
                 Relation::CallableInference { inputs_only: false },

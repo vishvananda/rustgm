@@ -189,6 +189,12 @@ method that takes a captured value by value on each iteration when
 the captured type inherits `Copy` from a supertrait. The closure can
 then satisfy the `FnMut` requirement of `filter`.
 
+A [stored iterator adapter](tests/spec/hosted-stored-map/main.rs)
+can get the function pointer type for `map(item as _)` from a later
+record field. Infer the mapped item from that pointer's result.
+A [callable requirement alone](tests/spec/hosted-stored-map-open/main.rs)
+leaves the cast target ambiguous.
+
 When [zipping a mutable slice with a borrowed iterator](tests/spec/hosted-borrowed-zip/main.rs),
 use the tuple from `Iterator::Item` to check the closure pattern even
 if the slice element type is still open. Its first field is a mutable
