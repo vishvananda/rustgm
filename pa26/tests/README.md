@@ -289,6 +289,9 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-pattern-slice-*.json` covers an enum field and a rest binding
+inside a closure, an early error before a vector update, and a rejected
+attempt to return a borrowed index as a static reference.
 `hosted-optional-fallback*.json` covers borrowed results from
 `map_or_else`, including a tuple containing an owned vector and
 a borrowed field. Replacing the option before using the reference

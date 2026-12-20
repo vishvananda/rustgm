@@ -595,6 +595,13 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+A [closure that checks a path](tests/spec/hosted-pattern-slice-step/main.rs)
+may match a captured slice with `let ... else`, inspect an enum field,
+and bind the remaining slice in one pattern. It can also [append a
+computed value](tests/spec/hosted-pattern-slice-fallible/main.rs) to
+a separately captured vector. Borrowed elements remain tied to the
+lifetime of the input slice.
+
 In [`Option::map_or_else`](tests/spec/hosted-optional-fallback/main.rs),
 the fallback may borrow a field of one argument and the mapper may
 return a borrow of another. Infer a common result lifetime. Once the

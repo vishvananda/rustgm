@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-pattern-slice-fallible/main.rs",
+  "source_sha256": "e6c9bdc61dde42d1a2de2b488251a63f22025980e25f45948106bc296f003f93",
+  "stdout": ""
+}
