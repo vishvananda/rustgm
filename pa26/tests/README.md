@@ -299,6 +299,9 @@ case attempts to return that reference for `'static`.
 `hosted-borrowed-fallback*.json` selects between a slice and a
 borrowed vector with independent element lifetimes, in either order.
 The `escape` case attempts to keep a fallback element too long.
+`hosted-chain-*.json` counts items from repeated iterator pairs and
+mixed adapters. It rejects a final item with a different integer type
+and a static lifetime on a borrowed item.
 `hosted-pattern-slice-*.json` covers an enum field and a rest binding
 inside a closure, an early error before a vector update, and a rejected
 attempt to return a borrowed index as a static reference.

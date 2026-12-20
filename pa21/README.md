@@ -168,6 +168,11 @@ identity. When proving the definition and selecting a concrete method,
 replace both occurrences of the result with its hidden type. Apply
 the same rule inside tuple arguments and respect an explicit `Rhs`.
 
+A [nested iterator-like result](tests/spec/opaque/nested-pairs/) can
+hide a chain of pairs. The public item bound still checks the lifetimes
+of both inputs at each step. An unrelated shorter input cannot supply
+the advertised borrow, and a generic input cannot become static.
+
 An [unsuffixed literal](tests/spec/opaque/numeric-results/) can be
 the hidden type. For example, if only `u16` implements `Number`,
 returning `31` from `fn sample() -> impl Number` selects `u16`.

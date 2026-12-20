@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-chain-wrong-item/main.rs",
+  "source_sha256": "857ce781e5993fd0ed0a7ac679915623a6cfe3b1b46984e8b94187d916d8939d",
+  "compile_error": {
+    "rustc_status": 1,
+    "rustc": "E0271",
+    "rustgm": "user trait obligation requires a matching assumption or implementation"
+  }
+}

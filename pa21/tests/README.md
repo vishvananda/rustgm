@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 1,044 cases with committed stdout, stderr and status
+The manifest registers 1,047 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 683 LowIR checks.
-The 397 accepted LowIR programs declare native execution (393 pass, four destructor panics).
+There are 361 semantic inspections and 686 LowIR checks.
+The 398 accepted LowIR programs declare native execution (394 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -40,6 +40,9 @@ The seven families are:
 - `opaque`: argument-position anonymous parameters, return identity, one hidden
   type, trait-method opaque results, published versus revealed bounds, edition-2024
   capture, precise `use<...>` lists, nested capture and forbidden positions.
+  The [nested pairs](spec/opaque/nested-pairs/) hide a sequence of slice
+  inputs and compare the advertised item lifetime with the original
+  input, a distinct short borrow and a static guarantee.
   The `receiver-inputs` cases infer producer arguments through direct and
   chained method calls. Explicitly incompatible
   arguments and methods visible only on the hidden type are rejected.

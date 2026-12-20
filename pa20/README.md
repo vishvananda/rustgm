@@ -123,6 +123,13 @@ for Wrap<P>` is the caller's open `T` of `P = (T,)`, which an
 `IntoSource<Item = Big>` bound then fixes, and a bound the premise's own
 type cannot meet rejects (`tests/spec/projections/member-inference/`).
 
+In [nested pairs](tests/spec/projections/nested-pairs/), the rule
+`A: Sequence, B: Sequence<Item = A::Item>` uses the left input twice.
+After proving the two trait bounds, reuse the left proof when checking
+the equality in the same context. Both a borrowed item and a copied
+value can pass through many pairs. Keep the lifetime requirements
+of the copying implementation and reject a mismatched final item.
+
 A [forwarded item](tests/spec/projections/forwarded-items/) can also pass
 through a receiver that an equality determines. For example, if
 `I::Item: IntoValues<Iter = U>` fixes `U`, use that receiver to resolve

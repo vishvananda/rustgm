@@ -2854,7 +2854,14 @@ impl TraitProof {
         let equalities = self.equalities.len();
         let witness = (self.next_witness, self.witness_mode);
         let condition_mark = self.checkpoint_conditions();
-        let outcome = self.select(checker, source, terms, assumptions, &goal)?;
+        let outcome = if family.is_none()
+            && matches!(mode, Normalization::Constraint)
+            && let Some(evidence) = self.witnessed_member(checker, source, assumptions, application)
+        {
+            Outcome::Proven(evidence)
+        } else {
+            self.select(checker, source, terms, assumptions, &goal)?
+        };
         if let Normalization::PendingCondition(pending, _) = mode
             && matches!(outcome, Outcome::Partial | Outcome::Deferred)
         {

@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "target": "x86_64-unknown-linux-gnu",
+  "edition": "2024",
+  "panic_strategy": "abort",
+  "source": "spec/hosted-chain-adapters/main.rs",
+  "source_sha256": "51e329e560c5e8b4a49fe5d9cc210646fa943344fefad90865d5992d1f462156",
+  "stdout": ""
+}

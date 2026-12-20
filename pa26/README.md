@@ -622,6 +622,13 @@ An `if let` or `match` may select a supplied slice or borrow a
 If their elements contain shared references, the common view must
 respect the lifetime of both element sources.
 
+For [chained copies](tests/spec/hosted-chain-copied/main.rs), each
+`copied` adapter infers a referent and the lifetime of its borrow.
+Each `chain` requires the two item types to agree. Reuse a proof within
+that branch, including its lifetime constraints. The same rules apply
+to [mixed adapters](tests/spec/hosted-chain-adapters/main.rs) that
+combine an opaque iterator with `filter_map` and `flat_map`.
+
 A [closure that checks a path](tests/spec/hosted-pattern-slice-step/main.rs)
 may match a captured slice with `let ... else`, inspect an enum field,
 and bind the remaining slice in one pattern. It can also [append a

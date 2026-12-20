@@ -38,9 +38,20 @@ type SelectionKey = (Application, Option<NonZeroU32>, WitnessMode);
 #[derive(Default)]
 struct RegionSelections {
     entries: HashMap<SelectionKey, RegionSelection>,
+    witnessed: HashMap<Application, (WitnessRange, RegionSelection)>,
     requirements: Vec<Predicate>,
     equalities: Vec<RegionEquality>,
     repeated: HashSet<RegionEquality>,
+    repeated_requirements: HashSet<Predicate>,
+}
+
+// Evidence for an associated member may be stable even though selecting
+// its parent allocated fresh witnesses. Only the branch that still owns
+// those witnesses and the exact obligations can reuse that selection.
+struct WitnessRange {
+    end: NonZeroU32,
+    requirements: usize,
+    equalities: usize,
 }
 
 struct RegionSelection {
@@ -62,14 +73,17 @@ const EFFECTS_LIMIT: usize = 16_384;
 impl RegionSelections {
     fn clear(&mut self) {
         self.entries.clear();
+        self.witnessed.clear();
         self.requirements.clear();
         self.equalities.clear();
         self.repeated.clear();
+        self.repeated_requirements.clear();
     }
 
     fn retain(
         &mut self,
         key: SelectionKey,
+        witnesses: Option<WitnessRange>,
         evidence: Evidence,
         requirements: &[Predicate],
         equalities: &[RegionEquality],
@@ -77,7 +91,7 @@ impl RegionSelections {
         let first_required = self.requirements.len();
         let first_equal = self.equalities.len();
         let count = requirements.len() + equalities.len();
-        if self.entries.len() >= SELECTION_LIMIT
+        if self.entries.len() + self.witnessed.len() >= SELECTION_LIMIT
             || count > EFFECTS_PER_SELECTION
             || first_required + first_equal + count > EFFECTS_LIMIT
         {
@@ -85,48 +99,54 @@ impl RegionSelections {
         }
         self.requirements.extend_from_slice(requirements);
         self.equalities.extend_from_slice(equalities);
-        self.entries.insert(
-            key,
-            RegionSelection {
-                evidence,
-                requirements: first_required..self.requirements.len(),
-                equalities: first_equal..self.equalities.len(),
-            },
-        );
+        let proof = RegionSelection {
+            evidence,
+            requirements: first_required..self.requirements.len(),
+            equalities: first_equal..self.equalities.len(),
+        };
+        if let Some(range) = witnesses {
+            self.witnessed.insert(key.0, (range, proof));
+        } else {
+            self.entries.insert(key, proof);
+        }
     }
 
-    fn compact_equalities(&mut self, equalities: &mut Vec<RegionEquality>, start: usize) {
-        // Repeated sibling proofs can contribute the same edges. There are
+    fn compact<T: Copy + Eq + std::hash::Hash>(
+        repeated: &mut HashSet<T>,
+        facts: &mut Vec<T>,
+        start: usize,
+    ) {
+        // Repeated sibling proofs can contribute the same facts. There are
         // no newly allocated witnesses or ordered proof records here. Keep the
-        // first occurrence of every directed edge in this proof's suffix.
-        let end = equalities.len();
+        // first occurrence of each fact in this proof's suffix.
+        let end = facts.len();
         let mut written = start;
         if end - start <= 12 {
             for read in start..end {
-                let edge = equalities[read];
-                if !equalities[start..written].contains(&edge) {
-                    equalities[written] = edge;
+                let fact = facts[read];
+                if !facts[start..written].contains(&fact) {
+                    facts[written] = fact;
                     written += 1;
                 }
             }
         } else {
-            self.repeated.clear();
+            repeated.clear();
             for read in start..end {
-                let edge = equalities[read];
-                if self.repeated.insert(edge) {
-                    equalities[written] = edge;
+                let fact = facts[read];
+                if repeated.insert(fact) {
+                    facts[written] = fact;
                     written += 1;
                     if written - start == EFFECTS_PER_SELECTION {
                         // This block has reached the per-proof replay bound.
                         // Keep the rest verbatim without growing the set.
-                        equalities.copy_within(read + 1..end, written);
+                        facts.copy_within(read + 1..end, written);
                         written += end - read - 1;
                         break;
                     }
                 }
             }
         }
-        equalities.truncate(written);
+        facts.truncate(written);
     }
 }
 
@@ -338,9 +358,8 @@ impl TraitProof {
             discharge_static_regions,
             selection_site: (!discharge_static_regions
                 && checker.for_lowir
-                && !checker.listing.semantics
-                && checker.graph.has_source_sysroot())
-            .then_some(source),
+                && !checker.listing.semantics)
+                .then_some(source),
         });
         memo.revision = checker.type_publication_revision();
         true
@@ -455,6 +474,32 @@ impl TraitProof {
             && checker.closed_trait_inputs_with(key, |ty| !types.has_parameters(ty))
     }
 
+    pub(super) fn witnessed_member(
+        &self,
+        checker: &Checker<'_>,
+        source: Site,
+        assumptions: &Assumptions,
+        key: Application,
+    ) -> Option<Evidence> {
+        let next = self.next_witness?;
+        let memo = self.closed_subgoals.as_ref()?;
+        let selections = memo.selections.as_ref()?;
+        let (range, proof) = selections.witnessed.get(&key)?;
+        // A probe can rewind its effects and later allocate the same
+        // numbered witnesses. Check the original facts at their recorded positions.
+        let required = range.requirements..range.requirements + proof.requirements.len();
+        let equal = range.equalities..range.equalities + proof.equalities.len();
+        (range.end <= next
+            && self.witness_mode == WitnessMode::Matched
+            && self.constant_request.is_none()
+            && memo.revision == checker.type_publication_revision()
+            && self.scoped_selection_key(checker, source, assumptions, key)
+            && self.requirements.get(required)?
+                == &selections.requirements[proof.requirements.clone()]
+            && self.equalities.get(equal)? == &selections.equalities[proof.equalities.clone()])
+            .then_some(proof.evidence)
+    }
+
     pub(super) fn select_scoped(
         &mut self,
         checker: &mut Checker<'_>,
@@ -485,9 +530,20 @@ impl TraitProof {
             return Ok(Outcome::Proven(proof.evidence));
         }
         let effects = (self.requirements.len(), self.equalities.len());
-        let state = self.scoped_selection_state();
+        let mut state = self.scoped_selection_state();
         let result =
             self.select_key_uncached(checker, source, terms, assumptions, goal, Some(key))?;
+        let witnesses = match (state.0, self.next_witness) {
+            (Some(start), Some(end)) if end > start && state.1 == WitnessMode::Matched => {
+                state.0 = Some(end);
+                Some(WitnessRange {
+                    end,
+                    requirements: effects.0,
+                    equalities: effects.1,
+                })
+            }
+            _ => None,
+        };
         if let Outcome::Proven(
             evidence @ Evidence::Implemented {
                 arguments,
@@ -514,11 +570,23 @@ impl TraitProof {
                 })
             {
                 let selections = memo.selections.get_or_insert_with(Box::default);
-                selections.compact_equalities(&mut self.equalities, effects.1);
+                if witnesses.is_none() {
+                    RegionSelections::compact(
+                        &mut selections.repeated,
+                        &mut self.equalities,
+                        effects.1,
+                    );
+                    RegionSelections::compact(
+                        &mut selections.repeated_requirements,
+                        &mut self.requirements,
+                        effects.0,
+                    );
+                }
                 selections.retain(
                     selection,
+                    witnesses,
                     evidence,
-                    requirements,
+                    &self.requirements[effects.0..],
                     &self.equalities[effects.1..],
                 );
             }
