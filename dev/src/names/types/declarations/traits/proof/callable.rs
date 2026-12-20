@@ -912,16 +912,23 @@ impl TraitProof {
         if signature == required {
             return Ok(Outcome::Proven(Evidence::Builtin));
         }
-        // A late-inferred item argument may contain a lifetime from
-        // the caller. Reinsert it under the declaration binder before
-        // opening the signature, so it cannot name a callback slot.
-        let signature = if binders != 0 && checker.for_lowir
-            && let Some(Shape::Item(_, _, args, List::EMPTY))=subject_shape
-            && let Some(item)=subject.concrete()
-            && types.arguments.get(args).iter().any(|arg|matches!(arg, Argument::Type(a) if a.concrete().is_some_and(|ty|types.has_regions(ty))))
-        {
-            Self::complete_inferred_item_signature(checker, source, terms, item)?.unwrap_or(signature)
-        }else{signature};
+        // A late argument can carry the caller's lifetime. Reapply it
+        // before opening a binder or inferring an output in the required
+        // signature. Even a function without lifetime parameters has
+        // a signature frame that the caller's borrow must cross.
+        let signature = if (binders != 0 || required.concrete().is_none())
+            && checker.for_lowir
+            && let Some(Shape::Item(_, _, args, List::EMPTY)) = subject_shape
+            && let Some(item) = subject.concrete()
+            && types.arguments.get(args).iter().any(|&arg| match arg {
+                Argument::Type(ty) => ty.concrete().is_some_and(|ty| types.has_regions(ty)),
+                Argument::Const(_) => false,
+            }) {
+            Self::complete_inferred_item_signature(checker, source, terms, item)?
+                .unwrap_or(signature)
+        } else {
+            signature
+        };
 
         let required = if checker.for_lowir && assumptions.has_equations() {
             self.normalize_call_trait_io(

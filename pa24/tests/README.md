@@ -1,10 +1,10 @@
 # PA24 fixture ownership
 
-The manifest covers 1438 source files, with 935 accepted
-and 503 rejected. Every source outcome was independently checked with pinned
+The manifest covers 1474 source files, with 959 accepted
+and 515 rejected. Every source outcome was independently checked with pinned
 rustc before reference generation.
 
-The accepted native classifications comprise 834 runtime comparisons, five
+The accepted native classifications comprise 858 runtime comparisons, five
 code-generation-only controls for intentionally unused bodies, and 96
 library object controls. Object generation does not establish runtime behavior.
 Negative tests must reach their intended capture, permission, type or lifetime
@@ -50,6 +50,20 @@ The inventory covers these families:
   The [stored borrow](spec/stored-borrows/) can outlive the call if it
   came from the caller. Exercise a typed collection, an inferred element
   type and a moved capture. A local borrow cannot become static.
+  [Mapped alternatives](spec/mapped-alternatives/) pair a generic
+  function with an opaque callable. The callback reads the borrowed
+  value while both alternatives must agree on the error type.
+  [Captured call inputs](spec/captured-call-input/) exercise nested
+  closure calls with borrowed arguments in either order. They also
+  check the result of returning a shorter borrow, including through
+  one arm of a conditional.
+  [Opaque callable arguments](spec/opaque-call-argument/) cover
+  an error type determined by the consuming function, including
+  partially explicit arguments, wrong inputs and a static escape.
+  [Function item inputs](spec/item-callback-input/) combine generic
+  functions, closures and opaque callables. Each alternative must meet
+  the shared input, output and error bounds. A forwarded error may
+  borrow the caller's input only as long as the input lives.
   [Tuple callback inputs](spec/tuple-callback-input/) read a method or
   field of one inferred tuple element. An explicit pattern annotation
   must agree with that type. Missing fields and methods are errors.

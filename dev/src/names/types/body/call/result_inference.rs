@@ -1526,6 +1526,12 @@ impl Body<'_, '_> {
             |p| self.function_argument(def, actuals, p),
         ) else {
             let root = terms.find_root(operand);
+            // A specialized predicate already contains this invocation's
+            // lifetimes. An opaque callable can need its full error type
+            // (for example Mark<&'i T>) to infer a remaining capture.
+            // A written predicate still names the callee's own lifetimes.
+            let specialized = matches!(terms.shape(types, root), Some(Shape::Opaque(..)))
+                && self.scratch.generic_predicates.contains_key(&(source, def));
             if root.concrete().is_none()
                 && matches!(
                     terms.shape(types, root),
@@ -1536,11 +1542,13 @@ impl Body<'_, '_> {
                             | Shape::Item(..)
                     )
                 )
-                && !types.has_regions(left)
-                && !types.has_regions(right)
+                && (specialized || !types.has_regions(left) && !types.has_regions(right))
                 && !self.checker.typed.traits.method_traits.contains_key(&def)
                 && !self.checker.inherent.methods.contains_key(&def)
-                && matches!(types.get(right), Shape::Parameter(..))
+                && (matches!(types.get(right), Shape::Parameter(..))
+                    || specialized
+                        && matches!(types.get(right), Shape::Aggregate(..))
+                        && !types.contains_projection(right))
                 && inputs != store::List::EMPTY
             {
                 // The implementation's premises can connect a callback's

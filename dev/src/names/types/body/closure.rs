@@ -464,6 +464,21 @@ impl Body<'_, '_> {
                                 .get(&def)
                                 .map(|&(_, ty)| ty)
                         })
+                        // A captured local must use the caller's capture
+                        // slot before we reserve the nested closure's
+                        // lexical prefix. Its original definition names
+                        // a different body's regions.
+                        .or_else(|| {
+                            self.closure_lexical
+                                .as_ref()?
+                                .import_local(
+                                    def,
+                                    &mut self.checker.typed.types,
+                                    &mut self.scratch.terms,
+                                    &mut self.scratch.substitutions,
+                                )?
+                                .concrete()
+                        })
                         .or_else(|| self.checker.typed.definitions[def.index()])
                     && self.checker.typed.types.has_regions(ty)
                     && (annotation.is_none()

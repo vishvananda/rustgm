@@ -1161,20 +1161,42 @@ impl Body<'_, '_> {
             let track_results =
                 pending.len() > 1 && pending.iter().any(|r| !r.arguments.is_empty());
             let mut caller_results = HashSet::default();
-            for request in &mut pending {
+            'requests: for request in &mut pending {
                 if request.depth != 1
                     || request.family.is_some()
                     || request.regions != store::List::EMPTY
-                    || !request.arguments.iter().all(
-                        |&arg| matches!(arg, Argument::Type(ty) if caller_results.contains(&ty)),
-                    )
                     || !matches!(types.get(request.original), Shape::Projection(_, ty, ..)
                         if matches!(types.get(ty), Shape::Parameter(..)))
                 {
                     continue;
                 }
                 let root = terms.find_root(request.subject);
-                if terms.variable_class(root) == Some(super::Class::Any)
+                // A generic function item can receive a borrowed argument
+                // after its output has supplied a callback input. Resolve
+                // that projection in the caller when neither the item nor
+                // its trait arguments refer to the callback's binder.
+                let item = !request.arguments.is_empty()
+                    && root.concrete().is_none()
+                    && matches!(terms.shape(types, root), Some(Shape::Item(..)))
+                    && !types.has_regions(request.original)
+                    && !terms
+                        .has_free_bound_regions(types, root)
+                        .map_err(|failure| self.checker.error(site, failure.message()))?;
+                for &argument in &request.arguments {
+                    let Argument::Type(input) = argument else {
+                        continue 'requests;
+                    };
+                    if !caller_results.contains(&input)
+                        && (!item
+                            || terms
+                                .has_free_bound_regions(types, input)
+                                .map_err(|failure| self.checker.error(site, failure.message()))?)
+                    {
+                        continue 'requests;
+                    }
+                }
+                if item
+                    || terms.variable_class(root) == Some(super::Class::Any)
                     || !request.arguments.is_empty()
                         && matches!(terms.shape(types, root), Some(Shape::Parameter(..)))
                     || root.concrete().is_none()

@@ -2800,7 +2800,7 @@ impl Body<'_, '_> {
 }
 
 impl Lexical<'_> {
-    fn import_local(
+    pub(super) fn import_local(
         &self,
         def: DefId,
         types: &mut Types,

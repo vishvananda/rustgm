@@ -256,6 +256,24 @@ LowIR instances.
   the caller, its lifetime stays in the caller's scope. Check this even
   when the callback argument is the first place that determines the
   element type of the collection.
+- When [mapping a choice](tests/spec/mapped-alternatives/choice.rs),
+  infer the callback input from the shared output type. An alternative
+  can infer a generic error type from the caller. A conflicting error
+  type on the other alternative still rules out the call.
+- A [direct call](tests/spec/captured-call-input/borrowed.rs) inside a
+  closure can pass a borrowed capture alongside its own parameter.
+  Check each argument in the calling closure's scope. The result
+  can borrow from the parameter even when the capture lives for
+  less time. Returning the shorter borrow still requires proof.
+- A [borrowed error](tests/spec/opaque-call-argument/opaque.rs)
+  can supply an opaque function's remaining argument through the
+  bound `P: Parser<&'i u8, Error = Mark<&'i u8>>`. Match both the input
+  and the error type. Preserve the borrow when checking the result.
+- An [associated function](tests/spec/item-callback-input/associated.rs)
+  can consume the projected output of a generic function item.
+  Its input may determine the item's type arguments. Keep a borrow
+  inferred from the caller in the caller's lifetime scope, including
+  when an adapter forwards another parser's error type.
 - A [mapping callback](tests/spec/tuple-callback-input/method.rs)
   can use a method or field of its first tuple element before the
   producer's second result type is known. Infer the first element from

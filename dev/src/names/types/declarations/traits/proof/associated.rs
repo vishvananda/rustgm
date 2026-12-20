@@ -801,6 +801,67 @@ impl TraitProof {
         .map(Conditions::status)
     }
 
+    fn open_opaque_operand(checker: &Checker<'_>, terms: &Terms, ty: Term) -> bool {
+        let root = terms.find_root(ty);
+        root.concrete().is_none()
+            && matches!(
+                terms.shape(&checker.typed.types, root),
+                Some(Shape::Opaque(..))
+            )
+    }
+
+    // In an adapter with A: Parse<I, Output=T> and B: Parse<I, Output=T>,
+    // the first premise can determine T. A generic opaque B may still need
+    // that equality to infer its own arguments. Preview that extra equation
+    // without repeating the projections already used for deduction. The
+    // complete check still proves both bounds and their region obligations.
+    pub(in crate::names::types::declarations::traits) fn infer_forwarded_results(
+        (checker, source, terms): ProofContext<'_, '_>,
+        assumptions: &Assumptions,
+        (owner, lifetimes, arguments): (DefId, &[Region], &[Argument]),
+    ) -> Result<()> {
+        if !checker.for_lowir
+            || checker.inspect_traits
+            || !arguments.iter().any(|&arg| match arg {
+                Argument::Type(ty) => Self::open_opaque_operand(checker, terms, ty),
+                Argument::Const(_) => false,
+            })
+        {
+            return Ok(());
+        }
+        for index in 0..checker.owner_predicates(owner).len() {
+            let (_, Predicate::ProjectionEq(left, right)) = checker.owner_predicates(owner)[index]
+            else {
+                continue;
+            };
+            let types = &checker.typed.types;
+            if matches!(types.get(right), Shape::Parameter(..))
+                && let Shape::Projection(_, subject, List::EMPTY, _) = types.get(left)
+                && let Shape::Parameter(parameter, _) = types.get(subject)
+                && let Some(Argument::Type(operand)) =
+                    checker.generics.argument(owner, arguments, parameter)
+                && Self::open_opaque_operand(checker, terms, operand)
+                && let Some(plan) = checker
+                    .typed
+                    .traits
+                    .inferred_impl_parameters
+                    .as_ref()
+                    .and_then(|plans| plans.get(&owner))
+                && !plan.contains(&u32::try_from(index)?)
+            {
+                Self::infer_open_condition_equation(
+                    checker,
+                    source,
+                    terms,
+                    assumptions,
+                    [left, right],
+                    (owner, lifetimes, arguments),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn deduce_associated_parameters(
         &mut self,
         (checker, source, terms): ProofContext<'_, '_>,

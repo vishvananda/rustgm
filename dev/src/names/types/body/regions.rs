@@ -2073,7 +2073,9 @@ impl Body<'_, '_> {
         }
         let signature = if let Some(Shape::Closure(id, ..)) = shape {
             let slots = if owner == Some(self.regions.root) {
-                self.universal_slots
+                // An inner callback may name a local through a capture
+                // of its caller. That slot also belongs to this frame.
+                self.universal_slots.max(self.imported_closure_regions())
             } else {
                 self.imported_closure_regions()
             };

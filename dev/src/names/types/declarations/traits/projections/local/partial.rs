@@ -401,6 +401,7 @@ impl LocalProjections {
         projections.reverse();
         // Projections with an unknown Self waiting behind the others since
         // the last one made progress.
+        let mut forwarded = None;
         let mut waiting = 0;
         for _ in 0..128 {
             let Some(projection) = projections.pop() else {
@@ -418,6 +419,7 @@ impl LocalProjections {
                 assumption_only: false,
                 origin: None,
             };
+            let direct = forwarded.take() == Some(projection.result);
             let previous = projections.len();
             let types = &checker.typed.types;
             let subject = terms.shape(types, terms.find_root(goal.subject));
@@ -473,6 +475,14 @@ impl LocalProjections {
                     &mut projections,
                 )?
             {
+                // A public equality forwarding exactly one projection
+                // shares its result with the enclosing operand. Carry
+                // that identity through the next step only.
+                if let [child] = &projections[previous..]
+                    && child.result == public
+                {
+                    forwarded = Some(public);
+                }
                 public
             } else if let Some(output) =
                 checker.authored_resumable_output(terms, projection.member, &goal)
@@ -594,6 +604,13 @@ impl LocalProjections {
                     (owner, &matched),
                     (target, true),
                 )?;
+                if direct {
+                    TraitProof::infer_forwarded_results(
+                        (checker, source, terms),
+                        assumptions,
+                        (owner, &matched.lifetimes, &matched.arguments),
+                    )?;
+                }
             }
         }
         Ok(false)

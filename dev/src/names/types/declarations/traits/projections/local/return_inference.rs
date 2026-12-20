@@ -194,7 +194,7 @@ impl LocalProjections {
         }
         if !matches!(
             types.get(output),
-            Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Parameter(..)
+            Shape::Aggregate(..) | Shape::Tuple(..) | Shape::Parameter(..) | Shape::Projection(..)
         ) || types.has_regions(output)
         {
             return Ok(None);
