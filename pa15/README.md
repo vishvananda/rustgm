@@ -34,6 +34,11 @@ reference lifetimes can shorten; mutable referents are invariant. Function
 parameters are contravariant and results covariant. Unsizing an array reference
 to a slice preserves the element type's required relationships.
 
+In an [or-pattern](tests/spec/contracts/alternative-bindings/read.rs),
+a single binding may receive a reference from a different input in each
+alternative. Its lifetime must fit every input. Returning the reference
+can require an explicit outlives bound. Mutable referents remain invariant.
+
 A record bound by value in a tuple pattern can take a shorter lifetime in
 its new local. For example, after `let (_, mut field) = pair;`, assigning
 a local borrow to `field.value` is valid if the record is covariant and

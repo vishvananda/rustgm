@@ -1144,7 +1144,25 @@ impl<'g> Body<'_, 'g> {
                             })?
                         };
                     let (local, capture) = if !by_ref && (mode.by_value() || mutable) {
-                        (input, Capture::Value)
+                        let local = if self.checker.flow.regions
+                            && !self.scratch.selection.alternatives.is_empty()
+                            && let Some(Shape::Reference(mutable, origin, referent)) = shape
+                        {
+                            // Each alternative supplies the same local, but it
+                            // can read references from independent inputs.
+                            // Shorten the outer lifetime at the binding. The
+                            // referents still have to unify across branches.
+                            let region = self.region_var(site, RegionOrigin::PatternInput);
+                            self.require_predicate(site, super::Predicate::Region(origin, region));
+                            self.scratch.terms.structure(
+                                &mut self.checker.typed.types,
+                                Shape::Reference(mutable, region, referent),
+                                &[],
+                            )
+                        } else {
+                            input
+                        };
+                        (local, Capture::Value)
                     } else {
                         let mutable = if by_ref {
                             mutable

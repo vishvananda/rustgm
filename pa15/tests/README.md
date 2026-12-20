@@ -8,8 +8,12 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 214 cases inspect `--emit-regions`;
+this assignment's actual contract proof. All 218 cases inspect `--emit-regions`;
 none is counted as a native execution.
+
+The `alternative-bindings` cases select a reference from different tuple
+elements. They check reading the binding, returning it under a suitable
+bound, an invalid return, and incompatible mutable referents.
 
 Only the explicit `ref-test` target regenerates sidecars. Review exact output,
 diagnostics and status together with independent evidence before accepting a
