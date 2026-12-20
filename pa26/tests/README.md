@@ -77,6 +77,9 @@ for `'static` regardless of the input lifetime.
 `hosted-collected-error.json` infers an error type parameter through
 `collect` and exercises success and failure. The `wrong_error` variant
 requires a conversion the caller cannot provide.
+`hosted-rc-method.json` reads an element through an overloaded field
+projection and `Rc<Vec<_>>` inside an `and_then` callback. The
+`hosted-rc-method-escape.json` variant tries to retain a static borrow.
 `hosted-captured-fallback.json` passes a borrowed empty collection to
 `unwrap_or` after mapping a function pointer over an option. The
 inner closure infers the collection's callable element type.

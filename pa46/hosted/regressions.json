@@ -48,6 +48,8 @@
     "pa26/tests/hosted-quantified-callback.json",
     "pa26/tests/hosted-range-filter-wrong.json",
     "pa26/tests/hosted-range-filter.json",
+    "pa26/tests/hosted-rc-method-escape.json",
+    "pa26/tests/hosted-rc-method.json",
     "pa26/tests/hosted-source-adapters.json",
     "pa26/tests/hosted-static-operand-invariant.json",
     "pa26/tests/hosted-static-operand-stored.json",

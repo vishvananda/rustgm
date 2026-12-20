@@ -1153,6 +1153,14 @@ impl Body<'_, '_> {
             if let Some(&(path, _)) = uses.adjusted.get(&(operand, adjustment)) {
                 break path;
             }
+            // A field reached through Deref is computed by a trait
+            // call. Its input loan belongs to the captured receiver,
+            // which can itself be behind a reference.
+            if adjustment == AdjustmentPath::Projection
+                && let Some(&(path, _)) = uses.adjusted.get(&(operand, AdjustmentPath::Receiver))
+            {
+                break path;
+            }
             computed = true;
             operand = operand.child(base);
         };

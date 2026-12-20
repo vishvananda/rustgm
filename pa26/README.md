@@ -288,6 +288,12 @@ give its callback an error type through `collect`. When that happens,
 retry the callback's pending `?` conversions with the new type.
 An explicitly different error type still needs a conversion.
 
+A closure can call a method on a [field reached through
+`Deref`](tests/spec/hosted-rc-method/main.rs). Track the borrow of the
+captured receiver across the field access and each automatic dereference.
+The result can be read during the call chain. It cannot become a static
+reference to the field.
+
 A [borrowed fallback](tests/spec/hosted-captured-fallback/main.rs)
 can capture an empty vector by shared reference. When a callback
 uses the fallback, its expected input can determine the vector's
