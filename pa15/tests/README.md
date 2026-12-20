@@ -8,8 +8,12 @@ records their source. No upstream reference text is copied.
 `declarations/`, `contracts/` and `provenance/` cover lifetime identity,
 elision, explicit/implied bounds, variance, callable quantifiers and local versus
 referent storage. `former-boundaries/` preserves earlier lifetime cases under
-this assignment's actual contract proof. All 244 cases inspect `--emit-regions`
+this assignment's actual contract proof. All 252 cases inspect `--emit-regions`
 and count only toward lifetime checks.
+
+The [record updates](spec/contracts/record-update/) replace shared,
+mutable and invariant references. Other cases inherit a borrowed field,
+with and without the bound needed to return it.
 
 The [slice branches](spec/contracts/slice-branches/) tests select
 between slices or between a slice and an array. They check a shorter

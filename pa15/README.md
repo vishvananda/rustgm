@@ -19,6 +19,13 @@ cannot instantiate late-bound parameters. Lifetime-only aliases, structs and
 enums retain their declared identities. Type/const generics and general traits
 remain later assignments.
 
+A [struct update](tests/spec/contracts/record-update/) takes the
+unwritten fields from the base value. Check their lifetimes against
+the result. A replaced field supplies no borrow from the base. For
+example, replacing the only reference in a record can change its
+lifetime. An inherited reference still has to live long enough, and an
+invariant field still requires the same lifetime.
+
 Collect declared outlives bounds and well-formedness assumptions from signatures.
 Function bounds may constrain a lifetime-only type, such as `&'a u8: 'b` or
 `[&'a u8; 0]: 'b`. Decompose explicit type bounds through every referent and

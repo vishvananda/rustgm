@@ -2966,6 +2966,126 @@
         "default_lints": true,
         "emit": "obj"
       }
+    },
+    {
+      "path": "tests/spec/contracts/record-update/bounded.rs",
+      "source_sha256": "1d999daaddda04038332ac2ac9f385a9fcaf13fe056a9c44d6d4738d9870a7bd",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/inherit-escape.rs",
+      "source_sha256": "1e3ab943f718a63c25d56ad783315d2139a6068c2721624a6e537cc49a928eea",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/invariant-escape.rs",
+      "source_sha256": "9cf4c0b0a5125a5068e1a93166328d5127959b4262a1cccd4955370863088f69",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/invariant.rs",
+      "source_sha256": "584a60f16703a730a4a0b04ac6f3a002da410509c81cf2924b4a1454db869e58",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/mutable.rs",
+      "source_sha256": "6f54998a253eb859cc63f51244c0c51f758a1fd4b0b6dc0dacf02fa4e3d58aab",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/shared.rs",
+      "source_sha256": "5bffc339ab16d5befbc56d7c7bcf6036d8a11ad8d4919a40df3b44473683e6c6",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/sibling-escape.rs",
+      "source_sha256": "04a55e162a000e62b3c649d580323b238acd9d80ca3bcd2c83c08936e21f6205",
+      "exit_status": 1,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 1,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
+    },
+    {
+      "path": "tests/spec/contracts/record-update/sibling.rs",
+      "source_sha256": "6690f3245cb22ff18e986f20ee8cf68693cb7a9014562542784eaac524683d47",
+      "exit_status": 0,
+      "input": "file",
+      "rustc": {
+        "kind": "program",
+        "status": 0,
+        "emit": "obj",
+        "default_lints": true
+      },
+      "features": [
+        "pa15.contracts"
+      ]
     }
   ]
 }

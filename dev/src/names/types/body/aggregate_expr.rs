@@ -1546,8 +1546,7 @@ impl Body<'_, '_> {
         }
         if let Some(base) = base {
             let value = self.expression_in_context(base, Some(ty), reachable && !diverges, true)?;
-            self.coerce(value.term, ty, base, base)?;
-            self.capture_record_update(site, base, value.term, range, &selected)?;
+            self.check_record_update(site, base, value.term, ty, range, &selected)?;
             diverges |= value.diverges;
         }
         if self.checker.typed.aggregates.nominals[nominal as usize].projected_fields
@@ -1560,6 +1559,45 @@ impl Body<'_, '_> {
         }
         self.select(site, AggregateOp::Constructor(index));
         Ok(Value { term: ty, diverges })
+    }
+
+    fn check_record_update(
+        &mut self,
+        site: Site,
+        base: Site,
+        actual: Term,
+        expected: Term,
+        fields: std::ops::Range<u32>,
+        supplied: &[Option<Site>],
+    ) -> Result<()> {
+        if self.checker.flow.regions
+            && let (_, Some(Shape::Aggregate(left, _, from, _))) = self.shape(actual)
+            && let (_, Some(Shape::Aggregate(right, _, to, _))) = self.shape(expected)
+            && left == right
+            && from != to
+        {
+            // Check that the base has the right record type. Only inherited
+            // fields transfer borrows from the base to the new value.
+            self.relate(actual, expected, Relation::Coerce, base)?;
+            for (field, init) in fields.clone().zip(supplied) {
+                if init.is_some() {
+                    continue;
+                }
+                let source = self.nominal_field(base, actual, field)?;
+                let target = self.nominal_field(site, expected, field)?;
+                if source != target && self.relate(source, target, Relation::Coerce, base)? {
+                    self.scratch.region_coercions.push((
+                        base,
+                        source,
+                        target,
+                        RegionCoercion::SameShape,
+                    ));
+                }
+            }
+        } else {
+            self.coerce(actual, expected, base, base)?;
+        }
+        self.capture_record_update(site, base, actual, fields, supplied)
     }
 
     fn check_record_field(
