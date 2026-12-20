@@ -1,9 +1,9 @@
 # PA21 fixture ownership
 
-The manifest registers 982 cases with committed stdout, stderr and status
+The manifest registers 985 cases with committed stdout, stderr and status
 sidecars, including the independently checked ordinary result-supertrait regression.
-There are 361 semantic inspections and 621 LowIR checks.
-The 357 accepted LowIR programs declare native execution (353 pass, four destructor panics).
+There are 361 semantic inspections and 624 LowIR checks.
+The 359 accepted LowIR programs declare native execution (355 pass, four destructor panics).
 Source outcomes use the pinned rustc mode declared by each independent case.
 Fixtures preserve the source controls in the named `maintainer_origin` field.
 
@@ -26,6 +26,9 @@ The seven families are:
   The `receiver-inputs` cases infer producer arguments through direct and
   chained method calls. Explicitly incompatible
   arguments and methods visible only on the hidden type are rejected.
+  The [method equalities](spec/opaque/method-equalities/) check
+  `impl Feed<Item = Self::Part>` when the implementation selects
+  itself or its type parameter as `Part`. Requiring `bool` instead fails.
   The [anonymous equalities](spec/opaque/anonymous-equalities/) compare an
   associated type fixed by an anonymous argument with a named parameter.
   Two nested equalities are valid. Missing member bounds and a nested

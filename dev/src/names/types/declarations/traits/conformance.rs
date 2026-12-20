@@ -1084,6 +1084,16 @@ impl Conformance {
         if !selected.clauses.is_empty() {
             selected.shadowed &= self.assumptions.contains(implementation.application);
             if !selected.shadowed {
+                for (&(site, clause), &index) in selected.clauses.iter().zip(&selected.sources) {
+                    if let Predicate::ProjectionEq(left, result) = clause
+                        && let Predicate::ProjectionEq(written, original) = self.promises[index].1
+                        && left == written
+                        && !checker.has_erased_binder(site)
+                    {
+                        self.assumptions
+                            .select_equation_result(left, original, result);
+                    }
+                }
                 self.assumptions
                     .extend_predicates(checker, source, &selected.clauses)?;
             }

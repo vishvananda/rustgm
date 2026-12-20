@@ -172,6 +172,23 @@ impl Assumptions {
         self.record_ordinary_equation(left, right, false);
     }
 
+    // A method's `F: Feed<Item = Self::Part>` contributes one equation.
+    // Selecting the impl's `Part` changes its right side. Update that
+    // promise before adding the selected clauses so the two spellings do
+    // not conflict. Leave other results and actual conflicts untouched.
+    pub(in crate::names::types::declarations::traits) fn select_equation_result(
+        &mut self,
+        left: TypeId,
+        original: TypeId,
+        result: TypeId,
+    ) {
+        if let Some(Some(known)) = self.equations.as_mut().and_then(|map| map.get_mut(&left))
+            && *known == original
+        {
+            *known = result;
+        }
+    }
+
     pub(super) fn record_inherited_equation(&mut self, left: TypeId, right: TypeId) {
         self.record_ordinary_equation(left, right, true);
     }

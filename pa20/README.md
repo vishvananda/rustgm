@@ -43,6 +43,12 @@ inferred argument must still meet the callee's other bounds, and one parameter
 cannot take two distinct caller results
 (`tests/spec/projections/equality-arguments/`).
 
+When a [method](tests/spec/projections/method-equalities/) requires
+`F: Feed<Item = Self::Part>`, an implementation can repeat that equality.
+If it defines `type Part = Self`, both spellings supply the same result
+for `F::Item`. Use that result when comparing signatures. An implementation
+that requires a different item type adds an invalid restriction.
+
 An associated constructor can name a projection with a freshly inferred
 trait lifetime. Once that lifetime and the caller's lifetime must outlive
 each other, both uses of the same projection share its outlives bounds.

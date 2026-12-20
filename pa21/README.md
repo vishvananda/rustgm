@@ -117,6 +117,12 @@ A matching hidden representation does not make two opaque declarations equal.
 Return values must establish one compatible hidden type and satisfy its declared
 bounds through ordinary body typing.
 
+Compare [anonymous method inputs](tests/spec/opaque/method-equalities/)
+under the trait's associated equalities. When an implementation repeats
+`impl Feed<Item = Self::Part>`, the selected definition of `Part` also
+fixes the anonymous parameter's item type. The method cannot demand
+another item type.
+
 A declared associated type can determine the hidden type's missing
 argument. If a blanket implementation also matches the hidden type's
 shape, check its premises before deciding which result to use
